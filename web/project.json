@@ -2,7 +2,7 @@
   "name": "@reinvention-ai/canvas-web",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
   "sourceRoot": "packages/canvas/web/src",
-  "projectType": "library",
+  "projectType": "application",
   "tags": ["scope:canvas", "type:product", "platform:web", "lang:typescript"],
   "implicitDependencies": ["@reinvention-ai/canvas-core"],
   "targets": {
@@ -19,6 +19,13 @@
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm run dev",
+        "cwd": "packages/canvas/web"
+      }
+    },
+    "preview": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "pnpm run preview",
         "cwd": "packages/canvas/web"
       }
     },
@@ -52,4 +59,3 @@
     }
   }
 }
-

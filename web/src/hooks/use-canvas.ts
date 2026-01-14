@@ -2,8 +2,13 @@
  * useCanvas Hook - React hook for Canvas engine
  */
 
+import {
+  CanvasEngine,
+  type CanvasConfig,
+  type CanvasNode,
+  type Connection,
+} from '@reinvention-ai/canvas-core';
 import { useState, useCallback, useRef, useEffect } from 'react';
-import { CanvasEngine, type CanvasConfig, type CanvasNode, type Connection } from '@reinvention-ai/canvas-core';
 
 export interface UseCanvasOptions {
   config?: Partial<CanvasConfig>;
@@ -12,7 +17,7 @@ export interface UseCanvasOptions {
   onConnectionCreated?: (connection: Connection) => void;
 }
 
-export interface UseCanvasReturn {
+export type UseCanvasReturn = {
   engine: CanvasEngine;
   nodes: CanvasNode[];
   connections: Connection[];
@@ -24,7 +29,7 @@ export interface UseCanvasReturn {
   removeConnection: (connectionId: string) => void;
   selectNodes: (nodeIds: string[]) => void;
   clearSelection: () => void;
-}
+};
 
 export function useCanvas(options: UseCanvasOptions = {}): UseCanvasReturn {
   const engineRef = useRef<CanvasEngine | null>(null);
@@ -74,29 +79,47 @@ export function useCanvas(options: UseCanvasOptions = {}): UseCanvasReturn {
     };
   }, [engine, syncState, options]);
 
-  const addNode = useCallback((node: CanvasNode) => {
-    engine.addNode(node);
-  }, [engine]);
+  const addNode = useCallback(
+    (node: CanvasNode) => {
+      engine.addNode(node);
+    },
+    [engine]
+  );
 
-  const removeNode = useCallback((nodeId: string) => {
-    engine.removeNode(nodeId);
-  }, [engine]);
+  const removeNode = useCallback(
+    (nodeId: string) => {
+      engine.removeNode(nodeId);
+    },
+    [engine]
+  );
 
-  const updateNode = useCallback((nodeId: string, updates: Partial<CanvasNode>) => {
-    engine.updateNode(nodeId, updates);
-  }, [engine]);
+  const updateNode = useCallback(
+    (nodeId: string, updates: Partial<CanvasNode>) => {
+      engine.updateNode(nodeId, updates);
+    },
+    [engine]
+  );
 
-  const addConnection = useCallback((connection: Connection) => {
-    engine.addConnection(connection);
-  }, [engine]);
+  const addConnection = useCallback(
+    (connection: Connection) => {
+      engine.addConnection(connection);
+    },
+    [engine]
+  );
 
-  const removeConnection = useCallback((connectionId: string) => {
-    engine.removeConnection(connectionId);
-  }, [engine]);
+  const removeConnection = useCallback(
+    (connectionId: string) => {
+      engine.removeConnection(connectionId);
+    },
+    [engine]
+  );
 
-  const selectNodes = useCallback((nodeIds: string[]) => {
-    engine.selectNodes(nodeIds);
-  }, [engine]);
+  const selectNodes = useCallback(
+    (nodeIds: string[]) => {
+      engine.selectNodes(nodeIds);
+    },
+    [engine]
+  );
 
   const clearSelection = useCallback(() => {
     engine.clearSelection();
@@ -116,4 +139,3 @@ export function useCanvas(options: UseCanvasOptions = {}): UseCanvasReturn {
     clearSelection,
   };
 }
-

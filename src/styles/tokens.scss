@@ -1,0 +1,120 @@
+/**
+ * Design Tokens - Complete Design System
+ * 
+ * Single source of truth for all design tokens (colors, spacing, breakpoints).
+ * 
+ * Colors: Extracted from Figma design (node-id: 6:6823)
+ * File: AI-Reinvention-UIUX
+ * 
+ * All tokens are defined as CSS custom properties (variables) to serve as the
+ * single source of truth. These variables are then mapped to Tailwind utilities.
+ * 
+ * IMPORTANT: Do NOT use raw hex values in components. Always use Tailwind
+ * utilities that reference these CSS variables.
+ */
+
+:root {
+  /* ========================================
+     BRAND COLORS
+     ======================================== */
+  
+  /* Primary brand color - main actions, links, highlights */
+  --color-primary: #4f46e5;
+  --color-primary-hover: #4338ca;
+  --color-primary-light: #6366f1;
+  
+  /* Secondary brand color - supporting elements */
+  --color-secondary: #64748b;
+  --color-secondary-hover: #475569;
+  
+  /* ========================================
+     TEXT COLORS
+     ======================================== */
+  
+  /* Primary text - main content, headings */
+  --color-text-primary: #1f2937;
+  
+  /* Secondary text - supporting content, descriptions */
+  --color-text-secondary: #6b7280;
+  
+  /* Tertiary text - muted, disabled states */
+  --color-text-tertiary: #9ca3af;
+  
+  /* Inverse text - for dark backgrounds */
+  --color-text-inverse: #ffffff;
+  
+  /* ========================================
+     BACKGROUND / SURFACE COLORS
+     ======================================== */
+  
+  /* Default background - main app background */
+  --color-bg-default: #ffffff;
+  
+  /* Muted background - subtle sections, cards */
+  --color-bg-muted: #f9fafb;
+  
+  /* Elevated background - modals, dropdowns, elevated surfaces */
+  --color-bg-elevated: #ffffff;
+  
+  /* Overlay background - backdrop, overlays */
+  --color-bg-overlay: rgba(0, 0, 0, 0.5);
+  
+  /* ========================================
+     BORDER COLORS
+     ======================================== */
+  
+  /* Default border - standard borders, dividers */
+  --color-border-default: #e5e7eb;
+  
+  /* Muted border - subtle dividers */
+  --color-border-muted: #f3f4f6;
+  
+  /* Focus border - interactive element focus states */
+  --color-border-focus: #4f46e5;
+  
+  /* ========================================
+     STATUS COLORS
+     ======================================== */
+  
+  /* Success - positive actions, confirmations */
+  --color-success: #10b981;
+  --color-success-light: #d1fae5;
+  --color-success-text: #065f46;
+  
+  /* Warning - caution, warnings */
+  --color-warning: #f59e0b;
+  --color-warning-light: #fef3c7;
+  --color-warning-text: #92400e;
+  
+  /* Danger / Error - errors, destructive actions */
+  --color-danger: #ef4444;
+  --color-danger-light: #fee2e2;
+  --color-danger-text: #991b1b;
+  
+  /* Info - informational messages */
+  --color-info: #3b82f6;
+  --color-info-light: #dbeafe;
+  --color-info-text: #1e40af;
+
+  /* ========================================
+     SPACING
+     ======================================== */
+  
+  /* Spacing scale for consistent padding, margins, gaps */
+  --spacing-xs: 0.25rem;   /* 4px */
+  --spacing-sm: 0.5rem;    /* 8px */
+  --spacing-md: 1rem;      /* 16px */
+  --spacing-lg: 1.5rem;    /* 24px */
+  --spacing-xl: 2rem;      /* 32px */
+
+  /* ========================================
+     BREAKPOINTS
+     ======================================== */
+  
+  /* Responsive breakpoints (for use in SASS media queries) */
+  --breakpoint-sm: 640px;
+  --breakpoint-md: 768px;
+  --breakpoint-lg: 1024px;
+  --breakpoint-xl: 1280px;
+}
+
