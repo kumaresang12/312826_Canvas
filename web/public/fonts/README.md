@@ -6,10 +6,10 @@ Place your Graphik font files here.
 
 For complete font support, include these Graphik font files:
 
-- `Graphik-Regular.woff2` (or `.woff`)
-- `Graphik-Medium.woff2` (or `.woff`)
-- `Graphik-Semibold.woff2` (or `.woff`)
-- `Graphik-Bold.woff2` (or `.woff`)
+- `Graphik-Regular-Web.woff2` (or `.woff`)
+- `Graphik-Medium-Web.woff2` (or `.woff`)
+- `Graphik-Semibold-Web.woff2` (or `.woff`)
+- `Graphik-Bold-Web.woff2` (or `.woff`)
 
 ## Font Loading
 
