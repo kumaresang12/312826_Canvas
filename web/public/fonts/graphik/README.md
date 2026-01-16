@@ -4,10 +4,10 @@ Place your Graphik font files in this directory.
 
 ## Required Files
 
-- `Graphik-Regular.woff2` (weight: 400)
-- `Graphik-Medium.woff2` (weight: 500)
-- `Graphik-Semibold.woff2` (weight: 600)
-- `Graphik-Bold.woff2` (weight: 700)
+- `Graphik-Regular-Web.woff2` (weight: 400)
+- `Graphik-Medium-Web.woff2` (weight: 500)
+- `Graphik-Semibold-Web.woff2` (weight: 600)
+- `Graphik-Bold-Web.woff2` (weight: 700)
 
 ## Fallback Formats
 
