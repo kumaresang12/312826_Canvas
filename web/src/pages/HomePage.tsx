@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Button } from '../../../src';
+import { Button } from '../../../src/index';
 import { ROUTE_PATHS } from '../router/routes';
 
 const HomePage: React.FC = () => {
