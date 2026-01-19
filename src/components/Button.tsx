@@ -77,7 +77,6 @@ export const Button: React.FC<ButtonProps> = ({
 
   // Combine all classes using template literal
   const buttonClassName = `${BASE_CLASSES} ${variantClasses} ${sizeClasses} ${className || ''}`.trim();
- 
   // Compute dynamic styles for gradient variant
   const dynamicStyle: React.CSSProperties =
     variant === 'gradient' && !disabled
