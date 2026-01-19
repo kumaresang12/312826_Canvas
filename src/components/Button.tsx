@@ -1,7 +1,23 @@
 import React from 'react';
 
 // Types
+/**
+ * Visual style variants for the Button component.
+ *
+ * - `primary`: Main call-to-action styling.
+ * - `secondary`: Subtle, less prominent styling.
+ * - `gradient`: Gradient background, optionally customized via `gradientColors`.
+ * - `danger`: Emphasized styling for destructive or critical actions.
+ * - `outlined`: Minimal styling with an outlined border.
+ */
 export type ButtonVariant = 'primary' | 'secondary' | 'gradient' | 'danger' | 'outlined';
+/**
+ * Preset size options for the Button component.
+ *
+ * - `sm`: Compact button for dense layouts.
+ * - `md`: Default, balanced size.
+ * - `lg`: Large button for high-visibility actions.
+ */
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
