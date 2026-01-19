@@ -101,11 +101,14 @@ const ExampleScreen: React.FC = () => {
             <Button variant="secondary" size="md">
               Secondary Button
             </Button>
+            <Button variant="gradient" size="md">
+              Gradient Button
+            </Button>
             <Button variant="danger" size="md">
               Danger Button
             </Button>
-            <Button variant="outline" size="md">
-              Outline Button
+            <Button variant="outlined" size="md">
+              Outlined Button
             </Button>
           </div>
         </div>

@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-
+import { Button } from '../../../src/index';
 import { ROUTE_PATHS } from '../router/routes';
 
 const HomePage: React.FC = () => {
@@ -30,9 +30,8 @@ const HomePage: React.FC = () => {
 
         <Link
           to={ROUTE_PATHS.CANVAS}
-          className="inline-flex items-center px-6 py-3 border border-transparent text-base font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 transition-colors"
         >
-          Open Canvas
+          <Button variant="gradient" size="lg">Open Canvas</Button>
         </Link>
       </div>
     </div>
