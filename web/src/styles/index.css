@@ -1,0 +1,24 @@
+/* IMPORTANT: All @import statements must come before @tailwind directives */
+
+/* Shared design system (tokens, fonts) - single source of truth */
+/* Import tokens and fonts directly to ensure they load */
+/* Path: from web/src/styles/ go up three levels (../../../) to canvas/, then into src/styles/ */
+@import '../../../src/styles/tokens.scss';
+@import '../../../src/styles/fonts.scss';
+
+/* Application-specific SASS styles */
+@import './app.scss';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Global font application via Tailwind base layer */
+@layer base {
+  html,
+  body {
+    font-family: theme('fontFamily.sans');
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+}

@@ -35,9 +35,14 @@ export * from './connections/connection-types';
 export * from './types';
 
 // ═══════════════════════════════════════════════════════════════════════════
+// UI Components (Reusable React Components)
+// ═══════════════════════════════════════════════════════════════════════════
+
+export { Button, type ButtonProps } from './components/Button';
+
+// ═══════════════════════════════════════════════════════════════════════════
 // Version Information
 // ═══════════════════════════════════════════════════════════════════════════
 
 export const VERSION = '0.1.0';
 export const PRODUCT_NAME = 'Reinvention.AI Canvas Core';
-

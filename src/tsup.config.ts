@@ -11,5 +11,5 @@ export default defineConfig({
   minify: false,
   outDir: 'dist',
   target: 'es2022',
+  external: ['react', 'react-dom'],
 });
-

@@ -1,7 +1,7 @@
 {
   "name": "@reinvention-ai/canvas-web",
   "version": "0.1.0",
-  "description": "Web-based AI Canvas for visual collaboration and workflow design (React)",
+  "description": "Web-based AI Canvas React Application for visual collaboration and workflow design",
   "keywords": [
     "ai",
     "canvas",
@@ -20,26 +20,10 @@
     "directory": "packages/canvas/web"
   },
   "type": "module",
-  "main": "./dist/index.cjs",
-  "module": "./dist/index.js",
-  "types": "./dist/index.d.ts",
-  "exports": {
-    ".": {
-      "import": {
-        "types": "./dist/index.d.ts",
-        "default": "./dist/index.js"
-      },
-      "require": {
-        "types": "./dist/index.d.cts",
-        "default": "./dist/index.cjs"
-      }
-    },
-    "./package.json": "./package.json"
-  },
-  "files": ["dist", "README.md", "CHANGELOG.md"],
   "scripts": {
-    "dev": "tsup --watch",
-    "build": "tsup",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
     "clean": "rimraf dist .turbo tsconfig.tsbuildinfo",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src --ext .ts,.tsx",
@@ -48,25 +32,22 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@reinvention-ai/canvas-core": "workspace:*"
+    "@reinvention-ai/canvas-core": "workspace:*",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0",
+    "react-router-dom": "^6.28.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
-    "react": "^18.3.0",
-    "react-dom": "^18.3.0",
-    "tsup": "^8.3.5",
+    "@vitejs/plugin-react": "^4.3.1",
+    "autoprefixer": "^10.4.20",
+    "postcss": "^8.4.47",
+    "sass": "^1.97.2",
+    "tailwindcss": "^3.4.14",
     "typescript": "^5.7.2",
+    "vite": "^5.4.11",
     "vitest": "^2.1.8"
-  },
-  "peerDependencies": {
-    "react": ">=18.0.0",
-    "react-dom": ">=18.0.0"
-  },
-  "publishConfig": {
-    "access": "restricted",
-    "registry": "https://npm.pkg.github.com"
   }
 }
-
