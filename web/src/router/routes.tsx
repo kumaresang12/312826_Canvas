@@ -4,6 +4,7 @@ import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import { TypographyDemo } from '../pages/TypographyDemo';
 
 /**
  * Application route configuration
@@ -23,6 +24,10 @@ export const routes: RouteObject[] = [
     element: <ExampleScreen />,
   },
   {
+    path: '/typography-demo',
+    element: <TypographyDemo />,
+  },
+  {
     path: '*',
     element: <NotFoundPage />,
   },
@@ -35,6 +40,7 @@ export const ROUTE_PATHS = {
   HOME: '/',
   CANVAS: '/canvas',
   EXAMPLE: '/example',
+  TYPOGRAPHY_DEMO: '/typography-demo',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
