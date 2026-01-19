@@ -3,14 +3,12 @@ import React from 'react';
 // Types
 export type ButtonVariant = 'primary' | 'secondary' | 'gradient' | 'danger' | 'outlined';
 export type ButtonSize = 'sm' | 'md' | 'lg';
-export type ButtonType = 'button' | 'submit' | 'reset';
 
-export interface ButtonProps extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> {
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   children: React.ReactNode;
   variant?: ButtonVariant;
   disabled?: boolean;
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
-  type?: ButtonType;
   size?: ButtonSize;
   icon?: string | React.ReactNode;
   gradientColors?: [string, string];
