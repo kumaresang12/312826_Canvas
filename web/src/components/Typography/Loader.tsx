@@ -1,13 +1,15 @@
 import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
+import { BsFillHandIndexThumbFill } from 'react-icons/bs';
 
 const Loader: React.FC = () => {
   return (
-    <div className="flex flex-col items-center justify-center h-screen bg-white">
+    <div className="flex flex-col items-center justify-center h-[80vh] bg-white">
       <EllipseLoader />
       <Typography variant="body-lg" className="mt-4 text-black">
         Loading Client Context Assembly
       </Typography>
+      <BsFillHandIndexThumbFill className="text-black text-2xl mt-2" />
     </div>
   );
 };
