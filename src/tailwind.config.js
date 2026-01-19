@@ -22,6 +22,30 @@ export default {
           'sans-serif',
         ],
       },
+      fontSize: {
+        // Headings
+        h1: ['3.5rem', { lineHeight: '4rem', fontWeight: '700' }], // text-5xl
+        h2: ['2.75rem', { lineHeight: '3.25rem', fontWeight: '700' }], // text-4xl
+        h3: ['2.25rem', { lineHeight: '2.75rem', fontWeight: '700' }], // text-3xl
+        h4: ['1.75rem', { lineHeight: '2.25rem', fontWeight: '700' }], // text-2xl
+        // Subheading
+        subheading: ['1.375rem', { lineHeight: '2rem', fontWeight: '600' }], // text-xl
+        // Body Text
+        'body-lg': ['1.125rem', { lineHeight: '1.75rem', fontWeight: '400' }], // text-lg
+        'body-md': ['1rem', { lineHeight: '1.5rem', fontWeight: '400' }], // text-base
+        'body-sm': ['0.875rem', { lineHeight: '1.25rem', fontWeight: '400' }], // text-sm
+        // Helper / Caption
+        caption: ['0.75rem', { lineHeight: '1rem', fontWeight: '400' }], // text-xs
+        helper: ['0.625rem', { lineHeight: '0.875rem', fontWeight: '400' }], // text-xxs
+      },
+      fontWeight: {
+        // Graphik font weights
+        light: '300',
+        regular: '400',
+        medium: '500',
+        semibold: '600',
+        bold: '700',
+      },
       colors: {
         // Brand colors
         primary: {
