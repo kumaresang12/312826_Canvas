@@ -42,8 +42,8 @@ application screens.
 
 ### 1. Single Source of Truth
 
-**Design tokens** are defined once in `packages/canvas/src/styles/tokens.scss`
-as CSS custom properties:
+**Design tokens** are defined once in
+`packages/canvas/library/styles/tokens.scss` as CSS custom properties:
 
 ```scss
 :root {
@@ -56,8 +56,8 @@ as CSS custom properties:
 
 ### 2. Tailwind Preset
 
-The shared Tailwind config (`packages/canvas/src/tailwind.config.js`) maps CSS
-variables to Tailwind utilities:
+The shared Tailwind config (`packages/canvas/library/tailwind.config.js`) maps
+CSS variables to Tailwind utilities:
 
 ```js
 colors: {
@@ -73,13 +73,13 @@ Applications consume this via **Tailwind presets**:
 
 ```js
 // packages/canvas/web/tailwind.config.js
-import sharedTailwindConfig from '../src/tailwind.config.js';
+import sharedTailwindConfig from '../library/tailwind.config.js';
 
 export default {
   presets: [sharedTailwindConfig],
   content: [
     './src/**/*.{js,ts,jsx,tsx}',
-    '../src/components/**/*.{js,ts,jsx,tsx}',
+    '../library/components/**/*.{js,ts,jsx,tsx}',
   ],
 };
 ```
@@ -129,10 +129,10 @@ const ExampleScreen = () => {
 
 ### Reusable Components (Shared Package)
 
-Components in `packages/canvas/src` use the same Tailwind utilities:
+Components in `packages/canvas/library` use the same Tailwind utilities:
 
 ```tsx
-// packages/canvas/src/components/Button.tsx
+// packages/canvas/library/components/Button.tsx
 export const Button = ({ variant = 'primary', children }) => {
   return (
     <button
@@ -172,7 +172,7 @@ export const Button = ({ variant = 'primary', children }) => {
    import { Button } from '@reinvention-ai/canvas-core';
    ```
 
-3. **Add new tokens** to `packages/canvas/src/styles/tokens.scss`:
+3. **Add new tokens** to `packages/canvas/library/styles/tokens.scss`:
 
    ```scss
    :root {
@@ -180,7 +180,7 @@ export const Button = ({ variant = 'primary', children }) => {
    }
    ```
 
-4. **Map new tokens** in `packages/canvas/src/tailwind.config.js`:
+4. **Map new tokens** in `packages/canvas/library/tailwind.config.js`:
    ```js
    colors: {
      newToken: 'var(--color-new-token)',
@@ -248,10 +248,10 @@ export const Button = ({ variant = 'primary', children }) => {
 
 ### Design System Files
 
-- **Tokens**: `packages/canvas/src/styles/tokens.scss`
-- **Fonts**: `packages/canvas/src/styles/fonts.scss`
-- **Tailwind Config**: `packages/canvas/src/tailwind.config.js`
-- **Components**: `packages/canvas/src/components/`
+- **Tokens**: `packages/canvas/library/styles/tokens.scss`
+- **Fonts**: `packages/canvas/library/styles/fonts.scss`
+- **Tailwind Config**: `packages/canvas/library/tailwind.config.js`
+- **Components**: `packages/canvas/library/components/`
 
 ### Application Files
 
@@ -261,7 +261,7 @@ export const Button = ({ variant = 'primary', children }) => {
 
 ## Adding New Tokens
 
-1. **Add CSS variable** to `packages/canvas/src/styles/tokens.scss`:
+1. **Add CSS variable** to `packages/canvas/library/styles/tokens.scss`:
 
    ```scss
    :root {
@@ -269,7 +269,7 @@ export const Button = ({ variant = 'primary', children }) => {
    }
    ```
 
-2. **Map to Tailwind** in `packages/canvas/src/tailwind.config.js`:
+2. **Map to Tailwind** in `packages/canvas/library/tailwind.config.js`:
 
    ```js
    colors: {
@@ -285,7 +285,7 @@ export const Button = ({ variant = 'primary', children }) => {
 ## Summary
 
 - **Single source of truth**: All tokens in
-  `packages/canvas/src/styles/tokens.scss`
+  `packages/canvas/library/styles/tokens.scss`
 - **Tailwind utilities**: Developer-facing API for using tokens
 - **No duplication**: Tokens defined once, used everywhere via Tailwind
 - **Screens use Tailwind directly**: No imports needed for styling

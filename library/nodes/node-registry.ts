@@ -27,6 +27,7 @@ export class NodeRegistry {
 
   register(definition: NodeDefinition): void {
     if (this.definitions.has(definition.type)) {
+      // eslint-disable-next-line no-undef
       console.warn(`Node type "${definition.type}" is already registered. Overwriting.`);
     }
     this.definitions.set(definition.type, definition);
@@ -64,4 +65,3 @@ export class NodeRegistry {
 }
 
 export const getNodeRegistry = (): NodeRegistry => NodeRegistry.getInstance();
-

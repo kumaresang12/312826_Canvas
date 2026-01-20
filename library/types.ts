@@ -156,4 +156,3 @@ export interface CanvasListResponse {
   page: number;
   pageSize: number;
 }
-

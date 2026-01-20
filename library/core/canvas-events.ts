@@ -19,7 +19,10 @@ export class CanvasEventBus {
     if (!this.handlers.has(eventType)) {
       this.handlers.set(eventType, new Set());
     }
-    this.handlers.get(eventType)!.add(handler as EventHandler);
+    const handlers = this.handlers.get(eventType);
+    if (handlers) {
+      handlers.add(handler as EventHandler);
+    }
     return () => this.off(eventType, handler);
   }
 
@@ -53,4 +56,3 @@ export class CanvasEventBus {
 }
 
 export const createEventBus = (): CanvasEventBus => new CanvasEventBus();
-

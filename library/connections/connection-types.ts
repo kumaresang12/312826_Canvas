@@ -51,7 +51,11 @@ function generateConnectionId(): string {
   return `conn_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
 }
 
-export function calculateBezierPath(start: Position, end: Position, curvature: number = 0.25): string {
+export function calculateBezierPath(
+  start: Position,
+  end: Position,
+  curvature: number = 0.25
+): string {
   const deltaX = end.x - start.x;
   const controlX = Math.abs(deltaX) * curvature;
   return `M ${start.x} ${start.y} C ${start.x + controlX} ${start.y}, ${end.x - controlX} ${end.y}, ${end.x} ${end.y}`;
@@ -66,13 +70,17 @@ export function calculateStepPath(start: Position, end: Position): string {
   return `M ${start.x} ${start.y} L ${midX} ${start.y} L ${midX} ${end.y} L ${end.x} ${end.y}`;
 }
 
-export function getPathCalculator(pathType: ConnectionPathType): (start: Position, end: Position) => string {
+export function getPathCalculator(
+  pathType: ConnectionPathType
+): (start: Position, end: Position) => string {
   switch (pathType) {
-    case 'straight': return calculateStraightPath;
-    case 'step': return calculateStepPath;
+    case 'straight':
+      return calculateStraightPath;
+    case 'step':
+      return calculateStepPath;
     case 'bezier':
     case 'smoothstep':
-    default: return calculateBezierPath;
+    default:
+      return calculateBezierPath;
   }
 }
-

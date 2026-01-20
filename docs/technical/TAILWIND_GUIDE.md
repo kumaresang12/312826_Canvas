@@ -1,4 +1,4 @@
-# Design System Documentation
+# Tailwind CSS Usage Guide
 
 ## Introduction
 
@@ -13,7 +13,7 @@ decisions.
 - Default Tailwind values are used intentionally (not over-configured)
 - **Graphik** is configured as the default sans-serif font via `font-sans`
 - **Color tokens** are sourced from Figma and defined as CSS variables (see
-  [COLOR_TOKENS.md](./COLOR_TOKENS.md))
+  [COLOR_TOKENS_GUIDE.md](./COLOR_TOKENS_GUIDE.md))
 - Custom CSS/Sass should be minimal and only for complex cases
 
 ## Tailwind Defaults Available Out of the Box

@@ -14,7 +14,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/reinvention-ai/reinvention.ai.workspace.git",
-    "directory": "packages/canvas/src"
+    "directory": "packages/canvas/library"
   },
   "type": "module",
   "main": "./dist/index.cjs",
@@ -41,13 +41,13 @@
         "default": "./dist/types.cjs"
       }
     },
-    "./styles": "./src/styles/index.css",
+    "./styles": "./styles/index.css",
     "./tailwind-preset": "./tailwind.config.js",
     "./package.json": "./package.json"
   },
   "files": [
     "dist",
-    "src/styles",
+    "styles",
     "tailwind.config.js",
     "README.md",
     "CHANGELOG.md"

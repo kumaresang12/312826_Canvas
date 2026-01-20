@@ -299,7 +299,7 @@ When the Figma design is updated, follow these steps:
 
 - **CSS Variables**: `src/styles/tokens.scss`
 - **Tailwind Config**: `tailwind.config.js`
-- **Documentation**: `COLOR_TOKENS.md` (this file)
+- **Documentation**: `COLOR_TOKENS_GUIDE.md` (this file)
 
 ## Current Token Status
 

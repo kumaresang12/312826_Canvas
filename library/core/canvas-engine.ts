@@ -53,9 +53,7 @@ export class CanvasEngine {
   }
 
   addNode(node: CanvasNode): void {
-    const position = this.config.snapToGrid
-      ? this.snapToGrid(node.position)
-      : node.position;
+    const position = this.config.snapToGrid ? this.snapToGrid(node.position) : node.position;
 
     const newNode: CanvasNode = { ...node, position };
     this.state.nodes.set(node.id, newNode);
@@ -145,7 +143,10 @@ export class CanvasEngine {
     if (!this.eventListeners.has(event)) {
       this.eventListeners.set(event, new Set());
     }
-    this.eventListeners.get(event)!.add(callback);
+    const listeners = this.eventListeners.get(event);
+    if (listeners) {
+      listeners.add(callback);
+    }
     return () => this.eventListeners.get(event)?.delete(callback);
   }
 
@@ -174,4 +175,3 @@ export class CanvasEngine {
     this.emit('canvas:loaded', this.state);
   }
 }
-

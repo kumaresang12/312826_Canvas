@@ -80,9 +80,29 @@ export const AI_PROMPT_NODE: NodeDefinition = {
   icon: 'brain',
   defaultSize: { width: 280, height: 180 },
   ports: [
-    { id: 'input', name: 'Input', direction: 'input', dataType: 'text', required: true, multiple: false },
-    { id: 'context', name: 'Context', direction: 'input', dataType: 'any', required: false, multiple: true },
-    { id: 'output', name: 'Output', direction: 'output', dataType: 'text', required: false, multiple: false },
+    {
+      id: 'input',
+      name: 'Input',
+      direction: 'input',
+      dataType: 'text',
+      required: true,
+      multiple: false,
+    },
+    {
+      id: 'context',
+      name: 'Context',
+      direction: 'input',
+      dataType: 'any',
+      required: false,
+      multiple: true,
+    },
+    {
+      id: 'output',
+      name: 'Output',
+      direction: 'output',
+      dataType: 'text',
+      required: false,
+      multiple: false,
+    },
   ],
 };
-

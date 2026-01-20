@@ -1,7 +1,7 @@
 {
   "name": "@reinvention-ai/canvas-core",
   "$schema": "../../../node_modules/nx/schemas/project-schema.json",
-  "sourceRoot": "packages/canvas/src",
+  "sourceRoot": "packages/canvas/library",
   "projectType": "library",
   "tags": ["scope:canvas", "type:library", "lang:typescript"],
   "targets": {
@@ -10,44 +10,43 @@
       "outputs": ["{projectRoot}/dist"],
       "options": {
         "command": "pnpm run build",
-        "cwd": "packages/canvas/src"
+        "cwd": "packages/canvas/library"
       }
     },
     "dev": {
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm run dev",
-        "cwd": "packages/canvas/src"
+        "cwd": "packages/canvas/library"
       }
     },
     "test": {
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm run test",
-        "cwd": "packages/canvas/src"
+        "cwd": "packages/canvas/library"
       }
     },
     "lint": {
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm run lint",
-        "cwd": "packages/canvas/src"
+        "cwd": "packages/canvas/library"
       }
     },
     "typecheck": {
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm run typecheck",
-        "cwd": "packages/canvas/src"
+        "cwd": "packages/canvas/library"
       }
     },
     "clean": {
       "executor": "nx:run-commands",
       "options": {
         "command": "pnpm run clean",
-        "cwd": "packages/canvas/src"
+        "cwd": "packages/canvas/library"
       }
     }
   }
 }
-
