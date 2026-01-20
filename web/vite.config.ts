@@ -1,7 +1,5 @@
-// @ts-ignore - Node.js built-in modules
 import { resolve } from 'path';
 import { fileURLToPath } from 'url';
-// @ts-ignore - Node.js built-in modules
 
 import react from '@vitejs/plugin-react';
 import autoprefixer from 'autoprefixer';
