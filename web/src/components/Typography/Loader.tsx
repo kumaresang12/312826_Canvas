@@ -6,7 +6,10 @@ const Loader: React.FC = () => {
   return (
     <div className="flex flex-col items-center justify-center h-[80vh] bg-white">
       <EllipseLoader />
-      <Typography variant="body-lg" className="mt-4 text-black">
+      <Typography
+        variant="body-lg"
+        className="text-neutral-900 mt-4 font-normal text-lg tracking-tight"
+      >
         Loading Client Context Assembly
       </Typography>
       <BsFillHandIndexThumbFill className="text-black text-2xl mt-2" />
