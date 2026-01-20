@@ -39,6 +39,7 @@ export * from './types';
 // ═══════════════════════════════════════════════════════════════════════════
 
 export { Button, type ButtonProps } from './components/Button';
+export { Typography, type TypographyProps, type TypographyVariant } from './components/Typography';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Version Information
