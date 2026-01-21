@@ -21,7 +21,7 @@ export const Input: React.FC<InputProps> = ({
   const hasSuccess = success && !hasError;
 
   const baseClasses =
-    'input-control w-94.75 h-12 px-3.5 py-3.75 rounded-lg bg-bg-default text-[16px] leading-5.25 text-text-primary tracking-[-0.01em] ' +
+    'input-control w-[23.6875rem] h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] ' +
     'outline-none transition-colors duration-150 placeholder:text-text-tertiary disabled:bg-bg-muted disabled:cursor-not-allowed';
 
   const stateClasses = hasError
@@ -31,15 +31,15 @@ export const Input: React.FC<InputProps> = ({
       : 'border border-border-default focus:border-border-focus';
 
   const iconClasses = `
-    ${startIcon ? 'pl-[40px]' : ''}
-    ${endIcon ? 'pr-[40px]' : ''}
+    ${startIcon ? 'pl-[2.5rem]' : ''}
+    ${endIcon ? 'pr-[2.5rem]' : ''}
   `;
 
-  const labelClasses = 'mb-1 text-[12px] font-medium text-text-secondary';
+  const labelClasses = 'mb-[0.25rem] text-caption font-medium text-text-secondary';
 
-  const errorClasses = 'mt-1 text-xs text-danger-text';
+  const errorClasses = 'mt-[0.25rem] text-caption text-danger-text';
 
-  const successClasses = 'mt-1 text-[12px] text-success-text';
+  const successClasses = 'mt-[0.25rem] text-caption text-success-text';
 
   const classes = `${baseClasses} ${stateClasses} ${iconClasses} ${className}`;
 
@@ -49,7 +49,7 @@ export const Input: React.FC<InputProps> = ({
 
       <div className="relative">
         {startIcon && (
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-tertiary">
+          <span className="absolute left-[0.75rem] top-1/2 -translate-y-1/2 text-text-tertiary">
             {startIcon}
           </span>
         )}
@@ -57,7 +57,7 @@ export const Input: React.FC<InputProps> = ({
         <input className={classes} {...props} />
 
         {endIcon && (
-          <span className="absolute right-3 top-1/2 -translate-y-1/2 text-text-tertiary">
+          <span className="absolute right-[0.75rem] top-1/2 -translate-y-1/2 text-text-tertiary">
             {endIcon}
           </span>
         )}
