@@ -8,7 +8,7 @@ export const TypographyExamples: React.FC = () => {
     <div className="space-y-8 p-8 max-w-4xl">
       <section className="flex flex-col items-start gap-4 py-8">
         <Typography variant="hero" className="text-gradient-primary">
-          Reinventionnnnnnnnnnnnnnnnnn
+          Reinvention
         </Typography>
       </section>
 

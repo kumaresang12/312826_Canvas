@@ -1,14 +1,12 @@
 import type { RouteObject } from 'react-router-dom';
 
 import SuccessToastExample from '../components/successToastExample';
-// import Loader from '../components/Typography/Loader';
 import Loader from '../components/Typography/Loader';
 import { TypographyExamples } from '../components/TypographyExamples';
 import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
 import NotFoundPage from '../pages/NotFoundPage';
-// import { SuccessToast } from '@reinvention-ai/canvas-core';
 
 /**
  * Application route configuration
@@ -36,7 +34,7 @@ export const routes: RouteObject[] = [
     element: <Loader />,
   },
   {
-    path: '/success-toaster',
+    path: '/success-toast',
     element: <SuccessToastExample />,
   },
   {

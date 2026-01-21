@@ -20,12 +20,7 @@ const Loader: React.FC<LoaderProps> = ({ text }) => {
   return (
     <div className="flex flex-col items-center justify-center h-[80vh] bg-white">
       <EllipseLoader />
-      <Typography
-        variant="body-lg"
-        className="text-neutral-900 mt-4 font-normal text-lg tracking-tight"
-      >
-        {displayText}
-      </Typography>
+      <Typography variant="body-lg">{displayText}</Typography>
       <BsFillHandIndexThumbFill className="text-black text-2xl mt-2" />
     </div>
   );

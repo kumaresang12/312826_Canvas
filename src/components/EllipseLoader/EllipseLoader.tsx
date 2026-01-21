@@ -30,12 +30,7 @@ const EllipseLoader: React.FC<EllipseLoaderProps> = ({ size = 102, speed = 2, cl
     gap: '1.7px',
   };
 
-  const svgSize = size; // SVG will take the full size of the container
-
-  // Calculate radii based on the actual ellipse dimensions
-  // Ellipse diameter = width, so radius = width / 2, but we need to scale to viewBox (0-100)
-  // ViewBox is 100x100, and container is size x size
-  // So scale factor = 100 / size
+  const svgSize = size;
   const scaleFactor = 100 / size;
 
   return (
@@ -67,7 +62,6 @@ const EllipseLoader: React.FC<EllipseLoaderProps> = ({ size = 102, speed = 2, cl
             <stop offset="0.9526" stopColor="#46AFB8" />
           </linearGradient>
         </defs>
-        {/* Ellipse 1182 - 72.66333232836128px */}
         <g transform="rotate(-38.02 50 50)" className="pulse-1">
           <circle
             cx="50"
@@ -79,7 +73,6 @@ const EllipseLoader: React.FC<EllipseLoaderProps> = ({ size = 102, speed = 2, cl
             opacity="0.5"
           />
         </g>
-        {/* Ellipse 1181 - 82.85032118190003px */}
         <g transform="rotate(-165.14 50 50)" className="pulse-2">
           <circle
             cx="50"
@@ -91,7 +84,6 @@ const EllipseLoader: React.FC<EllipseLoaderProps> = ({ size = 102, speed = 2, cl
             opacity="0.2"
           />
         </g>
-        {/* Ellipse 1183 - 57.51140081454485px */}
         <g transform="rotate(-146.91 50 50)" className="pulse-3">
           <circle
             cx="50"
@@ -103,7 +95,6 @@ const EllipseLoader: React.FC<EllipseLoaderProps> = ({ size = 102, speed = 2, cl
             opacity="0.7"
           />
         </g>
-        {/* Ellipse 1184 - 41.847862243652344px */}
         <g transform="rotate(-90 50 50)" className="pulse-4">
           <circle
             cx="50"
@@ -115,7 +106,6 @@ const EllipseLoader: React.FC<EllipseLoaderProps> = ({ size = 102, speed = 2, cl
             opacity="0.3"
           />
         </g>
-        {/* Ellipse 1185 - 32.964970378874696px */}
         <g transform="rotate(87.35 50 50)" className="pulse-5">
           <circle
             cx="50"
