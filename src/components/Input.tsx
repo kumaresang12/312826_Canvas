@@ -1,6 +1,7 @@
 import React from 'react';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+  id?: string; // Add id prop
   label?: string;
   error?: string;
   success?: string;
@@ -9,6 +10,7 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 }
 
 export const Input: React.FC<InputProps> = ({
+  id,
   label,
   className = '',
   error,
@@ -45,7 +47,11 @@ export const Input: React.FC<InputProps> = ({
 
   return (
     <div className="flex flex-col">
-      {label && <label className={labelClasses}>{label}</label>}
+      {label && (
+        <label htmlFor={id} className={labelClasses}>
+          {label}
+        </label>
+      )}
 
       <div className="relative">
         {startIcon && (
@@ -54,7 +60,7 @@ export const Input: React.FC<InputProps> = ({
           </span>
         )}
 
-        <input className={classes} {...props} />
+        <input id={id} className={classes} {...props} />
 
         {endIcon && (
           <span className="absolute right-[0.75rem] top-1/2 -translate-y-1/2 text-text-tertiary">

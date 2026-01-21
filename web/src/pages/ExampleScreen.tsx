@@ -150,7 +150,7 @@ const ExampleScreen: React.FC = () => {
 
           <h3 className="text-lg font-medium text-text-primary mb-2">Normal Input</h3>
           <div className="flex gap-4 flex-wrap">
-            <Input label="Email" type="email" placeholder="johndoe@example.com" />
+            <Input id="normal-email" label="Email" type="email" placeholder="johndoe@example.com" />
           </div>
 
           <h3 className="text-lg font-medium text-text-primary mb-2 mt-2">
@@ -158,12 +158,14 @@ const ExampleScreen: React.FC = () => {
           </h3>
           <div className="flex gap-4 flex-wrap">
             <Input
+              id="error-email"
               label="Email"
               type="email"
               placeholder="johndoe@example.com"
               error="Enter valid email address"
             />
             <Input
+              id="success-password"
               label="Password"
               type="password"
               placeholder="********"
@@ -176,6 +178,7 @@ const ExampleScreen: React.FC = () => {
           </h3>
           <div className="max-w-md">
             <Input
+              id="functional-email"
               label="Email Address"
               type="email"
               placeholder="Enter your email"
