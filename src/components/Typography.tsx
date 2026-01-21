@@ -13,12 +13,11 @@ export type TypographyVariant =
   | 'caption'
   | 'helper';
 
-export interface TypographyProps {
+export interface TypographyProps extends React.HTMLAttributes<HTMLElement> {
   variant?: TypographyVariant;
   children: React.ReactNode;
   className?: string;
   as?: React.ElementType;
-  [key: string]: any; // Allow additional props for the underlying element
 }
 
 export const Typography = ({

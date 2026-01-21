@@ -20,7 +20,7 @@ const EllipseLoader: React.FC<EllipseLoaderProps> = ({ size = 102, speed = 2, cl
     height: size,
     transform: 'rotate(-90deg)',
     opacity: 1,
-    backdropFilter: 'layer blur(3.8135383129119873px)',
+    backdropFilter: 'blur(3.8135383129119873px)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

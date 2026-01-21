@@ -16,7 +16,7 @@ const SuccessToast: React.FC<SuccessToastProps> = ({ title, projectName, onClose
     try {
       onClose();
     } catch (err) {
-      console.log(err);
+      console.error(err);
     }
   };
 
