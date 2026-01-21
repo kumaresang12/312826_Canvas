@@ -7,7 +7,7 @@ const SuccessToastExample: React.FC = () => {
       <SuccessToast
         title="Project Saved Successfully"
         projectName="Next best move"
-        onClose={() => console.log('Toast closed')}
+        onClose={() => console.info('Toast closed')}
       />
     </div>
   );

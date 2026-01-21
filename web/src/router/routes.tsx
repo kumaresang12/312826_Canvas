@@ -1,12 +1,12 @@
 import type { RouteObject } from 'react-router-dom';
 
+import Loader from '../components/Loader';
 import SuccessToastExample from '../components/successToastExample';
-import Loader from '../components/Typography/Loader';
-import { TypographyExamples } from '../components/TypographyExamples';
 import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import TypographyDemo from '../pages/TypographyDemo';
 
 /**
  * Application route configuration
@@ -27,7 +27,7 @@ export const routes: RouteObject[] = [
   },
   {
     path: '/typography-demo',
-    element: <TypographyExamples />,
+    element: <TypographyDemo />,
   },
   {
     path: '/loader',
