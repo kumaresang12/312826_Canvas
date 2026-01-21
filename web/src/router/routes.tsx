@@ -51,7 +51,7 @@ export const ROUTE_PATHS = {
   CANVAS: '/canvas',
   EXAMPLE: '/example',
   TYPOGRAPHY_DEMO: '/typography-demo',
-  SUCCESS_TOASTER: '/success-toast',
+  SUCCESS_TOAST: '/success-toast',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];

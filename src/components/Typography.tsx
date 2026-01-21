@@ -13,6 +13,21 @@ export type TypographyVariant =
   | 'caption'
   | 'helper';
 
+/**
+ * Props for the Typography component.
+ *
+ * This interface extends {@link React.HTMLAttributes} for a generic
+ * {@link HTMLElement}, so all standard HTML attributes (e.g. `id`, `title`,
+ * `style`, event handlers, etc.) are available at the type level.
+ *
+ * The `className` prop is merged with a set of variant-specific utility
+ * classes and applied to the rendered element. If you provide `className`,
+ * it will be appended to the internally generated classes.
+ *
+ * The `as` prop controls which underlying element is rendered (e.g. `p`,
+ * `h1`, `span`), while `variant` controls the visual style. When `as` is not
+ * specified, a sensible default element is chosen based on `variant`.
+ */
 export interface TypographyProps extends React.HTMLAttributes<HTMLElement> {
   variant?: TypographyVariant;
   children: React.ReactNode;

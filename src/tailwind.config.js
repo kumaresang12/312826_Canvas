@@ -24,7 +24,7 @@ export default {
       },
       fontSize: {
         // Hero / Display
-        hero: ['5.201875rem', { lineHeight: '5.0871875rem', fontWeight: '200' }], // 83.23px / 81.39px
+        hero: ['5.2rem', { lineHeight: '5.1rem', fontWeight: '200' }], // 83.2px / 81.6px
         // Page Headings
         h1: ['1.949375rem', { lineHeight: '2.653125rem', fontWeight: '300' }], // 31.19px / 42.45px
         h2: ['1.875rem', { lineHeight: '1', fontWeight: '300' }], // 30px / 100%
