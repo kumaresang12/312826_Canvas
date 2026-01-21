@@ -40,6 +40,14 @@ export * from './types';
 
 export { Button, type ButtonProps } from './components/Button';
 export { Typography, type TypographyProps, type TypographyVariant } from './components/Typography';
+export {
+  TypographyExamples,
+  HeroExample,
+  HeadingExamples,
+  BodyExamples,
+  HelperExamples,
+  GradientExamples,
+} from './components/TypographyExamples';
 export { default as EllipseLoader } from './components/EllipseLoader/EllipseLoader';
 export { default as SuccessToast } from './components/SuccessToast';
 

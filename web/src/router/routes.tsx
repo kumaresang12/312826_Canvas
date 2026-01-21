@@ -1,7 +1,8 @@
+import { TypographyExamples } from '@reinvention-ai/canvas-core';
 import type { RouteObject } from 'react-router-dom';
 
 import SuccessToastExample from '../components/successToastExample';
-import Loader from '../components/Typography/Loader';
+// import Loader from '../components/Typography/Loader';
 import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
@@ -27,7 +28,7 @@ export const routes: RouteObject[] = [
   },
   {
     path: '/typography-demo',
-    element: <Loader />,
+    element: <TypographyExamples />,
   },
   {
     path: '/success-toaster',
