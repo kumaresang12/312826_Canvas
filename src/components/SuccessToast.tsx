@@ -1,6 +1,6 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
-import { BsCheckCircleFill, BsX } from 'react-icons/bs';
+import { BsCheck, BsX } from 'react-icons/bs';
 
 interface SuccessToastProps {
   title: string;
@@ -10,12 +10,17 @@ interface SuccessToastProps {
 
 const SuccessToast: React.FC<SuccessToastProps> = ({ title, projectName, onClose }) => {
   return (
-    <div className="w-[536px] h-16 bg-white rounded-lg shadow-lg flex items-center justify-between px-4">
+    <div className="fixed bottom-6 left-6 z-50 w-[536px] h-16 bg-white rounded-lg shadow-lg flex items-center justify-between px-4">
       {/* Left Section */}
       <div className="flex items-center gap-3">
-        <div className="w-5 h-5 bg-green-500 rounded-full flex items-center justify-center flex-shrink-0">
-          <BsCheckCircleFill className="text-white text-xs" />
+        {/* Outer rounded square */}
+        <div className="w-8 h-8 bg-green-50 rounded-lg flex items-center justify-center flex-shrink-0">
+          {/* Inner bold green ring circle */}
+          <div className="w-5 h-5 rounded-full border-2 border-[#27B17E] flex items-center justify-center">
+            <BsCheck className="text-[#27B17E] text-sm" />
+          </div>
         </div>
+
         <div className="flex flex-col">
           <Typography
             variant="body-lg"
