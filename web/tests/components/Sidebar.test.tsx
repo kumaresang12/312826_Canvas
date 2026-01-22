@@ -83,15 +83,17 @@ describe('Sidebar Component', () => {
       const toggleButton = screen.getByTitle('Collapse Sidebar');
 
       // Verify user details are visible initially
-      expect(screen.getByText('Matthew Hogger')).toBeVisible();
-      expect(screen.getByText('Solution Architect')).toBeVisible();
+      const userName = screen.getByText('Matthew Hogger');
+      const userRole = screen.getByText('Solution Architect');
+      expect(userName).toBeVisible();
+      expect(userRole).toBeVisible();
 
       // Collapse the sidebar
       fireEvent.click(toggleButton);
 
-      // Verify user details are not visible after collapsing
-      expect(screen.queryByText('Matthew Hogger')).not.toBeInTheDocument();
-      expect(screen.queryByText('Solution Architect')).not.toBeInTheDocument();
+      // Verify user details are hidden (have hidden class) after collapsing
+      expect(userName).toHaveClass('hidden');
+      expect(userRole).toHaveClass('hidden');
     });
   });
 
@@ -155,13 +157,15 @@ describe('Sidebar Component', () => {
   });
 
   describe('Styling and Layout', () => {
+    const getSidebar = () => screen.getByAltText('Reinvention AI').closest('.sidebar-container');
+
     it('should have correct initial width when expanded', () => {
-      const sidebar = screen.getByAltText('Reinvention AI').closest('.sidebar-container');
+      const sidebar = getSidebar();
       expect(sidebar).toHaveClass('w-[260px]');
     });
 
     it('should change width when collapsed', () => {
-      const sidebar = screen.getByAltText('Reinvention AI').closest('.sidebar-container');
+      const sidebar = getSidebar();
       const toggleButton = screen.getByTitle('Collapse Sidebar');
 
       fireEvent.click(toggleButton);
@@ -170,7 +174,7 @@ describe('Sidebar Component', () => {
     });
 
     it('should have transition classes for smooth animation', () => {
-      const sidebar = screen.getByAltText('Reinvention AI').closest('.sidebar-container');
+      const sidebar = getSidebar();
       expect(sidebar).toHaveClass('transition-all', 'duration-300');
     });
   });
@@ -199,17 +203,25 @@ describe('Sidebar Component', () => {
 
   describe('Icon Rendering', () => {
     it('should render correct number of menu items with icons', () => {
-      // Use screen.getAllByRole to target buttons (menu items)
-      const menuButtons = screen.getAllByRole('button', {
-        name: /ai starters|dashboard|actions|reinvent|discover|ai build|agent store|start chat/i,
-      });
-      expect(menuButtons.length).toBeGreaterThanOrEqual(8);
+      const menuItemLabels = [
+        'AI Starters',
+        'Dashboard',
+        'Actions',
+        'Reinvent',
+        'Discover',
+        'AI Build',
+        'Agent Store',
+        'Start Chat',
+      ];
 
-      // Verify each button contains an icon
-      menuButtons.forEach((button) => {
-        // Check for an element with the class 'w-8' inside the button
-        const icon = button.querySelector('.w-8');
-        expect(icon).toBeInTheDocument();
+      menuItemLabels.forEach((label) => {
+        const menuItemText = screen.getByText(label);
+        const menuItem = menuItemText.closest('.flex.items-center.gap-3');
+        expect(menuItem).toBeInTheDocument();
+
+        // Check for icon container with w-8 class
+        const iconContainer = menuItem?.querySelector('.w-8');
+        expect(iconContainer).toBeInTheDocument();
       });
     });
 
