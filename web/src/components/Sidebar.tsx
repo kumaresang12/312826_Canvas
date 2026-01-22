@@ -33,25 +33,26 @@ const Sidebar: React.FC = () => {
 
   return (
     <div
+      data-testid="sidebar-container"
       className={`
-        sidebar-container
-        h-screen flex flex-col relative font-sans text-text-secondary py-6 box-border
-        transition-all duration-300 ease-in-out rounded-[15px]
+        sidebar-container group
+        h-screen flex flex-col relative font-sans text-text-secondary py-[var(--spacing-lg)] box-border
+        transition-all duration-300 ease-in-out rounded-[1rem]
         ${
           isCollapsed
-            ? 'w-[90px] border-none bg-transparent overflow-visible'
-            : 'w-[260px] bg-bg-default border-r border-border-default'
+            ? 'w-[5.625rem] border-none bg-transparent overflow-visible'
+            : 'w-[16.25rem] bg-bg-default border-r border-border-default'
         }
       `}
     >
       <div
         className={`
-          h-10 flex items-center px-6 mb-6 transition-all duration-300
-          ${isCollapsed ? 'w-[260px]' : ''}
+          h-[2.5rem] flex items-center px-[var(--spacing-lg)] mb-[var(--spacing-lg)] transition-all duration-300
+          ${isCollapsed ? 'w-[16.25rem]' : ''}
         `}
       >
-        <div className="flex items-center gap-3 cursor-pointer">
-          <img src={reinventionLogo} alt="Reinvention AI" className="h-6 flex-shrink-0" />
+        <div className="flex items-center gap-[var(--spacing-sm)] cursor-pointer">
+          <img src={reinventionLogo} alt="Reinvention AI" className="h-[1.5rem] flex-shrink-0" />
         </div>
       </div>
 
@@ -60,26 +61,26 @@ const Sidebar: React.FC = () => {
           flex-1 flex flex-col transition-all duration-300
           ${
             isCollapsed
-              ? 'py-5 mx-2.5 my-0 border border-border-special rounded-[40px] bg-bg-default h-[calc(100%-80px)] overflow-hidden items-center'
-              : 'px-4'
+              ? 'py-[var(--spacing-md)] mx-[var(--spacing-sm)] my-0 border border-border-special rounded-[2.5rem] bg-bg-default h-[calc(100%-5rem)] overflow-hidden items-center'
+              : 'px-[var(--spacing-md)]'
           }
         `}
       >
-        <div className="flex-1 flex flex-col gap-2 w-full">
+        <div className="flex-1 flex flex-col gap-[var(--spacing-xs)] w-full">
           {menuItems.map((item) => (
             <div
               key={item.id}
               className={`
-                flex items-center gap-3 rounded-lg cursor-pointer h-[31px]
+                flex items-center gap-[var(--spacing-sm)] rounded-lg cursor-pointer h-[1.9375rem]
                 transition-all duration-200
-                ${isCollapsed ? 'justify-center p-0 w-12 self-center py-1.5' : 'px-2.5'}
+                ${isCollapsed ? 'justify-center p-0 w-[3rem] self-center py-[var(--spacing-xs)]' : 'px-[var(--spacing-sm)]'}
                 ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-bg-muted'}
               `}
               onClick={() => setActiveItem(item.id)}
             >
               <div
                 className={`
-                  flex items-center justify-center w-8 h-8 flex-shrink-0
+                  flex items-center justify-center w-[2rem] h-[2rem] flex-shrink-0
                   transition-all duration-200
                   ${
                     activeItem === item.id
@@ -88,12 +89,12 @@ const Sidebar: React.FC = () => {
                   }
                 `}
               >
-                <item.icon sx={{ fontSize: 20 }} />
+                <item.icon sx={{ fontSize: '1.25rem' }} />
               </div>
               <span
                 className={`
-                  text-sm whitespace-nowrap transition-opacity duration-200
-                  ${activeItem === item.id ? 'font-bold text-text-accent' : 'font-normal'}
+                  text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-200
+                  ${activeItem === item.id ? 'font-semibold text-text-accent' : 'font-normal'}
                   ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}
                 `}
               >
@@ -103,10 +104,10 @@ const Sidebar: React.FC = () => {
           ))}
 
           {!isCollapsed && (
-            <div className="mt-6 border-t border-bg-muted pt-4">
-              <div className="flex justify-between items-center px-3 text-[13px] text-text-tertiary cursor-pointer">
+            <div className="mt-[var(--spacing-lg)] border-t border-bg-muted pt-[var(--spacing-md)]">
+              <div className="flex justify-between items-center px-[var(--spacing-sm)] text-[0.8125rem] text-text-tertiary cursor-pointer">
                 <span>Recent Chats</span>
-                <ExpandMore sx={{ fontSize: 16 }} />
+                <ExpandMore sx={{ fontSize: '1rem' }} />
               </div>
             </div>
           )}
@@ -114,20 +115,20 @@ const Sidebar: React.FC = () => {
 
         <div
           className={`
-            pt-4 mt-auto w-full flex
+            pt-[var(--spacing-md)] mt-auto w-full flex
             ${isCollapsed ? 'justify-center' : 'justify-start border-t border-bg-muted'}
           `}
         >
           <div
             className={`
-              flex items-center gap-3 p-2 px-3 cursor-pointer rounded-lg
+              flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] cursor-pointer rounded-lg
               transition-all duration-200 hover:bg-bg-muted
               ${isCollapsed ? 'justify-center p-0 w-auto' : 'w-full'}
             `}
           >
-            <div className="w-9 h-9 rounded-full bg-bg-muted relative overflow-hidden flex-shrink-0">
+            <div className="w-[2.25rem] h-[2.25rem] rounded-full bg-bg-muted relative overflow-hidden flex-shrink-0">
               <img src={avatarImage} alt="User" className="w-full h-full object-cover" />
-              <div className="absolute bottom-0.5 right-0.5 w-2 h-2 bg-success border border-bg-default rounded-full" />
+              <div className="absolute bottom-[0.125rem] right-[0.125rem] w-[0.5rem] h-[0.5rem] bg-success border border-bg-default rounded-full" />
             </div>
             <div
               className={`
@@ -135,10 +136,10 @@ const Sidebar: React.FC = () => {
                 ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}
               `}
             >
-              <div className="text-sm font-semibold text-text-primary whitespace-nowrap">
+              <div className="text-[var(--font-size-body-sm)] font-semibold text-text-primary whitespace-nowrap">
                 Matthew Hogger
               </div>
-              <div className="text-xs text-text-secondary whitespace-nowrap">
+              <div className="text-[var(--font-size-caption)] text-text-secondary whitespace-nowrap">
                 Solution Architect
               </div>
             </div>
@@ -149,32 +150,21 @@ const Sidebar: React.FC = () => {
       <button
         className={`
           collapse-toggle
-          absolute top-[335px] w-6 h-6 bg-bg-default border border-border-default
+          absolute top-[20.9375rem] w-[1.5rem] h-[1.5rem] bg-bg-default border border-border-default
           rounded-full flex items-center justify-center cursor-pointer
           text-text-secondary shadow-sm z-10
           transition-opacity duration-200 ease-in-out
-          ${isCollapsed ? '-right-2.5' : '-right-3'}
+          ${isCollapsed ? '-right-[0.625rem]' : '-right-[0.75rem]'}
         `}
         onClick={() => setIsCollapsed(!isCollapsed)}
         title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
       >
         {isCollapsed ? (
-          <ChevronRight sx={{ fontSize: 16 }} />
+          <ChevronRight sx={{ fontSize: '1rem' }} />
         ) : (
-          <ChevronLeft sx={{ fontSize: 16 }} />
+          <ChevronLeft sx={{ fontSize: '1rem' }} />
         )}
       </button>
-
-      <style>{`
-        .sidebar-container .collapse-toggle {
-          opacity: 0;
-          pointer-events: none;
-        }
-        .sidebar-container:hover .collapse-toggle {
-          opacity: 1;
-          pointer-events: auto;
-        }
-      `}</style>
     </div>
   );
 };
