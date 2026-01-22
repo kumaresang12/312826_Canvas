@@ -16,14 +16,12 @@ import React, { useState } from 'react';
 import avatarImage from '../assets/avatar.svg';
 import reinventionLogo from '../assets/reinventionLogo.svg';
 
-interface SidebarProps {}
-
-const Sidebar: React.FC<SidebarProps> = () => {
+const Sidebar: React.FC = () => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [activeItem, setActiveItem] = useState('AI Starters');
 
   const menuItems = [
-    { id: 'AI Starters', label: 'AI Starters', icon: AutoAwesome, isSpecial: true },
+    { id: 'AI Starters', label: 'AI Starters', icon: AutoAwesome },
     { id: 'Dashboard', label: 'Dashboard', icon: HomeOutlined },
     { id: 'Actions', label: 'Actions', icon: AssignmentOutlined },
     { id: 'Reinvent', label: 'Reinvent', icon: LightbulbOutlined },
@@ -42,7 +40,7 @@ const Sidebar: React.FC<SidebarProps> = () => {
         ${
           isCollapsed
             ? 'w-[90px] border-none bg-transparent overflow-visible'
-            : 'w-[260px] bg-white border-r border-border-default'
+            : 'w-[260px] bg-bg-default border-r border-border-default'
         }
       `}
     >
@@ -62,7 +60,7 @@ const Sidebar: React.FC<SidebarProps> = () => {
           flex-1 flex flex-col transition-all duration-300
           ${
             isCollapsed
-              ? 'py-5 mx-2.5 my-0 border border-[#CFE5E7] rounded-[40px] bg-white h-[calc(100%-80px)] overflow-hidden items-center'
+              ? 'py-5 mx-2.5 my-0 border border-border-special rounded-[40px] bg-bg-default h-[calc(100%-80px)] overflow-hidden items-center'
               : 'px-4'
           }
         `}
@@ -85,7 +83,7 @@ const Sidebar: React.FC<SidebarProps> = () => {
                   transition-all duration-200
                   ${
                     activeItem === item.id
-                      ? 'rounded-full bg-gradient-to-b from-[#4AA0B5] to-[#D4B667] text-white shadow-sm'
+                      ? 'rounded-full bg-gradient-to-b from-[var(--color-gradient-start)] to-[var(--color-gradient-end)] text-text-inverse shadow-sm'
                       : 'text-text-secondary'
                   }
                 `}
@@ -95,7 +93,7 @@ const Sidebar: React.FC<SidebarProps> = () => {
               <span
                 className={`
                   text-sm whitespace-nowrap transition-opacity duration-200
-                  ${activeItem === item.id ? 'font-bold text-[#1D163D]' : 'font-normal'}
+                  ${activeItem === item.id ? 'font-bold text-text-accent' : 'font-normal'}
                   ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}
                 `}
               >
@@ -129,7 +127,7 @@ const Sidebar: React.FC<SidebarProps> = () => {
           >
             <div className="w-9 h-9 rounded-full bg-bg-muted relative overflow-hidden flex-shrink-0">
               <img src={avatarImage} alt="User" className="w-full h-full object-cover" />
-              <div className="absolute bottom-6 right-0.5 w-2 h-2 bg-[#10B981] border border-white rounded-full" />
+              <div className="absolute bottom-0.5 right-0.5 w-2 h-2 bg-success border border-bg-default rounded-full" />
             </div>
             <div
               className={`
@@ -151,7 +149,7 @@ const Sidebar: React.FC<SidebarProps> = () => {
       <button
         className={`
           collapse-toggle
-          absolute top-[335px] w-6 h-6 bg-white border border-border-default
+          absolute top-[335px] w-6 h-6 bg-bg-default border border-border-default
           rounded-full flex items-center justify-center cursor-pointer
           text-text-secondary shadow-sm z-10
           transition-opacity duration-200 ease-in-out

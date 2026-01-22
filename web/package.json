@@ -32,7 +32,6 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^7.3.7",
     "@reinvention-ai/canvas-core": "workspace:*",
     "react": "^18.3.0",

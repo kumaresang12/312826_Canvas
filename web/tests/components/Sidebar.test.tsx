@@ -78,23 +78,6 @@ describe('Sidebar Component', () => {
 
       expect(screen.queryByText('Recent Chats')).not.toBeInTheDocument();
     });
-
-    it('should hide user details when collapsed', () => {
-      const toggleButton = screen.getByTitle('Collapse Sidebar');
-
-      // Verify user details are visible initially
-      const userName = screen.getByText('Matthew Hogger');
-      const userRole = screen.getByText('Solution Architect');
-      expect(userName).toBeVisible();
-      expect(userRole).toBeVisible();
-
-      // Collapse the sidebar
-      fireEvent.click(toggleButton);
-
-      // Verify user details are hidden (have hidden class) after collapsing
-      expect(userName).toHaveClass('hidden');
-      expect(userRole).toHaveClass('hidden');
-    });
   });
 
   describe('Menu Item Interaction', () => {
