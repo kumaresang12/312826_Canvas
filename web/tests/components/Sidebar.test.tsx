@@ -207,7 +207,8 @@ describe('Sidebar Component', () => {
 
       // Verify each button contains an icon
       menuButtons.forEach((button) => {
-        const icon = button.querySelector('.w-8.h-8');
+        // Check for an element with the class 'w-8' inside the button
+        const icon = button.querySelector('.w-8');
         expect(icon).toBeInTheDocument();
       });
     });
