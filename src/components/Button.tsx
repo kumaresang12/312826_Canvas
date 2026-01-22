@@ -83,7 +83,7 @@ export const Button: React.FC<ButtonProps> = ({
   className,
   id,
   'aria-label': ariaLabel,
-  'aria-describedby': ariaDescribedBy
+  'aria-describedby': ariaDescribedBy,
 }) => {
   // Compute variant classes
   const variantClasses = disabled ? DISABLED_CLASSES : VARIANT_CLASSES[variant];
@@ -92,7 +92,8 @@ export const Button: React.FC<ButtonProps> = ({
   const sizeClasses = SIZE_CLASSES[size];
 
   // Combine all classes using template literal
-  const buttonClassName = `${BASE_CLASSES} ${variantClasses} ${sizeClasses} ${className || ''}`.trim();
+  const buttonClassName =
+    `${BASE_CLASSES} ${variantClasses} ${sizeClasses} ${className || ''}`.trim();
   // Compute dynamic styles for gradient variant
   const dynamicStyle: React.CSSProperties =
     variant === 'gradient' && !disabled
