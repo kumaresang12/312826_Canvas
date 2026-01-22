@@ -82,10 +82,16 @@ describe('Sidebar Component', () => {
     it('should hide user details when collapsed', () => {
       const toggleButton = screen.getByTitle('Collapse Sidebar');
 
+      // Verify user details are visible initially
       expect(screen.getByText('Matthew Hogger')).toBeVisible();
       expect(screen.getByText('Solution Architect')).toBeVisible();
 
+      // Collapse the sidebar
       fireEvent.click(toggleButton);
+
+      // Verify user details are not visible after collapsing
+      expect(screen.queryByText('Matthew Hogger')).not.toBeInTheDocument();
+      expect(screen.queryByText('Solution Architect')).not.toBeInTheDocument();
     });
   });
 
@@ -193,8 +199,17 @@ describe('Sidebar Component', () => {
 
   describe('Icon Rendering', () => {
     it('should render correct number of menu items with icons', () => {
-      const iconContainers = document.querySelectorAll('.w-8.h-8');
-      expect(iconContainers.length).toBeGreaterThanOrEqual(8);
+      // Use screen.getAllByRole to target buttons (menu items)
+      const menuButtons = screen.getAllByRole('button', {
+        name: /ai starters|dashboard|actions|reinvent|discover|ai build|agent store|start chat/i,
+      });
+      expect(menuButtons.length).toBeGreaterThanOrEqual(8);
+
+      // Verify each button contains an icon
+      menuButtons.forEach((button) => {
+        const icon = button.querySelector('.w-8.h-8');
+        expect(icon).toBeInTheDocument();
+      });
     });
 
     it('should highlight active item icon with gradient', () => {
