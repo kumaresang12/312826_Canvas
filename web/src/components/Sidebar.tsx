@@ -52,7 +52,11 @@ const Sidebar: React.FC = () => {
         `}
       >
         <div className="flex items-center gap-[var(--spacing-sm)] cursor-pointer">
-          <img src={reinventionLogo} alt="Reinvention AI" className="h-[1.5rem] flex-shrink-0" />
+          <img
+            src={reinventionLogo}
+            alt="Reinvention AI"
+            className="h-[var(--logo-height)] flex-shrink-0"
+          />
         </div>
       </div>
 
@@ -95,7 +99,7 @@ const Sidebar: React.FC = () => {
                 className={`
                   text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-200
                   ${activeItem === item.id ? 'font-semibold text-text-accent' : 'font-normal'}
-                  ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}
+                  ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
                 `}
               >
                 {item.label}

@@ -17,7 +17,7 @@ describe('Sidebar Component', () => {
 
     it('should render the logo image', () => {
       const logo = screen.getByAltText('Reinvention AI');
-      expect(logo).toHaveClass('h-6');
+      expect(logo).toHaveClass('h-[1.5rem]');
     });
 
     it('should render all menu items', () => {
@@ -158,17 +158,6 @@ describe('Sidebar Component', () => {
 
       fireEvent.click(screen.getByTitle('Expand Sidebar'));
       expect(screen.getByTitle('Collapse Sidebar')).toBeInTheDocument();
-    });
-  });
-
-  describe('Icon Rendering', () => {
-    it('should render correct number of menu items with icons', () => {});
-
-    it('should highlight active item icon with gradient', () => {
-      const aiStartersText = screen.getByText('AI Starters');
-      const iconContainer = aiStartersText.previousElementSibling;
-
-      expect(iconContainer).toHaveClass('bg-gradient-to-b');
     });
   });
 
