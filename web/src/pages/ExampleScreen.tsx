@@ -1,5 +1,5 @@
-import { Button } from '@reinvention-ai/canvas-core';
-import React from 'react';
+import { Button, Input } from '@reinvention-ai/canvas-core';
+import React, { useState } from 'react';
 
 /**
  * Example Screen Component
@@ -13,6 +13,35 @@ import React from 'react';
  * - All tokens from the shared design system
  */
 const ExampleScreen: React.FC = () => {
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [emailSuccess, setEmailSuccess] = useState('');
+
+  const validateEmail = (value: string) => {
+    if (!value) {
+      setEmailError('Email is required');
+      setEmailSuccess('');
+      return false;
+    }
+
+    const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Z0-9-]+\.)+[A-Z]{2,}$/i;
+    if (!emailRegex.test(value)) {
+      setEmailError('Enter a valid email address');
+      setEmailSuccess('');
+      return false;
+    }
+
+    setEmailError('');
+    setEmailSuccess('Valid email address');
+    return true;
+  };
+
+  const handleEmailChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    setEmail(value);
+    validateEmail(value);
+  };
+
   return (
     <div className="min-h-screen bg-bg-default">
       {/* Header Section */}
@@ -110,6 +139,63 @@ const ExampleScreen: React.FC = () => {
             <Button variant="outlined" size="md">
               Outlined Button
             </Button>
+          </div>
+        </div>
+
+        {/* Input Examples */}
+        <div className="bg-bg-elevated border border-border-default rounded-lg p-6 mb-6">
+          <h2 className="text-2xl font-semibold text-text-primary mb-4">
+            Using Reusable Input Component
+          </h2>
+
+          <h3 className="text-lg font-medium text-text-primary mb-2">Normal Input (Static Demo)</h3>
+          <div className="flex gap-4 flex-wrap">
+            <Input
+              className="w-60"
+              id="normal-email"
+              label="Email"
+              type="email"
+              placeholder="johndoe@example.com"
+            />
+          </div>
+
+          <h3 className="text-lg font-medium text-text-primary mb-2 mt-2">
+            Error and Success State (Static Demo)
+          </h3>
+          <div className="flex gap-4 flex-wrap">
+            <Input
+              id="error-email"
+              className="w-60"
+              label="Email"
+              type="email"
+              placeholder="johndoe@example.com"
+              error="Enter valid email address"
+            />
+            <Input
+              id="success-password"
+              className="w-60"
+              label="Password"
+              type="password"
+              placeholder="********"
+              success="Strong password"
+            />
+          </div>
+
+          <h3 className="text-lg font-medium text-text-primary mb-2 mt-4">
+            Functional Input with Validation
+          </h3>
+          <div className="max-w-md">
+            <Input
+              id="functional-email"
+              className="w-60"
+              label="Email Address"
+              type="email"
+              placeholder="Enter your email"
+              value={email}
+              onChange={handleEmailChange}
+              error={emailError}
+              success={emailSuccess}
+            />
           </div>
         </div>
 
