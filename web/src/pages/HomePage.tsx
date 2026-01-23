@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+
 import { Button } from '../../../src/index';
 import { ROUTE_PATHS } from '../router/routes';
 
@@ -28,10 +29,10 @@ const HomePage: React.FC = () => {
           </div>
         </div>
 
-        <Link
-          to={ROUTE_PATHS.CANVAS}
-        >
-          <Button variant="gradient" size="lg">Open Canvas</Button>
+        <Link to={ROUTE_PATHS.CANVAS}>
+          <Button variant="gradient" size="lg">
+            Open Canvas
+          </Button>
         </Link>
       </div>
     </div>
