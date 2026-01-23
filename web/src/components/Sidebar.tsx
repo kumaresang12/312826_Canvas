@@ -41,15 +41,15 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
   };
 
   const handleLogoClick = () => {
-    console.log('Navigate to home');
+    // TODO: Implement navigation to home page section
   };
 
   const handleRecentChatsToggle = () => {
-    console.log('Toggle recent chats');
+    // TODO: Implement toggling of the recent chats section
   };
 
   const handleUserProfileClick = () => {
-    console.log('Open user profile');
+    // TODO: Implement navigation to the home view when the logo is clicked.
   };
 
   return (
@@ -136,7 +136,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
               <span
                 className={`
                   text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-200
-                  ${activeItem === item.id ? 'font-bold text-text-accent' : 'font-normal'}
+                  ${activeItem === item.id ? 'font-semibold text-text-accent' : 'font-normal'}
                   ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
                 `}
               >

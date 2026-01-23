@@ -347,13 +347,18 @@ describe('Sidebar Component', () => {
     });
   });
 
-  it('should have AI Starters as active item by default', () => {
-    const aiStartersText = screen.getByText('AI Starters');
+  describe('Initial Rendering', () => {
+    beforeEach(() => {
+      render(<Sidebar />);
+    });
+    it('should have AI Starters as active item by default', () => {
+      const aiStartersText = screen.getByText('AI Starters');
 
-    const menuItem = aiStartersText.closest('button');
-    expect(menuItem).toHaveAttribute('aria-current', 'page');
-    expect(menuItem).toHaveAttribute('data-active', 'true');
+      const menuItem = aiStartersText.closest('button');
+      expect(menuItem).toHaveAttribute('aria-current', 'page');
+      expect(menuItem).toHaveAttribute('data-active', 'true');
 
-    expect(aiStartersText).toHaveClass('font-semibold');
+      expect(aiStartersText).toHaveClass('font-semibold');
+    });
   });
 });
