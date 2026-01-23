@@ -1,0 +1,31 @@
+/**
+ * Gradient Typography Utilities
+ *
+ * Reusable gradient text styles using background-clip technique.
+ * Apply via className="text-gradient-primary" or id="gradient-title"
+ *
+ * Gradient Definition: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%)
+ * Technique: background-clip: text with transparent text fill
+ */
+
+// ========================================
+//     GRADIENT TEXT UTILITIES
+// ========================================
+
+/* Primary gradient for text - apply via className */
+.text-gradient-primary {
+  background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-size: 100% 100%;
+}
+
+/* Gradient applied via id */
+#gradient-title {
+  background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-size: 100% 100%;
+}

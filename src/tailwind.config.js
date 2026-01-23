@@ -24,28 +24,47 @@ export default {
         ],
       },
       fontSize: {
-        // Headings
-        h1: ['3.5rem', { lineHeight: '4rem', fontWeight: '700' }], // text-5xl
-        h2: ['2.75rem', { lineHeight: '3.25rem', fontWeight: '700' }], // text-4xl
-        h3: ['2.25rem', { lineHeight: '2.75rem', fontWeight: '700' }], // text-3xl
-        h4: ['1.75rem', { lineHeight: '2.25rem', fontWeight: '700' }], // text-2xl
-        // Subheading
-        subheading: ['1.375rem', { lineHeight: '2rem', fontWeight: '600' }], // text-xl
+        // Hero / Display
+        hero: ['5.2rem', { lineHeight: '5.1rem', fontWeight: '200' }], // 83.2px / 81.6px
+        // Page Headings
+        h1: ['1.949375rem', { lineHeight: '2.653125rem', fontWeight: '300' }], // 31.19px / 42.45px
+        h2: ['1.875rem', { lineHeight: '1', fontWeight: '300' }], // 30px / 100%
+        h3: ['1.125rem', { lineHeight: '1.25rem', fontWeight: '500' }], // 18px / 20px
+        // Subheadings / Labels
+        subheading: ['0.95rem', { lineHeight: '1.1875rem', fontWeight: '400' }], // 15.2px / 19px
         // Body Text
-        'body-lg': ['1.125rem', { lineHeight: '1.75rem', fontWeight: '400' }], // text-lg
-        'body-md': ['1rem', { lineHeight: '1.5rem', fontWeight: '400' }], // text-base
-        'body-sm': ['0.875rem', { lineHeight: '1.25rem', fontWeight: '400' }], // text-sm
+        'body-lg': ['0.875rem', { lineHeight: '1.25rem', fontWeight: '400' }], // 14px / 20px
+        'body-md': ['0.875rem', { lineHeight: '1', fontWeight: '400' }], // 14px / 100%
+        'body-sm': ['0.75rem', { lineHeight: '1.25rem', fontWeight: '400' }], // 12px / 20px
         // Helper / Caption
-        caption: ['0.75rem', { lineHeight: '1rem', fontWeight: '400' }], // text-xs
-        helper: ['0.625rem', { lineHeight: '0.875rem', fontWeight: '400' }], // text-xxs
+        caption: ['0.875rem', { lineHeight: '1.125rem', fontWeight: '400' }], // 14px / 18px
+        helper: ['0.75rem', { lineHeight: '1', fontWeight: '400' }], // 12px / 100%
       },
       fontWeight: {
         // Graphik font weights
+        extralight: '200',
         light: '300',
         regular: '400',
         medium: '500',
         semibold: '600',
         bold: '700',
+      },
+      letterSpacing: {
+        // Typography letter spacing
+        hero: '-0.04em', // -4%
+        h1: '-0.04em', // -4%
+        h3: '-0.01em', // -1%
+        subheading: '0.32em', // 32%
+        'body-lg': '-0.01em', // -1%
+        'body-sm': '-0.01em', // -1%
+      },
+      backgroundImage: {
+        // Hero gradient
+        'hero-gradient': 'linear-gradient(90deg, #46AFB8 0%, #D9A439 100%)',
+      },
+      textColor: {
+        // Gradient text colors
+        'gradient-primary': 'transparent',
       },
       colors: {
         // Brand colors
@@ -58,13 +77,13 @@ export default {
           DEFAULT: 'var(--color-secondary)',
           hover: 'var(--color-secondary-hover)',
         },
-        // Text colors
+        // Text colors (from Figma specs)
         text: {
-          primary: 'var(--color-text-primary)',
-          secondary: 'var(--color-text-secondary)',
-          tertiary: 'var(--color-text-tertiary)',
-          inverse: 'var(--color-text-inverse)',
-          accent: 'var(--color-text-accent)',
+          primary: '#000000', // h1, h3
+          secondary: '#1A2842', // h2
+          tertiary: '#1D163D', // subheading, body-lg, body-sm, helper
+          caption: '#74777A', // caption
+          hero: 'transparent', // hero uses gradient
         },
         // Background / Surface colors
         bg: {

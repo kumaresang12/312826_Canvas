@@ -1,10 +1,12 @@
 import type { RouteObject } from 'react-router-dom';
 
+import Loader from '../components/Loader';
+import SuccessToastExample from '../components/successToastExample';
 import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
 import NotFoundPage from '../pages/NotFoundPage';
-import { TypographyDemo } from '../pages/TypographyDemo';
+import TypographyDemo from '../pages/TypographyDemo';
 
 /**
  * Application route configuration
@@ -28,6 +30,14 @@ export const routes: RouteObject[] = [
     element: <TypographyDemo />,
   },
   {
+    path: '/loader',
+    element: <Loader />,
+  },
+  {
+    path: '/success-toast',
+    element: <SuccessToastExample />,
+  },
+  {
     path: '*',
     element: <NotFoundPage />,
   },
@@ -41,6 +51,7 @@ export const ROUTE_PATHS = {
   CANVAS: '/canvas',
   EXAMPLE: '/example',
   TYPOGRAPHY_DEMO: '/typography-demo',
+  SUCCESS_TOAST: '/success-toast',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
