@@ -24,7 +24,7 @@ const ExampleScreen: React.FC = () => {
       return false;
     }
 
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    const emailRegex = /^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[A-Z0-9-]+\.)+[A-Z]{2,}$/i;
     if (!emailRegex.test(value)) {
       setEmailError('Enter a valid email address');
       setEmailSuccess('');
@@ -148,17 +148,24 @@ const ExampleScreen: React.FC = () => {
             Using Reusable Input Component
           </h2>
 
-          <h3 className="text-lg font-medium text-text-primary mb-2">Normal Input</h3>
+          <h3 className="text-lg font-medium text-text-primary mb-2">Normal Input (Static Demo)</h3>
           <div className="flex gap-4 flex-wrap">
-            <Input id="normal-email" label="Email" type="email" placeholder="johndoe@example.com" />
+            <Input
+              className="w-60"
+              id="normal-email"
+              label="Email"
+              type="email"
+              placeholder="johndoe@example.com"
+            />
           </div>
 
           <h3 className="text-lg font-medium text-text-primary mb-2 mt-2">
-            Error and Success state
+            Error and Success State (Static Demo)
           </h3>
           <div className="flex gap-4 flex-wrap">
             <Input
               id="error-email"
+              className="w-60"
               label="Email"
               type="email"
               placeholder="johndoe@example.com"
@@ -166,6 +173,7 @@ const ExampleScreen: React.FC = () => {
             />
             <Input
               id="success-password"
+              className="w-60"
               label="Password"
               type="password"
               placeholder="********"
@@ -179,6 +187,7 @@ const ExampleScreen: React.FC = () => {
           <div className="max-w-md">
             <Input
               id="functional-email"
+              className="w-60"
               label="Email Address"
               type="email"
               placeholder="Enter your email"

@@ -23,7 +23,7 @@ export const Input: React.FC<InputProps> = ({
   const hasSuccess = success && !hasError;
 
   const baseClasses =
-    'input-control w-[23.6875rem] h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] ' +
+    'input-control h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] ' +
     'outline-none transition-colors duration-150 placeholder:text-text-tertiary disabled:bg-bg-muted disabled:cursor-not-allowed';
 
   const stateClasses = hasError
