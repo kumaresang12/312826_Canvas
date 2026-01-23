@@ -1,7 +1,7 @@
 import React from 'react';
 
 export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
-  id?: string; // Add id prop
+  id?: string;
   label?: string;
   error?: string;
   success?: string;
@@ -24,7 +24,7 @@ export const Input: React.FC<InputProps> = ({
 
   const baseClasses =
     'input-control h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] ' +
-    'outline-none transition-colors duration-150 placeholder:text-text-tertiary disabled:bg-bg-muted disabled:cursor-not-allowed';
+    'focus:ring-2 focus:ring-border-focus focus:ring-offset-2 transition-colors duration-150 placeholder:text-text-tertiary disabled:bg-bg-muted disabled:cursor-not-allowed';
 
   const stateClasses = hasError
     ? 'border border-danger focus:border-danger'
