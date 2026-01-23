@@ -1,35 +1,44 @@
-import {
-  AddCommentOutlined,
-  AssignmentOutlined,
-  AutoAwesome,
-  ChevronLeft,
-  ChevronRight,
-  ExpandMore,
-  ExploreOutlined,
-  GridViewOutlined,
-  HomeOutlined,
-  LightbulbOutlined,
-  SyncOutlined,
-} from '@mui/icons-material';
 import React, { useState } from 'react';
+import {
+  AiOutlineAppstore,
+  AiOutlineBulb,
+  AiOutlineComment,
+  AiOutlineCompass,
+  AiOutlineHome,
+  AiOutlineSync,
+} from 'react-icons/ai';
+import { BsStars } from 'react-icons/bs';
+import { HiChevronLeft, HiChevronRight } from 'react-icons/hi';
+import { IoIosArrowDown } from 'react-icons/io';
+import { MdOutlineAssignment } from 'react-icons/md';
 
 import avatarImage from '../assets/avatar.svg';
 import reinventionLogo from '../assets/reinventionLogo.svg';
 
-const Sidebar: React.FC = () => {
+interface SidebarProps {
+  onToggle?: (collapsed: boolean) => void;
+}
+
+const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [activeItem, setActiveItem] = useState('AI Starters');
 
   const menuItems = [
-    { id: 'AI Starters', label: 'AI Starters', icon: AutoAwesome },
-    { id: 'Dashboard', label: 'Dashboard', icon: HomeOutlined },
-    { id: 'Actions', label: 'Actions', icon: AssignmentOutlined },
-    { id: 'Reinvent', label: 'Reinvent', icon: LightbulbOutlined },
-    { id: 'Discover', label: 'Discover', icon: ExploreOutlined },
-    { id: 'AI Build', label: 'AI Build', icon: SyncOutlined },
-    { id: 'Agent Store', label: 'Agent Store', icon: GridViewOutlined },
-    { id: 'Start Chat', label: 'Start Chat', icon: AddCommentOutlined },
+    { id: 'AI Starters', label: 'AI Starters', icon: <BsStars /> },
+    { id: 'Dashboard', label: 'Dashboard', icon: <AiOutlineHome /> },
+    { id: 'Actions', label: 'Actions', icon: <MdOutlineAssignment /> },
+    { id: 'Reinvent', label: 'Reinvent', icon: <AiOutlineBulb /> },
+    { id: 'Discover', label: 'Discover', icon: <AiOutlineCompass /> },
+    { id: 'AI Build', label: 'AI Build', icon: <AiOutlineSync /> },
+    { id: 'Agent Store', label: 'Agent Store', icon: <AiOutlineAppstore /> },
+    { id: 'Start Chat', label: 'Start Chat', icon: <AiOutlineComment /> },
   ];
+
+  const handleToggle = () => {
+    const newCollapsedState = !isCollapsed;
+    setIsCollapsed(newCollapsedState);
+    onToggle?.(newCollapsedState);
+  };
 
   return (
     <div
@@ -40,10 +49,11 @@ const Sidebar: React.FC = () => {
         transition-all duration-300 ease-in-out rounded-[1rem]
         ${
           isCollapsed
-            ? 'w-[5.625rem] border-none bg-transparent overflow-visible'
+            ? 'w-[5.625rem] border-none bg-transparent'
             : 'w-[16.25rem] bg-bg-default border-r border-border-default'
         }
       `}
+      style={{ overflow: 'visible' }}
     >
       <div
         className={`
@@ -88,12 +98,12 @@ const Sidebar: React.FC = () => {
                   transition-all duration-200
                   ${
                     activeItem === item.id
-                      ? 'rounded-full bg-gradient-to-b from-[var(--color-gradient-start)] to-[var(--color-gradient-end)] text-text-inverse shadow-sm'
+                      ? 'rounded-full bg-gradient-to-b from-[var(--color-gradient-start)] to-[var(--color-gradient-end)] text-white shadow-sm'
                       : 'text-text-secondary'
                   }
                 `}
               >
-                <item.icon sx={{ fontSize: '1.25rem' }} />
+                {item.icon}
               </div>
               <span
                 className={`
@@ -111,7 +121,7 @@ const Sidebar: React.FC = () => {
             <div className="mt-[var(--spacing-lg)] border-t border-bg-muted pt-[var(--spacing-md)]">
               <div className="flex justify-between items-center px-[var(--spacing-sm)] text-[0.8125rem] text-text-tertiary cursor-pointer">
                 <span>Recent Chats</span>
-                <ExpandMore sx={{ fontSize: '1rem' }} />
+                <IoIosArrowDown className="text-text-secondary" />
               </div>
             </div>
           )}
@@ -154,19 +164,21 @@ const Sidebar: React.FC = () => {
       <button
         className={`
           collapse-toggle
-          absolute top-[20.9375rem] w-[1.5rem] h-[1.5rem] bg-bg-default border border-border-default
+          absolute top-1/2 -translate-y-1/2 w-[1.5rem] h-[1.5rem] 
+          bg-white border border-gray-300
           rounded-full flex items-center justify-center cursor-pointer
-          text-text-secondary shadow-sm z-10
-          transition-opacity duration-200 ease-in-out
-          ${isCollapsed ? '-right-[0.625rem]' : '-right-[0.75rem]'}
+          text-gray-600 shadow-md z-50
+          transition-all duration-200 ease-in-out 
+          hover:bg-gray-100 hover:text-gray-900 hover:shadow-lg
+          ${isCollapsed ? '-right-3' : '-right-3'}
         `}
-        onClick={() => setIsCollapsed(!isCollapsed)}
-        title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
+        onClick={handleToggle}
+        aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
       >
         {isCollapsed ? (
-          <ChevronRight sx={{ fontSize: '1rem' }} />
+          <HiChevronRight className="w-4 h-4" />
         ) : (
-          <ChevronLeft sx={{ fontSize: '1rem' }} />
+          <HiChevronLeft className="w-4 h-4" />
         )}
       </button>
     </div>

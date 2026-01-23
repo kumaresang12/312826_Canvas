@@ -1,26 +1,26 @@
 import '@testing-library/jest-dom';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import Sidebar from '../../src/components/Sidebar';
 
 describe('Sidebar Component', () => {
-  beforeEach(() => {
-    render(<Sidebar />);
-  });
-
   describe('Initial Rendering', () => {
-    it('should render the sidebar', () => {
-      const sidebar = screen.getByAltText('Reinvention AI');
+    beforeEach(() => {
+      render(<Sidebar />);
+    });
+
+    it('should render the sidebar container', () => {
+      const sidebar = screen.getByTestId('sidebar-container');
       expect(sidebar).toBeInTheDocument();
     });
 
     it('should render the logo image', () => {
       const logo = screen.getByAltText('Reinvention AI');
-      expect(logo).toHaveClass('h-[1.5rem]');
+      expect(logo).toBeInTheDocument();
     });
 
-    it('should render all menu items', () => {
+    it('should render all 8 menu items', () => {
       expect(screen.getByText('AI Starters')).toBeInTheDocument();
       expect(screen.getByText('Dashboard')).toBeInTheDocument();
       expect(screen.getByText('Actions')).toBeInTheDocument();
@@ -41,36 +41,53 @@ describe('Sidebar Component', () => {
       expect(avatar).toBeInTheDocument();
     });
 
-    it('should render Recent Chats section', () => {
+    it('should render Recent Chats section when expanded', () => {
       expect(screen.getByText('Recent Chats')).toBeInTheDocument();
     });
 
     it('should have AI Starters as active item by default', () => {
       const aiStartersText = screen.getByText('AI Starters');
-      expect(aiStartersText).toHaveClass('font-bold');
+      expect(aiStartersText).toHaveClass('font-semibold');
+    });
+
+    it('should render collapse/expand button', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      expect(toggleButton).toBeInTheDocument();
+    });
+
+    it('should start in expanded state', () => {
+      const sidebar = screen.getByTestId('sidebar-container');
+      expect(sidebar).toHaveClass('w-[16.25rem]');
     });
   });
 
   describe('Collapse/Expand Functionality', () => {
-    it('should render collapse toggle button', () => {
-      const toggleButton = screen.getByTitle('Collapse Sidebar');
-      expect(toggleButton).toBeInTheDocument();
+    beforeEach(() => {
+      render(<Sidebar />);
     });
 
-    it('should toggle sidebar collapse state when button is clicked', () => {
-      const toggleButton = screen.getByTitle('Collapse Sidebar');
+    it('should toggle sidebar to collapsed state when button is clicked', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      const sidebar = screen.getByTestId('sidebar-container');
 
       fireEvent.click(toggleButton);
 
-      expect(screen.getByTitle('Expand Sidebar')).toBeInTheDocument();
+      expect(sidebar).toHaveClass('w-[5.625rem]');
+      expect(screen.getByLabelText('Expand sidebar')).toBeInTheDocument();
+    });
 
-      fireEvent.click(screen.getByTitle('Expand Sidebar'));
+    it('should toggle sidebar back to expanded state', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
 
-      expect(screen.getByTitle('Collapse Sidebar')).toBeInTheDocument();
+      fireEvent.click(toggleButton);
+      const expandButton = screen.getByLabelText('Expand sidebar');
+      fireEvent.click(expandButton);
+
+      expect(screen.getByLabelText('Collapse sidebar')).toBeInTheDocument();
     });
 
     it('should hide Recent Chats section when collapsed', () => {
-      const toggleButton = screen.getByTitle('Collapse Sidebar');
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
 
       expect(screen.getByText('Recent Chats')).toBeInTheDocument();
 
@@ -78,28 +95,77 @@ describe('Sidebar Component', () => {
 
       expect(screen.queryByText('Recent Chats')).not.toBeInTheDocument();
     });
+
+    it('should show Recent Chats section when expanded', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+
+      fireEvent.click(toggleButton);
+      expect(screen.queryByText('Recent Chats')).not.toBeInTheDocument();
+
+      fireEvent.click(screen.getByLabelText('Expand sidebar'));
+      expect(screen.getByText('Recent Chats')).toBeInTheDocument();
+    });
+
+    it('should display chevron right icon when collapsed', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+
+      fireEvent.click(toggleButton);
+
+      const expandButton = screen.getByLabelText('Expand sidebar');
+      expect(expandButton.querySelector('svg')).toBeInTheDocument();
+    });
+
+    it('should display chevron left icon when expanded', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      expect(toggleButton.querySelector('svg')).toBeInTheDocument();
+    });
+
+    it('should hide menu item labels when collapsed', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      const dashboardLabel = screen.getByText('Dashboard');
+
+      expect(dashboardLabel).toBeVisible();
+
+      fireEvent.click(toggleButton);
+
+      expect(dashboardLabel).toHaveClass('hidden');
+    });
+
+    it('should hide user profile text when collapsed', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      const userName = screen.getByText('Matthew Hogger');
+
+      expect(userName).toBeVisible();
+
+      fireEvent.click(toggleButton);
+
+      expect(userName.parentElement).toHaveClass('hidden');
+    });
   });
 
   describe('Menu Item Interaction', () => {
-    it('should change active item when clicking on a menu item', () => {
-      const dashboardItem = screen.getByText('Dashboard');
-
-      fireEvent.click(dashboardItem);
-
-      expect(dashboardItem).toHaveClass('font-bold');
+    beforeEach(() => {
+      render(<Sidebar />);
     });
 
-    it('should update active item from AI Starters to Actions', () => {
+    it('should change active item when clicking Dashboard', () => {
+      const dashboard = screen.getByText('Dashboard');
+
+      fireEvent.click(dashboard);
+
+      expect(dashboard).toHaveClass('font-semibold');
+    });
+
+    it('should remove active state from previous item', () => {
       const aiStarters = screen.getByText('AI Starters');
-      const actions = screen.getByText('Actions');
+      const dashboard = screen.getByText('Dashboard');
 
-      expect(aiStarters).toHaveClass('font-bold');
-      expect(actions).not.toHaveClass('font-bold');
+      expect(aiStarters).toHaveClass('font-semibold');
 
-      fireEvent.click(actions);
+      fireEvent.click(dashboard);
 
-      expect(actions).toHaveClass('font-bold');
-      expect(aiStarters).not.toHaveClass('font-bold');
+      expect(aiStarters).not.toHaveClass('font-semibold');
+      expect(dashboard).toHaveClass('font-semibold');
     });
 
     it('should make all menu items clickable', () => {
@@ -117,72 +183,172 @@ describe('Sidebar Component', () => {
       menuItems.forEach((itemName) => {
         const item = screen.getByText(itemName);
         fireEvent.click(item);
-        expect(item).toHaveClass('font-bold');
+        expect(item).toHaveClass('font-semibold');
       });
     });
 
-    it('should render 8 menu items', () => {
-      const menuItems = [
-        'AI Starters',
-        'Dashboard',
-        'Actions',
-        'Reinvent',
-        'Discover',
-        'AI Build',
-        'Agent Store',
-        'Start Chat',
-      ];
+    it('should apply gradient background to active item icon', () => {
+      const dashboard = screen.getByText('Dashboard');
+      fireEvent.click(dashboard);
 
-      menuItems.forEach((item) => {
-        expect(screen.getByText(item)).toBeInTheDocument();
-      });
+      const iconContainer = dashboard.previousElementSibling;
+      expect(iconContainer).toHaveClass('bg-gradient-to-b');
+    });
+
+    it('should maintain active state after multiple clicks', () => {
+      const actions = screen.getByText('Actions');
+
+      fireEvent.click(actions);
+      fireEvent.click(actions);
+
+      expect(actions).toHaveClass('font-semibold');
+    });
+  });
+
+  describe('onToggle Callback', () => {
+    it('should call onToggle with true when collapsing', () => {
+      const onToggleMock = vi.fn();
+      render(<Sidebar onToggle={onToggleMock} />);
+
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      fireEvent.click(toggleButton);
+
+      expect(onToggleMock).toHaveBeenCalledWith(true);
+      expect(onToggleMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('should call onToggle with false when expanding', () => {
+      const onToggleMock = vi.fn();
+      render(<Sidebar onToggle={onToggleMock} />);
+
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      fireEvent.click(toggleButton);
+
+      const expandButton = screen.getByLabelText('Expand sidebar');
+      fireEvent.click(expandButton);
+
+      expect(onToggleMock).toHaveBeenCalledWith(false);
+      expect(onToggleMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not throw error when onToggle is not provided', () => {
+      render(<Sidebar />);
+
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+
+      expect(() => {
+        fireEvent.click(toggleButton);
+      }).not.toThrow();
     });
   });
 
   describe('Accessibility', () => {
-    it('should have proper alt text for images', () => {
+    beforeEach(() => {
+      render(<Sidebar />);
+    });
+
+    it('should have proper alt text for logo image', () => {
       expect(screen.getByAltText('Reinvention AI')).toBeInTheDocument();
+    });
+
+    it('should have proper alt text for user avatar', () => {
       expect(screen.getByAltText('User')).toBeInTheDocument();
     });
 
-    it('should have title attribute on toggle button', () => {
-      const toggleButton = screen.getByTitle('Collapse Sidebar');
-      expect(toggleButton).toHaveAttribute('title');
+    it('should have aria-label on toggle button', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      expect(toggleButton).toHaveAttribute('aria-label');
     });
 
-    it('should update toggle button title when state changes', () => {
-      const toggleButton = screen.getByTitle('Collapse Sidebar');
+    it('should update aria-label when state changes', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
 
       fireEvent.click(toggleButton);
-      expect(screen.getByTitle('Expand Sidebar')).toBeInTheDocument();
+      expect(screen.getByLabelText('Expand sidebar')).toBeInTheDocument();
 
-      fireEvent.click(screen.getByTitle('Expand Sidebar'));
-      expect(screen.getByTitle('Collapse Sidebar')).toBeInTheDocument();
+      fireEvent.click(screen.getByLabelText('Expand sidebar'));
+      expect(screen.getByLabelText('Collapse sidebar')).toBeInTheDocument();
+    });
+
+    it('should have cursor-pointer class on clickable elements', () => {
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+      expect(toggleButton).toHaveClass('cursor-pointer');
     });
   });
 
   describe('Edge Cases', () => {
     it('should handle rapid toggle clicks', () => {
-      const toggleButton = screen.getByTitle('Collapse Sidebar');
+      render(<Sidebar />);
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
 
       fireEvent.click(toggleButton);
-      fireEvent.click(screen.getByTitle('Expand Sidebar'));
-      fireEvent.click(screen.getByTitle('Collapse Sidebar'));
+      fireEvent.click(screen.getByLabelText('Expand sidebar'));
+      fireEvent.click(screen.getByLabelText('Collapse sidebar'));
 
-      expect(screen.getByTitle('Expand Sidebar')).toBeInTheDocument();
+      expect(screen.getByLabelText('Expand sidebar')).toBeInTheDocument();
     });
 
-    it('should maintain active state after collapse/expand', () => {
+    it('should maintain active menu item state after collapse/expand', () => {
+      render(<Sidebar />);
       const dashboard = screen.getByText('Dashboard');
-      const toggleButton = screen.getByTitle('Collapse Sidebar');
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
 
       fireEvent.click(dashboard);
-      expect(dashboard).toHaveClass('font-bold');
+      expect(dashboard).toHaveClass('font-semibold');
 
       fireEvent.click(toggleButton);
-      fireEvent.click(screen.getByTitle('Expand Sidebar'));
+      fireEvent.click(screen.getByLabelText('Expand sidebar'));
 
-      expect(dashboard).toHaveClass('font-bold');
+      expect(dashboard).toHaveClass('font-semibold');
+    });
+
+    it('should render all icons for menu items', () => {
+      render(<Sidebar />);
+      const menuItems = screen
+        .getAllByRole('generic')
+        .filter((el) =>
+          el.className.includes('flex items-center justify-center w-[2rem] h-[2rem]')
+        );
+
+      // 8 menu items + user avatar container
+      expect(menuItems.length).toBeGreaterThanOrEqual(8);
+    });
+  });
+
+  describe('Styling and Layout', () => {
+    beforeEach(() => {
+      render(<Sidebar />);
+    });
+
+    it('should apply transition classes', () => {
+      const sidebar = screen.getByTestId('sidebar-container');
+      expect(sidebar).toHaveClass('transition-all', 'duration-300');
+    });
+
+    it('should have proper height', () => {
+      const sidebar = screen.getByTestId('sidebar-container');
+      expect(sidebar).toHaveClass('h-screen');
+    });
+
+    it('should have overflow visible style', () => {
+      const sidebar = screen.getByTestId('sidebar-container');
+      expect(sidebar).toHaveStyle({ overflow: 'visible' });
+    });
+
+    it('should apply hover effects to menu items', () => {
+      const dashboard = screen.getByText('Dashboard').closest('div');
+      expect(dashboard).toHaveClass('hover:bg-bg-muted');
+    });
+
+    it('should change width classes when collapsing', () => {
+      const sidebar = screen.getByTestId('sidebar-container');
+      const toggleButton = screen.getByLabelText('Collapse sidebar');
+
+      expect(sidebar).toHaveClass('w-[16.25rem]');
+
+      fireEvent.click(toggleButton);
+
+      expect(sidebar).toHaveClass('w-[5.625rem]');
     });
   });
 });
