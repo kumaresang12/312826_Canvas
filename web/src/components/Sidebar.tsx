@@ -40,6 +40,18 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
     onToggle?.(newCollapsedState);
   };
 
+  const handleLogoClick = () => {
+    console.log('Navigate to home');
+  };
+
+  const handleRecentChatsToggle = () => {
+    console.log('Toggle recent chats');
+  };
+
+  const handleUserProfileClick = () => {
+    console.log('Open user profile');
+  };
+
   return (
     <div
       data-testid="sidebar-container"
@@ -63,8 +75,8 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
       >
         <button
           type="button"
-          className="flex items-center gap-[var(--spacing-sm)] cursor-pointer bg-transparent border-none p-0"
-          onClick={() => {}}
+          className="flex items-center gap-[var(--spacing-sm)] cursor-pointer bg-transparent border-none p-0 hover:opacity-80 transition-opacity"
+          onClick={handleLogoClick}
           aria-label="Reinvention AI Home"
         >
           <img
@@ -137,8 +149,8 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
             <div className="mt-[var(--spacing-lg)] border-t border-bg-muted pt-[var(--spacing-md)]">
               <button
                 type="button"
-                className="flex justify-between items-center px-[var(--spacing-sm)] text-[0.8125rem] text-text-tertiary cursor-pointer w-full bg-transparent border-none text-left"
-                onClick={() => {}}
+                className="flex justify-between items-center px-[var(--spacing-sm)] text-[0.8125rem] text-text-tertiary cursor-pointer w-full bg-transparent border-none text-left hover:text-text-primary transition-colors"
+                onClick={handleRecentChatsToggle}
                 aria-label="Toggle recent chats"
               >
                 <span>Recent Chats</span>
@@ -154,7 +166,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
             pt-[var(--spacing-md)] mt-auto w-full flex bg-transparent border-none text-left cursor-pointer
             ${isCollapsed ? 'justify-center' : 'justify-start border-t border-bg-muted'}
           `}
-          onClick={() => {}}
+          onClick={handleUserProfileClick}
           aria-label="User profile"
         >
           <div
