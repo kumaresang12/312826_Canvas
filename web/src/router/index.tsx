@@ -1,7 +1,7 @@
 import React from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 
-import Layout from '../components/Layout';
+import LoginPage from '../pages/LoginPage';
 
 import { routes } from './routes';
 
@@ -11,7 +11,7 @@ import { routes } from './routes';
 const router = createBrowserRouter([
   {
     path: '/',
-    element: <Layout />,
+    element: <LoginPage />,
     children: routes,
   },
 ]);

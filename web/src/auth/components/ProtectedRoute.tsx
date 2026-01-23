@@ -1,0 +1,45 @@
+import React from 'react';
+import { Navigate, useLocation } from 'react-router-dom';
+
+import Loader from '../../components/Loader';
+import { useAuth } from '../hooks/useAuth';
+
+interface ProtectedRouteProps {
+  children: React.ReactNode;
+  requiredRoles?: string[];
+}
+
+export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requiredRoles }) => {
+  const { status, user } = useAuth();
+  const location = useLocation();
+
+  if (status === 'loading') {
+    return <Loader text="Loading..." />;
+  }
+  if (status === 'error') {
+    return <Navigate to="/unauthorized" replace />;
+  }
+  if (status !== 'authenticated') {
+    // Save current location for redirect after login
+    localStorage.setItem('auth_redirect_path', location.pathname);
+    return <Navigate to="/login" replace />;
+  }
+
+  // Check role-based access
+  if (requiredRoles && requiredRoles.length > 0) {
+    const hasRequiredRole = requiredRoles.some((role) => user?.roles?.includes(role));
+
+    if (!hasRequiredRole) {
+      return (
+        <div className="flex min-h-screen items-center justify-center">
+          <div className="rounded-lg bg-white p-8 shadow-lg">
+            <h2 className="mb-4 text-xl font-semibold text-red-600">Access Denied</h2>
+            <p className="text-gray-700">You don't have permission to access this page.</p>
+          </div>
+        </div>
+      );
+    }
+  }
+
+  return <>{children}</>;
+};

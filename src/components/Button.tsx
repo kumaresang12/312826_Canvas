@@ -27,50 +27,30 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void;
   size?: ButtonSize;
   icon?: string | React.ReactNode;
-  gradientColors?: [string, string];
   className?: string;
   id?: string;
   'aria-label'?: string;
   'aria-describedby'?: string;
 }
 
-// Constants
-const DEFAULT_GRADIENT_COLORS: [string, string] = ['#46AFB8', '#D9A439'];
-
 const BASE_CLASSES =
-  'btn group inline-flex items-center justify-center rounded-md font-medium transition-all duration-200 outline-none gap-2';
+  'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 outline-none';
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'btn--sm text-sm px-3 py-1.5',
-  md: 'btn--md text-base px-4 py-2',
-  lg: 'btn--lg text-lg px-6 py-2',
-} as const;
-
-const DISABLED_CLASSES =
-  'btn--disabled bg-gray-400 text-gray-600 cursor-not-allowed opacity-60 disabled:hover:bg-gray-400 disabled:hover:shadow-none disabled:active:scale-100 disabled:active:contrast-100';
+  sm: 'text-sm px-3 py-1.5',
+  md: 'text-base px-4 py-2',
+  lg: 'text-lg px-6 py-3',
+};
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   primary:
-    'btn--primary bg-primary text-text-inverse hover:bg-primary-hover focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus active:bg-primary-hover active:scale-[0.98] disabled:hover:bg-primary disabled:active:scale-100',
-  secondary:
-    'btn--secondary bg-gray-200 text-gray-800 hover:bg-gray-300 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-gray-400 active:bg-gray-400 active:scale-[0.98] disabled:hover:bg-gray-200 disabled:active:scale-100',
-  gradient:
-    'btn--gradient text-text-inverse shadow-md hover:shadow-lg hover:contrast-[1.1] focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus active:contrast-[0.95] active:scale-[0.98] disabled:hover:shadow-md disabled:hover:contrast-100 disabled:active:contrast-100 disabled:active:scale-100',
-  danger:
-    'btn--danger bg-danger text-white hover:bg-red-600 focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-red-500 active:bg-red-700 active:scale-[0.98] disabled:hover:bg-danger disabled:active:scale-100',
-  outlined:
-    'btn--outlined bg-transparent border-2 border-primary text-primary hover:bg-primary hover:text-text-inverse focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-border-focus active:bg-primary active:text-text-inverse active:scale-[0.98] disabled:hover:bg-transparent disabled:hover:text-primary disabled:active:scale-100 disabled:opacity-60',
-} as const;
+    'bg-primary text-text-inverse hover:bg-primary-hover focus:ring-2 focus:ring-border-focus',
+  secondary: 'bg-secondary text-text-inverse hover:bg-secondary-hover',
+  gradient: 'btn-gradient focus:ring-2 focus:ring-border-focus',
+  danger: 'bg-danger text-text-inverse hover:bg-danger',
+  outlined: 'btn-outlined-gradient text-text-primary',
+};
 
-/**
- * Button Component
- * Supports primary, secondary, gradient, danger, and outlined variants with icon support.
- * @example
- * <Button variant="primary" size="md">Click me</Button>
- * <Button variant="gradient" gradientColors={['#46AFB8', '#D9A439']} icon="🚀">
- *   Gradient Button
- * </Button>
- */
 export const Button: React.FC<ButtonProps> = ({
   children,
   variant = 'primary',
@@ -79,56 +59,29 @@ export const Button: React.FC<ButtonProps> = ({
   type = 'button',
   size = 'md',
   icon,
-  gradientColors = DEFAULT_GRADIENT_COLORS,
   className,
   id,
   'aria-label': ariaLabel,
   'aria-describedby': ariaDescribedBy,
 }) => {
-  // Compute variant classes
-  const variantClasses = disabled ? DISABLED_CLASSES : VARIANT_CLASSES[variant];
-
-  // Compute size classes
-  const sizeClasses = SIZE_CLASSES[size];
-
-  // Combine all classes using template literal
-  const buttonClassName =
-    `${BASE_CLASSES} ${variantClasses} ${sizeClasses} ${className || ''}`.trim();
-  // Compute dynamic styles for gradient variant
-  const dynamicStyle: React.CSSProperties =
-    variant === 'gradient' && !disabled
-      ? ({
-          '--btn-gradient': `linear-gradient(to right, ${gradientColors[0]}, ${gradientColors[1]})`,
-          background: 'var(--btn-gradient)',
-        } as React.CSSProperties)
-      : {};
-
-  // Compute icon className using template literal
-  const iconClassName = `btn__icon transition-transform duration-300 flex items-center ${
-    variant === 'gradient' && !disabled ? 'group-hover:translate-x-1' : ''
-  }`.trim();
-
-  // Handle click with disabled check
-  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
-    if (!disabled && onClick) {
-      onClick(event);
-    }
-  };
-
   return (
     <button
-      type={type}
       id={id}
-      className={buttonClassName}
+      type={type}
       disabled={disabled}
-      onClick={handleClick}
-      style={dynamicStyle}
+      onClick={(e) => !disabled && onClick?.(e)}
+      className={`
+        ${BASE_CLASSES}
+        ${SIZE_CLASSES[size]}
+        ${VARIANT_CLASSES[variant]}
+        ${disabled ? 'opacity-60 pointer-events-none' : ''}
+        ${className || ''}
+      `}
       aria-label={ariaLabel}
       aria-describedby={ariaDescribedBy}
-      aria-disabled={disabled}
     >
       {children}
-      {icon && <span className={iconClassName}>{icon}</span>}
+      {icon && <span className="transition-transform group-hover:translate-x-1">{icon}</span>}
     </button>
   );
 };

@@ -96,6 +96,73 @@
   --color-info-light: #dbeafe;
   --color-info-text: #1e40af;
 
+ /* ======================================================
+     GRADIENT SYSTEM (GLOBAL)
+     ====================================================== */
+
+  --gradient-start: #46afb8;
+  --gradient-end: #d9a439;
+
+  /* Core gradient */
+  --gradient: linear-gradient(
+    to right,
+    var(--gradient-start),
+    var(--gradient-end)
+  );
+
+  /* Semantic aliases */
+  --color-gradient-text-start: var(--gradient-start);
+  --color-gradient-text-end: var(--gradient-end);
+
+  /* Glow colors (login / marketing screens) */
+  --color-glow-start: #d4f4f4;
+  --color-glow-mid: #e8f9f9;
+  --gradient-radial-glow: radial-gradient(
+    circle at center,
+    rgba(70, 175, 184, 0.35),
+    rgba(217, 164, 57, 0.25),
+    transparent 70%
+  );
+
+
+  /* Gradient button */
+  .btn-gradient {
+    background: var(--gradient);
+    color: var(--color-text-inverse);
+    border-radius: 1rem;
+  }
+
+  .btn-gradient:hover,
+  .btn-gradient:focus {
+    filter: brightness(1.1);
+  }
+
+  .btn-gradient:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  /* Outlined gradient button */
+  .btn-outlined-gradient {
+    border: 2px solid transparent;
+    border-radius: 1rem;
+    background:
+      linear-gradient(var(--color-bg-default), var(--color-bg-default)) padding-box,
+      var(--gradient) border-box;
+    color: var(--color-text-primary);
+  }
+
+  .btn-outlined-gradient:hover,
+  .btn-outlined-gradient:focus {
+    background: var(--gradient);
+    color: var(--color-text-inverse);
+  }
+
+  .btn-outlined-gradient:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
   /* ========================================
      SPACING
      ======================================== */
