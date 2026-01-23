@@ -10,11 +10,12 @@ export const AuthCallback: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const isProcessingRef = useRef(false);
 
-  if (getAccessToken()) {
-    window.location.replace('/');
-    return null;
-  }
   useEffect(() => {
+    if (getAccessToken()) {
+      window.location.replace('/');
+      return;
+    }
+
     handleCallback();
   }, []);
 

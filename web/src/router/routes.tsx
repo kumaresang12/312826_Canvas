@@ -13,66 +13,6 @@ import NotFoundPage from '../pages/NotFoundPage';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
-/**
- * Application route configuration
- * Define all routes here for centralized management
- */
-export const routes: RouteObject[] = [
-  {
-    path: '/login',
-    element: <LoginPage />,
-  },
-  {
-    path: '/auth/callback',
-    element: <AuthCallback />,
-  },
-  {
-    path: '/unauthorized',
-    element: <UnauthorizedPage />,
-  },
-  {
-    path: '/',
-    element: (
-      <ProtectedRoute>
-        <Layout />
-      </ProtectedRoute>
-    ),
-    children: [
-      {
-        index: true,
-        element: <HomePage />,
-      },
-      {
-        path: 'canvas',
-        element: <CanvasPage />,
-      },
-      {
-        path: 'example',
-        element: <ExampleScreen />,
-      },
-      {
-        path: 'typography-demo',
-        element: <TypographyDemo />,
-      },
-      {
-        path: 'loader',
-        element: <Loader />,
-      },
-      {
-        path: 'success-toast',
-        element: <SuccessToastExample />,
-      },
-    ],
-  },
-  {
-    path: '*',
-    element: <NotFoundPage />,
-  },
-];
-
-/**
- * Route paths as constants for type-safe navigation
- */
 export const ROUTE_PATHS = {
   HOME: '/',
   CANVAS: '/canvas',
@@ -81,6 +21,30 @@ export const ROUTE_PATHS = {
   SUCCESS_TOAST: '/success-toast',
   LOGIN: '/login',
   AUTH_CALLBACK: '/auth/callback',
+  UNAUTHORIZED: '/unauthorized',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
+
+export const routes: RouteObject[] = [
+  { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
+  { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
+  { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
+  {
+    path: ROUTE_PATHS.HOME,
+    element: (
+      <ProtectedRoute>
+        <Layout />
+      </ProtectedRoute>
+    ),
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'canvas', element: <CanvasPage /> },
+      { path: 'example', element: <ExampleScreen /> },
+      { path: 'typography-demo', element: <TypographyDemo /> },
+      { path: 'loader', element: <Loader /> },
+      { path: 'success-toast', element: <SuccessToastExample /> },
+    ],
+  },
+  { path: '*', element: <NotFoundPage /> },
+];
