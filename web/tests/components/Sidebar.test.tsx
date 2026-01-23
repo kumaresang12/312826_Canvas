@@ -354,6 +354,6 @@ describe('Sidebar Component', () => {
     expect(menuItem).toHaveAttribute('aria-current', 'page');
     expect(menuItem).toHaveAttribute('data-active', 'true');
 
-    expect(aiStartersText).toHaveClass('font-bold');
+    expect(aiStartersText).toHaveClass('font-semibold');
   });
 });
