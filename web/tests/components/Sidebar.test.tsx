@@ -45,11 +45,6 @@ describe('Sidebar Component', () => {
       expect(screen.getByText('Recent Chats')).toBeInTheDocument();
     });
 
-    it('should have AI Starters as active item by default', () => {
-      const aiStartersText = screen.getByText('AI Starters');
-      expect(aiStartersText).toHaveClass('font-semibold');
-    });
-
     it('should render collapse/expand button', () => {
       const toggleButton = screen.getByLabelText('Collapse sidebar');
       expect(toggleButton).toBeInTheDocument();
@@ -350,5 +345,15 @@ describe('Sidebar Component', () => {
 
       expect(sidebar).toHaveClass('w-[5.625rem]');
     });
+  });
+
+  it('should have AI Starters as active item by default', () => {
+    const aiStartersText = screen.getByText('AI Starters');
+
+    const menuItem = aiStartersText.closest('button');
+    expect(menuItem).toHaveAttribute('aria-current', 'page');
+    expect(menuItem).toHaveAttribute('data-active', 'true');
+
+    expect(aiStartersText).toHaveClass('font-bold');
   });
 });

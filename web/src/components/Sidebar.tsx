@@ -61,13 +61,18 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
           ${isCollapsed ? 'w-[16.25rem]' : ''}
         `}
       >
-        <div className="flex items-center gap-[var(--spacing-sm)] cursor-pointer">
+        <button
+          type="button"
+          className="flex items-center gap-[var(--spacing-sm)] cursor-pointer bg-transparent border-none p-0"
+          onClick={() => {}}
+          aria-label="Reinvention AI Home"
+        >
           <img
             src={reinventionLogo}
             alt="Reinvention AI"
             className="h-[var(--logo-height)] flex-shrink-0"
           />
-        </div>
+        </button>
       </div>
 
       <div
@@ -82,15 +87,26 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
       >
         <div className="flex-1 flex flex-col gap-[var(--spacing-xs)] w-full">
           {menuItems.map((item) => (
-            <div
+            <button
               key={item.id}
+              type="button"
+              role="menuitem"
+              tabIndex={0}
+              aria-current={activeItem === item.id ? 'page' : undefined}
+              data-active={activeItem === item.id}
               className={`
                 flex items-center gap-[var(--spacing-sm)] rounded-lg cursor-pointer h-[1.9375rem]
-                transition-all duration-200
+                transition-all duration-200 bg-transparent border-none text-left
                 ${isCollapsed ? 'justify-center p-0 w-[3rem] self-center py-[var(--spacing-xs)]' : 'px-[var(--spacing-sm)]'}
                 ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-bg-muted'}
               `}
               onClick={() => setActiveItem(item.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setActiveItem(item.id);
+                }
+              }}
             >
               <div
                 className={`
@@ -108,34 +124,42 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
               <span
                 className={`
                   text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-200
-                  ${activeItem === item.id ? 'font-semibold text-text-accent' : 'font-normal'}
+                  ${activeItem === item.id ? 'font-bold text-text-accent' : 'font-normal'}
                   ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
                 `}
               >
                 {item.label}
               </span>
-            </div>
+            </button>
           ))}
 
           {!isCollapsed && (
             <div className="mt-[var(--spacing-lg)] border-t border-bg-muted pt-[var(--spacing-md)]">
-              <div className="flex justify-between items-center px-[var(--spacing-sm)] text-[0.8125rem] text-text-tertiary cursor-pointer">
+              <button
+                type="button"
+                className="flex justify-between items-center px-[var(--spacing-sm)] text-[0.8125rem] text-text-tertiary cursor-pointer w-full bg-transparent border-none text-left"
+                onClick={() => {}}
+                aria-label="Toggle recent chats"
+              >
                 <span>Recent Chats</span>
                 <IoIosArrowDown className="text-text-secondary" />
-              </div>
+              </button>
             </div>
           )}
         </div>
 
-        <div
+        <button
+          type="button"
           className={`
-            pt-[var(--spacing-md)] mt-auto w-full flex
+            pt-[var(--spacing-md)] mt-auto w-full flex bg-transparent border-none text-left cursor-pointer
             ${isCollapsed ? 'justify-center' : 'justify-start border-t border-bg-muted'}
           `}
+          onClick={() => {}}
+          aria-label="User profile"
         >
           <div
             className={`
-              flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] cursor-pointer rounded-lg
+              flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] rounded-lg
               transition-all duration-200 hover:bg-bg-muted
               ${isCollapsed ? 'justify-center p-0 w-auto' : 'w-full'}
             `}
@@ -158,7 +182,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
               </div>
             </div>
           </div>
-        </div>
+        </button>
       </div>
 
       <button
