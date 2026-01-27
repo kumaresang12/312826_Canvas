@@ -173,7 +173,7 @@ const LoginPage: React.FC = () => {
                       className="pt-3 text-center text-text-secondary text-xs"
                     >
                       Having trouble signing in?{' '}
-                      <a className="font-medium text-info hover:underline">Contact IT Support</a>
+                      <a href="#" className="font-medium text-info hover:underline">Contact IT Support</a>
                     </Typography>
                   </form>
                 </div>
