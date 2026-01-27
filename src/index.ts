@@ -37,12 +37,13 @@ export * from './types';
 // ═══════════════════════════════════════════════════════════════════════════
 // UI Components (Reusable React Components)
 // ═══════════════════════════════════════════════════════════════════════════
-
 export { Button, type ButtonProps } from './components/Button';
 export { default as EllipseLoader } from './components/EllipseLoader/EllipseLoader';
+export { Input, type InputProps } from './components/Input';
 export { default as SuccessToast } from './components/SuccessToast';
 export { Typography } from './components/Typography';
 export type { TypographyProps, TypographyVariant } from './components/Typography';
+
 // ═══════════════════════════════════════════════════════════════════════════
 // Version Information
 // ═══════════════════════════════════════════════════════════════════════════
