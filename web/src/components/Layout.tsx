@@ -67,7 +67,7 @@ const Layout: React.FC = () => {
       </nav>
 
       {/* Main Content Area */}
-      <main className="max-w-7xl mx-auto">
+      <main className="w-full h-full">
         <Outlet />
       </main>
     </div>
