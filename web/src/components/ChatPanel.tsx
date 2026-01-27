@@ -1,6 +1,6 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
 import React from 'react';
-import { MdClose, MdAdd, MdMic, MdSend } from 'react-icons/md';
+import { MdAdd, MdClose, MdMic, MdSend } from 'react-icons/md';
 
 import type { ChatTab } from '../hooks/useChatTabs';
 import type { ChatMessage } from '../hooks/useSession';
