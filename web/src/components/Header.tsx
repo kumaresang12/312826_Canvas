@@ -54,9 +54,6 @@ const Header: React.FC = () => {
         />
 
         {/* User avatar */}
-        <div className="app-header__avatar">
-          <div className="app-header__avatar-placeholder" />
-        </div>
       </div>
     </header>
   );

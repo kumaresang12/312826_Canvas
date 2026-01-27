@@ -57,9 +57,8 @@ const EllipseLoader: React.FC<EllipseLoaderProps> = ({ size = 102, speed = 2, cl
             gradientUnits="userSpaceOnUse"
             gradientTransform="rotate(265.5 50 50)"
           >
-            <stop offset="-0.0158" stopColor="#E5C990" />
-            <stop offset="0.4708" stopColor="#FFFFFF" />
-            <stop offset="0.9526" stopColor="#46AFB8" />
+            <stop offset="0%" stopColor="#46AFB8" />
+            <stop offset="100%" stopColor="#D9A439" />
           </linearGradient>
         </defs>
         <g transform="rotate(-38.02 50 50)" className="pulse-1">

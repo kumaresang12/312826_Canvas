@@ -162,6 +162,7 @@ const AppShell: React.FC = () => {
           onRetry={retry}
           sessionTitle={activeTabTitle}
           onFullscreenToggle={handleFullscreenToggle}
+          canvasState={activeTab?.session?.canvasState || session?.canvasState}
         />
         {!isCanvasFullscreen && (
           <RightPanel

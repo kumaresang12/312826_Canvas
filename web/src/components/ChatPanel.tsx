@@ -1,11 +1,9 @@
-import { IconButton } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
 import React from 'react';
 import { MdClose, MdAdd, MdMic, MdSend } from 'react-icons/md';
 
 import type { ChatTab } from '../hooks/useChatTabs';
 import type { ChatMessage } from '../hooks/useSession';
-
-import LoadingSpinner from './LoadingSpinner';
 
 interface ChatPanelProps {
   tabs: ChatTab[];
@@ -111,7 +109,9 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       {/* Message area */}
       <div className="app-chat__messages">
         {isLoading ? (
-          <LoadingSpinner />
+          <div className="app-chat__messages-loading">
+            <EllipseLoader size={102} speed={2} />
+          </div>
         ) : messages.length > 0 ? (
           messages.map((message) => (
             <div

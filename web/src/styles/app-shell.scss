@@ -108,18 +108,7 @@
   }
 }
 
-.app-header__avatar {
-  display: flex;
-  align-items: center;
-}
 
-.app-header__avatar-placeholder {
-  width: 40px;
-  height: 40px;
-  background: var(--color-avatar-bg);
-  border-radius: 50%;
-  border: 1px solid var(--color-border-light);
-}
 
 /* Sidebar Styles */
 .app-sidebar {
@@ -638,6 +627,14 @@
   gap: 16px;
 }
 
+.app-chat__messages-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 20px;
+  min-height: 200px;
+}
+
 .app-chat__message {
   display: flex;
   flex-direction: column;
@@ -771,28 +768,6 @@
   }
 }
 
-/* Loading Spinner Styles */
-.loading-spinner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 48px;
-}
-
-.loading-spinner__circle {
-  width: 48px;
-  height: 48px;
-  border: 3px solid #eaeaea;
-  border-top-color: #1a1a1a;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
 
 /* Error State Styles */
 .error-state {

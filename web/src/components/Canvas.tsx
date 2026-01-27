@@ -1,4 +1,4 @@
-import { IconButton } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import {
   MdDescription,
@@ -10,7 +10,6 @@ import {
 } from 'react-icons/md';
 
 import ErrorState from './ErrorState';
-import LoadingSpinner from './LoadingSpinner';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -18,6 +17,7 @@ interface CanvasProps {
   onRetry?: () => void;
   sessionTitle?: string;
   onFullscreenToggle?: (isFullscreen: boolean) => void;
+  canvasState?: unknown;
 }
 
 /**
@@ -34,6 +34,7 @@ const Canvas: React.FC<CanvasProps> = ({
   onRetry,
   sessionTitle,
   onFullscreenToggle,
+  canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -93,15 +94,16 @@ const Canvas: React.FC<CanvasProps> = ({
       {/* Main content area */}
       <div className="app-canvas__content">
         {isLoading ? (
-          <LoadingSpinner />
+          <EllipseLoader size={102} speed={2} />
         ) : error ? (
           <ErrorState error={error} onRetry={onRetry || (() => {})} />
+        ) : canvasState ? (
+          // TODO: Render actual canvas content when canvasState is available
+          <div>Canvas content will be rendered here</div>
         ) : (
           <>
-            {/* Circular loader placeholder */}
-            <div className="app-canvas__loader">
-              <div className="app-canvas__loader-circle" />
-            </div>
+            {/* EllipseLoader in center until canvas content is available */}
+            <EllipseLoader size={102} speed={2} />
 
             {/* Main title */}
             <h2 className="app-canvas__title">Let's Build Your Strategy</h2>
