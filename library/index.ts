@@ -40,6 +40,14 @@ export * from './types';
 
 export { Button, type ButtonProps } from './components/Button';
 export { Typography, type TypographyProps, type TypographyVariant } from './components/Typography';
+export {
+  IconButton,
+  type IconButtonProps,
+  type IconButtonSize,
+  type IconButtonVariant,
+  type IconButtonColor,
+  type IconButtonShape,
+} from './components/IconButton';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // Version Information

@@ -3,7 +3,9 @@ import type { RouteObject } from 'react-router-dom';
 import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
+import IconShowcasePage from '../pages/IconShowcasePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import StrategyPage from '../pages/StrategyPage';
 import { TypographyDemo } from '../pages/TypographyDemo';
 
 /**
@@ -14,6 +16,14 @@ export const routes: RouteObject[] = [
   {
     path: '/',
     element: <HomePage />,
+  },
+  {
+    path: '/strategy',
+    element: <StrategyPage />,
+  },
+  {
+    path: '/strategy/:sessionId',
+    element: <StrategyPage />,
   },
   {
     path: '/canvas',
@@ -28,6 +38,10 @@ export const routes: RouteObject[] = [
     element: <TypographyDemo />,
   },
   {
+    path: '/icon-showcase',
+    element: <IconShowcasePage />,
+  },
+  {
     path: '*',
     element: <NotFoundPage />,
   },
@@ -38,9 +52,11 @@ export const routes: RouteObject[] = [
  */
 export const ROUTE_PATHS = {
   HOME: '/',
+  STRATEGY: '/strategy',
   CANVAS: '/canvas',
   EXAMPLE: '/example',
   TYPOGRAPHY_DEMO: '/typography-demo',
+  ICON_SHOWCASE: '/icon-showcase',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];

@@ -8,6 +8,8 @@
 
 /* Application-specific SASS styles */
 @import './app.scss';
+@import './app-shell.scss';
+@import './icon-showcase.scss';
 
 @tailwind base;
 @tailwind components;
