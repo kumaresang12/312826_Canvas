@@ -43,6 +43,9 @@
   /* Inverse text - for dark backgrounds */
   --color-text-inverse: #ffffff;
   
+  /* Accent text - dark purple for highlighted/active items */
+  --color-text-accent: #1d163d;
+  
   /* ========================================
      BACKGROUND / SURFACE COLORS
      ======================================== */
@@ -174,6 +177,9 @@
   --spacing-lg: 1.5rem;    /* 24px */
   --spacing-xl: 2rem;      /* 32px */
 
+  /* Additional Spacing */
+  --spacing-xxl: 2.5rem; /* 40px */
+
   /* ========================================
      BREAKPOINTS
      ======================================== */
@@ -183,5 +189,12 @@
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
+
+   --logo-height: 1.5rem;
+
+  /* Additional Colors */
+  --color-gradient-start: #4aa0b5;
+  --color-gradient-end: #d4b667;
+  --color-border-special: #cfe5e7;
 }
 

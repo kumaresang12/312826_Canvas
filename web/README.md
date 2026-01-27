@@ -80,6 +80,32 @@ pnpm dev
 
 The app will be available at `http://localhost:3000` (or next available port).
 
+## Testing
+
+To run tests across the monorepo:
+
+```bash
+pnpm test
+
+pnpm test:watch
+
+pnpm --filter @reinvention-ai/canvas-web test
+
+pnpm test:coverage
+```
+
+### Package-Specific Testing
+
+For the Canvas Web package:
+
+```bash
+cd packages/canvas/web
+pnpm test
+```
+
+Tests are configured using Vitest with React Testing Library and include custom
+matchers from `@testing-library/jest-dom`.
+
 ### Building
 
 Build the application for production:
