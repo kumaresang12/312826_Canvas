@@ -9,6 +9,7 @@
 
 /** @type {import('tailwindcss').Config} */
 export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}', '../web/src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       fontFamily: {
@@ -96,6 +97,7 @@ export default {
           default: 'var(--color-border-default)',
           muted: 'var(--color-border-muted)',
           focus: 'var(--color-border-focus)',
+          special: 'var(--color-border-special)',
         },
         // Status colors
         success: {
@@ -117,6 +119,11 @@ export default {
           DEFAULT: 'var(--color-info)',
           light: 'var(--color-info-light)',
           text: 'var(--color-info-text)',
+        },
+        // Gradient colors
+        gradient: {
+          start: 'var(--color-gradient-start)',
+          end: 'var(--color-gradient-end)',
         },
       },
     },
