@@ -11,3 +11,5 @@
 /* Graphik font face definitions */
 @import './fonts.scss';
 
+/* Gradient typography utilities */
+@import './gradient.scss';
