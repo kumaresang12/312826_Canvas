@@ -347,7 +347,7 @@ describe('Sidebar Component', () => {
     });
   });
 
-  describe('Initial Rendering', () => {
+  describe('Default Active State', () => {
     beforeEach(() => {
       render(<Sidebar />);
     });
