@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { getAccessToken, setTokens } from '../authUtils';
+import { isUserAuthenticated, setTokens } from '../authUtils';
 import { exchangeCodeForTokens } from '../services/KeycloakAPI';
 import { retrievePKCEParams, clearPKCEParams, validateState } from '../utils/pkce';
 
@@ -11,15 +11,19 @@ export const AuthCallback: React.FC = () => {
   const isProcessingRef = useRef(false);
 
   useEffect(() => {
-    if (getAccessToken()) {
-      window.location.replace('/');
-      return;
-    }
-
     handleCallback();
   }, []);
 
   const handleCallback = async () => {
+    // Early return if user has valid authentication
+    // This handles: back button after login, manual navigation to /callback while logged in
+    if (isUserAuthenticated()) {
+      // Clear any stale PKCE params before redirecting
+      clearPKCEParams();
+      window.location.replace('/');
+      return;
+    }
+
     // Prevent double execution (React StrictMode causes double render in dev)
     if (isProcessingRef.current) {
       console.log('[AuthCallback] Already processing, skipping duplicate call');
@@ -64,7 +68,7 @@ export const AuthCallback: React.FC = () => {
       });
 
       // Validate state (CSRF protection)
-      const isValidState = validateState(state!);
+      const isValidState = validateState(state);
       console.log('[AuthCallback] State validation result:', isValidState);
 
       if (!isValidState) {

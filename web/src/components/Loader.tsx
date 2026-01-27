@@ -4,10 +4,10 @@ import { BsFillHandIndexThumbFill } from 'react-icons/bs';
 
 type LoaderProps = {
   text?: string;
-  icon?: boolean;
+  showIcon?: boolean;
 };
 
-const Loader: React.FC<LoaderProps> = ({ text, icon = false }) => {
+const Loader: React.FC<LoaderProps> = ({ text, showIcon = false }) => {
   const displayText = (() => {
     switch (text) {
       case undefined:
@@ -22,7 +22,7 @@ const Loader: React.FC<LoaderProps> = ({ text, icon = false }) => {
     <div className="flex flex-col items-center justify-center h-[80vh] bg-white">
       <EllipseLoader />
       <Typography variant="body-lg">{displayText}</Typography>
-      {icon && <BsFillHandIndexThumbFill className="text-black text-2xl mt-2" />}
+      {showIcon && <BsFillHandIndexThumbFill className="text-black text-2xl mt-2" />}
     </div>
   );
 };

@@ -13,6 +13,10 @@ const STORAGE_KEYS = {
   REFRESH_TOKEN: 'refresh_token',
   EXPIRES_AT: 'expires_at',
   USER_DATA: 'user_data',
+  PKCE_VERIFIER: 'pkce_code_verifier',
+  PKCE_STATE: 'pkce_state',
+  PKCE_TIMESTAMP: 'pkce_timestamp',
+  AUTH_REDIRECT: 'auth_redirect_path',
 } as const;
 
 /**
@@ -48,6 +52,12 @@ export function decodeToken(tokens: TokenData | null | undefined): IdTokenClaims
 }
 
 export function setTokens(tokens: TokenData): void {
+  // Validate tokens before storing
+  if (!tokens.accessToken || !tokens.refreshToken || !tokens.idToken || !tokens.expiresIn) {
+    console.error('[AuthUtils] Invalid token data received');
+    throw new Error('Invalid token data');
+  }
+
   console.info('[AuthUtils] Storing tokens:', {
     hasAccessToken: !!tokens.accessToken,
     hasRefreshToken: !!tokens.refreshToken,
@@ -55,6 +65,9 @@ export function setTokens(tokens: TokenData): void {
     expiresIn: tokens.expiresIn,
   });
 
+  // Update in-memory cache
+  accessToken = tokens.accessToken;
+  idToken = tokens.idToken;
   expiresAt = Date.now() + tokens.expiresIn * 1000;
 
   // Persist to localStorage
@@ -144,6 +157,7 @@ export function clearTokens(): void {
   idToken = null;
   expiresAt = null;
 
+  // Clear all auth-related storage (includes tokens, PKCE, and redirect path)
   Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
 }
 
