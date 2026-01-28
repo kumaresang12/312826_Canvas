@@ -9,6 +9,7 @@
 
 /** @type {import('tailwindcss').Config} */
 export default {
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}', '../web/src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
       fontFamily: {
@@ -57,14 +58,6 @@ export default {
         'body-lg': '-0.01em', // -1%
         'body-sm': '-0.01em', // -1%
       },
-      backgroundImage: {
-        // Hero gradient
-        'hero-gradient': 'linear-gradient(90deg, #46AFB8 0%, #E5C990 100%)',
-        // Feature card gradient borders
-        'card-border': 'linear-gradient(90deg, #96CFD4 0%, #E1D2B4 100%)',
-        // Chat input gradient border
-        'input-border': 'linear-gradient(90deg, #9FDCE1 0%, #EFE3CB 100%)',
-      },
       textColor: {
         // Gradient text colors
         'gradient-primary': 'transparent',
@@ -111,12 +104,12 @@ export default {
           default: 'var(--color-border-default)',
           muted: 'var(--color-border-muted)',
           focus: 'var(--color-border-focus)',
-          light: '#E2F4F6', // Light teal border for icon circles
+          light: '#DFE7E8', // Light teal border for icon circles
         },
         // Pagination/Navigation colors
         pagination: {
-          active: '#46AFB8', // Active dot color
-          inactive: '#DBE5E6', // Inactive dot color
+          inactive: '#DFE7E8', // Inactive dot color
+          special: 'var(--color-border-special)',
         },
         // Status colors
         success: {
@@ -138,6 +131,11 @@ export default {
           DEFAULT: 'var(--color-info)',
           light: 'var(--color-info-light)',
           text: 'var(--color-info-text)',
+        },
+        // Gradient colors
+        gradient: {
+          start: 'var(--color-gradient-start)',
+          end: 'var(--color-gradient-end)',
         },
       },
     },

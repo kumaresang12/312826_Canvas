@@ -1,6 +1,8 @@
 import React from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 
+import { Button } from '../../../src/components/Button';
+import { Input } from '../../../src/components/Input';
 import { Typography } from '../../../src/components/Typography';
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
@@ -95,7 +97,6 @@ const HomePage: React.FC = () => {
   };
 
   const goToSlide = (i: number) => {
-    // Desktop: set state; Mobile: scroll
     if (window.matchMedia('(min-width: 768px)').matches) {
       setActive(i);
     } else {
@@ -113,7 +114,7 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-bg-default flex flex-col justify-center">
+    <div className="relative h-full w-full overflow-hidden bg-white flex flex-col">
       <div
         className="pointer-events-none select-none absolute -top-10 left-[48%] w-[38.75rem] md:w-[47.5rem] lg:w-[51.25rem] z-0 opacity-90"
         aria-hidden="true"
@@ -121,27 +122,38 @@ const HomePage: React.FC = () => {
         <img src={ReinventBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-[65.625rem] w-full px-6 pt-14 pb-8 flex-grow flex flex-col justify-center">
-        <header className="text-left mb-12">
-          <Typography variant="hero" as="h1" className="mb-3">
-            <span className="text-text-primary">Reinvent </span>
-            <span className="bg-hero-gradient bg-clip-text text-transparent">{current.title}</span>
+      <div className="relative z-10 mx-auto max-w-[62rem] w-full px-4 sm:px-6 pt-16 sm:pt-20 md:pt-24 pb-8 sm:pb-12 flex-grow flex flex-col justify-center">
+        <header className="text-left mb-12 sm:mb-16">
+          <Typography
+            variant="hero"
+            as="h1"
+            className="mb-3 sm:mb-4 ml-0 pl-0 text-4xl sm:text-5xl md:text-6xl lg:text-hero leading-tight sm:leading-[1.1] md:leading-[5.1rem] font-light"
+          >
+            <span className="text-text-tertiary tracking-hero">Reinvent </span>
+            <span className="bg-accent-teal bg-clip-text text-transparent tracking-hero">
+              {current.title}
+            </span>
           </Typography>
-          <Typography variant="subheading" className="text-text-secondary">
+          <Typography
+            variant="subheading"
+            className="ml-0 pl-0 text-text-caption uppercase tracking-subheading sm:tracking-subheading text-sm sm:text-base"
+          >
             {current.tagline}
           </Typography>
         </header>
 
-        <section className="hidden md:grid grid-cols-3 gap-6">
+        {/* Desktop Cards Grid */}
+        <section className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 mb-6 sm:mb-8">
           {current.features.map((f, i) => (
             <FeatureCard key={`grid-${current.key}-${i}`} {...f} />
           ))}
         </section>
 
+        {/* Mobile Carousel */}
         <section
           ref={trackRef}
           onScroll={handleScroll}
-          className="md:hidden w-full flex gap-4 overflow-x-auto px-4 snap-x snap-mandatory scroll-smooth
+          className="md:hidden w-full flex gap-3 sm:gap-4 overflow-x-auto px-2 sm:px-4 snap-x snap-mandatory scroll-smooth mb-6 sm:mb-8
                      [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Features carousel"
         >
@@ -149,9 +161,9 @@ const HomePage: React.FC = () => {
             <div
               key={`slide-${s.key}`}
               ref={setItemRef(i)}
-              className="snap-center shrink-0 basis-[90%]"
+              className="snap-center shrink-0 basis-[85%] sm:basis-[90%]"
             >
-              <div className="grid grid-cols-1 gap-4">
+              <div className="grid grid-cols-1 gap-3 sm:gap-4">
                 {s.features.map((f, j) => (
                   <FeatureCard key={`m-${s.key}-${j}`} {...f} />
                 ))}
@@ -160,7 +172,8 @@ const HomePage: React.FC = () => {
           ))}
         </section>
 
-        <div className="mt-6 flex items-center justify-center gap-3">
+        {/* Pagination Dots */}
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-8 sm:mb-12">
           {slides.map((_, i) => (
             <Dot
               key={`dot-${i}`}
@@ -172,50 +185,64 @@ const HomePage: React.FC = () => {
         </div>
       </div>
 
-      <div className="relative z-10 mx-auto w-full max-w-[55rem] px-6 pb-8">
-        <div className="rounded-full p-[1px] bg-input-border">
-          <div className="flex items-center gap-3 rounded-full border border-transparent bg-bg-elevated px-4 py-3 shadow-md">
-            <IconCircle
-              ariaLabel="Add"
+      {/* Chat Input */}
+      <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-6 sm:pb-8">
+        <div className="rounded-full border border-border-light">
+          <div className="flex items-center rounded-full bg-white px-3 sm:px-5 py-2.5 sm:py-3.5">
+            <Button
+              variant="outlined"
+              size="sm"
+              aria-label="Add"
               onClick={() => {
-                // Add functionality for adding items here
+                // Handle add button click
               }}
+              className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0 mr-2 sm:mr-4"
             >
-              <LuPlus size={18} className="text-current" />
-            </IconCircle>
+              <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+            </Button>
 
-            <input
-              type="text"
-              placeholder="Ask anything"
-              aria-label="Ask anything"
-              className="flex-1 bg-transparent outline-none placeholder:text-text-tertiary text-text-primary text-subheading font-regular"
-            />
+            <div className="flex-1 min-w-0">
+              <Input
+                type="text"
+                placeholder="Ask anything"
+                aria-label="Ask anything"
+                className="!h-auto !px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-sm sm:!text-[0.9375rem] !font-normal !outline-none !w-full"
+              />
+            </div>
 
-            <div className="flex items-center gap-2">
-              <IconCircle
-                ariaLabel="Voice"
+            <div className="flex items-center gap-1 sm:gap-2 ml-2 sm:ml-4">
+              <Button
+                variant="outlined"
+                size="sm"
+                aria-label="Voice"
                 onClick={() => {
-                  // Add voice functionality here
+                  // Handle voice button click
                 }}
+                className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
               >
-                <LuMic size={18} className="text-current" />
-              </IconCircle>
-              <IconCircle
-                ariaLabel="Send"
+                <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+              </Button>
+
+              <Button
+                variant="outlined"
+                size="sm"
+                aria-label="Send"
                 onClick={() => {
-                  // Add send functionality here
+                  // Handle send button click
                 }}
+                className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
               >
-                <LuArrowUp size={18} className="text-current" />
-              </IconCircle>
+                <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+              </Button>
             </div>
           </div>
         </div>
       </div>
 
-      <footer className="relative z-10 py-6 px-6">
+      {/* Footer */}
+      <footer className="relative z-10 py-4 px-6">
         <div className="mx-auto w-full flex justify-end">
-          <Typography variant="helper" className="text-text-footer">
+          <Typography variant="helper" className="text-text-caption">
             © 2025 Accenture. All rights reserved.
           </Typography>
         </div>
@@ -223,26 +250,6 @@ const HomePage: React.FC = () => {
     </div>
   );
 };
-
-function IconCircle({
-  children,
-  ariaLabel,
-  onClick,
-  disabled = false,
-}: React.PropsWithChildren<{ ariaLabel: string; onClick?: () => void; disabled?: boolean }>) {
-  return (
-    <button
-      aria-label={ariaLabel}
-      onClick={onClick}
-      disabled={disabled}
-      className={`grid place-items-center h-8 w-8 rounded-full border border-border-light text-text-caption transition-colors ${
-        disabled ? 'cursor-not-allowed opacity-50' : 'hover:text-primary hover:border-primary/40'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
 
 interface FeatureCardProps {
   text: string;
@@ -252,13 +259,13 @@ interface FeatureCardProps {
 
 const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix }) => {
   const handleClick = () => {
-    // Add your click handling logic here
+    // Handle feature card click
   };
 
   return (
     <button
       onClick={handleClick}
-      className="relative rounded-2xl p-[1px] bg-card-border focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+      className="relative rounded-2xl border border-accent-teal focus:outline-none focus:ring-2 focus:ring-accent-teal-pale focus:ring-offset-2 w-full transition-all hover:shadow-md"
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
@@ -268,12 +275,12 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix }) =>
         }
       }}
     >
-      <div className="rounded-2xl border border-border-default bg-bg-elevated p-6 shadow-lg hover:shadow-xl transition-all h-[9rem] flex flex-col justify-center items-center">
-        <div className="flex items-start gap-4">
-          <img src={Stars} alt="" className="object-contain" />
-          <Typography variant="body-lg" className="text-text-secondary">
+      <div className="rounded-2xl bg-white px-5 py-8 shadow-[0_1px_3px_rgba(0,0,0,0.05)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.1)] transition-all min-h-[4rem] max-h-[8rem] flex flex-col justify-center">
+        <div className="flex items-start gap-2 sm:gap-3">
+          <img src={Stars} alt="" className="w-6 h-6 object-contain flex-shrink-0 mt-0.5" />
+          <Typography variant="body-lg" className="text-text-tertiary text-left leading-relaxed">
             {text}
-            <span className="text-text-primary font-semibold"> {highlight}</span>
+            <span className="text-text-primary font-semibold">{highlight}</span>
             {suffix}
           </Typography>
         </div>
@@ -290,7 +297,7 @@ function Dot({ active, onClick, label }: { active: boolean; onClick: () => void;
       aria-current={active ? 'true' : undefined}
       className={
         active
-          ? 'h-2 w-6 rounded-full bg-pagination-active transition-all duration-300 ease-out'
+          ? 'h-2 w-6 rounded-full bg-accent-teal transition-all duration-300 ease-out'
           : 'h-2 w-2 rounded-full bg-pagination-inactive transition-all duration-300 ease-out'
       }
     />
