@@ -2,6 +2,7 @@ import React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import Loader from '../../components/Loader';
+import { STORAGE_KEYS } from '../authUtils';
 import { useAuth } from '../hooks/useAuth';
 
 interface ProtectedRouteProps {
@@ -21,7 +22,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
   }
   if (status !== 'authenticated') {
     // Save current location for redirect after login
-    localStorage.setItem('auth_redirect_path', location.pathname);
+    localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, location.pathname);
     return <Navigate to="/login" replace />;
   }
 

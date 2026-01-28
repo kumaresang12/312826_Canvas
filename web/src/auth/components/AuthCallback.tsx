@@ -1,7 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
-import { isUserAuthenticated, setTokens } from '../authUtils';
+import { ROUTE_PATHS } from '../../router/routes';
+import { isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
 import { exchangeCodeForTokens } from '../services/KeycloakAPI';
 import { retrievePKCEParams, clearPKCEParams, validateState } from '../utils/pkce';
 
@@ -94,9 +95,10 @@ export const AuthCallback: React.FC = () => {
       clearPKCEParams();
 
       // Get redirect path (default to home if not set or was /login)
-      const savedPath = localStorage.getItem('auth_redirect_path');
-      const redirectPath = savedPath && savedPath !== '/login' ? savedPath : '/';
-      localStorage.removeItem('auth_redirect_path');
+      const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
+      const redirectPath =
+        savedPath && savedPath !== ROUTE_PATHS.LOGIN ? savedPath : ROUTE_PATHS.HOME;
+      localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
 
       console.log('[AuthCallback] Redirecting to:', redirectPath);
 

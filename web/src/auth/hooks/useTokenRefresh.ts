@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 
-import { getTokenExpiryTime } from '../authUtils';
+import { getTokenExpiryTime, TOKEN_REFRESH_BUFFER_MS } from '../authUtils';
 
 import { useAuth } from './useAuth';
 
@@ -22,8 +22,7 @@ export function useTokenRefresh() {
       const expiryTime = getTokenExpiryTime();
       if (!expiryTime) return;
 
-      // Refresh 60 seconds before expiry
-      const refreshTime = expiryTime - Date.now() - 60000;
+      const refreshTime = expiryTime - Date.now() - TOKEN_REFRESH_BUFFER_MS;
 
       if (refreshTime > 0) {
         refreshTimerRef.current = window.setTimeout(async () => {

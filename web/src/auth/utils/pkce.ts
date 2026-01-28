@@ -37,20 +37,21 @@ function base64URLEncode(array: Uint8Array): string {
 }
 
 /**
- * Store PKCE parameters in localStorage
+ * Store PKCE parameters in sessionStorage for better security
+ * PKCE params should only exist for the duration of the current authentication flow
  */
 export function storePKCEParams(verifier: string, state: string): void {
-  localStorage.setItem('pkce_code_verifier', verifier);
-  localStorage.setItem('pkce_state', state);
-  localStorage.setItem('pkce_timestamp', Date.now().toString());
+  sessionStorage.setItem('pkce_code_verifier', verifier);
+  sessionStorage.setItem('pkce_state', state);
+  sessionStorage.setItem('pkce_timestamp', Date.now().toString());
 }
 
 /**
  * Retrieve stored PKCE parameters
  */
 export function retrievePKCEParams(): { codeVerifier: string; state: string } | null {
-  const codeVerifier = localStorage.getItem('pkce_code_verifier');
-  const state = localStorage.getItem('pkce_state');
+  const codeVerifier = sessionStorage.getItem('pkce_code_verifier');
+  const state = sessionStorage.getItem('pkce_state');
 
   if (!codeVerifier || !state) return null;
 
@@ -61,15 +62,15 @@ export function retrievePKCEParams(): { codeVerifier: string; state: string } | 
  * Clear PKCE parameters after use
  */
 export function clearPKCEParams(): void {
-  localStorage.removeItem('pkce_code_verifier');
-  localStorage.removeItem('pkce_state');
-  localStorage.removeItem('pkce_timestamp');
+  sessionStorage.removeItem('pkce_code_verifier');
+  sessionStorage.removeItem('pkce_state');
+  sessionStorage.removeItem('pkce_timestamp');
 }
 
 /**
  * Validate state parameter (CSRF protection)
  */
 export function validateState(receivedState: string): boolean {
-  const storedState = localStorage.getItem('pkce_state');
+  const storedState = sessionStorage.getItem('pkce_state');
   return storedState === receivedState;
 }

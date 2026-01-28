@@ -7,6 +7,9 @@ let accessToken: string | null = null;
 let idToken: string | null = null;
 let expiresAt: number | null = null;
 
+// Token refresh buffer: refresh tokens 60 seconds before expiry
+export const TOKEN_REFRESH_BUFFER_MS = 60_000;
+
 const STORAGE_KEYS = {
   ACCESS_TOKEN: 'access_token',
   ID_TOKEN: 'id_token',
@@ -18,6 +21,8 @@ const STORAGE_KEYS = {
   PKCE_TIMESTAMP: 'pkce_timestamp',
   AUTH_REDIRECT: 'auth_redirect_path',
 } as const;
+
+export { STORAGE_KEYS };
 
 /**
  * Unified decoder for tokens
@@ -113,7 +118,7 @@ export function isTokenExpired(): boolean {
     if (!stored) return true;
     expiresAt = parseInt(stored, 10);
   }
-  return Date.now() >= expiresAt - 60_000; // 60s buffer
+  return Date.now() >= expiresAt - TOKEN_REFRESH_BUFFER_MS;
 }
 
 export function getTokenExpiryTime(): number | null {

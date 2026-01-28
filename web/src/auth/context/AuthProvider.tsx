@@ -1,5 +1,6 @@
 import React, { createContext, useState, useEffect, useCallback } from 'react';
 
+import { ROUTE_PATHS } from '../../router/routes';
 import {
   setTokens,
   getRefreshToken,
@@ -8,6 +9,7 @@ import {
   isTokenExpired,
   decodeToken,
   getStoredUserData,
+  STORAGE_KEYS,
 } from '../authUtils';
 import { buildAuthorizationUrl, buildLogoutUrl, refreshAccessToken } from '../services/KeycloakAPI';
 import type { AuthState, User } from '../types';
@@ -113,8 +115,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       storePKCEParams(codeVerifier, state);
 
       const currentPath = window.location.pathname;
-      if (currentPath !== '/login') {
-        localStorage.setItem('auth_redirect_path', currentPath);
+      if (currentPath !== ROUTE_PATHS.LOGIN) {
+        localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, currentPath);
       }
 
       const authUrl = buildAuthorizationUrl(codeChallenge, state);
