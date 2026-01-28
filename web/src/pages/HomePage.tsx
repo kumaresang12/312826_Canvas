@@ -193,9 +193,7 @@ const HomePage: React.FC = () => {
               variant="outlined"
               size="sm"
               aria-label="Add"
-              onClick={() => {
-                // Handle add button click
-              }}
+              onClick={handleAddButtonClick}
               className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0 mr-2 sm:mr-4"
             >
               <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
@@ -215,9 +213,7 @@ const HomePage: React.FC = () => {
                 variant="outlined"
                 size="sm"
                 aria-label="Voice"
-                onClick={() => {
-                  // Handle voice button click
-                }}
+                onClick={handleVoiceButtonClick}
                 className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
               >
                 <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
@@ -227,9 +223,7 @@ const HomePage: React.FC = () => {
                 variant="outlined"
                 size="sm"
                 aria-label="Send"
-                onClick={() => {
-                  // Handle send button click
-                }}
+                onClick={handleSendButtonClick}
                 className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
               >
                 <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
@@ -258,20 +252,16 @@ interface FeatureCardProps {
 }
 
 const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix }) => {
-  const handleClick = () => {
-    // Handle feature card click
-  };
-
   return (
     <button
-      onClick={handleClick}
+      onClick={() => handleFeatureCardClick({ text, highlight, suffix })}
       className="relative rounded-2xl border border-accent-teal focus:outline-none focus:ring-2 focus:ring-accent-teal-pale focus:ring-offset-2 w-full transition-all hover:shadow-md"
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          handleClick();
+          handleFeatureCardClick({ text, highlight, suffix });
         }
       }}
     >
@@ -305,3 +295,20 @@ function Dot({ active, onClick, label }: { active: boolean; onClick: () => void;
 }
 
 export default HomePage;
+
+// Updated click handlers to include descriptive placeholder functions
+const handleAddButtonClick = () => {
+  console.log('Add button clicked');
+};
+
+const handleVoiceButtonClick = () => {
+  console.log('Voice button clicked');
+};
+
+const handleSendButtonClick = () => {
+  console.log('Send button clicked');
+};
+
+const handleFeatureCardClick = (feature: FeatureCardProps) => {
+  console.log('Feature card clicked:', feature);
+};

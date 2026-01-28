@@ -72,7 +72,7 @@ const Layout: React.FC = () => {
         </nav>
 
         {/* Main Content Area */}
-        <main className="w-full h-full flex-1 p-6 overflow-y-auto">
+        <main className="w-full h-full flex-1 p-6 overflow-y-auto pt-16">
           <Outlet />
         </main>
       </div>
