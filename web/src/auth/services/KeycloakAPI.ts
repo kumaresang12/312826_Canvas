@@ -1,0 +1,118 @@
+import { keycloakConfig } from '../config/keycloak.config';
+import type { TokenResponse, UserInfo } from '../types';
+
+/**
+ * Build authorization URL for initiating OAuth flow with PKCE
+ */
+export function buildAuthorizationUrl(codeChallenge: string, state: string): string {
+  const realm = encodeURIComponent(keycloakConfig.realm);
+  const authUrl = new URL(`${keycloakConfig.url}/realms/${realm}/protocol/openid-connect/auth`);
+
+  authUrl.searchParams.append('client_id', keycloakConfig.clientId);
+  authUrl.searchParams.append('redirect_uri', keycloakConfig.redirectUri);
+  authUrl.searchParams.append('response_type', 'code');
+  authUrl.searchParams.append('scope', 'openid profile email');
+  authUrl.searchParams.append('state', state);
+  authUrl.searchParams.append('code_challenge', codeChallenge);
+  authUrl.searchParams.append('code_challenge_method', 'S256');
+
+  return authUrl.toString();
+}
+
+/**
+ * Exchange authorization code for tokens
+ */
+export async function exchangeCodeForTokens(
+  code: string,
+  codeVerifier: string
+): Promise<TokenResponse> {
+  const realm = encodeURIComponent(keycloakConfig.realm);
+  const tokenUrl = `${keycloakConfig.url}/realms/${realm}/protocol/openid-connect/token`;
+
+  const body = new URLSearchParams({
+    grant_type: 'authorization_code',
+    code,
+    redirect_uri: keycloakConfig.redirectUri,
+    client_id: keycloakConfig.clientId,
+    code_verifier: codeVerifier,
+  });
+
+  const response = await fetch(tokenUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Token exchange failed: ${error}`);
+  }
+
+  return response.json();
+}
+
+/**
+ * Refresh access token using refresh token
+ */
+export async function refreshAccessToken(refreshToken: string): Promise<TokenResponse> {
+  const realm = encodeURIComponent(keycloakConfig.realm);
+  const tokenUrl = `${keycloakConfig.url}/realms/${realm}/protocol/openid-connect/token`;
+
+  const body = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    client_id: keycloakConfig.clientId,
+  });
+
+  const response = await fetch(tokenUrl, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: body.toString(),
+  });
+
+  if (!response.ok) {
+    throw new Error('Token refresh failed');
+  }
+
+  return response.json();
+}
+
+/**
+ * Get user information from Keycloak
+ */
+export async function getUserInfo(accessToken: string): Promise<UserInfo> {
+  const realm = encodeURIComponent(keycloakConfig.realm);
+  const userInfoUrl = `${keycloakConfig.url}/realms/${realm}/protocol/openid-connect/userinfo`;
+
+  const response = await fetch(userInfoUrl, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+    },
+  });
+
+  if (!response.ok) {
+    throw new Error('Failed to fetch user info');
+  }
+
+  return response.json();
+}
+
+/**
+ * Build logout URL for Keycloak SSO logout
+ */
+export function buildLogoutUrl(idTokenHint?: string): string {
+  const realm = encodeURIComponent(keycloakConfig.realm);
+  const logoutUrl = new URL(`${keycloakConfig.url}/realms/${realm}/protocol/openid-connect/logout`);
+
+  if (idTokenHint) {
+    logoutUrl.searchParams.append('id_token_hint', idTokenHint);
+  }
+  logoutUrl.searchParams.append('post_logout_redirect_uri', keycloakConfig.postLogoutRedirectUri);
+
+  return logoutUrl.toString();
+}

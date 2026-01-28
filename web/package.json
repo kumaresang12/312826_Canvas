@@ -33,6 +33,7 @@
   },
   "dependencies": {
     "@reinvention-ai/canvas-core": "workspace:*",
+    "jwt-decode": "^4.0.0",
     "react": "^18.3.0",
     "react-dom": "^18.3.0",
     "react-icons": "^5.5.0",

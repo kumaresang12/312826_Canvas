@@ -1,15 +1,13 @@
 import React from 'react';
+import { useRoutes } from 'react-router-dom';
 
-import AppRouter from './router';
-import './styles/index.css';
-import './styles/app.scss';
+import { useTokenRefresh } from './auth/hooks/useTokenRefresh';
+import { routes } from './router/routes';
 
-/**
- * Main App Component
- * Initializes the router and global styles
- */
 const App: React.FC = () => {
-  return <AppRouter />;
+  useTokenRefresh(); // keep token refresh hook
+  const routing = useRoutes(routes);
+  return <>{routing}</>;
 };
 
 export default App;

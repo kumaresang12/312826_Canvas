@@ -126,6 +126,36 @@ export default {
           end: 'var(--color-gradient-end)',
         },
       },
+      // Container max widths for layout
+      maxWidth: {
+        'container-xs': '20rem', // 320px - small cards
+        'container-sm': '24rem', // 384px - small forms
+        'container-md': '32rem', // 512px - medium forms/cards
+        'container-lg': '48rem', // 768px - large content
+        'container-xl': '80rem', // 1280px - page container
+        'container-2xl': '96rem', // 1536px - max page width
+        'form-card': '36rem', // 576px - login form optimal width
+      },
+      // Spacing tokens for consistent gaps
+      spacing: {
+        default: '2rem', // 32px - default spacing
+        large: '4rem', // 64px - large spacing
+        xlarge: '6rem', // 96px - extra large spacing
+      },
+      // Border radius tokens for glass effects
+      borderRadius: {
+        'glass-sm': '1.5rem', // 24px
+        'glass-md': '2rem', // 32px
+        'glass-lg': '2.5rem', // 40px
+        'glass-xl': '3rem', // 48px
+        'glass-2xl': '4rem', // 64px
+        'glass-3xl': '5rem', // 80px
+      },
+      // Backdrop blur values
+      backdropBlur: {
+        glass: '20px',
+        'glass-strong': '30px',
+      },
     },
   },
 };

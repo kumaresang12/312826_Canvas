@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   AiOutlineAppstore,
   AiOutlineBulb,
@@ -6,14 +6,20 @@ import {
   AiOutlineCompass,
   AiOutlineHome,
   AiOutlineSync,
+  AiOutlineSetting,
+  AiOutlineQuestionCircle,
+  AiOutlineLogout,
 } from 'react-icons/ai';
 import { BsStars } from 'react-icons/bs';
 import { HiChevronLeft, HiChevronRight } from 'react-icons/hi';
 import { IoIosArrowDown } from 'react-icons/io';
 import { MdOutlineAssignment } from 'react-icons/md';
 
+import { Button } from '../../../src/components/Button';
+import { Typography } from '../../../src/components/Typography';
 import avatarImage from '../assets/avatar.svg';
 import reinventionLogo from '../assets/reinventionLogo.svg';
+import { useAuth } from '../auth/hooks/useAuth';
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
@@ -22,6 +28,9 @@ interface SidebarProps {
 const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [activeItem, setActiveItem] = useState('AI Starters');
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const userMenuRef = useRef<HTMLDivElement>(null);
+  const { user, logout } = useAuth();
 
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', icon: <BsStars /> },
@@ -49,8 +58,51 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
   };
 
   const handleUserProfileClick = () => {
-    // TODO: Implement navigation to the home view when the logo is clicked.
+    if (!isCollapsed) {
+      setIsUserMenuOpen(!isUserMenuOpen);
+    }
   };
+
+  const handleLogout = () => {
+    setIsUserMenuOpen(false);
+    logout();
+  };
+
+  const handleSettings = () => {
+    setIsUserMenuOpen(false);
+    // TODO: Navigate to settings page
+    console.log('Navigate to settings');
+  };
+
+  const handleHelpSupport = () => {
+    setIsUserMenuOpen(false);
+    // TODO: Navigate to help & support page
+    console.log('Navigate to help & support');
+  };
+
+  // Close menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setIsUserMenuOpen(false);
+      }
+    };
+
+    if (isUserMenuOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [isUserMenuOpen]);
+
+  // Close menu when sidebar collapses
+  useEffect(() => {
+    if (isCollapsed) {
+      setIsUserMenuOpen(false);
+    }
+  }, [isCollapsed]);
 
   return (
     <div
@@ -160,41 +212,95 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
           )}
         </div>
 
-        <button
-          type="button"
-          className={`
-            pt-[var(--spacing-md)] mt-auto w-full flex bg-transparent border-none text-left cursor-pointer
-            ${isCollapsed ? 'justify-center' : 'justify-start border-t border-bg-muted'}
-          `}
-          onClick={handleUserProfileClick}
-          aria-label="User profile"
-        >
-          <div
+        <div ref={userMenuRef} className="relative">
+          <button
+            type="button"
             className={`
-              flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] rounded-lg
-              transition-all duration-200 hover:bg-bg-muted
-              ${isCollapsed ? 'justify-center p-0 w-auto' : 'w-full'}
+              pt-[var(--spacing-md)] mt-auto w-full flex bg-transparent border-none text-left cursor-pointer
+              ${isCollapsed ? 'justify-center' : 'justify-start border-t border-bg-muted'}
             `}
+            onClick={handleUserProfileClick}
+            aria-label="User profile"
+            aria-expanded={isUserMenuOpen}
           >
-            <div className="w-[2.25rem] h-[2.25rem] rounded-full bg-bg-muted relative overflow-hidden flex-shrink-0">
-              <img src={avatarImage} alt="User" className="w-full h-full object-cover" />
-              <div className="absolute bottom-[0.125rem] right-[0.125rem] w-[0.5rem] h-[0.5rem] bg-success border border-bg-default rounded-full" />
-            </div>
             <div
               className={`
-                flex flex-col transition-opacity duration-200
-                ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}
+                flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] rounded-lg
+                transition-all duration-200 hover:bg-bg-muted
+                ${isCollapsed ? 'justify-center p-0 w-auto' : 'w-full'}
               `}
             >
-              <div className="text-[var(--font-size-body-sm)] font-semibold text-text-primary whitespace-nowrap">
-                Matthew Hogger
+              <div className="w-[2.25rem] h-[2.25rem] rounded-full bg-bg-muted relative overflow-hidden flex-shrink-0">
+                <img src={avatarImage} alt="User" className="w-full h-full object-cover" />
+                <div className="absolute bottom-[0.125rem] right-[0.125rem] w-[0.5rem] h-[0.5rem] bg-success border border-bg-default rounded-full" />
               </div>
-              <div className="text-[var(--font-size-caption)] text-text-secondary whitespace-nowrap">
-                Solution Architect
+              <div
+                className={`
+                  flex flex-col transition-opacity duration-200
+                  ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}
+                `}
+              >
+                <Typography
+                  variant="body-sm"
+                  className="font-semibold text-text-primary whitespace-nowrap"
+                  as="div"
+                >
+                  {user?.name || 'Matthew Hogger'}
+                </Typography>
+                <Typography
+                  variant="caption"
+                  className="text-text-secondary whitespace-nowrap"
+                  as="div"
+                >
+                  {user?.email || 'Solution Architect'}
+                </Typography>
               </div>
             </div>
-          </div>
-        </button>
+          </button>
+
+          {/* User Menu Dropdown */}
+          {isUserMenuOpen && !isCollapsed && (
+            <div
+              className="absolute bottom-full left-0 mb-2 w-full bg-white rounded-lg shadow-lg border border-border-default overflow-hidden z-50"
+              role="menu"
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleSettings}
+                aria-label="Settings"
+                icon={<AiOutlineSetting className="text-xl flex-shrink-0" />}
+                iconPosition="left"
+              >
+                Settings
+              </Button>
+
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleHelpSupport}
+                aria-label="Help & Support"
+                icon={<AiOutlineQuestionCircle className="text-xl flex-shrink-0" />}
+                iconPosition="left"
+              >
+                Help & Support
+              </Button>
+
+              <div className="border-t border-border-default" />
+
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleLogout}
+                aria-label="Logout"
+                icon={<AiOutlineLogout className="text-xl flex-shrink-0" />}
+                iconPosition="left"
+              >
+                Logout
+              </Button>
+            </div>
+          )}
+        </div>
       </div>
 
       <button
