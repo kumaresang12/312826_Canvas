@@ -113,7 +113,7 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-dvh min-h-[100svh] w-full overflow-hidden bg-bg-default flex flex-col justify-center">
+    <div className="relative h-dvh w-full overflow-hidden bg-bg-default flex flex-col justify-center">
       <div
         className="pointer-events-none select-none absolute -top-10 left-[48%] w-[38.75rem] md:w-[47.5rem] lg:w-[51.25rem] z-0 opacity-90"
         aria-hidden="true"
@@ -175,24 +175,37 @@ const HomePage: React.FC = () => {
       <div className="relative z-10 mx-auto w-full max-w-[55rem] px-6 pb-8">
         <div className="rounded-full p-[1px] bg-input-border">
           <div className="flex items-center gap-3 rounded-full border border-transparent bg-bg-elevated px-4 py-3 shadow-md">
-            <button
-              className="grid place-items-center h-8 w-8 rounded-full border border-border-muted text-text-caption hover:text-primary hover:border-primary/40 transition-colors"
-              aria-label="Add"
+            <IconCircle
+              ariaLabel="Add"
+              onClick={() => {
+                // Add functionality for adding items here
+              }}
             >
               <LuPlus size={18} className="text-current" />
-            </button>
+            </IconCircle>
 
             <input
               type="text"
               placeholder="Ask anything"
+              aria-label="Ask anything"
               className="flex-1 bg-transparent outline-none placeholder:text-text-tertiary text-text-primary text-subheading font-regular"
             />
 
             <div className="flex items-center gap-2">
-              <IconCircle ariaLabel="Voice">
+              <IconCircle
+                ariaLabel="Voice"
+                onClick={() => {
+                  // Add voice functionality here
+                }}
+              >
                 <LuMic size={18} className="text-current" />
               </IconCircle>
-              <IconCircle ariaLabel="Send">
+              <IconCircle
+                ariaLabel="Send"
+                onClick={() => {
+                  // Add send functionality here
+                }}
+              >
                 <LuArrowUp size={18} className="text-current" />
               </IconCircle>
             </div>
@@ -211,11 +224,20 @@ const HomePage: React.FC = () => {
   );
 };
 
-function IconCircle({ children, ariaLabel }: React.PropsWithChildren<{ ariaLabel: string }>) {
+function IconCircle({
+  children,
+  ariaLabel,
+  onClick,
+  disabled = false,
+}: React.PropsWithChildren<{ ariaLabel: string; onClick?: () => void; disabled?: boolean }>) {
   return (
     <button
       aria-label={ariaLabel}
-      className="grid place-items-center h-8 w-8 rounded-full border border-border-light text-text-caption hover:text-primary hover:border-primary/40 transition-colors"
+      onClick={onClick}
+      disabled={disabled}
+      className={`grid place-items-center h-8 w-8 rounded-full border border-border-light text-text-caption transition-colors ${
+        disabled ? 'cursor-not-allowed opacity-50' : 'hover:text-primary hover:border-primary/40'
+      }`}
     >
       {children}
     </button>
@@ -229,9 +251,24 @@ interface FeatureCardProps {
 }
 
 const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix }) => {
+  const handleClick = () => {
+    // Add your click handling logic here
+  };
+
   return (
-    <div className="relative rounded-2xl p-[1px] bg-card-border">
-      <div className="rounded-2xl border border-border-default bg-bg-elevated p-6 shadow-lg hover:shadow-xl hover:cursor-pointer transition-all h-[9rem] flex flex-col justify-center items-center">
+    <button
+      onClick={handleClick}
+      className="relative rounded-2xl p-[1px] bg-card-border focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2"
+      role="button"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleClick();
+        }
+      }}
+    >
+      <div className="rounded-2xl border border-border-default bg-bg-elevated p-6 shadow-lg hover:shadow-xl transition-all h-[9rem] flex flex-col justify-center items-center">
         <div className="flex items-start gap-4">
           <img src={Stars} alt="" className="object-contain" />
           <Typography variant="body-lg" className="text-text-secondary">
@@ -241,7 +278,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix }) =>
           </Typography>
         </div>
       </div>
-    </div>
+    </button>
   );
 };
 

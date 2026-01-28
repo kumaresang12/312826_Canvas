@@ -86,7 +86,7 @@ export default {
           'teal-light': '#96CFD4',
           'teal-pale': '#9FDCE1',
           gold: '#E5C990',
-          'gold-dark': '#E5C990',
+          'gold-dark': '#C3AA7A',
           'gold-light': '#E1D2B4',
           'gold-pale': '#EFE3CB',
         },
