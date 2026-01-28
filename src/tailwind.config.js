@@ -42,6 +42,7 @@ export default {
       },
       fontWeight: {
         // Graphik font weights
+        extralight: '200',
         light: '300',
         regular: '400',
         medium: '500',

@@ -15,8 +15,8 @@ export function useTokenRefresh() {
 
     const scheduleRefresh = () => {
       // Clear existing timer
-      if (refreshTimerRef.current) {
-        clearTimeout(refreshTimerRef.current);
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current);
       }
 
       const expiryTime = getTokenExpiryTime();
@@ -45,8 +45,8 @@ export function useTokenRefresh() {
     scheduleRefresh();
 
     return () => {
-      if (refreshTimerRef.current) {
-        clearTimeout(refreshTimerRef.current);
+      if (refreshTimerRef.current !== null) {
+        window.clearTimeout(refreshTimerRef.current);
       }
     };
   }, [status, refreshSession]);
