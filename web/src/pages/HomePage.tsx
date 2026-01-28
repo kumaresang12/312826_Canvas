@@ -265,7 +265,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix }) =>
         }
       }}
     >
-      <div className="rounded-2xl bg-white px-5 py-8 shadow-[0_1px_3px_rgba(0,0,0,0.05)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.1)] transition-all min-h-[4rem] max-h-[8rem] flex flex-col justify-center">
+      <div className="rounded-2xl bg-white px-5 py-8 transition-all min-h-[4rem] max-h-[8rem] flex flex-col justify-center">
         <div className="flex items-start gap-2 sm:gap-3">
           <img src={Stars} alt="" className="w-6 h-6 object-contain flex-shrink-0 mt-0.5" />
           <Typography variant="body-lg" className="text-text-tertiary text-left leading-relaxed">
