@@ -182,6 +182,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    */
   const logout = useCallback(() => {
     const idToken = getIdToken();
+
+    console.log('[Auth] Logout initiated');
+    console.log('[Auth] ID Token available:', idToken);
+
+    const logoutUrl = buildLogoutUrl(idToken || undefined);
+    console.log('[Auth] Logout URL:', logoutUrl);
+
     clearTokens();
 
     setAuthState({
@@ -190,7 +197,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       error: null,
     });
 
-    const logoutUrl = buildLogoutUrl(idToken || undefined);
     window.location.href = logoutUrl;
   }, []);
 

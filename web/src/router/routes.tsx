@@ -5,6 +5,7 @@ import { ProtectedRoute } from '../auth/components/ProtectedRoute';
 import Layout from '../components/Layout';
 import Loader from '../components/Loader';
 import SuccessToastExample from '../components/successToastExample';
+import AuthLogoutPage from '../pages/AuthLogoutPage';
 import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
@@ -21,6 +22,7 @@ export const ROUTE_PATHS = {
   SUCCESS_TOAST: '/success-toast',
   LOGIN: '/login',
   AUTH_CALLBACK: '/auth/callback',
+  LOGOUT: '/auth/logout',
   UNAUTHORIZED: '/unauthorized',
 } as const;
 
@@ -29,6 +31,7 @@ export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
 export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.LOGIN, element: <LoginPage /> },
   { path: ROUTE_PATHS.AUTH_CALLBACK, element: <AuthCallback /> },
+  { path: ROUTE_PATHS.LOGOUT, element: <AuthLogoutPage /> },
   { path: ROUTE_PATHS.UNAUTHORIZED, element: <UnauthorizedPage /> },
   {
     path: ROUTE_PATHS.HOME,
