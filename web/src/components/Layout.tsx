@@ -8,6 +8,10 @@ import Logo from '/images/reinventLogo.svg';
 
 import Sidebar from './Sidebar';
 
+// Shared className for action buttons
+const ACTION_BUTTON_CLASSES =
+  '!h-9 !w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-footer !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
+
 /**
  * Main Layout Component
  * Provides navigation and layout structure for all pages
@@ -47,7 +51,7 @@ const Layout: React.FC = () => {
                 variant="outlined"
                 size="sm"
                 aria-label="Search"
-                className="!h-9 !w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-footer !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
+                className={ACTION_BUTTON_CLASSES}
               >
                 <LuSearch size={20} />
               </Button>
@@ -55,7 +59,7 @@ const Layout: React.FC = () => {
                 variant="outlined"
                 size="sm"
                 aria-label="Toggle dark mode"
-                className="!h-9 !w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-footer !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
+                className={ACTION_BUTTON_CLASSES}
               >
                 <LuMoon size={20} />
               </Button>
@@ -63,7 +67,7 @@ const Layout: React.FC = () => {
                 variant="outlined"
                 size="sm"
                 aria-label="Notifications"
-                className="!h-9 !w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-footer !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
+                className={ACTION_BUTTON_CLASSES}
               >
                 <LuBell size={20} />
               </Button>

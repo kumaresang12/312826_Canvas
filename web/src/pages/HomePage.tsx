@@ -7,6 +7,9 @@ import { Typography } from '../../../src/components/Typography';
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
 
+const CHAT_ACTION_BUTTON_CLASSES =
+  '!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
+
 type Feature = { text: string; highlight: string; suffix: string };
 type Slide = { key: string; title: string; tagline: string; features: Feature[] };
 
@@ -64,6 +67,22 @@ const HomePage: React.FC = () => {
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
 
+  const handleAddButtonClick = (): void => {
+    // TODO: Implement add button click handling.
+  };
+
+  const handleVoiceButtonClick = (): void => {
+    // TODO: Implement voice button click handling.
+  };
+
+  const handleSendButtonClick = (): void => {
+    // TODO: Implement send button click handling.
+  };
+
+  const handleFeatureCardClick = (): void => {
+    // TODO: Implement feature card click handling.
+  };
+
   const setItemRef = (index: number) => (el: HTMLDivElement | null) => {
     itemRefs.current[index] = el;
   };
@@ -114,7 +133,7 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-white flex flex-col">
+    <div className="relative h-dvh w-full overflow-hidden bg-white flex flex-col">
       <div
         className="pointer-events-none select-none absolute -top-10 left-[48%] w-[38.75rem] md:w-[47.5rem] lg:w-[51.25rem] z-0 opacity-90"
         aria-hidden="true"
@@ -145,7 +164,11 @@ const HomePage: React.FC = () => {
         {/* Desktop Cards Grid */}
         <section className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 mb-6 sm:mb-8">
           {current.features.map((f, i) => (
-            <FeatureCard key={`grid-${current.key}-${i}`} {...f} />
+            <FeatureCard
+              key={`grid-${current.key}-${i}`}
+              {...f}
+              onClick={() => handleFeatureCardClick()}
+            />
           ))}
         </section>
 
@@ -165,7 +188,11 @@ const HomePage: React.FC = () => {
             >
               <div className="grid grid-cols-1 gap-3 sm:gap-4">
                 {s.features.map((f, j) => (
-                  <FeatureCard key={`m-${s.key}-${j}`} {...f} />
+                  <FeatureCard
+                    key={`m-${s.key}-${j}`}
+                    {...f}
+                    onClick={() => handleFeatureCardClick()}
+                  />
                 ))}
               </div>
             </div>
@@ -194,7 +221,7 @@ const HomePage: React.FC = () => {
               size="sm"
               aria-label="Add"
               onClick={handleAddButtonClick}
-              className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0 mr-2 sm:mr-4"
+              className={`${CHAT_ACTION_BUTTON_CLASSES} mr-2 sm:mr-4`}
             >
               <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
             </Button>
@@ -214,7 +241,7 @@ const HomePage: React.FC = () => {
                 size="sm"
                 aria-label="Voice"
                 onClick={handleVoiceButtonClick}
-                className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
+                className={CHAT_ACTION_BUTTON_CLASSES}
               >
                 <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
               </Button>
@@ -224,7 +251,7 @@ const HomePage: React.FC = () => {
                 size="sm"
                 aria-label="Send"
                 onClick={handleSendButtonClick}
-                className="!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0"
+                className={CHAT_ACTION_BUTTON_CLASSES}
               >
                 <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
               </Button>
@@ -249,19 +276,20 @@ interface FeatureCardProps {
   text: string;
   highlight: string;
   suffix: string;
+  onClick?: () => void;
 }
 
-const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix }) => {
+const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onClick }) => {
   return (
     <button
-      onClick={() => handleFeatureCardClick({ text, highlight, suffix })}
+      onClick={onClick}
       className="relative rounded-2xl border border-accent-teal focus:outline-none focus:ring-2 focus:ring-accent-teal-pale focus:ring-offset-2 w-full transition-all hover:shadow-md"
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
+        if ((e.key === 'Enter' || e.key === ' ') && onClick) {
           e.preventDefault();
-          handleFeatureCardClick({ text, highlight, suffix });
+          onClick();
         }
       }}
     >
@@ -295,20 +323,3 @@ function Dot({ active, onClick, label }: { active: boolean; onClick: () => void;
 }
 
 export default HomePage;
-
-// Updated click handlers to include descriptive placeholder functions
-const handleAddButtonClick = () => {
-  console.log('Add button clicked');
-};
-
-const handleVoiceButtonClick = () => {
-  console.log('Voice button clicked');
-};
-
-const handleSendButtonClick = () => {
-  console.log('Send button clicked');
-};
-
-const handleFeatureCardClick = (feature: FeatureCardProps) => {
-  console.log('Feature card clicked:', feature);
-};

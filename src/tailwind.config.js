@@ -105,11 +105,11 @@ export default {
           muted: 'var(--color-border-muted)',
           focus: 'var(--color-border-focus)',
           light: '#DFE7E8', // Light teal border for icon circles
+          special: 'var(--color-border-special)',
         },
         // Pagination/Navigation colors
         pagination: {
           inactive: '#DFE7E8', // Inactive dot color
-          special: 'var(--color-border-special)',
         },
         // Status colors
         success: {
