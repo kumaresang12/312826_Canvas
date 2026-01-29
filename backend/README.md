@@ -1,98 +1,237 @@
-# @reinvention-ai/canvas-backend
+# Canvas BFF Backend
 
-> Python backend API for Canvas - FastAPI server with REST & WebSocket support
+A production-ready FastAPI backend (Backend for Frontend) with:
 
-## Overview
+- DynamoDB/AbNoSQL integration
+- Keycloak authentication (for testing)
+- Structured logging
+- Health checks
+- Proper error handling
 
-Canvas Backend is the Python FastAPI server that powers the Canvas frontend applications. It provides REST APIs for canvas management and WebSocket support for real-time collaboration.
+## Project Structure
 
-## Features
-
-- 🚀 **FastAPI** - High-performance async Python web framework
-- 🔄 **Real-time Collaboration** - WebSocket support for live updates
-- 📦 **RESTful APIs** - Full CRUD for canvas, nodes, and connections
-- 🔐 **Authentication** - JWT-based authentication
-- 💾 **Persistence** - PostgreSQL with SQLAlchemy async
-- ⚡ **Caching** - Redis for session and cache management
-
-## Installation
-
-```bash
-cd packages/canvas/backend
-uv sync
+```
+backend/
+├── app/
+│   ├── main.py                 # FastAPI app factory with lifespan
+│   ├── api/
+│   │   ├── exceptions.py       # Custom exception classes
+│   │   ├── router.py           # Central router
+│   │   └── v1/                 # API v1 endpoints
+│   ├── core/
+│   │   ├── config.py           # Settings management
+│   │   ├── keycloak_config.py  # Keycloak configuration
+│   │   ├── logging.py          # Logging setup
+│   │   ├── security.py         # Auth dependencies
+│   │   └── lifespan.py         # Startup/shutdown
+│   ├── models/                 # Pydantic request/response models
+│   ├── services/               # Business logic
+│   ├── repositories/           # Data access layer
+│   ├── db/                     # Database initialization
+│   └── utils/                  # Utilities (keycloak, ids, time)
+├── .env.example                # Example environment variables
+├── requirements.txt            # Python dependencies
+└── README.md                   # This file
 ```
 
-## Development
+## Development Setup
+
+### Prerequisites
+
+- Python 3.9+
+- pip or uv
+- DynamoDB running locally (optional, for testing)
+- Keycloak instance (optional, for auth testing)
+
+### Installation
+
+1. **Configure Poetry for project-scoped venv (one-time):**
+
+   ```bash
+   poetry config virtualenvs.in-project true
+   ```
+
+   This creates `.venv` in the project folder instead of globally.
+
+2. **Generate lock file (if not present):**
+
+   ```bash
+   poetry lock
+   ```
+
+3. **Activate the virtual environment:**
+
+   **On Windows (PowerShell):**
+
+   ```powershell
+   .venv\Scripts\Activate.ps1
+   ```
+
+   **On macOS/Linux:**
+
+   ```bash
+   source .venv/bin/activate
+   ```
+
+4. **Install dependencies:**
+
+   ```bash
+   poetry install
+   ```
+
+5. **Set up environment:**
+   ```bash
+   cp .env.example .env
+   # Edit .env with your settings
+   ```
+
+### Running Locally
 
 ```bash
-# Start development server
-uv run uvicorn reinvention_ai_canvas_backend.main:app --reload --port 8000
-
-# Or using nx
-pnpm nx run reinvention-ai-canvas-backend:dev
+# Using Poetry
+poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-## API Documentation
+Visit `http://localhost:8000/docs` for interactive API documentation (Swagger
+UI).
 
-When running in debug mode, API documentation is available at:
-- Swagger UI: http://localhost:8000/api/docs
-- ReDoc: http://localhost:8000/api/redoc
+## Configuration
+
+All settings are loaded from environment variables in `.env`:
+
+```env
+# App
+ENVIRONMENT=dev
+DEBUG=true
+LOG_LEVEL=INFO
+
+# Server
+SERVER_HOST=0.0.0.0
+SERVER_PORT=8000
+
+# DynamoDB
+ABNOSQL_DB=dynamodb
+ABNOSQL_TABLE=poc_table
+AWS_ENDPOINT_URL=http://localhost:8001
+AWS_DEFAULT_REGION=us-east-1
+
+# Keycloak (optional, for auth testing)
+KEYCLOAK_URL=http://localhost:8080
+```
 
 ## API Endpoints
 
-### Canvas
+### Health Checks
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| GET | `/api/canvas` | List all canvas documents |
-| POST | `/api/canvas` | Create a new canvas |
-| GET | `/api/canvas/{id}` | Get a canvas by ID |
-| PUT | `/api/canvas/{id}` | Update a canvas |
-| DELETE | `/api/canvas/{id}` | Delete a canvas |
-| POST | `/api/canvas/{id}/duplicate` | Duplicate a canvas |
+- `GET /v1/health/` - Basic health check
+- `GET /v1/health/db` - Database connectivity check
+- `GET /v1/health/ready` - Kubernetes readiness probe
 
-### Nodes
+### Auth (Testing Only)
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/nodes/{canvas_id}` | Create a node |
-| PUT | `/api/nodes/{canvas_id}/{node_id}` | Update a node |
-| DELETE | `/api/nodes/{canvas_id}/{node_id}` | Delete a node |
+- `POST /v1/auth/login` - Login with username/password
+- `POST /v1/auth/validate-token` - Validate JWT token
+- `POST /v1/auth/chat` - Protected endpoint requiring Bearer token
 
-### Connections
+### Chat
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/connections/{canvas_id}` | Create a connection |
-| DELETE | `/api/connections/{canvas_id}/{id}` | Delete a connection |
+- `POST /v1/chat/sessions` - Create chat session
 
-### WebSocket
+## Production Deployment
 
-Connect to `/ws/canvas/{canvas_id}` for real-time collaboration.
+### Environment Settings
 
-**Message Types:**
-- `node_created` / `node_updated` / `node_deleted`
-- `connection_created` / `connection_deleted`
-- `cursor_move` - Track other users' cursors
-- `selection_change` - Track selections
-- `ping` / `pong` - Keep-alive
-
-## Environment Variables
+Set these variables in production:
 
 ```bash
-CANVAS_DEBUG=true
-CANVAS_DATABASE_URL=postgresql+asyncpg://user:pass@localhost:5432/canvas
-CANVAS_REDIS_URL=redis://localhost:6379/0
-CANVAS_JWT_SECRET=your-secret-key
+ENVIRONMENT=prod
+DEBUG=false
+LOG_LEVEL=INFO
+SERVER_HOST=0.0.0.0
+SERVER_PORT=8000
 ```
+
+### Docker
+
+Build and run with Docker:
+
+```bash
+docker build -t canvas-bff .
+docker run -p 8000:8000 --env-file .env canvas-bff
+```
+
+### Docker Compose
+
+For local multi-service setup:
+
+```bash
+docker-compose up
+```
+
+## Logging
+
+Structured logging is configured in `app/core/logging.py`. Logs are written to
+stdout for container-friendly output.
+
+Log levels (configurable via `LOG_LEVEL` env var):
+
+- `DEBUG` - Detailed development information
+- `INFO` - General informational messages
+- `WARNING` - Warning messages
+- `ERROR` - Error messages
+- `CRITICAL` - Critical errors
+
+## Error Handling
+
+The application uses custom exception classes in `app/api/exceptions.py`:
+
+- `ValidationError` (400)
+- `UnauthorizedError` (401)
+- `ForbiddenError` (403)
+- `NotFoundError` (404)
+- `DatabaseError` (503)
+- `ExternalServiceError` (503)
+
+All errors return standardized JSON responses with error codes for programmatic
+handling.
 
 ## Testing
 
+### Run Health Checks
+
 ```bash
-uv run pytest tests/ -v
+curl http://localhost:8000/v1/health/
+curl http://localhost:8000/v1/health/db
+curl http://localhost:8000/v1/health/ready
 ```
 
-## License
+### Test Auth Flow
 
-UNLICENSED - Proprietary software of Reinvention.AI
+```bash
+# 1. Login
+curl -X POST http://localhost:8000/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username": "testuser", "password": "testpass"}'
 
+# 2. Use the access_token in Authorization header
+curl -X POST http://localhost:8000/v1/auth/chat \
+  -H "Authorization: Bearer <access_token>" \
+  -H "Content-Type: application/json" \
+  -d '{"message": "Hello"}'
+```
+
+## Security Notes
+
+- Auth endpoints are marked **"🧪 Auth Testing (Dev)"** in Swagger
+- These should NOT be enabled in production
+- Use proper OAuth2/OIDC setup in production
+- Keep `.env` and secrets out of version control
+- Enable HTTPS in production
+
+## Contributing
+
+- Follow PEP 8 style guide
+- Add docstrings to all functions
+- Use type hints
+- Add logging for important operations
+- Update README for new features
