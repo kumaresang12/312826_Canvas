@@ -282,10 +282,13 @@ export const IconButton: React.FC<IconButtonProps> = ({
   ...restProps
 }) => {
   // Validate required props
-  if (process.env.NODE_ENV !== 'production') {
-    throw new Error('IconButton: aria-label or tooltip is required for accessibility.');
-  } else {
-    console.warn('IconButton: aria-label or tooltip is required for accessibility');
+  if (!ariaLabel && !tooltip) {
+    if (process.env.NODE_ENV !== 'production') {
+      console.warn('IconButton: aria-label or tooltip is required for accessibility.');
+    } else {
+      // In production, optionally log a warning or do nothing
+      console.warn('IconButton: aria-label or tooltip is required for accessibility.');
+    }
   }
 
   // Use tooltip as aria-label if provided

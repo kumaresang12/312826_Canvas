@@ -1,9 +1,9 @@
 export const keycloakConfig = {
-  url: 'http://localhost:8080',
-  realm: 'reinvention',
-  clientId: '123456',
-  redirectUri: 'http://localhost:3000/auth/callback',
-  postLogoutRedirectUri: 'http://localhost:3000/auth/logout',
+  url: import.meta.env.VITE_KEYCLOAK_URL,
+  realm: import.meta.env.VITE_KEYCLOAK_REALM,
+  clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID,
+  redirectUri: import.meta.env.VITE_KEYCLOAK_REDIRECT_URI,
+  postLogoutRedirectUri: import.meta.env.VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI,
 } as const;
 
 // Validate configuration

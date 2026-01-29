@@ -4,21 +4,24 @@ import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import Layout from '../components/Layout';
 
 import { routes } from './routes';
+import type { RouteHandle } from './types';
+
+/**
+ * Helper function to check if a route should bypass the standard layout
+ * Uses the route's handle metadata for configuration-based routing
+ */
+const shouldBypassLayout = (route: { handle?: RouteHandle }): boolean => {
+  return route.handle?.bypassLayout === true;
+};
 
 /**
  * Create the router with layout wrapper
- * Note: Strategy page uses AppShell layout directly, not the standard Layout
+ * Routes with handle.bypassLayout = true use their own layout (e.g., AppShell)
+ * instead of the standard Layout wrapper
  */
-const strategyRoutes = routes.filter(
-  (route) =>
-    route.path === '/strategy' ||
-    (typeof route.path === 'string' && route.path.startsWith('/strategy'))
-);
-const otherRoutes = routes.filter(
-  (route) =>
-    route.path !== '/strategy' &&
-    route.path !== '*' &&
-    (typeof route.path !== 'string' || !route.path.startsWith('/strategy'))
+const routesWithLayout = routes.filter((route) => route.path !== '*' && !shouldBypassLayout(route));
+const routesWithoutLayout = routes.filter(
+  (route) => route.path !== '*' && shouldBypassLayout(route)
 );
 const catchAllRoute = routes.find((route) => route.path === '*');
 
@@ -26,9 +29,9 @@ const router = createBrowserRouter([
   {
     path: '/',
     element: <Layout />,
-    children: otherRoutes,
+    children: routesWithLayout,
   },
-  ...strategyRoutes,
+  ...routesWithoutLayout,
   ...(catchAllRoute ? [catchAllRoute] : []),
 ]);
 

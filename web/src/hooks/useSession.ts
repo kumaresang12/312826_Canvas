@@ -1,8 +1,8 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
-import { useParams, useSearchParams, useLocation, useNavigate } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { debounce } from '../utils/debounce';
-import { storeActiveSession, storeSessionData, getSessionData } from '../utils/sessionStorage';
+import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 
 /**
  * Session state types
@@ -57,7 +57,7 @@ export const useSession = (): UseSessionReturn => {
   const sessionId = params.sessionId || searchParams.get('sessionId') || undefined;
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
   const projectId = params.projectId || searchParams.get('projectId') || undefined;
-  const initialMessage = searchParams.get('initialMessage') || undefined;
+  const initialMessage = searchParams.get('initialMessage');
 
   // Network status monitoring
   useEffect(() => {

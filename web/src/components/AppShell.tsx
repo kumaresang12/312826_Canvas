@@ -145,11 +145,17 @@ const AppShell: React.FC = () => {
     [];
 
   // Get session title for active tab
-  const activeTabTitle = activeTab?.session?.journeyId
-    ? `Reinvent Strategy - ${activeTab.session.journeyId}`
-    : session?.journeyId
-      ? `Reinvent Strategy - ${session.journeyId}`
-      : 'Reinvent Strategy - Citibank Account';
+  const getActiveTabTitle = () => {
+    if (activeTab?.session?.journeyId) {
+      return `Reinvent Strategy - ${activeTab.session.journeyId}`;
+    }
+    if (session?.journeyId) {
+      return `Reinvent Strategy - ${session.journeyId}`;
+    }
+    return 'Reinvent Strategy - Citibank Account';
+  };
+
+  const activeTabTitle = getActiveTabTitle();
 
   return (
     <RightPanelProvider>

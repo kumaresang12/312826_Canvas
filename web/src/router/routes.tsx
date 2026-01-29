@@ -61,6 +61,9 @@ export const routes: RouteObject[] = [
         <StrategyPage />
       </ProtectedRoute>
     ),
+    handle: {
+      bypassLayout: true,
+    },
   },
   { path: '*', element: <NotFoundPage /> },
 ];
