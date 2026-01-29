@@ -7,12 +7,17 @@ import requests
 from jose import JWTError, jwt
 from jose.exceptions import ExpiredSignatureError
 
-from app.core.keycloak_config import ALGORITHMS, CLIENT_ID, ISSUER, JWKS_URL
+from app.core.keycloak_config import (
+    ALGORITHMS,
+    CLIENT_ID,
+    ISSUER,
+    JWKS_URL,
+)
 
 logger = logging.getLogger(__name__)
 
 
-@lru_cache
+@lru_cache(maxsize=1)
 def get_jwks():
     """Fetch JWKS from Keycloak with error handling."""
     try:
@@ -30,13 +35,13 @@ def get_jwks():
         logger.info(f"Successfully fetched JWKS with {len(jwks_data['keys'])} keys")
         return jwks_data
 
-    except requests.exceptions.Timeout as e:
+    except requests.exceptions.Timeout:
         logger.error(f"Timeout while fetching JWKS from {JWKS_URL}")
-        raise requests.RequestException("JWKS fetch timeout") from e
+        raise requests.RequestException("JWKS fetch timeout") from None
 
-    except requests.exceptions.ConnectionError as e:
+    except requests.exceptions.ConnectionError:
         logger.error(f"Connection error while fetching JWKS from {JWKS_URL}")
-        raise requests.RequestException("Cannot connect to Keycloak") from e
+        raise requests.RequestException("Cannot connect to Keycloak") from None
 
     except requests.exceptions.HTTPError as e:
         logger.error(f"HTTP error while fetching JWKS: {e.response.status_code}")
@@ -45,6 +50,24 @@ def get_jwks():
     except Exception as e:
         logger.error(f"Unexpected error fetching JWKS: {e!s}")
         raise requests.RequestException("JWKS fetch failed") from e
+
+
+def get_signing_key(token: str) -> dict:
+    try:
+        headers = jwt.get_unverified_header(token)
+        kid = headers.get("kid")
+        if not kid:
+            raise ValueError("Token header missing 'kid'")
+
+        jwks = get_jwks()
+        for key in jwks.get("keys", []):
+            if key.get("kid") == kid:
+                return key
+
+        raise ValueError("Matching JWKS key not found")
+
+    except JWTError as e:
+        raise ValueError(f"Invalid token header: {e!s}") from e
 
 
 def validate_access_token(access_token: str) -> dict:
@@ -96,7 +119,8 @@ def validate_access_token(access_token: str) -> dict:
 
         # Get JWKS with error handling
         try:
-            jwks = get_jwks()
+            # Resolve correct public key
+            signing_key = get_signing_key(access_token)
         except requests.RequestException as e:
             logger.error(f"JWKS fetch error: {e!s}")
             raise ValueError("Authentication service unavailable") from e
@@ -104,7 +128,7 @@ def validate_access_token(access_token: str) -> dict:
         # Validate JWT
         payload = jwt.decode(
             access_token,
-            jwks,
+            signing_key,
             algorithms=ALGORITHMS,
             audience=token_audience,  # Use the actual audience from token
             issuer=ISSUER,
@@ -113,9 +137,9 @@ def validate_access_token(access_token: str) -> dict:
         logger.info(f"Token validated successfully for user: {payload.get('sub')}")
         return payload
 
-    except ExpiredSignatureError as e:
+    except ExpiredSignatureError:
         logger.warning("Token has expired")
-        raise ValueError("Access token has expired") from e
+        raise ValueError("Access token has expired") from None
 
     except JWTError as e:
         logger.error(f"JWT validation error: {e!s}")

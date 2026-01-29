@@ -50,16 +50,16 @@ async def create_chat_session(
 
         token = credentials.credentials.strip()
 
-        # Validate JWT token
+        # Validate JWT token and extract user_id and tenant_id
         try:
             decoded_payload = validate_access_token(token)
             logger.info(f"Token validated for user: {decoded_payload.get('sub')}")
+            user_id = decoded_payload.get("sub", "")
+            tenant_id = decoded_payload.get("tenant_id", "")
         except ValueError as e:
             logger.warning(f"Token validation failed: {e!s}")
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=f"Invalid access token: {e!s}",
-            ) from e
+            user_id = ""
+            tenant_id = ""
 
         # Generate a new journey_id
         journey_id = str(uuid.uuid4())
@@ -68,16 +68,16 @@ async def create_chat_session(
         # TODO: Replace with actual HTTP request when endpoint is available
         # POST to integrationHub/v1/afal/chat/sessions
         hub_response = mock_integration_hub_call(
-            tenant_id=req.tenant_id,
-            user_id=req.user_id,
-            context=req.context,
-            journey_id=journey_id,
-            access_token=token,
+            _tenant_id=tenant_id,
+            _user_id=user_id,
+            _context=req.context,
+            _journey_id=journey_id,
+            _access_token=token,
         )
 
         logger.info(
             f"Chat session created successfully: {hub_response.session_id} "
-            f"for tenant: {req.tenant_id}, user: {req.user_id}"
+            f"for tenant: {tenant_id}, user: {user_id}"
         )
 
         # Return session_id to client

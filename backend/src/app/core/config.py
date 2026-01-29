@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     aws_default_region: str = "us-east-1"
     aws_endpoint_url: str | None = None
 
+    keycloak_url: str = ""
+    keycloak_realm: str = ""
+    keycloak_client_id: str = ""
+    keycloak_client_secret: str = ""
+    redirect_uri: str = ""
+    post_logout_redirect_uri: str = ""
+
     class Config:
         env_file = ".env"
         case_sensitive = False

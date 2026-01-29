@@ -2095,4 +2095,4 @@ dev = ["httpx", "pytest", "pytest-asyncio", "ruff"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.9,<4.0"
-content-hash = "41a61d4c41b8157f91c3b21c263acc1f1b453608fa9f363e592e1fe3d02293c3"
+content-hash = "ccc0c223801e5e7572aa4a82a6caabaada8ce01218ad5655795cca2de2d14bf9"

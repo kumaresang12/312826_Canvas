@@ -4,8 +4,6 @@ from pydantic import BaseModel
 
 
 class ChatSessionRequest(BaseModel):
-    tenant_id: str
-    user_id: str
     context: str
 
 
