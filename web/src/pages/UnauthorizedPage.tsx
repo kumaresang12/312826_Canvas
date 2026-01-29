@@ -1,6 +1,5 @@
+import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
-
-import { Typography } from '../../../../canvas/src/components/Typography';
 
 export const UnauthorizedPage: React.FC = () => {
   return (

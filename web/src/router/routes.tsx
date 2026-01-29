@@ -15,12 +15,12 @@ import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
 export const ROUTE_PATHS = {
-  HOME: '/',
+  HOME: '/home',
   CANVAS: '/canvas',
   EXAMPLE: '/example',
   TYPOGRAPHY_DEMO: '/typography-demo',
   SUCCESS_TOAST: '/success-toast',
-  LOGIN: '/login',
+  LOGIN: '/',
   AUTH_CALLBACK: '/auth/callback',
   LOGOUT: '/auth/logout',
   UNAUTHORIZED: '/unauthorized',
