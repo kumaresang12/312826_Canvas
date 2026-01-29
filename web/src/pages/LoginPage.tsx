@@ -2,16 +2,29 @@ import { Button, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { GoChevronRight } from 'react-icons/go';
 import { VscSparkleFilled } from 'react-icons/vsc';
+import { Navigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
+import Loader from '../components/Loader';
+import { ROUTE_PATHS } from '../router/routes';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const LoginPage: React.FC = () => {
-  const { login } = useAuth();
+  const { login, status, isAuthenticated } = useAuth();
 
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  // Show loader while checking authentication status
+  if (status === 'loading') {
+    return <Loader text="Loading..." />;
+  }
+
+  // Redirect to home if user is already authenticated
+  if (isAuthenticated) {
+    return <Navigate to={ROUTE_PATHS.HOME} replace />;
+  }
 
   const validateEmail = (value: string) => {
     if (!value) return 'Email is required';

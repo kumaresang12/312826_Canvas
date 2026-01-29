@@ -17,15 +17,14 @@ import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
 export const ROUTE_PATHS = {
-  HOME: '/',
-  STRATEGY: '/strategy',
-  JOURNEY: '/journey',
+  HOME: '/home',
   CANVAS: '/canvas',
   EXAMPLE: '/example',
+  JOURNEY: '/Journey',
   TYPOGRAPHY_DEMO: '/typography-demo',
   ICON_SHOWCASE: '/icon-showcase',
   SUCCESS_TOAST: '/success-toast',
-  LOGIN: '/login',
+  LOGIN: '/',
   AUTH_CALLBACK: '/auth/callback',
   LOGOUT: '/auth/logout',
   UNAUTHORIZED: '/unauthorized',

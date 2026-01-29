@@ -1,13 +1,14 @@
 /// <reference types="vite/client" />
 
-declare module 'tailwindcss' {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const tailwindcss: any;
-  export default tailwindcss;
+interface ImportMetaEnv {
+  readonly VITE_KEYCLOAK_URL: string;
+  readonly VITE_KEYCLOAK_REALM: string;
+  readonly VITE_KEYCLOAK_CLIENT_ID: string;
+  readonly VITE_REDIRECT_URI: string;
+  readonly VITE_POST_LOGOUT_REDIRECT_URI: string;
+  readonly VITE_API_URL?: string;
 }
 
-declare module 'autoprefixer' {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const autoprefixer: any;
-  export default autoprefixer;
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
 }

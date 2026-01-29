@@ -58,10 +58,6 @@ export default {
         'body-lg': '-0.01em', // -1%
         'body-sm': '-0.01em', // -1%
       },
-      backgroundImage: {
-        // Hero gradient
-        'hero-gradient': 'linear-gradient(90deg, #46AFB8 0%, #D9A439 100%)',
-      },
       textColor: {
         // Gradient text colors
         'gradient-primary': 'transparent',
@@ -77,12 +73,23 @@ export default {
           DEFAULT: 'var(--color-secondary)',
           hover: 'var(--color-secondary-hover)',
         },
+        // Hero/Brand accent colors
+        accent: {
+          teal: '#46AFB8',
+          'teal-light': '#96CFD4',
+          'teal-pale': '#9FDCE1',
+          gold: '#E5C990',
+          'gold-dark': '#C3AA7A',
+          'gold-light': '#E1D2B4',
+          'gold-pale': '#EFE3CB',
+        },
         // Text colors (from Figma specs)
         text: {
           primary: '#000000', // h1, h3
           secondary: '#1A2842', // h2
-          tertiary: '#1D163D', // subheading, body-lg, body-sm, helper
-          caption: '#74777A', // caption
+          tertiary: '#1D163D', // subheading, body-lg, body-sm, helper, placeholder
+          caption: '#74777A', // caption, chat icons
+          footer: '#808283', // footer text
           hero: 'transparent', // hero uses gradient
         },
         // Background / Surface colors
@@ -97,7 +104,12 @@ export default {
           default: 'var(--color-border-default)',
           muted: 'var(--color-border-muted)',
           focus: 'var(--color-border-focus)',
+          light: '#DFE7E8', // Light teal border for icon circles
           special: 'var(--color-border-special)',
+        },
+        // Pagination/Navigation colors
+        pagination: {
+          inactive: '#DFE7E8', // Inactive dot color
         },
         // Status colors
         success: {
