@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 import react from '@vitejs/plugin-react';
 import autoprefixer from 'autoprefixer';
 import tailwindcss from 'tailwindcss';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 // Helper to resolve paths in ES modules
 
@@ -13,6 +13,13 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [react()],
+  test: {
+    globals: true,
+    environment: 'jsdom',
+    setupFiles: ['./tests/setup.ts'],
+    css: true,
+    include: ['tests/**/*.test.{ts,tsx}'],
+  },
   resolve: {
     alias: {
       '@': resolve(__dirname, './src'),

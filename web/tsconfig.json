@@ -6,16 +6,13 @@
     "incremental": false,
     "jsx": "react-jsx",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "types": ["vite/client", "node"]
+    "types": [
+      "vite/client",
+      "node",
+      "vitest/globals",
+      "@testing-library/jest-dom"
+    ]
   },
-  "include": ["src/**/*", "vite.config.ts"],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "dist-app",
-    "**/*.test.ts",
-    "**/*.spec.ts",
-    "**/*.test.tsx",
-    "**/*.spec.tsx"
-  ]
+  "include": ["src/**/*", "vite.config.ts", "tests/**/*"],
+  "exclude": ["node_modules", "dist", "dist-app"]
 }

@@ -47,6 +47,9 @@
   /* Inverse text - for dark backgrounds */
   --color-text-inverse: #ffffff;
   
+  /* Accent text - dark purple for highlighted/active items */
+  --color-text-accent: #1d163d;
+  
   /* ========================================
      BACKGROUND / SURFACE COLORS
      ======================================== */
@@ -111,6 +114,73 @@
   --color-info-light: #dbeafe;
   --color-info-text: #1e40af;
 
+ /* ======================================================
+     GRADIENT SYSTEM (GLOBAL)
+     ====================================================== */
+
+  --gradient-start: #46afb8;
+  --gradient-end: #d9a439;
+
+  /* Core gradient */
+  --gradient: linear-gradient(
+    to right,
+    var(--gradient-start),
+    var(--gradient-end)
+  );
+
+  /* Semantic aliases */
+  --color-gradient-text-start: var(--gradient-start);
+  --color-gradient-text-end: var(--gradient-end);
+
+  /* Glow colors (login / marketing screens) */
+  --color-glow-start: #d4f4f4;
+  --color-glow-mid: #e8f9f9;
+  --gradient-radial-glow: radial-gradient(
+    circle at center,
+    rgba(70, 175, 184, 0.35),
+    rgba(217, 164, 57, 0.25),
+    transparent 70%
+  );
+
+
+  /* Gradient button */
+  .btn-gradient {
+    background: var(--gradient);
+    color: var(--color-text-inverse);
+    border-radius: 1rem;
+  }
+
+  .btn-gradient:hover,
+  .btn-gradient:focus {
+    filter: brightness(1.1);
+  }
+
+  .btn-gradient:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
+  /* Outlined gradient button */
+  .btn-outlined-gradient {
+    border: 2px solid transparent;
+    border-radius: 1rem;
+    background:
+      linear-gradient(var(--color-bg-default), var(--color-bg-default)) padding-box,
+      var(--gradient) border-box;
+    color: var(--color-text-primary);
+  }
+
+  .btn-outlined-gradient:hover,
+  .btn-outlined-gradient:focus {
+    background: var(--gradient);
+    color: var(--color-text-inverse);
+  }
+
+  .btn-outlined-gradient:disabled {
+    opacity: 0.6;
+    pointer-events: none;
+  }
+
   /* ========================================
      SPACING
      ======================================== */
@@ -127,6 +197,9 @@
   --radius-md: 8px;
   --radius-full: 999px;
 
+  /* Additional Spacing */
+  --spacing-xxl: 2.5rem; /* 40px */
+
   /* ========================================
      BREAKPOINTS
      ======================================== */
@@ -136,5 +209,12 @@
   --breakpoint-md: 768px;
   --breakpoint-lg: 1024px;
   --breakpoint-xl: 1280px;
+
+   --logo-height: 1.5rem;
+
+  /* Additional Colors */
+  --color-gradient-start: #4aa0b5;
+  --color-gradient-end: #d4b667;
+  --color-border-special: #cfe5e7;
 }
 

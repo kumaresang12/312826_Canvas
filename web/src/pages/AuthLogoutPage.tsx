@@ -1,0 +1,50 @@
+import { Button, Typography } from '@reinvention-ai/canvas-core';
+import React from 'react';
+import { useNavigate } from 'react-router-dom';
+
+export const AuthLogoutPage: React.FC = () => {
+  const navigate = useNavigate();
+
+  const handleBackToLogin = () => {
+    navigate('/login');
+  };
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100">
+      <div className="w-full max-w-md p-8">
+        <div className="rounded-2xl bg-white p-8 shadow-xl border border-gray-200">
+          <div className="text-center">
+            <div className="mb-6 flex justify-center">
+              <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+                <svg
+                  className="h-8 w-8 text-green-600"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M5 13l4 4L19 7"
+                  />
+                </svg>
+              </div>
+            </div>
+            <Typography variant="h3" className="mb-2 text-green-600">
+              Successfully Logged Out
+            </Typography>
+            <Typography variant="body-md" className="text-text-secondary mb-6">
+              You have been successfully logged out of your account.
+            </Typography>
+            <Button variant="primary" onClick={handleBackToLogin} className="mt-4">
+              Back to Login
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default AuthLogoutPage;
