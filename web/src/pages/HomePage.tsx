@@ -133,7 +133,7 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-dvh w-full overflow-hidden bg-white flex flex-col">
+    <div className="relative h-full w-full overflow-hidden bg-white flex flex-col">
       <div
         className="pointer-events-none select-none absolute -top-10 left-[48%] w-[38.75rem] md:w-[47.5rem] lg:w-[51.25rem] z-0 opacity-90"
         aria-hidden="true"
@@ -141,12 +141,12 @@ const HomePage: React.FC = () => {
         <img src={ReinventBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-[62rem] w-full px-4 sm:px-6 pt-16 sm:pt-20 md:pt-24 pb-8 sm:pb-12 flex-grow flex flex-col justify-center">
-        <header className="text-left mb-12 sm:mb-16">
+      <div className="relative z-10 mx-auto max-w-[62rem] w-full px-4 sm:px-6 pt-4 sm:pt-6 md:pt-8 pb-4 sm:pb-6 flex-1 flex flex-col justify-center min-h-0">
+        <header className="text-left mb-8 sm:mb-10">
           <Typography
             variant="hero"
             as="h1"
-            className="mb-3 sm:mb-4 ml-0 pl-0 text-4xl sm:text-5xl md:text-6xl lg:text-hero leading-tight sm:leading-[1.1] md:leading-[5.1rem] font-light"
+            className="mb-2 sm:mb-3 ml-0 pl-0 text-3xl sm:text-4xl md:text-5xl lg:text-hero leading-tight sm:leading-[1.1] md:leading-[1.2] font-light"
           >
             <span className="text-text-tertiary tracking-hero">Reinvent </span>
             <span className="bg-accent-teal bg-clip-text text-transparent tracking-hero">
@@ -155,14 +155,14 @@ const HomePage: React.FC = () => {
           </Typography>
           <Typography
             variant="subheading"
-            className="ml-0 pl-0 text-text-caption uppercase tracking-subheading sm:tracking-subheading text-sm sm:text-base"
+            className="ml-0 pl-0 text-text-caption uppercase tracking-subheading sm:tracking-subheading text-xs sm:text-sm"
           >
             {current.tagline}
           </Typography>
         </header>
 
         {/* Desktop Cards Grid */}
-        <section className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 mb-6 sm:mb-8">
+        <section className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 mb-4 sm:mb-6">
           {current.features.map((f, i) => (
             <FeatureCard
               key={`grid-${current.key}-${i}`}
@@ -176,7 +176,7 @@ const HomePage: React.FC = () => {
         <section
           ref={trackRef}
           onScroll={handleScroll}
-          className="md:hidden w-full flex gap-3 sm:gap-4 overflow-x-auto px-2 sm:px-4 snap-x snap-mandatory scroll-smooth mb-6 sm:mb-8
+          className="md:hidden w-full flex gap-3 sm:gap-4 overflow-x-auto px-2 sm:px-4 snap-x snap-mandatory scroll-smooth mb-4 sm:mb-6
                      [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Features carousel"
         >
@@ -200,7 +200,7 @@ const HomePage: React.FC = () => {
         </section>
 
         {/* Pagination Dots */}
-        <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-8 sm:mb-12">
+        <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-6 sm:mb-8">
           {slides.map((_, i) => (
             <Dot
               key={`dot-${i}`}
@@ -213,7 +213,7 @@ const HomePage: React.FC = () => {
       </div>
 
       {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-6 sm:pb-8">
+      <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-4 sm:pb-6">
         <div className="rounded-full border border-border-light">
           <div className="flex items-center rounded-full bg-white px-3 sm:px-5 py-2.5 sm:py-3.5">
             <Button
@@ -261,7 +261,7 @@ const HomePage: React.FC = () => {
       </div>
 
       {/* Footer */}
-      <footer className="relative z-10 py-4 px-6">
+      <footer className="relative z-10 py-2 px-6">
         <div className="mx-auto w-full flex justify-end">
           <Typography variant="helper" className="text-text-caption">
             © 2025 Accenture. All rights reserved.
@@ -293,10 +293,17 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
         }
       }}
     >
-      <div className="rounded-2xl bg-white px-5 py-8 transition-all min-h-[4rem] max-h-[8rem] flex flex-col justify-center">
+      <div className="rounded-2xl bg-white px-4 py-4 sm:px-5 sm:py-6 transition-all min-h-[4rem] max-h-[7rem] flex flex-col justify-center">
         <div className="flex items-start gap-2 sm:gap-3">
-          <img src={Stars} alt="" className="w-6 h-6 object-contain flex-shrink-0 mt-0.5" />
-          <Typography variant="body-lg" className="text-text-tertiary text-left leading-relaxed">
+          <img
+            src={Stars}
+            alt=""
+            className="w-5 h-5 sm:w-6 sm:h-6 object-contain flex-shrink-0 mt-0.5"
+          />
+          <Typography
+            variant="body-lg"
+            className="text-text-tertiary text-left leading-tight sm:leading-relaxed text-xs sm:text-sm md:text-base"
+          >
             {text}
             <span className="text-text-primary font-semibold">{highlight}</span>
             {suffix}
