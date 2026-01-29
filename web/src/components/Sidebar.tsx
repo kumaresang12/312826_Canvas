@@ -18,7 +18,6 @@ import { MdOutlineAssignment } from 'react-icons/md';
 import { Button } from '../../../library/components/Button';
 import { Typography } from '../../../library/components/Typography';
 import avatarImage from '../assets/avatar.svg';
-import reinventionLogo from '../assets/reinventionLogo.svg';
 import { useAuth } from '../auth/hooks/useAuth';
 
 interface SidebarProps {
@@ -47,10 +46,6 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
     const newCollapsedState = !isCollapsed;
     setIsCollapsed(newCollapsedState);
     onToggle?.(newCollapsedState);
-  };
-
-  const handleLogoClick = () => {
-    // TODO: Implement navigation to home page section
   };
 
   const handleRecentChatsToggle = () => {
@@ -119,7 +114,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
       `}
       style={{ overflow: 'visible' }}
     >
-      <div
+      {/* <div
         className={`
           h-[2.5rem] flex items-center px-[var(--spacing-lg)] mb-[var(--spacing-lg)] transition-all duration-300
           ${isCollapsed ? 'w-[16.25rem]' : ''}
@@ -137,7 +132,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
             className="h-[var(--logo-height)] flex-shrink-0"
           />
         </button>
-      </div>
+      </div> */}
 
       <div
         className={`

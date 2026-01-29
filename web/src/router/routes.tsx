@@ -10,9 +10,9 @@ import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
-import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
+import StrategyPage from '../pages/StrategyPage';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
@@ -20,7 +20,7 @@ export const ROUTE_PATHS = {
   HOME: '/home',
   CANVAS: '/canvas',
   EXAMPLE: '/example',
-  JOURNEY: '/Journey',
+  STRATEGY: '/strategy',
   TYPOGRAPHY_DEMO: '/typography-demo',
   ICON_SHOWCASE: '/icon-showcase',
   SUCCESS_TOAST: '/success-toast',
@@ -54,6 +54,13 @@ export const routes: RouteObject[] = [
       { path: 'success-toast', element: <SuccessToastExample /> },
     ],
   },
-  { path: `${ROUTE_PATHS.JOURNEY}/:journeyId`, element: <JourneyPage /> },
+  {
+    path: ROUTE_PATHS.STRATEGY,
+    element: (
+      <ProtectedRoute>
+        <StrategyPage />
+      </ProtectedRoute>
+    ),
+  },
   { path: '*', element: <NotFoundPage /> },
 ];

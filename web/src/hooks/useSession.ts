@@ -47,7 +47,7 @@ export const useSession = (): UseSessionReturn => {
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
-  // eslint-disable-next-line no-undef
+
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const abortControllerRef = useRef<AbortController | null>(null);
   const previousLocationRef = useRef<string>('');
@@ -57,21 +57,20 @@ export const useSession = (): UseSessionReturn => {
   const sessionId = params.sessionId || searchParams.get('sessionId') || undefined;
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
   const projectId = params.projectId || searchParams.get('projectId') || undefined;
+  const initialMessage = searchParams.get('initialMessage') || undefined;
 
   // Network status monitoring
   useEffect(() => {
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
 
-    // eslint-disable-next-line no-undef
     window.addEventListener('online', handleOnline);
-    // eslint-disable-next-line no-undef
+
     window.addEventListener('offline', handleOffline);
 
     return () => {
-      // eslint-disable-next-line no-undef
       window.removeEventListener('online', handleOnline);
-      // eslint-disable-next-line no-undef
+
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
@@ -223,19 +222,35 @@ export const useSession = (): UseSessionReturn => {
         //   throw error;
         // }
 
+        // Build messages array - include initial message if provided
+        const messages: ChatMessage[] = [];
+
+        // If initialMessage is in URL, add it as first user message
+        if (initialMessage) {
+          messages.push({
+            id: `user-${Date.now()}`,
+            role: 'user',
+            content: initialMessage,
+            timestamp: new Date(),
+          });
+        }
+
+        // Add default assistant message if no messages exist
+        if (messages.length === 0) {
+          messages.push({
+            id: '1',
+            role: 'assistant',
+            content:
+              "I see you're currently working with the Citibank account. Would you like help identifying the next best strategic move for this client?",
+            timestamp: new Date(),
+          });
+        }
+
         const resumedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId,
           projectId,
-          messages: [
-            {
-              id: '1',
-              role: 'assistant',
-              content:
-                "I see you're currently working with the Citibank account. Would you like help identifying the next best strategic move for this client?",
-              timestamp: new Date(),
-            },
-          ],
+          messages,
           canvasState: null,
         };
 
@@ -287,7 +302,7 @@ export const useSession = (): UseSessionReturn => {
         }
       }
     },
-    [journeyId, projectId, cancelRequest, initializeSession, isOnline, navigate]
+    [journeyId, projectId, cancelRequest, initializeSession, isOnline, navigate, initialMessage]
   );
 
   // Retry last operation (with debounce for 500 errors)
@@ -334,18 +349,23 @@ export const useSession = (): UseSessionReturn => {
     }
 
     if (sessionId) {
-      // Try localStorage first for faster recovery (page refresh)
-      const storedData = getSessionData<SessionData>(sessionId);
-      if (storedData) {
-        // Restore from localStorage immediately for instant UI
-        setSession(storedData);
-        setStatus('ready');
-        // Still fetch from API in background to ensure data freshness
-        resumeSession(sessionId).catch(() => {
-          // If API fails, keep using localStorage data
-        });
-      } else {
+      // If initialMessage is provided, always resume from API to add the message
+      if (initialMessage) {
         resumeSession(sessionId);
+      } else {
+        // Try localStorage first for faster recovery (page refresh)
+        const storedData = getSessionData<SessionData>(sessionId);
+        if (storedData) {
+          // Restore from localStorage immediately for instant UI
+          setSession(storedData);
+          setStatus('ready');
+          // Still fetch from API in background to ensure data freshness
+          resumeSession(sessionId).catch(() => {
+            // If API fails, keep using localStorage data
+          });
+        } else {
+          resumeSession(sessionId);
+        }
       }
     } else if (journeyId || projectId) {
       initializeSession();
@@ -356,7 +376,16 @@ export const useSession = (): UseSessionReturn => {
     return () => {
       cancelRequest();
     };
-  }, [sessionId, journeyId, projectId, location, initializeSession, resumeSession, cancelRequest]);
+  }, [
+    sessionId,
+    journeyId,
+    projectId,
+    initialMessage,
+    location,
+    initializeSession,
+    resumeSession,
+    cancelRequest,
+  ]);
 
   return {
     session,
