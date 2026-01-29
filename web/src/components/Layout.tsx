@@ -1,28 +1,30 @@
 import React, { useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
+import { LuBell, LuMoon, LuSearch } from 'react-icons/lu';
+import { Link, Outlet } from 'react-router-dom';
 
+import { Button } from '../../../src/components/Button';
 import { ROUTE_PATHS } from '../router/routes';
+import Logo from '/images/reinventLogo.svg';
 
 import Sidebar from './Sidebar';
+
+// Shared className for action buttons
+const ACTION_BUTTON_CLASSES =
+  '!h-9 !w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-footer !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
 
 /**
  * Main Layout Component
  * Provides navigation and layout structure for all pages
  */
 const Layout: React.FC = () => {
-  const location = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
-
-  const isActive = (path: string) => {
-    return location.pathname === path;
-  };
 
   const handleSidebarToggle = (collapsed: boolean) => {
     setIsSidebarCollapsed(collapsed);
   };
 
   return (
-    <div className="h-screen flex bg-gray-50">
+    <div className="h-screen flex bg-bg-default">
       {/* Sidebar */}
       <div className="fixed h-screen">
         <Sidebar onToggle={handleSidebarToggle} />
@@ -35,56 +37,46 @@ const Layout: React.FC = () => {
         }`}
       >
         {/* Navigation Bar */}
-        <nav className="bg-white shadow-sm border-b">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between h-16">
-              <div className="flex">
-                <div className="flex-shrink-0 flex items-center">
-                  <Link
-                    to={ROUTE_PATHS.HOME}
-                    className="text-xl font-bold text-gray-900 hover:text-indigo-600 transition-colors"
-                  >
-                    Reinvention.AI Canvas
-                  </Link>
-                </div>
-                <div className="hidden sm:ml-6 sm:flex sm:space-x-8">
-                  <Link
-                    to={ROUTE_PATHS.HOME}
-                    className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium transition-colors ${
-                      isActive(ROUTE_PATHS.HOME)
-                        ? 'border-indigo-500 text-gray-900'
-                        : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-                    }`}
-                  >
-                    Home
-                  </Link>
-                  <Link
-                    to={ROUTE_PATHS.CANVAS}
-                    className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium transition-colors ${
-                      isActive(ROUTE_PATHS.CANVAS)
-                        ? 'border-indigo-500 text-gray-900'
-                        : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-                    }`}
-                  >
-                    Canvas
-                  </Link>
-                  <Link
-                    to={ROUTE_PATHS.EXAMPLE}
-                    className={`inline-flex items-center px-1 pt-1 border-b-2 text-sm font-medium transition-colors ${
-                      isActive(ROUTE_PATHS.EXAMPLE)
-                        ? 'border-indigo-500 text-gray-900'
-                        : 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-                    }`}
-                  >
-                    Example
-                  </Link>
-                </div>
-              </div>
+        <nav className="fixed top-0 left-0 right-0 z-50 bg-bg-elevated">
+          <div className="flex items-center justify-between h-16 px-6">
+            {/* Left: Logo */}
+            <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-2">
+              <img src={Logo} alt="Reinvention.AI" className="h-6 w-auto" />
+              <span className="text-body-lg font-semibold text-text-primary">REINVENTION.AI</span>
+            </Link>
+
+            {/* Right: Action Icons */}
+            <div className="flex items-center gap-4">
+              <Button
+                variant="outlined"
+                size="sm"
+                aria-label="Search"
+                className={ACTION_BUTTON_CLASSES}
+              >
+                <LuSearch size={20} />
+              </Button>
+              <Button
+                variant="outlined"
+                size="sm"
+                aria-label="Toggle dark mode"
+                className={ACTION_BUTTON_CLASSES}
+              >
+                <LuMoon size={20} />
+              </Button>
+              <Button
+                variant="outlined"
+                size="sm"
+                aria-label="Notifications"
+                className={ACTION_BUTTON_CLASSES}
+              >
+                <LuBell size={20} />
+              </Button>
             </div>
           </div>
         </nav>
 
-        <main className="flex-1 p-6 overflow-y-auto">
+        {/* Main Content Area */}
+        <main className="w-full h-full flex-1 p-6 overflow-y-auto pt-16">
           <Outlet />
         </main>
       </div>
