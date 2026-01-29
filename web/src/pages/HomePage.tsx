@@ -1,14 +1,15 @@
+import { Button, Input, Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 
-import { Button } from '../../../src/components/Button';
-import { Input } from '../../../src/components/Input';
-import { Typography } from '../../../src/components/Typography';
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
 
 const CHAT_ACTION_BUTTON_CLASSES =
   '!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
+
+// Tailwind 'md' breakpoint
+const BREAKPOINT_MD = 768;
 
 type Feature = { text: string; highlight: string; suffix: string };
 type Slide = { key: string; title: string; tagline: string; features: Feature[] };
@@ -87,7 +88,7 @@ const HomePage: React.FC = () => {
     itemRefs.current[index] = el;
   };
 
-  const handleScroll = () => {
+  const updateActiveSlideOnScroll = React.useCallback(() => {
     const container = trackRef.current;
     if (!container) return;
     const cRect = container.getBoundingClientRect();
@@ -105,7 +106,7 @@ const HomePage: React.FC = () => {
       }
     });
     setActive(closestIdx);
-  };
+  }, []);
 
   const scrollToIndex = (i: number) => {
     const container = trackRef.current;
@@ -116,7 +117,7 @@ const HomePage: React.FC = () => {
   };
 
   const goToSlide = (i: number) => {
-    if (window.matchMedia('(min-width: 768px)').matches) {
+    if (window.matchMedia(`(min-width: ${BREAKPOINT_MD}px)`).matches) {
       setActive(i);
     } else {
       scrollToIndex(i);
@@ -124,8 +125,8 @@ const HomePage: React.FC = () => {
   };
 
   React.useEffect(() => {
-    handleScroll();
-    const onResize = () => handleScroll();
+    updateActiveSlideOnScroll();
+    const onResize = () => updateActiveSlideOnScroll();
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
@@ -175,10 +176,10 @@ const HomePage: React.FC = () => {
         {/* Mobile Carousel */}
         <section
           ref={trackRef}
-          onScroll={handleScroll}
           className="md:hidden w-full flex gap-3 sm:gap-4 overflow-x-auto px-2 sm:px-4 snap-x snap-mandatory scroll-smooth mb-4 sm:mb-6
-                     [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                       [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Features carousel"
+          onScroll={updateActiveSlideOnScroll}
         >
           {slides.map((s, i) => (
             <div
@@ -202,7 +203,7 @@ const HomePage: React.FC = () => {
         {/* Pagination Dots */}
         <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-6 sm:mb-8">
           {slides.map((_, i) => (
-            <Dot
+            <PaginationDot
               key={`dot-${i}`}
               active={i === active}
               onClick={() => goToSlide(i)}
@@ -314,7 +315,15 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
   );
 };
 
-function Dot({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
+function PaginationDot({
+  active,
+  onClick,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+}) {
   return (
     <button
       onClick={onClick}
