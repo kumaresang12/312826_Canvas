@@ -1,6 +1,6 @@
 import { jwtDecode } from 'jwt-decode';
 
-import type { User, TokenData, IdTokenClaims } from './types';
+import type { IdTokenClaims, TokenData, User } from './types';
 
 // In-memory cache
 let accessToken: string | null = null;
@@ -15,7 +15,6 @@ const STORAGE_KEYS = {
   ID_TOKEN: 'id_token',
   REFRESH_TOKEN: 'refresh_token',
   EXPIRES_AT: 'expires_at',
-  USER_DATA: 'user_data',
   PKCE_VERIFIER: 'pkce_code_verifier',
   PKCE_STATE: 'pkce_state',
   PKCE_TIMESTAMP: 'pkce_timestamp',
@@ -75,17 +74,16 @@ export function setTokens(tokens: TokenData): void {
   idToken = tokens.idToken;
   expiresAt = Date.now() + tokens.expiresIn * 1000;
 
-  // Persist to localStorage
+  // Persist to localStorage (tokens only, no user data)
   localStorage.setItem(STORAGE_KEYS.ACCESS_TOKEN, tokens.accessToken);
   localStorage.setItem(STORAGE_KEYS.ID_TOKEN, tokens.idToken);
   localStorage.setItem(STORAGE_KEYS.REFRESH_TOKEN, tokens.refreshToken);
   localStorage.setItem(STORAGE_KEYS.EXPIRES_AT, expiresAt.toString());
 
-  // Decode and merge claims
+  // Decode and log claims (for debugging, but don't store)
   const claims = decodeToken(tokens);
   if (claims) {
-    localStorage.setItem(STORAGE_KEYS.USER_DATA, JSON.stringify(claims));
-    console.info('[AuthUtils] User data stored:', {
+    console.info('[AuthUtils] Tokens stored:', {
       userId: claims.sub,
       email: claims.email,
       name: claims.name,
@@ -95,10 +93,15 @@ export function setTokens(tokens: TokenData): void {
 }
 
 export function getAccessToken(): string | null {
-  if (accessToken) return accessToken;
+  // Check localStorage first to ensure we have the latest value
   const stored = localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN);
-  if (stored) accessToken = stored;
-  return accessToken;
+  if (stored) {
+    accessToken = stored;
+    return accessToken;
+  }
+  // If not in localStorage, clear in-memory cache
+  accessToken = null;
+  return null;
 }
 
 export function getRefreshToken(): string | null {
@@ -106,10 +109,15 @@ export function getRefreshToken(): string | null {
 }
 
 export function getIdToken(): string | null {
-  if (idToken) return idToken;
+  // Check localStorage first to ensure we have the latest value
   const stored = localStorage.getItem(STORAGE_KEYS.ID_TOKEN);
-  if (stored) idToken = stored;
-  return idToken;
+  if (stored) {
+    idToken = stored;
+    return idToken;
+  }
+  // If not in localStorage, clear in-memory cache
+  idToken = null;
+  return null;
 }
 
 export function isTokenExpired(): boolean {
@@ -127,14 +135,31 @@ export function getTokenExpiryTime(): number | null {
   return stored ? parseInt(stored, 10) : null;
 }
 
+/**
+ * Extract user data from JWT tokens instead of localStorage
+ * Decodes the ID token and access token to get current user information
+ * This ensures user data is always fresh from the token and not stale from localStorage
+ */
 export function getStoredUserData(): IdTokenClaims | null {
-  const data = localStorage.getItem(STORAGE_KEYS.USER_DATA);
-  if (!data) return null;
-  try {
-    return JSON.parse(data) as IdTokenClaims;
-  } catch {
+  // Get tokens from memory or localStorage
+  const idToken = getIdToken();
+  const accessToken = getAccessToken();
+
+  // Need at least one token to decode user data
+  if (!idToken && !accessToken) {
     return null;
   }
+
+  // Use decodeToken which merges both tokens
+  // decodeToken can handle partial token data (just ID token or just access token)
+  const tokens: TokenData = {
+    idToken: idToken || '',
+    accessToken: accessToken || '',
+    refreshToken: getRefreshToken() || '',
+    expiresIn: 0, // Not needed for decoding, only for storage
+  };
+
+  return decodeToken(tokens);
 }
 
 export function getCurrentUser(): User | null {
@@ -164,6 +189,9 @@ export function clearTokens(): void {
 
   // Clear all auth-related storage (includes tokens, PKCE, and redirect path)
   Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k));
+
+  // Clean up legacy user_data if it exists (from previous implementation)
+  localStorage.removeItem('user_data');
 }
 
 export function isUserAuthenticated(): boolean {

@@ -21,7 +21,7 @@ export const AuthCallback: React.FC = () => {
     if (isUserAuthenticated()) {
       // Clear any stale PKCE params before redirecting
       clearPKCEParams();
-      window.location.replace('/');
+      window.location.replace(ROUTE_PATHS.HOME);
       return;
     }
 
@@ -115,7 +115,7 @@ export const AuthCallback: React.FC = () => {
 
       // Redirect to login after showing error
       setTimeout(() => {
-        navigate('/login', { replace: true });
+        navigate(ROUTE_PATHS.LOGIN, { replace: true });
       }, 3000);
     }
   };

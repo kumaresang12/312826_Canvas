@@ -1,21 +1,22 @@
-import React, { createContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useCallback, useEffect, useState } from 'react';
 
 import { ROUTE_PATHS } from '../../router/routes';
 import {
-  setTokens,
-  getRefreshToken,
-  getIdToken,
   clearTokens,
-  isTokenExpired,
   decodeToken,
+  getAccessToken,
+  getIdToken,
+  getRefreshToken,
   getStoredUserData,
+  isTokenExpired,
+  setTokens,
   STORAGE_KEYS,
 } from '../authUtils';
 import { buildAuthorizationUrl, buildLogoutUrl, refreshAccessToken } from '../services/KeycloakAPI';
 import type { AuthState, User } from '../types';
 import {
-  generateCodeVerifier,
   generateCodeChallenge,
+  generateCodeVerifier,
   generateState,
   storePKCEParams,
 } from '../utils/pkce';
@@ -54,11 +55,30 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     try {
       console.log('[Auth] Initializing (passive)...');
 
+      // Check for all required tokens - all three tokens must be present
       const refreshToken = getRefreshToken();
+      const accessToken = getAccessToken();
+      const idToken = getIdToken();
+
+      // No session at all - all tokens must be present
+      if (!refreshToken || !accessToken || !idToken) {
+        console.log('[Auth] Missing required tokens - all tokens must be present');
+        clearTokens();
+        setAuthState({
+          status: 'unauthenticated',
+          user: null,
+          error: null,
+        });
+        return;
+      }
+
+      // Try to get user data from tokens
       const userData = getStoredUserData();
 
-      // No session at all
-      if (!refreshToken || !userData) {
+      // If we can't decode user data, session is invalid
+      if (!userData) {
+        console.log('[Auth] Cannot decode user data from tokens');
+        clearTokens();
         setAuthState({
           status: 'unauthenticated',
           user: null,
