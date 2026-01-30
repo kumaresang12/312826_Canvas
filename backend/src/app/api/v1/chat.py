@@ -17,7 +17,7 @@ security = HTTPBearer()
 
 
 @router.post(
-    "/sessions",
+    "/session",
     response_model=ChatSessionResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["Chat"],
@@ -51,15 +51,10 @@ async def create_chat_session(
         token = credentials.credentials.strip()
 
         # Validate JWT token and extract user_id and tenant_id
-        try:
-            decoded_payload = validate_access_token(token)
-            logger.info(f"Token validated for user: {decoded_payload.get('sub')}")
-            user_id = decoded_payload.get("sub", "")
-            tenant_id = decoded_payload.get("tenant_id", "")
-        except ValueError as e:
-            logger.warning(f"Token validation failed: {e!s}")
-            user_id = ""
-            tenant_id = ""
+        decoded_payload = validate_access_token(token)
+        logger.info(f"Token validated for user: {decoded_payload.get('sub')}")
+        user_id = decoded_payload.get("sub", "")
+        tenant_id = decoded_payload.get("tenant_id", "")
 
         # Generate a new journey_id
         journey_id = str(uuid.uuid4())
@@ -86,6 +81,13 @@ async def create_chat_session(
     except HTTPException:
         # Re-raise HTTPException as-is
         raise
+
+    except ValueError as e:
+        logger.warning(f"Token validation failed: {e!s}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
 
     except Exception as exc:
         logger.error(f"Failed to create chat session: {exc}")

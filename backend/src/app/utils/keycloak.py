@@ -132,6 +132,7 @@ def validate_access_token(access_token: str) -> dict:
             algorithms=ALGORITHMS,
             audience=token_audience,  # Use the actual audience from token
             issuer=ISSUER,
+            options={"leeway": 600},  # 10 minutes clock skew
         )
 
         logger.info(f"Token validated successfully for user: {payload.get('sub')}")
