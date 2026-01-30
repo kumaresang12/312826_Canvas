@@ -21,7 +21,6 @@ logger = logging.getLogger(__name__)
 def get_jwks():
     """Fetch JWKS from Keycloak with error handling."""
     try:
-        logger.info(f"Fetching JWKS from: {JWKS_URL}")
         response = requests.get(JWKS_URL, timeout=10)
         response.raise_for_status()
 

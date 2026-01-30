@@ -33,7 +33,7 @@ class Settings(BaseSettings):
     # AbNoSQL / DynamoDB settings
     abnosql_db: str = "dynamodb"
     abnosql_key_attrs: str = "pk,sk"
-    abnosql_table: str = "poc_table"
+    abnosql_table: str = "canvas_data"
 
     aws_access_key_id: str | None = None
     aws_secret_access_key: str | None = None
