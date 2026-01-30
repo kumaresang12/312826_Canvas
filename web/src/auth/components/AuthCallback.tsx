@@ -27,12 +27,12 @@ export const AuthCallback: React.FC = () => {
 
     // Prevent double execution (React StrictMode causes double render in dev)
     if (isProcessingRef.current) {
-      console.log('[AuthCallback] Already processing, skipping duplicate call');
+      console.info('[AuthCallback] Already processing, skipping duplicate call');
       return;
     }
 
     isProcessingRef.current = true;
-    console.log('[AuthCallback] Starting callback handling...');
+    console.info('[AuthCallback] Starting callback handling...');
 
     try {
       // Parse URL parameters
@@ -41,7 +41,7 @@ export const AuthCallback: React.FC = () => {
       const state = params.get('state');
       const errorParam = params.get('error');
 
-      console.log('[AuthCallback] URL params:', {
+      console.info('[AuthCallback] URL params:', {
         hasCode: !!code,
         hasState: !!state,
         error: errorParam,
@@ -62,7 +62,7 @@ export const AuthCallback: React.FC = () => {
       if (!pkceParams) {
         throw new Error('PKCE parameters not found in session');
       }
-      console.log('[AuthCallback] PKCE parameters retrieved:', {
+      console.info('[AuthCallback] PKCE parameters retrieved:', {
         hasVerifier: !!pkceParams.codeVerifier,
         storedState: pkceParams.state,
         receivedState: state,
@@ -70,17 +70,17 @@ export const AuthCallback: React.FC = () => {
 
       // Validate state (CSRF protection)
       const isValidState = validateState(state);
-      console.log('[AuthCallback] State validation result:', isValidState);
+      console.info('[AuthCallback] State validation result:', isValidState);
 
       if (!isValidState) {
         throw new Error('Invalid state parameter - possible CSRF attack');
       }
-      console.log('[AuthCallback] State validated successfully');
+      console.info('[AuthCallback] State validated successfully');
 
       // Exchange code for tokens
-      console.log('[AuthCallback] Exchanging code for tokens...');
+      console.info('[AuthCallback] Exchanging code for tokens...');
       const tokenResponse = await exchangeCodeForTokens(code, pkceParams.codeVerifier);
-      console.log('[AuthCallback] Token exchange successful');
+      console.info('[AuthCallback] Token exchange successful');
 
       // Store tokens
       setTokens({
@@ -89,7 +89,7 @@ export const AuthCallback: React.FC = () => {
         idToken: tokenResponse.id_token,
         expiresIn: tokenResponse.expires_in,
       });
-      console.log('[AuthCallback] Tokens stored successfully');
+      console.info('[AuthCallback] Tokens stored successfully');
 
       // Clear PKCE params
       clearPKCEParams();
@@ -100,7 +100,7 @@ export const AuthCallback: React.FC = () => {
         savedPath && savedPath !== ROUTE_PATHS.LOGIN ? savedPath : ROUTE_PATHS.HOME;
       localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
 
-      console.log('[AuthCallback] Redirecting to:', redirectPath);
+      console.info('[AuthCallback] Redirecting to:', redirectPath);
 
       // Force a page reload to ensure AuthProvider re-initializes with new tokens
       window.location.replace(redirectPath);

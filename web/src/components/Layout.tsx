@@ -1,8 +1,8 @@
+import { Button } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuBell, LuMoon, LuSearch } from 'react-icons/lu';
 import { Link, Outlet } from 'react-router-dom';
 
-import { Button } from '../../../src/components/Button';
 import { ROUTE_PATHS } from '../router/routes';
 import Logo from '/images/reinventLogo.svg';
 

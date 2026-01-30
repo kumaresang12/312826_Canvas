@@ -1,4 +1,4 @@
-import sharedTailwindConfig from '../src/tailwind.config.js';
+import sharedTailwindConfig from '../library/tailwind.config.js';
 
 /**
  * Tailwind Configuration for Canvas Web Application
@@ -14,7 +14,7 @@ export default {
     './index.html',
     './src/**/*.{js,ts,jsx,tsx}',
     // Include shared components in content scanning
-    '../src/components/**/*.{js,ts,jsx,tsx}',
+    '../library/components/**/*.{js,ts,jsx,tsx}',
   ],
   plugins: [],
 };

@@ -1,7 +1,9 @@
 import { Button, Input, Typography } from '@reinvention-ai/canvas-core';
-import React from 'react';
+import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
+import { useNavigate } from 'react-router-dom';
 
+import { useCreateSession } from '../api/session-api';
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
 
@@ -67,6 +69,10 @@ const HomePage: React.FC = () => {
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
+  const [inputValue, setInputValue] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const navigate = useNavigate();
+  const createSession = useCreateSession();
 
   const handleAddButtonClick = (): void => {
     // TODO: Implement add button click handling.
@@ -76,8 +82,36 @@ const HomePage: React.FC = () => {
     // TODO: Implement voice button click handling.
   };
 
-  const handleSendButtonClick = (): void => {
-    // TODO: Implement send button click handling.
+  const handleSendButtonClick = async (): Promise<void> => {
+    await handleSubmit();
+  };
+
+  const handleSubmit = async (): Promise<void> => {
+    const trimmedValue = inputValue.trim();
+    if (!trimmedValue || isLoading) {
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const response = await createSession(trimmedValue);
+      // Navigate to strategy page with session_id
+      navigate(
+        `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(trimmedValue)}`
+      );
+    } catch (error) {
+      console.error('Failed to create session:', error);
+      // TODO: Show error message to user
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSubmit();
+    }
   };
 
   const handleFeatureCardClick = (): void => {
@@ -232,6 +266,10 @@ const HomePage: React.FC = () => {
                 type="text"
                 placeholder="Ask anything"
                 aria-label="Ask anything"
+                value={inputValue}
+                onChange={(e) => setInputValue(e.target.value)}
+                onKeyDown={handleInputKeyDown}
+                disabled={isLoading}
                 className="!h-auto !px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-sm sm:!text-[0.9375rem] !font-normal !outline-none !w-full"
               />
             </div>
@@ -252,6 +290,7 @@ const HomePage: React.FC = () => {
                 size="sm"
                 aria-label="Send"
                 onClick={handleSendButtonClick}
+                disabled={isLoading || !inputValue.trim()}
                 className={CHAT_ACTION_BUTTON_CLASSES}
               >
                 <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />

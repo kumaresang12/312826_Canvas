@@ -2,7 +2,9 @@
 
 > AI-powered interactive canvas for visual collaboration and workflow design
 
-Canvas is a core product of Reinvention.AI that enables teams to create, visualize, and iterate on complex AI-driven workflows through intuitive visual interfaces.
+Canvas is a core product of Reinvention.AI that enables teams to create,
+visualize, and iterate on complex AI-driven workflows through intuitive visual
+interfaces.
 
 ## Structure
 
@@ -10,7 +12,7 @@ Canvas is organized into four sub-packages:
 
 ```
 canvas/
-├── src/               # @reinvention-ai/canvas-core
+├── library/            # @reinvention-ai/canvas-core
 │   └── ...            # Shared TypeScript core library
 │
 ├── web/               # @reinvention-ai/canvas-web
@@ -28,6 +30,7 @@ canvas/
 ### Canvas Core (`@reinvention-ai/canvas-core`)
 
 The shared TypeScript core library containing:
+
 - Canvas engine logic
 - Node and connection types
 - State management
@@ -38,6 +41,7 @@ Used by both web and vscode-fork packages.
 ### Canvas Web (`@reinvention-ai/canvas-web`)
 
 The React-based web frontend featuring:
+
 - 🌐 Browser-based access
 - 🔄 Real-time collaboration via WebSocket
 - ☁️ Cloud-native architecture
@@ -46,6 +50,7 @@ The React-based web frontend featuring:
 ### Canvas VS Code Fork (`@reinvention-ai/canvas-vscode`)
 
 A customized VS Code fork with Canvas integration:
+
 - 🖥️ Native desktop performance
 - 📝 Code-first workflow design
 - 🔌 Extension ecosystem
@@ -54,6 +59,7 @@ A customized VS Code fork with Canvas integration:
 ### Canvas Backend (`reinvention-ai-canvas-backend`)
 
 The Python FastAPI backend providing:
+
 - 🚀 REST API for canvas operations
 - 🔄 WebSocket for real-time collaboration
 - 💾 PostgreSQL persistence

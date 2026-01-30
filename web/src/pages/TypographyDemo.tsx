@@ -1,7 +1,5 @@
+import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
-
-import { Typography } from '../../../src/components/Typography';
-import '../../../src/styles/gradient.scss';
 
 const TypographyDemo: React.FC = () => {
   return (

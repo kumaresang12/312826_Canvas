@@ -9,8 +9,10 @@ import AuthLogoutPage from '../pages/AuthLogoutPage';
 import CanvasPage from '../pages/CanvasPage';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
+import IconShowcasePage from '../pages/IconShowcasePage';
 import LoginPage from '../pages/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
+import StrategyPage from '../pages/StrategyPage';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
@@ -18,7 +20,9 @@ export const ROUTE_PATHS = {
   HOME: '/home',
   CANVAS: '/canvas',
   EXAMPLE: '/example',
+  STRATEGY: '/strategy',
   TYPOGRAPHY_DEMO: '/typography-demo',
+  ICON_SHOWCASE: '/icon-showcase',
   SUCCESS_TOAST: '/success-toast',
   LOGIN: '/',
   AUTH_CALLBACK: '/auth/callback',
@@ -46,8 +50,20 @@ export const routes: RouteObject[] = [
       { path: 'example', element: <ExampleScreen /> },
       { path: 'typography-demo', element: <TypographyDemo /> },
       { path: 'loader', element: <Loader /> },
+      { path: 'icon-showcase', element: <IconShowcasePage /> },
       { path: 'success-toast', element: <SuccessToastExample /> },
     ],
+  },
+  {
+    path: ROUTE_PATHS.STRATEGY,
+    element: (
+      <ProtectedRoute>
+        <StrategyPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
   },
   { path: '*', element: <NotFoundPage /> },
 ];

@@ -53,7 +53,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const initializeAuth = () => {
     try {
-      console.log('[Auth] Initializing (passive)...');
+      console.info('[Auth] Initializing (passive)...');
 
       // Check for all required tokens - all three tokens must be present
       const refreshToken = getRefreshToken();
@@ -89,7 +89,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       // Token expired → user must re-login
       if (isTokenExpired()) {
-        console.log('[Auth] Token expired on load – no auto refresh');
+        console.info('[Auth] Token expired on load – no auto refresh');
         clearTokens();
         setAuthState({
           status: 'unauthenticated',
@@ -203,11 +203,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const logout = useCallback(() => {
     const idToken = getIdToken();
 
-    console.log('[Auth] Logout initiated');
-    console.log('[Auth] ID Token available:', idToken);
+    console.info('[Auth] Logout initiated');
+    console.info('[Auth] ID Token available:', idToken);
 
     const logoutUrl = buildLogoutUrl(idToken || undefined);
-    console.log('[Auth] Logout URL:', logoutUrl);
+    console.info('[Auth] Logout URL:', logoutUrl);
 
     clearTokens();
 

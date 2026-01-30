@@ -3,11 +3,13 @@
 /* Shared design system (tokens, fonts) - single source of truth */
 /* Import tokens and fonts directly to ensure they load */
 /* Path: from web/src/styles/ go up three levels (../../../) to canvas/, then into src/styles/ */
-@import '../../../src/styles/tokens.scss';
-@import '../../../src/styles/fonts.scss';
+@import '../../../library/styles/tokens.scss';
+@import '../../../library/styles/fonts.scss';
 
 /* Application-specific SASS styles */
 @import './app.scss';
+@import './app-shell.scss';
+@import './icon-showcase.scss';
 
 @tailwind base;
 @tailwind components;
