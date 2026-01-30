@@ -44,10 +44,12 @@ This application uses a **shared design system** from
 
 For comprehensive documentation, see:
 
-- **[DESIGN_SYSTEM.md](./DESIGN_SYSTEM.md)** - Tailwind usage guidelines
-- **[DESIGN_SYSTEM_SHARED.md](./DESIGN_SYSTEM_SHARED.md)** - Shared design
-  system architecture
-- **[COLOR_TOKENS.md](./COLOR_TOKENS.md)** - Color token reference
+- **[TAILWIND_GUIDE.md](../../docs/technical/TAILWIND_GUIDE.md)** - Tailwind
+  usage guidelines
+- **[SHARED_DESIGN_SYSTEM_ARCHITECTURE.md](../../docs/technical/SHARED_DESIGN_SYSTEM_ARCHITECTURE.md)** -
+  Shared design system architecture
+- **[COLOR_TOKENS_GUIDE.md](../../docs/technical/COLOR_TOKENS_GUIDE.md)** -
+  Color token reference
 
 ## Getting Started
 

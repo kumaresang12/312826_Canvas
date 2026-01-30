@@ -1,0 +1,191 @@
+import React, { useCallback, useEffect, useState } from 'react';
+
+import { RightPanelProvider } from '../contexts/RightPanelContext';
+import { useChatTabs } from '../hooks/useChatTabs';
+import { useSession } from '../hooks/useSession';
+
+import Canvas from './Canvas';
+import Header from './Header';
+import RightPanel from './RightPanel';
+import Sidebar from './Sidebar';
+
+/**
+ * Application Shell Layout Component
+ *
+ * Implements the main layout structure with:
+ * - Header (56px fixed height)
+ * - Left Sidebar (existing navigation)
+ * - Middle Canvas Area (1fr)
+ * - Right Chat Panel (360px fixed width)
+ *
+ * Integrates session management and multi-tab chat support.
+ */
+const AppShell: React.FC = () => {
+  const { session, status, error, isLoading, retry, initializeSession, resumeSession } =
+    useSession();
+  const { tabs, activeTab, addTab, removeTab, setActiveTab, updateTabSession } = useChatTabs();
+  const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+
+  // Initialize default session on mount if no tabs exist
+  useEffect(() => {
+    if (tabs.length === 0 && status === 'idle' && !isLoading && !session) {
+      initializeSession();
+    }
+  }, [tabs.length, status, isLoading, session, initializeSession]);
+
+  // Add tab when session is ready (with deduplication to prevent multiple tabs/windows)
+  useEffect(() => {
+    if (session?.sessionId && status === 'ready') {
+      const existingTab = tabs.find((tab) => tab.sessionId === session.sessionId);
+      if (!existingTab) {
+        // Prevent duplicate session creation across tabs/windows
+        // addTab already handles deduplication internally
+        addTab(session.sessionId, 'Identify...');
+        // Exit fullscreen when a new tab is created
+        if (isCanvasFullscreen) {
+          setIsCanvasFullscreen(false);
+        }
+      } else {
+        // Update existing tab with latest session data (ensures Canvas ↔ Chat sync)
+        // Both Canvas and Chat read from the same session object
+        updateTabSession(existingTab.id, session);
+        // Switch to this tab if not already active
+        if (activeTab?.id !== existingTab.id) {
+          setActiveTab(existingTab.id);
+        }
+      }
+    }
+  }, [
+    session?.sessionId,
+    status,
+    tabs,
+    addTab,
+    activeTab,
+    updateTabSession,
+    setActiveTab,
+    isCanvasFullscreen,
+  ]);
+
+  // When active tab changes, load/resume that tab's session if it doesn't have data
+  useEffect(() => {
+    if (activeTab && activeTab.sessionId) {
+      // If active tab already has session data, we're good
+      if (activeTab.session) {
+        return;
+      }
+      // Otherwise, resume the session for this tab
+      // This will load the session data and update the tab
+      resumeSession(activeTab.sessionId).catch(() => {
+        // If resume fails, the error will be handled by useSession
+      });
+    }
+  }, [activeTab, activeTab?.sessionId, activeTab?.session, resumeSession]);
+
+  // Update active tab when session changes (ensures Canvas ↔ Chat desync prevention)
+  // Both components hydrate from the same session payload
+  useEffect(() => {
+    if (activeTab && session && status === 'ready' && activeTab.sessionId === session.sessionId) {
+      // Only update if session matches active tab to prevent desync
+      // This ensures Canvas and Chat always show the same session data
+      updateTabSession(activeTab.id, session);
+    }
+  }, [activeTab, session, status, updateTabSession]);
+
+  // Auto-enable fullscreen when all tabs are closed (but not on initial mount)
+  // This effect handles the case where tabs are removed via other means
+  useEffect(() => {
+    if (tabs.length === 0 && !isCanvasFullscreen && status !== 'idle') {
+      // Use a small timeout to batch with other state updates and prevent flickering
+      const timeoutId = setTimeout(() => {
+        setIsCanvasFullscreen(true);
+      }, 0);
+      return () => clearTimeout(timeoutId);
+    }
+    return undefined;
+  }, [tabs.length, isCanvasFullscreen, status]);
+
+  const handleCloseTab = useCallback(
+    (tabId: string) => {
+      const isLastTab = tabs.length === 1;
+
+      // Remove the tab - this will update tabs state
+      removeTab(tabId);
+
+      // If closing the last tab, enable fullscreen mode for canvas
+      // Batch this update with the tab removal to prevent flickering
+      if (isLastTab) {
+        // Use setTimeout to ensure this runs after removeTab's state update
+        setTimeout(() => {
+          setIsCanvasFullscreen(true);
+        }, 0);
+      }
+    },
+    [tabs.length, removeTab]
+  );
+
+  const handleNewTab = async () => {
+    // Create a new session for the new tab
+    // This will trigger session initialization
+    // The new session will automatically create a new tab when ready
+    await initializeSession();
+  };
+
+  const handleFullscreenToggle = (isFullscreen: boolean) => {
+    setIsCanvasFullscreen(isFullscreen);
+    // If exiting fullscreen and no tabs exist, create a new tab
+    if (!isFullscreen && tabs.length === 0) {
+      handleNewTab();
+    }
+  };
+
+  // Get messages for active tab - prioritize tab's session data
+  const activeTabMessages =
+    activeTab?.session?.messages ||
+    (activeTab?.sessionId === session?.sessionId ? session?.messages : []) ||
+    [];
+
+  // Get session title for active tab
+  const getActiveTabTitle = () => {
+    if (activeTab?.session?.journeyId) {
+      return `Reinvent Strategy - ${activeTab.session.journeyId}`;
+    }
+    if (session?.journeyId) {
+      return `Reinvent Strategy - ${session.journeyId}`;
+    }
+    return 'Reinvent Strategy - Citibank Account';
+  };
+
+  const activeTabTitle = getActiveTabTitle();
+
+  return (
+    <RightPanelProvider>
+      <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
+        <Header />
+        {!isCanvasFullscreen && <Sidebar />}
+        <Canvas
+          isLoading={isLoading}
+          error={error}
+          onRetry={retry}
+          sessionTitle={activeTabTitle}
+          onFullscreenToggle={handleFullscreenToggle}
+          canvasState={activeTab?.session?.canvasState || session?.canvasState}
+        />
+        {!isCanvasFullscreen && (
+          <RightPanel
+            chatProps={{
+              tabs,
+              activeTab,
+              messages: activeTabMessages,
+              isLoading,
+              onCloseTab: handleCloseTab,
+              onNewTab: handleNewTab,
+              onSetActiveTab: setActiveTab,
+            }}
+          />
+        )}
+      </div>
+    </RightPanelProvider>
+  );
+};
+
+export default AppShell;

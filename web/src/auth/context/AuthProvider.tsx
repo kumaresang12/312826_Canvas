@@ -1,21 +1,22 @@
-import React, { createContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useCallback, useEffect, useState } from 'react';
 
 import { ROUTE_PATHS } from '../../router/routes';
 import {
-  setTokens,
-  getRefreshToken,
-  getIdToken,
   clearTokens,
-  isTokenExpired,
   decodeToken,
+  getAccessToken,
+  getIdToken,
+  getRefreshToken,
   getStoredUserData,
+  isTokenExpired,
+  setTokens,
   STORAGE_KEYS,
 } from '../authUtils';
 import { buildAuthorizationUrl, buildLogoutUrl, refreshAccessToken } from '../services/KeycloakAPI';
 import type { AuthState, User } from '../types';
 import {
-  generateCodeVerifier,
   generateCodeChallenge,
+  generateCodeVerifier,
   generateState,
   storePKCEParams,
 } from '../utils/pkce';
@@ -52,13 +53,32 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
   const initializeAuth = () => {
     try {
-      console.log('[Auth] Initializing (passive)...');
+      console.info('[Auth] Initializing (passive)...');
 
+      // Check for all required tokens - all three tokens must be present
       const refreshToken = getRefreshToken();
+      const accessToken = getAccessToken();
+      const idToken = getIdToken();
+
+      // No session at all - all tokens must be present
+      if (!refreshToken || !accessToken || !idToken) {
+        console.log('[Auth] Missing required tokens - all tokens must be present');
+        clearTokens();
+        setAuthState({
+          status: 'unauthenticated',
+          user: null,
+          error: null,
+        });
+        return;
+      }
+
+      // Try to get user data from tokens
       const userData = getStoredUserData();
 
-      // No session at all
-      if (!refreshToken || !userData) {
+      // If we can't decode user data, session is invalid
+      if (!userData) {
+        console.log('[Auth] Cannot decode user data from tokens');
+        clearTokens();
         setAuthState({
           status: 'unauthenticated',
           user: null,
@@ -69,7 +89,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       // Token expired → user must re-login
       if (isTokenExpired()) {
-        console.log('[Auth] Token expired on load – no auto refresh');
+        console.info('[Auth] Token expired on load – no auto refresh');
         clearTokens();
         setAuthState({
           status: 'unauthenticated',
@@ -183,11 +203,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const logout = useCallback(() => {
     const idToken = getIdToken();
 
-    console.log('[Auth] Logout initiated');
-    console.log('[Auth] ID Token available:', idToken);
+    console.info('[Auth] Logout initiated');
+    console.info('[Auth] ID Token available:', idToken);
 
     const logoutUrl = buildLogoutUrl(idToken || undefined);
-    console.log('[Auth] Logout URL:', logoutUrl);
+    console.info('[Auth] Logout URL:', logoutUrl);
 
     clearTokens();
 
