@@ -165,10 +165,17 @@ export function getStoredUserData(): IdTokenClaims | null {
 export function getCurrentUser(): User | null {
   const userData = getStoredUserData();
   if (!userData) return null;
+
+  const fullName =
+    userData.name ||
+    (userData.given_name && userData.family_name
+      ? `${userData.given_name} ${userData.family_name}`.trim()
+      : userData.given_name || userData.family_name || userData.preferred_username || 'User');
+
   return {
     id: userData.sub,
     email: userData.email,
-    name: userData.name,
+    name: fullName,
     roles: userData.realm_access?.roles || [],
   };
 }
