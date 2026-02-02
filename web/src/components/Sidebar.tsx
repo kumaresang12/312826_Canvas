@@ -1,13 +1,10 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AiOutlineAppstore,
   AiOutlineBulb,
   AiOutlineComment,
   AiOutlineCompass,
   AiOutlineHome,
-  AiOutlineLogout,
-  AiOutlineQuestionCircle,
-  AiOutlineSetting,
   AiOutlineSync,
 } from 'react-icons/ai';
 import { BsStars } from 'react-icons/bs';
@@ -15,21 +12,20 @@ import { HiChevronLeft, HiChevronRight } from 'react-icons/hi';
 import { IoIosArrowDown } from 'react-icons/io';
 import { MdOutlineAssignment } from 'react-icons/md';
 
-import { Button } from '../../../library/components/Button';
 import { Typography } from '../../../library/components/Typography';
 import avatarImage from '../assets/avatar.svg';
 import { useAuth } from '../auth/hooks/useAuth';
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
+  onUserMenuToggle?: (event: React.MouseEvent, position: { x: number; y: number }) => void;
+  isUserMenuOpen?: boolean;
 }
 
-const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
+const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMenuOpen }) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [activeItem, setActiveItem] = useState('AI Starters');
-  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
-  const userMenuRef = useRef<HTMLDivElement>(null);
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
 
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', icon: <BsStars /> },
@@ -52,59 +48,23 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
     // TODO: Implement toggling of the recent chats section
   };
 
-  const handleUserProfileClick = () => {
-    if (!isCollapsed) {
-      setIsUserMenuOpen(!isUserMenuOpen);
+  const handleUserProfileClick = (event: React.MouseEvent) => {
+    if (onUserMenuToggle) {
+      const rect = event.currentTarget.getBoundingClientRect();
+      const position = {
+        x: isCollapsed ? rect.right + 10 : rect.right - 192, // 192px = w-48
+        y: rect.top - 150, // Position above the profile button
+      };
+      onUserMenuToggle(event, position);
     }
   };
-
-  const handleLogout = () => {
-    setIsUserMenuOpen(false);
-    logout();
-  };
-
-  const handleSettings = () => {
-    setIsUserMenuOpen(false);
-    // TODO: Navigate to settings page
-    console.info('Navigate to settings');
-  };
-
-  const handleHelpSupport = () => {
-    setIsUserMenuOpen(false);
-    // TODO: Navigate to help & support page
-    console.info('Navigate to help & support');
-  };
-
-  // Close menu when clicking outside
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setIsUserMenuOpen(false);
-      }
-    };
-
-    if (isUserMenuOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
-  }, [isUserMenuOpen]);
-
-  // Close menu when sidebar collapses
-  useEffect(() => {
-    if (isCollapsed) {
-      setIsUserMenuOpen(false);
-    }
-  }, [isCollapsed]);
 
   return (
     <div
       data-testid="sidebar-container"
       className={`
         sidebar-container group
-        h-screen flex flex-col relative font-sans text-text-secondary py-[var(--spacing-lg)] box-border
+        flex flex-col relative font-sans text-text-secondary py-[var(--spacing-lg)] box-border
         transition-all duration-300 ease-in-out rounded-[1rem]
         ${
           isCollapsed
@@ -112,7 +72,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
             : 'w-[16.25rem] bg-bg-default border-r border-border-default'
         }
       `}
-      style={{ overflow: 'visible' }}
+      style={{ overflow: 'visible', height: '100%' }}
     >
       {/* <div
         className={`
@@ -136,10 +96,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
 
       <div
         className={`
-          flex-1 flex flex-col transition-all duration-300
+          flex-1 flex flex-col transition-all duration-300 gap-[var(--spacing-md)]
           ${
             isCollapsed
-              ? 'py-[var(--spacing-md)] mx-[var(--spacing-sm)] my-0 border border-border-special rounded-[2.5rem] bg-bg-default h-[calc(100%-5rem)] overflow-hidden items-center'
+              ? 'py-[var(--spacing-xs)] mx-[var(--spacing-xs)] my-0 border border-border-special rounded-[2.5rem] bg-bg-default h-full overflow-y-auto items-center'
               : 'px-[var(--spacing-md)]'
           }
         `}
@@ -173,7 +133,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
                   transition-all duration-200
                   ${
                     activeItem === item.id
-                      ? 'rounded-full bg-gradient-to-b from-[var(--color-gradient-start)] to-[var(--color-gradient-end)] text-white shadow-sm'
+                      ? 'rounded-full bg-accent-teal text-white shadow-sm'
                       : 'text-text-secondary'
                   }
                 `}
@@ -207,7 +167,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
           )}
         </div>
 
-        <div ref={userMenuRef} className="relative">
+        <div className="relative">
           <button
             type="button"
             className={`
@@ -247,54 +207,11 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle }) => {
                   className="text-text-secondary whitespace-nowrap"
                   as="div"
                 >
-                  {user?.email || 'Solution Architect'}
+                  Solution Architect
                 </Typography>
               </div>
             </div>
           </button>
-
-          {/* User Menu Dropdown */}
-          {isUserMenuOpen && !isCollapsed && (
-            <div
-              className="absolute bottom-full left-0 mb-2 w-full bg-white rounded-lg shadow-lg border border-border-default overflow-hidden z-50"
-              role="menu"
-            >
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleSettings}
-                aria-label="Settings"
-                icon={<AiOutlineSetting className="text-xl flex-shrink-0" />}
-                iconPosition="left"
-              >
-                Settings
-              </Button>
-
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleHelpSupport}
-                aria-label="Help & Support"
-                icon={<AiOutlineQuestionCircle className="text-xl flex-shrink-0" />}
-                iconPosition="left"
-              >
-                Help & Support
-              </Button>
-
-              <div className="border-t border-border-default" />
-
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={handleLogout}
-                aria-label="Logout"
-                icon={<AiOutlineLogout className="text-xl flex-shrink-0" />}
-                iconPosition="left"
-              >
-                Logout
-              </Button>
-            </div>
-          )}
         </div>
       </div>
 
