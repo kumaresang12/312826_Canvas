@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   AiOutlineAppstore,
   AiOutlineBulb,
@@ -58,8 +58,6 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       onUserMenuToggle(event, position);
     }
   };
-
-  useEffect(() => {}, [isCollapsed]);
 
   return (
     <div
