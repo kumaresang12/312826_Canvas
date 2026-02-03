@@ -1,6 +1,9 @@
 import { ChatTextArea, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
+import { useNavigate } from 'react-router-dom';
+
+import { useCreateProject } from '../api/session-api';
 
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
@@ -68,6 +71,8 @@ const HomePage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const navigate = useNavigate();
+  const createProject = useCreateProject();
 
   const handleAddButtonClick = (): void => {
     // TODO: Implement add button click handling.
@@ -86,14 +91,19 @@ const HomePage: React.FC = () => {
     setIsLoading(true);
     setErrorToast(null);
     try {
-      // TODO: Implement session creation API call
-    } catch (error) {
-      console.error('Failed to create session:', error);
-      setErrorToast({
-        title: 'Failed to start session',
-        message: 'Unable to create a new session. Please try again.',
+      // Create project via API
+      const response = await createProject();
+
+      // Navigate to playground with project_id and message in state
+      navigate(`/playground/${response.project_id}`, {
+        state: { initialMessage: trimmedValue },
       });
-    } finally {
+    } catch (error) {
+      console.error('Failed to create project:', error);
+      setErrorToast({
+        title: 'Failed to start project',
+        message: 'Unable to create a new project. Please try again.',
+      });
       setIsLoading(false);
     }
   };
@@ -109,14 +119,17 @@ const HomePage: React.FC = () => {
     setIsLoading(true);
     setErrorToast(null);
     try {
-      // TODO: Implement session creation API call
+      // Create project via API
+      const response = await createProject();
+
+      // Navigate to playground with project_id (no message for feature card clicks)
+      navigate(`/playground/${response.project_id}`);
     } catch (error) {
-      console.error('Failed to create session:', error);
+      console.error('Failed to create project:', error);
       setErrorToast({
-        title: 'Failed to start session',
-        message: 'Unable to create a new session. Please try again.',
+        title: 'Failed to start project',
+        message: 'Unable to create a new project. Please try again.',
       });
-    } finally {
       setIsLoading(false);
     }
   };
