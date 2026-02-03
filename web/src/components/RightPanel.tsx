@@ -5,6 +5,7 @@ import type { ChatTab } from '../hooks/useChatTabs';
 import type { ChatMessage } from '../hooks/useSession';
 
 import ChatPanel from './ChatPanel';
+import StepConfigPanel from './StepConfigPanel';
 
 interface RightPanelProps {
   /**
@@ -33,7 +34,7 @@ interface RightPanelProps {
  * This ensures no layout shift when switching between different panel types.
  */
 const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
-  const { contentType } = useRightPanel();
+  const { contentType, contentProps } = useRightPanel();
 
   // Render content based on contentType
   // All content is rendered inside the same container with fixed dimensions
@@ -55,6 +56,15 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
           />
         );
 
+      case 'step':
+        return (
+          <StepConfigPanel
+            stepId={contentProps?.stepId}
+            phaseId={contentProps?.phaseId}
+            onClose={contentProps?.onClose}
+          />
+        );
+
       case null:
         return <div className="app-right-panel__empty">No panel selected</div>;
 
@@ -65,7 +75,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
 
   return (
     <aside className="app-right-panel">
-      <div className="app-right-panel__content">{renderContent()}</div>
+      <div className="app-right-panel_content">{renderContent()}</div>
     </aside>
   );
 };
