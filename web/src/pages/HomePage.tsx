@@ -1,4 +1,4 @@
-import { ChatTextArea, Typography } from '@reinvention-ai/canvas-core';
+import { ChatTextArea, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
@@ -68,6 +68,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
   const createSession = useCreateSession();
@@ -87,6 +88,7 @@ const HomePage: React.FC = () => {
     }
 
     setIsLoading(true);
+    setErrorToast(null);
     try {
       const response = await createSession(trimmedValue);
       navigate(
@@ -94,7 +96,10 @@ const HomePage: React.FC = () => {
       );
     } catch (error) {
       console.error('Failed to create session:', error);
-      // TODO: Show error message to user
+      setErrorToast({
+        title: 'Failed to start session',
+        message: 'Unable to create a new session. Please try again.',
+      });
     } finally {
       setIsLoading(false);
     }
@@ -109,22 +114,23 @@ const HomePage: React.FC = () => {
 
   const handleFeatureCardClick = async (feature: Feature): Promise<void> => {
     const prompt = `${feature.text}${feature.highlight}${feature.suffix}`;
-    // setInputValue(prompt);
 
-    setTimeout(async () => {
-      setIsLoading(true);
-      try {
-        const response = await createSession(prompt);
-        navigate(
-          `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(prompt)}`
-        );
-      } catch (error) {
-        console.error('Failed to create session:', error);
-        // TODO: Show error message to user
-      } finally {
-        setIsLoading(false);
-      }
-    }, 0);
+    setIsLoading(true);
+    setErrorToast(null);
+    try {
+      const response = await createSession(prompt);
+      navigate(
+        `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(prompt)}`
+      );
+    } catch (error) {
+      console.error('Failed to create session:', error);
+      setErrorToast({
+        title: 'Failed to start session',
+        message: 'Unable to create a new session. Please try again.',
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const setItemRef = (index: number) => (el: HTMLDivElement | null) => {
@@ -296,6 +302,16 @@ const HomePage: React.FC = () => {
           </Typography>
         </div>
       </footer>
+
+      {/* Error Toast */}
+      {errorToast && (
+        <Toast
+          title={errorToast.title}
+          message={errorToast.message}
+          variant="error"
+          onClose={() => setErrorToast(null)}
+        />
+      )}
     </div>
   );
 };

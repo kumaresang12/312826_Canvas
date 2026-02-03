@@ -49,8 +49,8 @@ export {
   type IconButtonVariant,
 } from './components/IconButton';
 export { Input, type InputProps } from './components/Input';
-export { default as SuccessToast } from './components/SuccessToast';
 export { default as TextArea, type TextAreaProps } from './components/TextArea';
+export { default as Toast } from './components/Toast';
 export { Typography, type TypographyProps, type TypographyVariant } from './components/Typography';
 
 // ═══════════════════════════════════════════════════════════════════════════

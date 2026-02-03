@@ -207,7 +207,7 @@ const TextArea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
       if (autoResize) {
         handleResize();
       }
-    }, [autoResize, value]);
+    }, [autoResize, value, handleResize]);
 
     useEffect(() => {
       setInternalValue(value || '');
