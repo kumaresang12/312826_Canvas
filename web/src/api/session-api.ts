@@ -31,7 +31,7 @@ export function useCreateSession() {
       context,
     };
 
-    const response = await fetch(`${API_BASE_URL}/v1/chat/sessions`, {
+    const response = await fetch(`${API_BASE_URL}/v1/chat/session`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',

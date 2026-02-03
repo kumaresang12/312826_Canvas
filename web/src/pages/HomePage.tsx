@@ -1,4 +1,4 @@
-import { Button, Input, Typography } from '@reinvention-ai/canvas-core';
+import { Button, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
@@ -8,7 +8,7 @@ import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
 
 const CHAT_ACTION_BUTTON_CLASSES =
-  '!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
+  '!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-none hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
 
 // Tailwind 'md' breakpoint
 const BREAKPOINT_MD = 768;
@@ -71,6 +71,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
   const createSession = useCreateSession();
 
@@ -107,15 +108,54 @@ const HomePage: React.FC = () => {
     }
   };
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
     }
   };
 
-  const handleFeatureCardClick = (): void => {
-    // TODO: Implement feature card click handling.
+  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>): void => {
+    const newValue = e.target.value;
+    const cursorPosition = e.target.selectionStart;
+    setInputValue(newValue);
+
+    // Auto-resize textarea
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      const scrollHeight = textareaRef.current.scrollHeight;
+      // Max height for 3 rows
+      const maxHeight = 72;
+      textareaRef.current.style.height = `${Math.min(scrollHeight, maxHeight)}px`;
+    }
+
+    // Restore focus and cursor position after state update causes re-render
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.focus();
+        textareaRef.current.setSelectionRange(cursorPosition, cursorPosition);
+      }
+    });
+  };
+
+  const handleFeatureCardClick = async (feature: Feature): Promise<void> => {
+    const prompt = `${feature.text}${feature.highlight}${feature.suffix}`;
+    setInputValue(prompt);
+
+    setTimeout(async () => {
+      setIsLoading(true);
+      try {
+        const response = await createSession(prompt);
+        navigate(
+          `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(prompt)}`
+        );
+      } catch (error) {
+        console.error('Failed to create session:', error);
+        // TODO: Show error message to user
+      } finally {
+        setIsLoading(false);
+      }
+    }, 0);
   };
 
   const setItemRef = (index: number) => (el: HTMLDivElement | null) => {
@@ -202,7 +242,7 @@ const HomePage: React.FC = () => {
             <FeatureCard
               key={`grid-${current.key}-${i}`}
               {...f}
-              onClick={() => handleFeatureCardClick()}
+              onClick={() => handleFeatureCardClick(f)}
             />
           ))}
         </section>
@@ -226,7 +266,7 @@ const HomePage: React.FC = () => {
                   <FeatureCard
                     key={`m-${s.key}-${j}`}
                     {...f}
-                    onClick={() => handleFeatureCardClick()}
+                    onClick={() => handleFeatureCardClick(f)}
                   />
                 ))}
               </div>
@@ -249,53 +289,118 @@ const HomePage: React.FC = () => {
 
       {/* Chat Input */}
       <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-4 sm:pb-6">
-        <div className="rounded-full border border-border-light">
-          <div className="flex items-center rounded-full bg-white px-3 sm:px-5 py-2.5 sm:py-3.5">
-            <Button
-              variant="outlined"
-              size="sm"
-              aria-label="Add"
-              onClick={handleAddButtonClick}
-              className={`${CHAT_ACTION_BUTTON_CLASSES} mr-2 sm:mr-4`}
-            >
-              <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-            </Button>
+        <div
+          className={`border border-border-light transition-all ${inputValue.trim() && (inputValue.includes('\n') || inputValue.length > 60) ? 'rounded-2xl' : 'rounded-full'}`}
+        >
+          <div
+            className={`bg-white transition-all ${inputValue.trim() && (inputValue.includes('\n') || inputValue.length > 60) ? 'rounded-2xl px-5 sm:px-6 py-4' : 'rounded-full px-5 sm:px-6 py-3'}`}
+          >
+            {inputValue.trim() && (inputValue.includes('\n') || inputValue.length > 60) ? (
+              <>
+                {/* Text Area Row */}
+                <div className="w-full">
+                  <textarea
+                    ref={textareaRef}
+                    placeholder="Ask anything"
+                    aria-label="Ask anything"
+                    value={inputValue}
+                    onChange={handleInputChange}
+                    onKeyDown={handleInputKeyDown}
+                    disabled={isLoading}
+                    rows={1}
+                    className="!px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-[15px] sm:!text-base !font-normal !outline-none !w-full resize-none overflow-hidden leading-[1.5]"
+                    style={{ minHeight: '24px' }}
+                  />
+                </div>
 
-            <div className="flex-1 min-w-0">
-              <Input
-                type="text"
-                placeholder="Ask anything"
-                aria-label="Ask anything"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={handleInputKeyDown}
-                disabled={isLoading}
-                className="!h-auto !px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-sm sm:!text-[0.9375rem] !font-normal !outline-none !w-full"
-              />
-            </div>
+                {/* Buttons Row */}
+                <div className="flex items-center justify-between mt-3">
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    aria-label="Add"
+                    onClick={handleAddButtonClick}
+                    className={CHAT_ACTION_BUTTON_CLASSES}
+                  >
+                    <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                  </Button>
 
-            <div className="flex items-center gap-1 sm:gap-2 ml-2 sm:ml-4">
-              <Button
-                variant="outlined"
-                size="sm"
-                aria-label="Voice"
-                onClick={handleVoiceButtonClick}
-                className={CHAT_ACTION_BUTTON_CLASSES}
-              >
-                <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-              </Button>
+                  <div className="flex items-center gap-2 sm:gap-3">
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      aria-label="Voice"
+                      onClick={handleVoiceButtonClick}
+                      className={CHAT_ACTION_BUTTON_CLASSES}
+                    >
+                      <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                    </Button>
 
-              <Button
-                variant="outlined"
-                size="sm"
-                aria-label="Send"
-                onClick={handleSendButtonClick}
-                disabled={isLoading || !inputValue.trim()}
-                className={CHAT_ACTION_BUTTON_CLASSES}
-              >
-                <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-              </Button>
-            </div>
+                    <Button
+                      variant="outlined"
+                      size="sm"
+                      aria-label="Send"
+                      onClick={handleSendButtonClick}
+                      disabled={isLoading || !inputValue.trim()}
+                      className={CHAT_ACTION_BUTTON_CLASSES}
+                    >
+                      <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                    </Button>
+                  </div>
+                </div>
+              </>
+            ) : (
+              /* Single Row Layout */
+              <div className="flex items-center gap-3 sm:gap-4">
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  aria-label="Add"
+                  onClick={handleAddButtonClick}
+                  className={CHAT_ACTION_BUTTON_CLASSES}
+                >
+                  <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                </Button>
+
+                <div className="flex-1 min-w-0">
+                  <textarea
+                    ref={textareaRef}
+                    placeholder="Ask anything"
+                    aria-label="Ask anything"
+                    value={inputValue}
+                    onChange={handleInputChange}
+                    onKeyDown={handleInputKeyDown}
+                    disabled={isLoading}
+                    rows={1}
+                    className="!px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-[15px] sm:!text-base !font-normal !outline-none !w-full resize-none overflow-hidden leading-[1.5]"
+                    style={{ minHeight: '24px' }}
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 sm:gap-3">
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    aria-label="Voice"
+                    onClick={handleVoiceButtonClick}
+                    className={CHAT_ACTION_BUTTON_CLASSES}
+                  >
+                    <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                  </Button>
+
+                  <Button
+                    variant="outlined"
+                    size="sm"
+                    aria-label="Send"
+                    onClick={handleSendButtonClick}
+                    disabled={isLoading || !inputValue.trim()}
+                    className={CHAT_ACTION_BUTTON_CLASSES}
+                  >
+                    <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                  </Button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
