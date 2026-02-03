@@ -22,7 +22,7 @@ const TypographyDemo: React.FC = () => {
             Size: varies, Weight: 700 (inherited from previous)
           </p>
 
-          <Typography variant="hero" style={{ fontWeight: 100 }}>
+          <Typography variant="hero" className="font-thin">
             Welcome
           </Typography>
         </div>

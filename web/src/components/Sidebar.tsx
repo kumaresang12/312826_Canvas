@@ -64,7 +64,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       data-testid="sidebar-container"
       className={`
         sidebar-container group
-        flex flex-col relative font-sans text-text-secondary py-[var(--spacing-lg)] box-border
+        flex flex-col relative font-sans text-text-secondary py-spacing-lg box-border
         transition-all duration-300 ease-in-out rounded-[1rem]
         ${
           isCollapsed
@@ -72,31 +72,31 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
             : 'w-[16.25rem] bg-bg-default border-r border-border-default'
         }
       `}
-      style={{ overflow: 'visible', height: '100%' }}
+      style={{ overflow: 'visible' }}
     >
       {/* <div
         className={`
-          h-[2.5rem] flex items-center px-[var(--spacing-lg)] mb-[var(--spacing-lg)] transition-all duration-300
+          h-10 flex items-center px-spacing-lg mb-spacing-lg transition-all duration-300
           ${isCollapsed ? 'w-[16.25rem]' : ''}
         `}
       >
         <button
           type="button"
-          className="flex items-center gap-[var(--spacing-sm)] cursor-pointer bg-transparent border-none p-0 hover:opacity-80 transition-opacity"
+          className="flex items-center gap-spacing-sm cursor-pointer bg-transparent border-none p-0 hover:opacity-80 transition-opacity"
           onClick={handleLogoClick}
           aria-label="Reinvention AI Home"
         >
           <img
             src={reinventionLogo}
             alt="Reinvention AI"
-            className="h-[var(--logo-height)] flex-shrink-0"
+            className="h-6 flex-shrink-0"
           />
         </button>
       </div> */}
 
       <div
         className={`
-          flex-1 flex flex-col transition-all duration-300 gap-[var(--spacing-md)]
+          flex-1 flex flex-col transition-all duration-300 gap-spacing-md
           ${
             isCollapsed
               ? 'py-[var(--spacing-xs)] mx-[var(--spacing-xs)] my-0 border border-border-special rounded-[2.5rem] bg-bg-default h-full overflow-y-auto items-center'
@@ -219,7 +219,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
         className={`
           collapse-toggle
           absolute top-1/2 -translate-y-1/2 w-[1.5rem] h-[1.5rem] 
-          bg-white border border-gray-300
+          bg-bg-canvas border border-border-default
           rounded-full flex items-center justify-center cursor-pointer
           text-gray-600 shadow-md z-50
           transition-all duration-200 ease-in-out 

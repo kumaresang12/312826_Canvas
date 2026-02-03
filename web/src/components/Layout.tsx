@@ -29,7 +29,7 @@ const Layout: React.FC = () => {
     setIsSidebarCollapsed(collapsed);
   };
 
-  const handleUserMenuToggle = (event: React.MouseEvent, position: { x: number; y: number }) => {
+  const handleUserMenuToggle = (_event: React.MouseEvent, position: { x: number; y: number }) => {
     setUserMenuPosition(position);
     setIsUserMenuOpen(!isUserMenuOpen);
   };
@@ -75,7 +75,7 @@ const Layout: React.FC = () => {
   return (
     <div className="h-screen flex bg-bg-default">
       {/* Sidebar */}
-      <div className="fixed top-[4rem] left-0 h-[calc(100vh-4rem)]" style={{ overflow: 'visible' }}>
+      <div className="fixed top-[4rem] left-0 h-[calc(100vh-4rem)] overflow-visible">
         <Sidebar
           onToggle={handleSidebarToggle}
           onUserMenuToggle={handleUserMenuToggle}
@@ -91,17 +91,15 @@ const Layout: React.FC = () => {
       >
         {/* Navigation Bar */}
         <nav className="fixed top-0 left-0 right-0 z-50 bg-bg-elevated">
-          <div className="flex items-center justify-between h-[4rem] px-[var(--spacing-xl)]">
+          <div className="flex items-center justify-between h-16 px-spacing-xl">
             {/* Left: Logo */}
-            <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-[var(--spacing-sm)]">
+            <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
               <img src={Logo} alt="Reinvention.AI" className="h-[1.5rem] w-auto" />
-              <span className="text-[var(--font-size-body-lg)] font-semibold text-text-primary">
-                REINVENTION.AI
-              </span>
+              <span className="text-body-lg font-semibold text-text-primary">REINVENTION.AI</span>
             </Link>
 
             {/* Right: Action Icons */}
-            <div className="flex items-center gap-[var(--spacing-md)]">
+            <div className="flex items-center gap-spacing-md">
               <Button
                 variant="outlined"
                 size="sm"
@@ -131,7 +129,7 @@ const Layout: React.FC = () => {
         </nav>
 
         {/* Main Content Area */}
-        <main className="w-full h-full flex-1 p-[var(--spacing-xl)] overflow-y-auto pt-[4rem]">
+        <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-16">
           <Outlet />
         </main>
       </div>

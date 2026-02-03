@@ -168,7 +168,7 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-white flex flex-col">
+    <div className="relative h-full w-full overflow-hidden bg-bg-canvas flex flex-col">
       <div
         className="pointer-events-none select-none absolute -top-10 left-[48%] w-[38.75rem] md:w-[47.5rem] lg:w-[51.25rem] z-0 opacity-90"
         aria-hidden="true"
@@ -250,7 +250,7 @@ const HomePage: React.FC = () => {
       {/* Chat Input */}
       <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-4 sm:pb-6">
         <div className="rounded-full border border-border-light">
-          <div className="flex items-center rounded-full bg-white px-3 sm:px-5 py-2.5 sm:py-3.5">
+          <div className="flex items-center rounded-full bg-bg-canvas px-3 sm:px-5 py-2.5 sm:py-3.5">
             <Button
               variant="outlined"
               size="sm"
@@ -333,7 +333,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
         }
       }}
     >
-      <div className="rounded-2xl bg-white px-4 py-4 sm:px-5 sm:py-6 transition-all min-h-[4rem] max-h-[7rem] flex flex-col justify-center">
+      <div className="rounded-2xl bg-bg-canvas px-4 py-4 sm:px-5 sm:py-6 transition-all min-h-[4rem] max-h-[7rem] flex flex-col justify-center">
         <div className="flex items-start gap-2 sm:gap-3">
           <img
             src={Stars}

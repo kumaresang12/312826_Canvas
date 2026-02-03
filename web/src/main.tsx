@@ -5,7 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import { AuthProvider } from './auth/context/AuthProvider';
 
-import './styles/index.css';
+import './styles/index.scss';
 
 const rootElement = document.getElementById('root');
 if (rootElement) {
