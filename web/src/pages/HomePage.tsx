@@ -1,4 +1,4 @@
-import { Button, Typography } from '@reinvention-ai/canvas-core';
+import { ChatTextArea, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
@@ -6,9 +6,6 @@ import { useNavigate } from 'react-router-dom';
 import { useCreateSession } from '../api/session-api';
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
-
-const CHAT_ACTION_BUTTON_CLASSES =
-  '!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-none hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
 
 // Tailwind 'md' breakpoint
 const BREAKPOINT_MD = 768;
@@ -83,10 +80,6 @@ const HomePage: React.FC = () => {
     // TODO: Implement voice button click handling.
   };
 
-  const handleSendButtonClick = async (): Promise<void> => {
-    await handleSubmit();
-  };
-
   const handleSubmit = async (): Promise<void> => {
     const trimmedValue = inputValue.trim();
     if (!trimmedValue || isLoading) {
@@ -96,7 +89,6 @@ const HomePage: React.FC = () => {
     setIsLoading(true);
     try {
       const response = await createSession(trimmedValue);
-      // Navigate to strategy page with session_id
       navigate(
         `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(trimmedValue)}`
       );
@@ -115,32 +107,9 @@ const HomePage: React.FC = () => {
     }
   };
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLTextAreaElement>): void => {
-    const newValue = e.target.value;
-    const cursorPosition = e.target.selectionStart;
-    setInputValue(newValue);
-
-    // Auto-resize textarea
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      const scrollHeight = textareaRef.current.scrollHeight;
-      // Max height for 3 rows
-      const maxHeight = 72;
-      textareaRef.current.style.height = `${Math.min(scrollHeight, maxHeight)}px`;
-    }
-
-    // Restore focus and cursor position after state update causes re-render
-    requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        textareaRef.current.focus();
-        textareaRef.current.setSelectionRange(cursorPosition, cursorPosition);
-      }
-    });
-  };
-
   const handleFeatureCardClick = async (feature: Feature): Promise<void> => {
     const prompt = `${feature.text}${feature.highlight}${feature.suffix}`;
-    setInputValue(prompt);
+    // setInputValue(prompt);
 
     setTimeout(async () => {
       setIsLoading(true);
@@ -289,120 +258,34 @@ const HomePage: React.FC = () => {
 
       {/* Chat Input */}
       <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-4 sm:pb-6">
-        <div
-          className={`border border-border-light transition-all ${inputValue.trim() && (inputValue.includes('\n') || inputValue.length > 60) ? 'rounded-2xl' : 'rounded-full'}`}
-        >
-          <div
-            className={`bg-white transition-all ${inputValue.trim() && (inputValue.includes('\n') || inputValue.length > 60) ? 'rounded-2xl px-5 sm:px-6 py-4' : 'rounded-full px-5 sm:px-6 py-3'}`}
-          >
-            {inputValue.trim() && (inputValue.includes('\n') || inputValue.length > 60) ? (
-              <>
-                {/* Text Area Row */}
-                <div className="w-full">
-                  <textarea
-                    ref={textareaRef}
-                    placeholder="Ask anything"
-                    aria-label="Ask anything"
-                    value={inputValue}
-                    onChange={handleInputChange}
-                    onKeyDown={handleInputKeyDown}
-                    disabled={isLoading}
-                    rows={1}
-                    className="!px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-[15px] sm:!text-base !font-normal !outline-none !w-full resize-none overflow-hidden leading-[1.5]"
-                    style={{ minHeight: '24px' }}
-                  />
-                </div>
-
-                {/* Buttons Row */}
-                <div className="flex items-center justify-between mt-3">
-                  <Button
-                    variant="outlined"
-                    size="sm"
-                    aria-label="Add"
-                    onClick={handleAddButtonClick}
-                    className={CHAT_ACTION_BUTTON_CLASSES}
-                  >
-                    <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-                  </Button>
-
-                  <div className="flex items-center gap-2 sm:gap-3">
-                    <Button
-                      variant="outlined"
-                      size="sm"
-                      aria-label="Voice"
-                      onClick={handleVoiceButtonClick}
-                      className={CHAT_ACTION_BUTTON_CLASSES}
-                    >
-                      <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-                    </Button>
-
-                    <Button
-                      variant="outlined"
-                      size="sm"
-                      aria-label="Send"
-                      onClick={handleSendButtonClick}
-                      disabled={isLoading || !inputValue.trim()}
-                      className={CHAT_ACTION_BUTTON_CLASSES}
-                    >
-                      <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-                    </Button>
-                  </div>
-                </div>
-              </>
-            ) : (
-              /* Single Row Layout */
-              <div className="flex items-center gap-3 sm:gap-4">
-                <Button
-                  variant="outlined"
-                  size="sm"
-                  aria-label="Add"
-                  onClick={handleAddButtonClick}
-                  className={CHAT_ACTION_BUTTON_CLASSES}
-                >
-                  <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-                </Button>
-
-                <div className="flex-1 min-w-0">
-                  <textarea
-                    ref={textareaRef}
-                    placeholder="Ask anything"
-                    aria-label="Ask anything"
-                    value={inputValue}
-                    onChange={handleInputChange}
-                    onKeyDown={handleInputKeyDown}
-                    disabled={isLoading}
-                    rows={1}
-                    className="!px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-[15px] sm:!text-base !font-normal !outline-none !w-full resize-none overflow-hidden leading-[1.5]"
-                    style={{ minHeight: '24px' }}
-                  />
-                </div>
-
-                <div className="flex items-center gap-2 sm:gap-3">
-                  <Button
-                    variant="outlined"
-                    size="sm"
-                    aria-label="Voice"
-                    onClick={handleVoiceButtonClick}
-                    className={CHAT_ACTION_BUTTON_CLASSES}
-                  >
-                    <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-                  </Button>
-
-                  <Button
-                    variant="outlined"
-                    size="sm"
-                    aria-label="Send"
-                    onClick={handleSendButtonClick}
-                    disabled={isLoading || !inputValue.trim()}
-                    className={CHAT_ACTION_BUTTON_CLASSES}
-                  >
-                    <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-                  </Button>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
+        <ChatTextArea
+          value={inputValue}
+          onChange={setInputValue}
+          onKeyDown={handleInputKeyDown}
+          onSubmit={handleSubmit}
+          disabled={isLoading}
+          textareaRef={textareaRef}
+          leftButtons={[
+            {
+              icon: LuPlus,
+              ariaLabel: 'Add',
+              onClick: handleAddButtonClick,
+            },
+          ]}
+          rightButtons={[
+            {
+              icon: LuMic,
+              ariaLabel: 'Voice',
+              onClick: handleVoiceButtonClick,
+            },
+          ]}
+          submitButton={{
+            icon: LuArrowUp,
+            ariaLabel: 'Send',
+            onClick: handleSubmit,
+          }}
+          expandThreshold={60}
+        />
       </div>
 
       {/* Footer */}

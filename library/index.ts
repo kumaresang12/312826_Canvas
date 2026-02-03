@@ -38,6 +38,7 @@ export * from './types';
 // UI Components (Reusable React Components)
 // ═══════════════════════════════════════════════════════════════════════════
 export { Button, type ButtonProps } from './components/Button';
+export { default as ChatTextArea, type ChatTextAreaProps } from './components/ChatTextArea';
 export { default as EllipseLoader } from './components/EllipseLoader/EllipseLoader';
 export {
   IconButton,
@@ -49,6 +50,7 @@ export {
 } from './components/IconButton';
 export { Input, type InputProps } from './components/Input';
 export { default as SuccessToast } from './components/SuccessToast';
+export { default as TextArea, type TextAreaProps } from './components/TextArea';
 export { Typography, type TypographyProps, type TypographyVariant } from './components/Typography';
 
 // ═══════════════════════════════════════════════════════════════════════════

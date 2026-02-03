@@ -1,4 +1,4 @@
-import { Button } from '@reinvention-ai/canvas-core';
+import { IconButton } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
 import { LuBell, LuMoon, LuSearch } from 'react-icons/lu';
 import { Link, Outlet } from 'react-router-dom';
@@ -9,10 +9,6 @@ import Logo from '/images/reinventLogo.svg';
 
 import Sidebar from './Sidebar';
 import UserMenu from './UserMenu';
-
-// Shared className for action buttons
-const ACTION_BUTTON_CLASSES =
-  '!h-[2.25rem] !w-[2.25rem] !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-footer !bg-transparent hover:!bg-none hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
 
 /**
  * Main Layout Component
@@ -102,30 +98,30 @@ const Layout: React.FC = () => {
 
             {/* Right: Action Icons */}
             <div className="flex items-center gap-[var(--spacing-md)]">
-              <Button
-                variant="outlined"
-                size="sm"
+              <IconButton
+                icon={LuSearch}
                 aria-label="Search"
-                className={ACTION_BUTTON_CLASSES}
-              >
-                <LuSearch className="w-[1.25rem] h-[1.25rem]" />
-              </Button>
-              <Button
+                size="md"
                 variant="outlined"
-                size="sm"
+                shape="circle"
+                className="!h-9 !w-9 !border-border-light !text-text-footer hover:!border-accent-teal hover:!text-accent-teal"
+              />
+              <IconButton
+                icon={LuMoon}
                 aria-label="Toggle dark mode"
-                className={ACTION_BUTTON_CLASSES}
-              >
-                <LuMoon className="w-[1.25rem] h-[1.25rem]" />
-              </Button>
-              <Button
+                size="md"
                 variant="outlined"
-                size="sm"
+                shape="circle"
+                className="!h-9 !w-9 !border-border-light !text-text-footer hover:!border-accent-teal hover:!text-accent-teal"
+              />
+              <IconButton
+                icon={LuBell}
                 aria-label="Notifications"
-                className={ACTION_BUTTON_CLASSES}
-              >
-                <LuBell className="w-[1.25rem] h-[1.25rem]" />
-              </Button>
+                size="md"
+                variant="outlined"
+                shape="circle"
+                className="!h-9 !w-9 !border-border-light !text-text-footer hover:!border-accent-teal hover:!text-accent-teal"
+              />
             </div>
           </div>
         </nav>
