@@ -78,7 +78,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       </div>
 
       {/* Content Area */}
-      <div className="flex-1 overflow-y-auto p-6">{renderContent()}</div>
+      <div className="flex-1 overflow-y-auto px-3 py-3">{renderContent()}</div>
     </div>
   );
 };

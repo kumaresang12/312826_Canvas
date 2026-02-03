@@ -16,9 +16,48 @@ different content to be rendered without causing layout shifts.
    - Fixed dimensions (423px width) to prevent layout shifts
    - Acts as a slot for any panel content
 
-3. **Panel Content Components**
+3. **RightPanelUrlSync** (`components/RightPanelUrlSync.tsx`)
+   - Renders nothing; runs `useSyncRightPanelToUrl()` inside the provider
+   - Keeps URL search params and panel context in sync for
+     shareable/bookmarkable links
+   - Must be mounted inside both `RightPanelProvider` and the Router (e.g. in
+     AppShell)
+
+4. **useSyncRightPanelToUrl** (`hooks/useSyncRightPanelToUrl.ts`)
+   - **URL → context:** When `panel`, `stepId`, or `phaseId` in the URL change,
+     calls `openStepConfig(...)` or `showChat()`
+   - **Context → URL:** When panel content changes from UI, updates search
+     params so the URL reflects the panel
+   - Preserves other params (e.g. `sessionId`, `journeyId`)
+
+5. **Panel Content Components**
    - `ChatPanel` - Chat interface (default)
+   - `StepConfigPanel` - Step configuration (when `contentType === 'step'`)
    - Additional panel components can be added as needed
+
+## URL Sync
+
+The right panel state can be driven by and written to the URL so links are
+shareable.
+
+**Search params:**
+
+| Param     | Values | Description                                   |
+| --------- | ------ | --------------------------------------------- |
+| `panel`   | `step` | Show step config panel                        |
+| `stepId`  | string | Step to configure (required for `panel=step`) |
+| `phaseId` | string | Optional phase scope                          |
+
+**Examples:**
+
+- `/strategy` → Chat panel (default)
+- `/strategy?panel=step&stepId=step-1` → Step Configuration panel for `step-1`
+- `/strategy?panel=step&stepId=step-1&phaseId=phase-1` → Step panel with phase
+
+**Flow:** The hook syncs URL ↔ context; the Right Panel only reads context. When
+the user opens a link with `panel=step&stepId=...`, the panel shows Step
+Configuration. When UI calls `openStepConfig()` or `showChat()`, the URL updates
+to match.
 
 ## Usage
 
@@ -28,11 +67,16 @@ different content to be rendered without causing layout shifts.
 import { useRightPanel } from '../contexts/RightPanelContext';
 
 function MyComponent() {
-  const { showChat, hidePanel } = useRightPanel();
+  const { showChat, hidePanel, openStepConfig } = useRightPanel();
 
   return (
     <div>
       <button onClick={showChat}>Show Chat</button>
+      <button
+        onClick={() => openStepConfig({ stepId: 'step-1', phaseId: 'phase-1' })}
+      >
+        Open Step Config
+      </button>
       <button onClick={hidePanel}>Hide Panel</button>
     </div>
   );
@@ -110,6 +154,8 @@ const value: RightPanelContextValue = {
 ✅ **Fixed Layout** - Right panel width (423px) never changes  
 ✅ **No Layout Shift** - Content changes don't affect layout  
 ✅ **Single Source of Truth** - Context manages all panel state  
+✅ **URL Sync** - Panel state synced with URL params (`panel`, `stepId`,
+`phaseId`) for shareable links  
 ✅ **Easy to Extend** - Add new panels by following the pattern  
 ✅ **Type Safe** - TypeScript ensures correct content types
 
