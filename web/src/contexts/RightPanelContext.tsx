@@ -55,7 +55,7 @@ const RightPanelContext = createContext<RightPanelContextValue | undefined>(unde
  * based on the contentType state.
  */
 export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [contentType, setContentType] = useState<RightPanelContentType>('step');
+  const [contentType, setContentType] = useState<RightPanelContentType>('chat');
   const [contentProps, setContentProps] = useState<RightPanelContentProps | undefined>(undefined);
 
   const showChat = useCallback(() => {
