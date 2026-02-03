@@ -4,6 +4,9 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 
+// Use mock SSE for testing - change to './useSSE' for real backend
+import { useSSE, type SSEMessage } from './useSSE.mock';
+
 /**
  * Session state types
  */
@@ -21,6 +24,7 @@ export interface ChatMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
+  isStreaming?: boolean; // Indicates if message is currently being streamed
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -33,6 +37,8 @@ interface UseSessionReturn {
   initializeSession: (journeyId?: string, projectId?: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
   retry: () => Promise<void>;
+  sendMessage: (content: string) => Promise<void>;
+  isStreaming: boolean;
 }
 
 /**
@@ -52,6 +58,7 @@ export const useSession = (): UseSessionReturn => {
   const abortControllerRef = useRef<AbortController | null>(null);
   const previousLocationRef = useRef<string>('');
   const lastErrorStatusRef = useRef<number | null>(null);
+  const streamingMessageIdRef = useRef<string | null>(null);
 
   // Extract route params
   const sessionId = params.sessionId || searchParams.get('sessionId') || undefined;
@@ -305,6 +312,149 @@ export const useSession = (): UseSessionReturn => {
     [journeyId, projectId, cancelRequest, initializeSession, isOnline, navigate, initialMessage]
   );
 
+  // SSE integration for streaming responses
+  const handleSSEMessage = useCallback(
+    (sseMessage: SSEMessage) => {
+      if (!session || !streamingMessageIdRef.current) return;
+
+      setSession((prev) => {
+        if (!prev) return prev;
+
+        const messageIndex = prev.messages.findIndex(
+          (msg) => msg.id === streamingMessageIdRef.current
+        );
+
+        if (messageIndex === -1) return prev;
+
+        const currentMessage = prev.messages[messageIndex];
+        let updatedContent = currentMessage.content;
+
+        if (sseMessage.type === 'chunk' && sseMessage.content) {
+          // Append chunk to existing content
+          updatedContent += sseMessage.content;
+        } else if (sseMessage.type === 'phase' && sseMessage.content) {
+          // Handle phase markers
+          updatedContent += `\n\nPhase ${sseMessage.phaseNumber || ''}: ${sseMessage.content}\n\n`;
+        }
+
+        const updatedMessages = [...prev.messages];
+        updatedMessages[messageIndex] = {
+          ...currentMessage,
+          content: updatedContent,
+          isStreaming: true,
+        };
+
+        const updated = {
+          ...prev,
+          messages: updatedMessages,
+        };
+
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+    },
+    [session]
+  );
+
+  const handleSSEComplete = useCallback(() => {
+    if (!session || !streamingMessageIdRef.current) return;
+
+    setSession((prev) => {
+      if (!prev) return prev;
+
+      const messageIndex = prev.messages.findIndex(
+        (msg) => msg.id === streamingMessageIdRef.current
+      );
+
+      if (messageIndex === -1) return prev;
+
+      const updatedMessages = [...prev.messages];
+      updatedMessages[messageIndex] = {
+        ...updatedMessages[messageIndex],
+        isStreaming: false,
+      };
+
+      const updated = {
+        ...prev,
+        messages: updatedMessages,
+      };
+
+      storeSessionData(updated.sessionId, updated);
+      streamingMessageIdRef.current = null;
+      return updated;
+    });
+  }, [session]);
+
+  const handleSSEError = useCallback(
+    (error: Error) => {
+      console.error('SSE stream error:', error);
+      // Mark streaming as complete on error
+      handleSSEComplete();
+    },
+    [handleSSEComplete]
+  );
+
+  // Use SSE hook for streaming (always call hook, but disable when not needed)
+  const { isStreaming, startStream, stopStream } = useSSE({
+    sessionId: session?.sessionId || '',
+    onMessage: handleSSEMessage,
+    onComplete: handleSSEComplete,
+    onError: handleSSEError,
+    enabled: !!session?.sessionId,
+  });
+
+  // Enhanced sendMessage that actually starts the stream
+  const sendMessageWithStream = useCallback(
+    async (content: string) => {
+      if (!session?.sessionId || !content.trim()) {
+        return;
+      }
+
+      const userMessage: ChatMessage = {
+        id: `user-${Date.now()}`,
+        role: 'user',
+        content: content.trim(),
+        timestamp: new Date(),
+      };
+
+      const assistantMessageId = `assistant-${Date.now()}`;
+      const assistantMessage: ChatMessage = {
+        id: assistantMessageId,
+        role: 'assistant',
+        content: '',
+        timestamp: new Date(),
+        isStreaming: true,
+      };
+
+      // Add user message and empty assistant message
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = {
+          ...prev,
+          messages: [...prev.messages, userMessage, assistantMessage],
+        };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+
+      streamingMessageIdRef.current = assistantMessageId;
+
+      // Start SSE stream (only if session exists)
+      if (session?.sessionId) {
+        startStream(content.trim());
+      }
+    },
+    [session, startStream]
+  );
+
+  // Cleanup streaming on tab switch or unmount
+  useEffect(() => {
+    return () => {
+      stopStream();
+      streamingMessageIdRef.current = null;
+    };
+  }, [stopStream, session?.sessionId]);
+
   // Retry last operation (with debounce for 500 errors)
   const retry = useCallback(async () => {
     // Clear any pending debounced retry
@@ -395,5 +545,7 @@ export const useSession = (): UseSessionReturn => {
     initializeSession,
     resumeSession,
     retry,
+    sendMessage: sendMessageWithStream,
+    isStreaming,
   };
 };

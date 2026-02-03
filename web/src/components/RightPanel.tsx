@@ -15,9 +15,11 @@ interface RightPanelProps {
     activeTab: ChatTab | null;
     messages: ChatMessage[];
     isLoading?: boolean;
+    isStreaming?: boolean;
     onCloseTab?: (tabId: string) => void;
     onNewTab?: () => void;
     onSetActiveTab?: (tabId: string) => void;
+    onSendMessage?: (content: string) => Promise<void>;
   };
 }
 
@@ -49,9 +51,11 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             activeTab={chatProps.activeTab}
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
+            isStreaming={chatProps.isStreaming}
             onCloseTab={chatProps.onCloseTab}
             onNewTab={chatProps.onNewTab}
             onSetActiveTab={chatProps.onSetActiveTab}
+            onSendMessage={chatProps.onSendMessage}
           />
         );
 

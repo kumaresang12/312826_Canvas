@@ -653,6 +653,175 @@
   font-family: 'Graphik', sans-serif;
 }
 
+.app-chat__message-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+}
+
+.app-chat__message--streaming {
+  position: relative;
+}
+
+.app-chat__message-cursor {
+  display: inline-block;
+  color: var(--color-text-primary);
+  animation: blink 1s infinite;
+  margin-left: 2px;
+}
+
+@keyframes blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
+}
+
+// Message formatting styles
+.app-chat__message-heading {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin: 0;
+  margin-top: 8px;
+  margin-bottom: 4px;
+  line-height: 24px;
+  letter-spacing: -0.16px;
+  font-family: 'Graphik', sans-serif;
+
+  &:first-child {
+    margin-top: 0;
+  }
+}
+
+.app-chat__message-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  margin-top: 8px;
+  margin-bottom: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.app-chat__message-list-item {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--color-text-primary);
+  line-height: 20px;
+  letter-spacing: -0.14px;
+  font-family: 'Graphik', sans-serif;
+  padding-left: 16px;
+  position: relative;
+
+  &::before {
+    content: '•';
+    position: absolute;
+    left: 0;
+    color: var(--color-text-secondary);
+  }
+}
+
+// Phase highlighting
+.app-chat__message-phase {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 16px;
+  margin: 12px 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-muted);
+  border-left: 3px solid var(--color-primary);
+}
+
+.app-chat__message-phase-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  font-family: 'Graphik', sans-serif;
+}
+
+.app-chat__message-phase-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  line-height: 20px;
+  letter-spacing: -0.14px;
+  font-family: 'Graphik', sans-serif;
+}
+
+// Phase-specific colors
+.app-chat__message-phase--1 {
+  border-left-color: var(--color-primary);
+  .app-chat__message-phase-label {
+    color: var(--color-primary);
+  }
+}
+
+.app-chat__message-phase--2 {
+  border-left-color: var(--color-success, #10b981);
+  .app-chat__message-phase-label {
+    color: var(--color-success, #10b981);
+  }
+}
+
+.app-chat__message-phase--3 {
+  border-left-color: var(--color-warning, #f59e0b);
+  .app-chat__message-phase-label {
+    color: var(--color-warning, #f59e0b);
+  }
+}
+
+// Typing indicator
+.app-chat__typing-indicator {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 0;
+  margin-top: 8px;
+}
+
+.app-chat__typing-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-text-tertiary);
+  animation: typing 1.4s infinite ease-in-out;
+
+  &:nth-child(1) {
+    animation-delay: 0s;
+  }
+
+  &:nth-child(2) {
+    animation-delay: 0.2s;
+  }
+
+  &:nth-child(3) {
+    animation-delay: 0.4s;
+  }
+}
+
+@keyframes typing {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+    opacity: 0.7;
+  }
+  30% {
+    transform: translateY(-8px);
+    opacity: 1;
+  }
+}
+
 .app-chat__options {
   padding: 0 20px 20px 20px;
   display: flex;
@@ -838,14 +1007,51 @@
 .app-chat__tab-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: 0;
+  padding: 0;
   border: none;
   background: var(--color-bg-muted);
   color: var(--color-text-secondary);
   font-size: 12px;
   font-weight: 500;
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  white-space: nowrap;
+  transition: all 0.2s;
+  font-family: 'Graphik', sans-serif;
+  letter-spacing: -0.12px;
+  line-height: 20px;
+  height: 39px;
+  border-bottom: 1px solid transparent;
+  position: relative;
+  margin-bottom: -1px;
+
+  &:hover {
+    background: var(--color-bg-hover-light);
+    color: var(--color-text-primary);
+  }
+
+  &--active {
+    background: var(--color-bg-default) !important;
+    color: var(--color-text-primary);
+    border-bottom-color: var(--color-bg-default);
+  }
+}
+
+.app-chat__tab-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
   cursor: pointer;
+  flex: 1;
+  font-family: inherit;
+  letter-spacing: inherit;
+  line-height: inherit;
   border-radius: var(--radius-sm) var(--radius-sm) 0 0;
   white-space: nowrap;
   transition: all 0.2s;

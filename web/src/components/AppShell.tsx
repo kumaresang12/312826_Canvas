@@ -21,8 +21,17 @@ import Sidebar from './Sidebar';
  * Integrates session management and multi-tab chat support.
  */
 const AppShell: React.FC = () => {
-  const { session, status, error, isLoading, retry, initializeSession, resumeSession } =
-    useSession();
+  const {
+    session,
+    status,
+    error,
+    isLoading,
+    retry,
+    initializeSession,
+    resumeSession,
+    sendMessage,
+    isStreaming,
+  } = useSession();
   const { tabs, activeTab, addTab, removeTab, setActiveTab, updateTabSession } = useChatTabs();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -46,9 +55,18 @@ const AppShell: React.FC = () => {
           setIsCanvasFullscreen(false);
         }
       } else {
-        // Update existing tab with latest session data (ensures Canvas ↔ Chat sync)
-        // Both Canvas and Chat read from the same session object
-        updateTabSession(existingTab.id, session);
+        // Only update if session data actually changed to prevent infinite loops
+        const sessionChanged =
+          existingTab.session?.sessionId !== session.sessionId ||
+          existingTab.session?.messages?.length !== session.messages?.length ||
+          JSON.stringify(existingTab.session?.messages) !== JSON.stringify(session.messages);
+
+        if (sessionChanged) {
+          // Update existing tab with latest session data (ensures Canvas ↔ Chat sync)
+          // Both Canvas and Chat read from the same session object
+          updateTabSession(existingTab.id, session);
+        }
+
         // Switch to this tab if not already active
         if (activeTab?.id !== existingTab.id) {
           setActiveTab(existingTab.id);
@@ -58,9 +76,9 @@ const AppShell: React.FC = () => {
   }, [
     session?.sessionId,
     status,
-    tabs,
+    // Don't include tabs in deps to prevent infinite loop - we check it inside
     addTab,
-    activeTab,
+    activeTab?.id,
     updateTabSession,
     setActiveTab,
     isCanvasFullscreen,
@@ -177,9 +195,11 @@ const AppShell: React.FC = () => {
               activeTab,
               messages: activeTabMessages,
               isLoading,
+              isStreaming,
               onCloseTab: handleCloseTab,
               onNewTab: handleNewTab,
               onSetActiveTab: setActiveTab,
+              onSendMessage: sendMessage,
             }}
           />
         )}
