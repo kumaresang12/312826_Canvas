@@ -23,8 +23,8 @@ const StepTabs: FC<StepTabsProps> = ({ activeTab, onTabChange }) => {
           onClick={() => onTabChange(tab.id)}
           className={`py-3 px-0 bg-transparent border-0 border-b-2 cursor-pointer text-sm outline-none -mb-px whitespace-nowrap transition-colors duration-200 ${
             activeTab === tab.id
-              ? 'border-b-[#46AFB8] text-black font-semibold'
-              : 'border-b-transparent text-[var(--color-text-secondary,#64748b)] font-medium'
+              ? 'border-b-sky-500 text-black font-semibold'
+              : 'border-b-transparent text-[var(--color-text-secondary)] font-medium'
           }`}
         >
           {tab.label}

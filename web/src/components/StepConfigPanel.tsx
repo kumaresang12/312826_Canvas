@@ -10,8 +10,17 @@ import StepTabs, { type StepTabId } from './StepTabs';
 import StepUsers from './StepUsers';
 
 interface StepConfigPanelProps {
+  /**
+   * Optional step identifier. TODO: used to load/display step-specific configuration when implemented.
+   */
   stepId?: string | null;
+  /**
+   * Optional phase identifier to scope the step configuration to a workflow phase.
+   */
   phaseId?: string | null;
+  /**
+   * Optional close handler for the panel. TODO: wire to panel dismissal control.
+   */
   onClose?: () => void;
 }
 
@@ -20,6 +29,10 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   phaseId: _phaseId,
   onClose: _onClose,
 }) => {
+  // NOTE: props are currently unused in this initial UI stub. They are
+  // intentionally underscore-prefixed to avoid unused-variable lint errors.
+  // TODO: when wiring data loading, use `stepId`/`phaseId` to fetch step details
+  // and call `onClose` from a close action in the panel header.
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
 
   const renderContent = () => {
@@ -38,7 +51,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   };
 
   return (
-    <div className="h-[832px] flex flex-col overflow-hidden rounded-lg border border-[#DFE7E8] bg-[#F5F8F8]/70 font-sans">
+    <div className="h-full flex flex-col overflow-hidden rounded-lg border border-[#DFE7E8] bg-[#F5F8F8]/70 font-sans">
       <div className="px-6 pt-3 pb-0 border-b border-zinc-200/30">
         <div className="flex items-start gap-3 mb-3">
           <IconButton

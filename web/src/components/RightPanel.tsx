@@ -75,7 +75,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
 
   return (
     <aside className="app-right-panel">
-      <div className="app-right-panel_content">{renderContent()}</div>
+      <div className="app-right-panel__content">{renderContent()}</div>
     </aside>
   );
 };
