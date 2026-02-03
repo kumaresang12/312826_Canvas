@@ -1,9 +1,7 @@
 import { ChatTextArea, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
-import { useNavigate } from 'react-router-dom';
 
-import { useCreateSession } from '../api/session-api';
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
 
@@ -70,8 +68,6 @@ const HomePage: React.FC = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
-  const navigate = useNavigate();
-  const createSession = useCreateSession();
 
   const handleAddButtonClick = (): void => {
     // TODO: Implement add button click handling.
@@ -90,10 +86,7 @@ const HomePage: React.FC = () => {
     setIsLoading(true);
     setErrorToast(null);
     try {
-      const response = await createSession(trimmedValue);
-      navigate(
-        `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(trimmedValue)}`
-      );
+      // TODO: Implement session creation API call
     } catch (error) {
       console.error('Failed to create session:', error);
       setErrorToast({
@@ -112,16 +105,11 @@ const HomePage: React.FC = () => {
     }
   };
 
-  const handleFeatureCardClick = async (feature: Feature): Promise<void> => {
-    const prompt = `${feature.text}${feature.highlight}${feature.suffix}`;
-
+  const handleFeatureCardClick = async (_: Feature): Promise<void> => {
     setIsLoading(true);
     setErrorToast(null);
     try {
-      const response = await createSession(prompt);
-      navigate(
-        `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(prompt)}`
-      );
+      // TODO: Implement session creation API call
     } catch (error) {
       console.error('Failed to create session:', error);
       setErrorToast({
