@@ -43,41 +43,37 @@ const LoginPage: React.FC = () => {
     <div className="relative h-screen w-full overflow-hidden bg-bg-default flex items-center justify-center">
       <div className="absolute inset-0 bg-login-glow" />
 
-      <div className="relative z-10 flex w-full flex-col items-center justify-center gap-16 xl:flex-row xl:p-spacing-3xl">
+      <div className="relative z-10 flex w-full flex-col items-center justify-center gap-spacing-3xl xl:flex-row xl:p-spacing-3xl">
         <div className="items-center">
           <div className="flex w-full flex-col items-start justify-center text-center xl:w-1/2">
-            <div className="relative mb-6 inline-flex items-center">
-              <Button
-                size="md"
-                variant="primary"
-                className="uppercase tracking-widest rounded-full"
-              >
+            <div className="relative mb-spacing-lg inline-flex items-center">
+              <Button size="md" variant="primary" className="uppercase tracking-widest rounded-lg">
                 AI-DRIVEN
               </Button>
 
-              <div className="absolute -right-6 -top-6 text-primary">
-                <VscSparkleFilled size={32} />
+              <div className="absolute -right-4 -top-4 text-primary">
+                <VscSparkleFilled size={24} />
+              </div>
+              <div className="absolute -right-8 -top-2 text-primary">
+                <VscSparkleFilled size={20} />
               </div>
             </div>
 
-            <Typography
-              variant="hero"
-              className="text-h2 mb-spacing-lg font-light text-accent-teal"
-            >
+            <Typography variant="hero" className="mb-spacing-md text-accent-teal">
               Reinvention
             </Typography>
-            <Typography variant="h2" className="text-h3 text-text-primary font-light">
+            <Typography variant="h3" className="text-accent-teal font-light">
               Reinvent Smarter with AI
             </Typography>
           </div>
         </div>
 
         <div className="flex w-full items-center justify-center py-spacing-xl xl:w-1/2">
-          <div className="rounded-glass-lg border-2 border-login-card-border p-spacing-lg">
-            <div className="rounded-glass-lg border-4 border-login-card-border p-spacing-lg">
-              <div className="relative rounded-glass-lg border-2 border-accent-teal px-12 py-16 shadow-none">
-                <div className="mb-10">
-                  <Typography variant="h2" className="mb-2 text-3xl font-light text-text-primary">
+          <div className="rounded-glass-lg border-2 border-login-card-border p-spacing-md">
+            <div className="rounded-glass-lg border-4 border-login-card-border p-spacing-md">
+              <div className="relative rounded-glass-lg border-2 border-accent-teal px-spacing-3xl py-spacing-3xl shadow-none">
+                <div className="mb-spacing-3xl">
+                  <Typography variant="h2" className="mb-spacing-sm font-light text-text-primary">
                     Get Started with AI
                   </Typography>
 
@@ -94,7 +90,13 @@ const LoginPage: React.FC = () => {
                   }}
                 >
                   <div>
-                    <label className="mb-2 block text-xs text-text-secondary">Work Email</label>
+                    <Typography
+                      variant="caption"
+                      as="label"
+                      className="mb-spacing-sm block text-text-secondary"
+                    >
+                      Work Email
+                    </Typography>
 
                     <input
                       type="email"
@@ -105,8 +107,8 @@ const LoginPage: React.FC = () => {
                       }}
                       onBlur={() => setError(validateEmail(email))}
                       className={`
-                                            w-full rounded-lg border px-4 py-3.5
-                                            text-text-primary
+                                            w-full rounded-lg border px-spacing-md py-3
+                                            text-sm sm:text-base md:text-body-md text-text-primary
                                             focus:outline-none focus:ring-1
                                             ${
                                               error
@@ -116,7 +118,11 @@ const LoginPage: React.FC = () => {
                                           `}
                     />
 
-                    {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+                    {error && (
+                      <Typography variant="helper" className="mt-spacing-sm text-danger">
+                        {error}
+                      </Typography>
+                    )}
                   </div>
 
                   <Button
@@ -126,9 +132,9 @@ const LoginPage: React.FC = () => {
                   >
                     Login
                   </Button>
-                  <Typography variant="caption">
+                  <Typography variant="caption" className="text-text-secondary">
                     Having trouble signing in?{' '}
-                    <a href="#" className="font-medium text-info hover:underline">
+                    <a href="#" className="font-medium text-accent-teal hover:underline">
                       Contact IT Support
                     </a>
                   </Typography>

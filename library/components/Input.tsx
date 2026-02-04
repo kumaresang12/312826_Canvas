@@ -1,12 +1,13 @@
 import React from 'react';
 
-export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+export interface InputProps extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'className'> {
   id?: string;
   label?: string;
   error?: string;
   success?: string;
   startIcon?: React.ReactNode;
   endIcon?: React.ReactNode;
+  className?: string;
 }
 
 export const Input: React.FC<InputProps> = ({
@@ -18,12 +19,12 @@ export const Input: React.FC<InputProps> = ({
   startIcon,
   endIcon,
   ...props
-}) => {
+}: InputProps) => {
   const hasError = Boolean(error);
   const hasSuccess = success && !hasError;
 
   const baseClasses =
-    'input-control h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] ' +
+    'input-control h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-3 sm:px-[0.875rem] py-2 sm:py-[0.75rem] md:py-[0.9375rem] rounded-lg bg-bg-default text-sm sm:text-base md:text-body-md leading-[1.25rem] sm:leading-[1.3rem] md:leading-[1.3125rem] text-text-primary tracking-[-0.01em] ' +
     'focus:ring-2 focus:ring-border-focus focus:ring-offset-2 transition-colors duration-150 placeholder:text-text-tertiary disabled:bg-bg-muted disabled:cursor-not-allowed';
 
   const stateClasses = hasError
@@ -37,11 +38,12 @@ export const Input: React.FC<InputProps> = ({
     ${endIcon ? 'pr-[2.5rem]' : ''}
   `;
 
-  const labelClasses = 'mb-[0.25rem] text-caption font-medium text-text-secondary';
+  const labelClasses =
+    'mb-[0.25rem] text-xs sm:text-sm md:text-caption font-medium text-text-secondary';
 
-  const errorClasses = 'mt-[0.25rem] text-caption text-danger-text';
+  const errorClasses = 'mt-[0.25rem] text-xs sm:text-sm md:text-caption text-danger-text';
 
-  const successClasses = 'mt-[0.25rem] text-caption text-success-text';
+  const successClasses = 'mt-[0.25rem] text-xs sm:text-sm md:text-caption text-success-text';
 
   const classes = `${baseClasses} ${stateClasses} ${iconClasses} ${className}`;
 

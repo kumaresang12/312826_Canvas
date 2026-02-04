@@ -88,6 +88,7 @@ export default {
 
         border: {
           default: 'var(--color-border-default)',
+          light: 'var(--color-border-light)',
           muted: 'var(--color-border-muted)',
           focus: 'var(--color-border-focus)',
           special: 'var(--color-border-special)',
@@ -178,6 +179,7 @@ export default {
         lg: 'var(--shadow-lg)',
         xl: 'var(--shadow-xl)',
         card: 'var(--shadow-card)',
+        dropdown: 'var(--shadow-dropdown)',
       },
 
       /* =====================================================

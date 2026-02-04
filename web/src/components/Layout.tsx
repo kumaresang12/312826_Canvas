@@ -12,7 +12,7 @@ import UserMenu from './UserMenu';
 
 // Shared className for action buttons
 const ACTION_BUTTON_CLASSES =
-  '!h-[2.25rem] !w-[2.25rem] !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-footer !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
+  '!h-[2.25rem] !w-[2.25rem] !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
 
 /**
  * Main Layout Component

@@ -63,8 +63,10 @@
 
   --color-bg-canvas: var(--color-white);
   --color-bg-elevated: var(--color-white);
-
   --color-bg-overlay: rgba(0, 0, 0, 0.5);
+
+  --color-canvas-header-bg: var(--color-bg-default);
+  --color-avatar-bg: var(--color-bg-muted);
 
   /* Login glow */
   --color-bg-glow: radial-gradient(
@@ -80,6 +82,7 @@
      ====================================================== */
 
   --color-border-default: #dfe7e8;
+  --color-border-light: #eaeaea;
   --color-border-muted: #f3f4f6;
   --color-border-special: #cfe5e7;
   --color-border-focus: var(--color-brand-teal);
@@ -172,6 +175,7 @@
   --shadow-lg: 0 10px 15px rgba(0,0,0,0.1);
   --shadow-xl: 0 20px 25px rgba(0,0,0,0.1);
   --shadow-card: 0 4px 12px rgba(0,0,0,0.08);
+  --shadow-dropdown: 0 4px 12px rgba(0,0,0,0.12);
 
   /* ======================================================
      TRANSITIONS

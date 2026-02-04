@@ -1,3 +1,4 @@
+import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import {
   AiOutlineAppstore,
@@ -12,7 +13,6 @@ import { HiChevronLeft, HiChevronRight } from 'react-icons/hi';
 import { IoIosArrowDown } from 'react-icons/io';
 import { MdOutlineAssignment } from 'react-icons/md';
 
-import { Typography } from '../../../library/components/Typography';
 import avatarImage from '../assets/avatar.svg';
 import { useAuth } from '../auth/hooks/useAuth';
 
@@ -63,7 +63,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     <div
       data-testid="sidebar-container"
       className={`
-        sidebar-container group
+        sidebar-container group overflow-visible
         flex flex-col relative font-sans text-text-secondary py-spacing-lg box-border
         transition-all duration-300 ease-in-out rounded-[1rem]
         ${
@@ -72,7 +72,6 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
             : 'w-[16.25rem] bg-bg-default border-r border-border-default'
         }
       `}
-      style={{ overflow: 'visible' }}
     >
       {/* <div
         className={`

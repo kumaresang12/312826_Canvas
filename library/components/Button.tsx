@@ -40,9 +40,9 @@ const BASE_CLASSES =
   'inline-flex items-center justify-center gap-2 rounded-xl font-medium transition-all duration-200 outline-none';
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {
-  sm: 'text-sm px-3 py-1.5',
-  md: 'text-base px-4 py-2',
-  lg: 'text-lg px-6 py-3',
+  sm: 'text-xs sm:text-sm px-2 sm:px-3 py-1 sm:py-1.5',
+  md: 'text-sm sm:text-base px-3 sm:px-4 md:px-5 py-1.5 sm:py-2',
+  lg: 'text-base sm:text-lg md:text-xl px-4 sm:px-6 md:px-8 py-2 sm:py-3 md:py-4',
 };
 
 const VARIANT_CLASSES: Record<ButtonVariant, string> = {

@@ -258,7 +258,7 @@ const HomePage: React.FC = () => {
               onClick={handleAddButtonClick}
               className={`${CHAT_ACTION_BUTTON_CLASSES} mr-2 sm:mr-4`}
             >
-              <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+              <LuPlus size={16} className="sm:!w-[1.125rem] sm:!h-[1.125rem]" />
             </Button>
 
             <div className="flex-1 min-w-0">
@@ -282,7 +282,7 @@ const HomePage: React.FC = () => {
                 onClick={handleVoiceButtonClick}
                 className={CHAT_ACTION_BUTTON_CLASSES}
               >
-                <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                <LuMic size={16} className="sm:!w-[1.125rem] sm:!h-[1.125rem]" />
               </Button>
 
               <Button
@@ -293,7 +293,7 @@ const HomePage: React.FC = () => {
                 disabled={isLoading || !inputValue.trim()}
                 className={CHAT_ACTION_BUTTON_CLASSES}
               >
-                <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                <LuArrowUp size={16} className="sm:!w-[1.125rem] sm:!h-[1.125rem]" />
               </Button>
             </div>
           </div>
