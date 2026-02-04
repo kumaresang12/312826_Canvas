@@ -33,10 +33,14 @@ export function useSyncRightPanelToUrl(): void {
 
   useEffect(() => {
     const panel = panelParam as PanelParam | null;
+    // When URL has no panel param, leave context unchanged (don't override UI-driven openStepConfig)
+    if (panel === null || panel === undefined) {
+      return;
+    }
     isSyncingFromUrl.current = true;
-    if (panel === 'step' && stepIdParam) {
+    if (panel === 'step') {
       openStepConfig({
-        stepId: stepIdParam,
+        stepId: stepIdParam || undefined,
         phaseId: phaseIdParam || undefined,
       });
     } else {
@@ -56,10 +60,14 @@ export function useSyncRightPanelToUrl(): void {
 
     const next = new URLSearchParams(searchParams);
 
-    if (contentType === 'step' && contentProps?.stepId) {
+    if (contentType === 'step') {
       next.set(PANEL_PARAM, 'step');
-      next.set(STEP_ID_PARAM, contentProps.stepId);
-      if (contentProps.phaseId) {
+      if (contentProps?.stepId) {
+        next.set(STEP_ID_PARAM, contentProps.stepId);
+      } else {
+        next.delete(STEP_ID_PARAM);
+      }
+      if (contentProps?.phaseId) {
         next.set(PHASE_ID_PARAM, contentProps.phaseId);
       } else {
         next.delete(PHASE_ID_PARAM);

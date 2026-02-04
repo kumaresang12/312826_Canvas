@@ -17,6 +17,7 @@ import StepUsers from './StepUsers';
 interface StepConfigPanelProps {
   stepId?: string | null;
   phaseId?: string | null;
+  journeyId?: string | null;
   onClose?: () => void;
   onCancel?: () => void;
   onSave?: (formData: StepOverviewFormData) => void;
@@ -25,6 +26,7 @@ interface StepConfigPanelProps {
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
   stepId: _stepId,
   phaseId: _phaseId,
+  journeyId: _journeyId,
   onClose: _onClose,
   onCancel,
   onSave,

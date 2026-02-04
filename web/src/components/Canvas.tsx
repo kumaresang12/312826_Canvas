@@ -1,6 +1,7 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
+  MdAdd,
   MdDescription,
   MdDownload,
   MdFullscreen,
@@ -8,6 +9,10 @@ import {
   MdPersonAdd,
   MdShare,
 } from 'react-icons/md';
+import { useParams } from 'react-router-dom';
+
+import { useRightPanel } from '../contexts/RightPanelContext';
+import { useSession } from '../hooks/useSession';
 
 import ErrorState from './ErrorState';
 
@@ -37,6 +42,16 @@ const Canvas: React.FC<CanvasProps> = ({
   canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const { projectId } = useParams<{ projectId?: string }>();
+  const { session } = useSession();
+  const { openStepConfig } = useRightPanel();
+
+  const handleAddStep = useCallback(() => {
+    openStepConfig({
+      phaseId: projectId || undefined,
+      journeyId: session?.journeyId ?? undefined,
+    });
+  }, [projectId, session?.journeyId, openStepConfig]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
@@ -55,6 +70,15 @@ const Canvas: React.FC<CanvasProps> = ({
           </span>
         </div>
         <div className="app-canvas__topbar-right">
+          <IconButton
+            icon={MdAdd}
+            aria-label="Add Step"
+            size="sm"
+            variant="default"
+            shape="rounded"
+            className="app-canvas__action-icon"
+            onClick={handleAddStep}
+          />
           <IconButton
             icon={MdShare}
             aria-label="Share"

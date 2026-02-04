@@ -34,7 +34,7 @@ interface RightPanelProps {
  * This ensures no layout shift when switching between different panel types.
  */
 const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
-  const { contentType, contentProps } = useRightPanel();
+  const { contentType, contentProps, showChat } = useRightPanel();
 
   // Render content based on contentType
   // All content is rendered inside the same container with fixed dimensions
@@ -61,7 +61,10 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
           <StepConfigPanel
             stepId={contentProps?.stepId}
             phaseId={contentProps?.phaseId}
+            journeyId={contentProps?.journeyId}
             onClose={contentProps?.onClose}
+            onCancel={showChat}
+            onSave={(_formData) => showChat()}
           />
         );
 

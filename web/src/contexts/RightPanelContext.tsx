@@ -8,9 +8,16 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
  */
 export type RightPanelContentType = 'chat' | 'step' | null;
 
+/**
+ * Story-aligned panel mode for logging/analytics.
+ * Derived from contentType and contentProps (stepId presence = edit).
+ */
+export type PanelMode = 'CHAT' | 'ADD_STEP' | 'EDIT_STEP';
+
 export interface RightPanelContentProps {
   stepId?: string | null;
   phaseId?: string | null;
+  journeyId?: string | null;
   onClose?: () => void;
 }
 
@@ -23,6 +30,18 @@ interface RightPanelContextValue {
    * Optional props associated with the current content type
    */
   contentProps?: RightPanelContentProps;
+  /**
+   * Derived panel mode for logging/analytics: CHAT | ADD_STEP | EDIT_STEP
+   */
+  panelMode: PanelMode;
+  /**
+   * Active phase id when in step panel (derived from contentProps.phaseId)
+   */
+  activePhaseId: string | undefined;
+  /**
+   * Active step id when in step panel (derived from contentProps.stepId)
+   */
+  activeStepId: string | undefined;
   /**
    * Set the content type to display in the right panel
    */
@@ -72,9 +91,17 @@ export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children
     setContentType('step');
   }, []);
 
+  const panelMode: PanelMode =
+    contentType === 'chat' ? 'CHAT' : contentProps?.stepId ? 'EDIT_STEP' : 'ADD_STEP';
+  const activePhaseId = contentProps?.phaseId ?? undefined;
+  const activeStepId = contentProps?.stepId ?? undefined;
+
   const value: RightPanelContextValue = {
     contentType,
     contentProps,
+    panelMode,
+    activePhaseId,
+    activeStepId,
     setContentType,
     setContentProps,
     showChat,
