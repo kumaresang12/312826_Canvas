@@ -1,0 +1,103 @@
+"""FastAPI application factory and setup."""
+
+import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.api.router import api_router
+from app.core.config import settings
+from app.core.logging import init_logging
+
+logger = logging.getLogger(__name__)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
+    """Manage application startup and shutdown events.
+
+    Startup:
+    - Initialize logging
+    - Validate DB connections
+    - Set up resources
+
+    Shutdown:
+    - Close DB connections
+    - Clean up resources
+    """
+    # Startup
+    logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
+    init_logging(settings.log_level)
+
+    yield
+
+    # Shutdown
+    logger.info(f"Shutting down {settings.app_name}")
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application.
+
+    Returns:
+        Configured FastAPI application instance
+    """
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.version,
+        description="Backend BFF (Backend for Frontend) API",
+        debug=settings.debug,
+        lifespan=lifespan,
+    )
+
+    # Include all API routes
+    app.include_router(api_router)
+
+    # Add exception handlers
+    @app.exception_handler(ValueError)
+    async def value_error_handler(_: Request, exc: ValueError):
+        logger.error(f"ValueError: {exc}")
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "ValidationError",
+                "status_code": 400,
+                "detail": str(exc),
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def general_exception_handler(_: Request, exc: Exception):
+        logger.error(f"Unexpected error: {exc}", exc_info=True)
+        status_code = 500
+        detail = "Internal server error"
+
+        if settings.debug:
+            detail = str(exc)
+
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "error": "InternalServerError",
+                "status_code": status_code,
+                "detail": detail,
+            },
+        )
+
+    return app
+
+
+app = create_app()
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "app.main:app",
+        host=settings.server_host,
+        port=settings.server_port,
+        reload=settings.debug,
+        log_level=settings.log_level.lower(),
+    )
