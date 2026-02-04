@@ -8,7 +8,7 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "pydantic-settings",
-    "abnosql[dynamodb]",
+    "psycopg[binary]",
     "python-jose[cryptography]",
     "requests",
     "python-dotenv (>=1.2.1,<2.0.0)"

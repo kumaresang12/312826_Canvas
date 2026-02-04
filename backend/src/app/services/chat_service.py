@@ -1,7 +1,13 @@
+import contextlib
+import logging
 import uuid
 from datetime import UTC, datetime, timedelta
 
+from app.api.exceptions import DatabaseError
+from app.db.postgres import get_connection
 from app.models.chat import IntegrationHubResponse
+
+logger = logging.getLogger(__name__)
 
 
 def mock_integration_hub_call(
@@ -39,3 +45,54 @@ def mock_integration_hub_call(
         status="active",
         expires_at=datetime.now(UTC) + timedelta(hours=24),
     )
+
+
+def create_chat_session(project_id: str, tenant_id: str, user_id: str) -> dict:
+    """Create a new chat_session DB row and return the inserted record as dict.
+
+    Inserts:
+      chat_id (uuid), project_id (uuid), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+    """
+    chat_id = str(uuid.uuid4())
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO chat_session (
+                    chat_id, project_id, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, now(), now())
+                RETURNING
+                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                """,
+                (chat_id, project_id, tenant_id, user_id, "Active", None),
+            )
+            row = cur.fetchone()
+        conn.commit()
+
+        if not row:
+            raise DatabaseError(message="Failed to insert chat_session")
+
+        return {
+            "chat_id": row[0],
+            "project_id": row[1],
+            "tenant_id": row[2],
+            "user_id": row[3],
+            "status": row[4],
+            "memory_id": row[5],
+            "created_at": row[6],
+            "last_activity_at": row[7],
+        }
+
+    except DatabaseError:
+        raise
+
+    except Exception as e:
+        logger.error("Error creating chat_session for project %s: %s", project_id, e, exc_info=True)
+        raise DatabaseError(message="Failed to create chat_session", details=str(e)) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()

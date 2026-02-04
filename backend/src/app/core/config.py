@@ -30,15 +30,13 @@ class Settings(BaseSettings):
     # Logging
     log_level: str = "INFO"
 
-    # AbNoSQL / DynamoDB settings
-    abnosql_db: str = "dynamodb"
-    abnosql_key_attrs: str = "pk,sk"
-    abnosql_table: str = "canvas_data"
+    db_host: str = "localhost"
+    db_port: int = 5432
+    db_name: str = "canvas_db"
 
-    aws_access_key_id: str | None = None
-    aws_secret_access_key: str | None = None
-    aws_default_region: str = "us-east-1"
-    aws_endpoint_url: str | None = None
+    db_user: str = "admin"
+    db_password: str = "admin"  # noqa: S105
+    db_sslmode: str = "disable"
 
     keycloak_url: str = ""
     keycloak_realm: str = ""

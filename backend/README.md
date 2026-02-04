@@ -2,7 +2,7 @@
 
 A production-ready FastAPI backend (Backend for Frontend) with:
 
-- DynamoDB/AbNoSQL integration
+- Postgres database integration
 - Keycloak authentication (for testing)
 - Structured logging
 - Health checks
@@ -40,8 +40,21 @@ backend/
 
 - Python 3.9+
 - pip or uv
-- DynamoDB running locally (optional, for testing)
+- Postgres running locally (optional, for testing). Ensure a database named
+  `canvas_db` exists, or change `DB_NAME` in `.env`.
 - Keycloak instance (optional, for auth testing)
+
+### Postgres (Local setup)
+
+If you don't have Postgres locally, you can quickly run one with Docker:
+
+```bash
+# Start a postgres container (username/password: admin/admin)
+docker run --name canvas-pg -e POSTGRES_DB=canvas_db -e POSTGRES_USER=admin -e POSTGRES_PASSWORD=admin -p 5432:5432 -d postgres:15
+```
+
+Then ensure your `.env` has the Postgres credentials set as shown in the
+Configuration section.
 
 ### Installation
 
@@ -88,7 +101,6 @@ backend/
 ### Running Locally
 
 ```bash
-# Using Poetry
 poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
@@ -109,9 +121,15 @@ LOG_LEVEL=INFO
 SERVER_HOST=0.0.0.0
 SERVER_PORT=8000
 
-# DynamoDB
-ABNOSQL_DB=dynamodb
-ABNOSQL_TABLE=poc_table
+# Postgres
+DB_HOST=localhost
+DB_PORT=5432
+DB_NAME=canvas_db
+DB_USER=admin
+DB_PASSWORD=admin
+DB_SSLMODE=disable
+
+# (Optional) AWS settings are left for compatibility with older DynamoDB setups
 AWS_ENDPOINT_URL=http://localhost:8001
 AWS_DEFAULT_REGION=us-east-1
 

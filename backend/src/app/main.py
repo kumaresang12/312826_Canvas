@@ -11,6 +11,7 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
 
+init_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -29,7 +30,6 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
-    init_logging(settings.log_level)
 
     yield
 

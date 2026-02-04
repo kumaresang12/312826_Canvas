@@ -1,14 +1,13 @@
 """Chat session endpoints."""
 
 import logging
-import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.core.security import extract_tenant_and_user
 from app.models.chat import ChatSessionRequest, ChatSessionResponse
-from app.services.chat_service import mock_integration_hub_call
-from app.utils.keycloak import validate_access_token
+from app.services.chat_service import create_chat_session
 
 logger = logging.getLogger(__name__)
 
@@ -17,66 +16,47 @@ security = HTTPBearer()
 
 
 @router.post(
-    "/session",
+    "/sessions",
     response_model=ChatSessionResponse,
     status_code=status.HTTP_201_CREATED,
     tags=["Chat"],
 )
-async def create_chat_session(
+async def create_chat_session_handler(
     req: ChatSessionRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Create a new chat session.
+    """Create a new chat session and persist it to Postgres.
 
-    Validates JWT token and creates a session via Integration Hub.
+    Payload: { "project_id": "<uuid>" }
 
-    Args:
-        req: Chat session request containing tenant_id, user_id, and context
-        credentials: Bearer token from Authorization header
-
-    Returns:
-        Created session response with session_id
-
-    Raises:
-        HTTPException: If token validation fails or session creation fails
+    Token validation is shown commented below (to mimic project API comment style).
+    For now tenant_id and user_id are populated with placeholder values until
+    token validation is enabled.
     """
     try:
         # Extract and validate access token
-        if not credentials or not credentials.credentials:
-            raise HTTPException(
-                status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Access token is required",
-            )
-
-        token = credentials.credentials.strip()
-
-        # Validate JWT token and extract user_id and tenant_id
-        decoded_payload = validate_access_token(token)
-        logger.info(f"Token validated for user: {decoded_payload.get('sub')}")
-        user_id = decoded_payload.get("sub", "")
-        tenant_id = decoded_payload.get("tenant_id", "")
-
-        # Generate a new journey_id
-        journey_id = str(uuid.uuid4())
-
-        # Call Integration Hub (currently mocked)
-        # TODO: Replace with actual HTTP request when endpoint is available
-        # POST to integrationHub/v1/afal/chat/sessions
-        hub_response = mock_integration_hub_call(
-            _tenant_id=tenant_id,
-            _user_id=user_id,
-            _context=req.context,
-            _journey_id=journey_id,
-            _access_token=token,
-        )
-
+        tenant_id, user_id = extract_tenant_and_user(credentials)
         logger.info(
-            f"Chat session created successfully: {hub_response.session_id} "
-            f"for tenant: {tenant_id}, user: {user_id}"
+            f"Creating chat session for tenant={tenant_id}, user={user_id}, project={req.project_id}"
         )
 
-        # Return session_id to client
-        return ChatSessionResponse(session_id=hub_response.session_id)
+        # Create DB chat_session row
+        row = create_chat_session(str(req.project_id), tenant_id, user_id)
+        logger.info(
+            f"Chat session created successfully: {row.get('chat_id')} for project: {req.project_id}"
+        )
+
+        # Return the inserted record as JSON
+        return ChatSessionResponse(
+            chat_id=row["chat_id"],
+            project_id=row["project_id"],
+            tenant_id=row["tenant_id"],
+            user_id=row["user_id"],
+            status=row["status"],
+            memory_id=row["memory_id"],
+            created_at=row["created_at"],
+            last_activity_at=row["last_activity_at"],
+        )
 
     except HTTPException:
         # Re-raise HTTPException as-is

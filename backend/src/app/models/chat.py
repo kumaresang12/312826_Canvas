@@ -1,14 +1,22 @@
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel
 
 
 class ChatSessionRequest(BaseModel):
-    context: str
+    project_id: UUID
 
 
 class ChatSessionResponse(BaseModel):
-    session_id: str
+    chat_id: UUID
+    project_id: UUID
+    tenant_id: str
+    user_id: str
+    status: str
+    memory_id: UUID | None = None
+    created_at: datetime
+    last_activity_at: datetime
 
 
 class IntegrationHubRequest(BaseModel):
