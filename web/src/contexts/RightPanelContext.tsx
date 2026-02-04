@@ -6,7 +6,13 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
  * Defines what can be rendered in the right panel
  * Add new panel types here as needed
  */
-export type RightPanelContentType = 'chat' | null;
+export type RightPanelContentType = 'chat' | 'step' | null;
+
+export interface RightPanelContentProps {
+  stepId?: string | null;
+  phaseId?: string | null;
+  onClose?: () => void;
+}
 
 interface RightPanelContextValue {
   /**
@@ -14,9 +20,17 @@ interface RightPanelContextValue {
    */
   contentType: RightPanelContentType;
   /**
+   * Optional props associated with the current content type
+   */
+  contentProps?: RightPanelContentProps;
+  /**
    * Set the content type to display in the right panel
    */
   setContentType: (type: RightPanelContentType) => void;
+  /**
+   * Set content-specific props
+   */
+  setContentProps: (props?: RightPanelContentProps) => void;
   /**
    * Show chat panel (default)
    */
@@ -25,6 +39,10 @@ interface RightPanelContextValue {
    * Hide the right panel (set to null)
    */
   hidePanel: () => void;
+  /**
+   * Convenience: open step config with optional ids
+   */
+  openStepConfig: (opts?: RightPanelContentProps) => void;
 }
 
 const RightPanelContext = createContext<RightPanelContextValue | undefined>(undefined);
@@ -38,6 +56,7 @@ const RightPanelContext = createContext<RightPanelContextValue | undefined>(unde
  */
 export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [contentType, setContentType] = useState<RightPanelContentType>('chat');
+  const [contentProps, setContentProps] = useState<RightPanelContentProps | undefined>(undefined);
 
   const showChat = useCallback(() => {
     setContentType('chat');
@@ -45,13 +64,22 @@ export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children
 
   const hidePanel = useCallback(() => {
     setContentType(null);
+    setContentProps(undefined);
+  }, []);
+
+  const openStepConfig = useCallback((opts?: RightPanelContentProps) => {
+    setContentProps(opts);
+    setContentType('step');
   }, []);
 
   const value: RightPanelContextValue = {
     contentType,
+    contentProps,
     setContentType,
+    setContentProps,
     showChat,
     hidePanel,
+    openStepConfig,
   };
 
   return <RightPanelContext.Provider value={value}>{children}</RightPanelContext.Provider>;
