@@ -99,7 +99,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           flex-1 flex flex-col transition-all duration-300 gap-[var(--spacing-md)]
           ${
             isCollapsed
-              ? 'py-[var(--spacing-xs)] mx-[var(--spacing-xs)] my-0 border border-border-special rounded-[2.5rem] bg-bg-default h-full overflow-y-auto items-center'
+              ? 'py-[var(--spacing-md)] mx-[var(--spacing-md)] my-0 border border-border-special rounded-[2.5rem] bg-bg-default h-full overflow-y-auto items-center'
               : 'px-[var(--spacing-md)]'
           }
         `}
