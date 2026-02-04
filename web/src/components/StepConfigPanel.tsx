@@ -1,44 +1,55 @@
 import { IconButton, Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { MdChevronRight } from 'react-icons/md';
 import { TbGitCompare } from 'react-icons/tb';
 
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
-import StepOverview from './StepOverview';
+import StepOverview, {
+  getInitialStepOverviewFormData,
+  isStepOverviewFormValid,
+  type StepOverviewFormData,
+} from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
 import StepUsers from './StepUsers';
 
 interface StepConfigPanelProps {
-  /**
-   * Optional step identifier. TODO: used to load/display step-specific configuration when implemented.
-   */
   stepId?: string | null;
-  /**
-   * Optional phase identifier to scope the step configuration to a workflow phase.
-   */
   phaseId?: string | null;
-  /**
-   * Optional close handler for the panel. TODO: wire to panel dismissal control.
-   */
   onClose?: () => void;
+  onCancel?: () => void;
+  onSave?: (formData: StepOverviewFormData) => void;
 }
 
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
   stepId: _stepId,
   phaseId: _phaseId,
   onClose: _onClose,
+  onCancel,
+  onSave,
 }) => {
-  // NOTE: props are currently unused in this initial UI stub. They are
-  // intentionally underscore-prefixed to avoid unused-variable lint errors.
-  // TODO: when wiring data loading, use `stepId`/`phaseId` to fetch step details
-  // and call `onClose` from a close action in the panel header.
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
+  const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
+    getInitialStepOverviewFormData
+  );
+
+  const isSaveDisabled = !isStepOverviewFormValid(overviewFormData);
+
+  const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
+    setOverviewFormData(data);
+  }, []);
+
+  const handleSave = useCallback(() => {
+    if (!isSaveDisabled && onSave) {
+      onSave(overviewFormData);
+    }
+  }, [isSaveDisabled, onSave, overviewFormData]);
 
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
-        return <StepOverview />;
+        return <StepOverview formData={overviewFormData} onFormChange={handleOverviewFormChange} />;
       case 'agent':
         return <StepAgent />;
       case 'users':
@@ -73,12 +84,37 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         </div>
         <div className="-mx-6 h-px bg-zinc-200" />
 
-        {/* Tabs */}
         <StepTabs activeTab={activeTab} onTabChange={setActiveTab} />
       </div>
 
-      {/* Content Area */}
       <div className="flex-1 overflow-y-auto px-3 py-3">{renderContent()}</div>
+
+      <div className="px-6 py-4 border-t border-zinc-200/30 flex justify-center items-center gap-4">
+        <button
+          type="button"
+          onClick={onCancel}
+          className="w-44 h-10 px-4 py-3 rounded-lg outline outline-1 outline-offset-[-1px] outline-indigo-950 inline-flex justify-center items-center gap-2 hover:bg-indigo-50 transition-colors"
+        >
+          <Typography variant="body-sm" as="span">
+            Cancel
+          </Typography>
+        </button>
+        <button
+          type="button"
+          onClick={handleSave}
+          disabled={isSaveDisabled}
+          className={`w-44 h-10 px-4 py-3 rounded-lg inline-flex justify-center items-center gap-2 transition-colors ${
+            isSaveDisabled
+              ? 'opacity-30 cursor-not-allowed bg-[#46AFB8]'
+              : 'bg-[#46AFB8] hover:bg-[#3d9da5]'
+          }`}
+        >
+          <Typography variant="body-sm" as="span" className="text-white">
+            Save
+          </Typography>
+          <MdChevronRight className="w-4 h-4 text-white flex-shrink-0" />
+        </button>
+      </div>
     </div>
   );
 };
