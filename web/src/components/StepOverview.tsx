@@ -281,9 +281,9 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
           <div className="mt-3 flex items-center">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#F5F8F8]/70 rounded-full border border-slate-200">
               <RiAttachment2 className="w-4 h-4 text-slate-500 flex-shrink-0" />
-              <span className="text-sm text-slate-700 truncate max-w-[180px]">
+              <Typography variant="body-sm" as="span" title={selectedFile.name}>
                 {selectedFile.name}
-              </span>
+              </Typography>
               <IconButton
                 icon={MdClose}
                 aria-label={`Remove ${selectedFile.name}`}
