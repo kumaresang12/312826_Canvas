@@ -89,8 +89,83 @@ def create_chat_session(project_id: str, tenant_id: str, user_id: str) -> dict:
         raise
 
     except Exception as e:
-        logger.error("Error creating chat_session for project %s: %s", project_id, e, exc_info=True)
-        raise DatabaseError(message="Failed to create chat_session", details=str(e)) from e
+        logger.error(
+            "Error creating chat_session for project %s: %s",
+            project_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create chat_session", details=str(e)
+        ) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def get_chat_session(project_id: str, user_id: str) -> dict:
+    """Retrieve a chat_session by project_id and user_id.
+
+    There must be only one chat_session entity for a given project_id and user_id combination.
+
+    Args:
+        project_id: UUID of the project
+        user_id: User identifier
+
+    Returns:
+        Dictionary with chat_session data
+
+    Raises:
+        DatabaseError: If query fails
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT
+                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                FROM chat_session
+                WHERE project_id = %s AND user_id = %s
+                LIMIT 1
+                """,
+                (project_id, user_id),
+            )
+            row = cur.fetchone()
+
+        if not row:
+            raise DatabaseError(
+                message=f"No chat session found for project {project_id} and user {user_id}"
+            )
+
+        return {
+            "chat_id": row[0],
+            "project_id": row[1],
+            "tenant_id": row[2],
+            "user_id": row[3],
+            "status": row[4],
+            "memory_id": row[5],
+            "created_at": row[6],
+            "last_activity_at": row[7],
+        }
+
+    except DatabaseError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error retrieving chat_session for project %s and user %s: %s",
+            project_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve chat_session", details=str(e)
+        ) from e
 
     finally:
         if conn is not None:
