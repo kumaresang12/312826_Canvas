@@ -87,7 +87,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         <StepTabs activeTab={activeTab} onTabChange={setActiveTab} />
       </div>
 
-      <div className="flex-1 overflow-y-auto px-3 py-3">{renderContent()}</div>
+      <div className="flex-1 overflow-y-auto p-3">{renderContent()}</div>
 
       <div className="px-6 py-4 border-t border-zinc-200/30 flex justify-center items-center gap-4">
         <button
@@ -103,16 +103,23 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           type="button"
           onClick={handleSave}
           disabled={isSaveDisabled}
+          aria-disabled={isSaveDisabled}
           className={`w-44 h-10 px-4 py-3 rounded-lg inline-flex justify-center items-center gap-2 transition-colors ${
             isSaveDisabled
-              ? 'opacity-30 cursor-not-allowed bg-[#46AFB8]'
-              : 'bg-[#46AFB8] hover:bg-[#3d9da5]'
+              ? 'cursor-not-allowed bg-zinc-300 text-zinc-500'
+              : 'bg-[#46AFB8] hover:bg-[#3d9da5] text-white'
           }`}
         >
-          <Typography variant="body-sm" as="span" className="text-white">
+          <Typography
+            variant="body-sm"
+            as="span"
+            className={isSaveDisabled ? 'text-zinc-500' : 'text-white'}
+          >
             Save
           </Typography>
-          <MdChevronRight className="w-4 h-4 text-white flex-shrink-0" />
+          <MdChevronRight
+            className={`w-4 h-4 flex-shrink-0 ${isSaveDisabled ? 'text-zinc-500' : 'text-white'}`}
+          />
         </button>
       </div>
     </div>

@@ -42,7 +42,12 @@ export function useSyncRightPanelToUrl(): void {
     } else {
       showChat();
     }
-    isSyncingFromUrl.current = false;
+    // Defer reset so the guard is still true when the context->URL effect runs
+    // (React batches state updates; sibling effects run in the same pass).
+    const reset = () => {
+      isSyncingFromUrl.current = false;
+    };
+    queueMicrotask(reset);
   }, [panelParam, stepIdParam, phaseIdParam, openStepConfig, showChat]);
 
   // Context -> URL: keep URL in sync when panel content changes (e.g. from UI)

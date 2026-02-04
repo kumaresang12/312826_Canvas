@@ -5,7 +5,7 @@ import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
 const STEP_TYPE_OPTIONS = [
-  { value: '', label: 'Select' },
+  { value: '', label: 'Select step type' },
   { value: 'action', label: 'Action' },
   { value: 'decision', label: 'Decision' },
   { value: 'review', label: 'Review' },
@@ -168,10 +168,10 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
       }
     };
     document.addEventListener('dragover', preventFileDropDefault, { capture: true });
-    document.addEventListener('drop', preventFileDropDefault, { capture: false });
+    document.addEventListener('drop', preventFileDropDefault, { capture: true });
     return () => {
       document.removeEventListener('dragover', preventFileDropDefault, { capture: true });
-      document.removeEventListener('drop', preventFileDropDefault, { capture: false });
+      document.removeEventListener('drop', preventFileDropDefault, { capture: true });
     };
   }, []);
 
@@ -189,7 +189,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
           value={stepName}
           onChange={handleStepNameChange}
           aria-required
-          className="w-full h-10 bg-white rounded-md border border-zinc-200 focus:!ring-0 focus:!ring-offset-0 focus:!outline-none focus:!border-zinc-200"
+          className="w-full h-10 bg-white rounded-md border border-zinc-200 focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-200"
         />
       </div>
 
@@ -201,7 +201,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
         </label>
         <textarea
           id="step-overview-description"
-          className={`${inputLikeClass} min-h-[5rem] resize-y focus:!ring-0 focus:!ring-offset-0 focus:!outline-none focus:!border-zinc-200`}
+          className={`${inputLikeClass} min-h-[5rem] resize-y focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-200`}
           value={description}
           onChange={handleDescriptionChange}
           rows={3}
