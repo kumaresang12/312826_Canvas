@@ -1,5 +1,6 @@
 """FastAPI application factory and setup."""
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
@@ -31,10 +32,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
 
-    yield
-
-    # Shutdown
-    logger.info(f"Shutting down {settings.app_name}")
+    try:
+        yield
+    except asyncio.CancelledError:
+        # Expected during shutdown - suppress verbose traceback
+        logger.debug("Application shutdown initiated")
+        raise
+    finally:
+        # Shutdown
+        logger.info(f"Shutting down {settings.app_name}")
 
 
 def create_app() -> FastAPI:

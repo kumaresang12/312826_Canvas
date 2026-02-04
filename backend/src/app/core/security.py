@@ -8,6 +8,7 @@ import logging
 
 from fastapi import HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
+from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +33,9 @@ def get_current_user(_token: str | None = None) -> None:
     return
 
 
-def extract_tenant_and_user(credentials: HTTPAuthorizationCredentials) -> tuple[str, str]:
+def extract_tenant_and_user(
+    credentials: HTTPAuthorizationCredentials,
+) -> tuple[str, str]:
     """Extract tenant_id and user_id from bearer credentials.
 
     This centralizes the repeated logic used across endpoints:
@@ -45,19 +48,41 @@ def extract_tenant_and_user(credentials: HTTPAuthorizationCredentials) -> tuple[
     """
     if not credentials or not credentials.credentials:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail="Authorization header is required"
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authorization header is required",
         )
 
-    tenant_id = "dummy"
-    user_id = "dummy"
+    token = credentials.credentials.strip()
+
+    try:
+        payload = validate_access_token(token)
+    except ValueError as e:
+        logger.warning(f"Token validation failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid access token: {e}",
+        ) from e
+
+    issuer = payload.get("iss", "")
+
+    tenant_id = (
+        payload.get("tenant_id")
+        or payload.get("tenant")
+        or payload.get("tid")
+        or (issuer.rstrip("/").split("/realms/")[-1] if "/realms/" in issuer else None)
+    )
+
+    user_id = payload.get("sub") or payload.get("user_id") or payload.get("uid")
 
     if not tenant_id:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="tenant_id not found in token payload"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="tenant_id not found in token payload",
         )
     if not user_id:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, detail="user_id not found in token payload"
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="user_id not found in token payload",
         )
 
     return tenant_id, user_id
