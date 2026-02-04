@@ -1,14 +1,12 @@
-import { Button, Input, Typography } from '@reinvention-ai/canvas-core';
+import { ChatTextArea, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
-import { useCreateSession } from '../api/session-api';
+import { useCreateProject } from '../api/session-api';
+
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
-
-const CHAT_ACTION_BUTTON_CLASSES =
-  '!h-8 !w-8 sm:!h-9 sm:!w-9 !min-w-0 !p-0 !rounded-full !border !border-border-light !text-text-caption !bg-transparent hover:!bg-transparent hover:!border-accent-teal hover:!text-accent-teal flex-shrink-0';
 
 // Tailwind 'md' breakpoint
 const BREAKPOINT_MD = 768;
@@ -71,8 +69,10 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
-  const createSession = useCreateSession();
+  const createProject = useCreateProject();
 
   const handleAddButtonClick = (): void => {
     // TODO: Implement add button click handling.
@@ -82,10 +82,6 @@ const HomePage: React.FC = () => {
     // TODO: Implement voice button click handling.
   };
 
-  const handleSendButtonClick = async (): Promise<void> => {
-    await handleSubmit();
-  };
-
   const handleSubmit = async (): Promise<void> => {
     const trimmedValue = inputValue.trim();
     if (!trimmedValue || isLoading) {
@@ -93,29 +89,49 @@ const HomePage: React.FC = () => {
     }
 
     setIsLoading(true);
+    setErrorToast(null);
     try {
-      const response = await createSession(trimmedValue);
-      // Navigate to strategy page with session_id
-      navigate(
-        `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(trimmedValue)}`
-      );
+      // Create project via API
+      const response = await createProject();
+
+      // Navigate to playground with project_id and message in state
+      navigate(`/playground/${response.project_id}`, {
+        state: { initialMessage: trimmedValue },
+      });
     } catch (error) {
-      console.error('Failed to create session:', error);
-      // TODO: Show error message to user
-    } finally {
+      console.error('Failed to create project:', error);
+      setErrorToast({
+        title: 'Failed to start project',
+        message: 'Unable to create a new project. Please try again.',
+      });
       setIsLoading(false);
     }
   };
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSubmit();
     }
   };
 
-  const handleFeatureCardClick = (): void => {
-    // TODO: Implement feature card click handling.
+  const handleFeatureCardClick = async (_: Feature): Promise<void> => {
+    setIsLoading(true);
+    setErrorToast(null);
+    try {
+      // Create project via API
+      const response = await createProject();
+
+      // Navigate to playground with project_id (no message for feature card clicks)
+      navigate(`/playground/${response.project_id}`);
+    } catch (error) {
+      console.error('Failed to create project:', error);
+      setErrorToast({
+        title: 'Failed to start project',
+        message: 'Unable to create a new project. Please try again.',
+      });
+      setIsLoading(false);
+    }
   };
 
   const setItemRef = (index: number) => (el: HTMLDivElement | null) => {
@@ -202,7 +218,7 @@ const HomePage: React.FC = () => {
             <FeatureCard
               key={`grid-${current.key}-${i}`}
               {...f}
-              onClick={() => handleFeatureCardClick()}
+              onClick={() => handleFeatureCardClick(f)}
             />
           ))}
         </section>
@@ -226,7 +242,7 @@ const HomePage: React.FC = () => {
                   <FeatureCard
                     key={`m-${s.key}-${j}`}
                     {...f}
-                    onClick={() => handleFeatureCardClick()}
+                    onClick={() => handleFeatureCardClick(f)}
                   />
                 ))}
               </div>
@@ -249,55 +265,34 @@ const HomePage: React.FC = () => {
 
       {/* Chat Input */}
       <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-4 sm:pb-6">
-        <div className="rounded-full border border-border-light">
-          <div className="flex items-center rounded-full bg-bg-canvas px-3 sm:px-5 py-2.5 sm:py-3.5">
-            <Button
-              variant="outlined"
-              size="sm"
-              aria-label="Add"
-              onClick={handleAddButtonClick}
-              className={`${CHAT_ACTION_BUTTON_CLASSES} mr-2 sm:mr-4`}
-            >
-              <LuPlus size={16} className="sm:!w-[1.125rem] sm:!h-[1.125rem]" />
-            </Button>
-
-            <div className="flex-1 min-w-0">
-              <Input
-                type="text"
-                placeholder="Ask anything"
-                aria-label="Ask anything"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={handleInputKeyDown}
-                disabled={isLoading}
-                className="!h-auto !px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-sm sm:!text-[0.9375rem] !font-normal !outline-none !w-full"
-              />
-            </div>
-
-            <div className="flex items-center gap-1 sm:gap-2 ml-2 sm:ml-4">
-              <Button
-                variant="outlined"
-                size="sm"
-                aria-label="Voice"
-                onClick={handleVoiceButtonClick}
-                className={CHAT_ACTION_BUTTON_CLASSES}
-              >
-                <LuMic size={16} className="sm:!w-[1.125rem] sm:!h-[1.125rem]" />
-              </Button>
-
-              <Button
-                variant="outlined"
-                size="sm"
-                aria-label="Send"
-                onClick={handleSendButtonClick}
-                disabled={isLoading || !inputValue.trim()}
-                className={CHAT_ACTION_BUTTON_CLASSES}
-              >
-                <LuArrowUp size={16} className="sm:!w-[1.125rem] sm:!h-[1.125rem]" />
-              </Button>
-            </div>
-          </div>
-        </div>
+        <ChatTextArea
+          value={inputValue}
+          onChange={setInputValue}
+          onKeyDown={handleInputKeyDown}
+          onSubmit={handleSubmit}
+          disabled={isLoading}
+          textareaRef={textareaRef}
+          leftButtons={[
+            {
+              icon: LuPlus,
+              ariaLabel: 'Add',
+              onClick: handleAddButtonClick,
+            },
+          ]}
+          rightButtons={[
+            {
+              icon: LuMic,
+              ariaLabel: 'Voice',
+              onClick: handleVoiceButtonClick,
+            },
+          ]}
+          submitButton={{
+            icon: LuArrowUp,
+            ariaLabel: 'Send',
+            onClick: handleSubmit,
+          }}
+          expandThreshold={60}
+        />
       </div>
 
       {/* Footer */}
@@ -308,6 +303,16 @@ const HomePage: React.FC = () => {
           </Typography>
         </div>
       </footer>
+
+      {/* Error Toast */}
+      {errorToast && (
+        <Toast
+          title={errorToast.title}
+          message={errorToast.message}
+          variant="error"
+          onClose={() => setErrorToast(null)}
+        />
+      )}
     </div>
   );
 };

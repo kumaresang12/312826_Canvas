@@ -20,7 +20,7 @@ export const ROUTE_PATHS = {
   HOME: '/home',
   CANVAS: '/canvas',
   EXAMPLE: '/example',
-  STRATEGY: '/strategy',
+  PLAYGROUND: '/playground',
   TYPOGRAPHY_DEMO: '/typography-demo',
   ICON_SHOWCASE: '/icon-showcase',
   SUCCESS_TOAST: '/success-toast',
@@ -55,7 +55,7 @@ export const routes: RouteObject[] = [
     ],
   },
   {
-    path: ROUTE_PATHS.STRATEGY,
+    path: `${ROUTE_PATHS.PLAYGROUND}/:projectId`,
     element: (
       <ProtectedRoute>
         <StrategyPage />
