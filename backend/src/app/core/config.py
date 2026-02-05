@@ -35,7 +35,7 @@ class Settings(BaseSettings):
     db_name: str = "canvas_db"
 
     db_user: str = "admin"
-    db_password: str = "admin"  # noqa: S105
+    db_password: str = "admin"  # noqa: S105 - default for local development only; MUST be overridden in production
     db_sslmode: str = "disable"
 
     keycloak_url: str = ""

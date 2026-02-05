@@ -85,4 +85,5 @@ def extract_tenant_and_user(
             detail="user_id not found in token payload",
         )
 
+    logger.info("Successfully extracted tenant_id=%s, user_id=%s", tenant_id, user_id)
     return tenant_id, user_id

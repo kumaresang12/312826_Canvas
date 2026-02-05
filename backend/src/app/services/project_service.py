@@ -11,7 +11,9 @@ from app.models.project import ProjectResponse
 logger = logging.getLogger(__name__)
 
 
-def get_chat_session_for_project(project_id: str, user_id: str | None = None) -> str | None:
+def get_chat_session_for_project(
+    project_id: str, user_id: str | None = None
+) -> str | None:
     """Return the chat_id for the given project_id and user_id or None if not found.
 
     Both project_id and user_id must match; if user_id is not provided, return None.
@@ -72,7 +74,9 @@ def get_journey_for_chat(chat_id: str) -> str | None:
                 return None
             return row[0]
     except Exception as e:
-        logger.error("Error fetching journey for chat %s: %s", chat_id, e, exc_info=True)
+        logger.error(
+            "Error fetching journey for chat %s: %s", chat_id, e, exc_info=True
+        )
         return None
     finally:
         if conn is not None:
@@ -132,7 +136,9 @@ def list_projects_for_tenant_user(tenant_id: str) -> list[ProjectResponse]:
         return results
 
     except Exception as e:  # pragma: no cover - DB dependent
-        logger.error("Error listing projects for tenant %s: %s", tenant_id, e, exc_info=True)
+        logger.error(
+            "Error listing projects for tenant %s: %s", tenant_id, e, exc_info=True
+        )
         raise DatabaseError(message="Failed to list projects", details=str(e)) from e
 
     finally:
@@ -216,8 +222,8 @@ def create_project(tenant_id: str) -> str:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO project (project_id, tenant_id, title, classification, current_version, created_at, updated_at, deleted_at)
-                VALUES (%s, %s, %s, %s, %s, now(), now(), %s)
+                INSERT INTO project (project_id, tenant_id, title, classification, current_version, created_at, updated_at)
+                VALUES (%s, %s, %s, %s, %s, now(), now())
                 """,
                 (
                     project_id,
@@ -225,14 +231,15 @@ def create_project(tenant_id: str) -> str:
                     None,  # title
                     None,  # classification
                     1,  # current_version
-                    None,  # deleted_at
                 ),
             )
         conn.commit()
         return project_id
 
     except Exception as e:  # pragma: no cover - DB dependent
-        logger.error("Error creating project for tenant %s: %s", tenant_id, e, exc_info=True)
+        logger.error(
+            "Error creating project for tenant %s: %s", tenant_id, e, exc_info=True
+        )
         raise DatabaseError(message="Failed to create project", details=str(e)) from e
 
     finally:

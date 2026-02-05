@@ -125,7 +125,9 @@ async def get_chat_session_handler(
         # Retrieve chat_session from DB
         row = get_chat_session(str(project_id), user_id)
         logger.info(
-            f"Chat session retrieved successfully: {row.get('chat_id')} for project: {project_id}"
+            "Chat session retrieved successfully: %s for project: %s",
+            row.get("chat_id"),
+            project_id,
         )
 
         # Return the record as JSON
