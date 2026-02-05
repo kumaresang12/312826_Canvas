@@ -57,7 +57,7 @@ def extract_tenant_and_user(
     try:
         payload = validate_access_token(token)
     except ValueError as e:
-        logger.warning(f"Token validation failed: {e}")
+        logger.warning("Token validation failed: %s", e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid access token: {e}",

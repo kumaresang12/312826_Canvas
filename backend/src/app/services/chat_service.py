@@ -167,8 +167,6 @@ def upsert_chat_session(
                     "last_activity_at": updated[7],
                 }
 
-        conn.commit()
-
         return create_chat_session(
             project_id=project_id,
             tenant_id=tenant_id,

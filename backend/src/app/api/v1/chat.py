@@ -39,7 +39,10 @@ async def upsert_chat_session_handler(
         # Extract and validate access token
         tenant_id, user_id = extract_tenant_and_user(credentials)
         logger.info(
-            f"Upserting chat session for tenant={tenant_id}, user={user_id}, project={project_id}"
+            "Upserting chat session for tenant=%s, user=%s, project=%s",
+            tenant_id,
+            user_id,
+            project_id,
         )
 
         status_value = payload.status or "Active"
@@ -54,7 +57,9 @@ async def upsert_chat_session_handler(
             memory_id=str(memory_id_value) if memory_id_value else None,
         )
         logger.info(
-            f"Chat session upserted successfully: {row.get('chat_id')} for project: {project_id}"
+            "Chat session upserted successfully: %s for project: %s",
+            row.get("chat_id"),
+            project_id,
         )
 
         # Return the inserted record as JSON
@@ -74,14 +79,14 @@ async def upsert_chat_session_handler(
         raise
 
     except ValueError as e:
-        logger.warning(f"Token validation failed: {e!s}")
+        logger.warning("Token validation failed: %s", e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
         ) from e
 
     except Exception as exc:
-        logger.error(f"Failed to upsert chat session: {exc}")
+        logger.error("Failed to upsert chat session: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Chat session upsert failed: {exc!s}",
@@ -113,7 +118,9 @@ async def get_chat_session_handler(
     try:
         # Extract user_id from access token
         _tenant_id, user_id = extract_tenant_and_user(credentials)
-        logger.info(f"Retrieving chat session for project={project_id}, user={user_id}")
+        logger.info(
+            "Retrieving chat session for project=%s, user=%s", project_id, user_id
+        )
 
         # Retrieve chat_session from DB
         row = get_chat_session(str(project_id), user_id)
@@ -138,21 +145,21 @@ async def get_chat_session_handler(
         raise
 
     except DatabaseError as e:
-        logger.warning(f"Chat session not found: {e.message}")
+        logger.warning("Chat session not found: %s", e.message)
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=e.message,
         ) from e
 
     except ValueError as e:
-        logger.warning(f"Token validation failed: {e!s}")
+        logger.warning("Token validation failed: %s", e)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
         ) from e
 
     except Exception as exc:
-        logger.error(f"Failed to retrieve chat session: {exc}")
+        logger.error("Failed to retrieve chat session: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Chat session retrieval failed: {exc!s}",
