@@ -70,7 +70,7 @@ const HomePage: React.FC = () => {
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
-  const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const navigate = useNavigate();
   const createProject = useCreateProject();
@@ -89,13 +89,13 @@ const HomePage: React.FC = () => {
 
   const handleSubmit = async (): Promise<void> => {
     const trimmedValue = inputValue.trim();
-    if (!trimmedValue || isCreatingProject) {
+    if (!trimmedValue || isFullscreenLoading) {
       return;
     }
 
     // Clear previous errors
     setErrorMessage(null);
-    setIsCreatingProject(true);
+    setIsFullscreenLoading(true);
 
     try {
       // Create project via API
@@ -109,13 +109,13 @@ const HomePage: React.FC = () => {
     } catch (error) {
       console.error('Failed to create project:', error);
       // Stop loader and re-enable input
-      setIsCreatingProject(false);
+      setIsFullscreenLoading(false);
       // Show inline error message
       setErrorMessage(
         error instanceof Error ? error.message : 'Unable to create project. Please try again.'
       );
     }
-    // Note: Don't set isCreatingProject to false on success - navigation will unmount component
+    // Note: Don't set isFullscreenLoading to false on success - navigation will unmount component
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
@@ -191,6 +191,23 @@ const HomePage: React.FC = () => {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-white flex flex-col">
+      {isFullscreenLoading && (
+        <div
+          className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center"
+          style={{
+            backgroundColor: 'rgba(255, 255, 255, 0.4)',
+            backdropFilter: 'blur(4px)',
+          }}
+          aria-busy="true"
+          role="status"
+          aria-label="Creating project..."
+        >
+          <EllipseLoader />
+          <Typography variant="body-lg" className="mt-4">
+            Creating project...
+          </Typography>
+        </div>
+      )}
       <div
         className="pointer-events-none select-none absolute -top-10 left-[48%] w-[38.75rem] md:w-[47.5rem] lg:w-[51.25rem] z-0 opacity-90"
         aria-hidden="true"
@@ -299,7 +316,7 @@ const HomePage: React.FC = () => {
                     }
                   }}
                   onKeyDown={handleInputKeyDown}
-                  disabled={isCreatingProject}
+                  disabled={isFullscreenLoading}
                   className="!h-auto !px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-sm sm:!text-[0.9375rem] !font-normal !outline-none !w-full"
                 />
               </div>
@@ -316,23 +333,17 @@ const HomePage: React.FC = () => {
                   <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
                 </Button>
 
-                {isCreatingProject ? (
-                  <div className={CHAT_ACTION_BUTTON_CLASSES + ' flex items-center justify-center'}>
-                    <EllipseLoader size={16} speed={2} />
-                  </div>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outlined"
-                    size="sm"
-                    aria-label="Send"
-                    onClick={handleSendButtonClick}
-                    disabled={!inputValue.trim()}
-                    className={CHAT_ACTION_BUTTON_CLASSES}
-                  >
-                    <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="outlined"
+                  size="sm"
+                  aria-label="Send"
+                  onClick={handleSendButtonClick}
+                  disabled={!inputValue.trim() || isFullscreenLoading}
+                  className={CHAT_ACTION_BUTTON_CLASSES}
+                >
+                  <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                </Button>
               </div>
             </div>
           </div>

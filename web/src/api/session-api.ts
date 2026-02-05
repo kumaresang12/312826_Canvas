@@ -6,8 +6,9 @@
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
 
-// Use relative path for development (proxied through Vite) or absolute URL from env
-const API_BASE_URL = 'http://localhost:8000';
+// In development, Vite proxy will forward /v1/* requests to http://localhost:8000
+// In production, use environment variable VITE_API_BASE_URL if needed
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
 // ============================================================================
 // PROJECT API
@@ -30,7 +31,7 @@ export function useCreateProject() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/project/`, {
+    const response = await fetch(`${API_BASE_URL}/v1/projects/`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -74,7 +75,7 @@ export function useGetProject() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/project/${projectId}`, {
+    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
@@ -102,17 +103,82 @@ export function useGetProject() {
 // CHAT SESSION API
 // ============================================================================
 
-export interface CreateChatSessionRequest {
+export interface GetChatSessionResponse {
+  chat_id: string | null;
   project_id: string;
-}
-
-export interface CreateChatSessionResponse {
-  chat_session_id: string;
+  tenant_id: string;
+  user_id: string;
+  status: string;
+  memory_id: string;
+  created_at: string;
+  last_activity_at: string;
 }
 
 /**
- * Create a new chat session for a project
- * POST /v1/chat-session
+ * Custom error class to include HTTP status and response data
+ */
+export class ApiError extends Error {
+  status?: number;
+  response?: { detail?: string; message?: string };
+
+  constructor(message: string, status?: number, response?: { detail?: string; message?: string }) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.response = response;
+  }
+}
+
+/**
+ * Get chat session for a project
+ * GET /v1/projects/{project_id}/chat-session
+ */
+export function useGetChatSession() {
+  const { user } = useAuth();
+
+  return async (projectId: string): Promise<GetChatSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}/chat-session`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      let errorData: { detail?: string; message?: string } | undefined = undefined;
+      try {
+        errorData = await response.json();
+        errorMessage = errorData?.detail || errorData?.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new ApiError(errorMessage, response.status, errorData);
+    }
+
+    const data: GetChatSessionResponse = await response.json();
+    return data;
+  };
+}
+
+export interface CreateChatSessionRequest {
+  status: string;
+  memory_id: string;
+}
+
+export interface CreateChatSessionResponse {
+  chat_id: string;
+}
+
+/**
+ * Create or update chat session for a project
+ * PUT /v1/projects/{project_id}/chat-session
  */
 export function useCreateChatSession() {
   const { user } = useAuth();
@@ -123,14 +189,14 @@ export function useCreateChatSession() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/chat-session`, {
-      method: 'POST',
+    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}/chat-session`, {
+      method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({ project_id: projectId }),
+      body: JSON.stringify({}),
     });
 
     if (!response.ok) {
@@ -159,21 +225,4 @@ export interface CreateSessionRequest {
 
 export interface CreateSessionResponse {
   session_id: string;
-}
-
-/**
- * Hook to create session with auth context
- * Currently using mock response until API is ready
- * @deprecated Use useCreateProject and useCreateChatSession instead
- */
-export function useCreateSession() {
-  return async (_context: string): Promise<CreateSessionResponse> => {
-    // Mock API call - simulate network delay
-    await new Promise((resolve) => setTimeout(resolve, 500));
-
-    // Return mock response with dummy session_id
-    return {
-      session_id: '5829d38e-861b-4fef-80cb-8593049295ad',
-    };
-  };
 }

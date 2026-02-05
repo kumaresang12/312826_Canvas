@@ -4,8 +4,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 
-// Use mock SSE for testing - change to './useSSE' for real backend
-import { useSSE, type SSEMessage } from './useSSE.mock';
+import { useSSE, type SSEMessage } from './useSSE';
 
 /**
  * Session state types
@@ -186,6 +185,17 @@ export const useSession = (): UseSessionReturn => {
   // Resume existing session
   const resumeSession = useCallback(
     async (sessionIdParam: string) => {
+      // If session already exists and is ready with messages, don't reset it
+      // This prevents infinite loops and preserves user's messages
+      if (
+        session?.sessionId === sessionIdParam &&
+        status === 'ready' &&
+        session.messages &&
+        session.messages.length > 0
+      ) {
+        return;
+      }
+
       cancelRequest();
       setStatus('loading');
       setError(null);
@@ -235,13 +245,30 @@ export const useSession = (): UseSessionReturn => {
         //   throw error;
         // }
 
-        // Build messages array
-        // Note: Initial message is NOT added here - it will be handled by auto-trigger effect
-        // This prevents duplication and ensures the message is sent to chatbot
-        const messages: ChatMessage[] = [];
+        // Get current initialMessage from location state to ensure we have the latest value
+        // This is important because initialMessage might not be in the closure when resumeSession is called
+        const currentInitialMessage =
+          initialMessage ||
+          ((location.state as { initialMessage?: string } | null)?.initialMessage ?? undefined);
 
-        // Add default assistant message if no messages exist and no initial message
-        if (messages.length === 0 && !initialMessage) {
+        // Check if session already exists and has messages - if so, preserve them
+        // This prevents overwriting the user's initial message when resumeSession is called multiple times
+        const existingMessages =
+          session?.sessionId === sessionIdParam && session?.messages?.length > 0
+            ? session.messages
+            : [];
+
+        // Build messages array
+        // If session already has messages, preserve them (don't reset)
+        // Otherwise, start with empty array
+        const messages: ChatMessage[] = existingMessages.length > 0 ? [...existingMessages] : [];
+
+        // Add default assistant message ONLY if:
+        // 1. No existing messages (we're starting fresh)
+        // 2. No initial message is provided (user hasn't entered a message from HomePage)
+        // If initialMessage exists or messages already exist, we should NOT add the default message
+        // This prevents the default message from overwriting the user's initial prompt
+        if (messages.length === 0 && !currentInitialMessage) {
           messages.push({
             id: '1',
             role: 'assistant',
@@ -256,7 +283,7 @@ export const useSession = (): UseSessionReturn => {
           journeyId,
           projectId,
           messages,
-          canvasState: null,
+          canvasState: session?.canvasState || null,
         };
 
         setSession(resumedSession);
@@ -307,7 +334,18 @@ export const useSession = (): UseSessionReturn => {
         }
       }
     },
-    [journeyId, projectId, cancelRequest, initializeSession, isOnline, navigate, initialMessage]
+    [
+      journeyId,
+      projectId,
+      cancelRequest,
+      initializeSession,
+      isOnline,
+      navigate,
+      initialMessage,
+      location,
+      session,
+      status,
+    ]
   );
 
   // SSE integration for streaming responses
@@ -327,12 +365,9 @@ export const useSession = (): UseSessionReturn => {
         const currentMessage = prev.messages[messageIndex];
         let updatedContent = currentMessage.content;
 
-        if (sseMessage.type === 'chunk' && sseMessage.content) {
-          // Append chunk to existing content
+        if (sseMessage.type === 'content' && sseMessage.content) {
+          // Append content chunk to existing content
           updatedContent += sseMessage.content;
-        } else if (sseMessage.type === 'phase' && sseMessage.content) {
-          // Handle phase markers
-          updatedContent += `\n\nPhase ${sseMessage.phaseNumber || ''}: ${sseMessage.content}\n\n`;
         }
 
         const updatedMessages = [...prev.messages];

@@ -167,9 +167,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       >
         <div className="app-chat__message-content">{renderedContent}</div>
         {message.isStreaming && (
-          <span className="app-chat__message-cursor" aria-hidden="true">
-            ▊
-          </span>
+          <span className="app-chat__message-cursor" aria-hidden="true"></span>
         )}
       </div>
     );

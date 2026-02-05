@@ -1,33 +1,37 @@
+import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useCreateChatSession, useGetProject, type GetProjectResponse } from '../api/session-api';
+import {
+  ApiError,
+  useCreateChatSession,
+  useGetChatSession,
+  type GetChatSessionResponse,
+} from '../api/session-api';
 import AppShell from '../components/AppShell';
-import Loader from '../components/Loader';
 
 /**
  * Strategy Page (Playground)
  *
  * Main application page that renders the AppShell layout.
- * Handles project and session initialization with proper loading states.
+ * Handles chat session initialization with proper loading states.
  *
  * Flow:
- * 1. Show full-page loader immediately on mount
- * 2. Fetch project (GET /v1/project/{project_id})
- * 3. Check if chat_session_id exists
- *    - If exists: stop loader, render UI, trigger chatbot if initial message exists
- *    - If null: keep loader, create session (POST /v1/chat-session), then reconcile project state, stop loader
+ * 1. Show fullscreen loader immediately on mount
+ * 2. Fetch chat session (GET /v1/projects/{project_id}/chat-session)
+ * 3. Check if chat_id exists
+ *    - If exists: hide loader, initialize chat, send initial message
+ *    - If null/empty: call PUT /v1/projects/{project_id}/chat-session, receive chat_id, then initialize
  * 4. First chatbot message must be the user's input from Home page (only once, not on refresh)
  */
 const StrategyPage: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const getProject = useGetProject();
+  const getChatSession = useGetChatSession();
   const createChatSession = useCreateChatSession();
 
   // State management
-  const [project, setProject] = useState<GetProjectResponse | null>(null);
   const [chatSessionId, setChatSessionId] = useState<string | null>(null);
   const [isPageLoading, setIsPageLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
@@ -47,19 +51,7 @@ const StrategyPage: React.FC = () => {
     }
   }, [location.state]);
 
-  // Soft refresh synchronization: sync chatSessionId when project changes
-  useEffect(() => {
-    if (project?.chat_session_id && project.chat_session_id !== chatSessionId) {
-      setChatSessionId(project.chat_session_id);
-      if (isPageLoading) {
-        setIsPageLoading(false);
-      }
-    }
-  }, [project, chatSessionId, isPageLoading]);
-
-  // Step 1: Fetch project on mount
-  // Always call GET on mount (handles hard refresh)
-  // Soft refresh: if project already has session_id in local state, skip creation
+  // Initialize playground on mount
   useEffect(() => {
     if (!projectId) {
       return;
@@ -71,101 +63,103 @@ const StrategyPage: React.FC = () => {
       currentProjectIdRef.current = projectId;
     }
 
-    // Soft refresh guard: if project already has session_id, no need to re-fetch or create
-    if (project?.project_id === projectId && project.chat_session_id) {
-      // Project already loaded with session - just ensure chatSessionId is set
-      if (!chatSessionId) {
-        setChatSessionId(project.chat_session_id);
-      }
-      if (isPageLoading) {
-        setIsPageLoading(false);
-      }
-      return;
-    }
-
     // Guard: prevent duplicate initialization for the same project
     if (hasInitializedRef.current) {
       return;
     }
 
-    // Hard refresh or first load: always fetch project
     const initializePlayground = async () => {
+      setIsPageLoading(true);
+      setError(null);
+      hasInitializedRef.current = true;
+
+      // STEP 1: Fetch chat session
+      let chatSessionData: GetChatSessionResponse | null = null;
+
       try {
-        setIsPageLoading(true);
-        setError(null);
-        hasInitializedRef.current = true;
+        chatSessionData = await getChatSession(projectId);
 
-        // Step 1: Fetch project (always call GET - backend is source of truth)
-        const projectData = await getProject(projectId);
+        // If response exists AND chat_id exists
+        if (chatSessionData && chatSessionData.chat_id) {
+          // Initialize chat and send initial message
+          setChatSessionId(chatSessionData.chat_id);
 
-        // Store project state (immutable update)
-        setProject(projectData);
+          // Get initial message from location state (in case state variable hasn't updated yet)
+          const currentInitialMessage =
+            initialMessage ||
+            ((location.state as { initialMessage?: string } | null)?.initialMessage ?? undefined);
 
-        // Step 2: Session Decision Logic
-        if (projectData.chat_session_id) {
-          // Case A: Session exists
-          setChatSessionId(projectData.chat_session_id);
-          setIsPageLoading(false);
-
-          // Store session ID in navigation state (not URL)
+          // Store session ID and initial message in navigation state (not URL)
           navigate(`/playground/${projectId}`, {
             replace: true,
             state: {
-              sessionId: projectData.chat_session_id,
-              ...(initialMessage ? { initialMessage } : {}),
+              sessionId: chatSessionData.chat_id,
+              initialMessage: currentInitialMessage,
             },
           });
-        } else {
-          // Case B: Session is null - create it
-          // Guard: hasInitializedRef prevents duplicate creation
-          try {
-            // Do NOT stop loader here - keep it ON
-            const sessionResponse = await createChatSession(projectId);
 
-            // 3️⃣ MANDATORY local reconciliation after session creation
-            // Reconcile project state as if GET had returned the session id
-            // Use immutable update pattern
-            setProject((prevProject) => {
-              if (!prevProject || prevProject.project_id !== projectId) {
-                // If project state is stale, use the fetched projectData
-                return {
-                  ...projectData,
-                  chat_session_id: sessionResponse.chat_session_id,
-                };
-              }
-              // Otherwise, update existing project state
-              return {
-                ...prevProject,
-                chat_session_id: sessionResponse.chat_session_id,
-              };
-            });
-
-            setChatSessionId(sessionResponse.chat_session_id);
-
-            // Store session ID in navigation state (not URL)
-            navigate(`/playground/${projectId}`, {
-              replace: true,
-              state: {
-                sessionId: sessionResponse.chat_session_id,
-                ...(initialMessage ? { initialMessage } : {}),
-              },
-            });
-
-            // Stop full-page loader only after reconciliation is complete
-            setIsPageLoading(false);
-          } catch (sessionError) {
-            console.error('Failed to create chat session:', sessionError);
-            setError(
-              sessionError instanceof Error
-                ? sessionError
-                : new Error('Failed to create chat session')
-            );
-            setIsPageLoading(false);
-          }
+          // Hide loader after chat is initialized
+          setIsPageLoading(false);
+          return;
         }
       } catch (err) {
-        console.error('Failed to initialize playground:', err);
-        setError(err instanceof Error ? err : new Error('Failed to initialize playground'));
+        // Check if error is 404 (chat session not found - this is expected)
+        const isNotFoundError =
+          (err instanceof ApiError && err.status === 404) ||
+          (err instanceof Error &&
+            (err.message.includes('No chat session found') || err.message.includes('404'))) ||
+          (err as { response?: { status?: number; data?: { detail?: string } } })?.response
+            ?.status === 404 ||
+          (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail?.includes(
+            'No chat session found'
+          );
+
+        if (isNotFoundError) {
+          // This is expected - chat session doesn't exist yet
+          // Proceed to STEP 2 to create chat session
+        } else {
+          // Real error - hide loader and show error
+          console.error('Failed to load chat session:', err);
+          setError(
+            err instanceof Error ? err : new Error('Unable to load chat session. Please try again.')
+          );
+          setIsPageLoading(false);
+          hasInitializedRef.current = false; // Allow retry on error
+          return;
+        }
+      }
+
+      // STEP 2: Create chat session (loader remains ON)
+      try {
+        // Call PUT to create chat session with empty payload
+        const sessionResponse = await createChatSession(projectId);
+
+        // STEP 3: Initialize chat with chat_id
+        setChatSessionId(sessionResponse.chat_id);
+
+        // Get initial message from location state (in case state variable hasn't updated yet)
+        const currentInitialMessage =
+          initialMessage ||
+          ((location.state as { initialMessage?: string } | null)?.initialMessage ?? undefined);
+
+        // Store session ID and initial message in navigation state (not URL)
+        navigate(`/playground/${projectId}`, {
+          replace: true,
+          state: {
+            sessionId: sessionResponse.chat_id,
+            initialMessage: currentInitialMessage,
+          },
+        });
+
+        // Hide loader after chat is initialized
+        setIsPageLoading(false);
+      } catch (sessionError) {
+        console.error('Failed to create chat session:', sessionError);
+        setError(
+          sessionError instanceof Error
+            ? sessionError
+            : new Error('Unable to create chat session. Try again.')
+        );
         setIsPageLoading(false);
         hasInitializedRef.current = false; // Allow retry on error
       }
@@ -174,36 +168,65 @@ const StrategyPage: React.FC = () => {
     initializePlayground();
   }, [projectId]); // Only depend on projectId - other values accessed via refs/state
 
-  // Show full-page loader until:
-  // - project is fetched AND
-  // - chat_session_id exists (from GET or after reconciliation)
-  // Loader stays ON during session creation
+  // Show fullscreen loader until chat session is ready
   if (isPageLoading || !chatSessionId) {
-    return <Loader text="Loading playground..." />;
-  }
-
-  // Show error state if API calls failed
-  if (error) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center bg-white">
-        <div className="text-center">
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">Error</h2>
-          <p className="text-gray-600 mb-4">{error.message}</p>
-          <button
-            onClick={() => window.location.reload()}
-            className="px-4 py-2 bg-accent-teal text-white rounded-lg hover:bg-accent-teal-dark"
-          >
-            Retry
-          </button>
-        </div>
+      <div
+        className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center"
+        style={{
+          backgroundColor: 'rgba(255, 255, 255, 0.4)',
+          backdropFilter: 'blur(4px)',
+        }}
+        aria-busy="true"
+        role="status"
+        aria-label="Loading playground..."
+      >
+        <EllipseLoader />
+        <Typography variant="body-lg" className="mt-4">
+          Loading playground...
+        </Typography>
       </div>
     );
   }
 
-  // Render AppShell once session is ready
-  // AppShell will read sessionId from URL params and initialMessage from location state
-  // The initial message will be automatically sent to chatbot via useSession hook
-  return <AppShell />;
+  // Show non-blocking error UI if API calls failed
+  // Error is shown as overlay, but UI remains accessible for retry
+  return (
+    <>
+      {error && !isPageLoading && (
+        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-[10000] bg-red-50 border border-red-200 rounded-lg p-4 shadow-lg max-w-md">
+          <div className="flex items-start justify-between">
+            <div className="flex-1">
+              <h3 className="text-sm font-semibold text-red-800 mb-1">Error</h3>
+              <p className="text-sm text-red-600 mb-3">{error.message}</p>
+              <button
+                onClick={() => {
+                  setError(null);
+                  hasInitializedRef.current = false;
+                  window.location.reload();
+                }}
+                className="text-sm px-3 py-1.5 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
+              >
+                Retry
+              </button>
+            </div>
+            <button
+              onClick={() => setError(null)}
+              className="ml-4 text-red-600 hover:text-red-800"
+              aria-label="Dismiss error"
+            >
+              ×
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Render AppShell once session is ready */}
+      {/* AppShell will read sessionId from URL params and initialMessage from location state */}
+      {/* The initial message will be automatically sent to chatbot via useSession hook */}
+      <AppShell />
+    </>
+  );
 };
 
 export default StrategyPage;
