@@ -42,16 +42,16 @@ const Canvas: React.FC<CanvasProps> = ({
   canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const { projectId } = useParams<{ projectId?: string }>();
+  const { projectId: phaseId } = useParams<{ projectId?: string }>();
   const { session } = useSession();
   const { openStepConfig } = useRightPanel();
 
   const handleAddStep = useCallback(() => {
     openStepConfig({
-      phaseId: projectId || undefined,
+      phaseId: phaseId || undefined,
       journeyId: session?.journeyId ?? undefined,
     });
-  }, [projectId, session?.journeyId, openStepConfig]);
+  }, [phaseId, session?.journeyId, openStepConfig]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;

@@ -1,6 +1,6 @@
 import { IconButton, Input, Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
@@ -14,21 +14,12 @@ const STEP_TYPE_OPTIONS = [
 
 const fieldLabelClass = 'mb-[0.25rem] text-caption font-medium text-text-secondary';
 const inputLikeClass =
-  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-2 focus:ring-border-focus focus:ring-offset-2 focus:outline-none transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
+  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-300 transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
-const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx', '.xls', '.xlsx'];
-const ALLOWED_MIME_TYPES =
-  '.pdf,.doc,.docx,.xls,.xlsx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-
-const getFileExtension = (filename: string): string => {
-  const lastDot = filename.lastIndexOf('.');
-  return lastDot !== -1 ? filename.slice(lastDot).toLowerCase() : '';
-};
-
-const isAllowedFileType = (file: File): boolean => {
-  const ext = getFileExtension(file.name);
-  return ALLOWED_EXTENSIONS.includes(ext);
-};
+// Document upload is a UI placeholder only. No validation, upload, or persistence.
+// Conceptually supports PDF and DOC/DOCX in the file picker only.
+const ACCEPT_PLACEHOLDER =
+  '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
   const files: File[] = [];
@@ -72,7 +63,7 @@ interface StepOverviewProps {
 
 const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
   const { stepName, description, stepType, selectedFile } = formData;
-  const [isDragOver, setIsDragOver] = React.useState(false);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   const handleStepNameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -99,10 +90,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const files = e.target.files ? Array.from(e.target.files) : [];
       if (files.length) {
-        const file = files[0];
-        if (isAllowedFileType(file)) {
-          onFormChange({ ...formData, selectedFile: file });
-        }
+        onFormChange({ ...formData, selectedFile: files[0] });
       }
       e.target.value = '';
     },
@@ -116,10 +104,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
       setIsDragOver(false);
       const files = getFilesFromDataTransfer(e.dataTransfer);
       if (files.length) {
-        const file = files[0];
-        if (isAllowedFileType(file)) {
-          onFormChange({ ...formData, selectedFile: file });
-        }
+        onFormChange({ ...formData, selectedFile: files[0] });
       }
     },
     [formData, onFormChange]
@@ -189,7 +174,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
           value={stepName}
           onChange={handleStepNameChange}
           aria-required
-          className="w-full h-10 bg-white rounded-md border border-zinc-200 focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-200"
+          className="w-full h-10 bg-white rounded-md border border-zinc-200 focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-300"
         />
       </div>
 
@@ -201,7 +186,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
         </label>
         <textarea
           id="step-overview-description"
-          className={`${inputLikeClass} min-h-[5rem] resize-y focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-200`}
+          className={`${inputLikeClass} min-h-[5rem] resize-y focus:border-zinc-300`}
           value={description}
           onChange={handleDescriptionChange}
           rows={3}
@@ -216,7 +201,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
         </label>
         <select
           id="step-overview-type"
-          className={`${inputLikeClass} focus:ring-0 focus:outline-none`}
+          className={`${inputLikeClass} focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-300`}
           value={stepType}
           onChange={handleStepTypeChange}
           aria-label="Step type"
@@ -245,7 +230,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
           id="step-overview-file-input"
           type="file"
           className="hidden"
-          accept={ALLOWED_MIME_TYPES}
+          accept={ACCEPT_PLACEHOLDER}
           onChange={handleFileSelect}
           aria-label="Upload documents"
         />

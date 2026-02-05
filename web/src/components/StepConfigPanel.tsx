@@ -23,14 +23,7 @@ interface StepConfigPanelProps {
   onSave?: (formData: StepOverviewFormData) => void;
 }
 
-const StepConfigPanel: FC<StepConfigPanelProps> = ({
-  stepId: _stepId,
-  phaseId: _phaseId,
-  journeyId: _journeyId,
-  onClose: _onClose,
-  onCancel,
-  onSave,
-}) => {
+const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave }) => {
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
@@ -65,6 +58,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
 
   return (
     <div className="h-full flex flex-col overflow-hidden rounded-lg border border-[#DFE7E8] bg-[#F5F8F8]/70 font-sans">
+      {/* Header */}
       <div className="px-6 pt-3 pb-0 border-b border-zinc-200/30">
         <div className="flex items-start gap-3 mb-3">
           <IconButton
@@ -84,13 +78,16 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
             </Typography>
           </div>
         </div>
+
         <div className="-mx-6 h-px bg-zinc-200" />
 
         <StepTabs activeTab={activeTab} onTabChange={setActiveTab} />
       </div>
 
+      {/* Content */}
       <div className="flex-1 overflow-y-auto p-3">{renderContent()}</div>
 
+      {/* Footer */}
       <div className="px-6 py-4 border-t border-zinc-200/30 flex justify-center items-center gap-4">
         <button
           type="button"
@@ -101,27 +98,21 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
             Cancel
           </Typography>
         </button>
+
         <button
           type="button"
           onClick={handleSave}
           disabled={isSaveDisabled}
           aria-disabled={isSaveDisabled}
+          style={!isSaveDisabled ? { backgroundColor: '#46AFB8' } : undefined}
           className={`w-44 h-10 px-4 py-3 rounded-lg inline-flex justify-center items-center gap-2 transition-colors ${
-            isSaveDisabled
-              ? 'cursor-not-allowed bg-zinc-300 text-zinc-500'
-              : 'bg-[#46AFB8] hover:bg-[#3d9da5] text-white'
+            isSaveDisabled ? 'cursor-not-allowed bg-[#46AFB8] opacity-30' : 'hover:!bg-[#3d9da5]'
           }`}
         >
-          <Typography
-            variant="body-sm"
-            as="span"
-            className={isSaveDisabled ? 'text-zinc-500' : 'text-white'}
-          >
+          <Typography variant="body-sm" as="span" className="text-white">
             Save
           </Typography>
-          <MdChevronRight
-            className={`w-4 h-4 flex-shrink-0 ${isSaveDisabled ? 'text-zinc-500' : 'text-white'}`}
-          />
+          <MdChevronRight className="w-4 h-4 flex-shrink-0 text-white" />
         </button>
       </div>
     </div>

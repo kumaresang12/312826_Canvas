@@ -34,7 +34,7 @@ export function useSyncRightPanelToUrl(): void {
   useEffect(() => {
     const panel = panelParam as PanelParam | null;
     // When URL has no panel param, leave context unchanged (don't override UI-driven openStepConfig)
-    if (panel === null || panel === undefined) {
+    if (panel == null) {
       return;
     }
     isSyncingFromUrl.current = true;
