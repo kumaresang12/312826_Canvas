@@ -47,7 +47,13 @@ def mock_integration_hub_call(
     )
 
 
-def create_chat_session(project_id: str, tenant_id: str, user_id: str) -> dict:
+def create_chat_session(
+    project_id: str,
+    tenant_id: str,
+    user_id: str,
+    status: str = "Active",
+    memory_id: str | None = None,
+) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
     Inserts:
@@ -66,7 +72,7 @@ def create_chat_session(project_id: str, tenant_id: str, user_id: str) -> dict:
                 RETURNING
                     chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                 """,
-                (chat_id, project_id, tenant_id, user_id, "Active", None),
+                (chat_id, project_id, tenant_id, user_id, status, memory_id),
             )
             row = cur.fetchone()
         conn.commit()
@@ -97,6 +103,93 @@ def create_chat_session(project_id: str, tenant_id: str, user_id: str) -> dict:
         )
         raise DatabaseError(
             message="Failed to create chat_session", details=str(e)
+        ) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def upsert_chat_session(
+    project_id: str,
+    tenant_id: str,
+    user_id: str,
+    status: str,
+    memory_id: str | None,
+) -> dict:
+    """Update or create a chat_session for a project_id/user_id combination.
+
+    If a chat_session exists, update status, memory_id, and last_activity_at.
+    Otherwise, create a new chat_session using the same insertion logic.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT chat_id::text
+                FROM chat_session
+                WHERE project_id = %s AND user_id = %s
+                LIMIT 1
+                """,
+                (project_id, user_id),
+            )
+            row = cur.fetchone()
+
+            if row:
+                cur.execute(
+                    """
+                    UPDATE chat_session
+                    SET status = %s,
+                        memory_id = %s,
+                        last_activity_at = now()
+                    WHERE project_id = %s AND user_id = %s
+                    RETURNING
+                        chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                    """,
+                    (status, memory_id, project_id, user_id),
+                )
+                updated = cur.fetchone()
+                conn.commit()
+                if not updated:
+                    raise DatabaseError(message="Failed to update chat_session")
+
+                return {
+                    "chat_id": updated[0],
+                    "project_id": updated[1],
+                    "tenant_id": updated[2],
+                    "user_id": updated[3],
+                    "status": updated[4],
+                    "memory_id": updated[5],
+                    "created_at": updated[6],
+                    "last_activity_at": updated[7],
+                }
+
+        conn.commit()
+
+        return create_chat_session(
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            status=status,
+            memory_id=memory_id,
+        )
+
+    except DatabaseError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error upserting chat_session for project %s and user %s: %s",
+            project_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to upsert chat_session", details=str(e)
         ) from e
 
     finally:

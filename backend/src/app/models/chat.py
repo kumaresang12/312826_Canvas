@@ -19,6 +19,11 @@ class ChatSessionResponse(BaseModel):
     last_activity_at: datetime
 
 
+class ChatSessionUpsertRequest(BaseModel):
+    status: str | None = None
+    memory_id: UUID | None = None
+
+
 class IntegrationHubRequest(BaseModel):
     """Request model for Integration Hub chat sessions."""
 
