@@ -4,43 +4,88 @@ export default {
 
   theme: {
     extend: {
-      /* =====================================================
-         TYPOGRAPHY
-         ===================================================== */
       fontFamily: {
-        sans: [
-          'Graphik',
-          'system-ui',
-          '-apple-system',
-          'BlinkMacSystemFont',
-          'Segoe UI',
-          'sans-serif',
-        ],
+        sans: ['var(--font-family-primary)', 'sans-serif'],
+        mono: ['var(--font-family-monospace)', 'monospace'],
       },
 
       fontSize: {
-        hero: ['5.2rem', { lineHeight: '5.1rem', fontWeight: '200', letterSpacing: '-0.04em' }],
-        h1: [
-          '1.949375rem',
-          { lineHeight: '2.653125rem', fontWeight: '300', letterSpacing: '-0.04em' },
+        hero: [
+          'var(--font-size-hero)',
+          {
+            lineHeight: 'var(--font-line-height-hero)',
+            fontWeight: 'var(--font-weight-hero)',
+            letterSpacing: '-0.04em',
+          },
         ],
-        h2: ['1.875rem', { lineHeight: '1', fontWeight: '300' }],
-        h3: ['1.125rem', { lineHeight: '1.25rem', fontWeight: '500', letterSpacing: '-0.01em' }],
+        h1: [
+          'var(--font-size-h1)',
+          {
+            lineHeight: 'var(--font-line-height-h1)',
+            fontWeight: 'var(--font-weight-h1)',
+            letterSpacing: '-0.04em',
+          },
+        ],
+        h2: [
+          'var(--font-size-h2)',
+          {
+            lineHeight: 'var(--font-line-height-h2)',
+            fontWeight: 'var(--font-weight-h2)',
+          },
+        ],
+        h3: [
+          'var(--font-size-h3)',
+          {
+            lineHeight: 'var(--font-line-height-h3)',
+            fontWeight: 'var(--font-weight-h3)',
+            letterSpacing: '-0.01em',
+          },
+        ],
         subheading: [
-          '0.95rem',
-          { lineHeight: '1.1875rem', fontWeight: '400', letterSpacing: '0.32em' },
+          'var(--font-size-subheading)',
+          {
+            lineHeight: 'var(--font-line-height-subheading)',
+            fontWeight: 'var(--font-weight-subheading)',
+            letterSpacing: '0.32em',
+          },
         ],
         'body-lg': [
-          '0.875rem',
-          { lineHeight: '1.25rem', fontWeight: '400', letterSpacing: '-0.01em' },
+          'var(--font-size-body-lg)',
+          {
+            lineHeight: 'var(--font-line-height-body-lg)',
+            fontWeight: 'var(--font-weight-body-lg)',
+            letterSpacing: '-0.01em',
+          },
         ],
-        'body-md': ['0.875rem', { lineHeight: '1', fontWeight: '400' }],
+        'body-md': [
+          'var(--font-size-body-md)',
+          {
+            lineHeight: 'var(--font-line-height-body-md)',
+            fontWeight: 'var(--font-weight-body-md)',
+          },
+        ],
         'body-sm': [
-          '0.75rem',
-          { lineHeight: '1.25rem', fontWeight: '400', letterSpacing: '-0.01em' },
+          'var(--font-size-body-sm)',
+          {
+            lineHeight: 'var(--font-line-height-body-sm)',
+            fontWeight: 'var(--font-weight-body-sm)',
+            letterSpacing: '-0.01em',
+          },
         ],
-        caption: ['0.875rem', { lineHeight: '1.125rem', fontWeight: '400' }],
-        helper: ['0.75rem', { lineHeight: '1', fontWeight: '400' }],
+        caption: [
+          'var(--font-size-caption)',
+          {
+            lineHeight: 'var(--font-line-height-caption)',
+            fontWeight: 'var(--font-weight-caption)',
+          },
+        ],
+        helper: [
+          'var(--font-size-helper)',
+          {
+            lineHeight: 'var(--font-line-height-helper)',
+            fontWeight: 'var(--font-weight-helper)',
+          },
+        ],
       },
 
       /* =====================================================
@@ -160,9 +205,15 @@ export default {
       },
 
       /* =====================================================
-         BORDER RADIUS
+         BORDER RADIUS (theme-driven where applicable)
          ===================================================== */
       borderRadius: {
+        sm: 'var(--radius-sm)',
+        md: 'var(--radius-md)',
+        lg: 'var(--radius-lg)',
+        xl: 'var(--radius-xl)',
+        '2xl': 'var(--radius-2xl)',
+        '3xl': 'var(--radius-3xl)',
         'glass-sm': 'var(--radius-glass-sm)',
         'glass-md': 'var(--radius-glass-md)',
         'glass-lg': 'var(--radius-glass-lg)',

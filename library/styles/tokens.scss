@@ -121,7 +121,48 @@
   );
 
   /* ======================================================
-     SPACING (8px GRID)
+     TYPOGRAPHY (theme-overridable)
+     ====================================================== */
+
+  --font-family-primary: Graphik, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-family-secondary: var(--font-family-primary);
+  --font-family-monospace: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
+
+  --font-size-hero: 5.2rem;
+  --font-size-h1: 1.949375rem;
+  --font-size-h2: 1.875rem;
+  --font-size-h3: 1.125rem;
+  --font-size-subheading: 0.95rem;
+  --font-size-body-lg: 0.875rem;
+  --font-size-body-md: 0.875rem;
+  --font-size-body-sm: 0.75rem;
+  --font-size-caption: 0.875rem;
+  --font-size-helper: 0.75rem;
+
+  --font-line-height-hero: 5.1rem;
+  --font-line-height-h1: 2.653125rem;
+  --font-line-height-h2: 1;
+  --font-line-height-h3: 1.25rem;
+  --font-line-height-subheading: 1.1875rem;
+  --font-line-height-body-lg: 1.25rem;
+  --font-line-height-body-md: 1;
+  --font-line-height-body-sm: 1.25rem;
+  --font-line-height-caption: 1.125rem;
+  --font-line-height-helper: 1;
+
+  --font-weight-hero: 200;
+  --font-weight-h1: 300;
+  --font-weight-h2: 300;
+  --font-weight-h3: 500;
+  --font-weight-subheading: 400;
+  --font-weight-body-lg: 400;
+  --font-weight-body-md: 400;
+  --font-weight-body-sm: 400;
+  --font-weight-caption: 400;
+  --font-weight-helper: 400;
+
+  /* ======================================================
+     SPACING (8px GRID, theme-overridable)
      ====================================================== */
 
   --spacing-xs: 0.25rem;
