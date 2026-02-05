@@ -18,32 +18,32 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     # App settings
-    app_name: str = "Canvas BFF"
-    environment: Environment = Environment.DEV
+    app_name: str = Field(description="Application name")
+    environment: Environment = Field(description="Environment type")
     debug: bool = Field(default=False, description="Enable debug mode")
-    version: str = "0.1.0"
+    version: str = Field(description="Application version")
 
     # Server settings
-    server_host: str = "127.0.0.1"
-    server_port: int = 8000
+    server_host: str = Field(description="Server host address")
+    server_port: int = Field(description="Server port number")
 
     # Logging
-    log_level: str = "INFO"
+    log_level: str = Field(description="Logging level")
 
-    db_host: str = "localhost"
-    db_port: int = 5432
-    db_name: str = "canvas_db"
+    # Database settings
+    db_host: str = Field(description="Database host")
+    db_port: int = Field(description="Database port")
+    db_name: str = Field(description="Database name")
+    db_user: str = Field(description="Database user")
+    db_password: str = Field(description="Database password")
+    db_sslmode: str = Field(description="Database SSL mode")
 
-    db_user: str = "admin"
-    db_password: str = "admin"  # noqa: S105 - default for local development only; MUST be overridden in production
-    db_sslmode: str = "disable"
-
-    keycloak_url: str = ""
-    keycloak_realm: str = ""
-    keycloak_client_id: str = ""
-    keycloak_client_secret: str = ""
-    redirect_uri: str = ""
-    post_logout_redirect_uri: str = ""
+    # Keycloak settings
+    keycloak_url: str = Field(description="Keycloak server URL")
+    keycloak_realm: str = Field(description="Keycloak realm name")
+    keycloak_client_id: str = Field(description="Keycloak client ID")
+    redirect_uri: str = Field(description="OAuth redirect URI")
+    post_logout_redirect_uri: str = Field(description="Post-logout redirect URI")
 
     class Config:
         env_file = ".env"
