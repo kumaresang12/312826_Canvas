@@ -59,12 +59,18 @@ export const useSession = (): UseSessionReturn => {
   const previousLocationRef = useRef<string>('');
   const lastErrorStatusRef = useRef<number | null>(null);
   const streamingMessageIdRef = useRef<string | null>(null);
+  const initialMessageTriggeredRef = useRef(false);
 
   // Extract route params
-  const sessionId = params.sessionId || searchParams.get('sessionId') || undefined;
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
   const projectId = params.projectId || searchParams.get('projectId') || undefined;
-  const initialMessage = searchParams.get('initialMessage');
+
+  // Get sessionId and initial message from navigation state (preferred) or URL query param (fallback)
+  const locationState = location.state as { sessionId?: string; initialMessage?: string } | null;
+  const sessionId =
+    locationState?.sessionId || params.sessionId || searchParams.get('sessionId') || undefined;
+  const initialMessage =
+    locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
 
   // Network status monitoring
   useEffect(() => {
@@ -229,21 +235,13 @@ export const useSession = (): UseSessionReturn => {
         //   throw error;
         // }
 
-        // Build messages array - include initial message if provided
+        // Build messages array
+        // Note: Initial message is NOT added here - it will be handled by auto-trigger effect
+        // This prevents duplication and ensures the message is sent to chatbot
         const messages: ChatMessage[] = [];
 
-        // If initialMessage is in URL, add it as first user message
-        if (initialMessage) {
-          messages.push({
-            id: `user-${Date.now()}`,
-            role: 'user',
-            content: initialMessage,
-            timestamp: new Date(),
-          });
-        }
-
-        // Add default assistant message if no messages exist
-        if (messages.length === 0) {
+        // Add default assistant message if no messages exist and no initial message
+        if (messages.length === 0 && !initialMessage) {
           messages.push({
             id: '1',
             role: 'assistant',
@@ -487,6 +485,46 @@ export const useSession = (): UseSessionReturn => {
     }
   }, [error, status, debouncedRetry]);
 
+  // Auto-trigger chatbot with initial message (only once, not on refresh)
+  useEffect(() => {
+    // Only trigger if:
+    // - Session is ready
+    // - Initial message exists
+    // - Hasn't been triggered yet
+    // - Message is not already in chat history (prevents re-trigger on refresh)
+    if (
+      status === 'ready' &&
+      session?.sessionId &&
+      initialMessage &&
+      !initialMessageTriggeredRef.current
+    ) {
+      // Check if message is already in chat history (page refresh scenario)
+      const messageExists = session.messages.some(
+        (msg) => msg.role === 'user' && msg.content === initialMessage
+      );
+
+      if (!messageExists) {
+        // Trigger chatbot with initial message
+        initialMessageTriggeredRef.current = true;
+        sendMessageWithStream(initialMessage).catch((err) => {
+          console.error('Failed to send initial message:', err);
+          initialMessageTriggeredRef.current = false; // Allow retry on error
+        });
+      } else {
+        // Message already exists, mark as triggered to prevent re-sending
+        initialMessageTriggeredRef.current = true;
+      }
+    }
+  }, [status, session, initialMessage, sendMessageWithStream]);
+
+  // Reset trigger flag when location changes (new navigation from HomePage)
+  useEffect(() => {
+    const stateMessage = (location.state as { initialMessage?: string } | null)?.initialMessage;
+    if (stateMessage) {
+      initialMessageTriggeredRef.current = false;
+    }
+  }, [location.state]);
+
   // Auto-initialize or resume on mount and route changes
   useEffect(() => {
     // Cancel any in-flight requests when route params change
@@ -496,6 +534,8 @@ export const useSession = (): UseSessionReturn => {
     if (locationChanged) {
       cancelRequest();
       previousLocationRef.current = currentLocation;
+      // Reset trigger flag on location change
+      initialMessageTriggeredRef.current = false;
     }
 
     if (sessionId) {

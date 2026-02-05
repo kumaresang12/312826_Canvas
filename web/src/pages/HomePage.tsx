@@ -1,9 +1,9 @@
-import { Button, Input, Typography } from '@reinvention-ai/canvas-core';
+import { Button, EllipseLoader, Input, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
-import { useCreateSession } from '../api/session-api';
+import { useCreateProject } from '../api/session-api';
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
 
@@ -70,9 +70,10 @@ const HomePage: React.FC = () => {
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const navigate = useNavigate();
-  const createSession = useCreateSession();
+  const createProject = useCreateProject();
 
   const handleAddButtonClick = (): void => {
     // TODO: Implement add button click handling.
@@ -88,30 +89,51 @@ const HomePage: React.FC = () => {
 
   const handleSubmit = async (): Promise<void> => {
     const trimmedValue = inputValue.trim();
-    if (!trimmedValue || isLoading) {
+    if (!trimmedValue || isCreatingProject) {
       return;
     }
 
-    setIsLoading(true);
+    // Clear previous errors
+    setErrorMessage(null);
+    setIsCreatingProject(true);
+
     try {
-      const response = await createSession(trimmedValue);
-      // Navigate to strategy page with session_id
-      navigate(
-        `/strategy?sessionId=${response.session_id}&initialMessage=${encodeURIComponent(trimmedValue)}`
-      );
+      // Create project via API
+      const response = await createProject();
+
+      // Only navigate after project_id is received
+      // Store message in navigation state (not URL)
+      navigate(`/playground/${response.project_id}`, {
+        state: { initialMessage: trimmedValue },
+      });
     } catch (error) {
-      console.error('Failed to create session:', error);
-      // TODO: Show error message to user
-    } finally {
-      setIsLoading(false);
+      console.error('Failed to create project:', error);
+      // Stop loader and re-enable input
+      setIsCreatingProject(false);
+      // Show inline error message
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Unable to create project. Please try again.'
+      );
     }
+    // Note: Don't set isCreatingProject to false on success - navigation will unmount component
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>): void => {
     if (e.key === 'Enter' && !e.shiftKey) {
+      // Prevent default browser form submission behavior
+      // This ensures Enter triggers our JavaScript handler instead of native form submit
       e.preventDefault();
+      e.stopPropagation();
       handleSubmit();
     }
+  };
+
+  // Handle form submission to prevent native browser form submit
+  // This prevents the browser from navigating to /api/v1/project/ on Enter key press
+  const handleFormSubmit = async (e: React.FormEvent<HTMLFormElement>): Promise<void> => {
+    e.preventDefault();
+    e.stopPropagation();
+    await handleSubmit();
   };
 
   const handleFeatureCardClick = (): void => {
@@ -249,55 +271,78 @@ const HomePage: React.FC = () => {
 
       {/* Chat Input */}
       <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-4 sm:pb-6">
-        <div className="rounded-full border border-border-light">
-          <div className="flex items-center rounded-full bg-white px-3 sm:px-5 py-2.5 sm:py-3.5">
-            <Button
-              variant="outlined"
-              size="sm"
-              aria-label="Add"
-              onClick={handleAddButtonClick}
-              className={`${CHAT_ACTION_BUTTON_CLASSES} mr-2 sm:mr-4`}
-            >
-              <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-            </Button>
-
-            <div className="flex-1 min-w-0">
-              <Input
-                type="text"
-                placeholder="Ask anything"
-                aria-label="Ask anything"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                onKeyDown={handleInputKeyDown}
-                disabled={isLoading}
-                className="!h-auto !px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-sm sm:!text-[0.9375rem] !font-normal !outline-none !w-full"
-              />
-            </div>
-
-            <div className="flex items-center gap-1 sm:gap-2 ml-2 sm:ml-4">
+        <form onSubmit={handleFormSubmit} noValidate>
+          <div className="rounded-full border border-border-light">
+            <div className="flex items-center rounded-full bg-white px-3 sm:px-5 py-2.5 sm:py-3.5">
               <Button
+                type="button"
                 variant="outlined"
                 size="sm"
-                aria-label="Voice"
-                onClick={handleVoiceButtonClick}
-                className={CHAT_ACTION_BUTTON_CLASSES}
+                aria-label="Add"
+                onClick={handleAddButtonClick}
+                className={`${CHAT_ACTION_BUTTON_CLASSES} mr-2 sm:mr-4`}
               >
-                <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                <LuPlus size={16} className="sm:!w-[18px] sm:!h-[18px]" />
               </Button>
 
-              <Button
-                variant="outlined"
-                size="sm"
-                aria-label="Send"
-                onClick={handleSendButtonClick}
-                disabled={isLoading || !inputValue.trim()}
-                className={CHAT_ACTION_BUTTON_CLASSES}
-              >
-                <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
-              </Button>
+              <div className="flex-1 min-w-0">
+                <Input
+                  type="text"
+                  placeholder="Ask anything"
+                  aria-label="Ask anything"
+                  value={inputValue}
+                  onChange={(e) => {
+                    setInputValue(e.target.value);
+                    // Clear error when user starts typing
+                    if (errorMessage) {
+                      setErrorMessage(null);
+                    }
+                  }}
+                  onKeyDown={handleInputKeyDown}
+                  disabled={isCreatingProject}
+                  className="!h-auto !px-0 !py-0 !border-none !bg-transparent !shadow-none focus:!ring-0 focus:!ring-offset-0 placeholder:!text-text-tertiary !text-text-primary !text-sm sm:!text-[0.9375rem] !font-normal !outline-none !w-full"
+                />
+              </div>
+
+              <div className="flex items-center gap-1 sm:gap-2 ml-2 sm:ml-4">
+                <Button
+                  type="button"
+                  variant="outlined"
+                  size="sm"
+                  aria-label="Voice"
+                  onClick={handleVoiceButtonClick}
+                  className={CHAT_ACTION_BUTTON_CLASSES}
+                >
+                  <LuMic size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                </Button>
+
+                {isCreatingProject ? (
+                  <div className={CHAT_ACTION_BUTTON_CLASSES + ' flex items-center justify-center'}>
+                    <EllipseLoader size={16} speed={2} />
+                  </div>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="outlined"
+                    size="sm"
+                    aria-label="Send"
+                    onClick={handleSendButtonClick}
+                    disabled={!inputValue.trim()}
+                    className={CHAT_ACTION_BUTTON_CLASSES}
+                  >
+                    <LuArrowUp size={16} className="sm:!w-[18px] sm:!h-[18px]" />
+                  </Button>
+                )}
+              </div>
             </div>
           </div>
-        </div>
+        </form>
+        {/* Inline error message */}
+        {errorMessage && (
+          <p className="mt-2 text-xs text-red-600 text-center" role="alert">
+            {errorMessage}
+          </p>
+        )}
       </div>
 
       {/* Footer */}

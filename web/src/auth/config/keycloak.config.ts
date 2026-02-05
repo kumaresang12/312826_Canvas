@@ -1,7 +1,7 @@
 export const keycloakConfig = {
-  url: 'http://localhost:8080',
-  realm: 'reinvention',
-  clientId: '123456',
+  url: 'https://reinventionai-sandbox.accenture.com/keycloak',
+  realm: 'eng-sandbox1',
+  clientId: 'canvas-web',
   redirectUri: 'http://localhost:3000/auth/callback',
   postLogoutRedirectUri: 'http://localhost:3000/auth/logout',
 } as const;
