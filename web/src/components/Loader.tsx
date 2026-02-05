@@ -19,7 +19,7 @@ const Loader: React.FC<LoaderProps> = ({ text, showIcon = false }) => {
   })();
 
   return (
-    <div className="flex flex-col items-center justify-center h-[80vh] bg-white">
+    <div className="flex flex-col items-center justify-center h-[80vh] bg-bg-default">
       <EllipseLoader />
       <Typography variant="body-lg">{displayText}</Typography>
       {showIcon && <BsFillHandIndexThumbFill className="text-black text-2xl mt-2" />}

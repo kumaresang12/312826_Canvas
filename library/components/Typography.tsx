@@ -44,29 +44,29 @@ export const Typography = ({
   const getVariantClasses = (variant: TypographyVariant) => {
     switch (variant) {
       case 'hero':
-        return 'text-hero font-extralight tracking-hero bg-hero-gradient bg-clip-text text-text-hero';
+        return 'text-3xl sm:text-4xl md:text-5xl lg:text-hero font-extralight text-gradient-primary';
       case 'h1':
-        return 'text-h1 font-light tracking-h1 text-text-primary';
+        return 'text-2xl sm:text-3xl md:text-4xl lg:text-h1 font-light text-text-primary';
       case 'h2':
-        return 'text-h2 font-light text-text-secondary';
+        return 'text-xl sm:text-2xl md:text-3xl lg:text-h2 font-light text-text-secondary';
       case 'h3':
-        return 'text-h3 font-medium tracking-h3 text-text-primary';
+        return 'text-lg sm:text-xl md:text-2xl lg:text-h3 font-medium text-text-primary';
       case 'h4':
-        return 'text-h4 font-bold text-text-primary';
+        return 'text-base sm:text-lg md:text-xl lg:text-h4 font-bold text-text-primary';
       case 'subheading':
-        return 'text-subheading font-regular tracking-subheading uppercase text-text-tertiary';
+        return 'text-xs sm:text-sm md:text-subheading font-normal uppercase text-text-tertiary';
       case 'body-lg':
-        return 'text-body-lg font-regular tracking-body-lg text-text-tertiary';
+        return 'text-sm sm:text-base md:text-body-lg font-normal text-text-tertiary';
       case 'body-md':
-        return 'text-body-md font-regular text-black';
+        return 'text-sm sm:text-base md:text-body-md font-normal text-black';
       case 'body-sm':
-        return 'text-body-sm font-regular tracking-body-sm text-text-tertiary';
+        return 'text-xs sm:text-sm md:text-body-sm font-normal text-text-tertiary';
       case 'caption':
-        return 'text-caption font-regular text-text-caption';
+        return 'text-xs sm:text-sm md:text-caption font-normal text-text-caption';
       case 'helper':
-        return 'text-helper font-regular text-text-tertiary opacity-50';
+        return 'text-xs sm:text-helper font-normal text-text-tertiary opacity-50';
       default:
-        return 'text-body-md font-regular text-black';
+        return 'text-sm sm:text-base md:text-body-md font-normal text-black';
     }
   };
 
