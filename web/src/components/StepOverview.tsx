@@ -14,7 +14,7 @@ const STEP_TYPE_OPTIONS = [
 
 const fieldLabelClass = 'mb-[0.25rem] text-caption font-medium text-text-secondary';
 const inputLikeClass =
-  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-300 transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
+  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
 // Document upload is a UI placeholder only. No validation, upload, or persistence.
 // Conceptually supports PDF and DOC/DOCX in the file picker only.
@@ -174,19 +174,19 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
           value={stepName}
           onChange={handleStepNameChange}
           aria-required
-          className="w-full h-10 bg-white rounded-md border border-zinc-200 focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-300"
+          className="w-full h-10 bg-bg-elevated rounded-md border border-border-default focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default"
         />
       </div>
 
       <div className="flex flex-col">
         <label htmlFor="step-overview-description" className={fieldLabelClass}>
           <Typography variant="helper" as="span">
-            Description
+            Descripti3n
           </Typography>
         </label>
         <textarea
           id="step-overview-description"
-          className={`${inputLikeClass} min-h-[5rem] resize-y focus:border-zinc-300`}
+          className={`${inputLikeClass} min-h-[5rem] resize-y bg-bg-elevated`}
           value={description}
           onChange={handleDescriptionChange}
           rows={3}
@@ -201,7 +201,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
         </label>
         <select
           id="step-overview-type"
-          className={`${inputLikeClass} focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-focus`}
+          className={`${inputLikeClass} bg-bg-elevated focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default`}
           value={stepType}
           onChange={handleStepTypeChange}
           aria-label="Step type"
