@@ -18,34 +18,40 @@ class Settings(BaseSettings):
     """Application settings loaded from environment variables."""
 
     # App settings
-    app_name: str = "Canvas BFF"
-    environment: Environment = Environment.DEV
+    app_name: str = Field(default="", description="Application name")
+    environment: Environment = Field(
+        default=Environment.DEV, description="Environment type"
+    )
     debug: bool = Field(default=False, description="Enable debug mode")
-    version: str = "0.1.0"
+    version: str = Field(default="", description="Application version")
 
     # Server settings
-    server_host: str = "127.0.0.1"
-    server_port: int = 8000
+    server_host: str = Field(default="", description="Server host address")
+    server_port: int = Field(default=0, description="Server port number")
 
     # Logging
-    log_level: str = "INFO"
+    log_level: str = Field(default="", description="Logging level")
 
-    # AbNoSQL / DynamoDB settings
-    abnosql_db: str = "dynamodb"
-    abnosql_key_attrs: str = "pk,sk"
-    abnosql_table: str = "canvas_data"
+    # Database settings
+    db_host: str = Field(default="", description="Database host")
+    db_port: int = Field(default=0, description="Database port")
+    db_name: str = Field(default="", description="Database name")
+    db_user: str = Field(default="", description="Database user")
+    db_password: str = Field(default="", description="Database password")
+    db_sslmode: str = Field(default="", description="Database SSL mode")
 
-    aws_access_key_id: str | None = None
-    aws_secret_access_key: str | None = None
-    aws_default_region: str = "us-east-1"
-    aws_endpoint_url: str | None = None
+    # Keycloak settings
+    keycloak_url: str = Field(default="", description="Keycloak server URL")
+    keycloak_realm: str = Field(default="", description="Keycloak realm name")
+    keycloak_client_id: str = Field(default="", description="Keycloak client ID")
+    redirect_uri: str = Field(default="", description="OAuth redirect URI")
+    post_logout_redirect_uri: str = Field(
+        default="", description="Post-logout redirect URI"
+    )
 
-    keycloak_url: str = ""
-    keycloak_realm: str = ""
-    keycloak_client_id: str = ""
-    keycloak_client_secret: str = ""
-    redirect_uri: str = ""
-    post_logout_redirect_uri: str = ""
+    # Integration Hub settings
+    ih_url: str = Field(default="", description="Integration Hub API URL")
+    ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
 
     class Config:
         env_file = ".env"
