@@ -187,7 +187,7 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-white flex flex-col">
+    <div className="relative h-full w-full overflow-hidden bg-bg-canvas flex flex-col">
       {isFullscreenLoading && (
         <div
           className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center"
@@ -321,7 +321,7 @@ const HomePage: React.FC = () => {
         />
         {/* Inline error message */}
         {errorMessage && (
-          <p className="mt-2 text-xs text-red-600 text-center" role="alert">
+          <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
             {errorMessage}
           </p>
         )}
@@ -370,7 +370,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
         }
       }}
     >
-      <div className="rounded-2xl bg-white px-4 py-4 sm:px-5 sm:py-6 transition-all min-h-[4rem] max-h-[7rem] flex flex-col justify-center">
+      <div className="rounded-2xl bg-bg-canvas px-4 py-4 sm:px-5 sm:py-6 transition-all min-h-[4rem] max-h-[7rem] flex flex-col justify-center">
         <div className="flex items-start gap-2 sm:gap-3">
           <img
             src={Stars}

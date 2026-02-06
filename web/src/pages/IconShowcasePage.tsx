@@ -1,7 +1,6 @@
 import React from 'react';
 
 import IconShowcase from '../components/IconShowcase';
-import '../styles/icon-showcase.scss';
 
 /**
  * Icon Showcase Page

@@ -57,10 +57,7 @@ const ExampleScreen: React.FC = () => {
         {/* CSS Variable Test */}
         <div className="bg-bg-elevated border border-border-default rounded-lg p-4 mb-4">
           <h3 className="text-lg font-semibold text-text-primary mb-2">CSS Variable Test</h3>
-          <div
-            style={{ backgroundColor: 'var(--color-primary)', color: 'var(--color-text-inverse)' }}
-            className="px-4 py-2 rounded inline-block"
-          >
+          <div className="px-4 py-2 rounded inline-block bg-primary text-text-inverse">
             Direct CSS Variable (should be indigo/blue)
           </div>
         </div>

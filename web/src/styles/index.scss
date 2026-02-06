@@ -6,10 +6,8 @@
 @import '../../../library/styles/tokens.scss';
 @import '../../../library/styles/fonts.scss';
 
-/* Application-specific SASS styles */
-@import './app.scss';
+/* Application shell layout (grid, header, sidebar, panels, chat) */
 @import './app-shell.scss';
-@import './icon-showcase.scss';
 
 @tailwind base;
 @tailwind components;

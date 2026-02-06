@@ -10,7 +10,7 @@ const CanvasView: React.FC<CanvasViewProps> = ({ canvas }) => {
   return (
     <div className="h-full bg-gray-100 relative overflow-hidden">
       <div className="p-8">
-        <div className="bg-white rounded-lg shadow p-6 max-w-md">
+        <div className="bg-bg-canvas rounded-lg shadow p-6 max-w-md">
           <h3 className="text-lg font-semibold text-gray-900 mb-4">Canvas Engine Ready</h3>
           <div className="space-y-2 text-sm text-gray-600">
             <p>Engine initialized: ✓</p>
