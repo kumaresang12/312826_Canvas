@@ -25,7 +25,7 @@ export const reinventionTheme: ThemeConfig = {
     textSecondary: '#1A2842',
     textTertiary: '#1D163D',
     textInverse: '#FFFFFF',
-    textAccent: '#1D163D',
+    textAccent: '#46AFB8',
 
     // Background colors - subtle cream/beige
     bgDefault: '#FBFBF8',

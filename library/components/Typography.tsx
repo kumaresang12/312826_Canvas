@@ -44,7 +44,7 @@ export const Typography = ({
   const getVariantClasses = (variant: TypographyVariant) => {
     switch (variant) {
       case 'hero':
-        return 'text-3xl sm:text-4xl md:text-5xl lg:text-hero font-extralight text-gradient-primary';
+        return 'text-3xl sm:text-4xl md:text-5xl lg:text-hero font-extralight text-text-accent';
       case 'h1':
         return 'text-2xl sm:text-3xl md:text-4xl lg:text-h1 font-light text-text-primary';
       case 'h2':

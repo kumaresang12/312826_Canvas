@@ -8,6 +8,7 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 // --- Helpers (pure, testable) ---
 
+// Insert a hyphen between a lowercase/digit and an uppercase letter or before consecutive uppercase letters (camelCase/PascalCase → kebab-case).
 const toKebabCase = (str: string) =>
   str.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2').toLowerCase();
 
@@ -29,66 +30,58 @@ function flatToCssVars(
   return out;
 }
 
-/** CSS var names from tokens.scss; removed when theme omits a category so stylesheet defaults apply. */
+/** Shared token key config; used to generate CSS var names so token structure stays in sync. */
+const TYPOGRAPHY_KEYS = [
+  'hero',
+  'h1',
+  'h2',
+  'h3',
+  'subheading',
+  'body-lg',
+  'body-md',
+  'body-sm',
+  'caption',
+  'helper',
+] as const;
+const FONT_FAMILY_KEYS = ['primary', 'secondary', 'monospace'] as const;
+const SPACING_KEYS = [
+  'xs',
+  'sm',
+  'md',
+  'lg',
+  'xl',
+  'xxl',
+  '3xl',
+  'default',
+  'large',
+  'xlarge',
+] as const;
+const RADIUS_KEYS = [
+  'sm',
+  'md',
+  'lg',
+  'xl',
+  '2xl',
+  '3xl',
+  'full',
+  'glass-sm',
+  'glass-md',
+  'glass-lg',
+] as const;
+
+/** CSS var names from tokens.scss; removed when theme omits a category so stylesheet defaults apply. Generated from shared config to avoid drift. */
 const DEFAULT_TYPOGRAPHY_VARS = [
-  '--font-family-primary',
-  '--font-family-secondary',
-  '--font-family-monospace',
-  '--font-size-hero',
-  '--font-size-h1',
-  '--font-size-h2',
-  '--font-size-h3',
-  '--font-size-subheading',
-  '--font-size-body-lg',
-  '--font-size-body-md',
-  '--font-size-body-sm',
-  '--font-size-caption',
-  '--font-size-helper',
-  '--font-line-height-hero',
-  '--font-line-height-h1',
-  '--font-line-height-h2',
-  '--font-line-height-h3',
-  '--font-line-height-subheading',
-  '--font-line-height-body-lg',
-  '--font-line-height-body-md',
-  '--font-line-height-body-sm',
-  '--font-line-height-caption',
-  '--font-line-height-helper',
-  '--font-weight-hero',
-  '--font-weight-h1',
-  '--font-weight-h2',
-  '--font-weight-h3',
-  '--font-weight-subheading',
-  '--font-weight-body-lg',
-  '--font-weight-body-md',
-  '--font-weight-body-sm',
-  '--font-weight-caption',
-  '--font-weight-helper',
-] as const;
-const DEFAULT_SPACING_VARS = [
-  '--spacing-xs',
-  '--spacing-sm',
-  '--spacing-md',
-  '--spacing-lg',
-  '--spacing-xl',
-  '--spacing-xxl',
-  '--spacing-3xl',
-  '--spacing-default',
-  '--spacing-large',
-  '--spacing-xlarge',
-] as const;
-const DEFAULT_RADIUS_VARS = [
-  '--radius-sm',
-  '--radius-md',
-  '--radius-lg',
-  '--radius-xl',
-  '--radius-2xl',
-  '--radius-3xl',
-  '--radius-full',
-  '--radius-glass-sm',
-  '--radius-glass-md',
-  '--radius-glass-lg',
-] as const;
+  ...FONT_FAMILY_KEYS.map((k) => `--font-family-${k}`),
+  ...TYPOGRAPHY_KEYS.flatMap((k) => [
+    `--font-size-${k}`,
+    `--font-line-height-${k}`,
+    `--font-weight-${k}`,
+  ]),
+] as unknown as readonly string[];
+const DEFAULT_SPACING_VARS = SPACING_KEYS.map(
+  (k) => `--spacing-${k}`
+) as unknown as readonly string[];
+const DEFAULT_RADIUS_VARS = RADIUS_KEYS.map((k) => `--radius-${k}`) as unknown as readonly string[];
 
 // --- Token categories: extract theme → CSS var map; defaultVars = vars to remove when theme omits category ---
 

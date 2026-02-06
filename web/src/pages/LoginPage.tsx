@@ -59,10 +59,10 @@ const LoginPage: React.FC = () => {
               </div>
             </div>
 
-            <Typography variant="hero" className="mb-spacing-md text-accent-teal">
+            <Typography variant="hero" className="mb-spacing-md font-light">
               Reinvention
             </Typography>
-            <Typography variant="h3" className="text-accent-teal font-light">
+            <Typography variant="h2" className="whitespace-nowrap font-light">
               Reinvent Smarter with AI
             </Typography>
           </div>
