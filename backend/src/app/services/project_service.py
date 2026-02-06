@@ -84,7 +84,7 @@ def get_journey_for_chat(chat_id: UUID) -> UUID | None:
                 conn.close()
 
 
-def list_projects_for_tenant_user(tenant_id: str) -> list[ProjectResponse]:
+def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
     """Return all projects for a tenant.
 
     This returns the latest chat_session (by created_at) and associated journey_id per project when available,

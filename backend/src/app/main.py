@@ -13,7 +13,7 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
 
-init_logging()
+init_logging()  # Reads log level from settings
 logger = logging.getLogger(__name__)
 
 
@@ -22,7 +22,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """Manage application startup and shutdown events.
 
     Startup:
-    - Initialize logging
+    - Log application startup
     - Validate DB connections
     - Set up resources
 
@@ -61,22 +61,30 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
+    # Configure CORS based on environment
+    # Development: Allow all origins for testing
+    # Production: Restrict to configured origins
     if settings.debug:
-        allowed_origins = [
-            "http://localhost",
-            "http://localhost:3000",
-            "http://127.0.0.1",
-            "http://127.0.0.1:3000",
-        ]
+        allowed_origins = ["*"]
+        allow_credentials = False  # Wildcard cannot be used with credentials=True
+        logger.info("CORS: Development mode - allowing all origins")
     else:
-        allowed_origins = ["http://localhost:3000"]
+        allowed_origins = [
+            "http://localhost:3000",
+            "https://localhost:3000",
+            "http://localhost:5173",
+            "https://localhost:5173",
+        ]
+        allow_credentials = True
+        logger.info(f"CORS: Production mode - allowed origins: {allowed_origins}")
 
     app.add_middleware(
         CORSMiddleware,
         allow_origins=allowed_origins,
-        allow_credentials=True,
-        allow_methods=["*"],
+        allow_credentials=allow_credentials,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
         allow_headers=["*"],
+        max_age=3600,  # Cache preflight requests for 1 hour
     )
 
     # Include all API routes

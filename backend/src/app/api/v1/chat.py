@@ -57,7 +57,7 @@ async def upsert_chat_session_handler(
             project_id,
         )
 
-        status_value = payload.status or "Active"
+        status = payload.status or "Active"
         memory_id_value = payload.memory_id
 
         # Update or create DB chat_session row
@@ -65,7 +65,7 @@ async def upsert_chat_session_handler(
             project_id=str(project_id),
             tenant_id=tenant_id,
             user_id=user_id,
-            status=status_value,
+            status=status,
             memory_id=str(memory_id_value) if memory_id_value else None,
         )
         logger.info(

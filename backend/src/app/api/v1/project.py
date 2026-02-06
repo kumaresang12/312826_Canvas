@@ -18,7 +18,7 @@ from app.models.project import ProjectCreateResponse, ProjectResponse
 from app.services.project_service import (
     create_project,
     get_project,
-    list_projects_for_tenant_user,
+    list_projects_for_tenant,
 )
 
 logger = logging.getLogger(__name__)
@@ -91,7 +91,7 @@ async def list_projects(credentials: HTTPAuthorizationCredentials = Depends(secu
         # Extract and validate access token
         tenant_id, _user_id = extract_tenant_and_user(credentials)
 
-        return list_projects_for_tenant_user(tenant_id)
+        return list_projects_for_tenant(tenant_id)
 
     except HTTPException:
         raise
