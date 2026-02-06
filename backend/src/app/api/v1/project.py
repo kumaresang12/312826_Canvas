@@ -36,7 +36,7 @@ async def api_get_project(
         # Extract and validate access token
         tenant_id, user_id = extract_tenant_and_user(credentials)
 
-        project = get_project(str(project_id), str(user_id))
+        project = get_project(project_id, str(user_id))
 
         # Enforce tenant ownership
         if project.tenant_id != tenant_id:

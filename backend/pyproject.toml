@@ -11,6 +11,7 @@ dependencies = [
     "psycopg[binary]",
     "python-jose[cryptography]",
     "requests",
+    "httpx",
     "python-dotenv (>=1.2.1,<2.0.0)"
 ]
 

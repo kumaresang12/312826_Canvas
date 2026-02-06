@@ -2,7 +2,7 @@
 
 import contextlib
 import logging
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.postgres import get_connection
@@ -12,8 +12,8 @@ logger = logging.getLogger(__name__)
 
 
 def get_chat_session_for_project(
-    project_id: str, user_id: str | None = None
-) -> str | None:
+    project_id: UUID, user_id: str | None = None
+) -> UUID | None:
     """Return the chat_id for the given project_id and user_id or None if not found.
 
     Both project_id and user_id must match; if user_id is not provided, return None.
@@ -33,12 +33,12 @@ def get_chat_session_for_project(
                 WHERE project_id = %s AND user_id = %s
                 LIMIT 1
                 """,
-                (project_id, user_id),
+                (str(project_id), user_id),
             )
             row = cur.fetchone()
             if not row:
                 return None
-            return row[0]
+            return UUID(row[0])
     except Exception as e:
         logger.error(
             "Error fetching chat_session for project %s user %s: %s",
@@ -54,7 +54,7 @@ def get_chat_session_for_project(
                 conn.close()
 
 
-def get_journey_for_chat(chat_id: str) -> str | None:
+def get_journey_for_chat(chat_id: UUID) -> UUID | None:
     """Return the journey_id for the given chat_id or None if not found."""
     conn = None
     try:
@@ -67,12 +67,12 @@ def get_journey_for_chat(chat_id: str) -> str | None:
                 WHERE chat_id = %s
                 LIMIT 1
                 """,
-                (chat_id,),
+                (str(chat_id),),
             )
             row = cur.fetchone()
             if not row:
                 return None
-            return row[0]
+            return UUID(row[0])
     except Exception as e:
         logger.error(
             "Error fetching journey for chat %s: %s", chat_id, e, exc_info=True
@@ -147,7 +147,7 @@ def list_projects_for_tenant_user(tenant_id: str) -> list[ProjectResponse]:
                 conn.close()
 
 
-def get_project(project_id: str, user_id: str) -> ProjectResponse:
+def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
     """Retrieve a project by project_id and include related chat/journey ids.
 
     If user_id is provided, the chat_session lookup will only return a chat_id when
@@ -171,7 +171,7 @@ def get_project(project_id: str, user_id: str) -> ProjectResponse:
                 FROM project
                 WHERE project_id = %s
                 """,
-                (project_id,),
+                (str(project_id),),
             )
             row = cur.fetchone()
 
@@ -188,7 +188,7 @@ def get_project(project_id: str, user_id: str) -> ProjectResponse:
 
         # Map to ProjectResponse
         return ProjectResponse(
-            project_id=row[0],
+            project_id=UUID(row[0]),
             tenant_id=row[1],
             chat_session_id=chat_id,
             journey_id=journey_id,
@@ -213,9 +213,9 @@ def get_project(project_id: str, user_id: str) -> ProjectResponse:
                 conn.close()
 
 
-def create_project(tenant_id: str) -> str:
+def create_project(tenant_id: str) -> UUID:
     """Create a new project for the given tenant and return project_id."""
-    project_id = str(uuid4())
+    project_id = uuid4()
     conn = None
     try:
         conn = get_connection()
