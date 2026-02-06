@@ -201,7 +201,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
         </label>
         <select
           id="step-overview-type"
-          className={`${inputLikeClass} focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-zinc-300`}
+          className={`${inputLikeClass} focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-focus`}
           value={stepType}
           onChange={handleStepTypeChange}
           aria-label="Step type"
@@ -245,7 +245,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
             }
           }}
           className={`
-            flex flex-col items-center justify-center gap-2 rounded-lg border border-zinc-200 bg-white px-4 py-6 min-h-[4.5rem]
+            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-4 py-6 min-h-[4.5rem]
             transition-colors duration-150 cursor-pointer
             ${isDragOver ? 'border-zinc-300 bg-bg-hover-light' : ''}
             hover:bg-bg-hover-light
@@ -264,7 +264,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
 
         {selectedFile && (
           <div className="mt-3 flex items-center">
-            <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-[#F5F8F8]/70 rounded-full border border-slate-200">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/70 rounded-full border border-border-muted">
               <RiAttachment2 className="w-4 h-4 text-slate-500 flex-shrink-0" />
               <Typography variant="body-sm" as="span" title={selectedFile.name}>
                 {selectedFile.name}

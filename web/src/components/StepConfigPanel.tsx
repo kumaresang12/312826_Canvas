@@ -103,9 +103,11 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave }) => {
           onClick={handleSave}
           disabled={isSaveDisabled}
           aria-disabled={isSaveDisabled}
-          style={!isSaveDisabled ? { backgroundColor: '#46AFB8' } : undefined}
+          style={!isSaveDisabled ? { backgroundColor: 'var(--color-primary)' } : undefined}
           className={`w-44 h-10 px-4 py-3 rounded-lg inline-flex justify-center items-center gap-2 transition-colors ${
-            isSaveDisabled ? 'cursor-not-allowed bg-[#46AFB8] opacity-30' : 'hover:!bg-[#3d9da5]'
+            isSaveDisabled
+              ? 'cursor-not-allowed bg-[var(--color-primary)] opacity-30'
+              : 'hover:!bg-[var(--color-primary-hover)]'
           }`}
         >
           <Typography variant="body-sm" as="span" className="text-white">
