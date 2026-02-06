@@ -9,12 +9,14 @@ export default {
         mono: ['var(--font-family-monospace)', 'monospace'],
       },
 
+      // Font size utilities set only size, line-height, letter-spacing.
+      // Font weight is controlled by utility classes (font-light, font-extralight, etc.)
+      // so that className overrides (e.g. font-light on "Reinvention") are not overridden.
       fontSize: {
         hero: [
           'var(--font-size-hero)',
           {
             lineHeight: 'var(--font-line-height-hero)',
-            fontWeight: 'var(--font-weight-hero)',
             letterSpacing: '-0.04em',
           },
         ],
@@ -22,7 +24,6 @@ export default {
           'var(--font-size-h1)',
           {
             lineHeight: 'var(--font-line-height-h1)',
-            fontWeight: 'var(--font-weight-h1)',
             letterSpacing: '-0.04em',
           },
         ],
@@ -30,14 +31,12 @@ export default {
           'var(--font-size-h2)',
           {
             lineHeight: 'var(--font-line-height-h2)',
-            fontWeight: 'var(--font-weight-h2)',
           },
         ],
         h3: [
           'var(--font-size-h3)',
           {
             lineHeight: 'var(--font-line-height-h3)',
-            fontWeight: 'var(--font-weight-h3)',
             letterSpacing: '-0.01em',
           },
         ],
@@ -45,7 +44,6 @@ export default {
           'var(--font-size-subheading)',
           {
             lineHeight: 'var(--font-line-height-subheading)',
-            fontWeight: 'var(--font-weight-subheading)',
             letterSpacing: '0.32em',
           },
         ],
@@ -53,7 +51,6 @@ export default {
           'var(--font-size-body-lg)',
           {
             lineHeight: 'var(--font-line-height-body-lg)',
-            fontWeight: 'var(--font-weight-body-lg)',
             letterSpacing: '-0.01em',
           },
         ],
@@ -61,14 +58,12 @@ export default {
           'var(--font-size-body-md)',
           {
             lineHeight: 'var(--font-line-height-body-md)',
-            fontWeight: 'var(--font-weight-body-md)',
           },
         ],
         'body-sm': [
           'var(--font-size-body-sm)',
           {
             lineHeight: 'var(--font-line-height-body-sm)',
-            fontWeight: 'var(--font-weight-body-sm)',
             letterSpacing: '-0.01em',
           },
         ],
@@ -76,14 +71,12 @@ export default {
           'var(--font-size-caption)',
           {
             lineHeight: 'var(--font-line-height-caption)',
-            fontWeight: 'var(--font-weight-caption)',
           },
         ],
         helper: [
           'var(--font-size-helper)',
           {
             lineHeight: 'var(--font-line-height-helper)',
-            fontWeight: 'var(--font-weight-helper)',
           },
         ],
       },
@@ -119,7 +112,7 @@ export default {
           tertiary: 'var(--color-text-tertiary)',
           caption: 'var(--color-text-caption)',
           inverse: 'var(--color-text-inverse)',
-          accent: 'var(--color-accent-teal)',
+          accent: 'var(--color-text-accent)',
         },
 
         bg: {
@@ -202,6 +195,10 @@ export default {
       maxWidth: {
         'login-card': 'var(--login-card-width)',
         'login-left': 'var(--login-left-section-max-width)',
+      },
+
+      gap: {
+        'login-section': 'var(--login-section-gap)',
       },
 
       /* =====================================================

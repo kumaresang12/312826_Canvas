@@ -46,7 +46,7 @@
   --color-text-secondary: #74777a;
   --color-text-tertiary: #9ca3af;
   --color-text-caption: var(--color-text-secondary);
-  --color-text-accent: var(--color-text-primary);
+  --color-text-accent: var(--color-accent-teal);
   --color-text-inverse: var(--color-white);
 
   --color-icon-default: #808283;
@@ -141,14 +141,14 @@
 
   --font-line-height-hero: 5.1rem;
   --font-line-height-h1: 2.653125rem;
-  --font-line-height-h2: 1;
+  --font-line-height-h2: 1rem;
   --font-line-height-h3: 1.25rem;
   --font-line-height-subheading: 1.1875rem;
   --font-line-height-body-lg: 1.25rem;
-  --font-line-height-body-md: 1;
+  --font-line-height-body-md: 1rem;
   --font-line-height-body-sm: 1.25rem;
   --font-line-height-caption: 1.125rem;
-  --font-line-height-helper: 1;
+  --font-line-height-helper: 1rem;
 
   --font-weight-hero: 200;
   --font-weight-h1: 300;
@@ -237,4 +237,13 @@
   --z-modal: 1050;
   --z-popover: 1060;
   --z-tooltip: 1070;
+}
+
+/* Gradient text using design token (--gradient) */
+.text-gradient-primary {
+  background: var(--gradient);
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-size: 100% 100%;
 }
