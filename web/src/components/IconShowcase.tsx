@@ -105,7 +105,6 @@ export const IconShowcase: React.FC<IconShowcaseProps> = ({
   // Copy icon name to clipboard (only the name, not the import statement)
   const handleCopyIcon = useCallback(async (iconName: string) => {
     try {
-      // eslint-disable-next-line no-undef
       await navigator.clipboard.writeText(iconName);
       setCopiedIcon(iconName);
 

@@ -140,11 +140,24 @@ export const useSession = (): UseSessionReturn => {
 
         if (controller.signal.aborted) return;
 
+        // Build messages array - include initial message if provided
+        const messages: ChatMessage[] = [];
+
+        // If initialMessage is in navigation state or URL, add it as first user message
+        if (initialMessage) {
+          messages.push({
+            id: `user-${Date.now()}`,
+            role: 'user',
+            content: initialMessage,
+            timestamp: new Date(),
+          });
+        }
+
         const newSession: SessionData = {
           sessionId: `session-${Date.now()}`,
           journeyId: journeyIdParam || journeyId,
           projectId: projectIdParam || projectId,
-          messages: [],
+          messages,
           canvasState: null,
         };
 
@@ -179,7 +192,7 @@ export const useSession = (): UseSessionReturn => {
         }
       }
     },
-    [journeyId, projectId, cancelRequest, isOnline, navigate]
+    [journeyId, projectId, initialMessage, cancelRequest, isOnline, navigate]
   );
 
   // Resume existing session
