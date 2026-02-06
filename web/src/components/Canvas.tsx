@@ -9,7 +9,7 @@ import {
   MdPersonAdd,
   MdShare,
 } from 'react-icons/md';
-import { useParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useSession } from '../hooks/useSession';
@@ -43,8 +43,10 @@ const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const { projectId: phaseId } = useParams<{ projectId?: string }>();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
   const { session } = useSession();
-  const { openStepConfig } = useRightPanel();
+  const { openStepConfig, serializePanelState } = useRightPanel();
 
   const handleAddStep = useCallback(() => {
     openStepConfig({
@@ -58,6 +60,18 @@ const Canvas: React.FC<CanvasProps> = ({
     setIsFullscreen(newFullscreenState);
     onFullscreenToggle?.(newFullscreenState);
   };
+
+  const handleShare = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    const panelQuery = serializePanelState();
+    if (panelQuery) {
+      new URLSearchParams(panelQuery).forEach((value, key) => {
+        next.set(key, value);
+      });
+    }
+    const url = `${window.location.origin}${location.pathname}${next.toString() ? `?${next.toString()}` : ''}`;
+    void navigator.clipboard?.writeText(url);
+  }, [searchParams, location.pathname, serializePanelState]);
 
   return (
     <main className={`app-canvas ${isFullscreen ? 'app-canvas--fullscreen' : ''}`}>
@@ -86,6 +100,7 @@ const Canvas: React.FC<CanvasProps> = ({
             variant="default"
             shape="rounded"
             className="app-canvas__action-icon"
+            onClick={handleShare}
           />
           <IconButton
             icon={MdPersonAdd}

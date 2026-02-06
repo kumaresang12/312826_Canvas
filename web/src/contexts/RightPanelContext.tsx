@@ -21,6 +21,36 @@ export interface RightPanelContentProps {
   onClose?: () => void;
 }
 
+const PANEL_PARAM = 'panel';
+const STEP_ID_PARAM = 'stepId';
+const PHASE_ID_PARAM = 'phaseId';
+
+/**
+ * Serializes right panel state to URL search params for share/deep-links.
+ * Use from a "Share" action to build a canonical URL; no automatic URL syncing.
+ *
+ * @param contentType - current panel content type
+ * @param contentProps - optional step/phase props
+ * @returns query string (e.g. "panel=step&stepId=step-1&phaseId=phase-1") or ""
+ */
+export function serializePanelStateToQuery(
+  contentType: RightPanelContentType,
+  contentProps?: RightPanelContentProps
+): string {
+  if (contentType !== 'step') {
+    return '';
+  }
+  const params = new URLSearchParams();
+  params.set(PANEL_PARAM, 'step');
+  if (contentProps?.stepId) {
+    params.set(STEP_ID_PARAM, contentProps.stepId);
+  }
+  if (contentProps?.phaseId) {
+    params.set(PHASE_ID_PARAM, contentProps.phaseId);
+  }
+  return params.toString();
+}
+
 interface RightPanelContextValue {
   /**
    * Current content type being displayed in the right panel
@@ -62,6 +92,11 @@ interface RightPanelContextValue {
    * Convenience: open step config with optional ids
    */
   openStepConfig: (opts?: RightPanelContentProps) => void;
+  /**
+   * Serialize current panel state to URL query string for Share/deep-linking.
+   * Does not update the browser URL; call explicitly from a Share action.
+   */
+  serializePanelState: () => string;
 }
 
 const RightPanelContext = createContext<RightPanelContextValue | undefined>(undefined);
@@ -96,6 +131,11 @@ export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children
   const activePhaseId = contentProps?.phaseId ?? undefined;
   const activeStepId = contentProps?.stepId ?? undefined;
 
+  const serializePanelState = useCallback(
+    () => serializePanelStateToQuery(contentType, contentProps),
+    [contentType, contentProps]
+  );
+
   const value: RightPanelContextValue = {
     contentType,
     contentProps,
@@ -107,6 +147,7 @@ export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children
     showChat,
     hidePanel,
     openStepConfig,
+    serializePanelState,
   };
 
   return <RightPanelContext.Provider value={value}>{children}</RightPanelContext.Provider>;

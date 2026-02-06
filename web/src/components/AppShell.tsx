@@ -7,7 +7,6 @@ import { useSession } from '../hooks/useSession';
 import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
-import RightPanelUrlSync from './RightPanelUrlSync';
 import Sidebar from './Sidebar';
 
 /**
@@ -160,7 +159,6 @@ const AppShell: React.FC = () => {
 
   return (
     <RightPanelProvider>
-      <RightPanelUrlSync />
       <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
         <Header />
         {!isCanvasFullscreen && <Sidebar />}
