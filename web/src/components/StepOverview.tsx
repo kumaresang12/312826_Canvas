@@ -1,6 +1,6 @@
 import { IconButton, Input, Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
@@ -64,6 +64,7 @@ interface StepOverviewProps {
 const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
   const { stepName, description, stepType, selectedFile } = formData;
   const [isDragOver, setIsDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleStepNameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -136,7 +137,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
   }, []);
 
   const handleBrowseClick = useCallback(() => {
-    document.getElementById('step-overview-file-input')?.click();
+    fileInputRef.current?.click();
   }, []);
 
   const handleRemoveFile = useCallback(() => {
@@ -181,7 +182,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
       <div className="flex flex-col">
         <label htmlFor="step-overview-description" className={fieldLabelClass}>
           <Typography variant="helper" as="span">
-            Descripti3n
+            Description
           </Typography>
         </label>
         <textarea
@@ -227,6 +228,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
           </Typography>
         </label>
         <input
+          ref={fileInputRef}
           id="step-overview-file-input"
           type="file"
           className="hidden"
@@ -247,7 +249,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
           className={`
             flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-4 py-6 min-h-[4.5rem]
             transition-colors duration-150 cursor-pointer
-            ${isDragOver ? 'border-zinc-300 bg-bg-hover-light' : ''}
+            ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
             hover:bg-bg-hover-light
           `}
           aria-label="Drag and drop files or click to browse"
@@ -265,7 +267,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
         {selectedFile && (
           <div className="mt-3 flex items-center">
             <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/70 rounded-full border border-border-muted">
-              <RiAttachment2 className="w-4 h-4 text-slate-500 flex-shrink-0" />
+              <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
               <Typography variant="body-sm" as="span" title={selectedFile.name}>
                 {selectedFile.name}
               </Typography>
@@ -275,7 +277,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
                 size="xs"
                 variant="minimal"
                 shape="rounded"
-                className="ml-1 text-slate-500 hover:bg-slate-200"
+                className="ml-1 text-text-secondary hover:bg-bg-hover-light"
                 onClick={(e) => {
                   e.stopPropagation();
                   handleRemoveFile();

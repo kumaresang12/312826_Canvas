@@ -68,6 +68,12 @@ const Canvas: React.FC<CanvasProps> = ({
       new URLSearchParams(panelQuery).forEach((value, key) => {
         next.set(key, value);
       });
+    } else {
+      // Remove panel-related params when panel is hidden or showing chat
+      // to ensure share URL is canonical for current panel state
+      next.delete('panel');
+      next.delete('stepId');
+      next.delete('phaseId');
     }
     const url = `${window.location.origin}${location.pathname}${next.toString() ? `?${next.toString()}` : ''}`;
     void navigator.clipboard?.writeText(url);

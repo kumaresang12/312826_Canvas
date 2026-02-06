@@ -114,6 +114,7 @@ export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children
 
   const showChat = useCallback(() => {
     setContentType('chat');
+    setContentProps(undefined);
   }, []);
 
   const hidePanel = useCallback(() => {
@@ -128,8 +129,9 @@ export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children
 
   const panelMode: PanelMode =
     contentType === 'chat' ? 'CHAT' : contentProps?.stepId ? 'EDIT_STEP' : 'ADD_STEP';
-  const activePhaseId = contentProps?.phaseId ?? undefined;
-  const activeStepId = contentProps?.stepId ?? undefined;
+  // Only derive active IDs when actually in step panel to ensure consistency
+  const activePhaseId = contentType === 'step' ? (contentProps?.phaseId ?? undefined) : undefined;
+  const activeStepId = contentType === 'step' ? (contentProps?.stepId ?? undefined) : undefined;
 
   const serializePanelState = useCallback(
     () => serializePanelStateToQuery(contentType, contentProps),

@@ -115,6 +115,7 @@ export interface SpacingConfig {
   lg: string;
   xl: string;
   xxl: string;
+  '3xl'?: string;
   default: string;
   large: string;
   xlarge: string;

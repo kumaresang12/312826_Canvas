@@ -78,7 +78,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave }) => {
           </div>
         </div>
 
-        <div className="-mx-6 h-px bg-zinc-200" />
+        <div className="-mx-6 h-px bg-border-muted" />
 
         <StepTabs activeTab={activeTab} onTabChange={setActiveTab} />
       </div>
@@ -87,11 +87,11 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave }) => {
       <div className="flex-1 overflow-y-auto p-3">{renderContent()}</div>
 
       {/* Footer */}
-      <div className="px-6 py-4 border-t border-zinc-200/30 flex justify-center items-center gap-4">
+      <div className="px-6 py-4 border-t border-border-muted flex justify-center items-center gap-4">
         <button
           type="button"
           onClick={onCancel}
-          className="w-44 h-10 px-4 py-3 rounded-lg outline outline-1 outline-offset-[-1px] outline-indigo-950 inline-flex justify-center items-center gap-2 hover:bg-indigo-50 transition-colors"
+          className="w-44 h-10 px-4 py-3 rounded-lg outline outline-1 outline-offset-[-1px] outline-border-default inline-flex justify-center items-center gap-2 hover:bg-bg-hover-light transition-colors text-text-primary"
         >
           <Typography variant="body-sm" as="span">
             Cancel
