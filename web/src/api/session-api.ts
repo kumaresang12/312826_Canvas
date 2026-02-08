@@ -20,7 +20,7 @@ export interface CreateProjectResponse {
 
 /**
  * Create a new project
- * POST /v1/project/
+ * POST /v1/projects/
  */
 export function useCreateProject() {
   const { user } = useAuth();
@@ -64,7 +64,7 @@ export interface GetProjectResponse {
 
 /**
  * Get project by ID
- * GET /v1/project/{project_id}
+ * GET /v1/projects/{project_id}
  */
 export function useGetProject() {
   const { user } = useAuth();

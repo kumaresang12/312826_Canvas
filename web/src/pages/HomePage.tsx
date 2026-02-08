@@ -315,7 +315,7 @@ const HomePage: React.FC = () => {
           submitButton={{
             icon: LuArrowUp,
             ariaLabel: 'Send',
-            onClick: () => {}, // ChatTextArea handles submit internally via handleSubmitInternal
+            // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
           }}
           expandThreshold={60}
         />

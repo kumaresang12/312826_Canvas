@@ -26,10 +26,20 @@ export interface UseSSEReturn {
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
+// Gate mock streaming with environment variable
+// Defaults to false (real streaming) unless explicitly set to 'true'
+// Can be set via VITE_USE_MOCK_STREAM=true in .env files
+// Always uses real API in production (import.meta.env.PROD)
+const USE_MOCK_STREAM =
+  import.meta.env.PROD === true
+    ? false // Always use real API in production
+    : import.meta.env.VITE_USE_MOCK_STREAM === 'true'; // Only use mock if explicitly enabled in dev
+
 /**
  * Hook for managing Server-Sent Events (SSE) streaming
  * Handles streaming assistant responses with proper cleanup
  * Uses fetch with ReadableStream to support POST requests
+ * Can be configured to use mock streaming via VITE_USE_MOCK_STREAM env var
  */
 export function useSSE(options: UseSSEOptions): UseSSEReturn {
   const { projectId, chatSessionId, onMessage, onComplete, onError, enabled = true } = options;
@@ -68,6 +78,16 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
+      // Use mock stream if enabled, otherwise use real API
+      if (USE_MOCK_STREAM) {
+        // Mock streaming implementation would go here
+        // For now, this is a placeholder - mock code can be added when needed
+        console.warn('Mock streaming is enabled but not implemented');
+        setIsStreaming(false);
+        onError?.(new Error('Mock streaming not implemented'));
+        return;
+      }
+
       // Real API: use fetch with ReadableStream
       try {
         // Use fetch with ReadableStream for POST requests
@@ -81,6 +101,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           },
           body: JSON.stringify({
             message: userMessage,
+            chat_session_id: chatSessionId,
           }),
           signal: controller.signal,
         });
@@ -217,12 +238,14 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
     [projectId, chatSessionId, enabled, onMessage, onComplete, onError, stopStream]
   );
 
-  // Cleanup on unmount or when projectId/chatSessionId changes
+  // Cleanup on unmount only
+  // Don't cleanup when projectId/chatSessionId changes - let the stream complete naturally
+  // The startStream function already handles closing existing streams before starting new ones
   useEffect(() => {
     return () => {
       stopStream();
     };
-  }, [stopStream, projectId, chatSessionId]);
+  }, [stopStream]); // stopStream is stable (useCallback with no deps), so this only runs on unmount
 
   return {
     isStreaming,

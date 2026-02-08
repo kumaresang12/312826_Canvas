@@ -5,7 +5,7 @@ import type { IconType } from 'react-icons';
 export interface ChatTextAreaButton {
   icon: IconType;
   ariaLabel: string;
-  onClick: () => void;
+  onClick?: () => void;
   className?: string;
 }
 
@@ -89,7 +89,8 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       onKeyDown?.(e);
 
       // Prevent submit during IME composition
-      if ((e.nativeEvent as KeyboardEvent).isComposing) return;
+      // Use type-safe check instead of casting
+      if ('isComposing' in e.nativeEvent && e.nativeEvent.isComposing) return;
 
       // Handle Enter key submit
       if (e.key === 'Enter' && !e.shiftKey) {
@@ -253,7 +254,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   <IconButton
                     icon={submitButton.icon}
                     aria-label={submitButton.ariaLabel}
-                    onClick={submitButton.onClick || onSubmit}
+                    onClick={submitButton.onClick ?? handleSubmitInternal}
                     disabled={disabled || !value.trim()}
                     size={buttonSize}
                     variant={buttonVariant}

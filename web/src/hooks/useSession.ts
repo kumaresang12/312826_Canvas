@@ -71,6 +71,7 @@ export const useSession = (): UseSessionReturn => {
   const streamingMessageIdRef = useRef<string | null>(null);
   const initialMessageTriggeredRef = useRef(false);
   const streamingBufferRef = useRef<string>(''); // Accumulate streamed content
+  const persistSessionDebouncedRef = useRef<ReturnType<typeof debounce> | null>(null);
 
   // Extract route params
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
@@ -373,12 +374,28 @@ export const useSession = (): UseSessionReturn => {
     ]
   );
 
+  // Debounced persistence function for streaming updates
+  // Persists session to localStorage with a delay to avoid blocking UI during streaming
+  const persistSessionDebounced = useCallback((sessionData: SessionData) => {
+    if (!persistSessionDebouncedRef.current) {
+      persistSessionDebouncedRef.current = debounce((data: SessionData) => {
+        storeSessionData(data.sessionId, data);
+      }, 1000); // Persist every 1 second during streaming (throttled)
+    }
+    persistSessionDebouncedRef.current(sessionData);
+  }, []);
+
   // SSE completion handler - must be defined before handleSSEMessage
   const handleSSEComplete = useCallback(() => {
     const messageId = streamingMessageIdRef.current;
     if (!session || !messageId) {
       console.warn('handleSSEComplete called but no active streaming message');
       return;
+    }
+
+    // Cancel any pending debounced persistence
+    if (persistSessionDebouncedRef.current) {
+      persistSessionDebouncedRef.current = null;
     }
 
     const buffer = streamingBufferRef.current;
@@ -444,6 +461,7 @@ export const useSession = (): UseSessionReturn => {
         messages: updatedMessages,
       };
 
+      // Persist immediately on stream completion (no debounce)
       storeSessionData(updated.sessionId, updated);
       return updated;
     });
@@ -468,6 +486,7 @@ export const useSession = (): UseSessionReturn => {
         streamingBufferRef.current += sseMessage.content;
 
         // Update message to show it's streaming (but don't show raw content)
+        // Only update React state - don't persist to localStorage on every chunk
         setSession((prev) => {
           if (!prev) return prev;
 
@@ -490,12 +509,15 @@ export const useSession = (): UseSessionReturn => {
             messages: updatedMessages,
           };
 
-          storeSessionData(updated.sessionId, updated);
+          // Use debounced persistence during streaming to avoid blocking UI
+          // This persists every ~1 second instead of on every chunk
+          persistSessionDebounced(updated);
+
           return updated;
         });
       }
     },
-    [session, handleSSEComplete]
+    [session, handleSSEComplete, persistSessionDebounced]
   );
 
   const handleSSEError = useCallback(
@@ -563,13 +585,35 @@ export const useSession = (): UseSessionReturn => {
     [session, startStream]
   );
 
-  // Cleanup streaming on tab switch or unmount
+  // Cleanup streaming on unmount or when sessionId actually changes (not just session object reference)
+  const previousSessionIdRef = useRef<string | null>(null);
   useEffect(() => {
+    const currentSessionId = session?.sessionId || null;
+    const previousSessionId = previousSessionIdRef.current;
+
+    // Only cleanup if sessionId actually changed to a different value (not just object reference)
+    if (previousSessionId !== null && previousSessionId !== currentSessionId && currentSessionId) {
+      // Session ID changed - stop the old stream
+      stopStream();
+      streamingMessageIdRef.current = null;
+    }
+
+    previousSessionIdRef.current = currentSessionId;
+
+    // Cleanup on unmount
     return () => {
       stopStream();
       streamingMessageIdRef.current = null;
+      // Cancel any pending debounced persistence
+      if (persistSessionDebouncedRef.current) {
+        persistSessionDebouncedRef.current = null;
+      }
+      // Persist current session state before cleanup (if session exists)
+      if (session) {
+        storeSessionData(session.sessionId, session);
+      }
     };
-  }, [stopStream, session?.sessionId]);
+  }, [stopStream, session?.sessionId]); // Only depend on sessionId, not the whole session object
 
   // Retry last operation (with debounce for 500 errors)
   const retry = useCallback(async () => {

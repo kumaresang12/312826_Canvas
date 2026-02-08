@@ -41,9 +41,38 @@ const StrategyPage: React.FC = () => {
   const hasInitializedRef = useRef(false);
   const currentProjectIdRef = useRef<string | null>(null);
 
+  // Refs to store latest values to avoid stale closures in useEffect
+  const locationStateRef = useRef(location.state);
+  const initialMessageRef = useRef(initialMessage);
+  const getChatSessionRef = useRef(getChatSession);
+  const createChatSessionRef = useRef(createChatSession);
+  const navigateRef = useRef(navigate);
+
+  // Update refs when values change
+  useEffect(() => {
+    locationStateRef.current = location.state;
+  }, [location.state]);
+
+  useEffect(() => {
+    initialMessageRef.current = initialMessage;
+  }, [initialMessage]);
+
+  useEffect(() => {
+    getChatSessionRef.current = getChatSession;
+  }, [getChatSession]);
+
+  useEffect(() => {
+    createChatSessionRef.current = createChatSession;
+  }, [createChatSession]);
+
+  useEffect(() => {
+    navigateRef.current = navigate;
+  }, [navigate]);
+
   // Extract initial message from navigation state (only on first mount, not on refresh)
   useEffect(() => {
-    const stateMessage = (location.state as { initialMessage?: string } | null)?.initialMessage;
+    const stateMessage = (locationStateRef.current as { initialMessage?: string } | null)
+      ?.initialMessage;
     if (stateMessage && !initialMessageConsumedRef.current) {
       setInitialMessage(stateMessage);
       initialMessageConsumedRef.current = true;
@@ -76,20 +105,23 @@ const StrategyPage: React.FC = () => {
       let chatSessionResponse: GetChatSessionResponse | null = null;
 
       try {
-        chatSessionResponse = await getChatSession(projectId);
+        // Use ref to get latest function
+        chatSessionResponse = await getChatSessionRef.current(projectId);
 
         // Check if chat session was found and has data with chat_id
         if (chatSessionResponse?.found && chatSessionResponse?.data?.chat_id) {
           // Chat session exists - initialize chat and send initial message
           setChatSessionId(chatSessionResponse.data.chat_id);
 
-          // Get initial message from location state (in case state variable hasn't updated yet)
+          // Get initial message from refs (always reads latest values)
           const currentInitialMessage =
-            initialMessage ||
-            ((location.state as { initialMessage?: string } | null)?.initialMessage ?? undefined);
+            initialMessageRef.current ||
+            ((locationStateRef.current as { initialMessage?: string } | null)?.initialMessage ??
+              undefined);
 
           // Store session ID and initial message in navigation state (not URL)
-          navigate(`/playground/${projectId}`, {
+          // Use ref to get latest navigate function
+          navigateRef.current(`/playground/${projectId}`, {
             replace: true,
             state: {
               sessionId: chatSessionResponse.data.chat_id,
@@ -122,18 +154,21 @@ const StrategyPage: React.FC = () => {
       // STEP 2: Create chat session (loader remains ON)
       try {
         // Call PUT to create chat session with empty payload
-        const sessionResponse = await createChatSession(projectId);
+        // Use ref to get latest function
+        const sessionResponse = await createChatSessionRef.current(projectId);
 
         // STEP 3: Initialize chat with chat_id
         setChatSessionId(sessionResponse.chat_id);
 
-        // Get initial message from location state (in case state variable hasn't updated yet)
+        // Get initial message from refs (always reads latest values)
         const currentInitialMessage =
-          initialMessage ||
-          ((location.state as { initialMessage?: string } | null)?.initialMessage ?? undefined);
+          initialMessageRef.current ||
+          ((locationStateRef.current as { initialMessage?: string } | null)?.initialMessage ??
+            undefined);
 
         // Store session ID and initial message in navigation state (not URL)
-        navigate(`/playground/${projectId}`, {
+        // Use ref to get latest navigate function
+        navigateRef.current(`/playground/${projectId}`, {
           replace: true,
           state: {
             sessionId: sessionResponse.chat_id,
@@ -156,7 +191,7 @@ const StrategyPage: React.FC = () => {
     };
 
     initializePlayground();
-  }, [projectId]); // Only depend on projectId - other values accessed via refs/state
+  }, [projectId]); // Only depend on projectId - other values accessed via refs
 
   // Show fullscreen loader until chat session is ready
   if (isPageLoading || !chatSessionId) {
