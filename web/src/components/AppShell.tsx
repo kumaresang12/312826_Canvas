@@ -121,11 +121,19 @@ const AppShell: React.FC = () => {
 
   // Update active tab when session changes (ensures Canvas ↔ Chat desync prevention)
   // Both components hydrate from the same session payload
+  // Only update if messages actually changed to prevent infinite loops
   useEffect(() => {
     if (activeTab && session && status === 'ready' && activeTab.sessionId === session.sessionId) {
-      // Only update if session matches active tab to prevent desync
-      // This ensures Canvas and Chat always show the same session data
-      updateTabSession(activeTab.id, session);
+      // Check if session data actually changed
+      const sessionChanged =
+        activeTab.session?.messages?.length !== session.messages?.length ||
+        JSON.stringify(activeTab.session?.messages) !== JSON.stringify(session.messages);
+
+      if (sessionChanged) {
+        // Only update if session matches active tab to prevent desync
+        // This ensures Canvas and Chat always show the same session data
+        updateTabSession(activeTab.id, session);
+      }
     }
   }, [activeTab, session, status, updateTabSession]);
 
@@ -217,7 +225,6 @@ const AppShell: React.FC = () => {
               isLoading,
               isStreaming,
               onCloseTab: handleCloseTab,
-              onNewTab: handleNewTab,
               onSetActiveTab: setActiveTab,
               onSendMessage: sendMessage,
             }}

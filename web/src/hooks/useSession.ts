@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
+import { processStreamedJSON } from '../utils/streamDecoder';
 
 import { useSSE, type SSEMessage } from './useSSE';
 
@@ -18,12 +19,22 @@ export interface SessionData {
   metadata?: Record<string, unknown>;
 }
 
+export interface StepItem {
+  'Step No.': string;
+  'Step Name': string;
+  Description: string;
+  'Pre-Requisite': string | null;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
   isStreaming?: boolean; // Indicates if message is currently being streamed
+  structuredData?: {
+    steps?: StepItem[];
+  }; // Parsed JSON structure (e.g., steps array)
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -59,6 +70,7 @@ export const useSession = (): UseSessionReturn => {
   const lastErrorStatusRef = useRef<number | null>(null);
   const streamingMessageIdRef = useRef<string | null>(null);
   const initialMessageTriggeredRef = useRef(false);
+  const streamingBufferRef = useRef<string>(''); // Accumulate streamed content
 
   // Extract route params
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
@@ -361,64 +373,71 @@ export const useSession = (): UseSessionReturn => {
     ]
   );
 
-  // SSE integration for streaming responses
-  const handleSSEMessage = useCallback(
-    (sseMessage: SSEMessage) => {
-      if (!session || !streamingMessageIdRef.current) return;
-
-      setSession((prev) => {
-        if (!prev) return prev;
-
-        const messageIndex = prev.messages.findIndex(
-          (msg) => msg.id === streamingMessageIdRef.current
-        );
-
-        if (messageIndex === -1) return prev;
-
-        const currentMessage = prev.messages[messageIndex];
-        let updatedContent = currentMessage.content;
-
-        if (sseMessage.type === 'content' && sseMessage.content) {
-          // Append content chunk to existing content
-          updatedContent += sseMessage.content;
-        }
-
-        const updatedMessages = [...prev.messages];
-        updatedMessages[messageIndex] = {
-          ...currentMessage,
-          content: updatedContent,
-          isStreaming: true,
-        };
-
-        const updated = {
-          ...prev,
-          messages: updatedMessages,
-        };
-
-        storeSessionData(updated.sessionId, updated);
-        return updated;
-      });
-    },
-    [session]
-  );
-
+  // SSE completion handler - must be defined before handleSSEMessage
   const handleSSEComplete = useCallback(() => {
-    if (!session || !streamingMessageIdRef.current) return;
+    const messageId = streamingMessageIdRef.current;
+    if (!session || !messageId) {
+      console.warn('handleSSEComplete called but no active streaming message');
+      return;
+    }
+
+    const buffer = streamingBufferRef.current;
+
+    // Clear refs immediately to prevent double processing
+    streamingMessageIdRef.current = null;
+    streamingBufferRef.current = '';
 
     setSession((prev) => {
       if (!prev) return prev;
 
-      const messageIndex = prev.messages.findIndex(
-        (msg) => msg.id === streamingMessageIdRef.current
-      );
+      const messageIndex = prev.messages.findIndex((msg) => msg.id === messageId);
 
-      if (messageIndex === -1) return prev;
+      if (messageIndex === -1) {
+        console.warn('handleSSEComplete: message not found', messageId);
+        return prev;
+      }
 
+      const currentMessage = prev.messages[messageIndex];
       const updatedMessages = [...prev.messages];
-      updatedMessages[messageIndex] = {
-        ...updatedMessages[messageIndex],
-        isStreaming: false,
-      };
+
+      // Process final response: decode and parse JSON
+      const parseResult = processStreamedJSON(buffer);
+
+      if (parseResult.success && parseResult.data) {
+        // Check if it's a steps array
+        const data = parseResult.data;
+        if (
+          Array.isArray(data) &&
+          data.length > 0 &&
+          typeof data[0] === 'object' &&
+          'Step No.' in data[0]
+        ) {
+          // It's a steps array - store as structured data
+          updatedMessages[messageIndex] = {
+            ...currentMessage,
+            content: '', // Don't show raw JSON
+            isStreaming: false,
+            structuredData: {
+              steps: data as StepItem[],
+            },
+          };
+        } else {
+          // Not steps format - store as regular content
+          updatedMessages[messageIndex] = {
+            ...currentMessage,
+            content: buffer, // Show decoded text
+            isStreaming: false,
+          };
+        }
+      } else {
+        // Parsing failed - show raw buffer (decoded)
+        console.warn('Failed to parse JSON, showing raw buffer:', parseResult.error);
+        updatedMessages[messageIndex] = {
+          ...currentMessage,
+          content: buffer || 'No response received',
+          isStreaming: false,
+        };
+      }
 
       const updated = {
         ...prev,
@@ -426,10 +445,58 @@ export const useSession = (): UseSessionReturn => {
       };
 
       storeSessionData(updated.sessionId, updated);
-      streamingMessageIdRef.current = null;
       return updated;
     });
   }, [session]);
+
+  // SSE integration for streaming responses
+  const handleSSEMessage = useCallback(
+    (sseMessage: SSEMessage) => {
+      if (!session || !streamingMessageIdRef.current) {
+        console.warn('handleSSEMessage called but no active streaming message');
+        return;
+      }
+
+      // Handle stream_end - process accumulated buffer immediately
+      if (sseMessage.type === 'stream_end') {
+        handleSSEComplete();
+        return;
+      }
+
+      // Accumulate content chunks in buffer (don't show raw text during streaming)
+      if (sseMessage.type === 'content' && sseMessage.content) {
+        streamingBufferRef.current += sseMessage.content;
+
+        // Update message to show it's streaming (but don't show raw content)
+        setSession((prev) => {
+          if (!prev) return prev;
+
+          const messageIndex = prev.messages.findIndex(
+            (msg) => msg.id === streamingMessageIdRef.current
+          );
+
+          if (messageIndex === -1) return prev;
+
+          const updatedMessages = [...prev.messages];
+          updatedMessages[messageIndex] = {
+            ...prev.messages[messageIndex],
+            isStreaming: true,
+            // Keep content empty during streaming to avoid showing raw JSON
+            content: '',
+          };
+
+          const updated = {
+            ...prev,
+            messages: updatedMessages,
+          };
+
+          storeSessionData(updated.sessionId, updated);
+          return updated;
+        });
+      }
+    },
+    [session, handleSSEComplete]
+  );
 
   const handleSSEError = useCallback(
     (error: Error) => {
@@ -442,11 +509,12 @@ export const useSession = (): UseSessionReturn => {
 
   // Use SSE hook for streaming (always call hook, but disable when not needed)
   const { isStreaming, startStream, stopStream } = useSSE({
-    sessionId: session?.sessionId || '',
+    projectId: session?.projectId || projectId || '',
+    chatSessionId: session?.sessionId || '',
     onMessage: handleSSEMessage,
     onComplete: handleSSEComplete,
     onError: handleSSEError,
-    enabled: !!session?.sessionId,
+    enabled: !!session?.sessionId && !!(session?.projectId || projectId),
   });
 
   // Enhanced sendMessage that actually starts the stream
@@ -472,6 +540,10 @@ export const useSession = (): UseSessionReturn => {
         isStreaming: true,
       };
 
+      // Reset streaming buffer for new message
+      streamingBufferRef.current = '';
+      streamingMessageIdRef.current = assistantMessageId;
+
       // Add user message and empty assistant message
       setSession((prev) => {
         if (!prev) return prev;
@@ -482,8 +554,6 @@ export const useSession = (): UseSessionReturn => {
         storeSessionData(updated.sessionId, updated);
         return updated;
       });
-
-      streamingMessageIdRef.current = assistantMessageId;
 
       // Start SSE stream (only if session exists)
       if (session?.sessionId) {

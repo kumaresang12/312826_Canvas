@@ -103,7 +103,7 @@ export function useGetProject() {
 // CHAT SESSION API
 // ============================================================================
 
-export interface GetChatSessionResponse {
+export interface ChatSessionData {
   chat_id: string | null;
   project_id: string;
   tenant_id: string;
@@ -112,6 +112,11 @@ export interface GetChatSessionResponse {
   memory_id: string;
   created_at: string;
   last_activity_at: string;
+}
+
+export interface GetChatSessionResponse {
+  data: ChatSessionData | null;
+  found: boolean;
 }
 
 /**
@@ -132,6 +137,10 @@ export class ApiError extends Error {
 /**
  * Get chat session for a project
  * GET /v1/projects/{project_id}/chat-session
+ *
+ * Returns: { data: ChatSessionData | null, found: boolean }
+ * - If found: true, data contains the chat session
+ * - If found: false, data is null (chat session doesn't exist)
  */
 export function useGetChatSession() {
   const { user } = useAuth();

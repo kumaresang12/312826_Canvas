@@ -1,10 +1,12 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose, MdMic, MdSend } from 'react-icons/md';
+import { MdClose, MdMic, MdSend } from 'react-icons/md';
 
 import type { ChatTab } from '../hooks/useChatTabs';
 import type { ChatMessage } from '../hooks/useSession';
 import { parseMessageContent, renderFormattedContent } from '../utils/messageFormatter';
+
+import StepsRenderer from './chat/StepsRenderer';
 
 interface ChatPanelProps {
   tabs: ChatTab[];
@@ -13,7 +15,6 @@ interface ChatPanelProps {
   isLoading?: boolean;
   isStreaming?: boolean;
   onCloseTab?: (tabId: string) => void;
-  onNewTab?: () => void;
   onSetActiveTab?: (tabId: string) => void;
   onSendMessage?: (content: string) => Promise<void>;
 }
@@ -36,7 +37,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   isLoading = false,
   isStreaming: isStreamingProp = false,
   onCloseTab,
-  onNewTab,
   onSetActiveTab,
   onSendMessage,
 }) => {
@@ -154,7 +154,25 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       );
     }
 
-    // Assistant messages - apply formatting
+    // Assistant messages - check for structured data first
+    if (message.structuredData?.steps && message.structuredData.steps.length > 0) {
+      // Render structured steps UI
+      return (
+        <div
+          key={message.id}
+          className={`app-chat__message app-chat__message--${message.role} ${
+            message.isStreaming ? 'app-chat__message--streaming' : ''
+          }`}
+        >
+          <StepsRenderer steps={message.structuredData.steps} />
+          {message.isStreaming && (
+            <span className="app-chat__message-cursor" aria-hidden="true"></span>
+          )}
+        </div>
+      );
+    }
+
+    // Regular assistant messages - apply formatting
     const formattedParts = parseMessageContent(message.content);
     const renderedContent = renderFormattedContent(formattedParts);
 
@@ -178,71 +196,39 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       {/* Tab header */}
       <div className="app-chat__tab">
         {tabs.length > 0 ? (
-          <>
-            <div className="app-chat__tabs-list">
-              {tabs.map((tab) => (
-                <div
-                  key={tab.id}
-                  className={`app-chat__tab-item ${tab.isActive ? 'app-chat__tab-item--active' : ''}`}
+          <div className="app-chat__tabs-list">
+            {tabs.map((tab) => (
+              <div
+                key={tab.id}
+                className={`app-chat__tab-item ${tab.isActive ? 'app-chat__tab-item--active' : ''}`}
+              >
+                <button
+                  type="button"
+                  className="app-chat__tab-button"
+                  onClick={(e) => handleTabClick(e, tab.id)}
+                  aria-label={tab.label}
                 >
-                  <button
-                    type="button"
-                    className="app-chat__tab-button"
-                    onClick={(e) => handleTabClick(e, tab.id)}
-                    aria-label={tab.label}
-                  >
-                    <span className="app-chat__tab-label">{tab.label}</span>
-                  </button>
-                  <IconButton
-                    icon={MdClose}
-                    aria-label="Close tab"
-                    size="xs"
-                    variant="minimal"
-                    shape="rounded"
-                    className="app-chat__tab-close"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      onCloseTab?.(tab.id);
-                    }}
-                  />
-                </div>
-              ))}
-            </div>
-            <IconButton
-              icon={MdAdd}
-              aria-label="New tab"
-              size="sm"
-              variant="default"
-              shape="rounded"
-              className="app-chat__tab-icon"
-              onClick={onNewTab}
-            />
-          </>
+                  <span className="app-chat__tab-label">{tab.label}</span>
+                </button>
+                <IconButton
+                  icon={MdClose}
+                  aria-label="Close tab"
+                  size="xs"
+                  variant="minimal"
+                  shape="rounded"
+                  className="app-chat__tab-close"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onCloseTab?.(tab.id);
+                  }}
+                />
+              </div>
+            ))}
+          </div>
         ) : (
-          <>
-            <span className="app-chat__tab-label">Identify...</span>
-            <div className="app-chat__tab-actions">
-              <IconButton
-                icon={MdAdd}
-                aria-label="New tab"
-                size="sm"
-                variant="default"
-                shape="rounded"
-                className="app-chat__tab-icon"
-                onClick={onNewTab}
-              />
-            </div>
-          </>
+          <span className="app-chat__tab-label">Identify...</span>
         )}
-      </div>
-
-      {/* Chat header card */}
-      <div className="app-chat__header-card">
-        <h2 className="app-chat__title">Reinvent Strategy</h2>
-        <p className="app-chat__subtitle">
-          Identify the next best move for every client and account
-        </p>
       </div>
 
       {/* Message area */}
@@ -277,29 +263,6 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
             </p>
           </div>
         )}
-      </div>
-
-      {/* CTA options with checkboxes */}
-      <div className="app-chat__options">
-        <label className="app-chat__option app-chat__option--selected">
-          <input
-            type="radio"
-            name="strategy-option"
-            defaultChecked
-            className="app-chat__checkbox"
-            disabled={isStreaming}
-          />
-          <span className="app-chat__option-text">Yes, let's do it</span>
-        </label>
-        <label className="app-chat__option">
-          <input
-            type="radio"
-            name="strategy-option"
-            className="app-chat__checkbox"
-            disabled={isStreaming}
-          />
-          <span className="app-chat__option-text">I want to work on a different client</span>
-        </label>
       </div>
 
       {/* Input area */}

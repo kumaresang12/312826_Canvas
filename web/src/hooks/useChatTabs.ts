@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import type { SessionData } from './useSession';
 
@@ -107,18 +107,6 @@ export const useChatTabs = (): UseChatTabsReturn => {
   const updateTabSession = useCallback((tabId: string, session: SessionData | null) => {
     setTabs((prevTabs) => prevTabs.map((tab) => (tab.id === tabId ? { ...tab, session } : tab)));
   }, []);
-
-  // Update active tab when activeTabId changes
-  useEffect(() => {
-    if (activeTabId) {
-      setTabs((prevTabs) =>
-        prevTabs.map((tab) => ({
-          ...tab,
-          isActive: tab.id === activeTabId,
-        }))
-      );
-    }
-  }, [activeTabId]);
 
   // Active tab - computed after tabs are updated
   const activeTab = useMemo(() => {

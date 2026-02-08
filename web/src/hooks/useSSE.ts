@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken } from '../auth/authUtils';
-import { mockChatStream } from '../mocks/mockChatStream';
 
 export interface SSEMessage {
   type: 'stream_start' | 'content' | 'stream_end' | 'error';
@@ -10,7 +9,8 @@ export interface SSEMessage {
 }
 
 export interface UseSSEOptions {
-  sessionId: string;
+  projectId: string;
+  chatSessionId: string;
   onMessage?: (message: SSEMessage) => void;
   onComplete?: () => void;
   onError?: (error: Error) => void;
@@ -26,28 +26,22 @@ export interface UseSSEReturn {
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
-// Enable mock mode when API is not available
-const USE_MOCK_STREAM = true;
-
 /**
  * Hook for managing Server-Sent Events (SSE) streaming
  * Handles streaming assistant responses with proper cleanup
  * Uses fetch with ReadableStream to support POST requests
  */
 export function useSSE(options: UseSSEOptions): UseSSEReturn {
-  const { sessionId, onMessage, onComplete, onError, enabled = true } = options;
+  const { projectId, chatSessionId, onMessage, onComplete, onError, enabled = true } = options;
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
-  const mockStreamAbortedRef = useRef<boolean>(false);
 
   const stopStream = useCallback(() => {
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
       abortControllerRef.current = null;
     }
-    // Mark mock stream as aborted
-    mockStreamAbortedRef.current = true;
     setIsStreaming(false);
   }, []);
 
@@ -56,7 +50,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       // Close any existing stream
       stopStream();
 
-      if (!enabled || !sessionId) {
+      if (!enabled || !projectId || !chatSessionId) {
         return;
       }
 
@@ -74,63 +68,10 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       const controller = new AbortController();
       abortControllerRef.current = controller;
 
-      // Mock mode: simulate streaming response using async generator
-      if (USE_MOCK_STREAM) {
-        // Reset abort flag
-        mockStreamAbortedRef.current = false;
-
-        // Consume the async generator stream
-        (async () => {
-          try {
-            for await (const event of mockChatStream(40)) {
-              // Check if stream was aborted
-              if (controller.signal.aborted || mockStreamAbortedRef.current) {
-                setIsStreaming(false);
-                return;
-              }
-
-              // Handle stream_start
-              if (event.type === 'stream_start') {
-                onMessage?.({ type: 'stream_start' });
-                continue;
-              }
-
-              // Handle content chunks
-              if (event.type === 'content') {
-                onMessage?.({
-                  type: 'content',
-                  content: event.content,
-                });
-                continue;
-              }
-
-              // Handle stream_end
-              if (event.type === 'stream_end') {
-                onMessage?.({ type: 'stream_end' });
-                setIsStreaming(false);
-                onComplete?.();
-                return;
-              }
-            }
-          } catch (err) {
-            if (controller.signal.aborted || mockStreamAbortedRef.current) {
-              return;
-            }
-            const streamError =
-              err instanceof Error ? err : new Error('Failed to process mock stream');
-            setError(streamError);
-            setIsStreaming(false);
-            onError?.(streamError);
-          }
-        })();
-
-        return;
-      }
-
-      // Real API mode: use fetch with ReadableStream
+      // Real API: use fetch with ReadableStream
       try {
         // Use fetch with ReadableStream for POST requests
-        const streamUrl = `${API_BASE_URL}/v1/chat/stream`;
+        const streamUrl = `${API_BASE_URL}/v1/projects/${projectId}/chat-sessions/${chatSessionId}/stream`;
         const response = await fetch(streamUrl, {
           method: 'POST',
           headers: {
@@ -193,8 +134,21 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   break;
                 }
 
-                // Skip empty lines and non-data lines
-                if (!line.trim() || !line.startsWith('data: ')) {
+                // Skip empty lines
+                if (!line.trim()) {
+                  continue;
+                }
+
+                // Handle [DONE] marker
+                if (line.trim() === 'data: [DONE]') {
+                  setIsStreaming(false);
+                  onComplete?.();
+                  reader.cancel();
+                  return;
+                }
+
+                // Skip non-data lines
+                if (!line.startsWith('data: ')) {
                   continue;
                 }
 
@@ -260,15 +214,15 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         onError?.(streamError);
       }
     },
-    [sessionId, enabled, onMessage, onComplete, onError, stopStream]
+    [projectId, chatSessionId, enabled, onMessage, onComplete, onError, stopStream]
   );
 
-  // Cleanup on unmount or when sessionId changes
+  // Cleanup on unmount or when projectId/chatSessionId changes
   useEffect(() => {
     return () => {
       stopStream();
     };
-  }, [stopStream, sessionId]);
+  }, [stopStream, projectId, chatSessionId]);
 
   return {
     isStreaming,

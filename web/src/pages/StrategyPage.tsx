@@ -3,7 +3,6 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import {
-  ApiError,
   useCreateChatSession,
   useGetChatSession,
   type GetChatSessionResponse,
@@ -74,15 +73,15 @@ const StrategyPage: React.FC = () => {
       hasInitializedRef.current = true;
 
       // STEP 1: Fetch chat session
-      let chatSessionData: GetChatSessionResponse | null = null;
+      let chatSessionResponse: GetChatSessionResponse | null = null;
 
       try {
-        chatSessionData = await getChatSession(projectId);
+        chatSessionResponse = await getChatSession(projectId);
 
-        // If response exists AND chat_id exists
-        if (chatSessionData && chatSessionData.chat_id) {
-          // Initialize chat and send initial message
-          setChatSessionId(chatSessionData.chat_id);
+        // Check if chat session was found and has data with chat_id
+        if (chatSessionResponse?.found && chatSessionResponse?.data?.chat_id) {
+          // Chat session exists - initialize chat and send initial message
+          setChatSessionId(chatSessionResponse.data.chat_id);
 
           // Get initial message from location state (in case state variable hasn't updated yet)
           const currentInitialMessage =
@@ -93,7 +92,7 @@ const StrategyPage: React.FC = () => {
           navigate(`/playground/${projectId}`, {
             replace: true,
             state: {
-              sessionId: chatSessionData.chat_id,
+              sessionId: chatSessionResponse.data.chat_id,
               initialMessage: currentInitialMessage,
             },
           });
@@ -102,31 +101,22 @@ const StrategyPage: React.FC = () => {
           setIsPageLoading(false);
           return;
         }
-      } catch (err) {
-        // Check if error is 404 (chat session not found - this is expected)
-        const isNotFoundError =
-          (err instanceof ApiError && err.status === 404) ||
-          (err instanceof Error &&
-            (err.message.includes('No chat session found') || err.message.includes('404'))) ||
-          (err as { response?: { status?: number; data?: { detail?: string } } })?.response
-            ?.status === 404 ||
-          (err as { response?: { data?: { detail?: string } } })?.response?.data?.detail?.includes(
-            'No chat session found'
-          );
 
-        if (isNotFoundError) {
-          // This is expected - chat session doesn't exist yet
-          // Proceed to STEP 2 to create chat session
-        } else {
-          // Real error - hide loader and show error
-          console.error('Failed to load chat session:', err);
-          setError(
-            err instanceof Error ? err : new Error('Unable to load chat session. Please try again.')
-          );
-          setIsPageLoading(false);
-          hasInitializedRef.current = false; // Allow retry on error
-          return;
+        // If found is false or data is null, chat session doesn't exist
+        // This is expected - proceed to STEP 2 to create chat session
+        if (!chatSessionResponse?.found || !chatSessionResponse?.data) {
+          // Chat session doesn't exist - proceed to create it
+          // (No error, this is expected behavior)
         }
+      } catch (err) {
+        // Real error - hide loader and show error
+        console.error('Failed to load chat session:', err);
+        setError(
+          err instanceof Error ? err : new Error('Unable to load chat session. Please try again.')
+        );
+        setIsPageLoading(false);
+        hasInitializedRef.current = false; // Allow retry on error
+        return;
       }
 
       // STEP 2: Create chat session (loader remains ON)
