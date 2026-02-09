@@ -1,28 +1,31 @@
 import {
-  ReactFlow,
+  applyNodeChanges,
   Background,
   BackgroundVariant,
-  applyNodeChanges,
+  Controls,
+  ReactFlow,
+  type EdgeTypes,
   type Node,
   type NodeChange,
   type NodeTypes,
-  type EdgeTypes,
 } from '@xyflow/react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import strategyFlowJson from '../../data/strategy-flow.json';
 import {
+  addStepAtEnd,
   copyStep,
   duplicateStep,
   getSeriesRenumberReplace,
   insertStepAt,
   moveStepTo,
+  removeStep,
   renumberNestedAfterMove,
   renumberSeriesAfterMove,
   renumberSourceSiblingsAfterMove,
-  removeStep,
 } from '../../utils/strategyFlowCrud';
+import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
 import {
   getOrderedStepsWithLayout,
   PHASE_COLUMN_WIDTH,
@@ -31,19 +34,18 @@ import {
   STEP_X_OFFSET,
   strategyFlowToReactFlow,
 } from '../../utils/strategyFlowToReactFlow';
-import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
-import { assertValidStrategyFlow } from '../../utils/strategyFlowTypes';
 import type { StrategyFlowDocument, StrategyFlowStep } from '../../utils/strategyFlowTypes';
+import { assertValidStrategyFlow } from '../../utils/strategyFlowTypes';
 
-import PhaseNode from './PhaseNode';
+import AddStepNode from './AddStepNode';
 import SingleLineEdge from './SingleLineEdge';
 import StepNode from './StepNode';
 
 import '@xyflow/react/dist/style.css';
 
 const nodeTypes: NodeTypes = {
-  phaseNode: PhaseNode as NodeTypes['phaseNode'],
   stepNode: StepNode as NodeTypes['stepNode'],
+  addStepNode: AddStepNode as NodeTypes['addStepNode'],
 };
 
 const edgeTypes: EdgeTypes = {
@@ -56,12 +58,8 @@ function getInitialDoc(): StrategyFlowDocument {
   return doc as StrategyFlowDocument;
 }
 
-/** Y offset of first step row inside a phase (header + gap so no overlap). */
-const STEP_TOP_OFFSET = STEP_FIRST_ROW_OFFSET;
-
 /**
- * Strategy flowchart view: loads strategy-flow.json and renders phases/steps with React Flow.
- * Steps can be dragged to a new position; the step is unlinked from its parent and moved to the drop row.
+ * Strategy flowchart view: loads strategy-flow.json and renders a horizontal linear flow of steps.
  */
 export interface StrategyFlowViewProps {
   /** When set, step details are shown in the bottom panel instead of the right panel. */
@@ -73,8 +71,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   const [doc, setDoc] = useState<StrategyFlowDocument>(getInitialDoc);
   const [nodes, setNodes] = useState<Node[]>(() => strategyFlowToReactFlow(getInitialDoc()).nodes);
   const [edges, setEdges] = useState(() => strategyFlowToReactFlow(getInitialDoc()).edges);
-  const nodesRef = useRef<Node[]>(nodes);
-  nodesRef.current = nodes;
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -143,17 +139,15 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     });
   }, []);
 
-  const handlePhaseTitleChange = useCallback(
-    (phaseId: string, title: string) => {
-      const trimmed = title.trim();
-      if (!trimmed) return;
-      setDoc({
-        ...doc,
-        phases: doc.phases.map((p) => (p.id === phaseId ? { ...p, title: trimmed } : p)),
-      });
-    },
-    [doc]
-  );
+  const handleAddStepAtEnd = useCallback(() => {
+    setDoc((prev) => {
+      try {
+        return addStepAtEnd(prev);
+      } catch {
+        return prev;
+      }
+    });
+  }, []);
 
   useEffect(() => {
     const { nodes: nextNodes, edges: nextEdges } = strategyFlowToReactFlow(doc);
@@ -170,10 +164,10 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
           },
         };
       }
-      if (n.type === 'phaseNode') {
+      if (n.type === 'addStepNode') {
         return {
           ...n,
-          data: { ...n.data, onPhaseTitleChange: handlePhaseTitleChange },
+          data: { ...n.data, onAddStepAtEnd: handleAddStepAtEnd },
         };
       }
       return n;
@@ -186,7 +180,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     handleDuplicateStep,
     handleDeleteStep,
     handleAddStepBelow,
-    handlePhaseTitleChange,
+    handleAddStepAtEnd,
   ]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
@@ -196,7 +190,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   const onNodeDragStop = useCallback(
     (_: React.MouseEvent, draggedNode: Node) => {
       const stepId = draggedNode.id;
-      const nodesList = nodesRef.current;
+      const nodesList = nodes;
 
       const phaseNodes = nodesList
         .filter((n) => n.type === 'phaseNode')
@@ -249,7 +243,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         );
 
         const phaseY = targetPhaseNode?.position.y ?? 0;
-        const relativeY = absY - phaseY - STEP_TOP_OFFSET;
+        const relativeY = absY - phaseY - STEP_FIRST_ROW_OFFSET;
         const targetRow = Math.max(
           0,
           Math.min(Math.round(relativeY / STEP_ROW_HEIGHT), orderedWithout.length)
@@ -312,43 +306,23 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         // Move invalid; doc unchanged, effect will reset nodes
       }
     },
-    [doc]
+    [doc, nodes]
   );
 
   return (
     <div className="strategy-flow-view">
-      {/* SVG defs for phase-colored edge arrowheads (referenced by markerEnd on edges) */}
+      {/* SVG defs for edge connection dots (green circles at line ends) */}
       <svg aria-hidden="true" className="strategy-flow-edge-markers-defs">
         <defs>
           <marker
-            id="strategy-flow-arrow-phase-1"
-            markerWidth={10}
-            markerHeight={10}
-            refX={9}
-            refY={3}
+            id="strategy-flow-edge-dot"
+            markerWidth={8}
+            markerHeight={8}
+            refX={4}
+            refY={4}
             orient="auto"
           >
-            <path d="M0,0 L0,6 L9,3 z" fill="#2BB0A6" />
-          </marker>
-          <marker
-            id="strategy-flow-arrow-phase-2"
-            markerWidth={10}
-            markerHeight={10}
-            refX={9}
-            refY={3}
-            orient="auto"
-          >
-            <path d="M0,0 L0,6 L9,3 z" fill="#F4A261" />
-          </marker>
-          <marker
-            id="strategy-flow-arrow-phase-3"
-            markerWidth={10}
-            markerHeight={10}
-            refX={9}
-            refY={3}
-            orient="auto"
-          >
-            <path d="M0,0 L0,6 L9,3 z" fill="#9B59B6" />
+            <circle cx={4} cy={4} r={3} fill="#4ab8b3" />
           </marker>
         </defs>
       </svg>
@@ -368,6 +342,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         className="strategy-flow-react-flow"
       >
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />
+        <Controls position="left" showInteractive={false} />
       </ReactFlow>
     </div>
   );

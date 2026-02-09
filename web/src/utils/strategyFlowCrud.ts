@@ -24,7 +24,11 @@ function letterSuffix(index: number): string {
 }
 
 /** Generate a new step id under parent (e.g. step-12 -> step-12-a, step-12-a -> step-12-a-01). */
-export function generateStepId(parentId: string | null, siblingIndex: number, existingStepIds: Set<string>): string {
+export function generateStepId(
+  parentId: string | null,
+  siblingIndex: number,
+  existingStepIds: Set<string>
+): string {
   if (parentId == null) {
     let n = 1;
     while (existingStepIds.has(`step-${n}`)) n++;
@@ -32,7 +36,9 @@ export function generateStepId(parentId: string | null, siblingIndex: number, ex
   }
   const base = parentId.replace(/^step-/, '');
   const lastPart = base.split('-').pop() ?? '';
-  const suffix = /^\d+$/.test(lastPart) ? letterSuffix(siblingIndex) : (siblingIndex + 1).toString().padStart(2, '0');
+  const suffix = /^\d+$/.test(lastPart)
+    ? letterSuffix(siblingIndex)
+    : (siblingIndex + 1).toString().padStart(2, '0');
   const id = `${parentId}-${suffix}`;
   return existingStepIds.has(id) ? nextStepId(parentId, existingStepIds) : id;
 }
@@ -62,11 +68,13 @@ export function insertStepAt(
     .filter((s) => s.phaseId === phaseId && s.parentStepId === parentStepId)
     .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
 
-  const newId = payload.id && !stepIds.has(payload.id) ? payload.id : generateStepId(parentStepId, index, stepIds);
+  const newId =
+    payload.id && !stepIds.has(payload.id)
+      ? payload.id
+      : generateStepId(parentStepId, index, stepIds);
   const maxOrder = doc.steps.length > 0 ? Math.max(...doc.steps.map((s) => s.order), 0) : 0;
 
-  const stepIndex =
-    typeof payload.stepIndex === 'number' ? payload.stepIndex : undefined;
+  const stepIndex = typeof payload.stepIndex === 'number' ? payload.stepIndex : undefined;
   const newStep: StrategyFlowStep = {
     ...payload,
     id: newId,
@@ -166,9 +174,17 @@ export function removeStep(
         steps: doc.steps.map((s) => {
           if (s.parentStepId === stepId) {
             const i = directChildren.findIndex((c) => c.id === s.id);
-            return { ...s, parentStepId: newParentId, layout: { ...s.layout, rowIndex: insertAt + i } };
+            return {
+              ...s,
+              parentStepId: newParentId,
+              layout: { ...s.layout, rowIndex: insertAt + i },
+            };
           }
-          if (s.phaseId === phaseId && (s.parentStepId ?? null) === newParentId && s.id !== stepId) {
+          if (
+            s.phaseId === phaseId &&
+            (s.parentStepId ?? null) === newParentId &&
+            s.id !== stepId
+          ) {
             const idx = siblings.findIndex((sib) => sib.id === s.id);
             if (idx >= 0 && idx > stepRowIndex) {
               const currentRow = s.layout?.rowIndex ?? idx;
@@ -283,10 +299,17 @@ export function reorderSteps(
   parentStepId: string | null,
   orderedStepIds: string[]
 ): StrategyFlowDocument {
-  const siblings = doc.steps.filter((s) => s.phaseId === phaseId && s.parentStepId === parentStepId);
+  const siblings = doc.steps.filter(
+    (s) => s.phaseId === phaseId && s.parentStepId === parentStepId
+  );
   const siblingIds = new Set(siblings.map((s) => s.id));
-  if (orderedStepIds.length !== siblingIds.size || orderedStepIds.some((id) => !siblingIds.has(id))) {
-    throw new Error('orderedStepIds must match exactly the sibling step ids for that phase and parent');
+  if (
+    orderedStepIds.length !== siblingIds.size ||
+    orderedStepIds.some((id) => !siblingIds.has(id))
+  ) {
+    throw new Error(
+      'orderedStepIds must match exactly the sibling step ids for that phase and parent'
+    );
   }
 
   const rowIndexById = new Map<string, number>();
@@ -328,7 +351,8 @@ export function moveStepTo(
 ): StrategyFlowDocument {
   const step = doc.steps.find((s) => s.id === stepId);
   if (!step) throw new Error(`Step not found: ${stepId}`);
-  if (!doc.phases.some((p) => p.id === targetPhaseId)) throw new Error(`Phase not found: ${targetPhaseId}`);
+  if (!doc.phases.some((p) => p.id === targetPhaseId))
+    throw new Error(`Phase not found: ${targetPhaseId}`);
   if (targetParentStepId != null && !doc.steps.some((s) => s.id === targetParentStepId)) {
     throw new Error(`Parent step not found: ${targetParentStepId}`);
   }
@@ -392,6 +416,35 @@ function getTopLevelStepIdsInOrder(doc: StrategyFlowDocument): string[] {
 }
 
 /**
+ * Add a new top-level step at the end of the linear flow and connect it with an edge from the previous last step.
+ * Returns validated document.
+ */
+export function addStepAtEnd(doc: StrategyFlowDocument): StrategyFlowDocument {
+  const topLevelIds = getTopLevelStepIdsInOrder(doc);
+  if (topLevelIds.length === 0) return doc;
+  const lastId = topLevelIds[topLevelIds.length - 1];
+  const lastStep = doc.steps.find((s) => s.id === lastId);
+  if (!lastStep) return doc;
+  const siblings = doc.steps
+    .filter((s) => s.phaseId === lastStep.phaseId && s.parentStepId === null)
+    .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+  const nextDoc = insertStepAt(doc, lastStep.phaseId, null, siblings.length, {
+    title: 'New Step',
+    phaseId: lastStep.phaseId,
+    parentStepId: null,
+  });
+  const newStep = nextDoc.steps.find(
+    (s) => s.order === Math.max(...nextDoc.steps.map((x) => x.order))
+  );
+  if (!newStep) return nextDoc;
+  const newEdges = [
+    ...nextDoc.edges,
+    { id: `e-${lastId}-${newStep.id}`, source: lastId, target: newStep.id },
+  ];
+  return { ...nextDoc, edges: newEdges };
+}
+
+/**
  * Copy a step and insert it as a new top-level step (right after the source if top-level, or right after the step's top-level ancestor if it's a sub-step).
  * The copy always becomes a new main step (step-N); subsequent top-level steps shift down.
  * Returns validated document.
@@ -404,8 +457,7 @@ export function copyStep(doc: StrategyFlowDocument, stepId: string): StrategyFlo
   if (doc.steps.some((s) => s.id === tempId)) return doc;
 
   const topLevelIds = getTopLevelStepIdsInOrder(doc);
-  const insertAfterId =
-    step.parentStepId === null ? stepId : getTopLevelAncestorId(doc, stepId);
+  const insertAfterId = step.parentStepId === null ? stepId : getTopLevelAncestorId(doc, stepId);
   if (!insertAfterId) return doc;
 
   const insertAfterIndex = topLevelIds.indexOf(insertAfterId);
@@ -476,9 +528,7 @@ function copyAsNewTopLevelStep(
   let globalOrder = 1;
   const stepsWithOrder = stepsWithCopy.map((s) => ({ ...s, order: globalOrder++ }));
 
-  let newEdges = doc.edges.filter(
-    (e) => !(e.source === prevStepId && e.target === nextStepId)
-  );
+  let newEdges = doc.edges.filter((e) => !(e.source === prevStepId && e.target === nextStepId));
   newEdges = [...newEdges, { id: `e-${prevStepId}-${tempId}`, source: prevStepId, target: tempId }];
   if (nextStepId) {
     newEdges.push({ id: `e-${tempId}-${nextStepId}`, source: tempId, target: nextStepId });
@@ -572,9 +622,7 @@ function duplicateNestedStep(
   const stepsWithOrder = stepsWithCopy.map((s) => ({ ...s, order: globalOrder++ }));
 
   const nextSiblingId = siblings[sourceIndex + 1]?.id;
-  let newEdges = doc.edges.filter(
-    (e) => !(e.source === stepId && e.target === nextSiblingId)
-  );
+  let newEdges = doc.edges.filter((e) => !(e.source === stepId && e.target === nextSiblingId));
   newEdges = [...newEdges, { id: `e-${stepId}-${tempId}`, source: stepId, target: tempId }];
   if (nextSiblingId) {
     newEdges.push({ id: `e-${tempId}-${nextSiblingId}`, source: tempId, target: nextSiblingId });
@@ -593,7 +641,7 @@ function duplicateNestedStep(
  * Apply id replacements to a string (step id or reference). Handles exact match and prefix match for nested ids (step-7-a -> step-8-a).
  */
 function applyIdReplacements(id: string, replacements: [string, string][]): string {
-  let out = id;
+  const out = id;
   for (const [from, to] of replacements) {
     if (out === from) return to;
     if (out.startsWith(from + '-')) return to + out.slice(from.length);
@@ -648,7 +696,7 @@ export function renumberSeriesAfterMove(
   movedStepId: string,
   targetPhaseId: string,
   targetParentStepId: string | null,
-  targetIndex: number
+  _targetIndex: number
 ): StrategyFlowDocument {
   if (targetParentStepId !== null) return doc;
 
@@ -728,9 +776,7 @@ export function renumberNestedAfterMove(
   if (targetParentStepId === null) return doc;
 
   const siblings = doc.steps
-    .filter(
-      (s) => s.phaseId === targetPhaseId && s.parentStepId === targetParentStepId
-    )
+    .filter((s) => s.phaseId === targetPhaseId && s.parentStepId === targetParentStepId)
     .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
   if (siblings.length === 0) return doc;
 
@@ -925,15 +971,20 @@ export function duplicateStepWithOptions(
   const originalSiblingIndex = siblingsOfOriginal.findIndex((s) => s.id === stepId);
 
   sortedToClone.forEach((s) => {
-    const newParentId = s.parentStepId ? idMap.get(s.parentStepId) ?? null : null;
+    const newParentId = s.parentStepId ? (idMap.get(s.parentStepId) ?? null) : null;
     let newId: string;
     if (s.id === stepId) {
       const insertAt = requestedIndex !== undefined ? requestedIndex : originalSiblingIndex + 1;
       newId = generateStepId(parentStepId, insertAt, stepIds);
     } else {
-      const sameParentSiblings = sortedToClone.filter((x) => x.parentStepId === s.parentStepId).sort(orderByParentThenRow);
+      const sameParentSiblings = sortedToClone
+        .filter((x) => x.parentStepId === s.parentStepId)
+        .sort(orderByParentThenRow);
       const indexAmongSiblings = sameParentSiblings.findIndex((x) => x.id === s.id);
-      newId = generateStepId(newParentId!, indexAmongSiblings, stepIds);
+      if (newParentId === null) {
+        throw new Error('Parent ID not found in idMap');
+      }
+      newId = generateStepId(newParentId, indexAmongSiblings, stepIds);
     }
     idMap.set(s.id, newId);
     stepIds.add(newId);
@@ -942,13 +993,18 @@ export function duplicateStepWithOptions(
   const insertAtIndex = requestedIndex !== undefined ? requestedIndex : originalSiblingIndex + 1;
 
   const duplicatedSteps: StrategyFlowStep[] = sortedToClone.map((s) => {
-    const newId = idMap.get(s.id)!;
-    const newParentId = s.parentStepId ? idMap.get(s.parentStepId)! : null;
+    const newId = idMap.get(s.id);
+    if (!newId) {
+      throw new Error(`Step ID ${s.id} not found in idMap`);
+    }
+    const newParentId = s.parentStepId ? (idMap.get(s.parentStepId) ?? null) : null;
     const isRootDuplicate = s.id === stepId;
     const sameParentDuplicated = sortedToClone
       .filter((x) => (x.parentStepId ?? '') === (s.parentStepId ?? ''))
       .sort(orderByParentThenRow);
-    const rowIndex = isRootDuplicate ? insertAtIndex : sameParentDuplicated.findIndex((x) => x.id === s.id);
+    const rowIndex = isRootDuplicate
+      ? insertAtIndex
+      : sameParentDuplicated.findIndex((x) => x.id === s.id);
     return {
       ...s,
       id: newId,
@@ -982,7 +1038,11 @@ export function duplicateStepWithOptions(
   const newEdges = [...doc.edges];
   duplicatedSteps.forEach((s) => {
     if (s.parentStepId) {
-      newEdges.push({ id: `e-sub-${s.parentStepId}-${s.id}`, source: s.parentStepId, target: s.id });
+      newEdges.push({
+        id: `e-sub-${s.parentStepId}-${s.id}`,
+        source: s.parentStepId,
+        target: s.id,
+      });
     }
   });
 
