@@ -1,0 +1,71 @@
+{
+  "$schema": "workflow-definition",
+  "version": "1",
+  "workflow": {
+    "id": "workflow-technology-reinvention",
+    "title": "Technology Reinvention"
+  },
+  "phases": [
+    {
+      "id": "phase-1",
+      "phaseIndex": 1,
+      "title": "Discover & Envision",
+      "description": "Initial discovery and envisioning stages.",
+      "status": "completed",
+      "color": "#2BB0A6",
+      "order": 1,
+      "layout": { "columnIndex": 0 }
+    },
+    {
+      "id": "phase-2",
+      "phaseIndex": 2,
+      "title": "Design & Implement",
+      "description": "Design and implementation.",
+      "status": "in_progress",
+      "color": "#F4A261",
+      "order": 2,
+      "layout": { "columnIndex": 1 }
+    },
+    {
+      "id": "phase-3",
+      "phaseIndex": 3,
+      "title": "Run & Evolve",
+      "description": "Post-implementation and evolution.",
+      "status": "not_started",
+      "color": "#9B59B6",
+      "order": 3,
+      "layout": { "columnIndex": 2 }
+    }
+  ],
+  "steps": [
+    { "id": "step-1", "phaseId": "phase-1", "parentStepId": null, "title": "Discovery", "description": "Stakeholder and context discovery.", "count": 4, "order": 1, "stepIndex": 1, "status": "completed", "stepType": "independent", "layout": { "rowIndex": 0 } },
+    { "id": "step-2", "phaseId": "phase-1", "parentStepId": null, "title": "North Star Definition", "description": "Define vision and success criteria.", "count": 3, "order": 2, "stepIndex": 2, "status": "completed", "stepType": "prerequisite", "mapStepId": "step-1", "layout": { "rowIndex": 1 } },
+    { "id": "step-3", "phaseId": "phase-1", "parentStepId": null, "title": "Program Definition", "description": "Define program scope.", "count": 4, "order": 3, "stepIndex": 3, "status": "completed", "stepType": "prerequisite", "mapStepId": "step-2", "layout": { "rowIndex": 2 } },
+    { "id": "step-4", "phaseId": "phase-2", "parentStepId": null, "title": "Build & Configuration", "description": "Solution build and configuration.", "count": 4, "order": 4, "stepIndex": 4, "status": "completed", "stepType": "prerequisite", "mapStepId": "step-3", "layout": { "rowIndex": 0 } },
+    { "id": "step-5", "phaseId": "phase-2", "parentStepId": null, "title": "Quality Engineering", "description": "Quality engineering and testing.", "count": 1, "order": 5, "stepIndex": 5, "status": "in_progress", "stepType": "prerequisite", "mapStepId": "step-4", "hasActions": true, "layout": { "rowIndex": 1 } },
+    { "id": "step-5-a", "phaseId": "phase-2", "parentStepId": "step-5", "title": "Plan Testing", "description": "Test planning and strategy.", "count": 3, "order": 1, "status": "in_progress", "layout": { "rowIndex": 0 } },
+    { "id": "step-5-a-01", "phaseId": "phase-2", "parentStepId": "step-5-a", "title": "Functional Testing", "description": "Functional test execution.", "count": null, "order": 1, "status": "completed", "layout": { "rowIndex": 0 } },
+    { "id": "step-5-a-02", "phaseId": "phase-2", "parentStepId": "step-5-a", "title": "Technical Testing", "description": "Technical test execution.", "count": null, "order": 2, "status": "started", "layout": { "rowIndex": 1 } },
+    { "id": "step-6", "phaseId": "phase-2", "parentStepId": null, "title": "Go-Live Management", "description": "Go-live planning and cutover.", "count": 4, "order": 6, "stepIndex": 6, "status": "not_started", "stepType": "prerequisite", "mapStepId": "step-5", "layout": { "rowIndex": 2 } },
+    { "id": "step-7", "phaseId": "phase-3", "parentStepId": null, "title": "Post Go-Live Support", "description": "Stabilization and hypercare.", "count": 4, "order": 7, "stepIndex": 7, "status": "not_started", "stepType": "prerequisite", "mapStepId": "step-6", "layout": { "rowIndex": 0 } },
+    { "id": "step-8", "phaseId": "phase-3", "parentStepId": null, "title": "Operations Execution", "description": "Ongoing operations.", "count": 3, "order": 8, "stepIndex": 8, "status": "not_started", "stepType": "prerequisite", "mapStepId": "step-7", "layout": { "rowIndex": 1 } }
+  ],
+  "edges": [
+    { "id": "e-1-2", "source": "step-1", "target": "step-2" },
+    { "id": "e-2-3", "source": "step-2", "target": "step-3" },
+    { "id": "e-3-4", "source": "step-3", "target": "step-4" },
+    { "id": "e-4-5", "source": "step-4", "target": "step-5" },
+    { "id": "e-5-6", "source": "step-5", "target": "step-6" },
+    { "id": "e-6-7", "source": "step-6", "target": "step-7" },
+    { "id": "e-7-8", "source": "step-7", "target": "step-8" }
+  ],
+  "execution": {
+    "activePhaseId": "phase-2",
+    "status": "paused",
+    "progress": { "success": 10, "warning": 1, "failed": 0, "percentage": 71, "timeElapsed": "03:35" },
+    "stepStates": {
+      "step-1": { "status": "success", "output": "Discovery completed" },
+      "step-5-a-01": { "status": "success", "output": "Functional testing completed" }
+    }
+  }
+}

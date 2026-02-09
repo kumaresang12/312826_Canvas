@@ -20,6 +20,7 @@ import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 export const ROUTE_PATHS = {
   HOME: '/home',
   CANVAS: '/canvas',
+  STRATEGY: '/strategy',
   EXAMPLE: '/example',
   PLAYGROUND: '/playground',
   TYPOGRAPHY_DEMO: '/typography-demo',
@@ -56,6 +57,17 @@ export const routes: RouteObject[] = [
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
     ],
+  },
+  {
+    path: ROUTE_PATHS.STRATEGY,
+    element: (
+      <ProtectedRoute>
+        <StrategyPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
   },
   {
     path: `${ROUTE_PATHS.PLAYGROUND}/:projectId`,

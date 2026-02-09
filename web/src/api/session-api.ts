@@ -42,13 +42,30 @@ export function useCreateSession() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
+      let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
       try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
+        const text = await response.text();
+        if (text) {
+          try {
+            const errorData = JSON.parse(text) as Record<string, unknown>;
+            const detail =
+              errorData.detail ??
+              errorData.message ??
+              errorData.error ??
+              (typeof errorData.details === 'string' ? errorData.details : null);
+            errorMessage = detail ? String(detail) : errorMessage;
+            // For 500, append raw body in dev so you can see server error details
+            if (response.status === 500 && import.meta.env.DEV && text.length < 500) {
+              errorMessage += ` — Server response: ${text}`;
+            } else if (response.status === 500 && import.meta.env.DEV) {
+              errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
+            }
+          } catch {
+            errorMessage += ` — ${text.slice(0, 200)}`;
+          }
+        }
       } catch {
-        // If response is not JSON, use status text
-        errorMessage = response.statusText || errorMessage;
+        // ignore
       }
       throw new Error(errorMessage);
     }
