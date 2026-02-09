@@ -4,6 +4,7 @@
  */
 
 import type { Node, Edge } from '@xyflow/react';
+
 import type {
   StrategyFlowDocument,
   StrategyFlowPhase,
@@ -35,7 +36,10 @@ export function getOrderedStepsWithLayout(
   byPhase.forEach((s) => {
     const key = s.parentStepId ?? null;
     if (!byParent.has(key)) byParent.set(key, []);
-    byParent.get(key)!.push(s);
+    const parentList = byParent.get(key);
+    if (parentList) {
+      parentList.push(s);
+    }
   });
   byParent.forEach((list) =>
     list.sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order))
@@ -90,7 +94,10 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
   const nodes: Node[] = [];
 
   // Steps per phase in display order with row/indent
-  const stepsByPhase = new Map<string, { step: StrategyFlowStep; rowIndex: number; indentLevel: number }[]>();
+  const stepsByPhase = new Map<
+    string,
+    { step: StrategyFlowStep; rowIndex: number; indentLevel: number }[]
+  >();
   doc.phases.forEach((phase) => {
     const ordered = getOrderedStepsWithLayout(doc.steps, phase.id);
     stepsByPhase.set(phase.id, ordered);
@@ -103,7 +110,8 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
     (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
   );
   sortedPhases.forEach((phase) => {
-    const layout = phaseLayout.get(phase.id)!;
+    const layout = phaseLayout.get(phase.id);
+    if (!layout) return;
     nodes.push({
       id: phase.id,
       type: 'phaseNode',
@@ -148,9 +156,8 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
       if (step.parentStepId === null) topLevelSteps.push(step);
     });
   });
-  topLevelSteps.sort(
-    (a, b) => (a.stepIndex ?? a.order) - (b.stepIndex ?? b.order)
-  );
+  // Global sequence: use order so steps 1..N flow correctly across phases (stepIndex is per-phase)
+  topLevelSteps.sort((a, b) => a.order - b.order);
 
   const phaseIdToColor = new Map<string, string>();
   doc.phases.forEach((p) => {

@@ -4,12 +4,13 @@ import { useCallback, useState } from 'react';
 import { MdChevronRight } from 'react-icons/md';
 import { TbGitCompare } from 'react-icons/tb';
 
+import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
+
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
   getInitialStepOverviewFormData,
   isStepOverviewFormValid,
-  type Step,
   type StepOverviewFormData,
 } from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
@@ -18,14 +19,20 @@ import StepUsers from './StepUsers';
 interface StepConfigPanelProps {
   stepId?: string | null;
   phaseId?: string | null;
+  /** Full step data from strategy flow (when opened by clicking a step node). */
   journeyId?: string | null;
-  steps?: Step[];
+  step?: StrategyFlowStep | null;
+  /** Optional close handler for the panel. */
   onClose?: () => void;
   onCancel?: () => void;
   onSave?: (formData: StepOverviewFormData) => void;
 }
 
-const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave, steps = [] }) => {
+const StepConfigPanel: FC<StepConfigPanelProps> = ({ stepId, phaseId, step, onCancel, onSave }) => {
+  // NOTE: props are currently unused in this initial UI stub. They are
+  // intentionally underscore-prefixed to avoid unused-variable lint errors.
+  // TODO: when wiring data loading, use `stepId`/`phaseId` to fetch step details
+  // and call `onClose` from a close action in the panel header.
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
@@ -48,13 +55,15 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave, steps = [
       case 'overview':
         return (
           <StepOverview
+            step={step}
+            stepId={stepId}
+            phaseId={phaseId}
             formData={overviewFormData}
             onFormChange={handleOverviewFormChange}
-            steps={steps}
           />
         );
       case 'agent':
-        return <StepAgent />;
+        return <StepAgent step={step} />;
       case 'users':
         return <StepUsers />;
       case 'history':

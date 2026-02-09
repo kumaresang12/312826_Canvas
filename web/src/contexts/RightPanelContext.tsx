@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useState } from 'react';
 
+import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
+
 /**
  * Right Panel Content Types
  * Defines what can be rendered in the right panel
@@ -17,6 +19,8 @@ export type PanelMode = 'CHAT' | 'ADD_STEP' | 'EDIT_STEP';
 export interface RightPanelContentProps {
   stepId?: string | null;
   phaseId?: string | null;
+  /** Full step data when opening step config from strategy flow (enables showing all details). */
+  step?: StrategyFlowStep | null;
   journeyId?: string | null;
   onClose?: () => void;
 }
