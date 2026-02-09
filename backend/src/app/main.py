@@ -1,16 +1,19 @@
 """FastAPI application factory and setup."""
 
+import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
 
+init_logging()  # Reads log level from settings
 logger = logging.getLogger(__name__)
 
 
@@ -19,7 +22,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """Manage application startup and shutdown events.
 
     Startup:
-    - Initialize logging
+    - Log application startup
     - Validate DB connections
     - Set up resources
 
@@ -29,12 +32,16 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
-    init_logging(settings.log_level)
 
-    yield
-
-    # Shutdown
-    logger.info(f"Shutting down {settings.app_name}")
+    try:
+        yield
+    except asyncio.CancelledError:
+        # Expected during shutdown - suppress verbose traceback
+        logger.debug("Application shutdown initiated")
+        raise
+    finally:
+        # Shutdown
+        logger.info(f"Shutting down {settings.app_name}")
 
 
 def create_app() -> FastAPI:
@@ -49,6 +56,35 @@ def create_app() -> FastAPI:
         description="Backend BFF (Backend for Frontend) API",
         debug=settings.debug,
         lifespan=lifespan,
+        docs_url="/docs",
+        openapi_url="/openapi.json",
+        redoc_url="/redoc",
+    )
+
+    # Configure CORS based on environment
+    # Development: Allow all origins for testing
+    # Production: Restrict to configured origins
+    if settings.debug:
+        allowed_origins = ["*"]
+        allow_credentials = False  # Wildcard cannot be used with credentials=True
+        logger.info("CORS: Development mode - allowing all origins")
+    else:
+        allowed_origins = [
+            "http://localhost:3000",
+            "https://localhost:3000",
+            "http://localhost:5173",
+            "https://localhost:5173",
+        ]
+        allow_credentials = True
+        logger.info(f"CORS: Production mode - allowed origins: {allowed_origins}")
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=allow_credentials,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+        allow_headers=["*"],
+        max_age=3600,  # Cache preflight requests for 1 hour
     )
 
     # Include all API routes
@@ -89,6 +125,14 @@ def create_app() -> FastAPI:
 
 
 app = create_app()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
 
 if __name__ == "__main__":

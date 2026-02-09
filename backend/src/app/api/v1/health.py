@@ -5,7 +5,7 @@ from datetime import UTC, datetime
 
 from fastapi import APIRouter, HTTPException, status
 
-from app.db.dynamodb import tb, tb_init_error
+from app.db.postgres import db, db_init_error
 from app.models.health import HealthResponse
 
 logger = logging.getLogger(__name__)
@@ -25,7 +25,7 @@ async def get_health():
 
 @router.get("/db", tags=["Health"])
 async def get_db_health():
-    """Check database (DynamoDB) connectivity.
+    """Check database (Postgres) connectivity.
 
     Returns:
         Database connection status and details
@@ -33,14 +33,14 @@ async def get_db_health():
     Raises:
         HTTPException: If database is unavailable
     """
-    if tb is not None:
+    if db is not None:
         logger.info("Database health check passed")
         return {
             "status": "ok",
             "db": "connected",
             "checked_at": datetime.now(UTC),
         }
-    error_msg = tb_init_error or "Database not initialized"
+    error_msg = db_init_error or "Database not initialized"
     logger.error(f"Database health check failed: {error_msg}")
     raise HTTPException(
         status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -60,7 +60,7 @@ async def get_readiness():
     """
     # Check critical dependencies
     checks = {
-        "database": tb is not None,
+        "database": db is not None,
     }
 
     all_ready = all(checks.values())

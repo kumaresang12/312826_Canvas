@@ -8,9 +8,10 @@ dependencies = [
     "fastapi",
     "uvicorn",
     "pydantic-settings",
-    "abnosql[dynamodb]",
+    "psycopg[binary]",
     "python-jose[cryptography]",
     "requests",
+    "httpx",
     "python-dotenv (>=1.2.1,<2.0.0)"
 ]
 
@@ -27,6 +28,15 @@ packages = [
     { include = "app", from = "src" }
 ]
 
+[tool.ruff.lint]
+ignore = ["TCH001", "TCH002", "TCH003"]
+
+
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
+[dependency-groups]
+dev = [
+    "ruff (>=0.15.0,<0.16.0)"
+]

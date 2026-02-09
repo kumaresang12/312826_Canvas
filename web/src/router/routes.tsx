@@ -19,8 +19,9 @@ import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 export const ROUTE_PATHS = {
   HOME: '/home',
   CANVAS: '/canvas',
-  EXAMPLE: '/example',
   STRATEGY: '/strategy',
+  EXAMPLE: '/example',
+  PLAYGROUND: '/playground',
   TYPOGRAPHY_DEMO: '/typography-demo',
   ICON_SHOWCASE: '/icon-showcase',
   SUCCESS_TOAST: '/success-toast',
@@ -56,6 +57,17 @@ export const routes: RouteObject[] = [
   },
   {
     path: ROUTE_PATHS.STRATEGY,
+    element: (
+      <ProtectedRoute>
+        <StrategyPage />
+      </ProtectedRoute>
+    ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: `${ROUTE_PATHS.PLAYGROUND}/:projectId`,
     element: (
       <ProtectedRoute>
         <StrategyPage />
