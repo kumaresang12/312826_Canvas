@@ -1,9 +1,8 @@
-import { getSmoothStepPath, type EdgeProps } from '@xyflow/react';
+import { getStraightPath, type EdgeProps } from '@xyflow/react';
 import React from 'react';
 
 /**
- * Custom edge that renders exactly one SVG path (single line).
- * Avoids the built-in edge's extra path(s) that can look like multiple lines.
+ * Custom edge: straight horizontal line with green circle markers at connection points.
  */
 const SingleLineEdge: React.FC<EdgeProps> = ({
   id,
@@ -15,9 +14,8 @@ const SingleLineEdge: React.FC<EdgeProps> = ({
   targetPosition,
   style,
   data,
-  markerEnd,
 }) => {
-  const [path] = getSmoothStepPath({
+  const [path] = getStraightPath({
     sourceX,
     sourceY,
     targetX,
@@ -26,18 +24,23 @@ const SingleLineEdge: React.FC<EdgeProps> = ({
     targetPosition,
   });
 
-  const strokeColor = style?.stroke ?? (data as { phaseColor?: string })?.phaseColor ?? 'var(--color-border-default, #d1d5db)';
+  const strokeColor =
+    style?.stroke ?? (data as { phaseColor?: string })?.phaseColor ?? '#4ab8b3';
+  const markerUrl = 'url(#strategy-flow-edge-dot)';
 
   return (
-    <path
-      id={id}
-      d={path}
-      fill="none"
-      stroke={strokeColor}
-      strokeWidth={2}
-      markerEnd={markerEnd}
-      className="strategy-flow-single-line-edge"
-    />
+    <>
+      <path
+        id={id}
+        d={path}
+        fill="none"
+        stroke={strokeColor}
+        strokeWidth={2}
+        markerStart={markerUrl}
+        markerEnd={markerUrl}
+        className="strategy-flow-single-line-edge"
+      />
+    </>
   );
 };
 

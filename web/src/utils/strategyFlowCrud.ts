@@ -392,6 +392,30 @@ function getTopLevelStepIdsInOrder(doc: StrategyFlowDocument): string[] {
 }
 
 /**
+ * Add a new top-level step at the end of the linear flow and connect it with an edge from the previous last step.
+ * Returns validated document.
+ */
+export function addStepAtEnd(doc: StrategyFlowDocument): StrategyFlowDocument {
+  const topLevelIds = getTopLevelStepIdsInOrder(doc);
+  if (topLevelIds.length === 0) return doc;
+  const lastId = topLevelIds[topLevelIds.length - 1];
+  const lastStep = doc.steps.find((s) => s.id === lastId);
+  if (!lastStep) return doc;
+  const siblings = doc.steps
+    .filter((s) => s.phaseId === lastStep.phaseId && s.parentStepId === null)
+    .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+  const nextDoc = insertStepAt(doc, lastStep.phaseId, null, siblings.length, {
+    title: 'New Step',
+    phaseId: lastStep.phaseId,
+    parentStepId: null,
+  });
+  const newStep = nextDoc.steps.find((s) => s.order === Math.max(...nextDoc.steps.map((x) => x.order)));
+  if (!newStep) return nextDoc;
+  const newEdges = [...nextDoc.edges, { id: `e-${lastId}-${newStep.id}`, source: lastId, target: newStep.id }];
+  return { ...nextDoc, edges: newEdges };
+}
+
+/**
  * Copy a step and insert it as a new top-level step (right after the source if top-level, or right after the step's top-level ancestor if it's a sub-step).
  * The copy always becomes a new main step (step-N); subsequent top-level steps shift down.
  * Returns validated document.

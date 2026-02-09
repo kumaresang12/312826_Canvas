@@ -1,6 +1,6 @@
 /**
  * Converts strategy-flow.json document to React Flow nodes and edges.
- * Layout: phases as columns (group nodes), steps as child nodes with vertical stacking.
+ * Layout: horizontal linear flow (top-level steps only, left to right).
  */
 
 import type { Node, Edge } from '@xyflow/react';
@@ -10,20 +10,38 @@ import type {
   StrategyFlowStep,
 } from './strategyFlowTypes';
 
-/** Layout constants matching Figma (phase columns, step rows). */
+/** Layout constants for horizontal linear flow (design: single row of steps). */
+export const LINEAR_STEP_WIDTH = 160;
+export const LINEAR_STEP_BOX_HEIGHT = 80;
+/** Total step node height (box + label below). */
+export const LINEAR_STEP_HEIGHT = 128;
+/** Gap between step nodes. */
+export const LINEAR_GAP = 24;
+/** Total width of one step slot (node + gap). */
+export const LINEAR_SLOT_WIDTH = LINEAR_STEP_WIDTH + LINEAR_GAP;
+/** Add-step button node id (rendered after last step). */
+export const ADD_STEP_NODE_ID = 'strategy-flow-add-step';
+
+/** Legacy layout constants (phase columns, step rows) – kept for getOrderedStepsWithLayout. */
 export const PHASE_COLUMN_WIDTH = 320;
-/** Horizontal gap between phase columns (space from end of one phase to start of next). */
 export const PHASE_COLUMN_GAP = 40;
 export const STEP_ROW_HEIGHT = 72;
 export const PHASE_HEADER_HEIGHT = 56;
-/** Y position of the first step row (phase header height + gap so steps don't overlap header). */
 export const STEP_FIRST_ROW_OFFSET = 88;
 export const STEP_X_OFFSET = 16;
 export const NEST_INDENT = 24;
 
 /** Node data for React Flow; extends Record so it satisfies Node['data']. */
 export type PhaseNodeData = StrategyFlowPhase & { type: 'phaseNode' } & Record<string, unknown>;
-export type StepNodeData = StrategyFlowStep & { type: 'stepNode'; phaseColor?: string };
+export type StepNodeData = StrategyFlowStep & {
+  type: 'stepNode';
+  phaseColor?: string;
+  /** True for the first step in the linear flow (D-shape). */
+  isFirst?: boolean;
+  /** Order index in linear flow (for icon selection). */
+  linearIndex?: number;
+};
+export type AddStepNodeData = { type: 'addStepNode'; onAddStepAtEnd?: () => void };
 
 /** Flatten steps in display order (top-level first, then children in tree order) with row index and indent. */
 export function getOrderedStepsWithLayout(
@@ -82,101 +100,84 @@ export function computePhaseLayout(
   return layout;
 }
 
-/** Build React Flow nodes and edges from a strategy-flow document. */
-export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
-  nodes: Node[];
-  edges: Edge[];
-} {
-  const nodes: Node[] = [];
-
-  // Steps per phase in display order with row/indent
+/** Top-level steps in global order for linear flow. */
+function getTopLevelStepsInOrder(doc: StrategyFlowDocument): StrategyFlowStep[] {
   const stepsByPhase = new Map<string, { step: StrategyFlowStep; rowIndex: number; indentLevel: number }[]>();
   doc.phases.forEach((phase) => {
     const ordered = getOrderedStepsWithLayout(doc.steps, phase.id);
     stepsByPhase.set(phase.id, ordered);
   });
-
-  const phaseLayout = computePhaseLayout(doc.phases, stepsByPhase);
-
-  // Phase nodes (group/parent)
   const sortedPhases = [...doc.phases].sort(
     (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
   );
-  sortedPhases.forEach((phase) => {
-    const layout = phaseLayout.get(phase.id)!;
-    nodes.push({
-      id: phase.id,
-      type: 'phaseNode',
-      position: { x: layout.x, y: layout.y },
-      data: { ...phase, type: 'phaseNode' },
-      style: {
-        width: layout.width,
-        height: layout.height,
-        minHeight: layout.height,
-      },
-      className: 'strategy-flow-phase-wrapper',
-      draggable: false,
-    });
-  });
-
-  // Step nodes (children of phase; no extent so they can be dragged across phases)
-  doc.phases.forEach((phase) => {
-    const ordered = stepsByPhase.get(phase.id) ?? [];
-    const color = phase.color ?? '#6b7280';
-    ordered.forEach(({ step, rowIndex, indentLevel }) => {
-      const x = STEP_X_OFFSET + indentLevel * NEST_INDENT;
-      const y = STEP_FIRST_ROW_OFFSET + rowIndex * STEP_ROW_HEIGHT;
-      nodes.push({
-        id: step.id,
-        type: 'stepNode',
-        parentId: phase.id,
-        position: { x, y },
-        data: { ...step, type: 'stepNode', phaseColor: color },
-        draggable: true,
-      });
-    });
-  });
-
-  // Single chain: only top-level steps in order (step-1 → step-2 → step-3 → … → step-N), no edges to/from nested steps
-  const sortedPhasesForEdges = [...doc.phases].sort(
-    (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
-  );
   const topLevelSteps: StrategyFlowStep[] = [];
-  sortedPhasesForEdges.forEach((phase) => {
+  sortedPhases.forEach((phase) => {
     const ordered = stepsByPhase.get(phase.id) ?? [];
     ordered.forEach(({ step }) => {
       if (step.parentStepId === null) topLevelSteps.push(step);
     });
   });
-  // Global sequence: use order so steps 1..N flow correctly across phases (stepIndex is per-phase)
   topLevelSteps.sort((a, b) => a.order - b.order);
+  return topLevelSteps;
+}
 
+/** Build React Flow nodes and edges: horizontal linear flow (top-level steps only, no phase containers). */
+export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
+  nodes: Node[];
+  edges: Edge[];
+} {
+  const nodes: Node[] = [];
+  const topLevelSteps = getTopLevelStepsInOrder(doc);
   const phaseIdToColor = new Map<string, string>();
   doc.phases.forEach((p) => {
     if (p.color) phaseIdToColor.set(p.id, p.color);
   });
 
-  const seen = new Set<string>();
+  const green = '#4ab8b3';
+
+  // Step nodes in a single row (no parent)
+  topLevelSteps.forEach((step, index) => {
+    const phaseColor = phaseIdToColor.get(step.phaseId) ?? green;
+    nodes.push({
+      id: step.id,
+      type: 'stepNode',
+      position: { x: index * LINEAR_SLOT_WIDTH, y: 0 },
+      data: {
+        ...step,
+        type: 'stepNode',
+        phaseColor,
+        isFirst: index === 0,
+        linearIndex: index,
+      },
+      style: { width: LINEAR_STEP_WIDTH, height: LINEAR_STEP_HEIGHT },
+      draggable: true,
+    });
+  });
+
+  // Add-step button node to the right of the last step (vertically centered with steps)
+  const addStepY = (LINEAR_STEP_HEIGHT - 48) / 2;
+  nodes.push({
+    id: ADD_STEP_NODE_ID,
+    type: 'addStepNode',
+    position: { x: topLevelSteps.length * LINEAR_SLOT_WIDTH, y: addStepY },
+    data: { type: 'addStepNode' },
+    draggable: false,
+  });
+
+  // Edges: straight horizontal chain (source right → target left), green with no arrow
   const edges: Edge[] = [];
   for (let i = 0; i < topLevelSteps.length - 1; i++) {
-    const srcStep = topLevelSteps[i];
+    const src = topLevelSteps[i].id;
     const tgt = topLevelSteps[i + 1].id;
-    const src = srcStep.id;
-    const key = `${src}->${tgt}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const phaseColor = phaseIdToColor.get(srcStep.phaseId) ?? '#9ca3af';
-    const markerId = `strategy-flow-arrow-${srcStep.phaseId}`;
     edges.push({
       id: `e-${src}-${tgt}`,
       source: src,
       target: tgt,
       type: 'singleLine',
-      sourceHandle: 'bottom',
-      targetHandle: 'top',
-      data: { phaseColor },
-      style: { stroke: phaseColor },
-      markerEnd: `url(#${markerId})`,
+      sourceHandle: 'right',
+      targetHandle: 'left',
+      data: { phaseColor: green },
+      style: { stroke: green },
     });
   }
 
