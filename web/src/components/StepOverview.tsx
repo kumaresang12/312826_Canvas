@@ -17,7 +17,7 @@ const STEP_TYPE_OPTIONS: DropdownOption[] = [
   { id: 'review', label: 'Review', value: 'review' },
 ];
 
-const fieldLabelClass = 'mb-[0.25rem] text-caption font-medium text-text-secondary';
+const fieldLabelClass = 'mb-[0.25rem] text-caption font-medium text-text-secondary text-left';
 const inputLikeClass =
   'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
@@ -80,12 +80,6 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
 
   const hasNoExistingSteps = steps.length === 0;
   const hasOneExistingStep = steps.length === 1;
-
-  useEffect(() => {
-    if (hasNoExistingSteps && !stepType) {
-      onFormChange({ ...formData, stepType: 'independent' });
-    }
-  }, [hasNoExistingSteps, stepType, formData, onFormChange]);
 
   useEffect(() => {
     if (hasOneExistingStep && steps.length > 0 && !mappedStepId) {
@@ -244,7 +238,11 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
         </label>
         {hasNoExistingSteps ? (
           <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-canvas border border-border-default rounded-lg text-body-md text-text-primary flex items-center">
-            <span className="flex-1 truncate text-left">Independent</span>
+            <span className="flex-1 truncate text-left">
+              {stepType
+                ? STEP_TYPE_OPTIONS.find((opt) => opt.value === stepType)?.label || stepType
+                : 'Select step type'}
+            </span>
           </div>
         ) : (
           <Dropdown

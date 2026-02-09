@@ -342,7 +342,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         className="strategy-flow-react-flow"
       >
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />
-        <Controls position="left" showInteractive={false} />
+        <Controls showInteractive={false} />
       </ReactFlow>
     </div>
   );

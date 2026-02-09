@@ -41,15 +41,16 @@ export function serializePanelStateToQuery(
   contentType: RightPanelContentType,
   contentProps?: RightPanelContentProps
 ): string {
-  if (contentType !== 'step') {
+  // Serialize step config state if contentProps exists (step config is now in accordion)
+  if (!contentProps) {
     return '';
   }
   const params = new URLSearchParams();
   params.set(PANEL_PARAM, 'step');
-  if (contentProps?.stepId) {
+  if (contentProps.stepId) {
     params.set(STEP_ID_PARAM, contentProps.stepId);
   }
-  if (contentProps?.phaseId) {
+  if (contentProps.phaseId) {
     params.set(PHASE_ID_PARAM, contentProps.phaseId);
   }
   return params.toString();
@@ -128,14 +129,15 @@ export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children
 
   const openStepConfig = useCallback((opts?: RightPanelContentProps) => {
     setContentProps(opts);
-    setContentType('step');
+    // Keep contentType as 'chat' - step config is now shown in accordion at bottom
+    // This ensures RightPanel always shows Chat
   }, []);
 
   const panelMode: PanelMode =
     contentType === 'chat' ? 'CHAT' : contentProps?.stepId ? 'EDIT_STEP' : 'ADD_STEP';
-  // Only derive active IDs when actually in step panel to ensure consistency
-  const activePhaseId = contentType === 'step' ? (contentProps?.phaseId ?? undefined) : undefined;
-  const activeStepId = contentType === 'step' ? (contentProps?.stepId ?? undefined) : undefined;
+  // Derive active IDs from contentProps (step config is now in accordion, not right panel)
+  const activePhaseId = contentProps?.phaseId ?? undefined;
+  const activeStepId = contentProps?.stepId ?? undefined;
 
   const serializePanelState = useCallback(
     () => serializePanelStateToQuery(contentType, contentProps),

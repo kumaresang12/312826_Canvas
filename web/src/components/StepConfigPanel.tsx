@@ -1,8 +1,5 @@
-import { IconButton, Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import { useCallback, useState } from 'react';
-import { MdChevronRight } from 'react-icons/md';
-import { TbGitCompare } from 'react-icons/tb';
+import { useCallback, useEffect, useState } from 'react';
 
 import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
 
@@ -10,7 +7,6 @@ import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
   getInitialStepOverviewFormData,
-  isStepOverviewFormValid,
   type StepOverviewFormData,
 } from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
@@ -24,11 +20,14 @@ interface StepConfigPanelProps {
   step?: StrategyFlowStep | null;
   /** Optional close handler for the panel. */
   onClose?: () => void;
-  onCancel?: () => void;
-  onSave?: (formData: StepOverviewFormData) => void;
 }
 
-const StepConfigPanel: FC<StepConfigPanelProps> = ({ stepId, phaseId, step, onCancel, onSave }) => {
+const StepConfigPanel: FC<StepConfigPanelProps> = ({
+  stepId: _stepId,
+  phaseId: _phaseId,
+  step,
+  onClose,
+}) => {
   // NOTE: props are currently unused in this initial UI stub. They are
   // intentionally underscore-prefixed to avoid unused-variable lint errors.
   // TODO: when wiring data loading, use `stepId`/`phaseId` to fetch step details
@@ -38,30 +37,30 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({ stepId, phaseId, step, onCa
     getInitialStepOverviewFormData
   );
 
-  const isSaveDisabled = !isStepOverviewFormValid(overviewFormData);
+  // Initialize form data from step when step changes
+  useEffect(() => {
+    if (step) {
+      setOverviewFormData({
+        stepName: step.title || '',
+        description: step.description || '',
+        stepType: step.stepType || '',
+        mappedStepId: step.mapStepId || undefined,
+        selectedFile: null,
+      });
+    } else {
+      // Reset to initial state when no step is selected
+      setOverviewFormData(getInitialStepOverviewFormData());
+    }
+  }, [step]);
 
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
 
-  const handleSave = useCallback(() => {
-    if (!isSaveDisabled && onSave) {
-      onSave(overviewFormData);
-    }
-  }, [isSaveDisabled, onSave, overviewFormData]);
-
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
-        return (
-          <StepOverview
-            step={step}
-            stepId={stepId}
-            phaseId={phaseId}
-            formData={overviewFormData}
-            onFormChange={handleOverviewFormChange}
-          />
-        );
+        return <StepOverview formData={overviewFormData} onFormChange={handleOverviewFormChange} />;
       case 'agent':
         return <StepAgent step={step} />;
       case 'users':
@@ -74,64 +73,22 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({ stepId, phaseId, step, onCa
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden rounded-lg border border-border-default bg-bg-muted/70 font-sans">
-      <div className="px-6 pt-3 pb-0 border-b border-border-muted">
-        <div className="flex items-start gap-3 mb-3">
-          <IconButton
-            icon={TbGitCompare}
-            aria-label="Step branch"
-            size="sm"
-            variant="minimal"
-            shape="rounded"
-            className="bg-bg-elevated/50 text-text-secondary mt-2"
-          />
-          <div>
-            <Typography variant="h4" as="h2">
-              Step Configuration
-            </Typography>
-            <Typography variant="helper" as="p">
-              Define the next action
-            </Typography>
-          </div>
-        </div>
-
+    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-bg-muted/70 font-sans">
+      <div className="px-6 pb-0 border-b border-border-muted">
         <div className="-mx-6 h-px bg-border-muted" />
 
-        <StepTabs activeTab={activeTab} onTabChange={setActiveTab} />
+        <StepTabs activeTab={activeTab} onTabChange={setActiveTab} onClose={onClose} />
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto p-3">{renderContent()}</div>
-
-      {/* Footer */}
-      <div className="px-6 py-4 border-t border-border-muted flex justify-center items-center gap-4">
-        <button
-          type="button"
-          onClick={onCancel}
-          className="w-44 h-10 px-4 py-3 rounded-lg outline outline-1 outline-offset-[-1px] outline-border-default inline-flex justify-center items-center gap-2 hover:bg-bg-hover-light transition-colors text-text-primary"
-        >
-          <Typography variant="body-sm" as="span">
-            Cancel
-          </Typography>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleSave}
-          disabled={isSaveDisabled}
-          aria-disabled={isSaveDisabled}
-          style={!isSaveDisabled ? { backgroundColor: 'var(--color-primary)' } : undefined}
-          className={`w-44 h-10 px-4 py-3 rounded-lg inline-flex justify-center items-center gap-2 transition-colors ${
-            isSaveDisabled
-              ? 'cursor-not-allowed bg-[var(--color-primary)] opacity-30'
-              : 'hover:!bg-[var(--color-primary-hover)]'
-          }`}
-        >
-          <Typography variant="body-sm" as="span" className="text-white">
-            Save
-          </Typography>
-          <MdChevronRight className="w-4 h-4 flex-shrink-0 text-white" />
-        </button>
+      <div
+        className="flex-1 overflow-y-auto py-3 px-[40px] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-[var(--color-bg-accordion)] [&::-webkit-scrollbar-thumb]:bg-[var(--color-text-secondary)] [&::-webkit-scrollbar-thumb]:rounded"
+        style={{
+          scrollbarWidth: 'thin',
+          scrollbarColor: 'var(--color-text-secondary, #858686) var(--color-bg-accordion, #f3f4f4)',
+        }}
+      >
+        {renderContent()}
       </div>
     </div>
   );

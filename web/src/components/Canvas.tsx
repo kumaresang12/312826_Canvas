@@ -1,8 +1,6 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useState } from 'react';
 import {
-  MdClose,
-  MdAdd,
   MdDescription,
   MdDownload,
   MdFullscreen,
@@ -14,10 +12,9 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useSession } from '../hooks/useSession';
-import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
 
 import ErrorState from './ErrorState';
-import StepConfigPanel from './StepConfigPanel';
+import StepConfigurationAccordion from './StepConfigurationAccordion';
 import StrategyFlowView from './strategy-flow/StrategyFlowView';
 
 interface CanvasProps {
@@ -46,14 +43,13 @@ const Canvas: React.FC<CanvasProps> = ({
   canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [selectedStep, setSelectedStep] = useState<StrategyFlowStep | null>(null);
   const { projectId: phaseId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const { session } = useSession();
   const { openStepConfig, serializePanelState } = useRightPanel();
 
-  const handleAddStep = useCallback(() => {
+  const _handleAddStep = useCallback(() => {
     openStepConfig({
       phaseId: phaseId || undefined,
       journeyId: session?.journeyId ?? undefined,
@@ -95,15 +91,6 @@ const Canvas: React.FC<CanvasProps> = ({
           </span>
         </div>
         <div className="app-canvas__topbar-right">
-          <IconButton
-            icon={MdAdd}
-            aria-label="Add Step"
-            size="sm"
-            variant="default"
-            shape="rounded"
-            className="app-canvas__action-icon"
-            onClick={handleAddStep}
-          />
           <IconButton
             icon={MdShare}
             aria-label="Share"
@@ -153,31 +140,9 @@ const Canvas: React.FC<CanvasProps> = ({
         ) : (
           <div className="app-canvas__flow-and-detail">
             <div className="app-canvas__strategy-flow-wrapper">
-              <StrategyFlowView onStepSelect={setSelectedStep} />
+              <StrategyFlowView />
+              <StepConfigurationAccordion />
             </div>
-            {selectedStep && (
-              <div className="app-canvas__step-detail-bottom">
-                <div className="app-canvas__step-detail-bottom-header">
-                  <span className="app-canvas__step-detail-bottom-title">Step details</span>
-                  <button
-                    type="button"
-                    className="app-canvas__step-detail-bottom-close"
-                    onClick={() => setSelectedStep(null)}
-                    aria-label="Close step details"
-                  >
-                    <MdClose aria-hidden />
-                  </button>
-                </div>
-                <div className="app-canvas__step-detail-bottom-content">
-                  <StepConfigPanel
-                    stepId={selectedStep.id}
-                    phaseId={selectedStep.phaseId}
-                    step={selectedStep}
-                    onClose={() => setSelectedStep(null)}
-                  />
-                </div>
-              </div>
-            )}
           </div>
         )}
       </div>

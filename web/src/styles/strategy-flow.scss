@@ -13,10 +13,11 @@
 
 .strategy-flow-view {
   width: 100%;
-  height: 100%;
+  flex: 1;
   min-height: 400px;
   background: var(--color-bg-muted, #f3f4f6);
   position: relative;
+  min-height: 0;
 }
 
 /* Hidden SVG defs for edge arrow markers (in document so url(#id) resolves) */
@@ -410,7 +411,9 @@ $strategy-flow-title-dark: #2f2e41;
   background: #e5e7eb;
   color: #111827;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
 
 .strategy-flow-add-step-node__button:hover {
