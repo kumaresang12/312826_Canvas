@@ -1,0 +1,638 @@
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Types
+// ═══════════════════════════════════════════════════════════════════════════
+
+export interface DropdownOption {
+  id: string;
+  label: string;
+  value: string;
+  disabled?: boolean;
+  children?: DropdownOption[];
+}
+
+export interface DropdownProps {
+  options: DropdownOption[];
+  value?: string;
+  placeholder?: string;
+  disabled?: boolean;
+  searchable?: boolean;
+  onChange: (value: string, option: DropdownOption) => void;
+  className?: string;
+  id?: string;
+}
+
+interface FlattenedOption {
+  option: DropdownOption;
+  level: number;
+  path: string[];
+  isLeaf: boolean;
+  parentId?: string;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Helper Functions
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Recursively flattens nested options into a linear list for navigation.
+ * Only includes options that are visible (parent is expanded or is root level).
+ */
+function flattenVisibleOptions(
+  options: DropdownOption[],
+  expandedNodes: Set<string>,
+  level: number = 0,
+  path: string[] = [],
+  parentId?: string
+): FlattenedOption[] {
+  const result: FlattenedOption[] = [];
+
+  for (const option of options) {
+    const currentPath = [...path, option.id];
+    const hasChildren = option.children && option.children.length > 0;
+    const isExpanded = !parentId || expandedNodes.has(parentId);
+    const isLeaf = !hasChildren;
+
+    // Only include if parent is expanded (or is root level)
+    if (isExpanded) {
+      result.push({
+        option,
+        level,
+        path: currentPath,
+        isLeaf,
+        parentId,
+      });
+    }
+
+    // Recursively process children if expanded
+    if (hasChildren && (expandedNodes.has(option.id) || level === 0)) {
+      result.push(
+        ...flattenVisibleOptions(option.children!, expandedNodes, level + 1, currentPath, option.id)
+      );
+    }
+  }
+
+  return result;
+}
+
+/**
+ * Finds a leaf option by value in the nested structure.
+ */
+function findLeafOptionByValue(options: DropdownOption[], value: string): DropdownOption | null {
+  for (const option of options) {
+    if (option.value === value && (!option.children || option.children.length === 0)) {
+      return option;
+    }
+    if (option.children) {
+      const found = findLeafOptionByValue(option.children, value);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+/**
+ * Finds all parent IDs that need to be expanded to show a given option.
+ */
+function findParentIds(options: DropdownOption[], targetId: string, path: string[] = []): string[] {
+  for (const option of options) {
+    const currentPath = [...path, option.id];
+    if (option.id === targetId) {
+      return path; // Return all parent IDs
+    }
+    if (option.children) {
+      const found = findParentIds(option.children, targetId, currentPath);
+      if (found.length > 0 || option.children.some((child) => child.id === targetId)) {
+        return [option.id, ...found];
+      }
+    }
+  }
+  return [];
+}
+
+/**
+ * Gets the single leaf option if there's only one selectable option.
+ */
+function getSingleLeafOption(options: DropdownOption[]): DropdownOption | null {
+  const leafOptions: DropdownOption[] = [];
+  const collectLeaves = (opts: DropdownOption[]) => {
+    for (const option of opts) {
+      if (!option.children || option.children.length === 0) {
+        leafOptions.push(option);
+      } else {
+        collectLeaves(option.children);
+      }
+    }
+  };
+  collectLeaves(options);
+  return leafOptions.length === 1 ? leafOptions[0] : null;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Chevron Icon Component
+// ═══════════════════════════════════════════════════════════════════════════
+
+const ChevronIcon: React.FC<{ isExpanded: boolean; className?: string }> = ({
+  isExpanded,
+  className = '',
+}) => (
+  <svg
+    className={`w-4 h-4 transition-transform duration-200 ${isExpanded ? 'rotate-90' : ''} ${className}`}
+    fill="none"
+    stroke="currentColor"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+  </svg>
+);
+
+// ═══════════════════════════════════════════════════════════════════════════
+// Main Dropdown Component
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const Dropdown: React.FC<DropdownProps> = ({
+  options,
+  value,
+  placeholder = 'Select',
+  disabled = false,
+  searchable = false,
+  onChange,
+  className = '',
+  id,
+}) => {
+  const [isOpen, setIsOpen] = useState(false);
+  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
+  const [highlightedIndex, setHighlightedIndex] = useState<number | undefined>(undefined);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dropdownPosition, setDropdownPosition] = useState<{
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+
+  const triggerRef = useRef<HTMLDivElement>(null);
+  const dropdownRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const optionRefs = useRef<Map<number, HTMLDivElement>>(new Map());
+
+  // Find selected option
+  const selectedOption = useMemo(() => {
+    if (!value) return null;
+    return findLeafOptionByValue(options, value);
+  }, [options, value]);
+
+  // Filter options based on search query
+  const filteredOptions = useMemo(() => {
+    if (!searchable || !searchQuery.trim()) {
+      return options;
+    }
+
+    const query = searchQuery.toLowerCase().trim();
+    const filterOptions = (opts: DropdownOption[]): DropdownOption[] => {
+      const result: DropdownOption[] = [];
+      for (const opt of opts) {
+        const matchesSearch = opt.label.toLowerCase().includes(query);
+        const filteredChildren = opt.children ? filterOptions(opt.children) : undefined;
+        const hasMatchingChildren = filteredChildren && filteredChildren.length > 0;
+
+        if (matchesSearch || hasMatchingChildren) {
+          result.push({
+            ...opt,
+            children: filteredChildren,
+          });
+        }
+      }
+      return result;
+    };
+
+    return filterOptions(options);
+  }, [options, searchQuery, searchable]);
+
+  // Flatten visible options for keyboard navigation
+  const visibleOptions = useMemo(() => {
+    return flattenVisibleOptions(filteredOptions, expandedNodes);
+  }, [filteredOptions, expandedNodes]);
+
+  // Filter visible options by search (if searchable)
+  const filteredVisibleOptions = useMemo(() => {
+    if (!searchable || !searchQuery.trim()) {
+      return visibleOptions;
+    }
+    // When searching, show all matching options regardless of expansion
+    const query = searchQuery.toLowerCase().trim();
+    const flattenAll = (
+      opts: DropdownOption[],
+      level: number = 0,
+      path: string[] = [],
+      parentId?: string
+    ): FlattenedOption[] => {
+      const result: FlattenedOption[] = [];
+      for (const option of opts) {
+        const currentPath = [...path, option.id];
+        const hasChildren = option.children && option.children.length > 0;
+        const isLeaf = !hasChildren;
+        const matches = option.label.toLowerCase().includes(query);
+
+        if (
+          matches ||
+          (hasChildren &&
+            option.children!.some((child) => child.label.toLowerCase().includes(query)))
+        ) {
+          result.push({
+            option,
+            level,
+            path: currentPath,
+            isLeaf,
+            parentId,
+          });
+        }
+
+        if (hasChildren) {
+          result.push(...flattenAll(option.children!, level + 1, currentPath, option.id));
+        }
+      }
+      return result;
+    };
+    return flattenAll(filteredOptions);
+  }, [visibleOptions, searchQuery, searchable, filteredOptions]);
+
+  // Calculate dropdown position
+  useEffect(() => {
+    if (isOpen && triggerRef.current) {
+      const rect = triggerRef.current.getBoundingClientRect();
+      setDropdownPosition({
+        top: rect.bottom + window.scrollY + 4,
+        left: rect.left + window.scrollX,
+        width: rect.width,
+      });
+    }
+  }, [isOpen]);
+
+  // Auto-expand parents of selected option on mount
+  useEffect(() => {
+    if (value && selectedOption) {
+      const parentIds = findParentIds(options, selectedOption.id);
+      if (parentIds.length > 0) {
+        setExpandedNodes(new Set(parentIds));
+      }
+    }
+  }, [value, selectedOption, options]);
+
+  // Handle click outside
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        triggerRef.current &&
+        !triggerRef.current.contains(event.target as Node) &&
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+        setSearchQuery('');
+        setHighlightedIndex(undefined);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isOpen]);
+
+  // Focus search input when dropdown opens
+  useEffect(() => {
+    if (isOpen && searchable && searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
+  }, [isOpen, searchable]);
+
+  // Scroll highlighted option into view
+  useEffect(() => {
+    if (highlightedIndex !== undefined && optionRefs.current.has(highlightedIndex)) {
+      optionRefs.current.get(highlightedIndex)?.scrollIntoView({
+        block: 'nearest',
+        behavior: 'smooth',
+      });
+    }
+  }, [highlightedIndex]);
+
+  // Keyboard navigation
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent) => {
+      if (disabled) return;
+
+      switch (event.key) {
+        case 'Enter':
+        case ' ': {
+          if (!isOpen) {
+            event.preventDefault();
+            setIsOpen(true);
+          } else if (highlightedIndex !== undefined) {
+            event.preventDefault();
+            const highlighted = filteredVisibleOptions[highlightedIndex];
+            if (highlighted && highlighted.isLeaf && !highlighted.option.disabled) {
+              handleSelect(highlighted.option);
+            } else if (highlighted && !highlighted.isLeaf) {
+              handleToggleExpand(highlighted.option.id);
+            }
+          }
+          break;
+        }
+        case 'Escape': {
+          if (isOpen) {
+            event.preventDefault();
+            setIsOpen(false);
+            setSearchQuery('');
+            setHighlightedIndex(undefined);
+            triggerRef.current?.focus();
+          }
+          break;
+        }
+        case 'ArrowDown': {
+          event.preventDefault();
+          if (!isOpen) {
+            setIsOpen(true);
+          } else {
+            setHighlightedIndex((prev) => {
+              const next =
+                prev === undefined ? 0 : Math.min(prev + 1, filteredVisibleOptions.length - 1);
+              return next;
+            });
+          }
+          break;
+        }
+        case 'ArrowUp': {
+          event.preventDefault();
+          if (isOpen) {
+            setHighlightedIndex((prev) => {
+              if (prev === undefined || prev === 0) return 0;
+              return prev - 1;
+            });
+          }
+          break;
+        }
+        case 'Tab': {
+          if (isOpen) {
+            setIsOpen(false);
+            setSearchQuery('');
+            setHighlightedIndex(undefined);
+          }
+          break;
+        }
+      }
+    },
+    [isOpen, highlightedIndex, filteredVisibleOptions, disabled]
+  );
+
+  const handleToggleExpand = useCallback((nodeId: string) => {
+    setExpandedNodes((prev) => {
+      const next = new Set(prev);
+      if (next.has(nodeId)) {
+        next.delete(nodeId);
+      } else {
+        next.add(nodeId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSelect = useCallback(
+    (option: DropdownOption) => {
+      if (option.disabled || (option.children && option.children.length > 0)) {
+        return;
+      }
+      onChange(option.value, option);
+      setIsOpen(false);
+      setSearchQuery('');
+      setHighlightedIndex(undefined);
+      triggerRef.current?.focus();
+    },
+    [onChange]
+  );
+
+  const handleTriggerClick = () => {
+    if (!disabled) {
+      setIsOpen((prev) => !prev);
+      if (!isOpen) {
+        setHighlightedIndex(undefined);
+      }
+    }
+  };
+
+  const displayText = selectedOption ? selectedOption.label : placeholder;
+  const hasOptions = filteredOptions.length > 0;
+
+  // Check if there's only one selectable option
+  const singleLeafOption = useMemo(() => {
+    return getSingleLeafOption(filteredOptions);
+  }, [filteredOptions]);
+
+  // Auto-select the single option if no value is set
+  useEffect(() => {
+    if (singleLeafOption && !singleLeafOption.disabled && !disabled && !value) {
+      onChange(singleLeafOption.value, singleLeafOption);
+    }
+  }, [singleLeafOption, disabled, value, onChange]);
+
+  // Render dropdown panel
+  const renderDropdownPanel = () => {
+    if (!isOpen || !dropdownPosition) return null;
+
+    const panel = (
+      <div
+        ref={dropdownRef}
+        className="fixed bg-bg-elevated border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown"
+        style={{
+          top: `${dropdownPosition.top}px`,
+          left: `${dropdownPosition.left}px`,
+          width: `${dropdownPosition.width}px`,
+          maxHeight: '320px',
+        }}
+        role="listbox"
+        aria-label="Dropdown options"
+      >
+        {searchable && (
+          <div className="p-spacing-sm border-b border-border-default">
+            <input
+              ref={searchInputRef}
+              type="text"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setHighlightedIndex(undefined);
+              }}
+              onKeyDown={handleKeyDown}
+              placeholder="Search options..."
+              className="w-full px-spacing-sm py-spacing-xs text-body-md text-text-primary bg-bg-canvas border border-border-default rounded-md focus:outline-none focus:ring-2 focus:ring-border-focus focus:ring-offset-0"
+            />
+          </div>
+        )}
+
+        <div className="overflow-y-auto max-h-[280px]">
+          {!hasOptions ? (
+            <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
+              No options available
+            </div>
+          ) : filteredVisibleOptions.length === 0 ? (
+            <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
+              No results found
+            </div>
+          ) : (
+            filteredVisibleOptions.map((flattened, index) => {
+              const { option, level, isLeaf } = flattened;
+              const isSelected = value === option.value;
+              const isHighlighted = highlightedIndex === index;
+              const isExpanded = expandedNodes.has(option.id);
+              const hasChildren = option.children && option.children.length > 0;
+              const indentLevel = Math.min(level, 4); // Cap indentation at 4 levels
+
+              return (
+                <div
+                  key={option.id}
+                  ref={(el) => {
+                    if (el) {
+                      optionRefs.current.set(index, el);
+                    } else {
+                      optionRefs.current.delete(index);
+                    }
+                  }}
+                  role="option"
+                  aria-selected={isSelected}
+                  aria-disabled={option.disabled}
+                  className={`
+                    flex items-center gap-spacing-sm px-spacing-md py-spacing-sm
+                    text-body-md text-text-primary
+                    transition-colors duration-150
+                    cursor-pointer
+                    ${option.disabled ? 'opacity-50 cursor-not-allowed' : ''}
+                    ${!isLeaf ? 'cursor-pointer' : ''}
+                    ${isHighlighted && !option.disabled ? 'bg-bg-hover' : ''}
+                    ${isSelected && isLeaf ? 'bg-bg-hover-light' : ''}
+                    ${!isLeaf ? 'font-medium' : ''}
+                  `}
+                  style={{
+                    paddingLeft: `calc(var(--spacing-md) + ${indentLevel * 1.25}rem)`,
+                  }}
+                  onClick={() => {
+                    if (option.disabled) return;
+                    if (isLeaf) {
+                      handleSelect(option);
+                    } else {
+                      handleToggleExpand(option.id);
+                    }
+                  }}
+                  onMouseEnter={() => {
+                    if (!option.disabled) {
+                      setHighlightedIndex(index);
+                    }
+                  }}
+                >
+                  {hasChildren && (
+                    <span className="flex-shrink-0 text-text-tertiary">
+                      <ChevronIcon isExpanded={isExpanded} />
+                    </span>
+                  )}
+                  {!hasChildren && <span className="flex-shrink-0 w-4" />}
+                  <span
+                    className={`flex-1 truncate ${isSelected && isLeaf ? 'font-medium' : ''}`}
+                    title={option.label}
+                  >
+                    {option.label}
+                  </span>
+                  {isSelected && isLeaf && (
+                    <span className="flex-shrink-0 text-primary" aria-label="Selected">
+                      ✓
+                    </span>
+                  )}
+                </div>
+              );
+            })
+          )}
+        </div>
+      </div>
+    );
+
+    return createPortal(panel, document.body);
+  };
+
+  // If there's only one option and it's not disabled, render as simple display (not a dropdown)
+  if (singleLeafOption && !singleLeafOption.disabled && !disabled) {
+    return (
+      <div className={`relative w-full ${className}`} id={id}>
+        <div
+          className={`
+            w-full
+            h-[2.5rem] sm:h-[2.75rem] md:h-[3rem]
+            px-spacing-md
+            py-spacing-sm
+            bg-bg-canvas
+            border border-border-default
+            rounded-lg
+            text-body-md
+            text-text-primary
+            flex items-center
+            gap-spacing-sm
+          `}
+        >
+          <span className="flex-1 truncate text-left">{singleLeafOption.label}</span>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`relative w-full ${className}`} id={id}>
+      <div
+        ref={triggerRef}
+        role="combobox"
+        aria-expanded={isOpen}
+        aria-haspopup="listbox"
+        aria-controls={id ? `${id}-listbox` : undefined}
+        aria-disabled={disabled}
+        tabIndex={disabled ? -1 : 0}
+        onKeyDown={handleKeyDown}
+        onClick={handleTriggerClick}
+        className={`
+          w-full
+          h-[2.5rem] sm:h-[2.75rem] md:h-[3rem]
+          px-spacing-md
+          py-spacing-sm
+          bg-bg-canvas
+          border border-border-default
+          rounded-lg
+          text-body-md
+          text-text-primary
+          flex items-center justify-between
+          gap-spacing-sm
+          transition-colors duration-150
+          focus:outline-none focus:ring-2 focus:ring-border-focus focus:ring-offset-2
+          ${disabled ? 'opacity-60 cursor-not-allowed bg-bg-muted' : 'cursor-pointer hover:border-border-focus'}
+          ${isOpen ? 'border-border-focus ring-2 ring-border-focus ring-offset-0' : ''}
+        `}
+      >
+        <span
+          className={`flex-1 truncate text-left ${!selectedOption ? 'text-text-tertiary' : ''}`}
+        >
+          {displayText}
+        </span>
+        <span className="flex-shrink-0 text-text-tertiary">
+          <svg
+            className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+          >
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+          </svg>
+        </span>
+      </div>
+      {renderDropdownPanel()}
+    </div>
+  );
+};
+
+export default Dropdown;

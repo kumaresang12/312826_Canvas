@@ -9,6 +9,7 @@ import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
   getInitialStepOverviewFormData,
   isStepOverviewFormValid,
+  type Step,
   type StepOverviewFormData,
 } from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
@@ -18,12 +19,13 @@ interface StepConfigPanelProps {
   stepId?: string | null;
   phaseId?: string | null;
   journeyId?: string | null;
+  steps?: Step[];
   onClose?: () => void;
   onCancel?: () => void;
   onSave?: (formData: StepOverviewFormData) => void;
 }
 
-const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave }) => {
+const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave, steps = [] }) => {
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
@@ -44,7 +46,13 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({ onCancel, onSave }) => {
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
-        return <StepOverview formData={overviewFormData} onFormChange={handleOverviewFormChange} />;
+        return (
+          <StepOverview
+            formData={overviewFormData}
+            onFormChange={handleOverviewFormChange}
+            steps={steps}
+          />
+        );
       case 'agent':
         return <StepAgent />;
       case 'users':

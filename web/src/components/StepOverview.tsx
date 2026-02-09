@@ -1,23 +1,26 @@
-import { IconButton, Input, Typography } from '@reinvention-ai/canvas-core';
+import {
+  Dropdown,
+  type DropdownOption,
+  IconButton,
+  Input,
+  Typography,
+} from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
-const STEP_TYPE_OPTIONS = [
-  { value: '', label: 'Select step type' },
-  { value: 'action', label: 'Action' },
-  { value: 'decision', label: 'Decision' },
-  { value: 'review', label: 'Review' },
-  { value: 'approval', label: 'Approval' },
+const STEP_TYPE_OPTIONS: DropdownOption[] = [
+  { id: 'independent', label: 'Independent', value: 'independent' },
+  { id: 'prerequisite', label: 'Prerequisite', value: 'prerequisite' },
+  { id: 'decision', label: 'Decision', value: 'decision' },
+  { id: 'review', label: 'Review', value: 'review' },
 ];
 
 const fieldLabelClass = 'mb-[0.25rem] text-caption font-medium text-text-secondary';
 const inputLikeClass =
   'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
-// Document upload is a UI placeholder only. No validation, upload, or persistence.
-// Conceptually supports PDF and DOC/DOCX in the file picker only.
 const ACCEPT_PLACEHOLDER =
   '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
@@ -42,13 +45,21 @@ export interface StepOverviewFormData {
   stepName: string;
   description: string;
   stepType: string;
+  mappedStepId?: string;
   selectedFile: File | null;
+}
+
+export interface Step {
+  id: string;
+  name: string;
+  order: number;
 }
 
 export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
   stepName: '',
   description: '',
   stepType: '',
+  mappedStepId: undefined,
   selectedFile: null,
 });
 
@@ -59,12 +70,28 @@ export const isStepOverviewFormValid = (formData: StepOverviewFormData): boolean
 interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
+  steps?: Step[];
 }
 
-const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
-  const { stepName, description, stepType, selectedFile } = formData;
+const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [] }) => {
+  const { stepName, description, stepType, mappedStepId, selectedFile } = formData;
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const hasNoExistingSteps = steps.length === 0;
+  const hasOneExistingStep = steps.length === 1;
+
+  useEffect(() => {
+    if (hasNoExistingSteps && !stepType) {
+      onFormChange({ ...formData, stepType: 'independent' });
+    }
+  }, [hasNoExistingSteps, stepType, formData, onFormChange]);
+
+  useEffect(() => {
+    if (hasOneExistingStep && steps.length > 0 && !mappedStepId) {
+      onFormChange({ ...formData, mappedStepId: steps[0].id });
+    }
+  }, [hasOneExistingStep, steps, mappedStepId, formData, onFormChange]);
 
   const handleStepNameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -81,11 +108,26 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
   );
 
   const handleStepTypeChange = useCallback(
-    (e: React.ChangeEvent<HTMLSelectElement>) => {
-      onFormChange({ ...formData, stepType: e.target.value });
+    (value: string, _option: DropdownOption) => {
+      onFormChange({ ...formData, stepType: value });
     },
     [formData, onFormChange]
   );
+
+  const handleMappedStepChange = useCallback(
+    (value: string, _option: DropdownOption) => {
+      onFormChange({ ...formData, mappedStepId: value });
+    },
+    [formData, onFormChange]
+  );
+
+  const mapStepOptions: DropdownOption[] = useMemo(() => {
+    return steps.map((step) => ({
+      id: step.id,
+      label: `Step ${String(step.order).padStart(2, '0')}`,
+      value: step.id,
+    }));
+  }, [steps]);
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -200,20 +242,47 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange }) => {
             Step Type
           </Typography>
         </label>
-        <select
-          id="step-overview-type"
-          className={`${inputLikeClass} bg-bg-elevated focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default`}
-          value={stepType}
-          onChange={handleStepTypeChange}
-          aria-label="Step type"
-        >
-          {STEP_TYPE_OPTIONS.map((opt) => (
-            <option key={opt.value || 'placeholder'} value={opt.value}>
-              {opt.label}
-            </option>
-          ))}
-        </select>
+        {hasNoExistingSteps ? (
+          <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-canvas border border-border-default rounded-lg text-body-md text-text-primary flex items-center">
+            <span className="flex-1 truncate text-left">Independent</span>
+          </div>
+        ) : (
+          <Dropdown
+            id="step-overview-type"
+            options={STEP_TYPE_OPTIONS}
+            value={stepType}
+            placeholder="Select step type"
+            onChange={handleStepTypeChange}
+          />
+        )}
       </div>
+      {!hasNoExistingSteps && (
+        <div className="flex flex-col">
+          <label htmlFor="step-overview-map-step" className={fieldLabelClass}>
+            <Typography variant="helper" as="span">
+              Map Step
+            </Typography>
+          </label>
+          {hasOneExistingStep ? (
+            <Dropdown
+              id="step-overview-map-step"
+              options={mapStepOptions}
+              value={mappedStepId || steps[0]?.id}
+              placeholder="Select step"
+              disabled={true}
+              onChange={handleMappedStepChange}
+            />
+          ) : (
+            <Dropdown
+              id="step-overview-map-step"
+              options={mapStepOptions}
+              value={mappedStepId}
+              placeholder="Select step"
+              onChange={handleMappedStepChange}
+            />
+          )}
+        </div>
+      )}
 
       <div
         className="flex flex-col"
