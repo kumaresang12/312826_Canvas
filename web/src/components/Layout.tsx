@@ -29,7 +29,7 @@ const Layout: React.FC = () => {
     setIsSidebarCollapsed(collapsed);
   };
 
-  const handleUserMenuToggle = (event: React.MouseEvent, position: { x: number; y: number }) => {
+  const handleUserMenuToggle = (_event: React.MouseEvent, position: { x: number; y: number }) => {
     setUserMenuPosition(position);
     setIsUserMenuOpen(!isUserMenuOpen);
   };

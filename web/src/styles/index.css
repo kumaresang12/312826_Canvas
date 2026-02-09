@@ -10,6 +10,7 @@
 @import './app.scss';
 @import './app-shell.scss';
 @import './icon-showcase.scss';
+@import './strategy-flow.scss';
 
 @tailwind base;
 @tailwind components;

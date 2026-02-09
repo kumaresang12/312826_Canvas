@@ -10,6 +10,7 @@ import {
 } from 'react-icons/md';
 
 import ErrorState from './ErrorState';
+import StrategyFlowView from './strategy-flow/StrategyFlowView';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -101,19 +102,9 @@ const Canvas: React.FC<CanvasProps> = ({
           // TODO: Render actual canvas content when canvasState is available
           <div>Canvas content will be rendered here</div>
         ) : (
-          <>
-            {/* EllipseLoader in center until canvas content is available */}
-            <EllipseLoader size={102} speed={2} />
-
-            {/* Main title */}
-            <h2 className="app-canvas__title">Let's Build Your Strategy</h2>
-
-            {/* Subtext */}
-            <p className="app-canvas__subtitle">
-              Answer the questions in the chat to unlock each step. As you progress, detailed canvas
-              apps will appear here with your customized strategy.
-            </p>
-          </>
+          <div className="app-canvas__strategy-flow-wrapper">
+            <StrategyFlowView />
+          </div>
         )}
       </div>
     </main>
