@@ -10,6 +10,7 @@ import {
 } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useRightPanel } from '../../contexts/RightPanelContext';
 import {
   copyStep,
   duplicateStep,
@@ -22,7 +23,7 @@ import {
   removeStep,
 } from '../../utils/strategyFlowCrud';
 import { assertValidStrategyFlow } from '../../utils/strategyFlowTypes';
-import type { StrategyFlowDocument } from '../../utils/strategyFlowTypes';
+import type { StrategyFlowDocument, StrategyFlowStep } from '../../utils/strategyFlowTypes';
 import {
   getOrderedStepsWithLayout,
   PHASE_COLUMN_WIDTH,
@@ -62,12 +63,34 @@ const STEP_TOP_OFFSET = STEP_FIRST_ROW_OFFSET;
  * Strategy flowchart view: loads strategy-flow.json and renders phases/steps with React Flow.
  * Steps can be dragged to a new position; the step is unlinked from its parent and moved to the drop row.
  */
-const StrategyFlowView: React.FC = () => {
+export interface StrategyFlowViewProps {
+  /** When set, step details are shown in the bottom panel instead of the right panel. */
+  onStepSelect?: (step: StrategyFlowStep) => void;
+}
+
+const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
+  const { openStepConfig } = useRightPanel();
   const [doc, setDoc] = useState<StrategyFlowDocument>(getInitialDoc);
   const [nodes, setNodes] = useState<Node[]>(() => strategyFlowToReactFlow(getInitialDoc()).nodes);
   const [edges, setEdges] = useState(() => strategyFlowToReactFlow(getInitialDoc()).edges);
   const nodesRef = useRef<Node[]>(nodes);
   nodesRef.current = nodes;
+
+  const handleNodeClick = useCallback(
+    (_: React.MouseEvent, node: Node) => {
+      if (node.type !== 'stepNode') return;
+      const stepId = node.id;
+      const step = doc.steps.find((s) => s.id === stepId);
+      if (!step) return;
+      const phaseId = (node.data as StepNodeData).phaseId ?? step.phaseId ?? null;
+      if (onStepSelect) {
+        onStepSelect(step);
+      } else {
+        openStepConfig({ stepId, phaseId, step });
+      }
+    },
+    [doc.steps, openStepConfig, onStepSelect]
+  );
 
   const handleCopyStep = useCallback((stepId: string) => {
     setDoc((prev) => {
@@ -330,8 +353,9 @@ const StrategyFlowView: React.FC = () => {
       </svg>
       <ReactFlow
         nodes={nodes}
-        edges={[]}
+        edges={edges}
         onNodesChange={onNodesChange}
+        onNodeClick={handleNodeClick}
         onNodeDragStop={onNodeDragStop}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}

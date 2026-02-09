@@ -148,9 +148,8 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
       if (step.parentStepId === null) topLevelSteps.push(step);
     });
   });
-  topLevelSteps.sort(
-    (a, b) => (a.stepIndex ?? a.order) - (b.stepIndex ?? b.order)
-  );
+  // Global sequence: use order so steps 1..N flow correctly across phases (stepIndex is per-phase)
+  topLevelSteps.sort((a, b) => a.order - b.order);
 
   const phaseIdToColor = new Map<string, string>();
   doc.phases.forEach((p) => {

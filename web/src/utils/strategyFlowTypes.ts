@@ -23,6 +23,23 @@ export interface StrategyFlowPhase {
   layout?: PhaseLayout;
 }
 
+export interface StrategyFlowStepAgent {
+  name: string;
+  [key: string]: unknown;
+}
+
+export interface StrategyFlowStepUser {
+  id: string;
+  name: string;
+  [key: string]: unknown;
+}
+
+export interface StrategyFlowStepDocument {
+  id: string;
+  name: string;
+  [key: string]: unknown;
+}
+
 export interface StrategyFlowStep {
   id: string;
   phaseId: string;
@@ -37,6 +54,9 @@ export interface StrategyFlowStep {
   mapStepId?: string;
   hasActions?: boolean;
   layout?: StepLayout;
+  agent?: StrategyFlowStepAgent;
+  users?: StrategyFlowStepUser[];
+  documents?: StrategyFlowStepDocument[];
   [key: string]: unknown;
 }
 

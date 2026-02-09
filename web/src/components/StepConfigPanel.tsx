@@ -3,6 +3,7 @@ import type { FC } from 'react';
 import { useState } from 'react';
 import { TbGitCompare } from 'react-icons/tb';
 
+import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview from './StepOverview';
@@ -10,24 +11,21 @@ import StepTabs, { type StepTabId } from './StepTabs';
 import StepUsers from './StepUsers';
 
 interface StepConfigPanelProps {
-  /**
-   * Optional step identifier. TODO: used to load/display step-specific configuration when implemented.
-   */
+  /** Optional step identifier. */
   stepId?: string | null;
-  /**
-   * Optional phase identifier to scope the step configuration to a workflow phase.
-   */
+  /** Optional phase identifier to scope the step configuration to a workflow phase. */
   phaseId?: string | null;
-  /**
-   * Optional close handler for the panel. TODO: wire to panel dismissal control.
-   */
+  /** Full step data from strategy flow (when opened by clicking a step node). */
+  step?: StrategyFlowStep | null;
+  /** Optional close handler for the panel. */
   onClose?: () => void;
 }
 
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
-  stepId: _stepId,
-  phaseId: _phaseId,
-  onClose: _onClose,
+  stepId,
+  phaseId,
+  step,
+  onClose,
 }) => {
   // NOTE: props are currently unused in this initial UI stub. They are
   // intentionally underscore-prefixed to avoid unused-variable lint errors.
@@ -38,9 +36,9 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
-        return <StepOverview />;
+        return <StepOverview step={step} stepId={stepId} phaseId={phaseId} />;
       case 'agent':
-        return <StepAgent />;
+        return <StepAgent step={step} />;
       case 'users':
         return <StepUsers />;
       case 'history':

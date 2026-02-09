@@ -1,6 +1,7 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import {
+  MdClose,
   MdDescription,
   MdDownload,
   MdFullscreen,
@@ -10,7 +11,9 @@ import {
 } from 'react-icons/md';
 
 import ErrorState from './ErrorState';
+import StepConfigPanel from './StepConfigPanel';
 import StrategyFlowView from './strategy-flow/StrategyFlowView';
+import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -38,6 +41,7 @@ const Canvas: React.FC<CanvasProps> = ({
   canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [selectedStep, setSelectedStep] = useState<StrategyFlowStep | null>(null);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
@@ -102,8 +106,33 @@ const Canvas: React.FC<CanvasProps> = ({
           // TODO: Render actual canvas content when canvasState is available
           <div>Canvas content will be rendered here</div>
         ) : (
-          <div className="app-canvas__strategy-flow-wrapper">
-            <StrategyFlowView />
+          <div className="app-canvas__flow-and-detail">
+            <div className="app-canvas__strategy-flow-wrapper">
+              <StrategyFlowView onStepSelect={setSelectedStep} />
+            </div>
+            {selectedStep && (
+              <div className="app-canvas__step-detail-bottom">
+                <div className="app-canvas__step-detail-bottom-header">
+                  <span className="app-canvas__step-detail-bottom-title">Step details</span>
+                  <button
+                    type="button"
+                    className="app-canvas__step-detail-bottom-close"
+                    onClick={() => setSelectedStep(null)}
+                    aria-label="Close step details"
+                  >
+                    <MdClose aria-hidden />
+                  </button>
+                </div>
+                <div className="app-canvas__step-detail-bottom-content">
+                  <StepConfigPanel
+                    stepId={selectedStep.id}
+                    phaseId={selectedStep.phaseId}
+                    step={selectedStep}
+                    onClose={() => setSelectedStep(null)}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
