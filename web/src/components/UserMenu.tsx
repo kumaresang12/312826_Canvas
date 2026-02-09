@@ -1,7 +1,7 @@
+import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
 import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'react-icons/ai';
 
-import { Typography } from '../../../library/components/Typography';
 import avatarImage from '../assets/avatar.svg';
 import { useAuth } from '../auth/hooks/useAuth';
 
@@ -63,13 +63,8 @@ const UserMenu: React.FC<UserMenuProps> = ({
   return (
     <div
       ref={menuRef}
-      className="fixed bg-bg-default rounded-[var(--radius-2xl)] overflow-hidden z-[100] w-[14rem]"
-      style={{
-        left: `${position.x}px`,
-        top: `${position.y}px`,
-        boxShadow: '0 0.25rem 1rem rgba(0, 0, 0, 0.1), 0 0.125rem 0.5rem rgba(0, 0, 0, 0.06)',
-        border: '1px solid var(--color-border-light)',
-      }}
+      className="fixed bg-bg-default rounded-2xl overflow-hidden z-[100] w-56 shadow-dropdown border border-border-light"
+      style={{ left: position.x, top: position.y }}
       role="menu"
       aria-label="User menu"
     >

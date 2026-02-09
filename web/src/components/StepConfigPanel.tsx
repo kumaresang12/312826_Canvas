@@ -51,8 +51,8 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden rounded-lg border border-[#DFE7E8] bg-[#F5F8F8]/70 font-sans">
-      <div className="px-6 pt-3 pb-0 border-b border-zinc-200/30">
+    <div className="h-full flex flex-col overflow-hidden rounded-lg border border-border-default bg-bg-muted/70 font-sans">
+      <div className="px-6 pt-3 pb-0 border-b border-border-muted">
         <div className="flex items-start gap-3 mb-3">
           <IconButton
             icon={TbGitCompare}
@@ -60,7 +60,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
             size="sm"
             variant="minimal"
             shape="rounded"
-            className="bg-white/50 text-zinc-500 mt-2"
+            className="bg-bg-elevated/50 text-text-secondary mt-2"
           />
           <div>
             <Typography variant="h4" as="h2">

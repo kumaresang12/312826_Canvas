@@ -105,7 +105,6 @@ export const IconShowcase: React.FC<IconShowcaseProps> = ({
   // Copy icon name to clipboard (only the name, not the import statement)
   const handleCopyIcon = useCallback(async (iconName: string) => {
     try {
-      // eslint-disable-next-line no-undef
       await navigator.clipboard.writeText(iconName);
       setCopiedIcon(iconName);
 
@@ -116,52 +115,49 @@ export const IconShowcase: React.FC<IconShowcaseProps> = ({
   }, []);
 
   return (
-    <div className={`icon-showcase ${className}`}>
+    <div className={`min-h-screen flex flex-col bg-bg-default ${className}`}>
       {/* Header */}
-      <div className="icon-showcase__header">
-        <h1 className="icon-showcase__title">Material Design Icons Showcase</h1>
-        <p className="icon-showcase__subtitle">
+      <div className="p-spacing-lg border-b border-border-default bg-bg-default">
+        <h1 className="text-2xl font-semibold text-text-primary mb-spacing-sm font-sans">
+          Material Design Icons Showcase
+        </h1>
+        <p className="text-body-md text-text-secondary mb-spacing-md font-sans">
           {allIcons.length} icons available from react-icons/md
         </p>
 
-        {/* Search Input */}
         {showSearch && (
           <input
             type="text"
-            className="icon-showcase__search"
+            className="w-full max-w-[31.25rem] py-spacing-sm px-spacing-md border border-border-default rounded-lg text-body-md font-sans text-text-primary bg-bg-default outline-none transition-[border-color] focus:border-border-focus placeholder:text-text-tertiary"
             placeholder="Search icons by name (e.g., 'Search', 'Home', 'Settings')..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
           />
         )}
 
-        {/* Results count */}
         {searchQuery && (
-          <p className="icon-showcase__results">
+          <p className="text-body-md text-text-secondary mt-spacing-sm font-sans">
             Showing {filteredIcons.length} of {allIcons.length} icons
           </p>
         )}
       </div>
 
-      {/* Icons Grid */}
       {filteredIcons.length > 0 ? (
         <div
-          className="icon-showcase__grid"
-          style={{
-            gridTemplateColumns: `repeat(${columns}, 1fr)`,
-          }}
+          className="grid gap-spacing-md p-spacing-lg flex-1"
+          style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}
         >
           {filteredIcons.map(({ name, component: IconComponent }) => (
-            <div key={name} className="icon-showcase__item">
-              {/* Icon */}
-              <div className="icon-showcase__icon-wrapper">
-                <IconComponent size={iconSize} className="icon-showcase__icon" />
+            <div
+              key={name}
+              className="flex flex-col items-center p-spacing-md border border-border-default rounded-lg bg-bg-default transition-colors cursor-pointer hover:bg-bg-hover hover:border-border-muted"
+            >
+              <div className="flex items-center justify-center w-16 h-16 mb-spacing-sm text-text-primary">
+                <IconComponent size={iconSize} className="w-full h-full text-inherit" />
               </div>
-
-              {/* Icon Name */}
-              <div className="icon-showcase__name">{name}</div>
-
-              {/* Copy Button */}
+              <div className="text-body-sm font-medium text-text-primary text-center mb-spacing-sm break-words font-sans">
+                {name}
+              </div>
               {showCopyButton && (
                 <IconButton
                   icon={copiedIcon === name ? MdCheck : MdContentCopy}
@@ -170,28 +166,27 @@ export const IconShowcase: React.FC<IconShowcaseProps> = ({
                   variant="outlined"
                   color={copiedIcon === name ? 'success' : 'default'}
                   onClick={() => handleCopyIcon(name)}
-                  className="icon-showcase__copy-button"
+                  className="mt-auto"
                 />
               )}
             </div>
           ))}
         </div>
       ) : (
-        <div className="icon-showcase__empty">
-          <p className="icon-showcase__empty-title">No icons found</p>
-          <p className="icon-showcase__empty-text">Try a different search term</p>
+        <div className="flex-1 flex flex-col items-center justify-center py-spacing-3xl text-center text-text-secondary">
+          <p className="text-base text-text-primary mb-spacing-sm font-sans">No icons found</p>
+          <p className="text-body-md text-text-secondary font-sans">Try a different search term</p>
         </div>
       )}
 
-      {/* Footer */}
-      <div className="icon-showcase__footer">
-        <p className="icon-showcase__footer-text">
+      <div className="p-spacing-lg border-t border-border-default bg-bg-muted text-center">
+        <p className="text-body-sm text-text-secondary m-0 font-sans">
           Icons from{' '}
           <a
             href="https://react-icons.github.io/react-icons/"
             target="_blank"
             rel="noopener noreferrer"
-            className="icon-showcase__footer-link"
+            className="text-primary no-underline transition-colors hover:text-primary-hover hover:underline"
           >
             react-icons
           </a>{' '}
