@@ -1,18 +1,18 @@
 import { IconButton, TextArea } from '@reinvention-ai/canvas-core';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import type { IconType } from 'react-icons';
 
 export interface ChatTextAreaButton {
   icon: IconType;
   ariaLabel: string;
-  onClick: () => void;
+  onClick?: () => void;
   className?: string;
 }
 
 export interface ChatTextAreaProps {
   value: string;
   onChange: (value: string) => void;
-  onKeyDown: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
+  onKeyDown?: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void;
   onSubmit: () => void;
   disabled?: boolean;
   placeholder?: string;
@@ -42,9 +42,9 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       placeholder = 'Ask anything',
       textareaRef,
       containerClassName = '',
-      expandedContainerClassName = 'rounded-2xl px-5 sm:px-6 py-4',
-      collapsedContainerClassName = 'rounded-full px-5 sm:px-6 py-3',
-      textareaClassName = '!text-[15px] sm:!text-base leading-[1.5]',
+      expandedContainerClassName = 'rounded-2xl px-spacing-lg sm:px-spacing-xl py-spacing-md',
+      collapsedContainerClassName = 'rounded-full px-spacing-lg sm:px-spacing-xl py-3',
+      textareaClassName = 'text-body-md leading-[1.5]',
       expandThreshold = 60,
       leftButtons = [],
       rightButtons = [],
@@ -61,15 +61,60 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
     const containerRef = React.useRef<HTMLDivElement>(null);
     const effectiveRef = (ref as React.RefObject<HTMLDivElement>) || containerRef;
 
+    // Internal ref for textarea if not provided
+    const internalTextareaRef = useRef<HTMLTextAreaElement>(null);
+    const localTextareaRef = textareaRef ?? internalTextareaRef;
+
+    // Submit lock to prevent double submissions
+    const isSubmittingRef = useRef(false);
+
+    // Internal submit handler with guards
+    const handleSubmitInternal = () => {
+      if (disabled) return;
+      if (!value.trim()) return;
+      if (isSubmittingRef.current) return;
+
+      isSubmittingRef.current = true;
+      onSubmit();
+
+      // Reset lock after delay
+      setTimeout(() => {
+        isSubmittingRef.current = false;
+      }, 300);
+    };
+
+    // Enhanced keyboard handler with Enter submit support
+    const handleKeyDownInternal = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+      // Call parent handler first
+      onKeyDown?.(e);
+
+      // Prevent submit during IME composition
+      // Use type-safe check instead of casting
+      if ('isComposing' in e.nativeEvent && e.nativeEvent.isComposing) return;
+
+      // Handle Enter key submit
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        handleSubmitInternal();
+      }
+    };
+
+    // Focus restore when disabled state changes
+    useEffect(() => {
+      if (!disabled) {
+        localTextareaRef?.current?.focus();
+      }
+    }, [disabled, localTextareaRef]);
+
     return (
       <div
         ref={effectiveRef}
-        className={`border border-border-light transition-all ${
+        className={`border border-border-light transition-[var(--transition-base)] ${
           isExpanded ? 'rounded-2xl' : 'rounded-full'
         } ${containerClassName}`}
       >
         <div
-          className={`bg-white transition-all ${
+          className={`bg-bg-elevated transition-[var(--transition-base)] ${
             isExpanded ? expandedContainerClassName : collapsedContainerClassName
           }`}
         >
@@ -83,7 +128,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   aria-label={placeholder}
                   value={value}
                   onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={onKeyDown}
+                  onKeyDown={handleKeyDownInternal}
                   disabled={disabled}
                   rows={1}
                   autoResize
@@ -98,11 +143,11 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
               {/* Buttons Row */}
               <div
                 className={`flex items-center justify-between mt-3 ${
-                  expandedButtonsLayout === 'column' ? 'flex-col gap-3' : 'gap-3'
+                  expandedButtonsLayout === 'column' ? 'flex-col gap-spacing-md' : 'gap-spacing-md'
                 }`}
               >
                 {/* Left Buttons */}
-                <div className="flex items-center gap-2 sm:gap-3">
+                <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
                   {leftButtons.map((btn, i) => (
                     <IconButton
                       key={`left-btn-${i}`}
@@ -119,7 +164,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                 </div>
 
                 {/* Right Buttons & Submit */}
-                <div className="flex items-center gap-2 sm:gap-3">
+                <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
                   {rightButtons.map((btn, i) => (
                     <IconButton
                       key={`right-btn-${i}`}
@@ -138,7 +183,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     <IconButton
                       icon={submitButton.icon}
                       aria-label={submitButton.ariaLabel}
-                      onClick={submitButton.onClick || onSubmit}
+                      onClick={submitButton.onClick || handleSubmitInternal}
                       disabled={disabled || !value.trim()}
                       size={buttonSize}
                       variant={buttonVariant}
@@ -151,9 +196,9 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
             </>
           ) : (
             /* Single Row Layout */
-            <div className="flex items-center gap-3 sm:gap-4">
+            <div className="flex items-center gap-spacing-md sm:gap-spacing-lg">
               {/* Left Buttons */}
-              <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
                 {leftButtons.map((btn, i) => (
                   <IconButton
                     key={`left-btn-${i}`}
@@ -177,7 +222,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   aria-label={placeholder}
                   value={value}
                   onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={onKeyDown}
+                  onKeyDown={handleKeyDownInternal}
                   disabled={disabled}
                   rows={1}
                   autoResize
@@ -190,7 +235,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
               </div>
 
               {/* Right Buttons & Submit */}
-              <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
                 {rightButtons.map((btn, i) => (
                   <IconButton
                     key={`right-btn-${i}`}
@@ -209,7 +254,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   <IconButton
                     icon={submitButton.icon}
                     aria-label={submitButton.ariaLabel}
-                    onClick={submitButton.onClick || onSubmit}
+                    onClick={submitButton.onClick ?? handleSubmitInternal}
                     disabled={disabled || !value.trim()}
                     size={buttonSize}
                     variant={buttonVariant}

@@ -45,7 +45,7 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
   const [connectionCount, setConnectionCount] = useState(0);
   const wsRef = useRef<WebSocket | null>(null);
   const reconnectCountRef = useRef(0);
-  const reconnectTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const connect = useCallback(() => {
     const wsUrl = `${url}/ws/canvas/${canvasId}`;
@@ -90,7 +90,16 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
     };
 
     wsRef.current = ws;
-  }, [url, canvasId, onConnect, onDisconnect, onError, onMessage, reconnectAttempts, reconnectInterval]);
+  }, [
+    url,
+    canvasId,
+    onConnect,
+    onDisconnect,
+    onError,
+    onMessage,
+    reconnectAttempts,
+    reconnectInterval,
+  ]);
 
   const disconnect = useCallback(() => {
     if (reconnectTimeoutRef.current) {
@@ -142,4 +151,3 @@ export function useWebSocket(options: UseWebSocketOptions): UseWebSocketReturn {
     reconnect,
   };
 }
-

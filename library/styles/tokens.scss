@@ -146,6 +146,7 @@
   --font-line-height-subheading: 1.1875rem;
   --font-line-height-body-lg: 1.25rem;
   --font-line-height-body-md: 1rem;
+  --font-line-height-body-md-chat: 1.25rem; /* 20px for chat messages */
   --font-line-height-body-sm: 1.25rem;
   --font-line-height-caption: 1.125rem;
   --font-line-height-helper: 1rem;
@@ -176,6 +177,14 @@
   --spacing-default: 2rem;
   --spacing-large: 4rem;
   --spacing-xlarge: 6rem;
+
+  /* Chat-specific spacing (from Figma) */
+  --spacing-chat-message-padding-x: 0.9375rem; /* 15px */
+  --spacing-chat-message-padding-y: 0.625rem; /* 10px */
+
+  /* Chat-specific spacing (from Figma) */
+  --spacing-chat-message-padding-x: 0.9375rem; /* 15px */
+  --spacing-chat-message-padding-y: 0.625rem; /* 10px */
 
   /* ======================================================
      LAYOUT / LOGIN

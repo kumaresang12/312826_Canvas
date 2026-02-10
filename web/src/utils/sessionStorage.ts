@@ -28,7 +28,6 @@ export const storeActiveSession = (session: StoredSession): void => {
       sessions.push(session);
     }
 
-    // eslint-disable-next-line no-undef
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(sessions));
   } catch (error) {
     console.warn('Failed to store session in localStorage:', error);
@@ -40,7 +39,6 @@ export const storeActiveSession = (session: StoredSession): void => {
  */
 export const getStoredSessions = (): StoredSession[] => {
   try {
-    // eslint-disable-next-line no-undef
     const stored = localStorage.getItem(SESSION_STORAGE_KEY);
     return stored ? JSON.parse(stored) : [];
   } catch (error) {
@@ -64,11 +62,11 @@ export const removeStoredSession = (sessionId: string): void => {
   try {
     const sessions = getStoredSessions();
     const filtered = sessions.filter((s) => s.sessionId !== sessionId);
-    // eslint-disable-next-line no-undef
+
     localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(filtered));
 
     // Also remove detailed session data if stored
-    // eslint-disable-next-line no-undef
+
     localStorage.removeItem(`${SESSION_DATA_PREFIX}${sessionId}`);
   } catch (error) {
     console.warn('Failed to remove session from localStorage:', error);
@@ -80,7 +78,6 @@ export const removeStoredSession = (sessionId: string): void => {
  */
 export const storeSessionData = (sessionId: string, data: unknown): void => {
   try {
-    // eslint-disable-next-line no-undef
     localStorage.setItem(`${SESSION_DATA_PREFIX}${sessionId}`, JSON.stringify(data));
   } catch (error) {
     console.warn('Failed to store session data in localStorage:', error);
@@ -92,7 +89,6 @@ export const storeSessionData = (sessionId: string, data: unknown): void => {
  */
 export const getSessionData = <T>(sessionId: string): T | null => {
   try {
-    // eslint-disable-next-line no-undef
     const stored = localStorage.getItem(`${SESSION_DATA_PREFIX}${sessionId}`);
     return stored ? JSON.parse(stored) : null;
   } catch (error) {
@@ -106,14 +102,12 @@ export const getSessionData = <T>(sessionId: string): T | null => {
  */
 export const clearAllStoredSessions = (): void => {
   try {
-    // eslint-disable-next-line no-undef
     localStorage.removeItem(SESSION_STORAGE_KEY);
     // Clear all session data entries
-    // eslint-disable-next-line no-undef
+
     const keys = Object.keys(localStorage);
     keys.forEach((key) => {
       if (key.startsWith(SESSION_DATA_PREFIX)) {
-        // eslint-disable-next-line no-undef
         localStorage.removeItem(key);
       }
     });
