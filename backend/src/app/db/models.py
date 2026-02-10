@@ -164,5 +164,5 @@ class LLMAction(SQLModel, table=True):
     raw_output: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
     token_count: Optional[int] = Field(default=None)
     model_used: Optional[str] = Field(default=None, max_length=100)
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
     applied_at: Optional[datetime] = Field(default=None, sa_column=Column(TIMESTAMP(timezone=True)))
