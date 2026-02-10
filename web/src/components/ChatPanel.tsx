@@ -1,29 +1,33 @@
-import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
+import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
-import { MdClose, MdMic, MdSend } from 'react-icons/md';
 
-import type { ChatTab } from '../hooks/useChatTabs';
 import type { ChatMessage } from '../hooks/useSession';
+import chevronDownIcon from '../icons/chevron-down.svg';
+import copyIcon from '../icons/copy.svg';
+import microphoneIcon from '../icons/microphone.svg';
+import plusIcon from '../icons/plus.svg';
+import refreshIcon from '../icons/refresh.svg';
+import sendIcon from '../icons/send.svg';
+import shareIcon from '../icons/share.svg';
+import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
+import thumbsDownIcon from '../icons/thumbs-down.svg';
+import thumbsUpIcon from '../icons/thumbs-up.svg';
 import { parseMessageContent, renderFormattedContent } from '../utils/messageFormatter';
 
 import StepsRenderer from './chat/StepsRenderer';
 
 interface ChatPanelProps {
-  tabs: ChatTab[];
-  activeTab: ChatTab | null;
   messages: ChatMessage[];
   isLoading?: boolean;
   isStreaming?: boolean;
-  onCloseTab?: (tabId: string) => void;
-  onSetActiveTab?: (tabId: string) => void;
   onSendMessage?: (content: string) => Promise<void>;
+  onCloseChat?: () => void;
 }
 
 /**
  * Chat Panel Component
  *
  * Right panel with:
- * - Multi-tab support
  * - Session messages with streaming support
  * - Auto-scroll behavior
  * - Typing indicator
@@ -31,14 +35,11 @@ interface ChatPanelProps {
  * - Disabled input during loading
  */
 const ChatPanel: React.FC<ChatPanelProps> = ({
-  tabs,
-  activeTab: _activeTab,
   messages,
   isLoading = false,
   isStreaming: isStreamingProp = false,
-  onCloseTab,
-  onSetActiveTab,
   onSendMessage,
+  onCloseChat,
 }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -47,6 +48,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastScrollTopRef = useRef(0);
   const [inputValue, setInputValue] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -115,11 +118,40 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     };
   }, []);
 
-  const handleTabClick = (e: React.MouseEvent<HTMLButtonElement>, tabId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onSetActiveTab?.(tabId);
+  const handleRefreshChat = () => {
+    // Refresh chat logic - can be wired to reset/refresh session if needed
+    // TODO: Implement refresh logic if needed
   };
+
+  const handleCloseChat = () => {
+    onCloseChat?.();
+  };
+
+  const handleFileUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      // Handle file upload
+      // TODO: Implement file upload logic (e.g., upload to server, attach to message, etc.)
+      // You can integrate this with your API endpoint for file uploads
+      // File details: name, type, size available for use
+    }
+    // Reset input to allow selecting the same file again
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  // Auto-resize textarea
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+    }
+  }, [inputValue]);
 
   const handleSendMessage = async () => {
     const trimmedValue = inputValue.trim();
@@ -137,7 +169,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     }
   };
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
@@ -168,13 +200,39 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
           )}
+          {!message.isStreaming && (
+            <div className="reactionBar">
+              <button type="button" className="reactionBtn" aria-label="Copy">
+                <img src={copyIcon} alt="copy" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Thumbs up">
+                <img src={thumbsUpIcon} alt="thumbs up" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Thumbs down">
+                <img src={thumbsDownIcon} alt="thumbs down" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Share">
+                <img src={shareIcon} alt="share" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="More options">
+                <img src={threeDotsMenuIcon} alt="more options" width="16" height="16" />
+              </button>
+            </div>
+          )}
         </div>
       );
     }
 
     // Regular assistant messages - apply formatting
-    const formattedParts = parseMessageContent(message.content);
-    const renderedContent = renderFormattedContent(formattedParts);
+    // During streaming, show content progressively (typing effect)
+    // After streaming, show formatted content
+    const contentToFormat = message.content || '';
+
+    // During streaming, show raw content for typing effect
+    // After streaming, apply formatting
+    const shouldFormat = !message.isStreaming && contentToFormat.length > 0;
+    const formattedParts = shouldFormat ? parseMessageContent(contentToFormat) : [];
+    const renderedContent = shouldFormat ? renderFormattedContent(formattedParts) : null;
 
     return (
       <div
@@ -183,52 +241,68 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           message.isStreaming ? 'app-chat__message--streaming' : ''
         }`}
       >
-        <div className="app-chat__message-content">{renderedContent}</div>
+        {/* Show content during streaming (raw for typing effect) or after completion (formatted) */}
+        <div className="app-chat__message-content">
+          {message.isStreaming ? (
+            // During streaming: show raw content for progressive typing effect
+            <span>{contentToFormat || '\u00A0'}</span>
+          ) : (
+            // After streaming: show formatted content
+            renderedContent || contentToFormat || ''
+          )}
+        </div>
         {message.isStreaming && (
           <span className="app-chat__message-cursor" aria-hidden="true"></span>
+        )}
+        {!message.isStreaming && (
+          <div className="reactionBar">
+            <button type="button" className="reactionBtn" aria-label="Copy">
+              <img src={copyIcon} alt="copy" width="16" height="16" />
+            </button>
+            <button type="button" className="reactionBtn" aria-label="Thumbs up">
+              <img src={thumbsUpIcon} alt="thumbs up" width="16" height="16" />
+            </button>
+            <button type="button" className="reactionBtn" aria-label="Thumbs down">
+              <img src={thumbsDownIcon} alt="thumbs down" width="16" height="16" />
+            </button>
+            <button type="button" className="reactionBtn" aria-label="Share">
+              <img src={shareIcon} alt="share" width="16" height="16" />
+            </button>
+            <button type="button" className="reactionBtn" aria-label="More options">
+              <img src={threeDotsMenuIcon} alt="more options" width="16" height="16" />
+            </button>
+          </div>
         )}
       </div>
     );
   };
 
+  // Get header title
+  const headerTitle = 'Technology Reinvention';
+
   return (
     <aside className="app-chat">
-      {/* Tab header */}
-      <div className="app-chat__tab">
-        {tabs.length > 0 ? (
-          <div className="app-chat__tabs-list">
-            {tabs.map((tab) => (
-              <div
-                key={tab.id}
-                className={`app-chat__tab-item ${tab.isActive ? 'app-chat__tab-item--active' : ''}`}
-              >
-                <button
-                  type="button"
-                  className="app-chat__tab-button"
-                  onClick={(e) => handleTabClick(e, tab.id)}
-                  aria-label={tab.label}
-                >
-                  <span className="app-chat__tab-label">{tab.label}</span>
-                </button>
-                <IconButton
-                  icon={MdClose}
-                  aria-label="Close tab"
-                  size="xs"
-                  variant="minimal"
-                  shape="rounded"
-                  className="app-chat__tab-close"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onCloseTab?.(tab.id);
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        ) : (
-          <span className="app-chat__tab-label">Identify...</span>
-        )}
+      {/* Chat header */}
+      <div className="app-chat__header">
+        <div className="app-chat__header-title">{headerTitle}</div>
+        <div className="app-chat__header-actions">
+          <button
+            type="button"
+            className="app-chat__header-icon-btn"
+            aria-label="Refresh chat"
+            onClick={handleRefreshChat}
+          >
+            <img src={refreshIcon} alt="" width="18" height="18" />
+          </button>
+          <button
+            type="button"
+            className="app-chat__header-icon-btn"
+            aria-label="Close chat"
+            onClick={handleCloseChat}
+          >
+            <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
+          </button>
+        </div>
       </div>
 
       {/* Message area */}
@@ -267,35 +341,62 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
 
       {/* Input area */}
       <div className="app-chat__input-wrapper">
-        <input
-          type="text"
-          className="app-chat__input"
-          placeholder="Type here"
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={handleInputKeyDown}
-          disabled={isLoading || isStreaming}
-        />
-        <div className="app-chat__input-actions">
-          <IconButton
-            icon={MdMic}
-            aria-label="Voice input"
-            size="sm"
-            variant="minimal"
-            shape="rounded"
-            className="app-chat__input-icon"
+        <div className="chatTextareaContainer">
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="app-chat__file-input"
+            onChange={handleFileChange}
+            accept="*/*"
+            aria-label="File upload"
             disabled={isLoading || isStreaming}
           />
-          <IconButton
-            icon={MdSend}
-            aria-label="Send"
-            size="sm"
-            variant="minimal"
-            shape="rounded"
-            className="app-chat__input-icon"
-            onClick={handleSendMessage}
-            disabled={isLoading || isStreaming || !inputValue.trim()}
+          <textarea
+            ref={textareaRef}
+            className="chatTextarea"
+            placeholder="Type here"
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={handleInputKeyDown}
+            disabled={isLoading || isStreaming}
+            rows={1}
           />
+          <div className="chatUtilityRow">
+            <div className="leftUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Attach file"
+                onClick={handleFileUploadClick}
+                disabled={isLoading || isStreaming}
+              >
+                <img src={plusIcon} alt="" width="18" height="18" />
+              </button>
+              <div className="modelBubble">
+                <span className="modelBubble__text">Model</span>
+                <img src={chevronDownIcon} alt="" width="18" height="18" />
+              </div>
+            </div>
+            <div className="rightUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Voice input"
+                disabled={isLoading || isStreaming}
+              >
+                <img src={microphoneIcon} alt="" width="18" height="18" />
+              </button>
+              <button
+                type="button"
+                className="bubbleIcon sendBubble"
+                aria-label="Send"
+                onClick={handleSendMessage}
+                disabled={isLoading || isStreaming || !inputValue.trim()}
+              >
+                <img src={sendIcon} alt="" width="10" height="14" />
+              </button>
+            </div>
+          </div>
         </div>
       </div>
     </aside>

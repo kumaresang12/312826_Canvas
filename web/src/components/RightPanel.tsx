@@ -1,7 +1,6 @@
 import React from 'react';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
-import type { ChatTab } from '../hooks/useChatTabs';
 import type { ChatMessage } from '../hooks/useSession';
 
 import ChatPanel from './ChatPanel';
@@ -12,14 +11,11 @@ interface RightPanelProps {
    * Chat-specific props (only used when contentType is 'chat')
    */
   chatProps?: {
-    tabs: ChatTab[];
-    activeTab: ChatTab | null;
     messages: ChatMessage[];
     isLoading?: boolean;
     isStreaming?: boolean;
-    onCloseTab?: (tabId: string) => void;
-    onSetActiveTab?: (tabId: string) => void;
     onSendMessage?: (content: string) => Promise<void>;
+    onCloseChat?: () => void;
   };
 }
 
@@ -47,14 +43,11 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         }
         return (
           <ChatPanel
-            tabs={chatProps.tabs}
-            activeTab={chatProps.activeTab}
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
             isStreaming={chatProps.isStreaming}
-            onCloseTab={chatProps.onCloseTab}
-            onSetActiveTab={chatProps.onSetActiveTab}
             onSendMessage={chatProps.onSendMessage}
+            onCloseChat={chatProps.onCloseChat}
           />
         );
 

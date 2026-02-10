@@ -3,7 +3,6 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
-import { processStreamedJSON } from '../utils/streamDecoder';
 
 import { useSSE, type SSEMessage } from './useSSE';
 
@@ -71,7 +70,10 @@ export const useSession = (): UseSessionReturn => {
   const streamingMessageIdRef = useRef<string | null>(null);
   const initialMessageTriggeredRef = useRef(false);
   const streamingBufferRef = useRef<string>(''); // Accumulate streamed content
+  const streamingContentRef = useRef<string>(''); // Track progressive content for reliable appending
   const persistSessionDebouncedRef = useRef<ReturnType<typeof debounce> | null>(null);
+  const typingQueueRef = useRef<string[]>([]);
+  const isTypingRef = useRef(false);
 
   // Extract route params
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
@@ -376,7 +378,8 @@ export const useSession = (): UseSessionReturn => {
 
   // Debounced persistence function for streaming updates
   // Persists session to localStorage with a delay to avoid blocking UI during streaming
-  const persistSessionDebounced = useCallback((sessionData: SessionData) => {
+  // Currently unused but kept for future streaming persistence optimization
+  const _persistSessionDebounced = useCallback((sessionData: SessionData) => {
     if (!persistSessionDebouncedRef.current) {
       persistSessionDebouncedRef.current = debounce((data: SessionData) => {
         storeSessionData(data.sessionId, data);
@@ -388,90 +391,128 @@ export const useSession = (): UseSessionReturn => {
   // SSE completion handler - must be defined before handleSSEMessage
   const handleSSEComplete = useCallback(() => {
     const messageId = streamingMessageIdRef.current;
-    if (!session || !messageId) {
-      console.warn('handleSSEComplete called but no active streaming message');
-      return;
-    }
 
-    // Cancel any pending debounced persistence
-    if (persistSessionDebouncedRef.current) {
-      persistSessionDebouncedRef.current = null;
-    }
+    if (!session || !messageId) return;
 
-    const buffer = streamingBufferRef.current;
+    // 🚨 DO NOT clear queue here
+    // let typing finish naturally
 
-    // Clear refs immediately to prevent double processing
-    streamingMessageIdRef.current = null;
-    streamingBufferRef.current = '';
+    const finalizeStream = () => {
+      setSession((prev) => {
+        if (!prev) return prev;
 
-    setSession((prev) => {
-      if (!prev) return prev;
+        const messageIndex = prev.messages.findIndex((msg) => msg.id === messageId);
+        if (messageIndex === -1) return prev;
 
-      const messageIndex = prev.messages.findIndex((msg) => msg.id === messageId);
-
-      if (messageIndex === -1) {
-        console.warn('handleSSEComplete: message not found', messageId);
-        return prev;
-      }
-
-      const currentMessage = prev.messages[messageIndex];
-      const updatedMessages = [...prev.messages];
-
-      // Process final response: decode and parse JSON
-      const parseResult = processStreamedJSON(buffer);
-
-      if (parseResult.success && parseResult.data) {
-        // Check if it's a steps array
-        const data = parseResult.data;
-        if (
-          Array.isArray(data) &&
-          data.length > 0 &&
-          typeof data[0] === 'object' &&
-          'Step No.' in data[0]
-        ) {
-          // It's a steps array - store as structured data
-          updatedMessages[messageIndex] = {
-            ...currentMessage,
-            content: '', // Don't show raw JSON
-            isStreaming: false,
-            structuredData: {
-              steps: data as StepItem[],
-            },
-          };
-        } else {
-          // Not steps format - store as regular content
-          updatedMessages[messageIndex] = {
-            ...currentMessage,
-            content: buffer, // Show decoded text
-            isStreaming: false,
-          };
-        }
-      } else {
-        // Parsing failed - show raw buffer (decoded)
-        console.warn('Failed to parse JSON, showing raw buffer:', parseResult.error);
+        const updatedMessages = [...prev.messages];
         updatedMessages[messageIndex] = {
-          ...currentMessage,
-          content: buffer || 'No response received',
+          ...updatedMessages[messageIndex],
           isStreaming: false,
         };
+
+        const updated = {
+          ...prev,
+          messages: updatedMessages,
+        };
+
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+
+      streamingMessageIdRef.current = null;
+      streamingBufferRef.current = '';
+      streamingContentRef.current = '';
+    };
+
+    // ⏳ Wait until typing queue finishes
+    const waitForTyping = () => {
+      if (typingQueueRef.current.length === 0 && !isTypingRef.current) {
+        finalizeStream();
+      } else {
+        setTimeout(waitForTyping, 40);
+      }
+    };
+
+    waitForTyping();
+  }, [session]);
+
+  // Typing effect processor - renders chunks from queue with delay
+  const processTypingQueue = useCallback(() => {
+    if (isTypingRef.current) return;
+
+    isTypingRef.current = true;
+
+    const typeNext = () => {
+      if (typingQueueRef.current.length === 0) {
+        isTypingRef.current = false;
+        return;
       }
 
-      const updated = {
-        ...prev,
-        messages: updatedMessages,
-      };
+      const nextChunk = typingQueueRef.current.shift();
+      if (!nextChunk) {
+        isTypingRef.current = false;
+        return;
+      }
 
-      // Persist immediately on stream completion (no debounce)
-      storeSessionData(updated.sessionId, updated);
-      return updated;
-    });
-  }, [session]);
+      setSession((prev) => {
+        if (!prev) return prev;
+
+        let messageId = streamingMessageIdRef.current;
+        let messageIndex = -1;
+
+        if (messageId) {
+          messageIndex = prev.messages.findIndex((msg) => msg.id === messageId);
+        }
+
+        if (messageIndex === -1) {
+          for (let i = prev.messages.length - 1; i >= 0; i--) {
+            const msg = prev.messages[i];
+            if (msg.role === 'assistant' && msg.isStreaming) {
+              messageIndex = i;
+              messageId = msg.id;
+              streamingMessageIdRef.current = messageId;
+              break;
+            }
+          }
+        }
+
+        if (messageIndex === -1) return prev;
+
+        const targetMessage = prev.messages[messageIndex];
+
+        const updatedMessage = {
+          ...targetMessage,
+          content: (targetMessage.content || '') + nextChunk,
+          isStreaming: true,
+        };
+
+        const updatedMessages = [
+          ...prev.messages.slice(0, messageIndex),
+          updatedMessage,
+          ...prev.messages.slice(messageIndex + 1),
+        ];
+
+        // 🔥 IMPORTANT: new session object identity
+        return {
+          ...prev,
+          messages: updatedMessages,
+        };
+      });
+
+      // Typing speed - 18ms for natural typing effect
+      setTimeout(typeNext, 18);
+    };
+
+    typeNext();
+  }, []);
 
   // SSE integration for streaming responses
   const handleSSEMessage = useCallback(
     (sseMessage: SSEMessage) => {
-      if (!session || !streamingMessageIdRef.current) {
-        console.warn('handleSSEMessage called but no active streaming message');
+      // SSE chunk received for processing
+
+      if (!session) {
+        console.warn('handleSSEMessage called but no session');
         return;
       }
 
@@ -481,43 +522,25 @@ export const useSession = (): UseSessionReturn => {
         return;
       }
 
-      // Accumulate content chunks in buffer (don't show raw text during streaming)
+      // Handle content chunks - progressive rendering with typing effect
       if (sseMessage.type === 'content' && sseMessage.content) {
-        streamingBufferRef.current += sseMessage.content;
+        const chunk = sseMessage.content;
 
-        // Update message to show it's streaming (but don't show raw content)
-        // Only update React state - don't persist to localStorage on every chunk
-        setSession((prev) => {
-          if (!prev) return prev;
+        // Accumulate in buffer for final processing
+        streamingBufferRef.current += chunk;
 
-          const messageIndex = prev.messages.findIndex(
-            (msg) => msg.id === streamingMessageIdRef.current
-          );
+        // Use chunk directly - no metadata stripping during streaming
+        // Metadata filtering should happen in parser later
+        const displayChunk = chunk;
 
-          if (messageIndex === -1) return prev;
-
-          const updatedMessages = [...prev.messages];
-          updatedMessages[messageIndex] = {
-            ...prev.messages[messageIndex],
-            isStreaming: true,
-            // Keep content empty during streaming to avoid showing raw JSON
-            content: '',
-          };
-
-          const updated = {
-            ...prev,
-            messages: updatedMessages,
-          };
-
-          // Use debounced persistence during streaming to avoid blocking UI
-          // This persists every ~1 second instead of on every chunk
-          persistSessionDebounced(updated);
-
-          return updated;
-        });
+        // Push chunk into queue instead of rendering immediately
+        // This creates a typing effect even if backend sends tokens together
+        typingQueueRef.current.push(displayChunk);
+        // Chunk queued for typing effect
+        processTypingQueue();
       }
     },
-    [session, handleSSEComplete, persistSessionDebounced]
+    [session, handleSSEComplete, processTypingQueue]
   );
 
   const handleSSEError = useCallback(
@@ -562,9 +585,13 @@ export const useSession = (): UseSessionReturn => {
         isStreaming: true,
       };
 
-      // Reset streaming buffer for new message
+      // Reset streaming buffer and content ref for new message
       streamingBufferRef.current = '';
+      streamingContentRef.current = '';
       streamingMessageIdRef.current = assistantMessageId;
+      // Clear typing queue for new message
+      typingQueueRef.current = [];
+      isTypingRef.current = false;
 
       // Add user message and empty assistant message
       setSession((prev) => {
