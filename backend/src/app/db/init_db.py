@@ -2,6 +2,7 @@ import logging
 from sqlmodel import SQLModel
 from app.db.engine import engine
 # Import models to register them with metadata
+from app.db import models  # noqa: F401
 
 logger = logging.getLogger(__name__)
 

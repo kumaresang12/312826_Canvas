@@ -9,21 +9,21 @@ packages = [
 
 [tool.poetry.dependencies]
 python = ">=3.10,<4.0"
-fastapi = "*"
-uvicorn = "*"
-pydantic-settings = "*"
-psycopg = {extras = ["binary"], version = "*"}
-python-jose = {extras = ["cryptography"], version = "*"}
-requests = "*"
-httpx = "*"
+fastapi = "^0.115.0"
+uvicorn = "^0.32.0"
+pydantic-settings = "^2.6.0"
+psycopg = {extras = ["binary"], version = "^3.2.0"}
+python-jose = {extras = ["cryptography"], version = "^3.3.0"}
+requests = "^2.32.0"
+httpx = "^0.27.0"
 python-dotenv = ">=1.2.1,<2.0.0"
 sqlmodel = ">=0.0.32,<0.0.33"
 
 [tool.poetry.group.dev.dependencies]
-ruff = "*"
-pytest = "*"
-pytest-asyncio = "*"
-httpx = "*"
+ruff = "^0.6.0"
+pytest = "^8.3.0"
+pytest-asyncio = "^0.23.0"
+httpx = "^0.27.0"
 
 [tool.ruff.lint]
 ignore = ["TCH001", "TCH002", "TCH003"]

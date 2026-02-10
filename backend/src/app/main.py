@@ -37,7 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     
     try:
         # Initialize DB schema
-        init_db()
+        await asyncio.to_thread(init_db)
     except Exception as e:
         logger.error(f"Startup DB Initialization failed: {e}")
         # Depending on requirements, we might want to fail hard here or continue

@@ -63,8 +63,8 @@ class Block(SQLModel, table=True):
     content: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
     position: Optional[int] = Field(default=None)
     author_id: Optional[str] = Field(default=None, max_length=255)
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
-    updated_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
 # --------------------
 # Journeys
@@ -74,8 +74,8 @@ class Journey(SQLModel, table=True):
     journey_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
     project_id: Optional[uuid.UUID] = Field(foreign_key="projects.project_id")
     status: Optional[str] = Field(default=None, max_length=50)
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
-    updated_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
     project: Optional[Project] = Relationship(back_populates="journeys")
     drafts: List["JourneyDraft"] = Relationship(back_populates="journey")
@@ -93,7 +93,7 @@ class JourneyDraft(SQLModel, table=True):
     is_auto_save: bool = Field(default=False)
     locked_by: Optional[str] = Field(default=None, max_length=255)
     lock_expires_at: Optional[datetime] = Field(default=None, sa_column=Column(TIMESTAMP(timezone=True)))
-    updated_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
     
     journey: Optional[Journey] = Relationship(back_populates="drafts")
 
@@ -105,7 +105,7 @@ class JourneyVersion(SQLModel, table=True):
     snapshot_json: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
     parent_version_id: Optional[uuid.UUID] = Field(default=None, foreign_key="journey_versions.journey_version_id")
     created_by: Optional[str] = Field(default=None, max_length=255)
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
 # --------------------
 # Chat & Conversation
