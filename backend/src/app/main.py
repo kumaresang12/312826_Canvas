@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
+from app.db.init_db import init_db
 
 init_logging()  # Reads log level from settings
 logger = logging.getLogger(__name__)
@@ -24,6 +25,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     Startup:
     - Log application startup
     - Validate DB connections
+    - Initialize Database Tables
     - Set up resources
 
     Shutdown:
@@ -32,6 +34,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
+    
+    try:
+        # Initialize DB schema
+        init_db()
+    except Exception as e:
+        logger.error(f"Startup DB Initialization failed: {e}")
+        # Depending on requirements, we might want to fail hard here or continue
+        # raise e 
 
     try:
         yield

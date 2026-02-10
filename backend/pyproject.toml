@@ -1,42 +1,35 @@
-[project]
+[tool.poetry]
 name = "backend"
 version = "0.1.0"
 description = "Canvas BFF Backend"
-authors = []
-requires-python = ">=3.9,<4.0"
-dependencies = [
-    "fastapi",
-    "uvicorn",
-    "pydantic-settings",
-    "psycopg[binary]",
-    "python-jose[cryptography]",
-    "requests",
-    "httpx",
-    "python-dotenv (>=1.2.1,<2.0.0)"
-]
-
-[project.optional-dependencies]
-dev = [
-    "ruff",
-    "pytest",
-    "pytest-asyncio",
-    "httpx"
-]
-
-[tool.poetry]
+authors = ["Reinvention AI <info@reinvention.ai>"]
 packages = [
     { include = "app", from = "src" }
 ]
+
+[tool.poetry.dependencies]
+python = ">=3.10,<4.0"
+fastapi = "*"
+uvicorn = "*"
+pydantic-settings = "*"
+psycopg = {extras = ["binary"], version = "*"}
+python-jose = {extras = ["cryptography"], version = "*"}
+requests = "*"
+httpx = "*"
+python-dotenv = ">=1.2.1,<2.0.0"
+sqlmodel = ">=0.0.32,<0.0.33"
+psycopg2-binary = ">=2.9.11,<3.0.0"
+
+[tool.poetry.group.dev.dependencies]
+ruff = "*"
+pytest = "*"
+pytest-asyncio = "*"
+httpx = "*"
 
 [tool.ruff.lint]
 ignore = ["TCH001", "TCH002", "TCH003"]
 
 
 [build-system]
-requires = ["poetry-core>=2.0.0,<3.0.0"]
+requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
-
-[dependency-groups]
-dev = [
-    "ruff (>=0.15.0,<0.16.0)"
-]

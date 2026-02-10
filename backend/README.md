@@ -34,6 +34,32 @@ backend/
 └── README.md                   # This file
 ```
 
+## Docker Deployment (Recommended)
+
+To run the backend and the database together using Docker Compose:
+
+1.  **Navigate to the backend directory:**
+
+    ```bash
+    cd packages/canvas/backend
+    ```
+
+2.  **Start the services:**
+
+    ```bash
+    docker compose up -d --build
+    ```
+
+    This command will:
+    - Build the backend image (`reinvention-ai/canvas-backend:latest`).
+    - Start a PostgreSQL 15 container.
+    - Start the backend container on port 8000.
+    - Automatically initialize the database tables.
+
+3.  **Verify the deployment:**
+    - Check the logs: `docker compose logs -f`
+    - Check health endpoint: `curl http://localhost:8000/v1/health/`
+
 ## Development Setup
 
 ### Prerequisites
