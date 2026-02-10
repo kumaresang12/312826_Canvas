@@ -41,7 +41,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     except Exception as e:
         logger.error(f"Startup DB Initialization failed: {e}")
         # Depending on requirements, we might want to fail hard here or continue
-        # raise e 
+        raise e 
 
     try:
         yield

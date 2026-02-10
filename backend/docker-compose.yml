@@ -15,11 +15,11 @@ services:
 
       # Database Configuration
       - DB_HOST=postgres
-      - DB_PORT=5432
-      - DB_NAME=canvas
-      - DB_USER=postgres
-      - DB_PASSWORD=postgres
-      - DB_SSLMODE=disable
+      - DB_PORT=${DB_PORT:-5432}
+      - DB_NAME=${DB_NAME:-canvas}
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:-postgres}
+      - DB_SSLMODE=${DB_SSLMODE:-disable}
 
       # Redis (Optional if used)
       - REDIS_URL=redis://redis:6379/0
@@ -37,9 +37,9 @@ services:
     ports:
       - '5432:5432'
     environment:
-      - POSTGRES_DB=canvas
-      - POSTGRES_USER=postgres
-      - POSTGRES_PASSWORD=postgres
+      - POSTGRES_DB=${DB_NAME:-canvas}
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

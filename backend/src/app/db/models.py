@@ -1,10 +1,10 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
 from sqlalchemy import Column
 from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
-import sqlalchemy
+
 
 # UUID Helper
 def generate_uuid():
@@ -37,8 +37,8 @@ class Project(SQLModel, table=True):
     title: str = Field(max_length=255)
     classification: Optional[str] = Field(default=None, max_length=100)
     current_version: int = Field(default=1)
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
-    updated_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
     deleted_at: Optional[datetime] = Field(default=None, sa_column=Column(TIMESTAMP(timezone=True)))
 
     tenant: Optional[Tenant] = Relationship(back_populates="projects")
@@ -53,7 +53,7 @@ class ProjectVersion(SQLModel, table=True):
     blocks_snapshot: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
     change_summary: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
     author_id: Optional[str] = Field(default=None, max_length=255)
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
 class Block(SQLModel, table=True):
     __tablename__: str = "blocks"

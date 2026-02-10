@@ -2,7 +2,6 @@ import logging
 from sqlmodel import SQLModel
 from app.db.engine import engine
 # Import models to register them with metadata
-from app.db import models 
 
 logger = logging.getLogger(__name__)
 
@@ -18,9 +17,8 @@ def init_db():
         
     except Exception as e:
         logger.error(f"Failed to initialize database: {e}")
-        raise e
+        raise
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     init_db()
-
