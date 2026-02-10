@@ -1,4 +1,4 @@
-import { ChatTextArea, Toast, Typography } from '@reinvention-ai/canvas-core';
+import { ChatTextArea, EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
@@ -68,7 +68,8 @@ const HomePage: React.FC = () => {
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
-  const [isLoading, setIsLoading] = useState(false);
+  const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
@@ -84,39 +85,41 @@ const HomePage: React.FC = () => {
 
   const handleSubmit = async (): Promise<void> => {
     const trimmedValue = inputValue.trim();
-    if (!trimmedValue || isLoading) {
+    if (!trimmedValue || isFullscreenLoading) {
       return;
     }
 
-    setIsLoading(true);
+    // Clear previous errors
+    setErrorMessage(null);
+    setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
       // Create project via API
       const response = await createProject();
 
-      // Navigate to playground with project_id and message in state
+      // Only navigate after project_id is received
+      // Store message in navigation state (not URL)
       navigate(`/playground/${response.project_id}`, {
         state: { initialMessage: trimmedValue },
       });
     } catch (error) {
       console.error('Failed to create project:', error);
+      // Stop loader and re-enable input
+      setIsFullscreenLoading(false);
+      // Show inline error message
+      setErrorMessage(
+        error instanceof Error ? error.message : 'Unable to create project. Please try again.'
+      );
       setErrorToast({
         title: 'Failed to start project',
         message: 'Unable to create a new project. Please try again.',
       });
-      setIsLoading(false);
     }
-  };
-
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>): void => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      handleSubmit();
-    }
+    // Note: Don't set isFullscreenLoading to false on success - navigation will unmount component
   };
 
   const handleFeatureCardClick = async (_: Feature): Promise<void> => {
-    setIsLoading(true);
+    setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
       // Create project via API
@@ -126,11 +129,11 @@ const HomePage: React.FC = () => {
       navigate(`/playground/${response.project_id}`);
     } catch (error) {
       console.error('Failed to create project:', error);
+      setIsFullscreenLoading(false);
       setErrorToast({
         title: 'Failed to start project',
         message: 'Unable to create a new project. Please try again.',
       });
-      setIsLoading(false);
     }
   };
 
@@ -185,6 +188,23 @@ const HomePage: React.FC = () => {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-bg-canvas flex flex-col">
+      {isFullscreenLoading && (
+        <div
+          className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center"
+          style={{
+            backgroundColor: 'rgba(255, 255, 255, 0.4)',
+            backdropFilter: 'blur(4px)',
+          }}
+          aria-busy="true"
+          role="status"
+          aria-label="Creating project..."
+        >
+          <EllipseLoader />
+          <Typography variant="body-lg" className="mt-4">
+            Creating project...
+          </Typography>
+        </div>
+      )}
       <div
         className="pointer-events-none select-none absolute -top-10 left-[48%] w-[38.75rem] md:w-[47.5rem] lg:w-[51.25rem] z-0 opacity-90"
         aria-hidden="true"
@@ -267,11 +287,17 @@ const HomePage: React.FC = () => {
       <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-4 sm:pb-6">
         <ChatTextArea
           value={inputValue}
-          onChange={setInputValue}
-          onKeyDown={handleInputKeyDown}
+          onChange={(newValue) => {
+            setInputValue(newValue);
+            // Clear error when user starts typing
+            if (errorMessage) {
+              setErrorMessage(null);
+            }
+          }}
           onSubmit={handleSubmit}
-          disabled={isLoading}
+          disabled={isFullscreenLoading}
           textareaRef={textareaRef}
+          placeholder="Ask anything"
           leftButtons={[
             {
               icon: LuPlus,
@@ -289,10 +315,16 @@ const HomePage: React.FC = () => {
           submitButton={{
             icon: LuArrowUp,
             ariaLabel: 'Send',
-            onClick: handleSubmit,
+            // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
           }}
           expandThreshold={60}
         />
+        {/* Inline error message */}
+        {errorMessage && (
+          <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
+            {errorMessage}
+          </p>
+        )}
       </div>
 
       {/* Footer */}
