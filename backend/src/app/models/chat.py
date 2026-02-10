@@ -1,14 +1,71 @@
 from datetime import datetime
+from uuid import UUID
 
 from pydantic import BaseModel
 
 
 class ChatSessionRequest(BaseModel):
-    context: str
+    project_id: UUID
 
 
 class ChatSessionResponse(BaseModel):
-    session_id: str
+    chat_id: UUID
+    project_id: UUID
+    tenant_id: str
+    user_id: str
+    status: str
+    memory_id: UUID | None = None
+    created_at: datetime
+    last_activity_at: datetime
+
+
+class ChatSessionGetResponse(BaseModel):
+    """Response model for GET chat session endpoint.
+
+    Wrapped response with data (chat session entity) and found flag.
+    Data is null if no chat session exists.
+    """
+
+    data: ChatSessionResponse | None = None
+    found: bool
+
+
+class ChatSessionUpsertRequest(BaseModel):
+    status: str | None = None
+    memory_id: UUID | None = None
+
+
+class ChatStreamRequest(BaseModel):
+    """Request model for chat streaming."""
+
+    message: str
+
+
+class ChatStreamEvent(BaseModel):
+    """Chat stream event with filtered fields."""
+
+    type: str
+    content: str | None = None
+
+
+class ConversationMessage(BaseModel):
+    """Represents a single message in conversation history."""
+
+    message_id: UUID
+    chat_id: UUID
+    project_id: UUID
+    tenant_id: str
+    role: str
+    content: str
+    model_used: str | None = None
+    token_count: int | None = None
+    created_at: datetime
+
+
+class ConversationHistoryResponse(BaseModel):
+    """Response model for conversation history endpoint."""
+
+    messages: list[ConversationMessage]
 
 
 class IntegrationHubRequest(BaseModel):
