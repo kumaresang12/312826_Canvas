@@ -35,7 +35,7 @@ def get_current_user(_token: str | None = None) -> None:
 
 def extract_tenant_and_user(
     credentials: HTTPAuthorizationCredentials,
-) -> tuple[str, str]:
+) -> tuple[str, str, str | None]:
     """Extract tenant_id and user_id from bearer credentials.
 
     This centralizes the repeated logic used across endpoints:
@@ -57,7 +57,7 @@ def extract_tenant_and_user(
     try:
         payload = validate_access_token(token)
     except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
+        logger.warning(f"Token validation failed: {e}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid access token: {e}",
@@ -85,5 +85,12 @@ def extract_tenant_and_user(
             detail="user_id not found in token payload",
         )
 
-    logger.info("Successfully extracted tenant_id=%s, user_id=%s", tenant_id, user_id)
-    return tenant_id, user_id
+    email = payload.get("email")
+    if not email:
+        # Fallback or strict requirement? App User schema requires email.
+        # Let's try to infer or error. For now, we'll error if email is strictly needed for user creation.
+        # But if user already exists, maybe we don't strictly need it?
+        # Better to just return None if not found, but schema says NOT NULL.
+        # Let's allow returning None and let the caller handle it or validation fail if it tries to insert.
+        pass
+    return tenant_id, user_id, email

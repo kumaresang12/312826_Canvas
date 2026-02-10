@@ -1,0 +1,78 @@
+from __future__ import annotations
+from datetime import datetime
+from enum import Enum
+from typing import Any
+from uuid import UUID
+from pydantic import BaseModel, Field
+
+class JourneyStatus(str, Enum):
+    DRAFT = "DRAFT"
+    PUBLISHED = "PUBLISHED"
+    ARCHIVED = "ARCHIVED"
+
+class JourneyResponse(BaseModel):
+    journey_id: UUID
+    canvas_id: UUID
+    status: JourneyStatus
+    created_at: datetime
+    updated_at: datetime | None = None
+
+class JourneyCreateResponse(JourneyResponse):
+    initial_draft: str
+
+
+class JourneyCreateRequest(BaseModel):
+    flow_json: dict[str, Any] | None = None
+
+class JourneyDraftResponse(BaseModel):
+    draft_id: UUID
+    journey_id: UUID
+    project_id: UUID
+    user_id: str | None = None
+    flow_json: dict[str, Any] = Field(default_factory=dict)
+    flow_metadata: dict[str, Any] = Field(default_factory=dict)
+    version: int
+    status: str
+    is_auto_save: bool
+    locked_by: str | None = None
+    lock_expires_at: datetime | None = None
+    updated_at: datetime
+
+class JourneyUpdateDraftRequest(BaseModel):
+    flow_json: dict[str, Any] | None = None
+    flow_metadata: dict[str, Any] | None = None
+    # User might want to update other fields, but these are the main ones for autosave
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "flow_json": {
+                    "workflow_title": "",
+                    "phases": [
+                        {
+                            "phase_index": "",
+                            "phase_title": "",
+                            "phase_desc": "",
+                            "subphases": [
+                                {
+                                    "subphase_index": "",
+                                    "subphase_title": "",
+                                    "subphase_desc": "",
+                                    "agentName": ""
+                                }
+                            ]
+                        }
+                    ]
+                },
+                "flow_metadata": {}
+            }
+        }
+
+class JourneyVersionResponse(BaseModel):
+    journey_version_id: UUID
+    journey_id: UUID
+    version_number: int
+    snapshot_json: dict[str, Any]
+    parent_version_id: UUID | None = None
+    created_by: str | None = None
+    created_at: datetime
+

@@ -29,7 +29,7 @@ def get_chat_session_for_project(
             cur.execute(
                 """
                 SELECT chat_id
-                FROM chat_session
+                FROM chat_sessions
                 WHERE project_id = %s AND user_id = %s
                 LIMIT 1
                 """,
@@ -55,16 +55,21 @@ def get_chat_session_for_project(
 
 
 def get_journey_for_chat(chat_id: UUID) -> UUID | None:
-    """Return the journey_id for the given chat_id or None if not found."""
+    """Return the journey_id for the given chat_id or None if not found.
+    
+    NOTE: This queries based on the project relationship between chat and journey.
+    """
     conn = None
     try:
         conn = get_connection()
         with conn.cursor() as cur:
+            # Get project_id from chat_session, then find journey for that project
             cur.execute(
                 """
-                SELECT journey_id
-                FROM journey_chat_session
-                WHERE chat_id = %s
+                SELECT j.journey_id
+                FROM journeys j
+                INNER JOIN chat_sessions cs ON cs.project_id = j.project_id
+                WHERE cs.chat_id = %s
                 LIMIT 1
                 """,
                 (str(chat_id),),
@@ -101,16 +106,16 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                     p.project_id::text AS project_id,
                     p.tenant_id,
                     cs.chat_id,
-                    jcs.journey_id,
+                    j.journey_id,
                     p.title,
                     p.classification,
                     p.current_version,
                     p.created_at,
                     p.updated_at,
                     p.deleted_at
-                FROM project p
-                LEFT JOIN chat_session cs ON cs.project_id = p.project_id
-                LEFT JOIN journey_chat_session jcs ON jcs.chat_id = cs.chat_id
+                FROM projects p
+                LEFT JOIN chat_sessions cs ON cs.project_id = p.project_id
+                LEFT JOIN journeys j ON j.project_id = p.project_id
                 WHERE p.tenant_id = %s
                 ORDER BY p.project_id, cs.created_at DESC
                 """,
@@ -168,7 +173,7 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
                     created_at,
                     updated_at,
                     deleted_at
-                FROM project
+                FROM projects
                 WHERE project_id = %s
                 """,
                 (str(project_id),),
@@ -222,7 +227,16 @@ def create_project(tenant_id: str) -> UUID:
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO project (project_id, tenant_id, title, classification, current_version, created_at, updated_at)
+                INSERT INTO tenants (tenant_id, name)
+                VALUES (%s, %s)
+                ON CONFLICT (tenant_id) DO NOTHING
+                """,
+                (tenant_id, tenant_id),
+            )
+            
+            cur.execute(
+                """
+                INSERT INTO projects (project_id, tenant_id, title, classification, current_version, created_at, updated_at)
                 VALUES (%s, %s, %s, %s, %s, now(), now())
                 """,
                 (

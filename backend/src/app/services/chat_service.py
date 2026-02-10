@@ -72,7 +72,7 @@ def create_chat_session(
         with conn.cursor() as cur:
             cur.execute(
                 """
-                INSERT INTO chat_session (
+                INSERT INTO chat_sessions (
                     chat_id, project_id, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                 ) VALUES (%s, %s, %s, %s, %s, %s, now(), now())
                 RETURNING
@@ -136,7 +136,7 @@ def upsert_chat_session(
             cur.execute(
                 """
                 SELECT chat_id::text
-                FROM chat_session
+                FROM chat_sessions
                 WHERE project_id = %s AND user_id = %s
                 LIMIT 1
                 """,
@@ -147,7 +147,7 @@ def upsert_chat_session(
             if row:
                 cur.execute(
                     """
-                    UPDATE chat_session
+                    UPDATE chat_sessions
                     SET status = %s,
                         memory_id = %s,
                         last_activity_at = now()
@@ -225,7 +225,7 @@ def get_chat_session(project_id: str, user_id: str) -> dict | None:
                 """
                 SELECT
                     chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                FROM chat_session
+                FROM chat_sessions
                 WHERE project_id = %s AND user_id = %s
                 LIMIT 1
                 """,
@@ -476,7 +476,7 @@ def tenant_exists(tenant_id: str) -> bool:
         conn = get_connection()
         with conn.cursor() as cur:
             cur.execute(
-                "SELECT 1 FROM tenant WHERE tenant_id = %s LIMIT 1",
+                "SELECT 1 FROM tenants WHERE tenant_id = %s LIMIT 1",
                 (tenant_id,),
             )
             return cur.fetchone() is not None
