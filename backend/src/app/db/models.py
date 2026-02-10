@@ -118,8 +118,8 @@ class ChatSession(SQLModel, table=True):
     user_id: Optional[str] = Field(foreign_key="users.user_id")
     status: Optional[str] = Field(default=None, max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
-    last_activity_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+    last_activity_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
     project: Optional[Project] = Relationship(back_populates="chats")
     messages: List["ConversationHistory"] = Relationship(back_populates="chat")
@@ -134,7 +134,7 @@ class ConversationHistory(SQLModel, table=True):
     content: Optional[str] = Field(default=None) # Text content relies on `content` being simple text in Postgres schema too
     model_used: Optional[str] = Field(default=None, max_length=100)
     token_count: Optional[int] = Field(default=None)
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
     chat: Optional[ChatSession] = Relationship(back_populates="messages")
     visualizations: List["Visualization"] = Relationship(back_populates="message")
@@ -146,7 +146,7 @@ class Visualization(SQLModel, table=True):
     visualization_type: str = Field(max_length=50)
     data: dict = Field(sa_column=Column(JSONB, nullable=False))
     raw_output: dict = Field(sa_column=Column(JSONB, nullable=False))
-    created_at: datetime = Field(default_factory=datetime.now, sa_column=Column(TIMESTAMP(timezone=True)))
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
     message: Optional[ConversationHistory] = Relationship(back_populates="visualizations")
 
