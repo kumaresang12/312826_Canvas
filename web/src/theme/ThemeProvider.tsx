@@ -10,7 +10,10 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 // Insert a hyphen between a lowercase/digit and an uppercase letter or before consecutive uppercase letters (camelCase/PascalCase → kebab-case).
 const toKebabCase = (str: string) =>
-  str.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2').toLowerCase();
+  str
+    .replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2')
+    .replace(/^-/, '')
+    .toLowerCase();
 
 /** Flatten a record to CSS custom properties with a prefix; keys become kebab-case. */
 function flatToCssVars(

@@ -192,7 +192,7 @@
   border-radius: var(--radius-md) !important;
   margin: var(--spacing-sm) var(--spacing-xs) var(--spacing-sm) var(--spacing-sm) !important;
   box-shadow: var(--shadow-sm);
-  transition: margin var(--transition-slow) ease;
+  transition: margin var(--transition-slow);
 
   &--fullscreen {
     margin: var(--spacing-sm) var(--spacing-sm) !important;

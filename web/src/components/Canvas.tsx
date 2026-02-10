@@ -43,7 +43,7 @@ const Canvas: React.FC<CanvasProps> = ({
   canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const { projectId: phaseId } = useParams<{ projectId?: string }>();
+  const { projectId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const { session } = useSession();
@@ -51,10 +51,10 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const _handleAddStep = useCallback(() => {
     openStepConfig({
-      phaseId: phaseId || undefined,
+      phaseId: projectId || undefined,
       journeyId: session?.journeyId ?? undefined,
     });
-  }, [phaseId, session?.journeyId, openStepConfig]);
+  }, [projectId, session?.journeyId, openStepConfig]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;

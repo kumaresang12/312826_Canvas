@@ -14,7 +14,7 @@ export type RightPanelContentType = 'chat' | 'step' | null;
  * Story-aligned panel mode for logging/analytics.
  * Derived from contentType and contentProps (stepId presence = edit).
  */
-export type PanelMode = 'CHAT' | 'ADD_STEP' | 'EDIT_STEP';
+export type PanelMode = 'CHAT' | 'ADD_STEP' | 'EDIT_STEP' | 'HIDDEN';
 
 export interface RightPanelContentProps {
   stepId?: string | null;
@@ -134,7 +134,13 @@ export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children
   }, []);
 
   const panelMode: PanelMode =
-    contentType === 'chat' ? 'CHAT' : contentProps?.stepId ? 'EDIT_STEP' : 'ADD_STEP';
+    contentType === null
+      ? 'HIDDEN'
+      : contentType === 'chat'
+        ? 'CHAT'
+        : contentProps?.stepId
+          ? 'EDIT_STEP'
+          : 'ADD_STEP';
   // Derive active IDs from contentProps (step config is now in accordion, not right panel)
   const activePhaseId = contentProps?.phaseId ?? undefined;
   const activeStepId = contentProps?.stepId ?? undefined;

@@ -67,9 +67,9 @@ function flattenVisibleOptions(
     }
 
     // Recursively process children if expanded
-    if (hasChildren && (expandedNodes.has(option.id) || level === 0)) {
+    if (hasChildren && option.children && (expandedNodes.has(option.id) || level === 0)) {
       result.push(
-        ...flattenVisibleOptions(option.children!, expandedNodes, level + 1, currentPath, option.id)
+        ...flattenVisibleOptions(option.children, expandedNodes, level + 1, currentPath, option.id)
       );
     }
   }
@@ -100,12 +100,15 @@ function findParentIds(options: DropdownOption[], targetId: string, path: string
   for (const option of options) {
     const currentPath = [...path, option.id];
     if (option.id === targetId) {
-      return path; // Return all parent IDs
+      // Found the target; return the path (parent IDs) without the target itself
+      return path;
     }
     if (option.children) {
+      // Check if target is in children
       const found = findParentIds(option.children, targetId, currentPath);
-      if (found.length > 0 || option.children.some((child) => child.id === targetId)) {
-        return [option.id, ...found];
+      if (found.length > 0) {
+        // Found in descendants; return current path (includes this option as parent)
+        return currentPath;
       }
     }
   }
@@ -239,7 +242,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
         if (
           matches ||
           (hasChildren &&
-            option.children!.some((child) => child.label.toLowerCase().includes(query)))
+            option.children &&
+            option.children.some((child) => child.label.toLowerCase().includes(query)))
         ) {
           result.push({
             option,
@@ -250,8 +254,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
           });
         }
 
-        if (hasChildren) {
-          result.push(...flattenAll(option.children!, level + 1, currentPath, option.id));
+        if (hasChildren && option.children) {
+          result.push(...flattenAll(option.children, level + 1, currentPath, option.id));
         }
       }
       return result;
@@ -263,9 +267,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
   useEffect(() => {
     if (isOpen && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
+      // For fixed positioning, use viewport coordinates only (no scroll offsets)
       setDropdownPosition({
-        top: rect.bottom + window.scrollY + 4,
-        left: rect.left + window.scrollX,
+        top: rect.bottom + 4,
+        left: rect.left,
         width: rect.width,
       });
     }
@@ -444,6 +449,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
     const panel = (
       <div
         ref={dropdownRef}
+        id={id ? `${id}-listbox` : undefined}
         className="fixed bg-bg-elevated border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown"
         style={{
           top: `${dropdownPosition.top}px`,

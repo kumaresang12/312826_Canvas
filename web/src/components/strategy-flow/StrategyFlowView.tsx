@@ -26,14 +26,7 @@ import {
   renumberSourceSiblingsAfterMove,
 } from '../../utils/strategyFlowCrud';
 import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
-import {
-  getOrderedStepsWithLayout,
-  PHASE_COLUMN_WIDTH,
-  STEP_FIRST_ROW_OFFSET,
-  STEP_ROW_HEIGHT,
-  STEP_X_OFFSET,
-  strategyFlowToReactFlow,
-} from '../../utils/strategyFlowToReactFlow';
+import { LINEAR_SLOT_WIDTH, strategyFlowToReactFlow } from '../../utils/strategyFlowToReactFlow';
 import type { StrategyFlowDocument, StrategyFlowStep } from '../../utils/strategyFlowTypes';
 import { assertValidStrategyFlow } from '../../utils/strategyFlowTypes';
 
@@ -189,87 +182,61 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
 
   const onNodeDragStop = useCallback(
     (_: React.MouseEvent, draggedNode: Node) => {
-      const stepId = draggedNode.id;
-      const nodesList = nodes;
+      if (draggedNode.type !== 'stepNode') return;
 
-      const phaseNodes = nodesList
-        .filter((n) => n.type === 'phaseNode')
+      const stepId = draggedNode.id;
+      const draggedStep = doc.steps.find((s) => s.id === stepId);
+      if (!draggedStep) return;
+
+      // For linear flow: all step nodes are top-level (no phaseNode containers)
+      // Get all step nodes sorted by x-position to determine insertion point
+      const stepNodes = nodes
+        .filter((n) => n.type === 'stepNode' && n.id !== stepId)
         .sort((a, b) => a.position.x - b.position.x) as Node[];
 
-      const parentPhase = draggedNode.parentId
-        ? phaseNodes.find((p) => p.id === draggedNode.parentId)
-        : null;
-      const absX = parentPhase
-        ? parentPhase.position.x + draggedNode.position.x
-        : draggedNode.position.x;
-      const absY = parentPhase
-        ? parentPhase.position.y + draggedNode.position.y
-        : draggedNode.position.y;
+      const draggedX = draggedNode.position.x;
 
-      const phaseWidth = (n: Node) => {
-        const w = n.style?.width;
-        return typeof w === 'number' ? w : PHASE_COLUMN_WIDTH;
-      };
-      const targetPhaseNode = phaseNodes.find(
-        (p) => absX >= p.position.x && absX < p.position.x + phaseWidth(p)
-      );
-      let targetPhaseId = targetPhaseNode?.id ?? (draggedNode.parentId as string);
-      let targetParentStepId: string | null;
-      let targetIndex: number;
+      // Find the target index based on x-position
+      // Insert before the first step that's to the right of the dragged position
+      let targetIndex = stepNodes.length;
+      for (let i = 0; i < stepNodes.length; i++) {
+        const stepNode = stepNodes[i];
+        const stepX = stepNode.position.x;
+        // Use the midpoint between steps as the insertion boundary
+        const midpoint =
+          i > 0 ? (stepNodes[i - 1].position.x + stepX) / 2 : stepX - LINEAR_SLOT_WIDTH / 2;
 
-      const stepNodes = nodesList.filter(
-        (n) => n.type === 'stepNode' && n.id !== stepId && n.parentId
-      ) as Node[];
-      const stepNodeHitWidth = PHASE_COLUMN_WIDTH - STEP_X_OFFSET - 8;
-
-      const stepUnderDrop = stepNodes.find((stepNode) => {
-        const phase = phaseNodes.find((p) => p.id === stepNode.parentId);
-        if (!phase) return false;
-        const sx = phase.position.x + stepNode.position.x;
-        const sy = phase.position.y + stepNode.position.y;
-        return (
-          absX >= sx && absX < sx + stepNodeHitWidth && absY >= sy && absY < sy + STEP_ROW_HEIGHT
-        );
-      });
-
-      if (stepUnderDrop) {
-        targetPhaseId = stepUnderDrop.parentId as string;
-        targetParentStepId = stepUnderDrop.id;
-        targetIndex = 0;
-      } else {
-        const orderedWithout = getOrderedStepsWithLayout(
-          doc.steps.filter((s) => s.id !== stepId),
-          targetPhaseId
-        );
-
-        const phaseY = targetPhaseNode?.position.y ?? 0;
-        const relativeY = absY - phaseY - STEP_FIRST_ROW_OFFSET;
-        const targetRow = Math.max(
-          0,
-          Math.min(Math.round(relativeY / STEP_ROW_HEIGHT), orderedWithout.length)
-        );
-
-        if (orderedWithout.length === 0) {
-          targetParentStepId = null;
-          targetIndex = 0;
-        } else if (targetRow === 0) {
-          targetParentStepId = null;
-          targetIndex = 0;
-        } else if (targetRow >= orderedWithout.length) {
-          const last = orderedWithout[orderedWithout.length - 1];
-          targetParentStepId = last.step.parentStepId;
-          const siblings = orderedWithout.filter((o) => o.step.parentStepId === targetParentStepId);
-          const lastIndex = siblings.findIndex((o) => o.step.id === last.step.id);
-          targetIndex = lastIndex + 1;
-        } else {
-          const atRow = orderedWithout[targetRow];
-          targetParentStepId = atRow.step.parentStepId;
-          const siblings = orderedWithout.filter((o) => o.step.parentStepId === targetParentStepId);
-          targetIndex = siblings.findIndex((o) => o.step.id === atRow.step.id);
+        if (draggedX < midpoint) {
+          targetIndex = i;
+          break;
         }
       }
 
-      const sourceParentStepId = doc.steps.find((s) => s.id === stepId)?.parentStepId ?? null;
+      // Get the target step to determine phaseId (use the step at targetIndex, or fallback to dragged step's phaseId)
+      let targetPhaseId: string;
+      if (targetIndex < stepNodes.length) {
+        const targetStepNode = stepNodes[targetIndex];
+        const targetStep = doc.steps.find((s) => s.id === targetStepNode.id);
+        targetPhaseId = targetStep?.phaseId ?? draggedStep.phaseId;
+      } else if (stepNodes.length > 0) {
+        // Inserting at the end, use the last step's phaseId
+        const lastStepNode = stepNodes[stepNodes.length - 1];
+        const lastStep = doc.steps.find((s) => s.id === lastStepNode.id);
+        targetPhaseId = lastStep?.phaseId ?? draggedStep.phaseId;
+      } else {
+        // No other steps, use dragged step's phaseId
+        targetPhaseId = draggedStep.phaseId;
+      }
+
+      // Ensure we have a valid phaseId
+      if (!targetPhaseId) {
+        return; // Cannot determine target phase, bail out
+      }
+
+      // For linear flow, all steps are top-level (parentStepId = null)
+      const targetParentStepId: string | null = null;
+
+      const sourceParentStepId = draggedStep.parentStepId ?? null;
 
       try {
         let nextDoc = moveStepTo(doc, stepId, targetPhaseId, targetParentStepId, targetIndex);
