@@ -9,6 +9,10 @@
 /* Application shell layout (grid, header, sidebar, panels, chat) */
 @use './app-shell.scss' as *;
 
+/* Mock form styles (for LLM form metadata plugin) */
+@use './mock-form.scss' as *;
+@use './mock-form-client.scss' as *;
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

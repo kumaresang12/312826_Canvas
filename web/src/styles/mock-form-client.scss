@@ -1,0 +1,162 @@
+/**
+ * Mock Form Client Styles
+ * 
+ * Styles matching Figma design exactly.
+ * Single rounded grey card inside assistant message.
+ */
+
+.mock-form-client {
+  background: #F3F4F6;
+  border-radius: 16px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.mock-form-client__field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mock-form-client__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary, #000);
+  line-height: 1.4;
+  letter-spacing: -0.12px;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.mock-form-client__input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border, #E5E7EB);
+  border-radius: 8px;
+  font-size: var(--font-size-body-md, 0.875rem);
+  font-weight: var(--font-weight-body-md, 400);
+  color: var(--color-text-primary, #000);
+  line-height: var(--font-line-height-body-md, 1.5);
+  font-family: var(--font-family-primary, sans-serif);
+  background: var(--color-bg-primary, #fff);
+  box-sizing: border-box;
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary, #1976d2);
+    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.1);
+  }
+
+  &::placeholder {
+    color: var(--color-text-tertiary, #9CA3AF);
+  }
+}
+
+.mock-form-client__fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mock-form-client__legend {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary, #000);
+  line-height: 1.4;
+  letter-spacing: -0.12px;
+  font-family: var(--font-family-primary, sans-serif);
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.mock-form-client__checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mock-form-client__checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mock-form-client__checkbox {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.mock-form-client__checkbox-text {
+  font-size: var(--font-size-body-md, 0.875rem);
+  font-weight: var(--font-weight-body-md, 400);
+  color: var(--color-text-primary, #000);
+  line-height: var(--font-line-height-body-md, 1.5);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.mock-form-client__textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border, #E5E7EB);
+  border-radius: 12px;
+  font-size: var(--font-size-body-md, 0.875rem);
+  font-weight: var(--font-weight-body-md, 400);
+  color: var(--color-text-primary, #000);
+  line-height: var(--font-line-height-body-md, 1.5);
+  font-family: var(--font-family-primary, sans-serif);
+  background: var(--color-bg-primary, #fff);
+  box-sizing: border-box;
+  resize: vertical;
+  font-family: var(--font-family-primary, sans-serif);
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary, #1976d2);
+    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.1);
+  }
+
+  &::placeholder {
+    color: var(--color-text-tertiary, #9CA3AF);
+  }
+}
+
+.mock-form-client__cta {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-primary, #1976d2);
+  cursor: pointer;
+  user-select: none;
+  margin-top: 4px;
+  align-self: flex-start;
+  font-family: var(--font-family-primary, sans-serif);
+  line-height: 1.4;
+  letter-spacing: -0.12px;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary, #1976d2);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+}
+
+
+
+

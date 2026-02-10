@@ -12,6 +12,8 @@ import shareIcon from '../icons/share.svg';
 import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
 import thumbsDownIcon from '../icons/thumbs-down.svg';
 import thumbsUpIcon from '../icons/thumbs-up.svg';
+import { MockFormProvider } from '../mock-llm-form';
+import { FormMessagePlugin } from '../mock-llm-form/FormMessagePlugin';
 import { parseMessageContent, renderFormattedContent } from '../utils/messageFormatter';
 
 import StepsRenderer from './chat/StepsRenderer';
@@ -189,9 +191,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     // Assistant messages - check for structured data first
     if (message.structuredData?.steps && message.structuredData.steps.length > 0) {
       // Render structured steps UI
-      return (
+      const stepsContent = (
         <div
-          key={message.id}
           className={`app-chat__message app-chat__message--${message.role} ${
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
@@ -221,36 +222,69 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           )}
         </div>
       );
+
+      // Wrap with form plugin (always enabled for metadata detection)
+      return (
+        <FormMessagePlugin key={message.id} message={message}>
+          {stepsContent}
+        </FormMessagePlugin>
+      );
     }
 
     // Regular assistant messages - apply formatting
-    // During streaming, show content progressively (typing effect)
-    // After streaming, show formatted content
-    const contentToFormat = message.content || '';
+    // Render pre-metadata text, form, and post-metadata text in correct order
+    const preMetadataText = message.preMetadataText || '';
+    const postMetadataText = message.postMetadataText || '';
+    const hasMetadata = !!(preMetadataText || postMetadataText);
 
-    // During streaming, show raw content for typing effect
-    // After streaming, apply formatting
-    const shouldFormat = !message.isStreaming && contentToFormat.length > 0;
+    // Format pre-metadata text
+    const shouldFormatPre = !message.isStreaming && preMetadataText.length > 0;
+    const formattedPreParts = shouldFormatPre ? parseMessageContent(preMetadataText) : [];
+    const renderedPreContent = shouldFormatPre ? renderFormattedContent(formattedPreParts) : null;
+
+    // Format post-metadata text
+    const shouldFormatPost = !message.isStreaming && postMetadataText.length > 0;
+    const formattedPostParts = shouldFormatPost ? parseMessageContent(postMetadataText) : [];
+    const renderedPostContent = shouldFormatPost
+      ? renderFormattedContent(formattedPostParts)
+      : null;
+
+    // Fallback to content if pre/post metadata not available (backward compatibility)
+    const contentToFormat = message.content || '';
+    const shouldFormat = !message.isStreaming && contentToFormat.length > 0 && !hasMetadata;
     const formattedParts = shouldFormat ? parseMessageContent(contentToFormat) : [];
     const renderedContent = shouldFormat ? renderFormattedContent(formattedParts) : null;
 
-    return (
+    const messageContent = (
       <div
-        key={message.id}
         className={`app-chat__message app-chat__message--${message.role} ${
           message.isStreaming ? 'app-chat__message--streaming' : ''
         }`}
       >
-        {/* Show content during streaming (raw for typing effect) or after completion (formatted) */}
-        <div className="app-chat__message-content">
-          {message.isStreaming ? (
-            // During streaming: show raw content for progressive typing effect
-            <span>{contentToFormat || '\u00A0'}</span>
-          ) : (
-            // After streaming: show formatted content
-            renderedContent || contentToFormat || ''
-          )}
-        </div>
+        {/* Text before metadata */}
+        {hasMetadata && preMetadataText && (
+          <div className="app-chat__message-content">
+            {message.isStreaming ? (
+              <span>{preMetadataText || '\u00A0'}</span>
+            ) : (
+              renderedPreContent || preMetadataText || ''
+            )}
+          </div>
+        )}
+
+        {/* Show content if no metadata separation (backward compatibility) */}
+        {!hasMetadata && (
+          <div className="app-chat__message-content">
+            {message.isStreaming ? (
+              <span>{contentToFormat || '\u00A0'}</span>
+            ) : (
+              renderedContent || contentToFormat || ''
+            )}
+          </div>
+        )}
+
+        {/* Post-metadata text will be rendered after form by FormMessagePlugin */}
+
         {message.isStreaming && (
           <span className="app-chat__message-cursor" aria-hidden="true"></span>
         )}
@@ -275,131 +309,157 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         )}
       </div>
     );
+
+    // Wrap with form plugin (always enabled for metadata detection)
+    // Pass post-metadata text separately so it renders after forms
+    return (
+      <FormMessagePlugin
+        key={message.id}
+        message={message}
+        postMetadataText={hasMetadata ? postMetadataText : undefined}
+        renderedPostContent={hasMetadata && !message.isStreaming ? renderedPostContent : undefined}
+        onFormResponse={async (responseText) => {
+          // Send form response directly to API as a user message
+          // Don't display in input box, just send it
+          if (onSendMessage && responseText.trim()) {
+            try {
+              await onSendMessage(responseText);
+            } catch (error) {
+              console.error('Failed to send form response:', error);
+            }
+          }
+        }}
+      >
+        {messageContent}
+      </FormMessagePlugin>
+    );
   };
 
   // Get header title
   const headerTitle = 'Technology Reinvention';
 
   return (
-    <aside className="app-chat">
-      {/* Chat header */}
-      <div className="app-chat__header">
-        <div className="app-chat__header-title">{headerTitle}</div>
-        <div className="app-chat__header-actions">
-          <button
-            type="button"
-            className="app-chat__header-icon-btn"
-            aria-label="Refresh chat"
-            onClick={handleRefreshChat}
-          >
-            <img src={refreshIcon} alt="" width="18" height="18" />
-          </button>
-          <button
-            type="button"
-            className="app-chat__header-icon-btn"
-            aria-label="Close chat"
-            onClick={handleCloseChat}
-          >
-            <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
-          </button>
-        </div>
-      </div>
-
-      {/* Message area */}
-      <div className="app-chat__messages" ref={messagesContainerRef} onScroll={handleScroll}>
-        {isLoading && messages.length === 0 ? (
-          <div className="app-chat__messages-loading">
-            <EllipseLoader size={102} speed={2} />
-          </div>
-        ) : messages.length > 0 ? (
-          <>
-            {messages.map(renderMessage)}
-            {/* Typing indicator - shown when streaming */}
-            {isStreaming && (
-              <div
-                className="app-chat__typing-indicator"
-                aria-live="polite"
-                aria-label="Assistant is typing"
-              >
-                <span className="app-chat__typing-dot" />
-                <span className="app-chat__typing-dot" />
-                <span className="app-chat__typing-dot" />
-              </div>
-            )}
-            {/* Scroll anchor for auto-scroll */}
-            <div ref={messagesEndRef} />
-          </>
-        ) : (
-          <div className="app-chat__message app-chat__message--assistant">
-            <p className="app-chat__message-text">
-              I see you're currently working with the Citibank account. Would you like help
-              identifying the next best strategic move for this client?
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* Input area */}
-      <div className="app-chat__input-wrapper">
-        <div className="chatTextareaContainer">
-          <input
-            ref={fileInputRef}
-            type="file"
-            className="app-chat__file-input"
-            onChange={handleFileChange}
-            accept="*/*"
-            aria-label="File upload"
-            disabled={isLoading || isStreaming}
-          />
-          <textarea
-            ref={textareaRef}
-            className="chatTextarea"
-            placeholder="Type here"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            onKeyDown={handleInputKeyDown}
-            disabled={isLoading || isStreaming}
-            rows={1}
-          />
-          <div className="chatUtilityRow">
-            <div className="leftUtilities">
-              <button
-                type="button"
-                className="bubbleIcon"
-                aria-label="Attach file"
-                onClick={handleFileUploadClick}
-                disabled={isLoading || isStreaming}
-              >
-                <img src={plusIcon} alt="" width="18" height="18" />
-              </button>
-              <div className="modelBubble">
-                <span className="modelBubble__text">Model</span>
-                <img src={chevronDownIcon} alt="" width="18" height="18" />
-              </div>
-            </div>
-            <div className="rightUtilities">
-              <button
-                type="button"
-                className="bubbleIcon"
-                aria-label="Voice input"
-                disabled={isLoading || isStreaming}
-              >
-                <img src={microphoneIcon} alt="" width="18" height="18" />
-              </button>
-              <button
-                type="button"
-                className="bubbleIcon sendBubble"
-                aria-label="Send"
-                onClick={handleSendMessage}
-                disabled={isLoading || isStreaming || !inputValue.trim()}
-              >
-                <img src={sendIcon} alt="" width="10" height="14" />
-              </button>
-            </div>
+    <MockFormProvider>
+      <aside className="app-chat">
+        {/* Chat header */}
+        <div className="app-chat__header">
+          <div className="app-chat__header-title">{headerTitle}</div>
+          <div className="app-chat__header-actions">
+            <button
+              type="button"
+              className="app-chat__header-icon-btn"
+              aria-label="Refresh chat"
+              onClick={handleRefreshChat}
+            >
+              <img src={refreshIcon} alt="" width="18" height="18" />
+            </button>
+            <button
+              type="button"
+              className="app-chat__header-icon-btn"
+              aria-label="Close chat"
+              onClick={handleCloseChat}
+            >
+              <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
+            </button>
           </div>
         </div>
-      </div>
-    </aside>
+
+        {/* Message area */}
+        <div className="app-chat__messages" ref={messagesContainerRef} onScroll={handleScroll}>
+          {isLoading && messages.length === 0 ? (
+            <div className="app-chat__messages-loading">
+              <EllipseLoader size={102} speed={2} />
+            </div>
+          ) : messages.length > 0 ? (
+            <>
+              {messages.map(renderMessage)}
+              {/* Typing indicator - shown when streaming */}
+              {isStreaming && (
+                <div
+                  className="app-chat__typing-indicator"
+                  aria-live="polite"
+                  aria-label="Assistant is typing"
+                >
+                  <span className="app-chat__typing-dot" />
+                  <span className="app-chat__typing-dot" />
+                  <span className="app-chat__typing-dot" />
+                </div>
+              )}
+              {/* Scroll anchor for auto-scroll */}
+              <div ref={messagesEndRef} />
+            </>
+          ) : (
+            <div className="app-chat__message app-chat__message--assistant">
+              <p className="app-chat__message-text">
+                I see you're currently working with the Citibank account. Would you like help
+                identifying the next best strategic move for this client?
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Input area */}
+        <div className="app-chat__input-wrapper">
+          <div className="chatTextareaContainer">
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="app-chat__file-input"
+              onChange={handleFileChange}
+              accept="*/*"
+              aria-label="File upload"
+              disabled={isLoading || isStreaming}
+            />
+            <textarea
+              ref={textareaRef}
+              className="chatTextarea"
+              placeholder="Type here"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={handleInputKeyDown}
+              disabled={isLoading || isStreaming}
+              rows={1}
+            />
+            <div className="chatUtilityRow">
+              <div className="leftUtilities">
+                <button
+                  type="button"
+                  className="bubbleIcon"
+                  aria-label="Attach file"
+                  onClick={handleFileUploadClick}
+                  disabled={isLoading || isStreaming}
+                >
+                  <img src={plusIcon} alt="" width="18" height="18" />
+                </button>
+                <div className="modelBubble">
+                  <span className="modelBubble__text">Model</span>
+                  <img src={chevronDownIcon} alt="" width="18" height="18" />
+                </div>
+              </div>
+              <div className="rightUtilities">
+                <button
+                  type="button"
+                  className="bubbleIcon"
+                  aria-label="Voice input"
+                  disabled={isLoading || isStreaming}
+                >
+                  <img src={microphoneIcon} alt="" width="18" height="18" />
+                </button>
+                <button
+                  type="button"
+                  className="bubbleIcon sendBubble"
+                  aria-label="Send"
+                  onClick={handleSendMessage}
+                  disabled={isLoading || isStreaming || !inputValue.trim()}
+                >
+                  <img src={sendIcon} alt="" width="10" height="14" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </MockFormProvider>
   );
 };
 
