@@ -1,4 +1,8 @@
-"""Keycloak configuration for authentication and token validation."""
+"""Keycloak configuration for authentication and token validation.
+
+Must match backend .env and frontend VITE_KEYCLOAK_* / VITE_REDIRECT_URI.
+Canonical values: KEYCLOAK_URL, KEYCLOAK_REALM=eng-sandbox1, KEYCLOAK_CLIENT_ID=canvas-web.
+"""
 
 import os
 
@@ -6,10 +10,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-KEYCLOAK_URL = os.getenv("KEYCLOAK_URL", "http://localhost:8080")
-REALM = os.getenv("KEYCLOAK_REALM", "skyhigh-demo-auth")
-
-CLIENT_ID = os.getenv("KEYCLOAK_CLIENT_ID", "skyhigh-auth")
+# Defaults aligned with backend .env (Keycloak block)
+KEYCLOAK_URL = os.getenv(
+    "KEYCLOAK_URL", "https://reinventionai-sandbox.accenture.com/keycloak"
+)
+REALM = os.getenv("KEYCLOAK_REALM", "eng-sandbox1")
+CLIENT_ID = os.getenv("KEYCLOAK_CLIENT_ID", "canvas-web")
 CLIENT_SECRET = os.getenv("KEYCLOAK_CLIENT_SECRET", "")
 
 ADMIN_CLIENT_ID = os.getenv("KEYCLOAK_ADMIN_CLIENT_ID", "admin-cli")

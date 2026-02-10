@@ -1,21 +1,20 @@
-/* IMPORTANT: All @import statements must come before @tailwind directives */
-
+/* IMPORTANT: All @use statements must come before @tailwind directives */
+ 
 /* Shared design system (tokens, fonts) - single source of truth */
-/* Import tokens and fonts directly to ensure they load */
+/* Use tokens and fonts directly to ensure they load */
 /* Path: from web/src/styles/ go up three levels (../../../) to canvas/, then into src/styles/ */
-@import '../../../library/styles/tokens.scss';
-@import '../../../library/styles/fonts.scss';
-
-/* Application-specific SASS styles */
-@import './app.scss';
-@import './app-shell.scss';
-@import './icon-showcase.scss';
-@import './strategy-flow.scss';
+@use '../../../library/styles/tokens.scss' as *;
+@use '../../../library/styles/fonts.scss' as *;
+ 
+/* Application shell layout (grid, header, sidebar, panels, chat) */
+@use './app-shell.scss' as *;
+/* Strategy flow (React Flow flowchart in canvas) */
+@use './strategy-flow.scss' as *;
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
+ 
 /* Global font application via Tailwind base layer */
 @layer base {
   html,

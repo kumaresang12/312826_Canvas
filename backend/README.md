@@ -100,8 +100,20 @@ Configuration section.
 
 ### Running Locally
 
+**With Poetry:**
 ```bash
 poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+```
+
+**With pip/venv (recommended):** Use the launcher so the reload worker finds the `app` module:
+```bash
+cd packages/canvas/backend
+.venv/bin/python run.py
+```
+Or with `PYTHONPATH` set (reload worker must inherit it):
+```bash
+cd packages/canvas/backend
+PYTHONPATH=src .venv/bin/python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 Visit `http://localhost:8000/docs` for interactive API documentation (Swagger
@@ -133,8 +145,13 @@ DB_SSLMODE=disable
 AWS_ENDPOINT_URL=http://localhost:8001
 AWS_DEFAULT_REGION=us-east-1
 
-# Keycloak (optional, for auth testing)
-KEYCLOAK_URL=http://localhost:8080
+# Keycloak (must match frontend VITE_KEYCLOAK_* and redirect URIs)
+KEYCLOAK_URL=https://reinventionai-sandbox.accenture.com/keycloak
+KEYCLOAK_REALM=eng-sandbox1
+KEYCLOAK_CLIENT_ID=canvas-web
+REDIRECT_URI=http://localhost:3000/auth/callback
+POST_LOGOUT_REDIRECT_URI=http://localhost:3000/auth/logout
+KEYCLOAK_VERIFY_SSL=false
 ```
 
 ## API Endpoints

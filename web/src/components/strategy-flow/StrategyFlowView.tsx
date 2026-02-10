@@ -12,6 +12,7 @@ import {
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
+import { useStrategyFlowChannel } from '../../contexts/StrategyFlowChannelContext';
 import {
   addStepAtEnd,
   copyStep,
@@ -19,7 +20,7 @@ import {
   insertStepAt,
   removeStep,
 } from '../../utils/strategyFlowCrud';
-import { assertValidStrategyFlow } from '../../utils/strategyFlowTypes';
+import { assertValidStrategyFlow, parseAndValidateStrategyFlow } from '../../utils/strategyFlowTypes';
 import type { StrategyFlowDocument, StrategyFlowStep } from '../../utils/strategyFlowTypes';
 import { strategyFlowToReactFlow } from '../../utils/strategyFlowToReactFlow';
 import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
@@ -56,9 +57,20 @@ export interface StrategyFlowViewProps {
 
 const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
   const { openStepConfig } = useRightPanel();
+  const { strategyFlowFromChat, clearStrategyFlowFromChat } = useStrategyFlowChannel();
   const [doc, setDoc] = useState<StrategyFlowDocument>(getInitialDoc);
   const [nodes, setNodes] = useState<Node[]>(() => strategyFlowToReactFlow(getInitialDoc()).nodes);
   const [edges, setEdges] = useState(() => strategyFlowToReactFlow(getInitialDoc()).edges);
+
+  // Listener: when chat emits a strategy flow, load it into the canvas
+  useEffect(() => {
+    if (!strategyFlowFromChat) return;
+    const validated = parseAndValidateStrategyFlow(strategyFlowFromChat);
+    if (validated) {
+      setDoc(validated);
+    }
+    clearStrategyFlowFromChat();
+  }, [strategyFlowFromChat, clearStrategyFlowFromChat]);
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {

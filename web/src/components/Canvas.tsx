@@ -38,7 +38,6 @@ const Canvas: React.FC<CanvasProps> = ({
   onRetry,
   sessionTitle,
   onFullscreenToggle,
-  canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [selectedStep, setSelectedStep] = useState<StrategyFlowStep | null>(null);
@@ -96,20 +95,24 @@ const Canvas: React.FC<CanvasProps> = ({
         </div>
       </div>
 
-      {/* Main content area */}
+      {/* Main content area: strategy flowchart (same as /strategy) in app-canvas__content */}
       <div className="app-canvas__content">
-        {isLoading ? (
-          <EllipseLoader size={102} speed={2} />
-        ) : error ? (
+        {error ? (
           <ErrorState error={error} onRetry={onRetry || (() => {})} />
-        ) : canvasState ? (
-          // TODO: Render actual canvas content when canvasState is available
-          <div>Canvas content will be rendered here</div>
         ) : (
           <div className="app-canvas__flow-and-detail">
             <div className="app-canvas__strategy-flow-wrapper">
               <StrategyFlowView onStepSelect={setSelectedStep} />
             </div>
+            {isLoading && (
+              <div
+                className="app-canvas__content-loading-overlay"
+                aria-busy="true"
+                aria-label="Loading session"
+              >
+                <EllipseLoader size={102} speed={2} />
+              </div>
+            )}
             {selectedStep && (
               <div className="app-canvas__step-detail-bottom">
                 <div className="app-canvas__step-detail-bottom-header">

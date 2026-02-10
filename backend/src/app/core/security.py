@@ -69,6 +69,7 @@ def extract_tenant_and_user(
         payload.get("tenant_id")
         or payload.get("tenant")
         or payload.get("tid")
+        or payload.get("realm")  # Keycloak often includes realm
         or (issuer.rstrip("/").split("/realms/")[-1] if "/realms/" in issuer else None)
     )
 

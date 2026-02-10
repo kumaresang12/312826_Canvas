@@ -3,6 +3,11 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
+import { processStreamedJSON } from '../utils/streamDecoder';
+import type { StrategyFlowDocument } from '../utils/strategyFlowTypes';
+import { parseAndValidateStrategyFlow } from '../utils/strategyFlowTypes';
+
+import { useSSE, type SSEMessage } from './useSSE';
 
 /**
  * Session state types
@@ -16,11 +21,24 @@ export interface SessionData {
   metadata?: Record<string, unknown>;
 }
 
+export interface StepItem {
+  'Step No.': string;
+  'Step Name': string;
+  Description: string;
+  'Pre-Requisite': string | null;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: Date;
+  isStreaming?: boolean; // Indicates if message is currently being streamed
+  structuredData?: {
+    steps?: StepItem[];
+    /** Full strategy flow document (phases, steps, edges) – when set, canvas can load it */
+    strategyFlow?: StrategyFlowDocument;
+  };
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -33,6 +51,8 @@ interface UseSessionReturn {
   initializeSession: (journeyId?: string, projectId?: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
   retry: () => Promise<void>;
+  sendMessage: (content: string) => Promise<void>;
+  isStreaming: boolean;
 }
 
 /**
@@ -52,17 +72,21 @@ export const useSession = (): UseSessionReturn => {
   const abortControllerRef = useRef<AbortController | null>(null);
   const previousLocationRef = useRef<string>('');
   const lastErrorStatusRef = useRef<number | null>(null);
+  const streamingMessageIdRef = useRef<string | null>(null);
+  const initialMessageTriggeredRef = useRef(false);
+  const streamingBufferRef = useRef<string>(''); // Accumulate streamed content
+  const persistSessionDebouncedRef = useRef<ReturnType<typeof debounce> | null>(null);
 
   // Extract route params
-  const sessionId = params.sessionId || searchParams.get('sessionId') || undefined;
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
   const projectId = params.projectId || searchParams.get('projectId') || undefined;
 
-  // Get initial message from navigation state (preferred) or URL query param (fallback)
+  // Get sessionId and initial message from navigation state (preferred) or URL query param (fallback)
+  const locationState = location.state as { sessionId?: string; initialMessage?: string } | null;
+  const sessionId =
+    locationState?.sessionId || params.sessionId || searchParams.get('sessionId') || undefined;
   const initialMessage =
-    (location.state as { initialMessage?: string } | null)?.initialMessage ||
-    searchParams.get('initialMessage') ||
-    undefined;
+    locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
 
   // Network status monitoring
   useEffect(() => {
@@ -191,6 +215,17 @@ export const useSession = (): UseSessionReturn => {
   // Resume existing session
   const resumeSession = useCallback(
     async (sessionIdParam: string) => {
+      // If session already exists and is ready with messages, don't reset it
+      // This prevents infinite loops and preserves user's messages
+      if (
+        session?.sessionId === sessionIdParam &&
+        status === 'ready' &&
+        session.messages &&
+        session.messages.length > 0
+      ) {
+        return;
+      }
+
       cancelRequest();
       setStatus('loading');
       setError(null);
@@ -240,21 +275,30 @@ export const useSession = (): UseSessionReturn => {
         //   throw error;
         // }
 
-        // Build messages array - include initial message if provided
-        const messages: ChatMessage[] = [];
+        // Get current initialMessage from location state to ensure we have the latest value
+        // This is important because initialMessage might not be in the closure when resumeSession is called
+        const currentInitialMessage =
+          initialMessage ||
+          ((location.state as { initialMessage?: string } | null)?.initialMessage ?? undefined);
 
-        // If initialMessage is in URL, add it as first user message
-        if (initialMessage) {
-          messages.push({
-            id: `user-${Date.now()}`,
-            role: 'user',
-            content: initialMessage,
-            timestamp: new Date(),
-          });
-        }
+        // Check if session already exists and has messages - if so, preserve them
+        // This prevents overwriting the user's initial message when resumeSession is called multiple times
+        const existingMessages =
+          session?.sessionId === sessionIdParam && session?.messages?.length > 0
+            ? session.messages
+            : [];
 
-        // Add default assistant message if no messages exist
-        if (messages.length === 0) {
+        // Build messages array
+        // If session already has messages, preserve them (don't reset)
+        // Otherwise, start with empty array
+        const messages: ChatMessage[] = existingMessages.length > 0 ? [...existingMessages] : [];
+
+        // Add default assistant message ONLY if:
+        // 1. No existing messages (we're starting fresh)
+        // 2. No initial message is provided (user hasn't entered a message from HomePage)
+        // If initialMessage exists or messages already exist, we should NOT add the default message
+        // This prevents the default message from overwriting the user's initial prompt
+        if (messages.length === 0 && !currentInitialMessage) {
           messages.push({
             id: '1',
             role: 'assistant',
@@ -269,7 +313,7 @@ export const useSession = (): UseSessionReturn => {
           journeyId,
           projectId,
           messages,
-          canvasState: null,
+          canvasState: session?.canvasState || null,
         };
 
         setSession(resumedSession);
@@ -320,8 +364,275 @@ export const useSession = (): UseSessionReturn => {
         }
       }
     },
-    [journeyId, projectId, cancelRequest, initializeSession, isOnline, navigate, initialMessage]
+    [
+      journeyId,
+      projectId,
+      cancelRequest,
+      initializeSession,
+      isOnline,
+      navigate,
+      initialMessage,
+      location,
+      session,
+      status,
+    ]
   );
+
+  // Debounced persistence function for streaming updates
+  // Persists session to localStorage with a delay to avoid blocking UI during streaming
+  const persistSessionDebounced = useCallback((sessionData: SessionData) => {
+    if (!persistSessionDebouncedRef.current) {
+      persistSessionDebouncedRef.current = debounce((data: SessionData) => {
+        storeSessionData(data.sessionId, data);
+      }, 1000); // Persist every 1 second during streaming (throttled)
+    }
+    persistSessionDebouncedRef.current(sessionData);
+  }, []);
+
+  // SSE completion handler - must be defined before handleSSEMessage
+  const handleSSEComplete = useCallback(() => {
+    const messageId = streamingMessageIdRef.current;
+    if (!session || !messageId) {
+      console.warn('handleSSEComplete called but no active streaming message');
+      return;
+    }
+
+    // Cancel any pending debounced persistence
+    if (persistSessionDebouncedRef.current) {
+      persistSessionDebouncedRef.current = null;
+    }
+
+    const buffer = streamingBufferRef.current;
+
+    // Clear refs immediately to prevent double processing
+    streamingMessageIdRef.current = null;
+    streamingBufferRef.current = '';
+
+    setSession((prev) => {
+      if (!prev) return prev;
+
+      const messageIndex = prev.messages.findIndex((msg) => msg.id === messageId);
+
+      if (messageIndex === -1) {
+        console.warn('handleSSEComplete: message not found', messageId);
+        return prev;
+      }
+
+      const currentMessage = prev.messages[messageIndex];
+      const updatedMessages = [...prev.messages];
+
+      // Process final response: decode and parse JSON
+      const parseResult = processStreamedJSON(buffer);
+
+      if (parseResult.success && parseResult.data) {
+        const data = parseResult.data;
+        // Check if it's a full strategy flow document (phases, steps, edges)
+        const isStrategyFlowDoc =
+          data &&
+          typeof data === 'object' &&
+          Array.isArray((data as Record<string, unknown>).phases) &&
+          Array.isArray((data as Record<string, unknown>).steps) &&
+          Array.isArray((data as Record<string, unknown>).edges);
+        const validatedFlow =
+          isStrategyFlowDoc ? parseAndValidateStrategyFlow(data) : null;
+        if (validatedFlow) {
+          updatedMessages[messageIndex] = {
+            ...currentMessage,
+            content: '',
+            isStreaming: false,
+            structuredData: { strategyFlow: validatedFlow },
+          };
+        } else if (
+          Array.isArray(data) &&
+          data.length > 0 &&
+          typeof data[0] === 'object' &&
+          data[0] !== null &&
+          'Step No.' in (data[0] as object)
+        ) {
+          // It's a steps array - store as structured data
+          updatedMessages[messageIndex] = {
+            ...currentMessage,
+            content: '',
+            isStreaming: false,
+            structuredData: {
+              steps: data as StepItem[],
+            },
+          };
+        } else {
+          updatedMessages[messageIndex] = {
+            ...currentMessage,
+            content: buffer,
+            isStreaming: false,
+          };
+        }
+      } else {
+        // Parsing failed - show raw buffer (decoded)
+        console.warn('Failed to parse JSON, showing raw buffer:', parseResult.error);
+        updatedMessages[messageIndex] = {
+          ...currentMessage,
+          content: buffer || 'No response received',
+          isStreaming: false,
+        };
+      }
+
+      const updated = {
+        ...prev,
+        messages: updatedMessages,
+      };
+
+      // Persist immediately on stream completion (no debounce)
+      storeSessionData(updated.sessionId, updated);
+      return updated;
+    });
+  }, [session]);
+
+  // SSE integration for streaming responses
+  const handleSSEMessage = useCallback(
+    (sseMessage: SSEMessage) => {
+      if (!session || !streamingMessageIdRef.current) {
+        console.warn('handleSSEMessage called but no active streaming message');
+        return;
+      }
+
+      // Handle stream_end - process accumulated buffer immediately
+      if (sseMessage.type === 'stream_end') {
+        handleSSEComplete();
+        return;
+      }
+
+      // Accumulate content chunks in buffer (don't show raw text during streaming)
+      if (sseMessage.type === 'content' && sseMessage.content) {
+        streamingBufferRef.current += sseMessage.content;
+
+        // Update message to show it's streaming (but don't show raw content)
+        // Only update React state - don't persist to localStorage on every chunk
+        setSession((prev) => {
+          if (!prev) return prev;
+
+          const messageIndex = prev.messages.findIndex(
+            (msg) => msg.id === streamingMessageIdRef.current
+          );
+
+          if (messageIndex === -1) return prev;
+
+          const updatedMessages = [...prev.messages];
+          updatedMessages[messageIndex] = {
+            ...prev.messages[messageIndex],
+            isStreaming: true,
+            // Keep content empty during streaming to avoid showing raw JSON
+            content: '',
+          };
+
+          const updated = {
+            ...prev,
+            messages: updatedMessages,
+          };
+
+          // Use debounced persistence during streaming to avoid blocking UI
+          // This persists every ~1 second instead of on every chunk
+          persistSessionDebounced(updated);
+
+          return updated;
+        });
+      }
+    },
+    [session, handleSSEComplete, persistSessionDebounced]
+  );
+
+  const handleSSEError = useCallback(
+    (error: Error) => {
+      console.error('SSE stream error:', error);
+      // Mark streaming as complete on error
+      handleSSEComplete();
+    },
+    [handleSSEComplete]
+  );
+
+  // Use SSE hook for streaming (always call hook, but disable when not needed)
+  const { isStreaming, startStream, stopStream } = useSSE({
+    projectId: session?.projectId || projectId || '',
+    chatSessionId: session?.sessionId || '',
+    onMessage: handleSSEMessage,
+    onComplete: handleSSEComplete,
+    onError: handleSSEError,
+    enabled: !!session?.sessionId && !!(session?.projectId || projectId),
+  });
+
+  // Enhanced sendMessage that actually starts the stream
+  const sendMessageWithStream = useCallback(
+    async (content: string) => {
+      if (!session?.sessionId || !content.trim()) {
+        return;
+      }
+
+      const userMessage: ChatMessage = {
+        id: `user-${Date.now()}`,
+        role: 'user',
+        content: content.trim(),
+        timestamp: new Date(),
+      };
+
+      const assistantMessageId = `assistant-${Date.now()}`;
+      const assistantMessage: ChatMessage = {
+        id: assistantMessageId,
+        role: 'assistant',
+        content: '',
+        timestamp: new Date(),
+        isStreaming: true,
+      };
+
+      // Reset streaming buffer for new message
+      streamingBufferRef.current = '';
+      streamingMessageIdRef.current = assistantMessageId;
+
+      // Add user message and empty assistant message
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = {
+          ...prev,
+          messages: [...prev.messages, userMessage, assistantMessage],
+        };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+
+      // Start SSE stream (only if session exists)
+      if (session?.sessionId) {
+        startStream(content.trim());
+      }
+    },
+    [session, startStream]
+  );
+
+  // Cleanup streaming on unmount or when sessionId actually changes (not just session object reference)
+  const previousSessionIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    const currentSessionId = session?.sessionId || null;
+    const previousSessionId = previousSessionIdRef.current;
+
+    // Only cleanup if sessionId actually changed to a different value (not just object reference)
+    if (previousSessionId !== null && previousSessionId !== currentSessionId && currentSessionId) {
+      // Session ID changed - stop the old stream
+      stopStream();
+      streamingMessageIdRef.current = null;
+    }
+
+    previousSessionIdRef.current = currentSessionId;
+
+    // Cleanup on unmount
+    return () => {
+      stopStream();
+      streamingMessageIdRef.current = null;
+      // Cancel any pending debounced persistence
+      if (persistSessionDebouncedRef.current) {
+        persistSessionDebouncedRef.current = null;
+      }
+      // Persist current session state before cleanup (if session exists)
+      if (session) {
+        storeSessionData(session.sessionId, session);
+      }
+    };
+  }, [stopStream, session?.sessionId]); // Only depend on sessionId, not the whole session object
 
   // Retry last operation (with debounce for 500 errors)
   const retry = useCallback(async () => {
@@ -355,6 +666,46 @@ export const useSession = (): UseSessionReturn => {
     }
   }, [error, status, debouncedRetry]);
 
+  // Auto-trigger chatbot with initial message (only once, not on refresh)
+  useEffect(() => {
+    // Only trigger if:
+    // - Session is ready
+    // - Initial message exists
+    // - Hasn't been triggered yet
+    // - Message is not already in chat history (prevents re-trigger on refresh)
+    if (
+      status === 'ready' &&
+      session?.sessionId &&
+      initialMessage &&
+      !initialMessageTriggeredRef.current
+    ) {
+      // Check if message is already in chat history (page refresh scenario)
+      const messageExists = session.messages.some(
+        (msg) => msg.role === 'user' && msg.content === initialMessage
+      );
+
+      if (!messageExists) {
+        // Trigger chatbot with initial message
+        initialMessageTriggeredRef.current = true;
+        sendMessageWithStream(initialMessage).catch((err) => {
+          console.error('Failed to send initial message:', err);
+          initialMessageTriggeredRef.current = false; // Allow retry on error
+        });
+      } else {
+        // Message already exists, mark as triggered to prevent re-sending
+        initialMessageTriggeredRef.current = true;
+      }
+    }
+  }, [status, session, initialMessage, sendMessageWithStream]);
+
+  // Reset trigger flag when location changes (new navigation from HomePage)
+  useEffect(() => {
+    const stateMessage = (location.state as { initialMessage?: string } | null)?.initialMessage;
+    if (stateMessage) {
+      initialMessageTriggeredRef.current = false;
+    }
+  }, [location.state]);
+
   // Auto-initialize or resume on mount and route changes
   useEffect(() => {
     // Cancel any in-flight requests when route params change
@@ -364,6 +715,8 @@ export const useSession = (): UseSessionReturn => {
     if (locationChanged) {
       cancelRequest();
       previousLocationRef.current = currentLocation;
+      // Reset trigger flag on location change
+      initialMessageTriggeredRef.current = false;
     }
 
     if (sessionId) {
@@ -413,5 +766,7 @@ export const useSession = (): UseSessionReturn => {
     initializeSession,
     resumeSession,
     retry,
+    sendMessage: sendMessageWithStream,
+    isStreaming,
   };
 };

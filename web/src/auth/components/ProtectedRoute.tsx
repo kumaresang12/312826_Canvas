@@ -34,7 +34,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     if (!hasRequiredRole) {
       return (
         <div className="flex min-h-screen items-center justify-center">
-          <div className="rounded-lg bg-white p-8 shadow-lg">
+          <div className="rounded-lg bg-bg-canvas p-8 shadow-lg">
             <h2 className="mb-4 text-xl font-semibold text-red-600">Access Denied</h2>
             <p className="text-gray-700">You don't have permission to access this page.</p>
           </div>

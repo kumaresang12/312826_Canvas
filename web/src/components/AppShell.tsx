@@ -1,13 +1,49 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 
 import { RightPanelProvider } from '../contexts/RightPanelContext';
+import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/StrategyFlowChannelContext';
+import type { ChatMessage } from '../hooks/useSession';
 import { useChatTabs } from '../hooks/useChatTabs';
 import { useSession } from '../hooks/useSession';
+
+import { stepsArrayToStrategyFlowDocument } from '../utils/strategyFlowFromSteps';
 
 import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
+
+/**
+ * Emits strategy flow from chat messages to the canvas channel.
+ * When a message has structuredData.strategyFlow or structuredData.steps, load it into the channel.
+ */
+function useEmitStrategyFlowFromChat(messages: ChatMessage[]) {
+  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+  const lastEmittedMessageIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const list = messages ?? [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const msg = list[i];
+      if (msg.role !== 'assistant' || !msg.structuredData) continue;
+      const { strategyFlow, steps } = msg.structuredData;
+      if (strategyFlow) {
+        if (lastEmittedMessageIdRef.current === msg.id) break;
+        lastEmittedMessageIdRef.current = msg.id;
+        loadStrategyFlowFromChat(strategyFlow);
+        break;
+      }
+      if (steps && steps.length > 0) {
+        if (lastEmittedMessageIdRef.current === msg.id) break;
+        lastEmittedMessageIdRef.current = msg.id;
+        const doc = stepsArrayToStrategyFlowDocument(steps);
+        loadStrategyFlowFromChat(doc);
+        break;
+      }
+    }
+  }, [messages, loadStrategyFlowFromChat]);
+}
 
 /**
  * Application Shell Layout Component
@@ -19,19 +55,43 @@ import Sidebar from './Sidebar';
  * - Right Chat Panel (360px fixed width)
  *
  * Integrates session management and multi-tab chat support.
+ * Establishes emit/listener connection: chat → strategy flow channel → canvas.
  */
-const AppShell: React.FC = () => {
-  const { session, status, error, isLoading, retry, initializeSession, resumeSession } =
-    useSession();
+const AppShellInner: React.FC = () => {
+  const location = useLocation();
+  const {
+    session,
+    status,
+    error,
+    isLoading,
+    retry,
+    initializeSession,
+    resumeSession,
+    sendMessage,
+    isStreaming,
+  } = useSession();
   const { tabs, activeTab, addTab, removeTab, setActiveTab, updateTabSession } = useChatTabs();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
+  // Messages for active tab (used for emit: strategy flow from chat → canvas)
+  const activeTabMessagesForEmit =
+    activeTab?.session?.messages ||
+    (activeTab?.sessionId === session?.sessionId ? session?.messages : null) ||
+    [];
+  useEmitStrategyFlowFromChat(activeTabMessagesForEmit);
+
   // Initialize default session on mount if no tabs exist
+  // BUT only if we don't have a sessionId from location state (to prevent creating duplicate sessions)
   useEffect(() => {
     if (tabs.length === 0 && status === 'idle' && !isLoading && !session) {
-      initializeSession();
+      // Don't initialize if we're coming from HomePage with a sessionId
+      // The useSession hook will handle resuming the session
+      const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
+      if (!locationState) {
+        initializeSession();
+      }
     }
-  }, [tabs.length, status, isLoading, session, initializeSession]);
+  }, [tabs.length, status, isLoading, session, initializeSession, location.state]);
 
   // Add tab when session is ready (with deduplication to prevent multiple tabs/windows)
   useEffect(() => {
@@ -46,9 +106,18 @@ const AppShell: React.FC = () => {
           setIsCanvasFullscreen(false);
         }
       } else {
-        // Update existing tab with latest session data (ensures Canvas ↔ Chat sync)
-        // Both Canvas and Chat read from the same session object
-        updateTabSession(existingTab.id, session);
+        // Only update if session data actually changed to prevent infinite loops
+        const sessionChanged =
+          existingTab.session?.sessionId !== session.sessionId ||
+          existingTab.session?.messages?.length !== session.messages?.length ||
+          JSON.stringify(existingTab.session?.messages) !== JSON.stringify(session.messages);
+
+        if (sessionChanged) {
+          // Update existing tab with latest session data (ensures Canvas ↔ Chat sync)
+          // Both Canvas and Chat read from the same session object
+          updateTabSession(existingTab.id, session);
+        }
+
         // Switch to this tab if not already active
         if (activeTab?.id !== existingTab.id) {
           setActiveTab(existingTab.id);
@@ -58,9 +127,9 @@ const AppShell: React.FC = () => {
   }, [
     session?.sessionId,
     status,
-    tabs,
+    // Don't include tabs in deps to prevent infinite loop - we check it inside
     addTab,
-    activeTab,
+    activeTab?.id,
     updateTabSession,
     setActiveTab,
     isCanvasFullscreen,
@@ -70,7 +139,19 @@ const AppShell: React.FC = () => {
   useEffect(() => {
     if (activeTab && activeTab.sessionId) {
       // If active tab already has session data, we're good
-      if (activeTab.session) {
+      if (
+        activeTab.session &&
+        activeTab.session.messages &&
+        activeTab.session.messages.length > 0
+      ) {
+        return;
+      }
+      // Also check if the current session matches and has messages - don't reset if it does
+      if (
+        session?.sessionId === activeTab.sessionId &&
+        session?.messages &&
+        session.messages.length > 0
+      ) {
         return;
       }
       // Otherwise, resume the session for this tab
@@ -79,15 +160,23 @@ const AppShell: React.FC = () => {
         // If resume fails, the error will be handled by useSession
       });
     }
-  }, [activeTab, activeTab?.sessionId, activeTab?.session, resumeSession]);
+  }, [activeTab, activeTab?.sessionId, activeTab?.session, resumeSession, session]);
 
   // Update active tab when session changes (ensures Canvas ↔ Chat desync prevention)
   // Both components hydrate from the same session payload
+  // Only update if messages actually changed to prevent infinite loops
   useEffect(() => {
     if (activeTab && session && status === 'ready' && activeTab.sessionId === session.sessionId) {
-      // Only update if session matches active tab to prevent desync
-      // This ensures Canvas and Chat always show the same session data
-      updateTabSession(activeTab.id, session);
+      // Check if session data actually changed
+      const sessionChanged =
+        activeTab.session?.messages?.length !== session.messages?.length ||
+        JSON.stringify(activeTab.session?.messages) !== JSON.stringify(session.messages);
+
+      if (sessionChanged) {
+        // Only update if session matches active tab to prevent desync
+        // This ensures Canvas and Chat always show the same session data
+        updateTabSession(activeTab.id, session);
+      }
     }
   }, [activeTab, session, status, updateTabSession]);
 
@@ -177,9 +266,10 @@ const AppShell: React.FC = () => {
               activeTab,
               messages: activeTabMessages,
               isLoading,
+              isStreaming,
               onCloseTab: handleCloseTab,
-              onNewTab: handleNewTab,
               onSetActiveTab: setActiveTab,
+              onSendMessage: sendMessage,
             }}
           />
         )}
@@ -187,5 +277,14 @@ const AppShell: React.FC = () => {
     </RightPanelProvider>
   );
 };
+
+/**
+ * App shell with strategy flow channel (chat ↔ canvas) provider.
+ */
+const AppShell: React.FC = () => (
+  <StrategyFlowChannelProvider>
+    <AppShellInner />
+  </StrategyFlowChannelProvider>
+);
 
 export default AppShell;

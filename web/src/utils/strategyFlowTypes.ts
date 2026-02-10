@@ -25,6 +25,7 @@ export interface StrategyFlowPhase {
 
 export interface StrategyFlowStepAgent {
   name: string;
+  model?: string;
   [key: string]: unknown;
 }
 
@@ -57,6 +58,14 @@ export interface StrategyFlowStep {
   agent?: StrategyFlowStepAgent;
   users?: StrategyFlowStepUser[];
   documents?: StrategyFlowStepDocument[];
+  /** Step number label (e.g. "Step: 7") */
+  'Step No.'?: string;
+  /** Step display name (same as title) */
+  'Step Name'?: string;
+  /** Full description text */
+  'Description'?: string;
+  /** Pre-requisite step label (e.g. "Step: 6") */
+  'Pre-Requisite'?: string | null;
   [key: string]: unknown;
 }
 
