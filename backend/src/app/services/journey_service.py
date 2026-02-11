@@ -4,6 +4,7 @@ import json
 import logging
 from uuid import UUID, uuid4
 from datetime import datetime
+from psycopg import sql
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.postgres import get_connection
 from app.models.journey import (
@@ -204,15 +205,15 @@ def update_journey_draft(journey_id: str, flow_json: dict | None, flow_metadata:
                 raise NotFoundError(message=f"Draft for journey {journey_id} not found", resource="journey_draft")
             # Update
             # We construct the query dynamically or just update provided fields
-            update_fields = []
-            params = []
+            update_fields: list[sql.SQL] = []
+            params: list[object] = []
             
             if flow_json is not None:
-                update_fields.append("flow_json = %s")
+                update_fields.append(sql.SQL("flow_json = %s"))
                 params.append(json.dumps(flow_json))
             
             if flow_metadata is not None:
-                update_fields.append("flow_metadata = %s")
+                update_fields.append(sql.SQL("flow_metadata = %s"))
                 params.append(json.dumps(flow_metadata))
                 
             if user_id:
@@ -223,11 +224,13 @@ def update_journey_draft(journey_id: str, flow_json: dict | None, flow_metadata:
                 # I'll update `user_id` to current user if they are editing? Or maybe just keep it as is.
                 # Let's assume we don't change owner on autosave unless specified. 
                 pass
-            update_fields.append("updated_at = now()")
+            update_fields.append(sql.SQL("updated_at = now()"))
             
             if not update_fields:
                 return get_journey_draft(journey_id) # No changes
-            query = f"UPDATE journey_draft SET {', '.join(update_fields)} WHERE journey_id = %s RETURNING draft_id"
+            query = sql.SQL(
+                "UPDATE journey_draft SET {fields} WHERE journey_id = %s RETURNING draft_id"
+            ).format(fields=sql.SQL(", ").join(update_fields))
             params.append(journey_id)
             
             cur.execute(query, tuple(params))
