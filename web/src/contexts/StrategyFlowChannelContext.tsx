@@ -2,15 +2,18 @@ import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useEffect } from 'react';
 
 import type { StrategyFlowDocument } from '../utils/strategyFlowTypes';
-import { parseAndValidateStrategyFlow } from '../utils/strategyFlowTypes';
+import {
+  normalizeStrategyFlowDocument,
+  parseAndValidateStrategyFlow,
+} from '../utils/strategyFlowTypes';
 
 import { useStrategyFlowStore } from './StrategyFlowStoreContext';
 
 import strategyFlowJson from '../data/strategy-flow.json';
 
-/** Validated strategy-flow.json as default source for loadStrategyFlowToCanvas(). */
+/** Validated strategy-flow.json (normalized: phases [], edges from mapStepId) as default. */
 const defaultStrategyFlowDoc = parseAndValidateStrategyFlow(
-  strategyFlowJson as unknown
+  normalizeStrategyFlowDocument(strategyFlowJson as unknown)
 ) as StrategyFlowDocument | null;
 
 /** Console helper: call from DevTools to load a strategy flow onto the canvas (temporary/testing). */
@@ -42,7 +45,9 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
 
   const loadStrategyFlowFromChat = useCallback(
     (doc: StrategyFlowDocument) => {
-      setDocument(doc);
+      const normalized = normalizeStrategyFlowDocument(doc);
+      const validated = parseAndValidateStrategyFlow(normalized);
+      if (validated) setDocument(validated);
     },
     [setDocument]
   );
@@ -51,11 +56,13 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
     loadStrategyFlowFromChat,
   };
 
-  // Expose to console: loadStrategyFlowToCanvas() loads strategy-flow.json; loadStrategyFlowToCanvas(doc) loads custom doc
+  // Do not load flow on mount; expose loadStrategyFlowToCanvas() and STRATEGY_FLOW_JSON for console/trigger
   useEffect(() => {
     const defaultDoc =
       defaultStrategyFlowDoc ??
-      parseAndValidateStrategyFlow(strategyFlowJson as unknown);
+      parseAndValidateStrategyFlow(
+        normalizeStrategyFlowDocument(strategyFlowJson as unknown)
+      );
     if (defaultDoc) {
       window.STRATEGY_FLOW_JSON = defaultDoc as StrategyFlowDocument;
     }
@@ -63,7 +70,9 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
       const toLoad =
         doc ??
         defaultStrategyFlowDoc ??
-        parseAndValidateStrategyFlow(strategyFlowJson as unknown);
+        parseAndValidateStrategyFlow(
+          normalizeStrategyFlowDocument(strategyFlowJson as unknown)
+        );
       if (toLoad) {
         setDocument(toLoad as StrategyFlowDocument);
         console.log(

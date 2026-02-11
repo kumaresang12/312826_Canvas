@@ -20,6 +20,7 @@
   overflow: hidden; /* clip to viewport; pan/scroll via React Flow when flow exceeds width */
 }
 
+
 /* Hidden SVG defs for edge arrow markers (in document so url(#id) resolves) */
 .strategy-flow-edge-markers-defs {
   position: absolute;

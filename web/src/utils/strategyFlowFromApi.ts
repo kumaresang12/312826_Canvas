@@ -63,35 +63,15 @@ export function isJourneyDetailsListResponse(
 export function journeyDetailsApiResponseToStrategyFlowDocument(
   data: JourneyDetailsApiResponse
 ): StrategyFlowDocument {
-  const { steps: apiSteps, workflow, phases: apiPhases } = data;
+  const { steps: apiSteps, workflow } = data;
 
   const stepIds = new Set(apiSteps.map((s) => s.step_id));
-  const phaseIds = new Set<string>();
-  apiSteps.forEach((s) => {
-    if (s.phaseId) phaseIds.add(s.phaseId);
-  });
 
-  const phases: StrategyFlowPhase[] =
-    apiPhases && apiPhases.length > 0
-      ? apiPhases.map((p, i) => ({
-          id: p.id,
-          phaseIndex: p.phaseIndex ?? i + 1,
-          title: p.title ?? `Phase ${i + 1}`,
-          order: p.order ?? i + 1,
-        }))
-      : Array.from(phaseIds).map((id, i) => ({
-          id,
-          phaseIndex: i + 1,
-          title: `Phase ${i + 1}`,
-          order: i + 1,
-        }));
-
-  if (phases.length === 0) {
-    phases.push({ id: 'phase-1', phaseIndex: 1, title: 'Phase 1', order: 1 });
-  }
+  // No phases: phases array is always empty.
+  const phases: StrategyFlowPhase[] = [];
 
   const steps: StrategyFlowStep[] = apiSteps.map((s, index) => {
-    const phaseId = s.phaseId ?? phases[0]?.id ?? 'phase-1';
+    const phaseId = s.phaseId ?? '';
     return {
       id: s.step_id,
       phaseId,

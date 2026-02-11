@@ -107,8 +107,13 @@ export function computePhaseLayout(
   return layout;
 }
 
-/** Top-level steps in global order for linear flow. */
+/** Top-level steps in global order for linear flow. When phases is empty, all steps are top-level sorted by order. */
 function getTopLevelStepsInOrder(doc: StrategyFlowDocument): StrategyFlowStep[] {
+  if (doc.phases.length === 0) {
+    const top = doc.steps.filter((s) => s.parentStepId == null || s.parentStepId === '');
+    top.sort((a, b) => a.order - b.order);
+    return top;
+  }
   const stepsByPhase = new Map<string, { step: StrategyFlowStep; rowIndex: number; indentLevel: number }[]>();
   doc.phases.forEach((phase) => {
     const ordered = getOrderedStepsWithLayout(doc.steps, phase.id);

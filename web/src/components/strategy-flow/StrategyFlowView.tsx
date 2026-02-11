@@ -21,8 +21,7 @@ import {
   insertStepAt,
   removeStep,
 } from '../../utils/strategyFlowCrud';
-import { getEmptyStrategyFlowDocument } from '../../utils/strategyFlowTypes';
-import type { StrategyFlowDocument, StrategyFlowStep } from '../../utils/strategyFlowTypes';
+import type { StrategyFlowStep } from '../../utils/strategyFlowTypes';
 import { strategyFlowToReactFlow } from '../../utils/strategyFlowToReactFlow';
 import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
 import FinishNode from './FinishNode';
@@ -67,14 +66,20 @@ export interface StrategyFlowViewProps {
   onStepSelect?: (step: StrategyFlowStep) => void;
 }
 
-const emptyDoc = getEmptyStrategyFlowDocument();
-
 const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
   const { openStepConfig } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
-  const doc = storeDocument ?? emptyDoc;
-  const [nodes, setNodes] = useState<Node[]>(() => strategyFlowToReactFlow(emptyDoc).nodes);
-  const [edges, setEdges] = useState(() => strategyFlowToReactFlow(emptyDoc).edges);
+
+  // No flow loaded yet: show empty canvas until triggered (journey event, loadStrategyFlowToCanvas, etc.)
+  if (storeDocument === null) {
+    return (
+      <div className="strategy-flow-view strategy-flow-view--empty" data-state="empty" />
+    );
+  }
+
+  const doc = storeDocument;
+  const [nodes, setNodes] = useState<Node[]>(() => strategyFlowToReactFlow(doc).nodes);
+  const [edges, setEdges] = useState(() => strategyFlowToReactFlow(doc).edges);
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {

@@ -185,10 +185,12 @@ export function validateStrategyFlow(doc: unknown): ValidationResult {
   });
   (steps as StrategyFlowStep[]).forEach((s, i) => {
     if (!s || typeof s !== 'object') return;
-    if (!s.phaseId || typeof s.phaseId !== 'string') {
-      errors.push({ path: `steps[${i}].phaseId`, message: 'Step phaseId is required' });
-    } else if (!phaseIds.has(s.phaseId)) {
-      errors.push({ path: `steps[${i}].phaseId`, message: `Phase not found: ${s.phaseId}` });
+    if (phaseIds.size > 0) {
+      if (!s.phaseId || typeof s.phaseId !== 'string') {
+        errors.push({ path: `steps[${i}].phaseId`, message: 'Step phaseId is required' });
+      } else if (!phaseIds.has(s.phaseId)) {
+        errors.push({ path: `steps[${i}].phaseId`, message: `Phase not found: ${s.phaseId}` });
+      }
     }
     if (s.parentStepId != null && typeof s.parentStepId !== 'string') {
       errors.push({ path: `steps[${i}].parentStepId`, message: 'parentStepId must be null or string' });
@@ -248,14 +250,55 @@ export function parseAndValidateStrategyFlow(doc: unknown): StrategyFlowDocument
   return result.valid ? (doc as StrategyFlowDocument) : null;
 }
 
-/** Returns an empty strategy flow document (one phase, no steps). Use as initial canvas state. */
+/** Returns an empty strategy flow document (no phases, no steps). Use as initial canvas state. */
 export function getEmptyStrategyFlowDocument(): StrategyFlowDocument {
   return {
     $schema: 'workflow-definition',
     version: '1',
     workflow: { id: 'workflow-empty', title: 'Strategy' },
-    phases: [{ id: 'phase-1', phaseIndex: 1, title: 'Phase 1', order: 1 }],
+    phases: [],
     steps: [],
     edges: [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Normalize (steps-only or partial doc → full document with empty phases, edges from mapStepId)
+// ---------------------------------------------------------------------------
+
+/**
+ * Normalize raw JSON into a full StrategyFlowDocument.
+ * - phases: always set to [] (no phases).
+ * - edges: if missing, derived from steps' mapStepId (source = mapStepId, target = step id).
+ * - workflow / $schema / version: defaults if missing.
+ * Use before validation when loading strategy-flow.json or API response that may have only steps.
+ */
+export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocument {
+  if (raw == null || typeof raw !== 'object') {
+    return getEmptyStrategyFlowDocument();
+  }
+  const d = raw as Record<string, unknown>;
+  const steps = Array.isArray(d.steps) ? (d.steps as StrategyFlowStep[]) : [];
+
+  const stepIds = new Set(steps.map((s) => s?.id).filter(Boolean) as string[]);
+  let edges: StrategyFlowEdge[] = Array.isArray(d.edges) ? (d.edges as StrategyFlowEdge[]) : [];
+  if (edges.length === 0 && steps.length > 0) {
+    edges = steps
+      .filter((s) => s?.mapStepId && stepIds.has(s.mapStepId))
+      .map((s) => ({
+        id: `e-${s.mapStepId}-${s.id}`,
+        source: s.mapStepId!,
+        target: s.id,
+      }));
+  }
+
+  return {
+    $schema: (d.$schema as string) ?? 'workflow-definition',
+    version: (d.version as string) ?? '1',
+    workflow: (d.workflow as StrategyFlowDocument['workflow']) ?? { id: 'workflow-1', title: 'Strategy' },
+    phases: [], // no phases
+    steps,
+    edges,
+    execution: d.execution as StrategyFlowExecution | undefined,
   };
 }
