@@ -325,3 +325,4 @@ async def get_chat_history_handler(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Conversation history retrieval failed: {exc!s}",
         ) from exc
+ 

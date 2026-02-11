@@ -4,7 +4,10 @@ import contextlib
 import logging
 from uuid import UUID, uuid4
 
+from psycopg.rows import dict_row
+
 from app.api.exceptions import DatabaseError, NotFoundError
+from app.db.models import ChatSession, JourneyChatSession, Project, Tenant
 from app.db.postgres import get_connection
 from app.models.project import ProjectResponse
 
@@ -25,10 +28,11 @@ def get_chat_session_for_project(
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT chat_id
+                SELECT
+                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
                 FROM chat_session
                 WHERE project_id = %s AND user_id = %s
                 LIMIT 1
@@ -38,7 +42,8 @@ def get_chat_session_for_project(
             row = cur.fetchone()
             if not row:
                 return None
-            return UUID(row[0])
+            chat_session = ChatSession.model_validate(row).model_dump()
+            return chat_session["chat_id"]
     except Exception as e:
         logger.error(
             "Error fetching chat_session for project %s user %s: %s",
@@ -59,10 +64,11 @@ def get_journey_for_chat(chat_id: UUID) -> UUID | None:
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT journey_id
+                SELECT
+                    id::text, journey_id::text, project_id::text, user_id, chat_id::text, status, created_at, last_activity_at
                 FROM journey_chat_session
                 WHERE chat_id = %s
                 LIMIT 1
@@ -72,7 +78,8 @@ def get_journey_for_chat(chat_id: UUID) -> UUID | None:
             row = cur.fetchone()
             if not row:
                 return None
-            return UUID(row[0])
+            journey_session = JourneyChatSession.model_validate(row).model_dump()
+            return journey_session["journey_id"]
     except Exception as e:
         logger.error(
             "Error fetching journey for chat %s: %s", chat_id, e, exc_info=True
@@ -94,14 +101,14 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 SELECT DISTINCT ON (p.project_id)
                     p.project_id::text AS project_id,
                     p.tenant_id,
-                    cs.chat_id,
-                    jcs.journey_id,
+                    cs.chat_id::text AS chat_session_id,
+                    jcs.journey_id::text AS journey_id,
                     p.title,
                     p.classification,
                     p.current_version,
@@ -119,17 +126,18 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
             rows = cur.fetchall()
 
         for row in rows:
+            project = Project.model_validate(row).model_dump()
             project = ProjectResponse(
-                project_id=row[0],
-                tenant_id=row[1],
-                chat_session_id=row[2],
-                journey_id=row[3],
-                title=row[4],
-                classification=row[5],
-                current_version=row[6],
-                created_at=row[7],
-                updated_at=row[8],
-                deleted_at=row[9],
+                project_id=project["project_id"],
+                tenant_id=project["tenant_id"],
+                chat_session_id=row["chat_session_id"],
+                journey_id=row["journey_id"],
+                title=project["title"],
+                classification=project["classification"],
+                current_version=project["current_version"],
+                created_at=project["created_at"],
+                updated_at=project["updated_at"],
+                deleted_at=project["deleted_at"],
             )
             results.append(project)
 
@@ -156,7 +164,7 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 SELECT
@@ -187,17 +195,13 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
             journey_id = get_journey_for_chat(chat_id)
 
         # Map to ProjectResponse
-        return ProjectResponse(
-            project_id=UUID(row[0]),
-            tenant_id=row[1],
-            chat_session_id=chat_id,
-            journey_id=journey_id,
-            title=row[2],
-            classification=row[3],
-            current_version=row[4],
-            created_at=row[5],
-            updated_at=row[6],
-            deleted_at=row[7],
+        project = Project.model_validate(row).model_dump()
+        return ProjectResponse.model_validate(
+            {
+                **project,
+                "chat_session_id": chat_id,
+                "journey_id": journey_id,
+            }
         )
 
     except NotFoundError:
@@ -219,7 +223,25 @@ def create_project(tenant_id: str) -> UUID:
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
+            # Ensure tenant exists
+            cur.execute(
+                """
+                SELECT tenant_id, COALESCE(name, tenant_id) AS name, region
+                FROM tenant
+                WHERE tenant_id = %s
+                LIMIT 1
+                """,
+                (tenant_id,)
+            )
+            row = cur.fetchone()
+            if row:
+                Tenant.model_validate(row)
+            else:
+                cur.execute(
+                    "INSERT INTO tenant (tenant_id, name, region) VALUES (%s, %s, %s)",
+                    (tenant_id, tenant_id, None)
+                )
             cur.execute(
                 """
                 INSERT INTO project (project_id, tenant_id, title, classification, current_version, created_at, updated_at)
@@ -246,3 +268,4 @@ def create_project(tenant_id: str) -> UUID:
         if conn is not None:
             with contextlib.suppress(Exception):
                 conn.close()
+ 

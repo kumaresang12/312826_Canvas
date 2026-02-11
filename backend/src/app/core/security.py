@@ -35,7 +35,7 @@ def get_current_user(_token: str | None = None) -> None:
 
 def extract_tenant_and_user(
     credentials: HTTPAuthorizationCredentials,
-) -> tuple[str, str]:
+) -> tuple[str, str, str | None]:
     """Extract tenant_id and user_id from bearer credentials.
 
     This centralizes the repeated logic used across endpoints:
@@ -57,7 +57,7 @@ def extract_tenant_and_user(
     try:
         payload = validate_access_token(token)
     except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
+        logger.warning(f"Token validation failed: {e}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid access token: {e}",
@@ -85,5 +85,4 @@ def extract_tenant_and_user(
             detail="user_id not found in token payload",
         )
 
-    logger.info("Successfully extracted tenant_id=%s, user_id=%s", tenant_id, user_id)
     return tenant_id, user_id
