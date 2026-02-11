@@ -1,5 +1,5 @@
 import { Button, IconButton } from '@reinvention-ai/canvas-core';
-import { useEffect, useState, type FC, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react';
 import { HiOutlineChartBar } from 'react-icons/hi';
 import { IoArrowBackOutline, IoCheckmarkCircle, IoEyeOutline, IoStar } from 'react-icons/io5';
 
@@ -255,7 +255,7 @@ const AgentDetailsHeader: FC<{ onClose: () => void; onUse: () => void }> = ({ on
         </div>
       </div>
       <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center">
-        <Button variant="outlined" size="sm" className="w-full sm:w-auto">
+        <Button variant="outlined" size="sm" className="w-full sm:w-auto" disabled>
           Explore Agentspace
         </Button>
         <Button
@@ -298,10 +298,19 @@ const AgentTabs: FC<{ activeTab: AgentTab; onChange: (tab: AgentTab) => void }> 
   activeTab,
   onChange,
 }) => (
-  <div className="flex gap-spacing-md border-b border-border-muted">
+  <div
+    className="flex gap-spacing-md border-b border-border-muted"
+    role="tablist"
+    aria-label="Agent details tabs"
+  >
     <button
       type="button"
       onClick={() => onChange('profile')}
+      id={AGENT_PROFILE_TAB_ID}
+      role="tab"
+      aria-selected={activeTab === 'profile'}
+      aria-controls={AGENT_PROFILE_PANEL_ID}
+      tabIndex={activeTab === 'profile' ? 0 : -1}
       className={`pb-spacing-xs text-body-sm font-medium ${
         activeTab === 'profile'
           ? 'border-b border-border-focus text-text-primary'
@@ -313,6 +322,11 @@ const AgentTabs: FC<{ activeTab: AgentTab; onChange: (tab: AgentTab) => void }> 
     <button
       type="button"
       onClick={() => onChange('configure')}
+      id={AGENT_CONFIGURE_TAB_ID}
+      role="tab"
+      aria-selected={activeTab === 'configure'}
+      aria-controls={AGENT_CONFIGURE_PANEL_ID}
+      tabIndex={activeTab === 'configure' ? 0 : -1}
       className={`pb-spacing-xs text-body-sm font-medium ${
         activeTab === 'configure'
           ? 'border-b border-border-focus text-text-primary'
@@ -324,11 +338,16 @@ const AgentTabs: FC<{ activeTab: AgentTab; onChange: (tab: AgentTab) => void }> 
   </div>
 );
 
+const AGENT_PROFILE_TAB_ID = 'agent-tab-profile';
+const AGENT_CONFIGURE_TAB_ID = 'agent-tab-configure';
+const AGENT_PROFILE_PANEL_ID = 'agent-panel-profile';
+const AGENT_CONFIGURE_PANEL_ID = 'agent-panel-configure';
+
 const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => (
   <div className="mt-spacing-md space-y-spacing-md text-left">
     <div>
       <p className="text-body-sm text-text-caption">About</p>
-      <p className="mt-spacing-xs text-body-md text-text-primary text-body-sm">{model.about}</p>
+      <p className="mt-spacing-xs text-text-primary text-body-sm">{model.about}</p>
     </div>
     <div>
       <p className="text-body-sm text-text-caption">Capabilities</p>
@@ -404,7 +423,7 @@ const AgentConfigureTab: FC<{ model: AgentViewModel }> = ({ model }) => {
       <div className="rounded-md border border-border-muted">
         {items.map((item, index) => (
           <div
-            key={item.title}
+            key={`${item.title}-${index}`}
             className={`flex flex-col gap-spacing-sm border-b border-border-muted px-spacing-md py-spacing-sm sm:flex-row sm:items-center sm:justify-between ${
               index === items.length - 1 ? 'border-b-0' : ''
             }`}
@@ -414,8 +433,8 @@ const AgentConfigureTab: FC<{ model: AgentViewModel }> = ({ model }) => {
               <p className="text-helper text-text-secondary">{item.description}</p>
             </div>
             <div className="flex flex-wrap gap-spacing-sm">
-              {item.options.map((option) => (
-                <AgentChip key={option} label={option} />
+              {item.options.map((option, optionIndex) => (
+                <AgentChip key={`${item.title}-${option}-${optionIndex}`} label={option} />
               ))}
             </div>
           </div>
@@ -439,9 +458,17 @@ const AgentDetails: FC<{
       <div className="mt-spacing-md">
         <AgentTabs activeTab={activeTab} onChange={onTabChange} />
         {activeTab === 'profile' ? (
-          <AgentProfileTab model={model} />
+          <div role="tabpanel" id={AGENT_PROFILE_PANEL_ID} aria-labelledby={AGENT_PROFILE_TAB_ID}>
+            <AgentProfileTab model={model} />
+          </div>
         ) : (
-          <AgentConfigureTab model={model} />
+          <div
+            role="tabpanel"
+            id={AGENT_CONFIGURE_PANEL_ID}
+            aria-labelledby={AGENT_CONFIGURE_TAB_ID}
+          >
+            <AgentConfigureTab model={model} />
+          </div>
         )}
       </div>
     </div>
@@ -469,7 +496,7 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
     return <EmptyState message="No agent assigned to this step." />;
   }
 
-  const model = buildAgentViewModel(agent as Record<string, unknown>);
+  const model = useMemo(() => buildAgentViewModel(agent as Record<string, unknown>), [agent]);
 
   if (isDetailOpen) {
     return (
