@@ -33,18 +33,18 @@ def create_journey(canvas_id: UUID, user_id: str | None = None, email: str | Non
             if user_id and email:
                 cur.execute(
                     """
-                    INSERT INTO users (user_id, email)
+                    INSERT INTO "user" (user_id, email)
                     VALUES (%s, %s)
                     ON CONFLICT (user_id) DO NOTHING
                     """,
                     (user_id, email),
                 )
             # 1. Create Journey
-            # Assuming 'journeys' table exists as per inference, linking to canvas (project)
+            # Assuming 'journey' table exists as per inference, linking to canvas (project)
             # We map canvas_id to project_id logic.
             cur.execute(
                 """
-                INSERT INTO journeys (journey_id, project_id, status, created_at, updated_at)
+                INSERT INTO journey (journey_id, project_id, status, created_at, updated_at)
                 VALUES (%s, %s, %s, now(), now())
                 """,
                 (journey_id, canvas_id, JourneyStatus.DRAFT.value),
@@ -73,7 +73,7 @@ def create_journey(canvas_id: UUID, user_id: str | None = None, email: str | Non
             
             cur.execute(
                 """
-                INSERT INTO journey_drafts (
+                INSERT INTO journey_draft (
                     draft_id, journey_id, project_id, user_id,
                     flow_json, flow_metadata, version, status, is_auto_save,
                     updated_at
@@ -116,7 +116,7 @@ def get_journey(journey_id: str) -> JourneyResponse:
             cur.execute(
                 """
                 SELECT journey_id, project_id, status, created_at, updated_at
-                FROM journeys
+                FROM journey
                 WHERE journey_id = %s
                 """,
                 (journey_id,),
@@ -156,7 +156,7 @@ def get_journey_draft(journey_id: str) -> JourneyDraftResponse:
                     draft_id, journey_id, project_id, user_id,
                     flow_json, flow_metadata, version, status, is_auto_save,
                     locked_by, lock_expires_at, updated_at
-                FROM journey_drafts
+                FROM journey_draft
                 WHERE journey_id = %s
                 ORDER BY updated_at DESC
                 LIMIT 1
@@ -199,7 +199,7 @@ def update_journey_draft(journey_id: str, flow_json: dict | None, flow_metadata:
         conn = get_connection()
         with conn.cursor() as cur:
             # Check if draft exists
-            cur.execute("SELECT draft_id FROM journey_drafts WHERE journey_id = %s LIMIT 1", (journey_id,))
+            cur.execute("SELECT draft_id FROM journey_draft WHERE journey_id = %s LIMIT 1", (journey_id,))
             if not cur.fetchone():
                 raise NotFoundError(message=f"Draft for journey {journey_id} not found", resource="journey_draft")
             # Update
@@ -216,7 +216,7 @@ def update_journey_draft(journey_id: str, flow_json: dict | None, flow_metadata:
                 params.append(json.dumps(flow_metadata))
                 
             if user_id:
-                # Track last edited by? Schema has 'user_id' which references app_user. 
+                # Track last edited by? Schema has 'user_id' which references user. 
                 # Is that owner or last editor? 'locked_by' is separate.
                 # Assuming user_id column tracks owner/creator? Or last editor?
                 # User prompt: "Track: last edited by". But schema has `user_id` and `locked_by`.
@@ -227,7 +227,7 @@ def update_journey_draft(journey_id: str, flow_json: dict | None, flow_metadata:
             
             if not update_fields:
                 return get_journey_draft(journey_id) # No changes
-            query = f"UPDATE journey_drafts SET {', '.join(update_fields)} WHERE journey_id = %s RETURNING draft_id"
+            query = f"UPDATE journey_draft SET {', '.join(update_fields)} WHERE journey_id = %s RETURNING draft_id"
             params.append(journey_id)
             
             cur.execute(query, tuple(params))
@@ -254,7 +254,7 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
         with conn.cursor() as cur:
             # 1. Get current draft
             cur.execute(
-                "SELECT flow_json FROM journey_drafts WHERE journey_id = %s ORDER BY updated_at DESC LIMIT 1",
+                "SELECT flow_json FROM journey_draft WHERE journey_id = %s ORDER BY updated_at DESC LIMIT 1",
                 (journey_id,)
             )
             row = cur.fetchone()
@@ -265,7 +265,7 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
             
             # 2. Determine new version number
             cur.execute(
-                "SELECT COALESCE(MAX(version_number), 0) FROM journey_versions WHERE journey_id = %s",
+                "SELECT COALESCE(MAX(version_number), 0) FROM journey_version WHERE journey_id = %s",
                 (journey_id,)
             )
             max_ver = cur.fetchone()[0]
@@ -275,7 +275,7 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
             ver_id = str(uuid4())
             cur.execute(
                 """
-                INSERT INTO journey_versions (
+                INSERT INTO journey_version (
                     journey_version_id, journey_id, version_number, snapshot_json,
                     created_by, created_at
                 )
@@ -286,7 +286,7 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
             
             # 4. Update Journey Status to PUBLISHED
             cur.execute(
-                "UPDATE journeys SET status = %s, updated_at = now() WHERE journey_id = %s",
+                "UPDATE journey SET status = %s, updated_at = now() WHERE journey_id = %s",
                 (JourneyStatus.PUBLISHED.value, journey_id)
             )
             
@@ -320,7 +320,7 @@ def restore_journey_version(journey_id: str, version_number: int, user_id: str |
         with conn.cursor() as cur:
             # 1. Get the version snapshot
             cur.execute(
-                "SELECT snapshot_json FROM journey_versions WHERE journey_id = %s AND version_number = %s",
+                "SELECT snapshot_json FROM journey_version WHERE journey_id = %s AND version_number = %s",
                 (journey_id, version_number)
             )
             row = cur.fetchone()
@@ -331,11 +331,11 @@ def restore_journey_version(journey_id: str, version_number: int, user_id: str |
             
             # 2. Update Draft (Overwrite)
             # We update flow_json and increment draft internal version? User says "Increment draft revision", "Overwrite existing draft"
-            # Schema has `version` in `journey_drafts`.
+            # Schema has `version` in `journey_draft`.
             
             cur.execute(
                 """
-                UPDATE journey_drafts
+                UPDATE journey_draft
                 SET flow_json = %s, updated_at = now(), version = version + 1
                 WHERE journey_id = %s
                 RETURNING draft_id

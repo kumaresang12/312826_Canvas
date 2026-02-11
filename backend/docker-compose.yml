@@ -7,23 +7,8 @@ services:
     container_name: canvas-backend
     ports:
       - '8000:8000'
-    environment:
-      - ENVIRONMENT=dev
-      - APP_NAME=Canvas Backend
-      - VERSION=0.1.0
-      - LOG_LEVEL=INFO
-
-      # Database Configuration
-      - DB_HOST=postgres
-      - DB_PORT=${DB_PORT:-5432}
-      - DB_NAME=${DB_NAME:-canvas}
-      - DB_USER=${DB_USER:-postgres}
-      - DB_PASSWORD=${DB_PASSWORD:-postgres}
-      - DB_SSLMODE=${DB_SSLMODE:-disable}
-
-      # Redis (Optional if used)
-      - REDIS_URL=redis://redis:6379/0
-
+    env_file:
+      - .env
     depends_on:
       postgres:
         condition: service_healthy
@@ -36,10 +21,8 @@ services:
     container_name: canvas-postgres
     ports:
       - '5432:5432'
-    environment:
-      - POSTGRES_DB=${DB_NAME:-canvas}
-      - POSTGRES_USER=${DB_USER:-postgres}
-      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
+    env_file:
+      - .env
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
