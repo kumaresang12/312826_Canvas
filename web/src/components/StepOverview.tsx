@@ -5,8 +5,8 @@ import {
   Input,
   Typography,
 } from '@reinvention-ai/canvas-core';
-import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { FC } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
@@ -71,15 +71,17 @@ interface StepOverviewProps {
   formData: StepOverviewFormData;
   onFormChange: (data: StepOverviewFormData) => void;
   steps?: Step[];
+  step?: { mapStepId?: string | null; order?: number } | null;
 }
 
-const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [] }) => {
+const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [], step }) => {
   const { stepName, description, stepType, mappedStepId, selectedFile } = formData;
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const hasNoExistingSteps = steps.length === 0;
   const hasOneExistingStep = steps.length === 1;
+  const noMapStepId = !step?.mapStepId || step.mapStepId === '';
 
   useEffect(() => {
     if (hasOneExistingStep && steps.length > 0 && !mappedStepId) {
@@ -116,12 +118,29 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
   );
 
   const mapStepOptions: DropdownOption[] = useMemo(() => {
-    return steps.map((step) => ({
-      id: step.id,
-      label: `Step ${String(step.order).padStart(2, '0')}`,
-      value: step.id,
-    }));
-  }, [steps]);
+    // Filter steps to only include those with order less than current step's order
+    const currentStepOrder = step?.order;
+    if (currentStepOrder === undefined || currentStepOrder === null) {
+      // If no current step order, return all steps
+      return steps.map((step) => ({
+        id: step.id,
+        label: `Step ${String(step.order).padStart(2, '0')}`,
+        value: step.id,
+      }));
+    }
+
+    // Only include steps with order less than current step's order
+    return steps
+      .filter((s) => s.order < currentStepOrder)
+      .map((step) => ({
+        id: step.id,
+        label: `Step ${String(step.order).padStart(2, '0')}`,
+        value: step.id,
+      }));
+  }, [steps, step?.order]);
+
+  // Check if there are any available map step options
+  const hasAvailableMapSteps = mapStepOptions.length > 0;
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -199,6 +218,30 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
 
   return (
     <div className="flex flex-col gap-1">
+      <style>{`
+        #step-overview-name:focus {
+          border-color: var(--color-border-default) !important;
+          box-shadow: none !important;
+          outline: none !important;
+        }
+        #step-overview-type [role="combobox"]:focus,
+        #step-overview-type [role="combobox"]:focus-visible {
+          border-color: var(--color-border-default) !important;
+          box-shadow: none !important;
+          outline: none !important;
+        }
+        #step-overview-map-step [role="combobox"]:focus,
+        #step-overview-map-step [role="combobox"]:focus-visible {
+          border-color: var(--color-border-default) !important;
+          box-shadow: none !important;
+          outline: none !important;
+        }
+        #step-overview-type [role="combobox"][aria-expanded="true"],
+        #step-overview-map-step [role="combobox"][aria-expanded="true"] {
+          border-color: var(--color-border-default) !important;
+          box-shadow: none !important;
+        }
+      `}</style>
       <div className="flex flex-col">
         <label htmlFor="step-overview-name" className={fieldLabelClass}>
           <Typography variant="helper" as="span">
@@ -211,7 +254,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
           value={stepName}
           onChange={handleStepNameChange}
           aria-required
-          className="w-full h-10 bg-bg-elevated rounded-md border border-border-default focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default"
+          className="w-full h-10 bg-bg-default rounded-md border border-border-default"
         />
       </div>
 
@@ -223,64 +266,71 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
         </label>
         <textarea
           id="step-overview-description"
-          className={`${inputLikeClass} min-h-[5rem] resize-y bg-bg-elevated`}
+          className={`${inputLikeClass} min-h-[5rem] resize-y`}
           value={description}
           onChange={handleDescriptionChange}
           rows={3}
         />
       </div>
 
-      <div className="flex flex-col">
-        <label htmlFor="step-overview-type" className={fieldLabelClass}>
-          <Typography variant="helper" as="span">
-            Step Type
-          </Typography>
-        </label>
-        {hasNoExistingSteps ? (
-          <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-canvas border border-border-default rounded-lg text-body-md text-text-primary flex items-center">
-            <span className="flex-1 truncate text-left">
-              {stepType
-                ? STEP_TYPE_OPTIONS.find((opt) => opt.value === stepType)?.label || stepType
-                : 'Select step type'}
-            </span>
-          </div>
-        ) : (
-          <Dropdown
-            id="step-overview-type"
-            options={STEP_TYPE_OPTIONS}
-            value={stepType}
-            placeholder="Select step type"
-            onChange={handleStepTypeChange}
-          />
-        )}
-      </div>
-      {!hasNoExistingSteps && (
-        <div className="flex flex-col">
+      <div className="flex flex-row gap-4">
+        <div className="flex flex-col flex-1">
+          <label htmlFor="step-overview-type" className={fieldLabelClass}>
+            <Typography variant="helper" as="span">
+              Step Type
+            </Typography>
+          </label>
+          {hasNoExistingSteps ? (
+            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-default border border-border-default rounded-lg text-body-md text-text-primary flex items-center">
+              <span className="flex-1 truncate text-left">
+                {stepType
+                  ? STEP_TYPE_OPTIONS.find((opt) => opt.value === stepType)?.label || stepType
+                  : ''}
+              </span>
+            </div>
+          ) : (
+            <Dropdown
+              id="step-overview-type"
+              options={STEP_TYPE_OPTIONS}
+              value={stepType}
+              placeholder=""
+              onChange={handleStepTypeChange}
+              className="[&>div>div]:bg-bg-default [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+            />
+          )}
+        </div>
+        <div className="flex flex-col flex-1">
           <label htmlFor="step-overview-map-step" className={fieldLabelClass}>
             <Typography variant="helper" as="span">
               Map Step
             </Typography>
           </label>
-          {hasOneExistingStep ? (
+          {noMapStepId || hasNoExistingSteps || !hasAvailableMapSteps ? (
+            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-default border border-border-default rounded-lg text-body-md text-text-tertiary flex items-center">
+              <span className="flex-1 truncate text-left">NA</span>
+            </div>
+          ) : hasOneExistingStep ? (
             <Dropdown
               id="step-overview-map-step"
               options={mapStepOptions}
               value={mappedStepId || steps[0]?.id}
-              placeholder="Select step"
+              placeholder=""
               disabled={true}
               onChange={handleMappedStepChange}
+              className="[&>div>div]:bg-bg-default [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
             />
           ) : (
             <Dropdown
               id="step-overview-map-step"
               options={mapStepOptions}
-              value={mappedStepId}
-              placeholder="Select step"
+              value={mappedStepId || step?.mapStepId || undefined}
+              placeholder=""
               onChange={handleMappedStepChange}
+              className="[&>div>div]:bg-bg-default [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
             />
           )}
         </div>
-      )}
+      </div>
 
       <div
         className="flex flex-col"
@@ -314,7 +364,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
             }
           }}
           className={`
-            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-4 py-6 min-h-[4.5rem]
+            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-default px-4 py-6 min-h-[4.5rem]
             transition-colors duration-150 cursor-pointer
             ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
             hover:bg-bg-hover-light

@@ -1,16 +1,25 @@
 import type { FC } from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
+import strategyFlowJson from '../data/strategy-flow.json';
+import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/strategyFlowTypes';
+import { assertValidStrategyFlow } from '../utils/strategyFlowTypes';
 
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
   getInitialStepOverviewFormData,
   type StepOverviewFormData,
+  type Step,
 } from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
 import StepUsers from './StepUsers';
+
+function getInitialDoc(): StrategyFlowDocument {
+  const doc = strategyFlowJson as unknown;
+  assertValidStrategyFlow(doc);
+  return doc as StrategyFlowDocument;
+}
 
 interface StepConfigPanelProps {
   stepId?: string | null;
@@ -57,10 +66,73 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     setOverviewFormData(data);
   }, []);
 
+  // Get all top-level steps for the Map Step dropdown
+  const availableSteps: Step[] = useMemo(() => {
+    const doc = getInitialDoc();
+    return doc.steps
+      .filter((s) => s.parentStepId === null)
+      .sort((a, b) => a.order - b.order)
+      .map((s) => ({
+        id: s.id,
+        name: s.title,
+        order: s.order,
+      }));
+  }, []);
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
+
+  const calculateScrollIndicator = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    const scrollableHeight = scrollHeight - clientHeight;
+
+    if (scrollableHeight <= 0) {
+      setScrollIndicatorTop(0);
+      return;
+    }
+
+    const scrollPercentage = scrollTop / scrollableHeight;
+    const indicatorHeight = 77;
+    const availableHeight = clientHeight - indicatorHeight;
+    const top = scrollPercentage * availableHeight;
+
+    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
+  }, []);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      requestAnimationFrame(calculateScrollIndicator);
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    calculateScrollIndicator();
+
+    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
+    resizeObserver.observe(container);
+
+    return () => {
+      container.removeEventListener('scroll', handleScroll);
+      resizeObserver.disconnect();
+    };
+  }, [calculateScrollIndicator, activeTab]);
+
   const renderContent = () => {
     switch (activeTab) {
       case 'overview':
-        return <StepOverview formData={overviewFormData} onFormChange={handleOverviewFormChange} />;
+        return (
+          <StepOverview
+            formData={overviewFormData}
+            onFormChange={handleOverviewFormChange}
+            step={step}
+            steps={availableSteps}
+          />
+        );
       case 'agent':
         return <StepAgent step={step} />;
       case 'users':
@@ -81,14 +153,20 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       </div>
 
       {/* Content */}
-      <div
-        className="flex-1 overflow-y-auto py-3 px-[40px] [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-[var(--color-bg-accordion)] [&::-webkit-scrollbar-thumb]:bg-[var(--color-text-secondary)] [&::-webkit-scrollbar-thumb]:rounded"
-        style={{
-          scrollbarWidth: 'thin',
-          scrollbarColor: 'var(--color-text-secondary, #858686) var(--color-bg-accordion, #f3f4f4)',
-        }}
-      >
-        {renderContent()}
+      <div className="flex-1 relative overflow-hidden">
+        <div
+          ref={scrollContainerRef}
+          className="h-full overflow-y-auto py-3 px-[40px] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+        >
+          {renderContent()}
+        </div>
+        {/* Custom scroll indicator line */}
+        <div
+          className="absolute right-0 w-[2px] h-[77px] bg-[#DFE7E8] pointer-events-none transition-top duration-100"
+          style={{
+            top: `${scrollIndicatorTop}px`,
+          }}
+        />
       </div>
     </div>
   );

@@ -42,7 +42,7 @@ const StepConfigurationAccordion: FC = () => {
   }, [isExpanded, contentProps, showChat, openStepConfig]);
 
   return (
-    <div className="relative w-full shrink-0 z-10 bg-[var(--color-bg-accordion)] border-t border-[var(--color-border-default)] flex flex-col max-h-[40vh] transition-[max-height] duration-[var(--transition-base)]">
+    <div className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col max-h-[40vh] transition-[max-height] duration-[var(--transition-base)]">
       {/* Accordion Header - Only show when collapsed */}
       {!isExpanded && (
         <button
@@ -53,7 +53,7 @@ const StepConfigurationAccordion: FC = () => {
           aria-controls="step-config-accordion-content"
         >
           <Typography
-            variant="h4"
+            variant="h3"
             as="span"
             className="text-sm font-semibold text-[var(--color-text-primary)] m-0"
           >
@@ -70,15 +70,15 @@ const StepConfigurationAccordion: FC = () => {
       {isExpanded && (
         <div
           id="step-config-accordion-content"
-          className="flex-1 overflow-hidden p-0 min-h-0 bg-[var(--color-bg-accordion)] border-t border-[var(--color-border-default)] flex flex-col"
+          className="flex-1 overflow-hidden p-0 min-h-0 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
         >
           <div className="flex flex-row h-full w-full overflow-hidden">
             {/* Left Column: Steps List */}
-            <div className="w-[300px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-accordion)] overflow-y-auto flex flex-col">
+            <div className="w-[331px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-default)] overflow-y-auto flex flex-col">
               <StepsList selectedStepId={contentProps?.stepId} />
             </div>
             {/* Right Column: Step Config Panel */}
-            <div className="flex-1 min-w-0 overflow-hidden flex flex-col h-full bg-[var(--color-bg-accordion)]">
+            <div className="flex-1 min-w-0 overflow-hidden flex flex-col h-full bg-[var(--color-bg-default)]">
               <StepConfigPanel
                 stepId={contentProps?.stepId}
                 phaseId={contentProps?.phaseId}

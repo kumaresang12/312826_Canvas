@@ -4,6 +4,8 @@ import { useCallback } from 'react';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
 import strategyFlowJson from '../data/strategy-flow.json';
+import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
+import dataflowIcon from '../icons/dataflow-01.svg';
 import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/strategyFlowTypes';
 import { assertValidStrategyFlow } from '../utils/strategyFlowTypes';
 
@@ -49,21 +51,20 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
   );
 
   return (
-    <div className="flex flex-col h-full w-full bg-[var(--color-bg-accordion)]">
-      <div className="p-2 pb-5 border-b border-[var(--color-border-default)] bg-[var(--color-bg-accordion)] shrink-0">
-        <Typography
-          variant="h4"
-          as="h2"
-          className="text-sm font-semibold text-[var(--color-text-primary)] m-0 text-left"
-        >
-          Steps
-        </Typography>
+    <div className="flex flex-col h-full w-full bg-[var(--color-bg-default)]">
+      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)] shrink-0">
+        <div className="flex items-center gap-2 pt-2">
+          <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
+          <Typography variant="body-md" as="h2">
+            Steps
+          </Typography>
+        </div>
       </div>
       <div
-        className="flex-1 overflow-y-auto py-2 min-h-0 [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-track]:bg-[var(--color-bg-accordion)] [&::-webkit-scrollbar-thumb]:bg-[var(--color-text-secondary)] [&::-webkit-scrollbar-thumb]:rounded"
+        className="flex-1 overflow-y-auto py-2 min-h-0 flex flex-col gap-[1px] [&::-webkit-scrollbar]:hidden"
         style={{
-          scrollbarWidth: 'thin',
-          scrollbarColor: 'var(--color-text-secondary, #858686) var(--color-bg-accordion, #f3f4f4)',
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
         }}
       >
         {topLevelSteps.map((step) => (
@@ -71,19 +72,30 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
             key={step.id}
             type="button"
             onClick={() => handleStepClick(step)}
-            className={`w-full py-3 px-5 border-0 bg-transparent text-left cursor-pointer transition-colors duration-[var(--transition-base)] border-l-4 border-l-transparent ${
+            style={{ minHeight: '60px' }}
+            className={`w-full px-5 py-3 border-0 bg-transparent text-left cursor-pointer transition-colors duration-[var(--transition-base)] border-l-4 border-l-transparent flex items-center gap-3 ${
               selectedStepId === step.id
-                ? 'bg-[var(--color-bg-muted)] border-l-[var(--color-primary)] font-medium'
+                ? 'bg-[var(--color-bg-hover-light)] border-l-[var(--color-primary)] font-medium'
                 : 'hover:bg-[var(--color-bg-hover-light)]'
             }`}
           >
             <Typography
               variant="body-sm"
               as="span"
-              className="text-sm text-[var(--color-text-primary)] leading-6 block break-words"
+              className="text-sm text-[var(--color-text-primary)] leading-6 flex-1 break-words"
             >
               {step.title}
             </Typography>
+            {selectedStepId === step.id && (
+              <img
+                src={arrowNarrowRightIcon}
+                alt=""
+                width="16"
+                height="16"
+                aria-hidden="true"
+                className="shrink-0"
+              />
+            )}
           </button>
         ))}
       </div>
