@@ -5,6 +5,7 @@ import logging
 from uuid import UUID, uuid4
 from datetime import datetime
 from psycopg import sql
+from psycopg.rows import dict_row
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.postgres import get_connection
 from app.models.journey import (
@@ -18,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 from typing import Any
 
-def create_journey(canvas_id: UUID, user_id: str | None = None, email: str | None = None, flow_json: dict[str, Any] | None = None) -> JourneyCreateResponse:
+def create_journey(canvas_id: UUID, flow_json: dict[str, Any] | None = None) -> JourneyCreateResponse:
     """Create a new Journey for a Canvas (Project).
     
     Creates a Journey root and an initial empty DRAFT.
@@ -29,75 +30,39 @@ def create_journey(canvas_id: UUID, user_id: str | None = None, email: str | Non
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
-            # 0. Ensure User Exists
-            if user_id and email:
-                cur.execute(
-                    """
-                    INSERT INTO "user" (user_id, email)
-                    VALUES (%s, %s)
-                    ON CONFLICT (user_id) DO NOTHING
-                    """,
-                    (user_id, email),
-                )
-            # 1. Create Journey
-            # Assuming 'journey' table exists as per inference, linking to canvas (project)
-            # We map canvas_id to project_id logic.
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 INSERT INTO journey (journey_id, project_id, status, created_at, updated_at)
                 VALUES (%s, %s, %s, now(), now())
+                RETURNING journey_id, project_id, status, created_at, updated_at
                 """,
                 (journey_id, canvas_id, JourneyStatus.DRAFT.value),
             )
-            # 2. Create Initial Draft
-            # journey_drafts has project_id FK. We assume canvas_id is the project_id.
+            journey_data = cur.fetchone()
             
-            initial_flow = flow_json if flow_json is not None else {
-                "workflow_title": "",
-                "phases": [
-                    {
-                        "phase_index": "",
-                        "phase_title": "",
-                        "phase_desc": "",
-                        "subphases": [
-                            {
-                                "subphase_index": "",
-                                "subphase_title": "",
-                                "subphase_desc": "",
-                                "agentName": ""
-                            }
-                        ]
-                    }
-                ]
-            }
+            initial_flow = flow_json if flow_json is not None else {}
             
             cur.execute(
                 """
                 INSERT INTO journey_draft (
-                    draft_id, journey_id, project_id, user_id,
+                    draft_id, journey_id, project_id,
                     flow_json, flow_metadata, version, status, is_auto_save,
                     updated_at
                 )
                 VALUES (
-                    %s, %s, %s, %s,
+                    %s, %s, %s,
                     %s, '{}'::jsonb, 1, 'ACTIVE', TRUE,
                     now()
                 )
                 """,
-                (draft_id, journey_id, canvas_id, user_id, json.dumps(initial_flow)),
+                (draft_id, journey_id, canvas_id, json.dumps(initial_flow)),
             )
             
             conn.commit()
             
-            return JourneyCreateResponse(
-                journey_id=journey_id,
-                canvas_id=canvas_id,
-                status=JourneyStatus.DRAFT,
-                initial_draft=json.dumps(initial_flow),
-                created_at=datetime.utcnow(), # Approximate, real comes from DB usually but this is clean enough
-                updated_at=datetime.utcnow(),
-            )
+            journey_data["initial_draft"] = json.dumps(initial_flow)
+            return JourneyCreateResponse.model_validate(journey_data)
     except Exception as e:
         logger.error("Error creating journey for canvas %s: %s", canvas_id, e, exc_info=True)
         if conn:
@@ -113,7 +78,7 @@ def get_journey(journey_id: str) -> JourneyResponse:
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 SELECT journey_id, project_id, status, created_at, updated_at
@@ -127,13 +92,7 @@ def get_journey(journey_id: str) -> JourneyResponse:
             if not row:
                 raise NotFoundError(message=f"Journey {journey_id} not found", resource="journey")
                 
-            return JourneyResponse(
-                journey_id=row[0],
-                canvas_id=row[1],
-                status=JourneyStatus(row[2]),
-                created_at=row[3],
-                updated_at=row[4],
-            )
+            return JourneyResponse.model_validate(row)
     except NotFoundError:
         raise
     except Exception as e:
@@ -149,8 +108,7 @@ def get_journey_draft(journey_id: str) -> JourneyDraftResponse:
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
-            # Get the latest draft (though usually 1-1 active draft)
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 SELECT 
@@ -169,20 +127,7 @@ def get_journey_draft(journey_id: str) -> JourneyDraftResponse:
             if not row:
                 raise NotFoundError(message=f"Draft for journey {journey_id} not found", resource="journey_draft")
                 
-            return JourneyDraftResponse(
-                draft_id=row[0],
-                journey_id=row[1],
-                project_id=row[2],
-                user_id=row[3],
-                flow_json=row[4],
-                flow_metadata=row[5],
-                version=row[6],
-                status=row[7],
-                is_auto_save=row[8],
-                locked_by=row[9],
-                lock_expires_at=row[10],
-                updated_at=row[11],
-            )
+            return JourneyDraftResponse.model_validate(row)
     except NotFoundError:
         raise
     except Exception as e:
@@ -199,12 +144,9 @@ def update_journey_draft(journey_id: str, flow_json: dict | None, flow_metadata:
     try:
         conn = get_connection()
         with conn.cursor() as cur:
-            # Check if draft exists
             cur.execute("SELECT draft_id FROM journey_draft WHERE journey_id = %s LIMIT 1", (journey_id,))
             if not cur.fetchone():
                 raise NotFoundError(message=f"Draft for journey {journey_id} not found", resource="journey_draft")
-            # Update
-            # We construct the query dynamically or just update provided fields
             update_fields: list[sql.SQL] = []
             params: list[object] = []
             
@@ -255,7 +197,6 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
     try:
         conn = get_connection()
         with conn.cursor() as cur:
-            # 1. Get current draft
             cur.execute(
                 "SELECT flow_json FROM journey_draft WHERE journey_id = %s ORDER BY updated_at DESC LIMIT 1",
                 (journey_id,)
@@ -266,7 +207,6 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
             
             flow_json = row[0]
             
-            # 2. Determine new version number
             cur.execute(
                 "SELECT COALESCE(MAX(version_number), 0) FROM journey_version WHERE journey_id = %s",
                 (journey_id,)
@@ -274,7 +214,6 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
             max_ver = cur.fetchone()[0]
             new_ver = max_ver + 1
             
-            # 3. Insert Version
             ver_id = str(uuid4())
             cur.execute(
                 """
@@ -283,11 +222,12 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
                     created_by, created_at
                 )
                 VALUES (%s, %s, %s, %s, %s, now())
+                RETURNING created_at
                 """,
                 (ver_id, journey_id, new_ver, json.dumps(flow_json), user_id)
             )
+            created_at = cur.fetchone()[0]
             
-            # 4. Update Journey Status to PUBLISHED
             cur.execute(
                 "UPDATE journey SET status = %s, updated_at = now() WHERE journey_id = %s",
                 (JourneyStatus.PUBLISHED.value, journey_id)
@@ -301,7 +241,7 @@ def create_journey_version(journey_id: str, user_id: str | None) -> JourneyVersi
                 version_number=new_ver,
                 snapshot_json=flow_json,
                 created_by=user_id,
-                created_at=datetime.utcnow()
+                created_at=created_at,
             )
     except NotFoundError:
         raise
@@ -321,7 +261,6 @@ def restore_journey_version(journey_id: str, version_number: int, user_id: str |
     try:
         conn = get_connection()
         with conn.cursor() as cur:
-            # 1. Get the version snapshot
             cur.execute(
                 "SELECT snapshot_json FROM journey_version WHERE journey_id = %s AND version_number = %s",
                 (journey_id, version_number)
@@ -332,9 +271,6 @@ def restore_journey_version(journey_id: str, version_number: int, user_id: str |
             
             snapshot_json = row[0]
             
-            # 2. Update Draft (Overwrite)
-            # We update flow_json and increment draft internal version? User says "Increment draft revision", "Overwrite existing draft"
-            # Schema has `version` in `journey_draft`.
             
             cur.execute(
                 """
@@ -346,8 +282,6 @@ def restore_journey_version(journey_id: str, version_number: int, user_id: str |
                 (json.dumps(snapshot_json), journey_id)
             )
             
-            # If no draft existed (unlikely if loop enforces one), we might need to create one?
-            # Assuming draft always exists for a Journey.
             
             conn.commit()
             

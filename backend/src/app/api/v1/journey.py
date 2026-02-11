@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 security = HTTPBearer()
 router = APIRouter()
 
-@router.post("/canvases/{project_id}/journeys", response_model=JourneyCreateResponse, tags=["Journey"])
+@router.post("/project/{project_id}/journeys", response_model=JourneyCreateResponse, tags=["Journey"])
 async def api_create_journey(
     project_id: UUID,
     request: JourneyCreateRequest | None = None,
@@ -34,7 +34,7 @@ async def api_create_journey(
 ):
     """Create a new Journey for a Canvas."""
     try:
-        tenant_id, user_id, email = extract_tenant_and_user(credentials)
+        tenant_id, user_id, _ = extract_tenant_and_user(credentials)
         # Verify Canvas (Project) access
         # canvas_id matches project_id in our model
         project = get_project(str(project_id), str(user_id))
@@ -44,7 +44,7 @@ async def api_create_journey(
             )
         
         flow_json = request.flow_json if request else None
-        return create_journey(project_id, str(user_id), email, flow_json)
+        return create_journey(project_id, flow_json)
     except NotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
     except HTTPException:
@@ -55,7 +55,7 @@ async def api_create_journey(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to create journey"
         ) from e
 
-@router.get("/journeys/{journey_id}", response_model=JourneyResponse, tags=["Journey"])
+@router.get("/{journey_id}", response_model=JourneyResponse, tags=["Journey"])
 async def api_get_journey(
     journey_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -74,7 +74,7 @@ async def api_get_journey(
         
         # Verify access via project/tenant
         tenant_id, user_id, _ = extract_tenant_and_user(credentials)
-        project = get_project(journey.canvas_id, str(user_id))
+        project = get_project(journey.project_id, str(user_id))
         if project.tenant_id != tenant_id:
              raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Access to journey denied"
@@ -91,7 +91,7 @@ async def api_get_journey(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to get journey"
         ) from e
 
-@router.get("/journeys/{journey_id}/draft", response_model=JourneyDraftResponse, tags=["Journey"])
+@router.get("/{journey_id}/draft", response_model=JourneyDraftResponse, tags=["Journey"])
 async def api_get_journey_draft(
     journey_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -103,7 +103,7 @@ async def api_get_journey_draft(
         # I'll enable basic tenant check via get_journey -> get_project
         tenant_id, user_id, _ = extract_tenant_and_user(credentials)
         journey = get_journey(str(journey_id))
-        project = get_project(journey.canvas_id, str(user_id))
+        project = get_project(journey.project_id, str(user_id))
         if project.tenant_id != tenant_id:
              raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="Access to journey denied"

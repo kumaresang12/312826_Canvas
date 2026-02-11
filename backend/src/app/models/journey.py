@@ -12,7 +12,7 @@ class JourneyStatus(str, Enum):
 
 class JourneyResponse(BaseModel):
     journey_id: UUID
-    canvas_id: UUID
+    project_id: UUID
     status: JourneyStatus
     created_at: datetime
     updated_at: datetime | None = None
