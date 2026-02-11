@@ -49,7 +49,7 @@ async def upsert_chat_session_handler(
     """
     try:
         # Extract and validate access token
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, _ = extract_tenant_and_user(credentials)
         logger.info(
             "Upserting chat session for tenant=%s, user=%s, project=%s",
             tenant_id,
@@ -57,7 +57,7 @@ async def upsert_chat_session_handler(
             project_id,
         )
 
-        status = payload.status or "Active"
+        session_status = payload.status or "Active"
         memory_id_value = payload.memory_id
 
         # Update or create DB chat_session row
@@ -65,7 +65,7 @@ async def upsert_chat_session_handler(
             project_id=str(project_id),
             tenant_id=tenant_id,
             user_id=user_id,
-            status=status,
+            status=session_status,
             memory_id=str(memory_id_value) if memory_id_value else None,
         )
         logger.info(
@@ -128,7 +128,7 @@ async def get_chat_session_handler(
     """
     try:
         # Extract user_id from access token
-        _tenant_id, user_id = extract_tenant_and_user(credentials)
+        _tenant_id, user_id, _ = extract_tenant_and_user(credentials)
         logger.info(
             "Retrieving chat session for project=%s, user=%s", project_id, user_id
         )
@@ -206,7 +206,7 @@ async def stream_chat_handler(
     """
     try:
         # Extract and validate access token
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, _ = extract_tenant_and_user(credentials)
         logger.info(
             "Streaming chat for tenant=%s, user=%s, message=%s",
             tenant_id,
@@ -274,7 +274,7 @@ async def get_chat_history_handler(
     """
     try:
         # Extract and validate access token
-        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+        _tenant_id, _user_id, _ = extract_tenant_and_user(credentials)
         logger.info(
             "Retrieving conversation history for project=%s, chat_session=%s",
             project_id,
