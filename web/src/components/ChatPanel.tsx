@@ -204,28 +204,52 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           {!message.isStreaming && (
             <div className="reactionBar">
               <button type="button" className="reactionBtn" aria-label="Copy">
-                <img src={copyIcon} alt="copy" width="16" height="16" />
+                <img src={copyIcon} alt="" width="16" height="16" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Thumbs up">
-                <img src={thumbsUpIcon} alt="thumbs up" width="16" height="16" />
+                <img src={thumbsUpIcon} alt="" width="16" height="16" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Thumbs down">
-                <img src={thumbsDownIcon} alt="thumbs down" width="16" height="16" />
+                <img src={thumbsDownIcon} alt="" width="16" height="16" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Share">
-                <img src={shareIcon} alt="share" width="16" height="16" />
+                <img src={shareIcon} alt="" width="16" height="16" />
               </button>
               <button type="button" className="reactionBtn" aria-label="More options">
-                <img src={threeDotsMenuIcon} alt="more options" width="16" height="16" />
+                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
               </button>
             </div>
           )}
         </div>
       );
 
+      // Pass postMetadataText and renderedPostContent for structured steps as well
+      const postMetadataText = message.postMetadataText || '';
+      const shouldFormatPost = !message.isStreaming && postMetadataText.length > 0;
+      const formattedPostParts = shouldFormatPost ? parseMessageContent(postMetadataText) : [];
+      const renderedPostContent = shouldFormatPost
+        ? renderFormattedContent(formattedPostParts)
+        : null;
+
       // Wrap with form plugin (always enabled for metadata detection)
       return (
-        <FormMessagePlugin key={message.id} message={message}>
+        <FormMessagePlugin
+          key={message.id}
+          message={message}
+          postMetadataText={postMetadataText}
+          renderedPostContent={renderedPostContent}
+          onFormResponse={async (responseText) => {
+            // Send form response directly to API as a user message
+            // Don't display in input box, just send it
+            if (onSendMessage && responseText.trim()) {
+              try {
+                await onSendMessage(responseText);
+              } catch (error) {
+                console.error('Failed to send form response:', error);
+              }
+            }
+          }}
+        >
           {stepsContent}
         </FormMessagePlugin>
       );
@@ -291,19 +315,19 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         {!message.isStreaming && (
           <div className="reactionBar">
             <button type="button" className="reactionBtn" aria-label="Copy">
-              <img src={copyIcon} alt="copy" width="16" height="16" />
+              <img src={copyIcon} alt="" width="16" height="16" />
             </button>
             <button type="button" className="reactionBtn" aria-label="Thumbs up">
-              <img src={thumbsUpIcon} alt="thumbs up" width="16" height="16" />
+              <img src={thumbsUpIcon} alt="" width="16" height="16" />
             </button>
             <button type="button" className="reactionBtn" aria-label="Thumbs down">
-              <img src={thumbsDownIcon} alt="thumbs down" width="16" height="16" />
+              <img src={thumbsDownIcon} alt="" width="16" height="16" />
             </button>
             <button type="button" className="reactionBtn" aria-label="Share">
-              <img src={shareIcon} alt="share" width="16" height="16" />
+              <img src={shareIcon} alt="" width="16" height="16" />
             </button>
             <button type="button" className="reactionBtn" aria-label="More options">
-              <img src={threeDotsMenuIcon} alt="more options" width="16" height="16" />
+              <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
             </button>
           </div>
         )}

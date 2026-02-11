@@ -11,6 +11,8 @@ import type { FormMetadata, ParsedMetadata } from './types';
  * Metadata tag patterns
  */
 const METADATA_PATTERN = /<metadata>([\s\S]*?)<\/metadata>/gi;
+// Non-global pattern for testing (avoids stateful lastIndex issues)
+const METADATA_TEST_PATTERN = /<metadata>[\s\S]*?<\/metadata>/i;
 
 /**
  * Parse Integration Hub <field> tags
@@ -96,13 +98,6 @@ function parseIntegrationHubFields(content: string): FormMetadata['fields'] {
     }
 
     fields.push(field);
-    console.log('[Parser] Converted IH field schema:', {
-      fieldName,
-      fieldType,
-      mappedType,
-      label: fieldLabel,
-      placeholder,
-    });
   }
 
   return fields;
@@ -304,6 +299,7 @@ export function parseFormMetadata(rawText: string): ParsedMetadata {
 /**
  * Extract all metadata blocks from text
  * Returns array of parsed metadata blocks for sequential rendering
+ * Supports both XML and JSON formats (same as parseFormMetadata)
  */
 export function extractAllMetadataBlocks(text: string): ParsedMetadata[] {
   const matches = Array.from(text.matchAll(METADATA_PATTERN));
@@ -311,15 +307,56 @@ export function extractAllMetadataBlocks(text: string): ParsedMetadata[] {
 
   matches.forEach((match) => {
     const metadataContent = match[1]?.trim();
-    if (metadataContent) {
-      const parsed = parseXMLTags(metadataContent);
-      if (parsed) {
+    if (!metadataContent) {
+      return;
+    }
+
+    // Try parsing as XML-like tags first
+    const xmlParsed = parseXMLTags(metadataContent);
+    if (xmlParsed) {
+      results.push({
+        success: true,
+        metadata: xmlParsed,
+        rawText: metadataContent,
+      });
+      return;
+    }
+
+    // Fallback: Try parsing as JSON (for backward compatibility and JSON-form metadata)
+    try {
+      const parsed = JSON.parse(metadataContent) as unknown;
+
+      // Check if it's the new format
+      if (parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'form') {
         results.push({
           success: true,
-          metadata: parsed,
+          metadata: parsed as FormMetadata,
           rawText: metadataContent,
         });
+        return;
       }
+
+      // Old format - convert if possible
+      const oldFormat = parsed as { formId?: string; title?: string; fields?: unknown[] };
+      if (oldFormat.fields && Array.isArray(oldFormat.fields)) {
+        // Convert old format to new format (basic conversion)
+        results.push({
+          success: true,
+          metadata: {
+            type: 'form',
+            fields: oldFormat.fields as FormMetadata['fields'],
+            cta: {
+              type: 'inline-text',
+              label: 'Confirm client details to continue →',
+            },
+          },
+          rawText: metadataContent,
+        });
+        return;
+      }
+    } catch {
+      // JSON parsing failed - not a JSON metadata block, skip it
+      // This is expected for XML-only metadata blocks
     }
   });
 
@@ -347,7 +384,8 @@ export function extractMetadataFromText(text: string): {
 
 /**
  * Check if text contains metadata tags
+ * Uses non-global pattern to avoid stateful lastIndex issues
  */
 export function hasMetadataTags(text: string): boolean {
-  return METADATA_PATTERN.test(text);
+  return METADATA_TEST_PATTERN.test(text);
 }

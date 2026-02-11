@@ -27,11 +27,16 @@ Metadata must be wrapped in XML-style tags:
 
 ### Tag Rules
 
-- **Opening tag**: `<metadata>` (case-sensitive)
-- **Closing tag**: `</metadata>` (case-sensitive)
-- **Content**: Valid JSON object
+- **Opening tag**: `<metadata>` (case-insensitive, matches `<metadata>`,
+  `<Metadata>`, `<METADATA>`, etc.)
+- **Closing tag**: `</metadata>` (case-insensitive)
+- **Content**: Can be either:
+  - XML-like field tags (e.g., `<field name="..." type="..." label="..."/>`,
+    `<input .../>`, `<checkbox-group>...</checkbox-group>`)
+  - Valid JSON object (fallback)
 - **Position**: Can appear anywhere in the message text
-- **Multiple tags**: If multiple tags exist, the last one is used
+- **Multiple tags**: If multiple tags exist, all are processed and rendered
+  sequentially
 
 ## Schema Definition
 
@@ -357,10 +362,17 @@ When user submits form:
 
 ### Frontend Parser
 
-- Uses regex: `/<metadata>([\s\S]*?)<\/metadata>/gi`
-- Validates JSON structure
+- Uses case-insensitive regex: `/<metadata>([\s\S]*?)<\/metadata>/gi`
+- Supports XML-like field tags (Integration Hub format):
+  - `<field name="..." type="TEXT|SELECT|MULTI_SELECT|FILE_UPLOAD" label="..." required="true|false" placeholder="..." options="..."/>`
+  - `<input id="..." label="..." placeholder="..."/>`
+  - `<checkbox-group id="..." label="..."><option label="..." value="..."/></checkbox-group>`
+  - `<textarea id="..." label="..." placeholder="..."/>`
+- Falls back to JSON parsing if XML parsing fails
+- Validates structure and field types
 - Removes metadata tags from display text
 - Stores metadata in isolated context (not in chat store)
+- Supports multiple metadata blocks per message (rendered sequentially)
 
 ### Backend Integration
 

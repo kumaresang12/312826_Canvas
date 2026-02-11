@@ -27,14 +27,15 @@ export function createMetadataDetector(): MetadataDetectionState {
 
 /**
  * Process a stream chunk and detect metadata blocks
- * Returns detected metadata blocks and cleaned content (without metadata tags)
+ * Returns detected metadata blocks
+ * Note: cleanContent is not computed here to avoid O(n²) complexity on long streams
+ * Callers should compute it on-demand if needed
  */
 export function processStreamChunk(
   chunk: string,
   detector: MetadataDetectionState
 ): {
   detectedMetadata: FormMetadata[];
-  cleanContent: string;
   hasNewMetadata: boolean;
 } {
   let hasNewMetadata = false;
@@ -78,12 +79,8 @@ export function processStreamChunk(
     }
   }
 
-  // Remove metadata tags from content for display
-  const cleanContent = detector.buffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
-
   return {
     detectedMetadata: newMetadataBlocks,
-    cleanContent,
     hasNewMetadata,
   };
 }

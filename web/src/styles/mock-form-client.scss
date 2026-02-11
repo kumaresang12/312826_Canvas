@@ -145,6 +145,11 @@
   font-family: var(--font-family-primary, sans-serif);
   line-height: 1.4;
   letter-spacing: -0.12px;
+  // Button reset styles
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
 
   &:hover {
     text-decoration: underline;
@@ -154,6 +159,11 @@
     outline: 2px solid var(--color-primary, #1976d2);
     outline-offset: 2px;
     border-radius: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 }
 

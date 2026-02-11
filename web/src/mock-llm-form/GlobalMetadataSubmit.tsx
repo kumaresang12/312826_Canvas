@@ -76,20 +76,9 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
 
   return (
     <div className="mock-form-client__global-cta-wrapper">
-      <div
-        className="mock-form-client__cta"
-        onClick={handleCTAClick}
-        role="button"
-        tabIndex={0}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleCTAClick();
-          }
-        }}
-      >
+      <button type="button" className="mock-form-client__cta" onClick={handleCTAClick}>
         Confirm client details to continue →
-      </div>
+      </button>
     </div>
   );
 };

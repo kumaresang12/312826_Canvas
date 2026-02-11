@@ -32,7 +32,8 @@ export function useMetadataFormStore(): MetadataFormStore {
   const [, forceUpdate] = useState({});
 
   const setFieldValue = useCallback((fieldName: string, value: string | string[] | File[]) => {
-    globalStore.values[fieldName] = value;
+    // Use immutable update to ensure referential equality changes are detected
+    globalStore.values = { ...globalStore.values, [fieldName]: value };
 
     // Notify all listeners
     globalStore.listeners.forEach((listener) => listener());
