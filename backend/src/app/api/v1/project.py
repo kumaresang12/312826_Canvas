@@ -34,7 +34,7 @@ async def api_get_project(
 ):
     try:
         # Extract and validate access token
-        tenant_id, user_id, _ = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
 
         project = get_project(project_id, str(user_id))
 
@@ -66,7 +66,7 @@ async def api_create_project(
 ):
     try:
         # Extract and validate access token
-        tenant_id, _user_id, _ = extract_tenant_and_user(credentials)
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
 
         project_id = create_project(tenant_id)
         return ProjectCreateResponse(project_id=project_id)
@@ -89,7 +89,7 @@ async def list_projects(credentials: HTTPAuthorizationCredentials = Depends(secu
     """
     try:
         # Extract and validate access token
-        tenant_id, _user_id, _ = extract_tenant_and_user(credentials)
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
 
         return list_projects_for_tenant(tenant_id)
 

@@ -85,12 +85,4 @@ def extract_tenant_and_user(
             detail="user_id not found in token payload",
         )
 
-    email = payload.get("email")
-    if not email:
-        # Fallback or strict requirement? App User schema requires email.
-        # Let's try to infer or error. For now, we'll error if email is strictly needed for user creation.
-        # But if user already exists, maybe we don't strictly need it?
-        # Better to just return None if not found, but schema says NOT NULL.
-        # Let's allow returning None and let the caller handle it or validation fail if it tries to insert.
-        pass
-    return tenant_id, user_id, email
+    return tenant_id, user_id

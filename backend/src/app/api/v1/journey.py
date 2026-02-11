@@ -34,7 +34,7 @@ async def api_create_journey(
 ):
     """Create a new Journey for a Canvas."""
     try:
-        tenant_id, user_id, _ = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
         # Verify Canvas (Project) access
         # canvas_id matches project_id in our model
         project = get_project(str(project_id), str(user_id))
@@ -55,7 +55,7 @@ async def api_create_journey(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to create journey"
         ) from e
 
-@router.get("/{journey_id}", response_model=JourneyResponse, tags=["Journey"])
+@router.get("/journeys/{journey_id}", response_model=JourneyResponse, tags=["Journey"])
 async def api_get_journey(
     journey_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -73,7 +73,7 @@ async def api_get_journey(
         journey = get_journey(str(journey_id))
         
         # Verify access via project/tenant
-        tenant_id, user_id, _ = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
         project = get_project(journey.project_id, str(user_id))
         if project.tenant_id != tenant_id:
              raise HTTPException(
@@ -91,7 +91,7 @@ async def api_get_journey(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to get journey"
         ) from e
 
-@router.get("/{journey_id}/draft", response_model=JourneyDraftResponse, tags=["Journey"])
+@router.get("/journeys/{journey_id}/draft", response_model=JourneyDraftResponse, tags=["Journey"])
 async def api_get_journey_draft(
     journey_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
@@ -101,7 +101,7 @@ async def api_get_journey_draft(
         # In a real app we'd verify access here too.
         # Repeating the verify logic or assuming middleware handles it.
         # I'll enable basic tenant check via get_journey -> get_project
-        tenant_id, user_id, _ = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
         journey = get_journey(str(journey_id))
         project = get_project(journey.project_id, str(user_id))
         if project.tenant_id != tenant_id:
@@ -127,7 +127,7 @@ async def api_get_journey_draft(
 # ):
 #     """Update (Autosave) journey draft."""
 #     try:
-#         tenant_id, user_id, _ = extract_tenant_and_user(credentials)
+#         tenant_id, user_id = extract_tenant_and_user(credentials)
 #         journey = get_journey(str(journey_id))
 #         project = get_project(journey.canvas_id, str(user_id))
 #         if project.tenant_id != tenant_id:
@@ -157,7 +157,7 @@ async def api_get_journey_draft(
 # ):
 #     """Publish current draft as a new version."""
 #     try:
-#         tenant_id, user_id, _ = extract_tenant_and_user(credentials)
+#         tenant_id, user_id = extract_tenant_and_user(credentials)
 #         journey = get_journey(str(journey_id))
 #         project = get_project(journey.canvas_id, str(user_id))
 #         if project.tenant_id != tenant_id:
@@ -183,7 +183,7 @@ async def api_get_journey_draft(
 # ):
 #     """Restore a past version to the current draft."""
 #     try:
-#         tenant_id, user_id, _ = extract_tenant_and_user(credentials)
+#         tenant_id, user_id = extract_tenant_and_user(credentials)
 #         journey = get_journey(str(journey_id))
 #         project = get_project(journey.canvas_id, str(user_id))
 #         if project.tenant_id != tenant_id:
