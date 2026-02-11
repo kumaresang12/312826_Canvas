@@ -1,17 +1,10 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  MdCheckCircle,
-  MdComputer,
-  MdDirectionsRun,
-  MdPlayCircleFilled,
-  MdSearch,
-  MdAdd,
-  MdMoreVert,
-  MdChevronRight,
-} from 'react-icons/md';
+import { MdAdd, MdMoreVert, MdChevronRight } from 'react-icons/md';
 
 import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
+
+import journeyStepsSvg from '../../assets/journey-steps.svg';
 
 const STEP_MENU_OPTIONS = [
   { key: 'open', label: 'Open' },
@@ -24,14 +17,11 @@ const STEP_MENU_OPTIONS = [
   { key: 'delete', label: 'Delete' },
 ] as const;
 
-/** Icon for linear index: 0=play, 1=search, 2=monitor, 3+=run (design). */
-function StepIcon({ linearIndex = 0 }: { linearIndex?: number }) {
-  const iconClass = 'strategy-flow-step-node__icon';
-  if (linearIndex === 0) return <MdPlayCircleFilled className={iconClass} aria-hidden />;
-  if (linearIndex === 1) return <MdSearch className={iconClass} aria-hidden />;
-  if (linearIndex === 2) return <MdComputer className={iconClass} aria-hidden />;
-  return <MdDirectionsRun className={iconClass} aria-hidden />;
-}
+/** Set to true to show the 3-dots menu when a step node is selected. */
+const SHOW_STEP_MENU = false;
+
+/** Set to true to show the add-step-below button when a step node is selected. */
+const SHOW_ADD_STEP_BELOW = false;
 
 /**
  * Step node for horizontal linear flow: icon in center, label below, green border,
@@ -40,9 +30,6 @@ function StepIcon({ linearIndex = 0 }: { linearIndex?: number }) {
 const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
   const isFirst = data.isFirst === true;
-  const linearIndex = data.linearIndex ?? 0;
-  const status = data.status ?? 'completed';
-  const showCheckmark = status === 'completed' || status === 'success';
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -85,15 +72,10 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
       className={`strategy-flow-step-node strategy-flow-step-node--linear${isFirst ? ' strategy-flow-step-node--first' : ''}${menuOpen ? ' strategy-flow-step-node--menu-open' : ''}`}
       ref={menuRef}
     >
-      <Handle type="target" position={Position.Left} id="left" className="strategy-flow-step-handle" />
       <div className="strategy-flow-step-node__box">
-        {showCheckmark && (
-          <MdCheckCircle
-            className="strategy-flow-step-node__checkmark"
-            aria-label="Completed"
-          />
-        )}
-        {selected && (
+        <Handle type="target" position={Position.Left} id="left" className="strategy-flow-step-handle" />
+        <Handle type="source" position={Position.Right} id="right" className="strategy-flow-step-handle" />
+        {selected && SHOW_STEP_MENU && (
           <button
             type="button"
             className="strategy-flow-step-node__menu-trigger nodrag"
@@ -108,10 +90,10 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <MdMoreVert className="strategy-flow-step-node__menu-icon" aria-hidden />
           </button>
         )}
-        <StepIcon linearIndex={linearIndex} />
+        <img src={journeyStepsSvg} alt="" className="strategy-flow-step-node__icon" aria-hidden />
       </div>
       <div className="strategy-flow-step-node__label-below">{data.title}</div>
-      {menuOpen && (
+      {menuOpen && SHOW_STEP_MENU && (
         <div
           className="strategy-flow-step-node__dropdown nodrag"
           role="menu"
@@ -133,7 +115,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           ))}
         </div>
       )}
-      {selected && (
+      {selected && SHOW_ADD_STEP_BELOW && (
         <button
           type="button"
           className="strategy-flow-step-node__add-below nodrag"
@@ -146,7 +128,6 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           <MdAdd className="strategy-flow-step-node__add-below-icon" aria-hidden />
         </button>
       )}
-      <Handle type="source" position={Position.Right} id="right" className="strategy-flow-step-handle" />
     </div>
   );
 };

@@ -247,3 +247,15 @@ export function parseAndValidateStrategyFlow(doc: unknown): StrategyFlowDocument
   const result = validateStrategyFlow(doc);
   return result.valid ? (doc as StrategyFlowDocument) : null;
 }
+
+/** Returns an empty strategy flow document (one phase, no steps). Use as initial canvas state. */
+export function getEmptyStrategyFlowDocument(): StrategyFlowDocument {
+  return {
+    $schema: 'workflow-definition',
+    version: '1',
+    workflow: { id: 'workflow-empty', title: 'Strategy' },
+    phases: [{ id: 'phase-1', phaseIndex: 1, title: 'Phase 1', order: 1 }],
+    steps: [],
+    edges: [],
+  };
+}

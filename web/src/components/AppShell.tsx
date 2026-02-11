@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom';
 
 import { RightPanelProvider } from '../contexts/RightPanelContext';
 import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/StrategyFlowChannelContext';
+import { StrategyFlowStoreProvider } from '../contexts/StrategyFlowStoreContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useChatTabs } from '../hooks/useChatTabs';
 import { useSession } from '../hooks/useSession';
@@ -279,12 +280,14 @@ const AppShellInner: React.FC = () => {
 };
 
 /**
- * App shell with strategy flow channel (chat ↔ canvas) provider.
+ * App shell with strategy flow store (single source of truth) and channel (chat → store).
  */
 const AppShell: React.FC = () => (
-  <StrategyFlowChannelProvider>
-    <AppShellInner />
-  </StrategyFlowChannelProvider>
+  <StrategyFlowStoreProvider>
+    <StrategyFlowChannelProvider>
+      <AppShellInner />
+    </StrategyFlowChannelProvider>
+  </StrategyFlowStoreProvider>
 );
 
 export default AppShell;
