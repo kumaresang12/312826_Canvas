@@ -13,11 +13,15 @@ const SingleLineEdge: React.FC<EdgeProps> = ({
   style,
   data,
 }) => {
-  const y = (sourceY + targetY) / 2;
+  // Use fixed connectionLineY when provided so all edges sit on the same horizontal line
+  const dataWithLineY = data as { phaseColor?: string; connectionLineY?: number } | undefined;
+  const y =
+    dataWithLineY?.connectionLineY != null
+      ? dataWithLineY.connectionLineY
+      : (sourceY + targetY) / 2;
   const path = `M ${sourceX},${y} L ${targetX},${y}`;
 
-  const strokeColor =
-    style?.stroke ?? (data as { phaseColor?: string })?.phaseColor ?? '#a8c2cb';
+  const strokeColor = style?.stroke ?? (data as { phaseColor?: string })?.phaseColor ?? '#a8c2cb';
   const markerCircle = 'url(#strategy-flow-edge-dot)';
   const markerArrow = 'url(#strategy-flow-edge-arrow)';
 

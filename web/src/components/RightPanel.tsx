@@ -56,7 +56,6 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
           <StepConfigPanel
             stepId={contentProps?.stepId}
             phaseId={contentProps?.phaseId}
-            step={contentProps?.step}
             onClose={contentProps?.onClose}
           />
         );
@@ -70,8 +69,8 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
   };
 
   return (
-    <aside className="app-right-panel">
-      <div className="app-right-panel__content">{renderContent()}</div>
+    <aside className="app-right-panel col-[3] row-[2] w-[423px] min-w-[423px] max-w-[423px] flex flex-col border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)] overflow-hidden rounded-lg m-[var(--spacing-sm)] mr-[var(--spacing-sm)] mb-[var(--spacing-sm)] ml-[var(--spacing-xs)] shadow-sm h-[calc(100vh-73px-16px)] shrink-0">
+      <div className="w-full h-full flex flex-col overflow-hidden min-h-0">{renderContent()}</div>
     </aside>
   );
 };

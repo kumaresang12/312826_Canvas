@@ -1,0 +1,64 @@
+# Use specific version for reproducibility and slim for size
+FROM python:3.11-slim
+
+# Set environment variables
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=off \
+    PIP_DISABLE_PIP_VERSION_CHECK=on \
+    POETRY_VERSION=1.8.2 \
+    POETRY_HOME="/opt/poetry" \
+    POETRY_VIRTUALENVS_CREATE=false \
+    POETRY_NO_INTERACTION=1 \
+    PYTHONPATH="/app/src:$PYTHONPATH"
+
+# Add poetry to PATH
+ENV PATH="$POETRY_HOME/bin:$PATH"
+
+# Install system dependencies
+# curl for poetry installation
+# build-essential and libpq-dev for potential compilation of python packages (e.g. psycopg2)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    build-essential \
+    libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install Poetry
+RUN curl -sSL https://install.python-poetry.org | python3 -
+
+# Set working directory
+WORKDIR /app
+
+# Copy dependency files first to leverage Docker cache
+COPY pyproject.toml poetry.lock* ./
+
+# Install dependencies
+# --without dev: Prod only
+# --no-root: Don't install the project package itself yet, just dependencies
+RUN poetry install --without dev --no-root
+
+# Copy application code
+COPY src ./src
+
+# Create a non-root user for security (ECS Best Practice)
+RUN addgroup --system --gid 1001 appgroup && \
+    adduser --system --uid 1001 --gid 1001 appuser
+
+# Change ownership of the app directory
+RUN chown -R appuser:appgroup /app
+
+# Switch to non-root user
+USER appuser
+
+# Expose port
+EXPOSE 8000
+
+# Health check (Adjust path to your actual health check endpoint)
+HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
+  CMD curl -f http://localhost:8000/v1/health/ || exit 1
+
+# Run the application
+# --proxy-headers: trustworthy headers from the reverse proxy (ALB/Nginx)
+# --forwarded-allow-ips: allow all IPs (for ECS/ALB) or specify CIDR
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]

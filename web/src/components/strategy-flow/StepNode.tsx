@@ -1,6 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdMoreVert, MdChevronRight } from 'react-icons/md';
+import { MdAdd, MdChevronRight, MdMoreVert } from 'react-icons/md';
 
 import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
 
@@ -72,10 +72,14 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
       className={`strategy-flow-step-node strategy-flow-step-node--linear${isFirst ? ' strategy-flow-step-node--first' : ''}${menuOpen ? ' strategy-flow-step-node--menu-open' : ''}`}
       ref={menuRef}
     >
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="left"
+        className="strategy-flow-step-handle"
+      />
       <div className="strategy-flow-step-node__box">
-        <Handle type="target" position={Position.Left} id="left" className="strategy-flow-step-handle" />
-        <Handle type="source" position={Position.Right} id="right" className="strategy-flow-step-handle" />
-        {selected && SHOW_STEP_MENU && (
+        {selected && (
           <button
             type="button"
             className="strategy-flow-step-node__menu-trigger nodrag"
@@ -121,13 +125,21 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           className="strategy-flow-step-node__add-below nodrag"
           onClick={(e) => {
             e.stopPropagation();
-            (data as StepNodeData & { onAddStepBelow?: (stepId: string) => void }).onAddStepBelow?.(data.id);
+            (data as StepNodeData & { onAddStepBelow?: (stepId: string) => void }).onAddStepBelow?.(
+              data.id
+            );
           }}
           aria-label="Add step below"
         >
           <MdAdd className="strategy-flow-step-node__add-below-icon" aria-hidden />
         </button>
       )}
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="right"
+        className="strategy-flow-step-handle"
+      />
     </div>
   );
 };

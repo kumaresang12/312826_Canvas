@@ -5,7 +5,14 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['var(--font-family-primary)', 'sans-serif'],
+        sans: [
+          'var(--font-family-primary)',
+          'system-ui',
+          '-apple-system',
+          'BlinkMacSystemFont',
+          'Segoe UI',
+          'sans-serif',
+        ],
         mono: ['var(--font-family-monospace)', 'monospace'],
       },
 

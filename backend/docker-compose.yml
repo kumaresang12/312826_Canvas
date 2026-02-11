@@ -1,0 +1,59 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: reinvention-ai/canvas-backend:latest
+    container_name: canvas-backend
+    ports:
+      - '8000:8000'
+    environment:
+      - ENVIRONMENT=dev
+      - APP_NAME=Canvas Backend
+      - VERSION=0.1.0
+      - LOG_LEVEL=INFO
+
+      # Database Configuration
+      - DB_HOST=postgres
+      - DB_PORT=${DB_PORT:-5432}
+      - DB_NAME=${DB_NAME:-canvas}
+      - DB_USER=${DB_USER:-postgres}
+      - DB_PASSWORD=${DB_PASSWORD:-postgres}
+      - DB_SSLMODE=${DB_SSLMODE:-disable}
+
+      # Redis (Optional if used)
+      - REDIS_URL=redis://redis:6379/0
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend-network
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: canvas-postgres
+    ports:
+      - '5432:5432'
+    environment:
+      - POSTGRES_DB=${DB_NAME:-canvas}
+      - POSTGRES_USER=${DB_USER:-postgres}
+      - POSTGRES_PASSWORD=${DB_PASSWORD:-postgres}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - backend-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  backend-network:
+    driver: bridge

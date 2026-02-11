@@ -13,11 +13,12 @@
 
 .strategy-flow-view {
   width: 100%;
-  height: 100%;
+  flex: 1;
   min-height: 400px;
   background: var(--color-bg-muted, #f3f4f6);
   position: relative;
   overflow: hidden; /* clip to viewport; pan/scroll via React Flow when flow exceeds width */
+  min-height: 0;
 }
 
 
@@ -41,6 +42,12 @@
 }
 .strategy-flow-react-flow .react-flow__nodes {
   z-index: 2;
+}
+
+/* Start and Finish nodes: top 14px so they align with the step row */
+.strategy-flow-react-flow .react-flow__node.react-flow__node-startNode,
+.strategy-flow-react-flow .react-flow__node.react-flow__node-finishNode {
+  top: 14px !important;
 }
 
 /* Shared node border/background (phase and step): rounded, full teal border, white background */
@@ -146,8 +153,11 @@ $strategy-flow-step-label-color: #333333;
   box-sizing: border-box;
 }
 
+/* Fixed height so handle top: 50% is vertical center (right/left edge); matches LINEAR_STEP_HEIGHT (70px) */
 .strategy-flow-step-node--linear {
   padding: 0;
+  height: 70px;
+  justify-content: flex-start;
 }
 
 /* When dropdown is open, bring this node (and dropdown) above other nodes */
@@ -337,6 +347,7 @@ $strategy-flow-step-label-color: #333333;
 
 /* React Flow handle for steps – right center of source, left center of target (1px so edge connection point is accurate) */
 .strategy-flow-react-flow .strategy-flow-step-handle {
+  position: absolute !important;
   width: 1px;
   height: 1px;
   min-width: 1px;
@@ -349,7 +360,7 @@ $strategy-flow-step-label-color: #333333;
   padding: 0;
 }
 
-/* Right handle (source): vertical center of right edge – override any default bottom/right */
+/* Right handle (source): vertical center of right edge – edge from right-center to next node left-center */
 .strategy-flow-react-flow .strategy-flow-step-handle.react-flow__handle-right,
 .strategy-flow-react-flow .strategy-flow-step-handle.xyflow__handle-right {
   left: 100% !important;
@@ -426,12 +437,15 @@ $strategy-flow-step-label-color: #333333;
 /* Viewport: no fixed top/left so content is centered by fitView; transform is set by React Flow for zoom in/out and pan */
 
 /* Start / Finish journey nodes – left side rounded (semicircle), right side straight (design ref) */
+/* Fixed height (40px) so handle top: 50% is vertical center; matches START_FINISH_NODE_HEIGHT */
 .strategy-flow-journey-node {
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
   width: 100%;
+  height: 40px;
+  justify-content: flex-start;
   height: 100%;
   box-sizing: border-box;
   padding: 0;
@@ -506,7 +520,9 @@ $strategy-flow-step-label-color: #333333;
   background: #e5e7eb;
   color: #111827;
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
 
 .strategy-flow-add-step-node__button:hover {

@@ -3,7 +3,8 @@
  * Layout: horizontal linear flow (top-level steps only, left to right).
  */
 
-import type { Node, Edge } from '@xyflow/react';
+import type { Edge, Node } from '@xyflow/react';
+
 import type {
   StrategyFlowDocument,
   StrategyFlowPhase,
@@ -22,6 +23,10 @@ export const LINEAR_SLOT_WIDTH = LINEAR_STEP_WIDTH + LINEAR_GAP;
 /** Start/Finish node dimensions. */
 export const START_FINISH_NODE_WIDTH = 43;
 export const START_FINISH_NODE_HEIGHT = 40;
+/** Top offset for Start/Finish nodes (applied via CSS top: 14px); center then aligns with step row edge line. */
+export const START_FINISH_NODE_TOP = 14;
+/** Y position (flow coords) for all horizontal edges – center of step row (nodes at y=0, step height 70). */
+export const LINEAR_EDGE_Y = LINEAR_STEP_HEIGHT / 2;
 /** Start node id (rendered before first step). */
 export const START_NODE_ID = 'strategy-flow-start';
 /** Finish node id (rendered after last step). */
@@ -60,7 +65,10 @@ export function getOrderedStepsWithLayout(
   byPhase.forEach((s) => {
     const key = s.parentStepId ?? null;
     if (!byParent.has(key)) byParent.set(key, []);
-    byParent.get(key)!.push(s);
+    const parentList = byParent.get(key);
+    if (parentList) {
+      parentList.push(s);
+    }
   });
   byParent.forEach((list) =>
     list.sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order))
@@ -114,7 +122,10 @@ function getTopLevelStepsInOrder(doc: StrategyFlowDocument): StrategyFlowStep[] 
     top.sort((a, b) => a.order - b.order);
     return top;
   }
-  const stepsByPhase = new Map<string, { step: StrategyFlowStep; rowIndex: number; indentLevel: number }[]>();
+  const stepsByPhase = new Map<
+    string,
+    { step: StrategyFlowStep; rowIndex: number; indentLevel: number }[]
+  >();
   doc.phases.forEach((phase) => {
     const ordered = getOrderedStepsWithLayout(doc.steps, phase.id);
     stepsByPhase.set(phase.id, ordered);
@@ -150,7 +161,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
 
   // Start and Finish only when we have steps; otherwise load step nodes only
   if (topLevelSteps.length > 0) {
-    // 1. Start node (prefix of steps) – journey-start.svg, 43×40
+    // 1. Start node (prefix of steps) – journey-start.svg, 43×40; vertical position via CSS top: 14px
     nodes.push({
       id: START_NODE_ID,
       type: 'startNode',
@@ -184,7 +195,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
   });
 
   if (topLevelSteps.length > 0) {
-    // 3. Finish node (postfix of steps) – journey-stop.svg, 43×40
+    // 3. Finish node (postfix of steps) – journey-stop.svg, 43×40; vertical position via CSS top: 14px
     nodes.push({
       id: FINISH_NODE_ID,
       type: 'finishNode',
@@ -198,6 +209,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
 
   // Edges: Start → first step, step → step, last step → Finish
   const edges: Edge[] = [];
+  const edgeData = { phaseColor: green, connectionLineY: LINEAR_EDGE_Y };
   if (topLevelSteps.length > 0) {
     edges.push({
       id: `e-${START_NODE_ID}-${topLevelSteps[0].id}`,
@@ -206,7 +218,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
       type: 'singleLine',
       sourceHandle: 'right',
       targetHandle: 'left',
-      data: { phaseColor: green },
+      data: edgeData,
       style: { stroke: green },
     });
   }
@@ -220,7 +232,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
       type: 'singleLine',
       sourceHandle: 'right',
       targetHandle: 'left',
-      data: { phaseColor: green },
+      data: edgeData,
       style: { stroke: green },
     });
   }
@@ -233,7 +245,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
       type: 'singleLine',
       sourceHandle: 'right',
       targetHandle: 'left',
-      data: { phaseColor: green },
+      data: edgeData,
       style: { stroke: green },
     });
   }

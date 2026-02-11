@@ -89,11 +89,30 @@ export function useGetProject() {
     });
 
     if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
+      let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
       try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
+        const text = await response.text();
+        if (text) {
+          try {
+            const errorData = JSON.parse(text) as Record<string, unknown>;
+            const detail =
+              errorData.detail ??
+              errorData.message ??
+              errorData.error ??
+              (typeof errorData.details === 'string' ? errorData.details : null);
+            errorMessage = detail ? String(detail) : errorMessage;
+            // For 500, append raw body in dev so you can see server error details
+            if (response.status === 500 && import.meta.env.DEV && text.length < 500) {
+              errorMessage += ` — Server response: ${text}`;
+            } else if (response.status === 500 && import.meta.env.DEV) {
+              errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
+            }
+          } catch {
+            errorMessage += ` — ${text.slice(0, 200)}`;
+          }
+        }
       } catch {
+        // If response is not JSON, use status text
         errorMessage = response.statusText || errorMessage;
       }
       throw new Error(errorMessage);
@@ -298,4 +317,65 @@ export interface CreateSessionRequest {
 
 export interface CreateSessionResponse {
   session_id: string;
+}
+
+/**
+ * Hook to create session with auth context
+ * POST /v1/chat/session
+ */
+export function useCreateSession() {
+  const { user } = useAuth();
+
+  return async (context: string): Promise<CreateSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const requestBody: CreateSessionRequest = {
+      context,
+    };
+
+    const response = await fetch(`${API_BASE_URL}/v1/chat/session`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(requestBody),
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+      try {
+        const text = await response.text();
+        if (text) {
+          try {
+            const errorData = JSON.parse(text) as Record<string, unknown>;
+            const detail =
+              errorData.detail ??
+              errorData.message ??
+              errorData.error ??
+              (typeof errorData.details === 'string' ? errorData.details : null);
+            errorMessage = detail ? String(detail) : errorMessage;
+            // For 500, append raw body in dev so you can see server error details
+            if (response.status === 500 && import.meta.env.DEV && text.length < 500) {
+              errorMessage += ` — Server response: ${text}`;
+            } else if (response.status === 500 && import.meta.env.DEV) {
+              errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
+            }
+          } catch {
+            errorMessage += ` — ${text.slice(0, 200)}`;
+          }
+        }
+      } catch {
+        // ignore
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: CreateSessionResponse = await response.json();
+    return data;
+  };
 }

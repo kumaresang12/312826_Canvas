@@ -7,6 +7,7 @@ import Loader from '../components/Loader';
 import SuccessToastExample from '../components/successToastExample';
 import AuthLogoutPage from '../pages/AuthLogoutPage';
 import CanvasPage from '../pages/CanvasPage';
+import DropdownDemo from '../pages/DropdownDemo';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
@@ -25,6 +26,7 @@ export const ROUTE_PATHS = {
   TYPOGRAPHY_DEMO: '/typography-demo',
   ICON_SHOWCASE: '/icon-showcase',
   SUCCESS_TOAST: '/success-toast',
+  DROPDOWN_DEMO: '/dropdown-demo',
   LOGIN: '/',
   AUTH_CALLBACK: '/auth/callback',
   LOGOUT: '/auth/logout',
@@ -53,6 +55,7 @@ export const routes: RouteObject[] = [
       { path: 'loader', element: <Loader /> },
       { path: 'icon-showcase', element: <IconShowcasePage /> },
       { path: 'success-toast', element: <SuccessToastExample /> },
+      { path: 'dropdown-demo', element: <DropdownDemo /> },
     ],
   },
   {

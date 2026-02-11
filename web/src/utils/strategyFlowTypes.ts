@@ -156,7 +156,10 @@ export function validateStrategyFlow(doc: unknown): ValidationResult {
       return;
     }
     if (!p.id || typeof p.id !== 'string') {
-      errors.push({ path: `phases[${i}].id`, message: 'Phase id is required and must be a string' });
+      errors.push({
+        path: `phases[${i}].id`,
+        message: 'Phase id is required and must be a string',
+      });
     } else if (phaseIds.has(p.id)) {
       errors.push({ path: `phases[${i}].id`, message: `Duplicate phase id: ${p.id}` });
     } else {
@@ -193,9 +196,15 @@ export function validateStrategyFlow(doc: unknown): ValidationResult {
       }
     }
     if (s.parentStepId != null && typeof s.parentStepId !== 'string') {
-      errors.push({ path: `steps[${i}].parentStepId`, message: 'parentStepId must be null or string' });
+      errors.push({
+        path: `steps[${i}].parentStepId`,
+        message: 'parentStepId must be null or string',
+      });
     } else if (s.parentStepId != null && s.parentStepId !== '' && !stepIds.has(s.parentStepId)) {
-      errors.push({ path: `steps[${i}].parentStepId`, message: `Parent step not found: ${s.parentStepId}` });
+      errors.push({
+        path: `steps[${i}].parentStepId`,
+        message: `Parent step not found: ${s.parentStepId}`,
+      });
     }
   });
 
@@ -220,11 +229,19 @@ export function validateStrategyFlow(doc: unknown): ValidationResult {
   });
 
   const execution = d.execution as Record<string, unknown> | undefined;
-  if (execution && typeof execution === 'object' && execution.stepStates && typeof execution.stepStates === 'object') {
+  if (
+    execution &&
+    typeof execution === 'object' &&
+    execution.stepStates &&
+    typeof execution.stepStates === 'object'
+  ) {
     const stepStates = execution.stepStates as Record<string, unknown>;
     Object.keys(stepStates).forEach((key) => {
       if (!stepIds.has(key)) {
-        errors.push({ path: 'execution.stepStates', message: `stepStates key references missing step: ${key}` });
+        errors.push({
+          path: 'execution.stepStates',
+          message: `stepStates key references missing step: ${key}`,
+        });
       }
     });
   }

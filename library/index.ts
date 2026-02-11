@@ -39,6 +39,11 @@ export * from './types';
 // ═══════════════════════════════════════════════════════════════════════════
 export { Button, type ButtonProps } from './components/Button';
 export { default as ChatTextArea, type ChatTextAreaProps } from './components/ChatTextArea';
+export {
+  default as Dropdown,
+  type DropdownProps,
+  type DropdownOption,
+} from './components/Dropdown';
 export { default as EllipseLoader } from './components/EllipseLoader/EllipseLoader';
 export {
   IconButton,

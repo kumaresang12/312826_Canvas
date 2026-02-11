@@ -1,58 +1,359 @@
-import { Typography } from '@reinvention-ai/canvas-core';
+import {
+  Dropdown,
+  type DropdownOption,
+  IconButton,
+  Input,
+  Typography,
+} from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { MdClose } from 'react-icons/md';
+import { RiAttachment2 } from 'react-icons/ri';
 
-import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
+const STEP_TYPE_OPTIONS: DropdownOption[] = [
+  { id: 'independent', label: 'Independent', value: 'independent' },
+  { id: 'prerequisite', label: 'Prerequisite', value: 'prerequisite' },
+  { id: 'decision', label: 'Decision', value: 'decision' },
+  { id: 'review', label: 'Review', value: 'review' },
+];
 
-interface StepOverviewProps {
-  /** Full step data from strategy flow. */
-  step?: StrategyFlowStep | null;
-  stepId?: string | null;
-  phaseId?: string | null;
+const fieldLabelClass = 'mb-[0.25rem] text-caption font-medium text-text-secondary text-left';
+const inputLikeClass =
+  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
+
+const ACCEPT_PLACEHOLDER =
+  '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
+  const files: File[] = [];
+  if (dataTransfer.files?.length) {
+    files.push(...Array.from(dataTransfer.files));
+  }
+  if (files.length === 0 && dataTransfer.items?.length) {
+    for (let i = 0; i < dataTransfer.items.length; i++) {
+      const item = dataTransfer.items[i];
+      if (item.kind === 'file') {
+        const file = item.getAsFile();
+        if (file) files.push(file);
+      }
+    }
+  }
+  return files;
+};
+
+export interface StepOverviewFormData {
+  stepName: string;
+  description: string;
+  stepType: string;
+  mappedStepId?: string;
+  selectedFile: File | null;
 }
 
-const StepOverview: FC<StepOverviewProps> = ({ step, stepId, phaseId }) => {
-  if (!step && !stepId) {
-    return (
-      <div className="text-zinc-500 text-sm">
-        Select a step on the canvas to view its details.
-      </div>
-    );
-  }
+export interface Step {
+  id: string;
+  name: string;
+  order: number;
+}
 
-  if (!step) {
-    return (
-      <div className="text-zinc-500 text-sm">
-        Step {stepId ?? 'unknown'} (phase: {phaseId ?? '—'}). No details available.
-      </div>
-    );
-  }
+export const getInitialStepOverviewFormData = (): StepOverviewFormData => ({
+  stepName: '',
+  description: '',
+  stepType: '',
+  mappedStepId: undefined,
+  selectedFile: null,
+});
 
-  const detailRow = (label: string, value: React.ReactNode) => (
-    <div className="flex flex-wrap gap-2 py-2 border-b border-zinc-200/50 last:border-0">
-      <span className="text-zinc-500 text-sm font-medium min-w-[8rem]">{label}</span>
-      <span className="text-zinc-800 text-sm">{value ?? '—'}</span>
-    </div>
+export const isStepOverviewFormValid = (formData: StepOverviewFormData): boolean => {
+  return formData.stepName.trim().length > 0;
+};
+
+interface StepOverviewProps {
+  formData: StepOverviewFormData;
+  onFormChange: (data: StepOverviewFormData) => void;
+  steps?: Step[];
+}
+
+const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [] }) => {
+  const { stepName, description, stepType, mappedStepId, selectedFile } = formData;
+  const [isDragOver, setIsDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const hasNoExistingSteps = steps.length === 0;
+  const hasOneExistingStep = steps.length === 1;
+
+  useEffect(() => {
+    if (hasOneExistingStep && steps.length > 0 && !mappedStepId) {
+      onFormChange({ ...formData, mappedStepId: steps[0].id });
+    }
+  }, [hasOneExistingStep, steps, mappedStepId, formData, onFormChange]);
+
+  const handleStepNameChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      onFormChange({ ...formData, stepName: e.target.value });
+    },
+    [formData, onFormChange]
   );
 
+  const handleDescriptionChange = useCallback(
+    (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+      onFormChange({ ...formData, description: e.target.value });
+    },
+    [formData, onFormChange]
+  );
+
+  const handleStepTypeChange = useCallback(
+    (value: string, _option: DropdownOption) => {
+      onFormChange({ ...formData, stepType: value });
+    },
+    [formData, onFormChange]
+  );
+
+  const handleMappedStepChange = useCallback(
+    (value: string, _option: DropdownOption) => {
+      onFormChange({ ...formData, mappedStepId: value });
+    },
+    [formData, onFormChange]
+  );
+
+  const mapStepOptions: DropdownOption[] = useMemo(() => {
+    return steps.map((step) => ({
+      id: step.id,
+      label: `Step ${String(step.order).padStart(2, '0')}`,
+      value: step.id,
+    }));
+  }, [steps]);
+
+  const handleFileSelect = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = e.target.files ? Array.from(e.target.files) : [];
+      if (files.length) {
+        onFormChange({ ...formData, selectedFile: files[0] });
+      }
+      e.target.value = '';
+    },
+    [formData, onFormChange]
+  );
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragOver(false);
+      const files = getFilesFromDataTransfer(e.dataTransfer);
+      if (files.length) {
+        onFormChange({ ...formData, selectedFile: files[0] });
+      }
+    },
+    [formData, onFormChange]
+  );
+
+  const handleDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer.types.includes('Files')) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  }, []);
+
+  const handleDragEnter = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDragOver(true);
+  }, []);
+
+  const handleDragLeave = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX;
+    const y = e.clientY;
+    if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
+      setIsDragOver(false);
+    }
+  }, []);
+
+  const handleBrowseClick = useCallback(() => {
+    fileInputRef.current?.click();
+  }, []);
+
+  const handleRemoveFile = useCallback(() => {
+    onFormChange({ ...formData, selectedFile: null });
+  }, [formData, onFormChange]);
+
+  useEffect(() => {
+    const preventFileDropDefault = (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes('Files')) {
+        e.preventDefault();
+        if (e.type === 'dragover') {
+          e.dataTransfer.dropEffect = 'copy';
+        }
+      }
+    };
+    document.addEventListener('dragover', preventFileDropDefault, { capture: true });
+    document.addEventListener('drop', preventFileDropDefault, { capture: true });
+    return () => {
+      document.removeEventListener('dragover', preventFileDropDefault, { capture: true });
+      document.removeEventListener('drop', preventFileDropDefault, { capture: true });
+    };
+  }, []);
+
   return (
-    <div className="space-y-1">
-      <Typography variant="h4" as="h3" className="mb-3">
-        {step.title}
-      </Typography>
-      {detailRow('Step ID', step.id)}
-      {detailRow('Phase ID', step.phaseId)}
-      {detailRow('Parent Step', step.parentStepId ?? 'None (top-level)')}
-      {detailRow('Description', step.description)}
-      {detailRow('Order', String(step.order))}
-      {step.stepIndex != null && detailRow('Step index', String(step.stepIndex))}
-      {detailRow('Status', step.status)}
-      {detailRow('Step type', step.stepType)}
-      {step.count != null && detailRow('Count', String(step.count))}
-      {detailRow('Has actions', step.hasActions ? 'Yes' : 'No')}
-      {step.mapStepId != null && detailRow('Maps to step', step.mapStepId)}
-      {step.agent != null && detailRow('Agent', step.agent.name)}
-      {step.users != null && step.users.length > 0 && detailRow('Users', step.users.map((u) => u.name).join(', '))}
-      {step.documents != null && step.documents.length > 0 && detailRow('Documents', step.documents.map((d) => d.name).join(', '))}
+    <div className="flex flex-col gap-1">
+      <div className="flex flex-col">
+        <label htmlFor="step-overview-name" className={fieldLabelClass}>
+          <Typography variant="helper" as="span">
+            Step Name
+          </Typography>
+        </label>
+        <Input
+          id="step-overview-name"
+          type="text"
+          value={stepName}
+          onChange={handleStepNameChange}
+          aria-required
+          className="w-full h-10 bg-bg-elevated rounded-md border border-border-default focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default"
+        />
+      </div>
+
+      <div className="flex flex-col">
+        <label htmlFor="step-overview-description" className={fieldLabelClass}>
+          <Typography variant="helper" as="span">
+            Description
+          </Typography>
+        </label>
+        <textarea
+          id="step-overview-description"
+          className={`${inputLikeClass} min-h-[5rem] resize-y bg-bg-elevated`}
+          value={description}
+          onChange={handleDescriptionChange}
+          rows={3}
+        />
+      </div>
+
+      <div className="flex flex-col">
+        <label htmlFor="step-overview-type" className={fieldLabelClass}>
+          <Typography variant="helper" as="span">
+            Step Type
+          </Typography>
+        </label>
+        {hasNoExistingSteps ? (
+          <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-canvas border border-border-default rounded-lg text-body-md text-text-primary flex items-center">
+            <span className="flex-1 truncate text-left">
+              {stepType
+                ? STEP_TYPE_OPTIONS.find((opt) => opt.value === stepType)?.label || stepType
+                : 'Select step type'}
+            </span>
+          </div>
+        ) : (
+          <Dropdown
+            id="step-overview-type"
+            options={STEP_TYPE_OPTIONS}
+            value={stepType}
+            placeholder="Select step type"
+            onChange={handleStepTypeChange}
+          />
+        )}
+      </div>
+      {!hasNoExistingSteps && (
+        <div className="flex flex-col">
+          <label htmlFor="step-overview-map-step" className={fieldLabelClass}>
+            <Typography variant="helper" as="span">
+              Map Step
+            </Typography>
+          </label>
+          {hasOneExistingStep ? (
+            <Dropdown
+              id="step-overview-map-step"
+              options={mapStepOptions}
+              value={mappedStepId || steps[0]?.id}
+              placeholder="Select step"
+              disabled={true}
+              onChange={handleMappedStepChange}
+            />
+          ) : (
+            <Dropdown
+              id="step-overview-map-step"
+              options={mapStepOptions}
+              value={mappedStepId}
+              placeholder="Select step"
+              onChange={handleMappedStepChange}
+            />
+          )}
+        </div>
+      )}
+
+      <div
+        className="flex flex-col"
+        onDrop={handleDrop}
+        onDragOver={handleDragOver}
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+      >
+        <label className={fieldLabelClass}>
+          <Typography variant="helper" as="span">
+            Document
+          </Typography>
+        </label>
+        <input
+          ref={fileInputRef}
+          id="step-overview-file-input"
+          type="file"
+          className="hidden"
+          accept={ACCEPT_PLACEHOLDER}
+          onChange={handleFileSelect}
+          aria-label="Upload documents"
+        />
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={handleBrowseClick}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              handleBrowseClick();
+            }
+          }}
+          className={`
+            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-elevated px-4 py-6 min-h-[4.5rem]
+            transition-colors duration-150 cursor-pointer
+            ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
+            hover:bg-bg-hover-light
+          `}
+          aria-label="Drag and drop files or click to browse"
+        >
+          <span className="text-center text-text-primary">
+            <Typography variant="body-sm" as="span">
+              Drag and Drop /{' '}
+            </Typography>
+            <Typography variant="body-sm" as="span" className="font-semibold">
+              Browse
+            </Typography>
+          </span>
+        </div>
+
+        {selectedFile && (
+          <div className="mt-3 flex items-center">
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/70 rounded-full border border-border-muted">
+              <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
+              <Typography variant="body-sm" as="span" title={selectedFile.name}>
+                {selectedFile.name}
+              </Typography>
+              <IconButton
+                icon={MdClose}
+                aria-label={`Remove ${selectedFile.name}`}
+                size="xs"
+                variant="minimal"
+                shape="rounded"
+                className="ml-1 text-text-secondary hover:bg-bg-hover-light"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleRemoveFile();
+                }}
+              />
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   );
 };

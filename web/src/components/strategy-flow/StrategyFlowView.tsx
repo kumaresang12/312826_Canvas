@@ -1,14 +1,14 @@
 import {
-  ReactFlow,
+  applyNodeChanges,
   Background,
   BackgroundVariant,
   Controls,
-  applyNodeChanges,
+  ReactFlow,
   useReactFlow,
+  type EdgeTypes,
   type Node,
   type NodeChange,
   type NodeTypes,
-  type EdgeTypes,
 } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
@@ -18,12 +18,18 @@ import {
   addStepAtEnd,
   copyStep,
   duplicateStep,
+  getSeriesRenumberReplace,
   insertStepAt,
+  moveStepTo,
   removeStep,
+  renumberNestedAfterMove,
+  renumberSeriesAfterMove,
+  renumberSourceSiblingsAfterMove,
 } from '../../utils/strategyFlowCrud';
-import type { StrategyFlowStep } from '../../utils/strategyFlowTypes';
-import { strategyFlowToReactFlow } from '../../utils/strategyFlowToReactFlow';
 import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
+import { LINEAR_SLOT_WIDTH, strategyFlowToReactFlow } from '../../utils/strategyFlowToReactFlow';
+import type { StrategyFlowStep } from '../../utils/strategyFlowTypes';
+
 import FinishNode from './FinishNode';
 import SingleLineEdge from './SingleLineEdge';
 import StartNode from './StartNode';
@@ -193,11 +199,114 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     });
     setNodes(nodesWithHandlers);
     setEdges(nextEdges);
-  }, [doc, handleCopyStep, handleDuplicateStep, handleDeleteStep, handleAddStepBelow]);
+  }, [
+    doc,
+    handleCopyStep,
+    handleDuplicateStep,
+    handleDeleteStep,
+    handleAddStepBelow,
+    handleAddStepAtEnd,
+  ]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((prev) => applyNodeChanges(changes, prev));
   }, []);
+
+  const onNodeDragStop = useCallback(
+    (_: React.MouseEvent, draggedNode: Node) => {
+      if (draggedNode.type !== 'stepNode') return;
+
+      const stepId = draggedNode.id;
+      const draggedStep = doc.steps.find((s) => s.id === stepId);
+      if (!draggedStep) return;
+
+      // For linear flow: all step nodes are top-level (no phaseNode containers)
+      // Get all step nodes sorted by x-position to determine insertion point
+      const stepNodes = nodes
+        .filter((n) => n.type === 'stepNode' && n.id !== stepId)
+        .sort((a, b) => a.position.x - b.position.x) as Node[];
+
+      const draggedX = draggedNode.position.x;
+
+      // Find the target index based on x-position
+      // Insert before the first step that's to the right of the dragged position
+      let targetIndex = stepNodes.length;
+      for (let i = 0; i < stepNodes.length; i++) {
+        const stepNode = stepNodes[i];
+        const stepX = stepNode.position.x;
+        // Use the midpoint between steps as the insertion boundary
+        const midpoint =
+          i > 0 ? (stepNodes[i - 1].position.x + stepX) / 2 : stepX - LINEAR_SLOT_WIDTH / 2;
+
+        if (draggedX < midpoint) {
+          targetIndex = i;
+          break;
+        }
+      }
+
+      // Get the target step to determine phaseId (use the step at targetIndex, or fallback to dragged step's phaseId)
+      let targetPhaseId: string;
+      if (targetIndex < stepNodes.length) {
+        const targetStepNode = stepNodes[targetIndex];
+        const targetStep = doc.steps.find((s) => s.id === targetStepNode.id);
+        targetPhaseId = targetStep?.phaseId ?? draggedStep.phaseId;
+      } else if (stepNodes.length > 0) {
+        // Inserting at the end, use the last step's phaseId
+        const lastStepNode = stepNodes[stepNodes.length - 1];
+        const lastStep = doc.steps.find((s) => s.id === lastStepNode.id);
+        targetPhaseId = lastStep?.phaseId ?? draggedStep.phaseId;
+      } else {
+        // No other steps, use dragged step's phaseId
+        targetPhaseId = draggedStep.phaseId;
+      }
+
+      // Ensure we have a valid phaseId
+      if (!targetPhaseId) {
+        return; // Cannot determine target phase, bail out
+      }
+
+      // For linear flow, all steps are top-level (parentStepId = null)
+      const targetParentStepId: string | null = null;
+
+      const sourceParentStepId = draggedStep.parentStepId ?? null;
+
+      try {
+        let nextDoc = moveStepTo(doc, stepId, targetPhaseId, targetParentStepId, targetIndex);
+        const seriesReplace = getSeriesRenumberReplace(
+          nextDoc,
+          stepId,
+          targetPhaseId,
+          targetParentStepId,
+          targetIndex
+        );
+        const currentSourceParentId =
+          sourceParentStepId != null ? seriesReplace(sourceParentStepId) : null;
+        nextDoc = renumberSeriesAfterMove(
+          nextDoc,
+          stepId,
+          targetPhaseId,
+          targetParentStepId,
+          targetIndex
+        );
+        nextDoc = renumberSourceSiblingsAfterMove(nextDoc, currentSourceParentId);
+        const siblings = nextDoc.steps
+          .filter((s) => s.phaseId === targetPhaseId && s.parentStepId === targetParentStepId)
+          .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+        const currentMovedId = siblings[targetIndex]?.id ?? stepId;
+        nextDoc = renumberNestedAfterMove(
+          nextDoc,
+          currentMovedId,
+          targetPhaseId,
+          targetParentStepId,
+          targetIndex
+        );
+        setDoc(nextDoc);
+      } catch {
+        // Move invalid; doc unchanged, effect will reset nodes
+      }
+    },
+    [doc, nodes]
+  );
 
   return (
     <div className="strategy-flow-view">
@@ -231,6 +340,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         edges={edges}
         onNodesChange={onNodesChange}
         onNodeClick={handleNodeClick}
+        onNodeDragStop={onNodeDragStop}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         noDragClassName="nodrag"
@@ -245,7 +355,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
       >
         <FitViewAfterLoad nodeCount={nodes.length} />
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />
-        <Controls position="left" showInteractive={false} />
+        <Controls showInteractive={false} />
       </ReactFlow>
     </div>
   );

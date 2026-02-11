@@ -1,5 +1,5 @@
 import { Typography } from '@reinvention-ai/canvas-core';
-import type { FC } from 'react';
+import type { FC, ReactNode } from 'react';
 
 import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
 
@@ -12,22 +12,14 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
   const agent = step?.agent;
 
   if (!step) {
-    return (
-      <div className="text-zinc-500 text-sm">
-        Select a step to view agent details.
-      </div>
-    );
+    return <div className="text-zinc-500 text-sm">Select a step to view agent details.</div>;
   }
 
   if (!agent) {
-    return (
-      <div className="text-zinc-500 text-sm">
-        No agent assigned to this step.
-      </div>
-    );
+    return <div className="text-zinc-500 text-sm">No agent assigned to this step.</div>;
   }
 
-  const detailRow = (label: string, value: React.ReactNode) => (
+  const detailRow = (label: string, value: ReactNode) => (
     <div className="flex flex-wrap gap-2 py-2 border-b border-zinc-200/50 last:border-0">
       <span className="text-zinc-500 text-sm font-medium min-w-[8rem]">{label}</span>
       <span className="text-zinc-800 text-sm">{value ?? '—'}</span>

@@ -128,7 +128,7 @@ const LoginPage: React.FC = () => {
                   <Button
                     type="submit"
                     variant="primary"
-                    className="w-full rounded-lg bg-login-btn-bg py-3 text-login-btn-text hover:opacity-90"
+                    className="w-full rounded-lg py-3 hover:opacity-90"
                   >
                     Login
                   </Button>

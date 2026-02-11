@@ -1,19 +1,23 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  MdClose,
+  MdAccountTree,
   MdDescription,
   MdDownload,
   MdFullscreen,
   MdFullscreenExit,
   MdPersonAdd,
   MdShare,
+  MdVisibility,
 } from 'react-icons/md';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+
+import { useRightPanel } from '../contexts/RightPanelContext';
+import { useSession } from '../hooks/useSession';
 
 import ErrorState from './ErrorState';
-import StepConfigPanel from './StepConfigPanel';
+import StepConfigurationAccordion from './StepConfigurationAccordion';
 import StrategyFlowView from './strategy-flow/StrategyFlowView';
-import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -32,6 +36,8 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
+type CanvasTab = 'journey-canvas' | 'preview';
+
 const Canvas: React.FC<CanvasProps> = ({
   isLoading = false,
   error = null,
@@ -40,13 +46,43 @@ const Canvas: React.FC<CanvasProps> = ({
   onFullscreenToggle,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [selectedStep, setSelectedStep] = useState<StrategyFlowStep | null>(null);
+  const [activeTab, setActiveTab] = useState<CanvasTab>('journey-canvas');
+  const { projectId } = useParams<{ projectId?: string }>();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const { session } = useSession();
+  const { openStepConfig, serializePanelState } = useRightPanel();
+
+  const _handleAddStep = useCallback(() => {
+    openStepConfig({
+      phaseId: projectId || undefined,
+      journeyId: session?.journeyId ?? undefined,
+    });
+  }, [projectId, session?.journeyId, openStepConfig]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
     setIsFullscreen(newFullscreenState);
     onFullscreenToggle?.(newFullscreenState);
   };
+
+  const handleShare = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    const panelQuery = serializePanelState();
+    if (panelQuery) {
+      new URLSearchParams(panelQuery).forEach((value, key) => {
+        next.set(key, value);
+      });
+    } else {
+      // Remove panel-related params when panel is hidden or showing chat
+      // to ensure share URL is canonical for current panel state
+      next.delete('panel');
+      next.delete('stepId');
+      next.delete('phaseId');
+    }
+    const url = `${window.location.origin}${location.pathname}${next.toString() ? `?${next.toString()}` : ''}`;
+    void navigator.clipboard?.writeText(url);
+  }, [searchParams, location.pathname, serializePanelState]);
 
   return (
     <main className={`app-canvas ${isFullscreen ? 'app-canvas--fullscreen' : ''}`}>
@@ -66,6 +102,7 @@ const Canvas: React.FC<CanvasProps> = ({
             variant="default"
             shape="rounded"
             className="app-canvas__action-icon"
+            onClick={handleShare}
           />
           <IconButton
             icon={MdPersonAdd}
@@ -95,14 +132,40 @@ const Canvas: React.FC<CanvasProps> = ({
         </div>
       </div>
 
-      {/* Main content area: strategy flowchart (same as /strategy) in app-canvas__content */}
+      {/* Main content area: tab toggle (top left) + journey canvas or preview */}
       <div className="app-canvas__content">
+        <div className="app-canvas__content-tabs" role="tablist" aria-label="Canvas view">
+          <button
+            type="button"
+            role="tab"
+            className={`app-canvas__content-tab ${activeTab === 'preview' ? 'app-canvas__content-tab--active' : ''}`}
+            onClick={() => setActiveTab('preview')}
+            aria-selected={activeTab === 'preview'}
+            aria-label="Preview"
+          >
+            <MdVisibility className="app-canvas__content-tab-icon" aria-hidden />
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`app-canvas__content-tab ${activeTab === 'journey-canvas' ? 'app-canvas__content-tab--active' : ''}`}
+            onClick={() => setActiveTab('journey-canvas')}
+            aria-selected={activeTab === 'journey-canvas'}
+            aria-label="Journey"
+          >
+            <MdAccountTree className="app-canvas__content-tab-icon" aria-hidden />
+            <span className="app-canvas__content-tab-label">Journey</span>
+          </button>
+        </div>
         {error ? (
-          <ErrorState error={error} onRetry={onRetry || (() => {})} />
-        ) : (
-          <div className="app-canvas__flow-and-detail">
+          <div className="app-canvas__content-body app-canvas__content-body--error">
+            <ErrorState error={error} onRetry={onRetry || (() => {})} />
+          </div>
+        ) : activeTab === 'journey-canvas' ? (
+          <div className="app-canvas__content-body app-canvas__flow-and-detail">
             <div className="app-canvas__strategy-flow-wrapper">
-              <StrategyFlowView onStepSelect={setSelectedStep} />
+              <StrategyFlowView />
+              <StepConfigurationAccordion />
             </div>
             {isLoading && (
               <div
@@ -113,29 +176,10 @@ const Canvas: React.FC<CanvasProps> = ({
                 <EllipseLoader size={102} speed={2} />
               </div>
             )}
-            {selectedStep && (
-              <div className="app-canvas__step-detail-bottom">
-                <div className="app-canvas__step-detail-bottom-header">
-                  <span className="app-canvas__step-detail-bottom-title">Step details</span>
-                  <button
-                    type="button"
-                    className="app-canvas__step-detail-bottom-close"
-                    onClick={() => setSelectedStep(null)}
-                    aria-label="Close step details"
-                  >
-                    <MdClose aria-hidden />
-                  </button>
-                </div>
-                <div className="app-canvas__step-detail-bottom-content">
-                  <StepConfigPanel
-                    stepId={selectedStep.id}
-                    phaseId={selectedStep.phaseId}
-                    step={selectedStep}
-                    onClose={() => setSelectedStep(null)}
-                  />
-                </div>
-              </div>
-            )}
+          </div>
+        ) : (
+          <div className="app-canvas__content-body app-canvas__preview">
+            <p className="app-canvas__preview-placeholder">Preview</p>
           </div>
         )}
       </div>
