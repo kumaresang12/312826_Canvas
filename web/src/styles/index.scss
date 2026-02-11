@@ -11,6 +11,10 @@
 /* Strategy flow (React Flow flowchart in canvas) */
 @use './strategy-flow.scss' as *;
 
+/* Mock form styles (for LLM form metadata plugin) */
+@use './mock-form.scss' as *;
+@use './mock-form-client.scss' as *;
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

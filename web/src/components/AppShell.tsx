@@ -1,13 +1,15 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import { useGetJourneyDetails } from '../api/session-api';
+import type { JourneyEventPayload } from '../constants/journeyEvents';
+import { isJourneyEventPayload } from '../constants/journeyEvents';
 import { RightPanelProvider } from '../contexts/RightPanelContext';
 import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/StrategyFlowChannelContext';
 import { StrategyFlowStoreProvider } from '../contexts/StrategyFlowStoreContext';
 import type { ChatMessage } from '../hooks/useSession';
-import { useChatTabs } from '../hooks/useChatTabs';
 import { useSession } from '../hooks/useSession';
-
+import { parseAndValidateStrategyFlow } from '../utils/strategyFlowTypes';
 import { stepsArrayToStrategyFlowDocument } from '../utils/strategyFlowFromSteps';
 
 import Canvas from './Canvas';
@@ -17,24 +19,32 @@ import Sidebar from './Sidebar';
 
 /**
  * Emits strategy flow from chat messages to the canvas channel.
- * When a message has structuredData.strategyFlow or structuredData.steps, load it into the channel.
+ * - When a message has structuredData.strategyFlow or structuredData.steps, load it into the channel.
+ * - When a message has structuredData.journeyEvent (journey_created / journey_updated with journeyId),
+ *   triggers API to get journey details and then loads the result into the channel.
  */
-function useEmitStrategyFlowFromChat(messages: ChatMessage[]) {
+function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string) {
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+  const getJourneyDetails = useGetJourneyDetails();
   const lastEmittedMessageIdRef = useRef<string | null>(null);
+  const lastEmittedJourneyEventIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     const list = messages ?? [];
+
     for (let i = list.length - 1; i >= 0; i--) {
       const msg = list[i];
       if (msg.role !== 'assistant' || !msg.structuredData) continue;
-      const { strategyFlow, steps } = msg.structuredData;
+
+      const { strategyFlow, steps, journeyEvent } = msg.structuredData;
+
       if (strategyFlow) {
         if (lastEmittedMessageIdRef.current === msg.id) break;
         lastEmittedMessageIdRef.current = msg.id;
         loadStrategyFlowFromChat(strategyFlow);
         break;
       }
+
       if (steps && steps.length > 0) {
         if (lastEmittedMessageIdRef.current === msg.id) break;
         lastEmittedMessageIdRef.current = msg.id;
@@ -42,8 +52,24 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[]) {
         loadStrategyFlowFromChat(doc);
         break;
       }
+
+      if (isJourneyEventPayload(journeyEvent) && journeyEvent.journeyId) {
+        if (lastEmittedJourneyEventIdRef.current === msg.id) break;
+        lastEmittedJourneyEventIdRef.current = msg.id;
+        getJourneyDetails(journeyEvent.journeyId, projectId)
+          .then((doc) => {
+            const parsed = parseAndValidateStrategyFlow(doc);
+            if (parsed) {
+              loadStrategyFlowFromChat(parsed);
+            }
+          })
+          .catch((err) => {
+            console.warn('[useEmitStrategyFlowFromChat] Failed to fetch journey details:', err);
+          });
+        break;
+      }
     }
-  }, [messages, loadStrategyFlowFromChat]);
+  }, [messages, loadStrategyFlowFromChat, getJourneyDetails, projectId]);
 }
 
 /**
@@ -55,7 +81,7 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[]) {
  * - Middle Canvas Area (1fr)
  * - Right Chat Panel (360px fixed width)
  *
- * Integrates session management and multi-tab chat support.
+ * Integrates session management with single session support.
  * Establishes emit/listener connection: chat → strategy flow channel → canvas.
  */
 const AppShellInner: React.FC = () => {
@@ -71,20 +97,46 @@ const AppShellInner: React.FC = () => {
     sendMessage,
     isStreaming,
   } = useSession();
-  const { tabs, activeTab, addTab, removeTab, setActiveTab, updateTabSession } = useChatTabs();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
-  // Messages for active tab (used for emit: strategy flow from chat → canvas)
-  const activeTabMessagesForEmit =
-    activeTab?.session?.messages ||
-    (activeTab?.sessionId === session?.sessionId ? session?.messages : null) ||
-    [];
-  useEmitStrategyFlowFromChat(activeTabMessagesForEmit);
+  
 
-  // Initialize default session on mount if no tabs exist
-  // BUT only if we don't have a sessionId from location state (to prevent creating duplicate sessions)
+  // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
+  const activeTabMessagesForEmit = session?.messages || [];
+  useEmitStrategyFlowFromChat(activeTabMessagesForEmit, session?.projectId);
+
+  // Dev-only: window.triggerJourneyEvent({ type, journeyId, phaseId? }) — use journeyId "mock" to load strategy-flow.json
+  const getJourneyDetails = useGetJourneyDetails();
+  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
   useEffect(() => {
-    if (tabs.length === 0 && status === 'idle' && !isLoading && !session) {
+    if (!import.meta.env.DEV) return;
+    (window as Window & { triggerJourneyEvent?: (payload: JourneyEventPayload) => Promise<void> }).triggerJourneyEvent = async (payload) => {
+      if (!isJourneyEventPayload(payload)) {
+        console.warn('[triggerJourneyEvent] Invalid payload. Use { type: "journey_created" | "journey_updated", journeyId: string, phaseId?: string }. For local mock use journeyId: "mock"');
+        return;
+      }
+      try {
+        const doc = await getJourneyDetails(payload.journeyId, session?.projectId);
+        const parsed = parseAndValidateStrategyFlow(doc);
+        if (parsed) {
+          loadStrategyFlowFromChat(parsed);
+          console.log('[triggerJourneyEvent] Loaded journey into canvas. journeyId:', payload.journeyId);
+        } else {
+          console.warn('[triggerJourneyEvent] API response failed validation.');
+        }
+      } catch (err) {
+        console.error('[triggerJourneyEvent] Failed:', err);
+      }
+    };
+    return () => {
+      delete (window as Window & { triggerJourneyEvent?: unknown }).triggerJourneyEvent;
+    };
+  }, [getJourneyDetails, loadStrategyFlowFromChat, session?.projectId]);
+
+  // Initialize session on mount if no session exists
+  // Only if we don't have a sessionId from location state (to prevent creating duplicate sessions)
+  useEffect(() => {
+    if (status === 'idle' && !isLoading && !session) {
       // Don't initialize if we're coming from HomePage with a sessionId
       // The useSession hook will handle resuming the session
       const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
@@ -92,160 +144,40 @@ const AppShellInner: React.FC = () => {
         initializeSession();
       }
     }
-  }, [tabs.length, status, isLoading, session, initializeSession, location.state]);
+  }, [status, isLoading, session, initializeSession, location.state]);
 
-  // Add tab when session is ready (with deduplication to prevent multiple tabs/windows)
+  // Resume session if we have a sessionId from location state
   useEffect(() => {
-    if (session?.sessionId && status === 'ready') {
-      const existingTab = tabs.find((tab) => tab.sessionId === session.sessionId);
-      if (!existingTab) {
-        // Prevent duplicate session creation across tabs/windows
-        // addTab already handles deduplication internally
-        addTab(session.sessionId, 'Identify...');
-        // Exit fullscreen when a new tab is created
-        if (isCanvasFullscreen) {
-          setIsCanvasFullscreen(false);
-        }
-      } else {
-        // Only update if session data actually changed to prevent infinite loops
-        const sessionChanged =
-          existingTab.session?.sessionId !== session.sessionId ||
-          existingTab.session?.messages?.length !== session.messages?.length ||
-          JSON.stringify(existingTab.session?.messages) !== JSON.stringify(session.messages);
-
-        if (sessionChanged) {
-          // Update existing tab with latest session data (ensures Canvas ↔ Chat sync)
-          // Both Canvas and Chat read from the same session object
-          updateTabSession(existingTab.id, session);
-        }
-
-        // Switch to this tab if not already active
-        if (activeTab?.id !== existingTab.id) {
-          setActiveTab(existingTab.id);
-        }
-      }
-    }
-  }, [
-    session?.sessionId,
-    status,
-    // Don't include tabs in deps to prevent infinite loop - we check it inside
-    addTab,
-    activeTab?.id,
-    updateTabSession,
-    setActiveTab,
-    isCanvasFullscreen,
-  ]);
-
-  // When active tab changes, load/resume that tab's session if it doesn't have data
-  useEffect(() => {
-    if (activeTab && activeTab.sessionId) {
-      // If active tab already has session data, we're good
-      if (
-        activeTab.session &&
-        activeTab.session.messages &&
-        activeTab.session.messages.length > 0
-      ) {
-        return;
-      }
-      // Also check if the current session matches and has messages - don't reset if it does
-      if (
-        session?.sessionId === activeTab.sessionId &&
-        session?.messages &&
-        session.messages.length > 0
-      ) {
-        return;
-      }
-      // Otherwise, resume the session for this tab
-      // This will load the session data and update the tab
-      resumeSession(activeTab.sessionId).catch(() => {
+    const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
+    if (locationState && status === 'idle' && !session) {
+      resumeSession(locationState).catch(() => {
         // If resume fails, the error will be handled by useSession
       });
     }
-  }, [activeTab, activeTab?.sessionId, activeTab?.session, resumeSession, session]);
+  }, [location.state, status, session, resumeSession]);
 
-  // Update active tab when session changes (ensures Canvas ↔ Chat desync prevention)
-  // Both components hydrate from the same session payload
-  // Only update if messages actually changed to prevent infinite loops
-  useEffect(() => {
-    if (activeTab && session && status === 'ready' && activeTab.sessionId === session.sessionId) {
-      // Check if session data actually changed
-      const sessionChanged =
-        activeTab.session?.messages?.length !== session.messages?.length ||
-        JSON.stringify(activeTab.session?.messages) !== JSON.stringify(session.messages);
-
-      if (sessionChanged) {
-        // Only update if session matches active tab to prevent desync
-        // This ensures Canvas and Chat always show the same session data
-        updateTabSession(activeTab.id, session);
-      }
-    }
-  }, [activeTab, session, status, updateTabSession]);
-
-  // Auto-enable fullscreen when all tabs are closed (but not on initial mount)
-  // This effect handles the case where tabs are removed via other means
-  useEffect(() => {
-    if (tabs.length === 0 && !isCanvasFullscreen && status !== 'idle') {
-      // Use a small timeout to batch with other state updates and prevent flickering
-      const timeoutId = setTimeout(() => {
-        setIsCanvasFullscreen(true);
-      }, 0);
-      return () => clearTimeout(timeoutId);
-    }
-    return undefined;
-  }, [tabs.length, isCanvasFullscreen, status]);
-
-  const handleCloseTab = useCallback(
-    (tabId: string) => {
-      const isLastTab = tabs.length === 1;
-
-      // Remove the tab - this will update tabs state
-      removeTab(tabId);
-
-      // If closing the last tab, enable fullscreen mode for canvas
-      // Batch this update with the tab removal to prevent flickering
-      if (isLastTab) {
-        // Use setTimeout to ensure this runs after removeTab's state update
-        setTimeout(() => {
-          setIsCanvasFullscreen(true);
-        }, 0);
-      }
-    },
-    [tabs.length, removeTab]
-  );
-
-  const handleNewTab = async () => {
-    // Create a new session for the new tab
-    // This will trigger session initialization
-    // The new session will automatically create a new tab when ready
-    await initializeSession();
-  };
-
+  // Handle fullscreen toggle - only when user explicitly clicks
   const handleFullscreenToggle = (isFullscreen: boolean) => {
     setIsCanvasFullscreen(isFullscreen);
-    // If exiting fullscreen and no tabs exist, create a new tab
-    if (!isFullscreen && tabs.length === 0) {
-      handleNewTab();
-    }
   };
 
-  // Get messages for active tab - prioritize tab's session data
-  const activeTabMessages =
-    activeTab?.session?.messages ||
-    (activeTab?.sessionId === session?.sessionId ? session?.messages : []) ||
-    [];
+  // Handle close chat - hide chat panel by entering fullscreen mode
+  const handleCloseChat = () => {
+    setIsCanvasFullscreen(true);
+  };
 
-  // Get session title for active tab
-  const getActiveTabTitle = () => {
-    if (activeTab?.session?.journeyId) {
-      return `Reinvent Strategy - ${activeTab.session.journeyId}`;
-    }
+  // Get messages from session
+  const messages = session?.messages || [];
+
+  // Get session title
+  const getSessionTitle = () => {
     if (session?.journeyId) {
       return `Reinvent Strategy - ${session.journeyId}`;
     }
     return 'Reinvent Strategy - Citibank Account';
   };
 
-  const activeTabTitle = getActiveTabTitle();
+  const sessionTitle = getSessionTitle();
 
   return (
     <RightPanelProvider>
@@ -256,21 +188,18 @@ const AppShellInner: React.FC = () => {
           isLoading={isLoading}
           error={error}
           onRetry={retry}
-          sessionTitle={activeTabTitle}
+          sessionTitle={sessionTitle}
           onFullscreenToggle={handleFullscreenToggle}
-          canvasState={activeTab?.session?.canvasState || session?.canvasState}
+          canvasState={session?.canvasState}
         />
         {!isCanvasFullscreen && (
           <RightPanel
             chatProps={{
-              tabs,
-              activeTab,
-              messages: activeTabMessages,
+              messages,
               isLoading,
               isStreaming,
-              onCloseTab: handleCloseTab,
-              onSetActiveTab: setActiveTab,
               onSendMessage: sendMessage,
+              onCloseChat: handleCloseChat,
             }}
           />
         )}

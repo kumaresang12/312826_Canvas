@@ -5,6 +5,11 @@
 
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
+import type { StrategyFlowDocument } from '../utils/strategyFlowTypes';
+import {
+  isJourneyDetailsListResponse,
+  journeyDetailsApiResponseToStrategyFlowDocument,
+} from '../utils/strategyFlowFromApi';
 
 // In development, Vite proxy will forward /v1/* requests to http://localhost:8000
 // In production, use environment variable VITE_API_BASE_URL if needed
@@ -221,6 +226,65 @@ export function useCreateChatSession() {
 
     const data: CreateChatSessionResponse = await response.json();
     return data;
+  };
+}
+
+// ============================================================================
+// JOURNEY API (for chat → canvas: fetch journey details by id)
+// ============================================================================
+
+/** Local mock: use journeyId "mock" in dev – fetches /strategy-flow.json so the request appears in Network tab. */
+const JOURNEY_MOCK_ID = 'mock';
+
+export function useGetJourneyDetails() {
+  const { user } = useAuth();
+
+  return async (journeyId: string, projectId?: string): Promise<StrategyFlowDocument> => {
+    if (import.meta.env.DEV && journeyId === JOURNEY_MOCK_ID) {
+      const response = await fetch('/strategy-flow.json', {
+        method: 'GET',
+        headers: { Accept: 'application/json' },
+      });
+      if (!response.ok) throw new Error(`Mock journey fetch failed: ${response.status}`);
+      const data = await response.json();
+      return (data.strategyFlow ?? data) as StrategyFlowDocument;
+    }
+
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const url = projectId
+      ? `${API_BASE_URL}/v1/projects/${projectId}/journeys/${encodeURIComponent(journeyId)}`
+      : `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}`;
+
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data = await response.json();
+    // Backend may return { strategyFlow: ... }, the document directly, or { steps: JourneyStepFromApi[], ... }
+    const raw = data.strategyFlow ?? data;
+    if (isJourneyDetailsListResponse(raw)) {
+      return journeyDetailsApiResponseToStrategyFlowDocument(raw);
+    }
+    return raw as StrategyFlowDocument;
   };
 }
 

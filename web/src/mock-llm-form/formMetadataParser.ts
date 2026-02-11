@@ -1,0 +1,391 @@
+/**
+ * Form Metadata Parser
+ *
+ * Parses XML-like metadata tags and converts to form schema.
+ * Supports: <input>, <checkbox-group>, <textarea>, <submit>
+ */
+
+import type { FormMetadata, ParsedMetadata } from './types';
+
+/**
+ * Metadata tag patterns
+ */
+const METADATA_PATTERN = /<metadata>([\s\S]*?)<\/metadata>/gi;
+// Non-global pattern for testing (avoids stateful lastIndex issues)
+const METADATA_TEST_PATTERN = /<metadata>[\s\S]*?<\/metadata>/i;
+
+/**
+ * Parse Integration Hub <field> tags
+ * Supports: TEXT, FILE_UPLOAD, SELECT, MULTI_SELECT
+ *
+ * Generic parser that extracts all field attributes dynamically:
+ * - name: field identifier
+ * - type: field type (TEXT, SELECT, MULTI_SELECT, FILE_UPLOAD)
+ * - label: display label
+ * - required: whether field is required (true/false)
+ * - placeholder: placeholder text (optional)
+ * - options: comma-separated options string or nested <option> tags
+ */
+function parseIntegrationHubFields(content: string): FormMetadata['fields'] {
+  const fields: FormMetadata['fields'] = [];
+
+  // Parse <field> tags (Integration Hub format)
+  // Handles both self-closing and with nested options
+  // Updated pattern to capture placeholder attribute
+  const fieldPattern =
+    /<field\s+name="([^"]+)"\s+type="([^"]+)"\s+label="([^"]+)"(?:\s+required="([^"]+)")?(?:\s+placeholder="([^"]+)")?(?:\s+options="([^"]+)")?\s*(?:\/>|>([\s\S]*?)<\/field>)/gi;
+  let fieldMatch;
+
+  while ((fieldMatch = fieldPattern.exec(content)) !== null) {
+    const fieldName = fieldMatch[1];
+    const fieldType = fieldMatch[2];
+    const fieldLabel = fieldMatch[3];
+    const required = fieldMatch[4] === 'true';
+    const placeholder = fieldMatch[5];
+    const optionsAttr = fieldMatch[6];
+    const nestedContent = fieldMatch[7];
+
+    // Map Integration Hub types to internal types
+    // Supports: TEXT, SELECT, MULTI_SELECT, FILE_UPLOAD
+    let mappedType: FormMetadata['fields'][0]['type'];
+    if (fieldType === 'TEXT') {
+      mappedType = 'input';
+    } else if (fieldType === 'FILE_UPLOAD') {
+      mappedType = 'file-upload';
+    } else if (fieldType === 'SELECT') {
+      mappedType = 'select';
+    } else if (fieldType === 'MULTI_SELECT') {
+      mappedType = 'multi-select';
+    } else {
+      console.warn(`[Parser] Unsupported Integration Hub field type: ${fieldType}`);
+      continue;
+    }
+
+    // Parse options
+    let options: string[] | Array<{ value: string; label: string }> = [];
+
+    if (nestedContent) {
+      // Parse nested <option> tags (for MULTI_SELECT or SELECT)
+      const optionPattern = /<option>([^<]+)<\/option>/gi;
+      const nestedOptions: string[] = [];
+      let optionMatch;
+      while ((optionMatch = optionPattern.exec(nestedContent)) !== null) {
+        nestedOptions.push(optionMatch[1].trim());
+      }
+      if (nestedOptions.length > 0) {
+        options = nestedOptions;
+      }
+    } else if (optionsAttr) {
+      // Parse options from attribute (comma-separated string)
+      options = optionsAttr.split(',').map((opt) => opt.trim());
+    }
+
+    const field: FormMetadata['fields'][0] = {
+      id: fieldName,
+      type: mappedType,
+      label: fieldLabel,
+      required,
+    };
+
+    // Add placeholder if provided
+    if (placeholder) {
+      field.placeholder = placeholder;
+    }
+
+    // Add options if provided
+    if (options.length > 0) {
+      field.options = options;
+    }
+
+    fields.push(field);
+  }
+
+  return fields;
+}
+
+/**
+ * Parse XML-like tags from metadata content
+ */
+function parseXMLTags(content: string): FormMetadata | null {
+  const fields: FormMetadata['fields'] = [];
+  let cta: FormMetadata['cta'] | null = null;
+
+  // First, try Integration Hub format
+  const ihFields = parseIntegrationHubFields(content);
+  if (ihFields.length > 0) {
+    fields.push(...ihFields);
+  }
+
+  // Parse <input> tags
+  const inputPattern =
+    /<input\s+id="([^"]+)"\s+label="([^"]+)"(?:\s+placeholder="([^"]+)")?\s*\/>/gi;
+  let inputMatch;
+  while ((inputMatch = inputPattern.exec(content)) !== null) {
+    fields.push({
+      id: inputMatch[1],
+      type: 'input',
+      label: inputMatch[2],
+      placeholder: inputMatch[3],
+    });
+  }
+
+  // Parse <checkbox-group> tags with nested <option> tags
+  const checkboxGroupPattern =
+    /<checkbox-group\s+id="([^"]+)"\s+label="([^"]+)">([\s\S]*?)<\/checkbox-group>/gi;
+  let groupMatch;
+  while ((groupMatch = checkboxGroupPattern.exec(content)) !== null) {
+    const groupId = groupMatch[1];
+    const groupLabel = groupMatch[2];
+    const optionsContent = groupMatch[3];
+
+    // Parse options within the group
+    const optionPattern = /<option\s+label="([^"]+)"\s+value="([^"]+)"\s*\/>/gi;
+    const options: Array<{ value: string; label: string }> = [];
+    let optionMatch;
+    while ((optionMatch = optionPattern.exec(optionsContent)) !== null) {
+      options.push({
+        label: optionMatch[1],
+        value: optionMatch[2],
+      });
+    }
+
+    if (options.length > 0) {
+      fields.push({
+        id: groupId,
+        type: 'checkbox-group',
+        label: groupLabel,
+        options,
+      });
+    }
+  }
+
+  // Parse <textarea> tags
+  const textareaPattern =
+    /<textarea\s+id="([^"]+)"\s+label="([^"]+)"(?:\s+placeholder="([^"]+)")?\s*\/>/gi;
+  let textareaMatch;
+  while ((textareaMatch = textareaPattern.exec(content)) !== null) {
+    fields.push({
+      id: textareaMatch[1],
+      type: 'textarea',
+      label: textareaMatch[2],
+      placeholder: textareaMatch[3],
+    });
+  }
+
+  // Parse <submit> tag
+  const submitPattern = /<submit\s+label="([^"]+)"\s+inline="true"\s*\/>/gi;
+  const submitMatch = submitPattern.exec(content);
+  if (submitMatch) {
+    cta = {
+      type: 'inline-text',
+      label: submitMatch[1],
+    };
+  }
+
+  // If no fields found, return null
+  if (fields.length === 0) {
+    return null;
+  }
+
+  // Default CTA if not specified
+  if (!cta) {
+    cta = {
+      type: 'inline-text',
+      label: 'Confirm client details to continue →',
+    };
+  }
+
+  return {
+    type: 'form',
+    fields,
+    cta,
+  };
+}
+
+/**
+ * Parse metadata from raw text
+ * Extracts content between <metadata> tags and parses XML-like structure
+ * Supports multiple metadata blocks - returns the most recent one
+ */
+export function parseFormMetadata(rawText: string): ParsedMetadata {
+  if (!rawText || typeof rawText !== 'string') {
+    return {
+      success: false,
+      error: 'Invalid input: text must be a non-empty string',
+      rawText,
+    };
+  }
+
+  // Find all metadata blocks
+  const matches = Array.from(rawText.matchAll(METADATA_PATTERN));
+
+  if (matches.length === 0) {
+    return {
+      success: false,
+      error: 'No metadata tags found',
+      rawText,
+    };
+  }
+
+  // Use the last metadata block (most recent) for backward compatibility
+  // Multiple blocks are handled by the adapter calling this multiple times
+  const lastMatch = matches[matches.length - 1];
+  const metadataContent = lastMatch[1]?.trim();
+
+  if (!metadataContent) {
+    return {
+      success: false,
+      error: 'Empty metadata content',
+      rawText,
+    };
+  }
+
+  // Try parsing as XML-like tags first
+  const xmlParsed = parseXMLTags(metadataContent);
+  if (xmlParsed) {
+    return {
+      success: true,
+      metadata: xmlParsed,
+      rawText: metadataContent,
+    };
+  }
+
+  // Fallback: Try parsing as JSON (for backward compatibility)
+  try {
+    const parsed = JSON.parse(metadataContent) as unknown;
+
+    // Check if it's the new format
+    if (parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'form') {
+      return {
+        success: true,
+        metadata: parsed as FormMetadata,
+        rawText: metadataContent,
+      };
+    }
+
+    // Old format - convert if possible
+    const oldFormat = parsed as { formId?: string; title?: string; fields?: unknown[] };
+    if (oldFormat.fields && Array.isArray(oldFormat.fields)) {
+      // Convert old format to new format (basic conversion)
+      return {
+        success: true,
+        metadata: {
+          type: 'form',
+          fields: oldFormat.fields as FormMetadata['fields'],
+          cta: {
+            type: 'inline-text',
+            label: 'Confirm client details to continue →',
+          },
+        },
+        rawText: metadataContent,
+      };
+    }
+
+    return {
+      success: false,
+      error: 'Invalid metadata structure',
+      rawText: metadataContent,
+    };
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : 'Failed to parse metadata';
+    return {
+      success: false,
+      error: `Parse error: ${errorMessage}`,
+      rawText: metadataContent,
+    };
+  }
+}
+
+/**
+ * Extract all metadata blocks from text
+ * Returns array of parsed metadata blocks for sequential rendering
+ * Supports both XML and JSON formats (same as parseFormMetadata)
+ */
+export function extractAllMetadataBlocks(text: string): ParsedMetadata[] {
+  const matches = Array.from(text.matchAll(METADATA_PATTERN));
+  const results: ParsedMetadata[] = [];
+
+  matches.forEach((match) => {
+    const metadataContent = match[1]?.trim();
+    if (!metadataContent) {
+      return;
+    }
+
+    // Try parsing as XML-like tags first
+    const xmlParsed = parseXMLTags(metadataContent);
+    if (xmlParsed) {
+      results.push({
+        success: true,
+        metadata: xmlParsed,
+        rawText: metadataContent,
+      });
+      return;
+    }
+
+    // Fallback: Try parsing as JSON (for backward compatibility and JSON-form metadata)
+    try {
+      const parsed = JSON.parse(metadataContent) as unknown;
+
+      // Check if it's the new format
+      if (parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'form') {
+        results.push({
+          success: true,
+          metadata: parsed as FormMetadata,
+          rawText: metadataContent,
+        });
+        return;
+      }
+
+      // Old format - convert if possible
+      const oldFormat = parsed as { formId?: string; title?: string; fields?: unknown[] };
+      if (oldFormat.fields && Array.isArray(oldFormat.fields)) {
+        // Convert old format to new format (basic conversion)
+        results.push({
+          success: true,
+          metadata: {
+            type: 'form',
+            fields: oldFormat.fields as FormMetadata['fields'],
+            cta: {
+              type: 'inline-text',
+              label: 'Confirm client details to continue →',
+            },
+          },
+          rawText: metadataContent,
+        });
+        return;
+      }
+    } catch {
+      // JSON parsing failed - not a JSON metadata block, skip it
+      // This is expected for XML-only metadata blocks
+    }
+  });
+
+  return results;
+}
+
+/**
+ * Extract metadata from text (removes metadata tags from display)
+ * Returns the most recent metadata block for backward compatibility
+ */
+export function extractMetadataFromText(text: string): {
+  cleanText: string;
+  metadata: ParsedMetadata | null;
+} {
+  const metadata = parseFormMetadata(text);
+
+  if (metadata.success && metadata.metadata) {
+    // Remove metadata tags from text for display
+    const cleanText = text.replace(METADATA_PATTERN, '').trim();
+    return { cleanText, metadata };
+  }
+
+  return { cleanText: text, metadata: null };
+}
+
+/**
+ * Check if text contains metadata tags
+ * Uses non-global pattern to avoid stateful lastIndex issues
+ */
+export function hasMetadataTags(text: string): boolean {
+  return METADATA_TEST_PATTERN.test(text);
+}
