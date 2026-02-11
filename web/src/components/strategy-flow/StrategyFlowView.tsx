@@ -25,7 +25,6 @@ import { getEmptyStrategyFlowDocument } from '../../utils/strategyFlowTypes';
 import type { StrategyFlowDocument, StrategyFlowStep } from '../../utils/strategyFlowTypes';
 import { strategyFlowToReactFlow } from '../../utils/strategyFlowToReactFlow';
 import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
-import AddStepNode from './AddStepNode';
 import FinishNode from './FinishNode';
 import SingleLineEdge from './SingleLineEdge';
 import StartNode from './StartNode';
@@ -35,7 +34,6 @@ import '@xyflow/react/dist/style.css';
 
 const nodeTypes: NodeTypes = {
   stepNode: StepNode as NodeTypes['stepNode'],
-  addStepNode: AddStepNode as NodeTypes['addStepNode'],
   startNode: StartNode as NodeTypes['startNode'],
   finishNode: FinishNode as NodeTypes['finishNode'],
 };
@@ -182,12 +180,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
           },
         };
       }
-      if (n.type === 'addStepNode') {
-        return {
-          ...n,
-          data: { ...n.data, onAddStepAtEnd: handleAddStepAtEnd },
-        };
-      }
       // Preserve Start and Finish nodes as prefix/postfix (fresh ref so React Flow picks them up)
       if (n.type === 'startNode' || n.type === 'finishNode') {
         return { ...n };
@@ -196,7 +188,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     });
     setNodes(nodesWithHandlers);
     setEdges(nextEdges);
-  }, [doc, handleCopyStep, handleDuplicateStep, handleDeleteStep, handleAddStepBelow, handleAddStepAtEnd]);
+  }, [doc, handleCopyStep, handleDuplicateStep, handleDeleteStep, handleAddStepBelow]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((prev) => applyNodeChanges(changes, prev));
