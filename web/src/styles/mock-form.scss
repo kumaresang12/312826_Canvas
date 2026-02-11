@@ -1,0 +1,195 @@
+/**
+ * Mock Form Styles
+ * 
+ * Styles for dynamic form rendering.
+ * Matches assistant message appearance with grey rounded container.
+ */
+
+.mock-form {
+  background: var(--color-bg-muted, #f5f5f5);
+  border-radius: var(--radius-md, 8px);
+  padding: var(--spacing-lg, 1rem);
+  margin-top: var(--spacing-md, 0.75rem);
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.mock-form__title {
+  font-size: var(--font-size-h4, 1.125rem);
+  font-weight: var(--font-weight-h4, 600);
+  color: var(--color-text-primary, #000);
+  margin: 0 0 var(--spacing-sm, 0.5rem) 0;
+  line-height: var(--font-line-height-h4, 1.5);
+  letter-spacing: -0.16px;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.mock-form__description {
+  font-size: var(--font-size-body-md, 0.875rem);
+  font-weight: var(--font-weight-body-md, 400);
+  color: var(--color-text-secondary, #666);
+  margin: 0 0 var(--spacing-md, 0.75rem) 0;
+  line-height: var(--font-line-height-body-md, 1.5);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.mock-form__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md, 0.75rem);
+  margin-bottom: var(--spacing-lg, 1rem);
+}
+
+.mock-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs, 0.25rem);
+}
+
+.mock-form__field-label {
+  font-size: var(--font-size-body-md, 0.875rem);
+  font-weight: var(--font-weight-body-md, 500);
+  color: var(--color-text-primary, #000);
+  line-height: var(--font-line-height-body-md, 1.5);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.mock-form__field-description {
+  font-size: var(--font-size-body-sm, 0.75rem);
+  font-weight: var(--font-weight-body-sm, 400);
+  color: var(--color-text-secondary, #666);
+  line-height: var(--font-line-height-body-sm, 1.4);
+  letter-spacing: -0.12px;
+  font-family: var(--font-family-primary, sans-serif);
+  margin-top: calc(var(--spacing-xs, 0.25rem) * -1);
+}
+
+.mock-form__required {
+  color: var(--color-error, #d32f2f);
+  margin-left: var(--spacing-xs, 0.25rem);
+}
+
+/* Checkbox styling */
+.mock-form__checkbox-label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spacing-sm, 0.5rem);
+  cursor: pointer;
+  user-select: none;
+}
+
+.mock-form__checkbox {
+  margin-top: 0.25rem;
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mock-form__checkbox-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-xs, 0.25rem);
+  flex: 1;
+}
+
+/* Radio styling */
+.mock-form__radio-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm, 0.5rem);
+  cursor: pointer;
+  user-select: none;
+  margin-top: var(--spacing-xs, 0.25rem);
+}
+
+.mock-form__radio {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.mock-form__radio-text {
+  font-size: var(--font-size-body-md, 0.875rem);
+  font-weight: var(--font-weight-body-md, 400);
+  color: var(--color-text-primary, #000);
+  line-height: var(--font-line-height-body-md, 1.5);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+/* Input styling */
+.mock-form__input,
+.mock-form__textarea,
+.mock-form__select {
+  width: 100%;
+  padding: var(--spacing-sm, 0.5rem) var(--spacing-md, 0.75rem);
+  border: 1px solid var(--color-border, #ddd);
+  border-radius: var(--radius-sm, 4px);
+  font-size: var(--font-size-body-md, 0.875rem);
+  font-weight: var(--font-weight-body-md, 400);
+  color: var(--color-text-primary, #000);
+  line-height: var(--font-line-height-body-md, 1.5);
+  font-family: var(--font-family-primary, sans-serif);
+  background: var(--color-bg-primary, #fff);
+  box-sizing: border-box;
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary, #1976d2);
+    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.1);
+  }
+
+  &::placeholder {
+    color: var(--color-text-tertiary, #999);
+  }
+}
+
+.mock-form__textarea {
+  resize: vertical;
+  min-height: 80px;
+}
+
+.mock-form__select {
+  cursor: pointer;
+}
+
+/* Actions */
+.mock-form__actions {
+  display: flex;
+  gap: var(--spacing-md, 0.75rem);
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+
+.mock-form__submit,
+.mock-form__cancel {
+  min-width: 100px;
+}
+
+/* Success message */
+.mock-form__success {
+  margin-top: var(--spacing-md, 0.75rem);
+  padding: var(--spacing-sm, 0.5rem) var(--spacing-md, 0.75rem);
+  background: var(--color-success-light, #e8f5e9);
+  color: var(--color-success, #2e7d32);
+  border-radius: var(--radius-sm, 4px);
+  font-size: var(--font-size-body-sm, 0.75rem);
+  font-weight: var(--font-weight-body-sm, 400);
+  line-height: var(--font-line-height-body-sm, 1.4);
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+/* Form wrapper in chat message */
+.app-chat__message-form-wrapper {
+  width: 100%;
+}
+
+
+
+

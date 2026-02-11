@@ -87,6 +87,15 @@ export function processStreamedJSON(buffer: string): {
   data?: unknown;
   error?: Error;
 } {
+  // Quick check: if it doesn't look like JSON, return early without logging errors
+  const trimmed = buffer.trim();
+  if (!trimmed.startsWith('[') && !trimmed.startsWith('{')) {
+    return {
+      success: false,
+      error: new Error('Content does not appear to be JSON'),
+    };
+  }
+
   try {
     // First, try parsing as-is (in case it's already valid JSON)
     try {
@@ -101,15 +110,21 @@ export function processStreamedJSON(buffer: string): {
       } catch (secondError) {
         const error =
           secondError instanceof Error ? secondError : new Error('Failed to parse streamed JSON');
-        console.error('Failed to parse streamed JSON after escaping control characters:', error);
-        console.error('Buffer length:', buffer.length);
-        console.error('Buffer preview (first 500 chars):', buffer.substring(0, 500));
+        // Only log error if it actually looked like JSON (to avoid noise from plain text)
+        if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+          console.error('Failed to parse streamed JSON after escaping control characters:', error);
+          console.error('Buffer length:', buffer.length);
+          console.error('Buffer preview (first 500 chars):', buffer.substring(0, 500));
+        }
         return { success: false, error };
       }
     }
   } catch (err) {
     const error = err instanceof Error ? err : new Error('Failed to parse streamed JSON');
-    console.error('Failed to parse streamed JSON:', error, buffer);
+    // Only log error if it actually looked like JSON
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      console.error('Failed to parse streamed JSON:', error, buffer);
+    }
     return { success: false, error };
   }
 }

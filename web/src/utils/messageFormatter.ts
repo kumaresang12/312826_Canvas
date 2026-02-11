@@ -77,12 +77,54 @@ export function parseMessageContent(content: string): FormattedContent[] {
       continue;
     }
 
-    // Check for list items (- item or * item)
-    const listMatch = line.match(/^[-*]\s+(.+)$/);
+    // Check for list items (- item, * item, or • item at start of line)
+    const listMatch = line.match(/^[-*•]\s+(.+)$/);
     if (listMatch) {
       flushText();
       currentList.push(listMatch[1].trim());
       continue;
+    }
+
+    // Check for inline bullet points (• character in the middle of text)
+    // Pattern: "text: • item1 • item2 • item3" or just "• item1 • item2 • item3"
+    if (line.includes('•')) {
+      // Try to split by colon first to separate prefix from bullets
+      const colonIndex = line.indexOf(':');
+      let prefix = '';
+      let bulletPart = line;
+
+      if (colonIndex !== -1) {
+        prefix = line.substring(0, colonIndex).trim();
+        bulletPart = line.substring(colonIndex + 1).trim();
+      }
+
+      // Split by bullet character and process
+      const bulletItems = bulletPart
+        .split('•')
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0);
+
+      if (bulletItems.length > 0) {
+        // Flush any current text/list
+        flushList();
+        flushText();
+
+        // Add prefix as text if it exists
+        if (prefix) {
+          parts.push({
+            type: 'text',
+            content: prefix + ':',
+          });
+        }
+
+        // Add bullet items as a list
+        parts.push({
+          type: 'list',
+          content: '',
+          items: bulletItems,
+        });
+        continue;
+      }
     }
 
     // Regular text line

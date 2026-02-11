@@ -1,29 +1,35 @@
-import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
+import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
-import { MdClose, MdMic, MdSend } from 'react-icons/md';
 
-import type { ChatTab } from '../hooks/useChatTabs';
 import type { ChatMessage } from '../hooks/useSession';
+import chevronDownIcon from '../icons/chevron-down.svg';
+import copyIcon from '../icons/copy.svg';
+import microphoneIcon from '../icons/microphone.svg';
+import plusIcon from '../icons/plus.svg';
+import refreshIcon from '../icons/refresh.svg';
+import sendIcon from '../icons/send.svg';
+import shareIcon from '../icons/share.svg';
+import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
+import thumbsDownIcon from '../icons/thumbs-down.svg';
+import thumbsUpIcon from '../icons/thumbs-up.svg';
+import { MockFormProvider } from '../mock-llm-form';
+import { FormMessagePlugin } from '../mock-llm-form/FormMessagePlugin';
 import { parseMessageContent, renderFormattedContent } from '../utils/messageFormatter';
 
 import StepsRenderer from './chat/StepsRenderer';
 
 interface ChatPanelProps {
-  tabs: ChatTab[];
-  activeTab: ChatTab | null;
   messages: ChatMessage[];
   isLoading?: boolean;
   isStreaming?: boolean;
-  onCloseTab?: (tabId: string) => void;
-  onSetActiveTab?: (tabId: string) => void;
   onSendMessage?: (content: string) => Promise<void>;
+  onCloseChat?: () => void;
 }
 
 /**
  * Chat Panel Component
  *
  * Right panel with:
- * - Multi-tab support
  * - Session messages with streaming support
  * - Auto-scroll behavior
  * - Typing indicator
@@ -31,14 +37,11 @@ interface ChatPanelProps {
  * - Disabled input during loading
  */
 const ChatPanel: React.FC<ChatPanelProps> = ({
-  tabs,
-  activeTab: _activeTab,
   messages,
   isLoading = false,
   isStreaming: isStreamingProp = false,
-  onCloseTab,
-  onSetActiveTab,
   onSendMessage,
+  onCloseChat,
 }) => {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -47,6 +50,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastScrollTopRef = useRef(0);
   const [inputValue, setInputValue] = useState('');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -115,11 +120,40 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     };
   }, []);
 
-  const handleTabClick = (e: React.MouseEvent<HTMLButtonElement>, tabId: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onSetActiveTab?.(tabId);
+  const handleRefreshChat = () => {
+    // Refresh chat logic - can be wired to reset/refresh session if needed
+    // TODO: Implement refresh logic if needed
   };
+
+  const handleCloseChat = () => {
+    onCloseChat?.();
+  };
+
+  const handleFileUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      // Handle file upload
+      // TODO: Implement file upload logic (e.g., upload to server, attach to message, etc.)
+      // You can integrate this with your API endpoint for file uploads
+      // File details: name, type, size available for use
+    }
+    // Reset input to allow selecting the same file again
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  // Auto-resize textarea
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+    }
+  }, [inputValue]);
 
   const handleSendMessage = async () => {
     const trimmedValue = inputValue.trim();
@@ -137,7 +171,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     }
   };
 
-  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSendMessage();
@@ -157,9 +191,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     // Assistant messages - check for structured data first
     if (message.structuredData?.steps && message.structuredData.steps.length > 0) {
       // Render structured steps UI
-      return (
+      const stepsContent = (
         <div
-          key={message.id}
           className={`app-chat__message app-chat__message--${message.role} ${
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
@@ -168,137 +201,289 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
           )}
+          {!message.isStreaming && (
+            <div className="reactionBar">
+              <button type="button" className="reactionBtn" aria-label="Copy">
+                <img src={copyIcon} alt="" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Thumbs up">
+                <img src={thumbsUpIcon} alt="" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Thumbs down">
+                <img src={thumbsDownIcon} alt="" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Share">
+                <img src={shareIcon} alt="" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="More options">
+                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+              </button>
+            </div>
+          )}
         </div>
+      );
+
+      // Pass postMetadataText and renderedPostContent for structured steps as well
+      const postMetadataText = message.postMetadataText || '';
+      const shouldFormatPost = !message.isStreaming && postMetadataText.length > 0;
+      const formattedPostParts = shouldFormatPost ? parseMessageContent(postMetadataText) : [];
+      const renderedPostContent = shouldFormatPost
+        ? renderFormattedContent(formattedPostParts)
+        : null;
+
+      // Wrap with form plugin (always enabled for metadata detection)
+      return (
+        <FormMessagePlugin
+          key={message.id}
+          message={message}
+          postMetadataText={postMetadataText}
+          renderedPostContent={renderedPostContent}
+          onFormResponse={async (responseText) => {
+            // Send form response directly to API as a user message
+            // Don't display in input box, just send it
+            if (onSendMessage && responseText.trim()) {
+              try {
+                await onSendMessage(responseText);
+              } catch (error) {
+                console.error('Failed to send form response:', error);
+              }
+            }
+          }}
+        >
+          {stepsContent}
+        </FormMessagePlugin>
       );
     }
 
     // Regular assistant messages - apply formatting
-    const formattedParts = parseMessageContent(message.content);
-    const renderedContent = renderFormattedContent(formattedParts);
+    // Render pre-metadata text, form, and post-metadata text in correct order
+    const preMetadataText = message.preMetadataText || '';
+    const postMetadataText = message.postMetadataText || '';
+    const hasMetadata = !!(preMetadataText || postMetadataText);
 
-    return (
+    // Format pre-metadata text
+    const shouldFormatPre = !message.isStreaming && preMetadataText.length > 0;
+    const formattedPreParts = shouldFormatPre ? parseMessageContent(preMetadataText) : [];
+    const renderedPreContent = shouldFormatPre ? renderFormattedContent(formattedPreParts) : null;
+
+    // Format post-metadata text
+    const shouldFormatPost = !message.isStreaming && postMetadataText.length > 0;
+    const formattedPostParts = shouldFormatPost ? parseMessageContent(postMetadataText) : [];
+    const renderedPostContent = shouldFormatPost
+      ? renderFormattedContent(formattedPostParts)
+      : null;
+
+    // Fallback to content if pre/post metadata not available (backward compatibility)
+    const contentToFormat = message.content || '';
+    const shouldFormat = !message.isStreaming && contentToFormat.length > 0 && !hasMetadata;
+    const formattedParts = shouldFormat ? parseMessageContent(contentToFormat) : [];
+    const renderedContent = shouldFormat ? renderFormattedContent(formattedParts) : null;
+
+    const messageContent = (
       <div
-        key={message.id}
         className={`app-chat__message app-chat__message--${message.role} ${
           message.isStreaming ? 'app-chat__message--streaming' : ''
         }`}
       >
-        <div className="app-chat__message-content">{renderedContent}</div>
+        {/* Text before metadata */}
+        {hasMetadata && preMetadataText && (
+          <div className="app-chat__message-content">
+            {message.isStreaming ? (
+              <span>{preMetadataText || '\u00A0'}</span>
+            ) : (
+              renderedPreContent || preMetadataText || ''
+            )}
+          </div>
+        )}
+
+        {/* Show content if no metadata separation (backward compatibility) */}
+        {!hasMetadata && (
+          <div className="app-chat__message-content">
+            {message.isStreaming ? (
+              <span>{contentToFormat || '\u00A0'}</span>
+            ) : (
+              renderedContent || contentToFormat || ''
+            )}
+          </div>
+        )}
+
+        {/* Post-metadata text will be rendered after form by FormMessagePlugin */}
+
         {message.isStreaming && (
           <span className="app-chat__message-cursor" aria-hidden="true"></span>
         )}
+        {!message.isStreaming && (
+          <div className="reactionBar">
+            <button type="button" className="reactionBtn" aria-label="Copy">
+              <img src={copyIcon} alt="" width="16" height="16" />
+            </button>
+            <button type="button" className="reactionBtn" aria-label="Thumbs up">
+              <img src={thumbsUpIcon} alt="" width="16" height="16" />
+            </button>
+            <button type="button" className="reactionBtn" aria-label="Thumbs down">
+              <img src={thumbsDownIcon} alt="" width="16" height="16" />
+            </button>
+            <button type="button" className="reactionBtn" aria-label="Share">
+              <img src={shareIcon} alt="" width="16" height="16" />
+            </button>
+            <button type="button" className="reactionBtn" aria-label="More options">
+              <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+            </button>
+          </div>
+        )}
       </div>
+    );
+
+    // Wrap with form plugin (always enabled for metadata detection)
+    // Pass post-metadata text separately so it renders after forms
+    return (
+      <FormMessagePlugin
+        key={message.id}
+        message={message}
+        postMetadataText={hasMetadata ? postMetadataText : undefined}
+        renderedPostContent={hasMetadata && !message.isStreaming ? renderedPostContent : undefined}
+        onFormResponse={async (responseText) => {
+          // Send form response directly to API as a user message
+          // Don't display in input box, just send it
+          if (onSendMessage && responseText.trim()) {
+            try {
+              await onSendMessage(responseText);
+            } catch (error) {
+              console.error('Failed to send form response:', error);
+            }
+          }
+        }}
+      >
+        {messageContent}
+      </FormMessagePlugin>
     );
   };
 
+  // Get header title
+  const headerTitle = 'Technology Reinvention';
+
   return (
-    <aside className="app-chat">
-      {/* Tab header */}
-      <div className="app-chat__tab">
-        {tabs.length > 0 ? (
-          <div className="app-chat__tabs-list">
-            {tabs.map((tab) => (
-              <div
-                key={tab.id}
-                className={`app-chat__tab-item ${tab.isActive ? 'app-chat__tab-item--active' : ''}`}
-              >
+    <MockFormProvider>
+      <aside className="app-chat">
+        {/* Chat header */}
+        <div className="app-chat__header">
+          <div className="app-chat__header-title">{headerTitle}</div>
+          <div className="app-chat__header-actions">
+            <button
+              type="button"
+              className="app-chat__header-icon-btn"
+              aria-label="Refresh chat"
+              onClick={handleRefreshChat}
+            >
+              <img src={refreshIcon} alt="" width="18" height="18" />
+            </button>
+            <button
+              type="button"
+              className="app-chat__header-icon-btn"
+              aria-label="Close chat"
+              onClick={handleCloseChat}
+            >
+              <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
+            </button>
+          </div>
+        </div>
+
+        {/* Message area */}
+        <div className="app-chat__messages" ref={messagesContainerRef} onScroll={handleScroll}>
+          {isLoading && messages.length === 0 ? (
+            <div className="app-chat__messages-loading">
+              <EllipseLoader size={102} speed={2} />
+            </div>
+          ) : messages.length > 0 ? (
+            <>
+              {messages.map(renderMessage)}
+              {/* Typing indicator - shown when streaming */}
+              {isStreaming && (
+                <div
+                  className="app-chat__typing-indicator"
+                  aria-live="polite"
+                  aria-label="Assistant is typing"
+                >
+                  <span className="app-chat__typing-dot" />
+                  <span className="app-chat__typing-dot" />
+                  <span className="app-chat__typing-dot" />
+                </div>
+              )}
+              {/* Scroll anchor for auto-scroll */}
+              <div ref={messagesEndRef} />
+            </>
+          ) : (
+            <div className="app-chat__message app-chat__message--assistant">
+              <p className="app-chat__message-text">
+                I see you're currently working with the Citibank account. Would you like help
+                identifying the next best strategic move for this client?
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Input area */}
+        <div className="app-chat__input-wrapper">
+          <div className="chatTextareaContainer">
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="app-chat__file-input"
+              onChange={handleFileChange}
+              accept="*/*"
+              aria-label="File upload"
+              disabled={isLoading || isStreaming}
+            />
+            <textarea
+              ref={textareaRef}
+              className="chatTextarea"
+              placeholder="Type here"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              onKeyDown={handleInputKeyDown}
+              disabled={isLoading || isStreaming}
+              rows={1}
+            />
+            <div className="chatUtilityRow">
+              <div className="leftUtilities">
                 <button
                   type="button"
-                  className="app-chat__tab-button"
-                  onClick={(e) => handleTabClick(e, tab.id)}
-                  aria-label={tab.label}
+                  className="bubbleIcon"
+                  aria-label="Attach file"
+                  onClick={handleFileUploadClick}
+                  disabled={isLoading || isStreaming}
                 >
-                  <span className="app-chat__tab-label">{tab.label}</span>
+                  <img src={plusIcon} alt="" width="18" height="18" />
                 </button>
-                <IconButton
-                  icon={MdClose}
-                  aria-label="Close tab"
-                  size="xs"
-                  variant="minimal"
-                  shape="rounded"
-                  className="app-chat__tab-close"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    onCloseTab?.(tab.id);
-                  }}
-                />
+                <div className="modelBubble">
+                  <span className="modelBubble__text">Model</span>
+                  <img src={chevronDownIcon} alt="" width="18" height="18" />
+                </div>
               </div>
-            ))}
-          </div>
-        ) : (
-          <span className="app-chat__tab-label">Identify...</span>
-        )}
-      </div>
-
-      {/* Message area */}
-      <div className="app-chat__messages" ref={messagesContainerRef} onScroll={handleScroll}>
-        {isLoading && messages.length === 0 ? (
-          <div className="app-chat__messages-loading">
-            <EllipseLoader size={102} speed={2} />
-          </div>
-        ) : messages.length > 0 ? (
-          <>
-            {messages.map(renderMessage)}
-            {/* Typing indicator - shown when streaming */}
-            {isStreaming && (
-              <div
-                className="app-chat__typing-indicator"
-                aria-live="polite"
-                aria-label="Assistant is typing"
-              >
-                <span className="app-chat__typing-dot" />
-                <span className="app-chat__typing-dot" />
-                <span className="app-chat__typing-dot" />
+              <div className="rightUtilities">
+                <button
+                  type="button"
+                  className="bubbleIcon"
+                  aria-label="Voice input"
+                  disabled={isLoading || isStreaming}
+                >
+                  <img src={microphoneIcon} alt="" width="18" height="18" />
+                </button>
+                <button
+                  type="button"
+                  className="bubbleIcon sendBubble"
+                  aria-label="Send"
+                  onClick={handleSendMessage}
+                  disabled={isLoading || isStreaming || !inputValue.trim()}
+                >
+                  <img src={sendIcon} alt="" width="10" height="14" />
+                </button>
               </div>
-            )}
-            {/* Scroll anchor for auto-scroll */}
-            <div ref={messagesEndRef} />
-          </>
-        ) : (
-          <div className="app-chat__message app-chat__message--assistant">
-            <p className="app-chat__message-text">
-              I see you're currently working with the Citibank account. Would you like help
-              identifying the next best strategic move for this client?
-            </p>
+            </div>
           </div>
-        )}
-      </div>
-
-      {/* Input area */}
-      <div className="app-chat__input-wrapper">
-        <input
-          type="text"
-          className="app-chat__input"
-          placeholder="Type here"
-          value={inputValue}
-          onChange={(e) => setInputValue(e.target.value)}
-          onKeyDown={handleInputKeyDown}
-          disabled={isLoading || isStreaming}
-        />
-        <div className="app-chat__input-actions">
-          <IconButton
-            icon={MdMic}
-            aria-label="Voice input"
-            size="sm"
-            variant="minimal"
-            shape="rounded"
-            className="app-chat__input-icon"
-            disabled={isLoading || isStreaming}
-          />
-          <IconButton
-            icon={MdSend}
-            aria-label="Send"
-            size="sm"
-            variant="minimal"
-            shape="rounded"
-            className="app-chat__input-icon"
-            onClick={handleSendMessage}
-            disabled={isLoading || isStreaming || !inputValue.trim()}
-          />
         </div>
-      </div>
-    </aside>
+      </aside>
+    </MockFormProvider>
   );
 };
 

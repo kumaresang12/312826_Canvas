@@ -1,7 +1,6 @@
 import React from 'react';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
-import type { ChatTab } from '../hooks/useChatTabs';
 import type { ChatMessage } from '../hooks/useSession';
 
 import ChatPanel from './ChatPanel';
@@ -12,14 +11,11 @@ interface RightPanelProps {
    * Chat-specific props (only used when contentType is 'chat')
    */
   chatProps?: {
-    tabs: ChatTab[];
-    activeTab: ChatTab | null;
     messages: ChatMessage[];
     isLoading?: boolean;
     isStreaming?: boolean;
-    onCloseTab?: (tabId: string) => void;
-    onSetActiveTab?: (tabId: string) => void;
     onSendMessage?: (content: string) => Promise<void>;
+    onCloseChat?: () => void;
   };
 }
 
@@ -47,14 +43,11 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
         }
         return (
           <ChatPanel
-            tabs={chatProps.tabs}
-            activeTab={chatProps.activeTab}
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
             isStreaming={chatProps.isStreaming}
-            onCloseTab={chatProps.onCloseTab}
-            onSetActiveTab={chatProps.onSetActiveTab}
             onSendMessage={chatProps.onSendMessage}
+            onCloseChat={chatProps.onCloseChat}
           />
         );
 
@@ -76,8 +69,8 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
   };
 
   return (
-    <aside className="app-right-panel">
-      <div className="app-right-panel__content">{renderContent()}</div>
+    <aside className="app-right-panel col-[3] row-[2] w-[423px] min-w-[423px] max-w-[423px] flex flex-col border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)] overflow-hidden rounded-lg m-[var(--spacing-sm)] mr-[var(--spacing-sm)] mb-[var(--spacing-sm)] ml-[var(--spacing-xs)] shadow-sm h-[calc(100vh-73px-16px)] shrink-0">
+      <div className="w-full h-full flex flex-col overflow-hidden min-h-0">{renderContent()}</div>
     </aside>
   );
 };

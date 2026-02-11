@@ -10,7 +10,10 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
 // Insert a hyphen between a lowercase/digit and an uppercase letter or before consecutive uppercase letters (camelCase/PascalCase → kebab-case).
 const toKebabCase = (str: string) =>
-  str.replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2').toLowerCase();
+  str
+    .replace(/([a-z0-9]|(?=[A-Z]))([A-Z])/g, '$1-$2')
+    .replace(/^-/, '')
+    .toLowerCase();
 
 /** Flatten a record to CSS custom properties with a prefix; keys become kebab-case. */
 function flatToCssVars(
@@ -199,6 +202,13 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
     root.classList.remove('light', 'dark');
     root.classList.add(theme.mode);
 
+    // SECURITY NOTE: theme.customCSS is injected directly into a <style> tag.
+    // If customCSS comes from an untrusted source (e.g., tenant-config API),
+    // this can become a CSS-injection vector. Ensure:
+    // 1. Source is trusted/authenticated
+    // 2. Input is validated/sanitized
+    // 3. Strict CSP (Content Security Policy) is applied
+    // Consider restricting to curated token subsets instead of raw CSS for API-driven themes.
     if (theme.customCSS) {
       let styleElement = document.getElementById('custom-theme-styles');
       if (!styleElement) {
@@ -207,6 +217,11 @@ export const ThemeProvider: React.FC<ThemeProviderProps> = ({
         document.head.appendChild(styleElement);
       }
       styleElement.textContent = theme.customCSS;
+    } else {
+      const existingStyleElement = document.getElementById('custom-theme-styles');
+      if (existingStyleElement && existingStyleElement.parentNode) {
+        existingStyleElement.parentNode.removeChild(existingStyleElement);
+      }
     }
 
     setCurrentTheme(theme);

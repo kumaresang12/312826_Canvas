@@ -36,11 +36,16 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
+    hmr: true,
+    watch: {
+      usePolling: false,
+      ignored: ['**/node_modules/**', '**/dist/**'],
+    },
+    // Proxy /api to backend so session/chat APIs don't 404 (backend must be running)
     proxy: {
-      '/v1': {
-        target: 'http://localhost:8000',
+      '/api': {
+        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
         changeOrigin: true,
-        secure: false,
       },
     },
   },

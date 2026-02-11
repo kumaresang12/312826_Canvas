@@ -1,5 +1,5 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
   MdDescription,
   MdDownload,
@@ -8,8 +8,14 @@ import {
   MdPersonAdd,
   MdShare,
 } from 'react-icons/md';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+
+import { useRightPanel } from '../contexts/RightPanelContext';
+import { useSession } from '../hooks/useSession';
 
 import ErrorState from './ErrorState';
+import StepConfigurationAccordion from './StepConfigurationAccordion';
+import StrategyFlowView from './strategy-flow/StrategyFlowView';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -37,12 +43,42 @@ const Canvas: React.FC<CanvasProps> = ({
   canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const { projectId } = useParams<{ projectId?: string }>();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const { session } = useSession();
+  const { openStepConfig, serializePanelState } = useRightPanel();
+
+  const _handleAddStep = useCallback(() => {
+    openStepConfig({
+      phaseId: projectId || undefined,
+      journeyId: session?.journeyId ?? undefined,
+    });
+  }, [projectId, session?.journeyId, openStepConfig]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
     setIsFullscreen(newFullscreenState);
     onFullscreenToggle?.(newFullscreenState);
   };
+
+  const handleShare = useCallback(() => {
+    const next = new URLSearchParams(searchParams);
+    const panelQuery = serializePanelState();
+    if (panelQuery) {
+      new URLSearchParams(panelQuery).forEach((value, key) => {
+        next.set(key, value);
+      });
+    } else {
+      // Remove panel-related params when panel is hidden or showing chat
+      // to ensure share URL is canonical for current panel state
+      next.delete('panel');
+      next.delete('stepId');
+      next.delete('phaseId');
+    }
+    const url = `${window.location.origin}${location.pathname}${next.toString() ? `?${next.toString()}` : ''}`;
+    void navigator.clipboard?.writeText(url);
+  }, [searchParams, location.pathname, serializePanelState]);
 
   return (
     <main className={`app-canvas ${isFullscreen ? 'app-canvas--fullscreen' : ''}`}>
@@ -62,6 +98,7 @@ const Canvas: React.FC<CanvasProps> = ({
             variant="default"
             shape="rounded"
             className="app-canvas__action-icon"
+            onClick={handleShare}
           />
           <IconButton
             icon={MdPersonAdd}
@@ -101,19 +138,12 @@ const Canvas: React.FC<CanvasProps> = ({
           // TODO: Render actual canvas content when canvasState is available
           <div>Canvas content will be rendered here</div>
         ) : (
-          <>
-            {/* EllipseLoader in center until canvas content is available */}
-            <EllipseLoader size={102} speed={2} />
-
-            {/* Main title */}
-            <h2 className="app-canvas__title">Let's Build Your Strategy</h2>
-
-            {/* Subtext */}
-            <p className="app-canvas__subtitle">
-              Answer the questions in the chat to unlock each step. As you progress, detailed canvas
-              apps will appear here with your customized strategy.
-            </p>
-          </>
+          <div className="app-canvas__flow-and-detail">
+            <div className="app-canvas__strategy-flow-wrapper">
+              <StrategyFlowView />
+              <StepConfigurationAccordion />
+            </div>
+          </div>
         )}
       </div>
     </main>
