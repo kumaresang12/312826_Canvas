@@ -27,8 +27,10 @@ interface StepsListProps {
  * Shows step titles and allows selection.
  */
 const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
-  const { openStepConfig } = useRightPanel();
+  const { openStepConfig, activeStepId } = useRightPanel();
   const doc = getInitialDoc();
+
+  const effectiveSelectedStepId = selectedStepId ?? activeStepId ?? null;
 
   // Get all top-level steps (steps without parentStepId)
   const topLevelSteps = doc.steps
@@ -72,11 +74,11 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
             key={step.id}
             type="button"
             onClick={() => handleStepClick(step)}
-            style={{ minHeight: '60px' }}
-            className={`w-full px-5 py-3 border-0 bg-transparent text-left cursor-pointer transition-colors duration-[var(--transition-base)] border-l-4 border-l-transparent flex items-center gap-3 ${
-              selectedStepId === step.id
+            aria-pressed={effectiveSelectedStepId === step.id}
+            className={`w-full px-5 py-3 min-h-[60px] border-0 bg-transparent text-left cursor-pointer transition-colors duration-[var(--transition-base)] border-l-4 border-l-transparent flex items-center gap-3 hover:bg-[var(--color-bg-hover-light)] focus:bg-[var(--color-bg-hover-light)] ${
+              effectiveSelectedStepId === step.id
                 ? 'bg-[var(--color-bg-hover-light)] border-l-[var(--color-primary)] font-medium'
-                : 'hover:bg-[var(--color-bg-hover-light)]'
+                : ''
             }`}
           >
             <Typography
@@ -86,7 +88,7 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
             >
               {step.title}
             </Typography>
-            {selectedStepId === step.id && (
+            {effectiveSelectedStepId === step.id && (
               <img
                 src={arrowNarrowRightIcon}
                 alt=""

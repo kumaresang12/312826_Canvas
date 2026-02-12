@@ -9,8 +9,8 @@ import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
   getInitialStepOverviewFormData,
-  type StepOverviewFormData,
   type Step,
+  type StepOverviewFormData,
 } from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
 import StepUsers from './StepUsers';
@@ -82,6 +82,8 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
 
+  const INDICATOR_HEIGHT = 77;
+
   const calculateScrollIndicator = useCallback(() => {
     const container = scrollContainerRef.current;
     if (!container) return;
@@ -95,8 +97,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     }
 
     const scrollPercentage = scrollTop / scrollableHeight;
-    const indicatorHeight = 77;
-    const availableHeight = clientHeight - indicatorHeight;
+    const availableHeight = clientHeight - INDICATOR_HEIGHT;
     const top = scrollPercentage * availableHeight;
 
     setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
@@ -162,9 +163,11 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         </div>
         {/* Custom scroll indicator line */}
         <div
-          className="absolute right-0 w-[2px] h-[77px] bg-[#DFE7E8] pointer-events-none transition-top duration-100"
+          className="absolute right-0 w-[2px] bg-[#DFE7E8] pointer-events-none"
           style={{
             top: `${scrollIndicatorTop}px`,
+            height: INDICATOR_HEIGHT,
+            transition: 'top 100ms',
           }}
         />
       </div>

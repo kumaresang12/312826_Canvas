@@ -5,8 +5,8 @@ import {
   Input,
   Typography,
 } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FC } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
@@ -81,7 +81,9 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
 
   const hasNoExistingSteps = steps.length === 0;
   const hasOneExistingStep = steps.length === 1;
-  const noMapStepId = !step?.mapStepId || step.mapStepId === '';
+
+  const currentStepOrder = step?.order ?? null;
+  const isFirstStep = currentStepOrder === null || currentStepOrder <= 1;
 
   useEffect(() => {
     if (hasOneExistingStep && steps.length > 0 && !mappedStepId) {
@@ -118,29 +120,24 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
   );
 
   const mapStepOptions: DropdownOption[] = useMemo(() => {
-    // Filter steps to only include those with order less than current step's order
-    const currentStepOrder = step?.order;
-    if (currentStepOrder === undefined || currentStepOrder === null) {
-      // If no current step order, return all steps
-      return steps.map((step) => ({
-        id: step.id,
-        label: `Step ${String(step.order).padStart(2, '0')}`,
-        value: step.id,
-      }));
-    }
+    // Eligible map steps are those with a defined numeric order less than the current step's order.
+    // If current step order is unknown (null), treat as no eligible map steps.
+    if (currentStepOrder === null) return [];
 
-    // Only include steps with order less than current step's order
     return steps
-      .filter((s) => s.order < currentStepOrder)
-      .map((step) => ({
-        id: step.id,
-        label: `Step ${String(step.order).padStart(2, '0')}`,
-        value: step.id,
+      .filter((s) => typeof s.order === 'number' && s.order < currentStepOrder)
+      .map((s) => ({
+        id: s.id,
+        label: `Step ${String(s.order).padStart(2, '0')}`,
+        value: s.id,
       }));
-  }, [steps, step?.order]);
+  }, [steps, currentStepOrder]);
 
   // Check if there are any available map step options
   const hasAvailableMapSteps = mapStepOptions.length > 0;
+
+  // Determine whether Map Step control should show NA (not eligible)
+  const noMapStepId = isFirstStep || mapStepOptions.length === 0;
 
   const handleFileSelect = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -219,27 +216,30 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
   return (
     <div className="flex flex-col gap-1">
       <style>{`
-        #step-overview-name:focus {
-          border-color: var(--color-border-default) !important;
-          box-shadow: none !important;
-          outline: none !important;
+        #step-overview-name:focus,
+        #step-overview-name:focus-visible {
+          border-color: var(--color-border-default);
+          box-shadow: 0 0 0 1px var(--color-border-default);
+          outline: 1px solid var(--color-border-default);
+          outline-offset: 1px;
         }
         #step-overview-type [role="combobox"]:focus,
         #step-overview-type [role="combobox"]:focus-visible {
-          border-color: var(--color-border-default) !important;
-          box-shadow: none !important;
-          outline: none !important;
+          border-color: var(--color-border-default);
+          box-shadow: 0 0 0 1px var(--color-border-default);
+          outline: 1px solid var(--color-border-default);
+          outline-offset: 1px;
         }
         #step-overview-map-step [role="combobox"]:focus,
         #step-overview-map-step [role="combobox"]:focus-visible {
-          border-color: var(--color-border-default) !important;
-          box-shadow: none !important;
-          outline: none !important;
+          border-color: var(--color-border-default);
+          box-shadow: 0 0 0 1px var(--color-border-default);
+          outline: 1px solid var(--color-border-default);
+          outline-offset: 1px;
         }
         #step-overview-type [role="combobox"][aria-expanded="true"],
         #step-overview-map-step [role="combobox"][aria-expanded="true"] {
-          border-color: var(--color-border-default) !important;
-          box-shadow: none !important;
+          border-color: var(--color-border-default);
         }
       `}</style>
       <div className="flex flex-col">
