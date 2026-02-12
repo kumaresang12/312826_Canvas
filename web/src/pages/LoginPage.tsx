@@ -1,5 +1,5 @@
 import { Button, Typography } from '@reinvention-ai/canvas-core';
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { VscSparkleFilled } from 'react-icons/vsc';
 import { Navigate } from 'react-router-dom';
 
@@ -9,19 +9,11 @@ import { ROUTE_PATHS } from '../router/routes';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const LAYOUT_DESIGN_WIDTH_PX = 1558;
-
 const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated } = useAuth();
 
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const value = `${LAYOUT_DESIGN_WIDTH_PX}px`;
-    document.documentElement.style.minWidth = value;
-    document.body.style.minWidth = value;
-  }, []);
 
   if (status === 'loading') {
     return <Loader text="Loading..." />;
@@ -48,7 +40,7 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="relative h-screen w-full overflow-hidden bg-bg-default flex items-center justify-center">
+    <div className="relative h-screen w-full min-w-0 overflow-hidden bg-bg-default flex items-center justify-center">
       <div className="absolute inset-0 bg-login-glow" />
 
       <div className="relative z-10 flex w-full flex-col items-center justify-center gap-spacing-3xl lg:flex-row lg:p-spacing-3xl">

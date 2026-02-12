@@ -48,7 +48,7 @@ const StepConfigurationAccordion: FC = () => {
         <button
           type="button"
           onClick={handleToggle}
-          className="flex items-center justify-between px-6 py-4 border-0 cursor-pointer transition-colors duration-[var(--transition-base)] min-h-[56px]]"
+          className="flex items-center justify-between px-6 py-4 border-0 cursor-pointer transition-colors duration-[var(--transition-base)] min-h-[56px]"
           aria-expanded={isExpanded}
           aria-controls="step-config-accordion-content"
         >
