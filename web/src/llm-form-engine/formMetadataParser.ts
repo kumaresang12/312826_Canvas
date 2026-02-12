@@ -3,9 +3,38 @@
  *
  * Parses XML-like metadata tags and converts to form schema.
  * Supports: <input>, <checkbox-group>, <textarea>, <submit>
+ * LLM-tolerant: Unknown field types fallback to 'input' to prevent chat blocking.
  */
 
-import type { FormMetadata, ParsedMetadata } from './types';
+import type { FieldType, FormMetadata, ParsedMetadata } from './types';
+
+/**
+ * Safe field type parser helper
+ * Maps LLM field types to internal types, with fallback to 'unsupported' for unknown types.
+ * Unknown types render only the label to prevent chat blocking.
+ */
+function safeParseFieldType(fieldType: string): FieldType {
+  const normalized = fieldType?.toUpperCase?.().trim();
+
+  const typeMap: Record<string, FieldType> = {
+    TEXT: 'input',
+    NUMBER: 'number',
+    EMAIL: 'email',
+    PHONE: 'tel',
+    DATE: 'date',
+    SELECT: 'select',
+    MULTI_SELECT: 'multi-select',
+    FILE_UPLOAD: 'file-upload',
+    TEXTAREA: 'textarea',
+  };
+
+  if (!typeMap[normalized]) {
+    console.warn(`[Parser] Unknown LLM field type: ${fieldType}`);
+    return 'unsupported';
+  }
+
+  return typeMap[normalized];
+}
 
 /**
  * Metadata tag patterns
@@ -45,21 +74,9 @@ function parseIntegrationHubFields(content: string): FormMetadata['fields'] {
     const optionsAttr = fieldMatch[6];
     const nestedContent = fieldMatch[7];
 
-    // Map Integration Hub types to internal types
-    // Supports: TEXT, SELECT, MULTI_SELECT, FILE_UPLOAD
-    let mappedType: FormMetadata['fields'][0]['type'];
-    if (fieldType === 'TEXT') {
-      mappedType = 'input';
-    } else if (fieldType === 'FILE_UPLOAD') {
-      mappedType = 'file-upload';
-    } else if (fieldType === 'SELECT') {
-      mappedType = 'select';
-    } else if (fieldType === 'MULTI_SELECT') {
-      mappedType = 'multi-select';
-    } else {
-      console.warn(`[Parser] Unsupported Integration Hub field type: ${fieldType}`);
-      continue;
-    }
+    // Map Integration Hub types to internal types using safe parser
+    // Unknown types map to 'unsupported' which renders only the label
+    const mappedType = safeParseFieldType(fieldType);
 
     // Parse options
     let options: string[] | Array<{ value: string; label: string }> = [];
@@ -84,7 +101,8 @@ function parseIntegrationHubFields(content: string): FormMetadata['fields'] {
       id: fieldName,
       type: mappedType,
       label: fieldLabel,
-      required,
+      // Unsupported fields must never be required
+      required: mappedType === 'unsupported' ? false : required,
     };
 
     // Add placeholder if provided
@@ -182,9 +200,19 @@ function parseXMLTags(content: string): FormMetadata | null {
     };
   }
 
-  // If no fields found, return null
+  // If no fields found, return empty form to keep chat moving
+  // This allows chat flow to continue even if all fields are unsupported
   if (fields.length === 0) {
-    return null;
+    const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    return {
+      type: 'form',
+      instanceId: formInstanceId,
+      fields: [],
+      cta: {
+        type: 'inline-text',
+        label: 'Continue →',
+      },
+    };
   }
 
   // Default CTA if not specified
@@ -195,8 +223,13 @@ function parseXMLTags(content: string): FormMetadata | null {
     };
   }
 
+  // Generate unique instance ID for form state scoping
+  // Prevents form values from auto-populating when same field names appear in new metadata blocks
+  const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+
   return {
     type: 'form',
+    instanceId: formInstanceId,
     fields,
     cta,
   };
@@ -286,11 +319,36 @@ export function parseFormMetadata(rawText: string): ParsedMetadata {
       error: 'Invalid metadata structure',
       rawText: metadataContent,
     };
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : 'Failed to parse metadata';
+  } catch {
+    // JSON parsing failed - check if content was explicitly JSON
+    const trimmedContent = metadataContent.trim();
+    const isExplicitlyJson = trimmedContent.startsWith('{') || trimmedContent.startsWith('[');
+
+    if (isExplicitlyJson) {
+      // Explicitly JSON content that failed to parse - return empty form to keep chat moving
+      console.warn(
+        '[Parser] Metadata JSON parse failed. Returning empty form to keep chat moving.'
+      );
+      const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      return {
+        success: true,
+        metadata: {
+          type: 'form',
+          instanceId: formInstanceId,
+          fields: [],
+          cta: {
+            type: 'inline-text',
+            label: 'Continue →',
+          },
+        },
+        rawText: metadataContent,
+      };
+    }
+
+    // Not explicitly JSON and XML parsing already failed - return error (skip block)
     return {
       success: false,
-      error: `Parse error: ${errorMessage}`,
+      error: 'Unable to parse metadata (neither XML nor JSON format)',
       rawText: metadataContent,
     };
   }
@@ -323,41 +381,83 @@ export function extractAllMetadataBlocks(text: string): ParsedMetadata[] {
     }
 
     // Fallback: Try parsing as JSON (for backward compatibility and JSON-form metadata)
-    try {
-      const parsed = JSON.parse(metadataContent) as unknown;
+    // Only attempt JSON parsing if content explicitly starts with JSON delimiters
+    const trimmedContent = metadataContent.trim();
+    const isExplicitlyJson = trimmedContent.startsWith('{') || trimmedContent.startsWith('[');
 
-      // Check if it's the new format
-      if (parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'form') {
-        results.push({
-          success: true,
-          metadata: parsed as FormMetadata,
-          rawText: metadataContent,
-        });
-        return;
-      }
+    if (isExplicitlyJson) {
+      try {
+        const parsed = JSON.parse(metadataContent) as unknown;
 
-      // Old format - convert if possible
-      const oldFormat = parsed as { formId?: string; title?: string; fields?: unknown[] };
-      if (oldFormat.fields && Array.isArray(oldFormat.fields)) {
-        // Convert old format to new format (basic conversion)
+        // Check if it's the new format
+        if (parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'form') {
+          results.push({
+            success: true,
+            metadata: parsed as FormMetadata,
+            rawText: metadataContent,
+          });
+          return;
+        }
+
+        // Old format - convert if possible
+        const oldFormat = parsed as { formId?: string; title?: string; fields?: unknown[] };
+        if (oldFormat.fields && Array.isArray(oldFormat.fields)) {
+          // Convert old format to new format (basic conversion)
+          results.push({
+            success: true,
+            metadata: {
+              type: 'form',
+              fields: oldFormat.fields as FormMetadata['fields'],
+              cta: {
+                type: 'inline-text',
+                label: 'Confirm client details to continue →',
+              },
+            },
+            rawText: metadataContent,
+          });
+          return;
+        }
+
+        // JSON parse succeeded but structure is invalid - return empty form to keep chat moving
+        console.warn(
+          '[Parser] Metadata JSON structure invalid. Returning empty form to keep chat moving.'
+        );
+        const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         results.push({
           success: true,
           metadata: {
             type: 'form',
-            fields: oldFormat.fields as FormMetadata['fields'],
+            instanceId: formInstanceId,
+            fields: [],
             cta: {
               type: 'inline-text',
-              label: 'Confirm client details to continue →',
+              label: 'Continue →',
             },
           },
           rawText: metadataContent,
         });
-        return;
+      } catch {
+        // JSON parsing failed for explicitly JSON content - return empty form to keep chat moving
+        console.warn(
+          '[Parser] Metadata JSON parse failed. Returning empty form to keep chat moving.'
+        );
+        const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        results.push({
+          success: true,
+          metadata: {
+            type: 'form',
+            instanceId: formInstanceId,
+            fields: [],
+            cta: {
+              type: 'inline-text',
+              label: 'Continue →',
+            },
+          },
+          rawText: metadataContent,
+        });
       }
-    } catch {
-      // JSON parsing failed - not a JSON metadata block, skip it
-      // This is expected for XML-only metadata blocks
     }
+    // If not explicitly JSON and XML parsing failed, skip this block (don't create empty form)
   });
 
   return results;

@@ -317,6 +317,7 @@ class ConversationHistory(SQLModel, table=True):
     tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
     role: str = Field(max_length=50)
     content: str
+    type: str = Field(max_length=50, default="chatMessage")
     model_used: Optional[str] = Field(default=None, max_length=100)
     token_count: Optional[int] = Field(default=None)
     created_at: datetime = Field(
