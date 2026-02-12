@@ -71,6 +71,16 @@ def create_app() -> FastAPI:
         redoc_url="/redoc",
     )
 
+    @app.get("/", tags=["Health"])
+    async def root():
+        """Root endpoint for server status."""
+        return {"message": "Server successfully running"}
+
+    @app.get("/health", tags=["Health"])
+    async def health_check():
+        """Health check endpoint for readiness/liveness probes."""
+        return {"status": "ok"}
+
     # Configure CORS based on environment
     # Development: Allow all origins for testing
     # Production: Restrict to configured origins
