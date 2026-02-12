@@ -1,7 +1,7 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC, ReactNode } from 'react';
 
-import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
+import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */

@@ -8,7 +8,7 @@ import type {
   StrategyFlowEdge,
   StrategyFlowPhase,
   StrategyFlowStep,
-} from './strategyFlowTypes';
+} from './journeyFlowTypes';
 
 export interface StepItemLike {
   'Step No.': string;

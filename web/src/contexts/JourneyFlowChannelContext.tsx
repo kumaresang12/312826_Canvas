@@ -1,17 +1,17 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useEffect } from 'react';
 
-import type { StrategyFlowDocument } from '../utils/strategyFlowTypes';
+import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
-} from '../utils/strategyFlowTypes';
+} from '../utils/journeyFlowTypes';
 
-import { useStrategyFlowStore } from './StrategyFlowStoreContext';
+import { useStrategyFlowStore } from './JourneyFlowStoreContext';
 
-import strategyFlowJson from '../data/strategy-flow.json';
+import strategyFlowJson from '../data/journey-flow.json';
 
-/** Validated strategy-flow.json (normalized: phases [], edges from mapStepId) as default. */
+/** Validated journey-flow.json (normalized: phases [], edges from mapStepId) as default. */
 const defaultStrategyFlowDoc = parseAndValidateStrategyFlow(
   normalizeStrategyFlowDocument(strategyFlowJson as unknown)
 ) as StrategyFlowDocument | null;
@@ -19,9 +19,9 @@ const defaultStrategyFlowDoc = parseAndValidateStrategyFlow(
 /** Console helper: call from DevTools to load a strategy flow onto the canvas (temporary/testing). */
 declare global {
   interface Window {
-    /** Load strategy flow to canvas. Call with no args to load strategy-flow.json; or pass a doc. */
+    /** Load strategy flow to canvas. Call with no args to load journey-flow.json; or pass a doc. */
     loadStrategyFlowToCanvas?: (doc?: StrategyFlowDocument) => void;
-    /** Default strategy flow from strategy-flow.json (for console: loadStrategyFlowToCanvas(STRATEGY_FLOW_JSON)). */
+    /** Default strategy flow from journey-flow.json (for console: loadStrategyFlowToCanvas(STRATEGY_FLOW_JSON)). */
     STRATEGY_FLOW_JSON?: StrategyFlowDocument;
   }
 }
@@ -84,7 +84,7 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
         );
       } else {
         console.warn(
-          '[loadStrategyFlowToCanvas] No document to load. strategy-flow.json may be invalid (check phases, steps, edges).'
+          '[loadStrategyFlowToCanvas] No document to load. journey-flow.json may be invalid (check phases, steps, edges).'
         );
       }
     };

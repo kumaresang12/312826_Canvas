@@ -1,7 +1,7 @@
 import type { NodeProps } from '@xyflow/react';
 import React, { useCallback, useState } from 'react';
 
-import type { PhaseNodeData } from '../../utils/strategyFlowToReactFlow';
+import type { PhaseNodeData } from '../../utils/journeyFlowToReactFlow';
 
 /**
  * Phase group node: container with colored dot and editable title (Figma style).

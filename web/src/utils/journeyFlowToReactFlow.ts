@@ -1,5 +1,5 @@
 /**
- * Converts strategy-flow.json document to React Flow nodes and edges.
+ * Converts journey-flow.json document to React Flow nodes and edges.
  * Layout: horizontal linear flow (top-level steps only, left to right).
  */
 
@@ -9,7 +9,7 @@ import type {
   StrategyFlowDocument,
   StrategyFlowPhase,
   StrategyFlowStep,
-} from './strategyFlowTypes';
+} from './journeyFlowTypes';
 
 /** Layout constants for horizontal linear flow (design: single row of steps). */
 export const LINEAR_STEP_WIDTH = 70;

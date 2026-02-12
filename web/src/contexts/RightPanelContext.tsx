@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useState } from 'react';
 
-import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
+import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
 /**
  * Right Panel Content Types

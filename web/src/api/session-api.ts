@@ -5,11 +5,15 @@
 
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
-import type { StrategyFlowDocument } from '../utils/strategyFlowTypes';
+import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   isJourneyDetailsListResponse,
   journeyDetailsApiResponseToStrategyFlowDocument,
-} from '../utils/strategyFlowFromApi';
+} from '../utils/journeyFlowFromApi';
+
+/** Source of truth for mock: steps-only; we normalize (edges, phases) at fetch time. */
+import mockStepsData from '../data/journey-flow.json';
 
 // In development, Vite proxy will forward /v1/* requests to http://localhost:8000
 // In production, use environment variable VITE_API_BASE_URL if needed
@@ -252,7 +256,7 @@ export function useCreateChatSession() {
 // JOURNEY API (for chat → canvas: fetch journey details by id)
 // ============================================================================
 
-/** Local mock: use journeyId "mock" in dev – fetches /strategy-flow.json so the request appears in Network tab. */
+/** Local mock: use journeyId "mock" in dev – uses src/data/journey-flow.json (steps only) and normalizes at fetch time. */
 const JOURNEY_MOCK_ID = 'mock';
 
 export function useGetJourneyDetails() {
@@ -260,13 +264,8 @@ export function useGetJourneyDetails() {
 
   return async (journeyId: string, projectId?: string): Promise<StrategyFlowDocument> => {
     if (import.meta.env.DEV && journeyId === JOURNEY_MOCK_ID) {
-      const response = await fetch('/strategy-flow.json', {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-      });
-      if (!response.ok) throw new Error(`Mock journey fetch failed: ${response.status}`);
-      const data = await response.json();
-      return (data.strategyFlow ?? data) as StrategyFlowDocument;
+      // Backend returns only steps; we build edges and full document dynamically each time.
+      return normalizeStrategyFlowDocument(mockStepsData);
     }
 
     const token = getAccessToken();
@@ -300,10 +299,11 @@ export function useGetJourneyDetails() {
     const data = await response.json();
     // Backend may return { strategyFlow: ... }, the document directly, or { steps: JourneyStepFromApi[], ... }
     const raw = data.strategyFlow ?? data;
-    if (isJourneyDetailsListResponse(raw)) {
-      return journeyDetailsApiResponseToStrategyFlowDocument(raw);
-    }
-    return raw as StrategyFlowDocument;
+    const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
+      ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
+      : (raw as StrategyFlowDocument);
+    // Normalize so edges and phases are always derived consistently (steps-only or partial → full doc).
+    return normalizeStrategyFlowDocument(doc);
   };
 }
 

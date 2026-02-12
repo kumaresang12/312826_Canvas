@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useState } from 'react';
 
-import type { StrategyFlowDocument } from '../utils/strategyFlowTypes';
-import { getEmptyStrategyFlowDocument } from '../utils/strategyFlowTypes';
+import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { getEmptyStrategyFlowDocument } from '../utils/journeyFlowTypes';
 
 /**
  * Central state for the strategy flow document (e.g. from API response).

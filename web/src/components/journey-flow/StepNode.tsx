@@ -2,7 +2,7 @@ import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdChevronRight, MdMoreVert } from 'react-icons/md';
 
-import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
+import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 
 import journeyStepsSvg from '../../assets/journey-steps.svg';
 
@@ -79,7 +79,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
         className="strategy-flow-step-handle"
       />
       <div className="strategy-flow-step-node__box">
-        {selected && (
+        {selected && SHOW_STEP_MENU && (
           <button
             type="button"
             className="strategy-flow-step-node__menu-trigger nodrag"

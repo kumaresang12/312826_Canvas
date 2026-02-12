@@ -9,7 +9,7 @@ import type {
   StrategyFlowExecution,
   StrategyFlowPhase,
   StrategyFlowStep,
-} from './strategyFlowTypes';
+} from './journeyFlowTypes';
 
 /** Agent as returned by the API */
 export interface JourneyStepAgentFromApi {
@@ -109,7 +109,7 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
     }
   });
 
-  // Execution shape as in strategy-flow.json (optional; minimal when from API)
+  // Execution shape as in journey-flow.json (optional; minimal when from API)
   const execution: StrategyFlowExecution = {
     stepStates: Object.fromEntries(
       apiSteps

@@ -9,7 +9,7 @@ import {
 } from '../mock-llm-form/streamMetadataDetector';
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
-import type { StrategyFlowDocument } from '../utils/strategyFlowTypes';
+import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { processStreamedJSON } from '../utils/streamDecoder';
 
 import { useSSE, type SSEMessage } from './useSSE';

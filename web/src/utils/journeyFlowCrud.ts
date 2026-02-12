@@ -1,13 +1,13 @@
 /**
- * CRUD helpers for strategy-flow.json.
+ * CRUD helpers for journey-flow.json.
  * Insert at specific location, remove, reorder — each returns a validated document.
  */
 import type {
   StrategyFlowDocument,
   StrategyFlowStep,
   InsertStepPayload,
-} from './strategyFlowTypes';
-import { validateStrategyFlow } from './strategyFlowTypes';
+} from './journeyFlowTypes';
+import { validateStrategyFlow } from './journeyFlowTypes';
 
 function nextStepId(prefix: string, existingIds: Set<string>): string {
   let n = 1;

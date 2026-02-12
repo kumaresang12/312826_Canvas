@@ -21,6 +21,55 @@
   min-height: 0;
 }
 
+/* Empty state: journey loader with background graphic, icon, title, subtitle */
+.strategy-flow-view--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #fff;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: min(80vmin, 480px);
+
+  .journey-flow-empty__content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2rem;
+    max-width: 520px;
+  }
+
+  .journey-flow-empty__icon {
+    margin-bottom: 1.25rem;
+    flex-shrink: 0;
+
+    svg {
+      display: block;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
+    }
+  }
+
+  .journey-flow-empty__title {
+    margin: 0 0 0.5rem;
+    font-family: 'Graphik', var(--font-family-primary, system-ui), sans-serif;
+    font-size: 1.75rem;
+    font-weight: 400;
+    line-height: 1.25;
+    color: #333;
+  }
+
+  .journey-flow-empty__subtitle {
+    margin: 0;
+    font-family: 'Graphik', var(--font-family-primary, system-ui), sans-serif;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.5;
+    color: #666;
+  }
+}
+
 
 /* Hidden SVG defs for edge arrow markers (in document so url(#id) resolves) */
 .strategy-flow-edge-markers-defs {

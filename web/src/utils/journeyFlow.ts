@@ -1,6 +1,6 @@
 /**
  * Strategy flow: types, validation, and CRUD.
- * Use this module to validate strategy-flow.json and perform insert, remove, reorder, move.
+ * Use this module to validate journey-flow.json and perform insert, remove, reorder, move.
  */
 
 export type {
@@ -14,13 +14,13 @@ export type {
   InsertStepPayload,
   ValidationResult,
   ValidationError,
-} from './strategyFlowTypes';
+} from './journeyFlowTypes';
 
 export {
   validateStrategyFlow,
   assertValidStrategyFlow,
   parseAndValidateStrategyFlow,
-} from './strategyFlowTypes';
+} from './journeyFlowTypes';
 
 export {
   insertStepAt,
@@ -29,5 +29,5 @@ export {
   moveStepTo,
   duplicateStep,
   generateStepId,
-} from './strategyFlowCrud';
-export type { RemoveStepOptions, DuplicateStepOptions } from './strategyFlowCrud';
+} from './journeyFlowCrud';
+export type { RemoveStepOptions, DuplicateStepOptions } from './journeyFlowCrud';

@@ -23,7 +23,7 @@ import AppShell from '../components/AppShell';
  *    - If null/empty: call PUT /v1/projects/{project_id}/chat-session, receive chat_id, then initialize
  * 4. First chatbot message must be the user's input from Home page (only once, not on refresh)
  */
-const StrategyPage: React.FC = () => {
+const JourneyPage: React.FC = () => {
   const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
@@ -254,4 +254,4 @@ const StrategyPage: React.FC = () => {
   );
 };
 
-export default StrategyPage;
+export default JourneyPage;

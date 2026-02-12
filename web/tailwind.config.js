@@ -16,5 +16,12 @@ export default {
     // Include shared components in content scanning
     '../library/components/**/*.{js,ts,jsx,tsx}',
   ],
+  theme: {
+    extend: {
+      fontFamily: {
+        sans: ['Graphik', 'var(--font-family-primary)', 'sans-serif'],
+      },
+    },
+  },
   plugins: [],
 };

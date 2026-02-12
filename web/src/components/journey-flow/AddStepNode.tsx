@@ -2,7 +2,7 @@ import type { NodeProps } from '@xyflow/react';
 import React from 'react';
 import { MdAdd } from 'react-icons/md';
 
-import type { AddStepNodeData } from '../../utils/strategyFlowToReactFlow';
+import type { AddStepNodeData } from '../../utils/journeyFlowToReactFlow';
 
 /**
  * Add-step button node: circular plus icon to the right of the last step.

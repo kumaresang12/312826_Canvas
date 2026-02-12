@@ -12,12 +12,13 @@ import {
 } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
+import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useSession } from '../hooks/useSession';
 
 import ErrorState from './ErrorState';
 import StepConfigurationAccordion from './StepConfigurationAccordion';
-import StrategyFlowView from './strategy-flow/StrategyFlowView';
+import JourneyFlowView from './journey-flow/JourneyFlowView';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -47,6 +48,7 @@ const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeTab, setActiveTab] = useState<CanvasTab>('journey-canvas');
+  const { document: journeyDocument } = useStrategyFlowStore();
   const { projectId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -164,8 +166,8 @@ const Canvas: React.FC<CanvasProps> = ({
         ) : activeTab === 'journey-canvas' ? (
           <div className="app-canvas__content-body app-canvas__flow-and-detail">
             <div className="app-canvas__strategy-flow-wrapper">
-              <StrategyFlowView />
-              <StepConfigurationAccordion />
+              <JourneyFlowView />
+              {journeyDocument !== null && <StepConfigurationAccordion />}
             </div>
             {isLoading && (
               <div

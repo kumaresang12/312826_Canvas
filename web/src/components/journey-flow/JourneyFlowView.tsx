@@ -13,7 +13,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
-import { useStrategyFlowStore } from '../../contexts/StrategyFlowStoreContext';
+import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import {
   addStepAtEnd,
   copyStep,
@@ -25,10 +25,13 @@ import {
   renumberNestedAfterMove,
   renumberSeriesAfterMove,
   renumberSourceSiblingsAfterMove,
-} from '../../utils/strategyFlowCrud';
-import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
-import { LINEAR_SLOT_WIDTH, strategyFlowToReactFlow } from '../../utils/strategyFlowToReactFlow';
-import type { StrategyFlowStep } from '../../utils/strategyFlowTypes';
+} from '../../utils/journeyFlowCrud';
+import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
+import { LINEAR_SLOT_WIDTH, strategyFlowToReactFlow } from '../../utils/journeyFlowToReactFlow';
+import type { StrategyFlowStep } from '../../utils/journeyFlowTypes';
+
+import journeyLoaderBg from '../../assets/journey-loader-text.svg';
+import journeyHexagonSvg from '../../assets/journey-hexagon.svg';
 
 import FinishNode from './FinishNode';
 import SingleLineEdge from './SingleLineEdge';
@@ -65,7 +68,7 @@ function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
 }
 
 /**
- * Strategy flowchart view: loads strategy-flow.json and renders a horizontal linear flow of steps.
+ * Strategy flowchart view: loads journey-flow.json and renders a horizontal linear flow of steps.
  */
 export interface StrategyFlowViewProps {
   /** When set, step details are shown in the bottom panel instead of the right panel. */
@@ -76,20 +79,14 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   const { openStepConfig } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
 
-  // No flow loaded yet: show empty canvas until triggered (journey event, loadStrategyFlowToCanvas, etc.)
-  if (storeDocument === null) {
-    return (
-      <div className="strategy-flow-view strategy-flow-view--empty" data-state="empty" />
-    );
-  }
-
+  // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
+  const [nodes, setNodes] = useState<Node[]>([]);
+  const [edges, setEdges] = useState<ReturnType<typeof strategyFlowToReactFlow>['edges']>([]);
   const doc = storeDocument;
-  const [nodes, setNodes] = useState<Node[]>(() => strategyFlowToReactFlow(doc).nodes);
-  const [edges, setEdges] = useState(() => strategyFlowToReactFlow(doc).edges);
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
-      if (node.type !== 'stepNode') return;
+      if (node.type !== 'stepNode' || !doc) return;
       const stepId = node.id;
       const step = doc.steps.find((s) => s.id === stepId);
       if (!step) return;
@@ -100,7 +97,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         openStepConfig({ stepId, phaseId, step });
       }
     },
-    [doc.steps, openStepConfig, onStepSelect]
+    [doc?.steps, openStepConfig, onStepSelect]
   );
 
   const handleCopyStep = useCallback(
@@ -177,6 +174,11 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   }, [updateDocument]);
 
   useEffect(() => {
+    if (!doc) {
+      setNodes([]);
+      setEdges([]);
+      return;
+    }
     const { nodes: nextNodes, edges: nextEdges } = strategyFlowToReactFlow(doc);
     const nodesWithHandlers = nextNodes.map((n) => {
       if (n.type === 'stepNode') {
@@ -214,7 +216,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
 
   const onNodeDragStop = useCallback(
     (_: React.MouseEvent, draggedNode: Node) => {
-      if (draggedNode.type !== 'stepNode') return;
+      if (draggedNode.type !== 'stepNode' || !doc) return;
 
       const stepId = draggedNode.id;
       const draggedStep = doc.steps.find((s) => s.id === stepId);
@@ -300,13 +302,32 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
           targetParentStepId,
           targetIndex
         );
-        setDoc(nextDoc);
+        updateDocument(() => nextDoc);
       } catch {
         // Move invalid; doc unchanged, effect will reset nodes
       }
     },
     [doc, nodes]
   );
+
+  // No flow loaded yet: show journey loader (design with background, icon, title, subtitle)
+  if (doc === null) {
+    return (
+      <div
+        className="strategy-flow-view strategy-flow-view--empty"
+        data-state="empty"
+        style={{ backgroundImage: `url(${journeyLoaderBg})` }}
+      >
+        <div className="journey-flow-empty__content">
+          <div className="journey-flow-empty__icon" aria-hidden>
+            <img src={journeyHexagonSvg} alt="" width={40} height={40} />
+          </div>
+          <h2 className="journey-flow-empty__title">Start your reinvention journey</h2>
+          <p className="journey-flow-empty__subtitle">Leverage intelligence, signals, and agents to drive change</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="strategy-flow-view">

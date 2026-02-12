@@ -5,12 +5,12 @@ import { useGetJourneyDetails } from '../api/session-api';
 import type { JourneyEventPayload } from '../constants/journeyEvents';
 import { isJourneyEventPayload } from '../constants/journeyEvents';
 import { RightPanelProvider } from '../contexts/RightPanelContext';
-import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/StrategyFlowChannelContext';
-import { StrategyFlowStoreProvider } from '../contexts/StrategyFlowStoreContext';
+import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
+import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
-import { parseAndValidateStrategyFlow } from '../utils/strategyFlowTypes';
-import { stepsArrayToStrategyFlowDocument } from '../utils/strategyFlowFromSteps';
+import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
+import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 
 import Canvas from './Canvas';
 import Header from './Header';
@@ -105,12 +105,12 @@ const AppShellInner: React.FC = () => {
   const activeTabMessagesForEmit = session?.messages || [];
   useEmitStrategyFlowFromChat(activeTabMessagesForEmit, session?.projectId);
 
-  // Dev-only: window.triggerJourneyEvent({ type, journeyId, phaseId? }) — use journeyId "mock" to load strategy-flow.json
+  // Dev-only: real implementation for window.triggerJourneyEvent (stub is set in main.tsx so it's never "not defined")
   const getJourneyDetails = useGetJourneyDetails();
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    (window as Window & { triggerJourneyEvent?: (payload: JourneyEventPayload) => Promise<void> }).triggerJourneyEvent = async (payload) => {
+    const impl = async (payload: JourneyEventPayload) => {
       if (!isJourneyEventPayload(payload)) {
         console.warn('[triggerJourneyEvent] Invalid payload. Use { type: "journey_created" | "journey_updated", journeyId: string, phaseId?: string }. For local mock use journeyId: "mock"');
         return;
@@ -128,8 +128,9 @@ const AppShellInner: React.FC = () => {
         console.error('[triggerJourneyEvent] Failed:', err);
       }
     };
+    (window as Window & { __triggerJourneyEventImpl?: typeof impl }).__triggerJourneyEventImpl = impl;
     return () => {
-      delete (window as Window & { triggerJourneyEvent?: unknown }).triggerJourneyEvent;
+      delete (window as Window & { __triggerJourneyEventImpl?: unknown }).__triggerJourneyEventImpl;
     };
   }, [getJourneyDetails, loadStrategyFlowFromChat, session?.projectId]);
 

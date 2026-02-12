@@ -3,9 +3,9 @@ import type { FC } from 'react';
 import { useCallback } from 'react';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
-import strategyFlowJson from '../data/strategy-flow.json';
-import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/strategyFlowTypes';
-import { assertValidStrategyFlow, normalizeStrategyFlowDocument } from '../utils/strategyFlowTypes';
+import strategyFlowJson from '../data/journey-flow.json';
+import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/journeyFlowTypes';
+import { assertValidStrategyFlow, normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 
 function getInitialDoc(): StrategyFlowDocument {
   const raw = strategyFlowJson as unknown;

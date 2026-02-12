@@ -1,5 +1,5 @@
 /**
- * Types and validation for strategy-flow.json.
+ * Types and validation for journey-flow.json.
  * Types are designed so CRUD (insert at location, remove, reorder) keeps the document valid.
  * Validation ensures unique IDs, valid phaseId/parentStepId references, and valid edges.
  */
@@ -257,7 +257,7 @@ export function assertValidStrategyFlow(doc: unknown): asserts doc is StrategyFl
   const result = validateStrategyFlow(doc);
   if (!result.valid) {
     const msg = result.errors.map((e) => `${e.path}: ${e.message}`).join('; ');
-    throw new Error(`Invalid strategy-flow: ${msg}`);
+    throw new Error(`Invalid journey-flow: ${msg}`);
   }
 }
 
@@ -288,7 +288,7 @@ export function getEmptyStrategyFlowDocument(): StrategyFlowDocument {
  * - phases: always set to [] (no phases).
  * - edges: if missing, derived from steps' mapStepId (source = mapStepId, target = step id).
  * - workflow / $schema / version: defaults if missing.
- * Use before validation when loading strategy-flow.json or API response that may have only steps.
+ * Use before validation when loading journey-flow.json or API response that may have only steps.
  */
 export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocument {
   if (raw == null || typeof raw !== 'object') {
