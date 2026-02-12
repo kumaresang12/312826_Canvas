@@ -16,6 +16,7 @@ interface DynamicFormRendererProps {
   formId: string;
   onFormSubmit?: (responseText: string) => void;
   validationErrors?: ValidationErrors; // Optional validation errors from parent
+  isSubmitted?: boolean; // Whether form has been submitted (triggers error border display)
 }
 
 /**
@@ -26,6 +27,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   formId,
   onFormSubmit: _onFormSubmit,
   validationErrors: externalErrors,
+  isSubmitted = false,
 }) => {
   const { state } = useLLMForm();
   const { getInstanceValues, setFieldValue } = useMetadataFormStore();
@@ -50,7 +52,18 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   }, [form.fields, formState, instanceId]);
 
   // Use external errors if provided, otherwise use computed errors
-  const validationErrors = externalErrors || computedErrors;
+  const allErrors = externalErrors || computedErrors;
+
+  // Helper to check if field should show error border (no text, just visual indicator)
+  const shouldShowErrorBorder = useCallback(
+    (fieldId: string): boolean => {
+      const hasError = !!allErrors[fieldId];
+      // Show red border only if: field has error AND form is submitted
+      // After submit, live validation will remove borders as user corrects
+      return hasError && isSubmitted;
+    },
+    [allErrors, isSubmitted]
+  );
 
   // Note: We don't initialize or reset instance values here
   // The store auto-initializes instances on first setFieldValue call
@@ -59,6 +72,8 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   const handleInputChange = useCallback(
     (fieldId: string, value: string) => {
       setFieldValue(instanceId, fieldId, value);
+      // After form is submitted, live validation will automatically update
+      // Red borders will disappear as user corrects fields (via shouldShowErrorBorder)
     },
     [setFieldValue, instanceId]
   );
@@ -66,6 +81,8 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   const handleSelectChange = useCallback(
     (fieldId: string, value: string) => {
       setFieldValue(instanceId, fieldId, value);
+      // After form is submitted, live validation will automatically update
+      // Red borders will disappear as user corrects fields (via shouldShowErrorBorder)
     },
     [setFieldValue, instanceId]
   );
@@ -75,6 +92,8 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
       const currentArray = (formState[fieldId] as string[]) || [];
       const newArray = checked ? [...currentArray, value] : currentArray.filter((v) => v !== value);
       setFieldValue(instanceId, fieldId, newArray);
+      // After form is submitted, live validation will automatically update
+      // Red borders will disappear as user corrects fields (via shouldShowErrorBorder)
     },
     [setFieldValue, instanceId, formState]
   );
@@ -84,6 +103,8 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
       if (!files) return;
       const fileArray = Array.from(files);
       setFieldValue(instanceId, fieldId, fileArray);
+      // After form is submitted, live validation will automatically update
+      // Red borders will disappear as user corrects fields (via shouldShowErrorBorder)
     },
     [setFieldValue, instanceId]
   );
@@ -133,21 +154,15 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                         : 'text'
               }
               className={`mock-form-client__input ${
-                validationErrors[field.id] ? 'mock-form-client__input--error' : ''
+                shouldShowErrorBorder(field.id) ? 'mock-form-client__input--error' : ''
               }`}
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleInputChange(field.id, e.target.value)}
               placeholder={field.placeholder || ''}
               aria-label={field.label}
               required={field.required}
-              aria-invalid={validationErrors[field.id] ? 'true' : 'false'}
-              aria-describedby={validationErrors[field.id] ? `${field.id}-error` : undefined}
+              aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             />
-            {validationErrors[field.id] && (
-              <div id={`${field.id}-error`} className="mock-form-client__field-error" role="alert">
-                {validationErrors[field.id]}
-              </div>
-            )}
           </div>
         );
 
@@ -164,14 +179,13 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             <select
               id={field.id}
               className={`mock-form-client__input ${
-                validationErrors[field.id] ? 'mock-form-client__input--error' : ''
+                shouldShowErrorBorder(field.id) ? 'mock-form-client__input--error' : ''
               }`}
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleSelectChange(field.id, e.target.value)}
               aria-label={field.label}
               required={field.required}
-              aria-invalid={validationErrors[field.id] ? 'true' : 'false'}
-              aria-describedby={validationErrors[field.id] ? `${field.id}-error` : undefined}
+              aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             >
               <option value="">Select an option...</option>
               {selectOptions.map((option) => (
@@ -180,11 +194,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                 </option>
               ))}
             </select>
-            {validationErrors[field.id] && (
-              <div id={`${field.id}-error`} className="mock-form-client__field-error" role="alert">
-                {validationErrors[field.id]}
-              </div>
-            )}
           </div>
         );
       }
@@ -226,11 +235,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                 <div className="mock-form-client__helper-text">{field.placeholder}</div>
               )}
             </div>
-            {validationErrors[field.id] && (
-              <div id={`${field.id}-error`} className="mock-form-client__field-error" role="alert">
-                {validationErrors[field.id]}
-              </div>
-            )}
           </div>
         );
       }
@@ -267,11 +271,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                 );
               })}
             </div>
-            {validationErrors[field.id] && (
-              <div id={`${field.id}-error`} className="mock-form-client__field-error" role="alert">
-                {validationErrors[field.id]}
-              </div>
-            )}
           </fieldset>
         );
       }
@@ -308,11 +307,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                 );
               })}
             </div>
-            {validationErrors[field.id] && (
-              <div id={`${field.id}-error`} className="mock-form-client__field-error" role="alert">
-                {validationErrors[field.id]}
-              </div>
-            )}
           </fieldset>
         );
       }
@@ -327,7 +321,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             <textarea
               id={field.id}
               className={`mock-form-client__textarea ${
-                validationErrors[field.id] ? 'mock-form-client__textarea--error' : ''
+                shouldShowErrorBorder(field.id) ? 'mock-form-client__textarea--error' : ''
               }`}
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleInputChange(field.id, e.target.value)}
@@ -335,14 +329,8 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
               aria-label={field.label}
               rows={4}
               required={field.required}
-              aria-invalid={validationErrors[field.id] ? 'true' : 'false'}
-              aria-describedby={validationErrors[field.id] ? `${field.id}-error` : undefined}
+              aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             />
-            {validationErrors[field.id] && (
-              <div id={`${field.id}-error`} className="mock-form-client__field-error" role="alert">
-                {validationErrors[field.id]}
-              </div>
-            )}
           </div>
         );
 

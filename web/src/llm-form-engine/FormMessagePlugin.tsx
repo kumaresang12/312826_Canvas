@@ -42,6 +42,7 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   const [validationErrors, setValidationErrors] = React.useState<
     Record<string, Record<string, string>>
   >({});
+  const [isSubmitted, setIsSubmitted] = React.useState(false);
 
   // Only process assistant messages
   if (message.role !== 'assistant') {
@@ -139,6 +140,7 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
                 }
               }}
               validationErrors={validationErrors[formToRender.instanceId || formId]}
+              isSubmitted={isSubmitted}
             />
           </div>
         );
@@ -155,6 +157,9 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
             }}
             onValidationErrorsChange={(errors) => {
               setValidationErrors(errors);
+            }}
+            onIsSubmittedChange={(submitted) => {
+              setIsSubmitted(submitted);
             }}
           />
         </div>

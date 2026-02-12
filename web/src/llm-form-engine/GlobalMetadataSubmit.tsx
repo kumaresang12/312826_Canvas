@@ -15,6 +15,8 @@ interface GlobalMetadataSubmitProps {
   allForms: FormWithId[];
   onFormSubmit?: (responseText: string) => void;
   onValidationErrorsChange?: (errors: Record<string, ValidationErrors>) => void;
+  onIsSubmittedChange?: (isSubmitted: boolean) => void;
+  isSubmitted?: boolean; // Controlled from parent if needed
 }
 
 /**
@@ -27,11 +29,17 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
   allForms,
   onFormSubmit,
   onValidationErrorsChange,
+  onIsSubmittedChange,
+  isSubmitted: externalIsSubmitted,
 }) => {
   const { getInstanceValues } = useMetadataFormStore();
   const [formErrors, setFormErrors] = useState<Record<string, ValidationErrors>>({});
+  const [internalIsSubmitted, setInternalIsSubmitted] = useState(false);
 
-  // Check if all forms are valid
+  // Use external isSubmitted if provided, otherwise use internal state
+  const isSubmitted = externalIsSubmitted ?? internalIsSubmitted;
+
+  // Check if all forms are valid (for button state, but don't show errors until submit)
   const areAllFormsValid = allForms.every((form) => {
     const instanceId = form.instanceId || form.formId;
     const instanceValues = getInstanceValues(instanceId);
@@ -39,6 +47,15 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
   });
 
   const handleCTAClick = useCallback(() => {
+    // Set isSubmitted flag - this triggers error display
+    const newIsSubmitted = true;
+    if (externalIsSubmitted === undefined) {
+      setInternalIsSubmitted(newIsSubmitted);
+    }
+    if (onIsSubmittedChange) {
+      onIsSubmittedChange(newIsSubmitted);
+    }
+
     // Validate all forms before submission
     const allErrors: Record<string, ValidationErrors> = {};
     let hasErrors = false;
@@ -58,7 +75,7 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
     if (hasErrors) {
       setFormErrors(allErrors);
 
-      // Notify parent of validation errors
+      // Notify parent of validation errors and submission state
       if (onValidationErrorsChange) {
         onValidationErrorsChange(allErrors);
       }
@@ -78,7 +95,7 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
       return; // 🚫 STOP submit
     }
 
-    // Clear any previous errors
+    // Clear any previous errors on successful validation
     setFormErrors({});
     if (onValidationErrorsChange) {
       onValidationErrorsChange({});
@@ -126,24 +143,32 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
     }
   }, [allForms, getInstanceValues, onFormSubmit, onValidationErrorsChange]);
 
-  // Clear errors when form values change
+  // Clear errors when form values change (after submission)
   useEffect(() => {
-    if (Object.keys(formErrors).length > 0 && areAllFormsValid) {
+    if (isSubmitted && Object.keys(formErrors).length > 0 && areAllFormsValid) {
       setFormErrors({});
       if (onValidationErrorsChange) {
         onValidationErrorsChange({});
       }
     }
-  }, [areAllFormsValid, formErrors, onValidationErrorsChange]);
+  }, [areAllFormsValid, formErrors, isSubmitted, onValidationErrorsChange]);
+
+  // Check if there are any errors to show summary
+  // Count total errors across all forms
+  const totalErrors = Object.values(formErrors).reduce(
+    (sum, errors) => sum + Object.keys(errors).length,
+    0
+  );
+  const hasErrors = totalErrors > 0 && isSubmitted;
 
   return (
     <div className="mock-form-client__global-cta-wrapper">
-      <button
-        type="button"
-        className="mock-form-client__cta"
-        onClick={handleCTAClick}
-        disabled={!areAllFormsValid}
-      >
+      {hasErrors && (
+        <div className="mock-form-client__validation-summary" role="alert">
+          Please complete required fields to continue
+        </div>
+      )}
+      <button type="button" className="mock-form-client__cta" onClick={handleCTAClick}>
         Confirm client details to continue →
       </button>
     </div>

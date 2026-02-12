@@ -198,6 +198,17 @@
   font-family: var(--font-family-primary, sans-serif);
 }
 
+// Validation summary message
+.mock-form-client__validation-summary {
+  font-size: var(--font-size-body-sm, 0.75rem);
+  color: var(--color-error, #dc2626);
+  margin-bottom: var(--spacing-sm, 0.5rem);
+  padding: var(--spacing-xs, 0.25rem) 0;
+  line-height: 1.4;
+  font-family: var(--font-family-primary, sans-serif);
+  font-weight: var(--font-weight-body-md, 400);
+}
+
 // Label-only field for unsupported types
 // Renders only the label without any input component
 .mock-form-client__field-label-only {
