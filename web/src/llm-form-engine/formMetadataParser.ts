@@ -320,20 +320,35 @@ export function parseFormMetadata(rawText: string): ParsedMetadata {
       rawText: metadataContent,
     };
   } catch {
-    // Harden JSON fallback parsing - never return null when metadata exists
-    console.warn('[Parser] Metadata JSON parse failed. Returning empty form to keep chat moving.');
-    const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-    return {
-      success: true,
-      metadata: {
-        type: 'form',
-        instanceId: formInstanceId,
-        fields: [],
-        cta: {
-          type: 'inline-text',
-          label: 'Continue →',
+    // JSON parsing failed - check if content was explicitly JSON
+    const trimmedContent = metadataContent.trim();
+    const isExplicitlyJson = trimmedContent.startsWith('{') || trimmedContent.startsWith('[');
+
+    if (isExplicitlyJson) {
+      // Explicitly JSON content that failed to parse - return empty form to keep chat moving
+      console.warn(
+        '[Parser] Metadata JSON parse failed. Returning empty form to keep chat moving.'
+      );
+      const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      return {
+        success: true,
+        metadata: {
+          type: 'form',
+          instanceId: formInstanceId,
+          fields: [],
+          cta: {
+            type: 'inline-text',
+            label: 'Continue →',
+          },
         },
-      },
+        rawText: metadataContent,
+      };
+    }
+
+    // Not explicitly JSON and XML parsing already failed - return error (skip block)
+    return {
+      success: false,
+      error: 'Unable to parse metadata (neither XML nor JSON format)',
       rawText: metadataContent,
     };
   }
@@ -366,57 +381,83 @@ export function extractAllMetadataBlocks(text: string): ParsedMetadata[] {
     }
 
     // Fallback: Try parsing as JSON (for backward compatibility and JSON-form metadata)
-    try {
-      const parsed = JSON.parse(metadataContent) as unknown;
+    // Only attempt JSON parsing if content explicitly starts with JSON delimiters
+    const trimmedContent = metadataContent.trim();
+    const isExplicitlyJson = trimmedContent.startsWith('{') || trimmedContent.startsWith('[');
 
-      // Check if it's the new format
-      if (parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'form') {
-        results.push({
-          success: true,
-          metadata: parsed as FormMetadata,
-          rawText: metadataContent,
-        });
-        return;
-      }
+    if (isExplicitlyJson) {
+      try {
+        const parsed = JSON.parse(metadataContent) as unknown;
 
-      // Old format - convert if possible
-      const oldFormat = parsed as { formId?: string; title?: string; fields?: unknown[] };
-      if (oldFormat.fields && Array.isArray(oldFormat.fields)) {
-        // Convert old format to new format (basic conversion)
+        // Check if it's the new format
+        if (parsed && typeof parsed === 'object' && 'type' in parsed && parsed.type === 'form') {
+          results.push({
+            success: true,
+            metadata: parsed as FormMetadata,
+            rawText: metadataContent,
+          });
+          return;
+        }
+
+        // Old format - convert if possible
+        const oldFormat = parsed as { formId?: string; title?: string; fields?: unknown[] };
+        if (oldFormat.fields && Array.isArray(oldFormat.fields)) {
+          // Convert old format to new format (basic conversion)
+          results.push({
+            success: true,
+            metadata: {
+              type: 'form',
+              fields: oldFormat.fields as FormMetadata['fields'],
+              cta: {
+                type: 'inline-text',
+                label: 'Confirm client details to continue →',
+              },
+            },
+            rawText: metadataContent,
+          });
+          return;
+        }
+
+        // JSON parse succeeded but structure is invalid - return empty form to keep chat moving
+        console.warn(
+          '[Parser] Metadata JSON structure invalid. Returning empty form to keep chat moving.'
+        );
+        const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
         results.push({
           success: true,
           metadata: {
             type: 'form',
-            fields: oldFormat.fields as FormMetadata['fields'],
+            instanceId: formInstanceId,
+            fields: [],
             cta: {
               type: 'inline-text',
-              label: 'Confirm client details to continue →',
+              label: 'Continue →',
             },
           },
           rawText: metadataContent,
         });
-        return;
-      }
-    } catch {
-      // JSON parsing failed - return empty form to keep chat moving
-      console.warn(
-        '[Parser] Metadata JSON parse failed. Returning empty form to keep chat moving.'
-      );
-      const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
-      results.push({
-        success: true,
-        metadata: {
-          type: 'form',
-          instanceId: formInstanceId,
-          fields: [],
-          cta: {
-            type: 'inline-text',
-            label: 'Continue →',
+      } catch {
+        // JSON parsing failed for explicitly JSON content - return empty form to keep chat moving
+        console.warn(
+          '[Parser] Metadata JSON parse failed. Returning empty form to keep chat moving.'
+        );
+        const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        results.push({
+          success: true,
+          metadata: {
+            type: 'form',
+            instanceId: formInstanceId,
+            fields: [],
+            cta: {
+              type: 'inline-text',
+              label: 'Continue →',
+            },
           },
-        },
-        rawText: metadataContent,
-      });
+          rawText: metadataContent,
+        });
+      }
     }
+    // If not explicitly JSON and XML parsing failed, skip this block (don't create empty form)
   });
 
   return results;

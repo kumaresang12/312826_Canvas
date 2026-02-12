@@ -124,7 +124,7 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
     if (onFormSubmit && responseText.trim()) {
       onFormSubmit(responseText);
     }
-  }, [allForms, getInstanceValues, onFormSubmit]);
+  }, [allForms, getInstanceValues, onFormSubmit, onValidationErrorsChange]);
 
   // Clear errors when form values change
   useEffect(() => {

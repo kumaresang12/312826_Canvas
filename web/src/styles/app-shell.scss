@@ -941,6 +941,12 @@
   height: 18px;
   animation: rotateLoader 1.1s linear infinite;
   flex-shrink: 0;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    // Provide static visual indicator when motion is reduced
+    opacity: 0.7;
+  }
 }
 
 .app-chat__thinking-loader__spinner-icon {
@@ -973,6 +979,12 @@
   font-weight: var(--font-weight-body-md, 400);
   line-height: var(--font-line-height-body-md, 1.25rem);
   letter-spacing: -0.14px;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    // Static gradient text when motion is reduced
+    background-position: 0% center;
+  }
 }
 
 @keyframes shimmer {

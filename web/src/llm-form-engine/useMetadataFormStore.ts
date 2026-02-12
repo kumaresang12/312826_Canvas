@@ -60,7 +60,9 @@ export function useMetadataFormStore(): MetadataFormStore {
   );
 
   const getInstanceValues = useCallback((instanceId: string) => {
-    return globalStore.values[instanceId] || {};
+    // Return shallow copy to prevent accidental mutation of global state
+    const instanceValues = globalStore.values[instanceId];
+    return instanceValues ? { ...instanceValues } : {};
   }, []);
 
   const getAllValues = useCallback(() => {

@@ -28,7 +28,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   validationErrors: externalErrors,
 }) => {
   const { state } = useLLMForm();
-  const { getInstanceValues, setFieldValue, resetInstance } = useMetadataFormStore();
+  const { getInstanceValues, setFieldValue } = useMetadataFormStore();
 
   // Find the form matching this formId (check both activeForm and forms array)
   const form =
@@ -52,17 +52,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   // Use external errors if provided, otherwise use computed errors
   const validationErrors = externalErrors || computedErrors;
 
-  // Reset form values when new instance is created (prevent auto-population)
-  // Use ref to track previous instanceId and only reset when it changes
-  const previousInstanceIdRef = React.useRef<string | null>(null);
-  React.useEffect(() => {
-    // Only reset when instanceId changes (new form instance)
-    if (previousInstanceIdRef.current !== instanceId) {
-      previousInstanceIdRef.current = instanceId;
-      // Initialize empty state for this new instance
-      resetInstance(instanceId);
-    }
-  }, [instanceId, resetInstance]);
+  // Note: We don't initialize or reset instance values here
+  // The store auto-initializes instances on first setFieldValue call
+  // This prevents wiping existing values when component remounts (e.g., navigation/virtualization)
 
   const handleInputChange = useCallback(
     (fieldId: string, value: string) => {
