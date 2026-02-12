@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.db.models import ChatSession, ConversationHistory
 from app.db.postgres import get_connection
 from app.models.chat import IntegrationHubResponse
+from app.services.journey_service import create_journey
 
 logger = logging.getLogger(__name__)
 
@@ -323,20 +324,114 @@ def _estimate_token_count(text: str) -> int:
     return max(1, len(text) // 4)
 
 
-def determine_message_type(event_types: list[str]) -> str:
-    """Determine message type based on streaming event types.
+def determine_message_type(task_name: str | None) -> str:
+    """Determine message type based on task_name from stream_end event.
 
     Args:
-        event_types: List of event type strings from streaming response
+        task_name: Task name from the stream_end event
 
     Returns:
-        "chatMessage" if all events are "content" type, "workflowJson" otherwise
+        "chatMessage" if task_name is "conversation", "workflowJson" if task_name is "journey",
+        defaults to "chatMessage" if task_name is None or unrecognized
     """
-    if not event_types:
-        return "chatMessage"
+    if task_name == "journey":
+        return "workflowJson"
+    return "chatMessage"
+
+
+def modify_and_save_journey(workflow_json: str, project_id: UUID) -> UUID:
+    """Parse and persist a journey from workflow JSON."""
+    try:
+        workflow_data = json.loads(workflow_json) if workflow_json else {}
+    except json.JSONDecodeError as e:
+        logger.error("Invalid workflow JSON for project %s: %s", project_id, e)
+        raise DatabaseError(message="Invalid workflow JSON", details=str(e)) from e
+
+    # Transform workflow data to required format
+    steps = []
     
-    all_content = all(event_type == "content" for event_type in event_types)
-    return "chatMessage" if all_content else "workflowJson"
+    # workflow_data is expected to be a list of step objects
+    if isinstance(workflow_data, list):
+        for step_data in workflow_data:
+            # Extract step number from "Step: <number>" format
+            step_no_str = step_data.get("Step No.", "")
+            step_number = None
+            if step_no_str.startswith("Step: "):
+                try:
+                    step_number = int(step_no_str.split(": ")[1])
+                except (IndexError, ValueError):
+                    logger.warning("Invalid step number format: %s", step_no_str)
+                    continue
+            else:
+                logger.warning("Step number missing or invalid format: %s", step_no_str)
+                continue
+            
+            # Parse pre-requisites
+            prereq_str = step_data.get("Pre-requisite")
+            prereq_list = []
+            
+            if prereq_str and prereq_str.lower() != "null":
+                # Handle formats like "Step: 1" or "Step: 1 & 2"
+                # Split by '&' and extract numbers
+                prereq_parts = prereq_str.split("&")
+                for part in prereq_parts:
+                    part = part.strip()
+                    if part.startswith("Step: "):
+                        try:
+                            prereq_num = int(part.split(": ")[1])
+                            prereq_list.append(prereq_num)
+                        except (IndexError, ValueError):
+                            logger.warning("Invalid prerequisite format: %s", part)
+            
+            # Determine step type
+            step_type = "independent" if not prereq_list else "pre-requisite"
+            
+            # Build the transformed step
+            transformed_step = {
+                "id": f"step-{step_number}",
+                "phaseId": None,
+                "parentStepId": None,
+                "order": str(step_number),
+                "stepIndex": step_number,
+
+                "phaseTitle": None,
+                "phaseDescription": None,
+
+                "Step No.": step_no_str,
+                "stepName": step_data.get("Step Name", ""),
+                "stepDescription": step_data.get("Description", ""),
+                "stepPre-Requisite": prereq_list,
+                
+                "count": None,
+                "status": "",
+                "stepType": step_type,
+                "layout": {
+                    "rowIndex": step_number,
+                },
+                "agent": {
+                    "name": "",
+                    "model": ""
+                },
+                "users": [],
+                "documents": []
+            }
+            
+            steps.append(transformed_step)
+    
+    modified_flow = {"steps": steps}
+
+    try:
+        journey = create_journey(canvas_id=project_id, flow_json=modified_flow)
+    except Exception as e:
+        logger.error(
+            "Failed to create journey for project %s: %s",
+            project_id,
+            e,
+            exc_info=True,
+        )
+        raise
+
+    return journey.journey_id
 
 
 def format_conversation_context(message: str, chat_id: UUID, project_id: UUID) -> str:
@@ -445,7 +540,7 @@ async def stream_and_log_chat_completion(
     # Collect the assembled message content
     assembled_message = ""
     model_used = None
-    event_types = []  # Track all event types to determine message type
+    task_name = None
 
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
@@ -466,10 +561,10 @@ async def stream_and_log_chat_completion(
                         try:
                             event_data = json.loads(data_str)
 
-                            # Track event type for determining message type
+                            # Extract task_name from stream_end event
                             event_type = event_data.get("type")
-                            if event_type not in ["stream_start", "stream_end"]:
-                                event_types.append(event_type)
+                            if event_type == "stream_end":
+                                task_name = event_data.get("task_name")
 
                             # Collect content and model information
                             if "content" in event_data:
@@ -492,11 +587,14 @@ async def stream_and_log_chat_completion(
                             logger.warning("Failed to parse stream event: %s", e)
                             continue
 
-        # Determine message type based on event types
-        message_type = determine_message_type(event_types)
+        # Determine message type based on task_name from stream_end event
+        message_type = determine_message_type(task_name)
 
         # Log the assembled assistant response to conversation_history
-        if assembled_message:
+        if not assembled_message:
+            return
+
+        if message_type == "chatMessage":
             token_count = _estimate_token_count(assembled_message)
             log_conversation_message(
                 chat_id=chat_id,
@@ -513,6 +611,24 @@ async def stream_and_log_chat_completion(
                 chat_id,
                 token_count,
                 model_used,
+            )
+        elif message_type == "workflowJson":
+            journey_id = modify_and_save_journey(assembled_message, project_id)
+            log_message = f"Journey_created: Journey_id [{journey_id}]"
+            log_conversation_message(
+                chat_id=chat_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                message=log_message,
+                role="Assistant",
+                message_type="chatMessage",
+                model_used=model_used,
+                token_count=_estimate_token_count(log_message),
+            )
+            logger.info(
+                "Logged journey creation: chat_id=%s, journey_id=%s",
+                chat_id,
+                journey_id,
             )
 
     except httpx.HTTPError as e:

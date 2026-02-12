@@ -6,6 +6,7 @@ from uuid import UUID, uuid4
 from datetime import datetime
 from psycopg import sql
 from psycopg.rows import dict_row
+from psycopg.types.json import Json
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.postgres import get_connection
 from app.models.journey import (
@@ -42,6 +43,7 @@ def create_journey(canvas_id: UUID, flow_json: dict[str, Any] | None = None) -> 
             journey_data = cur.fetchone()
             
             initial_flow = flow_json if flow_json is not None else {}
+            flow_payload = Json(initial_flow)
             
             cur.execute(
                 """
@@ -56,7 +58,7 @@ def create_journey(canvas_id: UUID, flow_json: dict[str, Any] | None = None) -> 
                     now()
                 )
                 """,
-                (draft_id, journey_id, canvas_id, json.dumps(initial_flow)),
+                (draft_id, journey_id, canvas_id, flow_payload),
             )
             
             conn.commit()
