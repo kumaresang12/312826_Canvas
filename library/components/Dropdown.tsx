@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -450,7 +450,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
       <div
         ref={dropdownRef}
         id={id ? `${id}-listbox` : undefined}
-        className="fixed bg-bg-default border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown"
+        className="fixed bg-[var(--color-bf-white,var(--color-bg-white))] border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown"
         style={{
           top: `${dropdownPosition.top}px`,
           left: `${dropdownPosition.left}px`,
@@ -472,7 +472,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
               }}
               onKeyDown={handleKeyDown}
               placeholder="Search options..."
-              className="w-full px-spacing-sm py-spacing-xs text-body-md text-text-primary bg-bg-default border border-border-default rounded-md focus:outline-none focus:ring-2 focus:ring-border-focus focus:ring-offset-0"
+              className="w-full px-spacing-sm py-spacing-xs text-body-md text-text-primary bg-[var(--color-bf-white,var(--color-bg-white))] border border-border-default rounded-md focus:outline-none focus:ring-2 focus:ring-border-focus focus:ring-offset-0"
             />
           </div>
         )}
@@ -564,31 +564,6 @@ export const Dropdown: React.FC<DropdownProps> = ({
     return createPortal(panel, document.body);
   };
 
-  // If there's only one option and it's not disabled, render as simple display (not a dropdown)
-  if (singleLeafOption && !singleLeafOption.disabled && !disabled) {
-    return (
-      <div className={`relative w-full ${className}`} id={id}>
-        <div
-          className={`
-            w-full
-            h-[2.5rem] sm:h-[2.75rem] md:h-[3rem]
-            px-spacing-md
-            py-spacing-sm
-            bg-bg-default
-            border border-border-default
-            rounded-lg
-            text-body-md
-            text-text-primary
-            flex items-center
-            gap-spacing-sm
-          `}
-        >
-          <span className="flex-1 truncate text-left">{singleLeafOption.label}</span>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div className={`relative w-full ${className}`} id={id}>
       <div
@@ -606,7 +581,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
           h-[2.5rem] sm:h-[2.75rem] md:h-[3rem]
           px-spacing-md
           py-spacing-sm
-          bg-bg-default
+          bg-[var(--color-bf-white,var(--color-bg-white))]
           border border-border-default
           rounded-lg
           text-body-md

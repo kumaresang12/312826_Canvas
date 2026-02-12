@@ -53,8 +53,8 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
   );
 
   return (
-    <div className="flex flex-col h-full w-full bg-[var(--color-bg-default)]">
-      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)] shrink-0">
+    <div className="flex flex-col h-full w-full bg-[var(--color-bg-white)]">
+      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-white)] shrink-0">
         <div className="flex items-center gap-2 pt-2">
           <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
           <Typography variant="body-md" as="h2">

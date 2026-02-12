@@ -19,7 +19,7 @@ const STEP_TYPE_OPTIONS: DropdownOption[] = [
 
 const fieldLabelClass = 'mb-[0.25rem] text-caption font-medium text-text-secondary text-left';
 const inputLikeClass =
-  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-default text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
+  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-[var(--color-bf-white,var(--color-bg-white))] text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
 const ACCEPT_PLACEHOLDER =
   '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -254,7 +254,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
           value={stepName}
           onChange={handleStepNameChange}
           aria-required
-          className="w-full h-10 bg-bg-default rounded-md border border-border-default"
+          className="w-full h-10 !bg-white rounded-md border border-border-default"
         />
       </div>
 
@@ -281,7 +281,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
             </Typography>
           </label>
           {hasNoExistingSteps ? (
-            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-default border border-border-default rounded-lg text-body-md text-text-primary flex items-center">
+            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-[var(--color-bf-white,var(--color-bg-white))] border border-border-default rounded-lg text-body-md text-text-primary flex items-center">
               <span className="flex-1 truncate text-left">
                 {stepType
                   ? STEP_TYPE_OPTIONS.find((opt) => opt.value === stepType)?.label || stepType
@@ -295,7 +295,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
               value={stepType}
               placeholder=""
               onChange={handleStepTypeChange}
-              className="[&>div>div]:bg-bg-default [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+              className="[&>div>div]:bg-[var(--color-bf-white,var(--color-bg-white))] [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
             />
           )}
         </div>
@@ -306,7 +306,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
             </Typography>
           </label>
           {noMapStepId || hasNoExistingSteps || !hasAvailableMapSteps ? (
-            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-default border border-border-default rounded-lg text-body-md text-text-tertiary flex items-center">
+            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-[var(--color-bf-white,var(--color-bg-white))] border border-border-default rounded-lg text-body-md text-text-tertiary flex items-center">
               <span className="flex-1 truncate text-left">NA</span>
             </div>
           ) : hasOneExistingStep ? (
@@ -317,7 +317,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
               placeholder=""
               disabled={true}
               onChange={handleMappedStepChange}
-              className="[&>div>div]:bg-bg-default [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+              className="[&>div>div]:bg-[var(--color-bf-white,var(--color-bg-white))] [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
             />
           ) : (
             <Dropdown
@@ -326,7 +326,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
               value={mappedStepId || step?.mapStepId || undefined}
               placeholder=""
               onChange={handleMappedStepChange}
-              className="[&>div>div]:bg-bg-default [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+              className="[&>div>div]:bg-[var(--color-bf-white,var(--color-bg-white))] [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
             />
           )}
         </div>
@@ -364,7 +364,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
             }
           }}
           className={`
-            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-default px-4 py-6 min-h-[4.5rem]
+            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-[var(--color-bf-white,var(--color-bg-white))] px-4 py-6 min-h-[4.5rem]
             transition-colors duration-150 cursor-pointer
             ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
             hover:bg-bg-hover-light
