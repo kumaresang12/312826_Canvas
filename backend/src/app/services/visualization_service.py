@@ -12,50 +12,33 @@ class VisualizationService:
 
     def store_visual_output(
         self,
-        chat_id: Optional[str],
-        message_id: UUID,
+        step_id: UUID,
         visualization_output: str,
+        journey_id: Optional[UUID] = None,
         raw_output: Optional[dict] = None,
         visualization_type: str = "html",
-        step_id: Optional[UUID] = None,
-        journey_id: Optional[UUID] = None
+        message_id: Optional[UUID] = None
     ) -> Visualization:
         """
-        Store a visualization output for a given message.
+        Store a visualization output for a given step.
 
         Args:
             chat_id (Optional[str]): The chat session ID. If provided, validates the message belongs to this chat.
-            message_id (UUID): The message ID to associate the visualization with.
+            step_id (UUID): The step ID (required, must be provided by caller).
             visualization_output (str): The visualization output to store.
             raw_output (Optional[dict]): The raw output data (default: empty dict).
             visualization_type (str): The type of visualization (default: 'html').
-            step_id (Optional[UUID]): The step ID (required, must be provided by caller).
-            journey_id (Optional[UUID]): The journey ID (optional, fetched from ConversationHistory if not provided).
+            message_id (Optional[UUID]): The message ID to associate the visualization with.
+            journey_id (Optional[UUID]): The journey ID (optional).
 
         Returns:
             Visualization: The created Visualization object.
 
         Raises:
-            ValueError: If message_id is invalid, chat_id does not match, step_id is missing, or journey_id is missing.
+            ValueError: If step_id is missing.
         """
-        message = self.db.get(ConversationHistory, message_id)
-        if not message:
-            raise ValueError(f"No ConversationHistory found for message_id: {message_id}")
-
-        # Validate chat_id if provided
-        message_chat_id = getattr(message, "chat_id", None)
-        if chat_id is not None and message_chat_id != chat_id:
-            raise ValueError(f"chat_id '{chat_id}' does not match message's chat_id '{message_chat_id}'")
-
-        # Require step_id from user
         if step_id is None:
             raise ValueError("step_id must be provided and cannot be None.")
-
-        # Fetch journey_id from ConversationHistory if not provided
-        if journey_id is None:
-            journey_id = getattr(message, "journey_id", None)
-        if not journey_id:
-            raise ValueError("journey_id must be present for the message (either provided or in ConversationHistory).")
 
         visualization = Visualization(
             message_id=message_id,
@@ -70,8 +53,8 @@ class VisualizationService:
         self.db.refresh(visualization)
         return visualization
 
-    def get_latest_visualization_by_message_id(self, message_id: UUID):
-        statement = select(Visualization).where(Visualization.message_id == message_id).order_by(desc(getattr(Visualization, "created_at")))
+    def get_latest_visualization_by_step_id(self, step_id: UUID):
+        statement = select(Visualization).where(Visualization.step_id == step_id).order_by(desc(getattr(Visualization, "created_at")))
         result = self.db.exec(statement)
         visualization = result.first()
         if not visualization:
@@ -82,8 +65,17 @@ class VisualizationService:
             "journey_id": getattr(visualization, "journey_id", None)
         }
 
-    def get_visualization_output_by_message_id(self, message_id: UUID) -> Optional[str]:
-        result = self.get_latest_visualization_by_message_id(message_id)
+    def get_visualization_output_by_step_id(self, step_id: UUID) -> Optional[str]:
+        """
+        Retrieve only the visualization output string for a given step_id.
+
+        Args:
+            step_id (UUID): The step ID to fetch the visualization output for.
+
+        Returns:
+            Optional[str]: The visualization output string, or None if not found.
+        """
+        result = self.get_latest_visualization_by_step_id(step_id)
         if result and result["visualization"] and hasattr(result["visualization"], "data"):
             return result["visualization"].data.get("visualization_output", None)
         return None

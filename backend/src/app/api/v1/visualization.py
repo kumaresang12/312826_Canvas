@@ -24,15 +24,18 @@ def get_db():
 def get_service(db: Session = Depends(get_db)) -> VisualizationService:
     return VisualizationService(db)
 
-@router.get("/visualization/{message_id}", response_model=VisualizationResponse)
+@router.get("/visualization/{step_id}", response_model=VisualizationResponse)
 async def api_get_visualization(
-    message_id: UUID,
+    step_id: str,
     credentials: HTTPAuthorizationCredentials = Depends(security),
     service: VisualizationService = Depends(get_service),
 ):
-    # Validate message_id
-    if not isinstance(message_id, UUID):
-        raise HTTPException(status_code=400, detail="Invalid message_id format")
+    # Validate step_id format
+    try:
+        step_uuid = UUID(step_id)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid step_id format. Must be a valid UUID.")
+
     # Validate and extract user/tenant from token
     try:
         extract_tenant_and_user(credentials)
@@ -41,16 +44,16 @@ async def api_get_visualization(
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
 
     try:
-        result = service.get_latest_visualization_by_message_id(message_id)
+        result = service.get_latest_visualization_by_step_id(step_uuid)
         if not result or not result.get("visualization"):
             raise HTTPException(status_code=404, detail="Visualization not found")
         visualization = result["visualization"]
 
         # Validate required fields in visualization
         if not hasattr(visualization, "data") or not isinstance(visualization.data, dict):
-            logger.error("Visualization data missing or invalid for message_id: %s", message_id)
+            logger.error("Visualization data missing or invalid for step_id: %s", step_id)
             raise HTTPException(status_code=500, detail="Visualization data is missing or invalid")
-        
+
         # Prepare response
         response_data = visualization.model_dump()
         response_data["step_id"] = result.get("step_id")
