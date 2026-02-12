@@ -8,7 +8,7 @@
 
 .app-shell {
   display: grid;
-  grid-template-rows: 73px 1fr;
+  grid-template-rows: 64px 1fr;
   grid-template-columns: auto 1fr 423px;
   height: 100vh;
   width: 100vw;
@@ -37,13 +37,13 @@
 .app-header {
   grid-column: 1 / -1;
   grid-row: 1;
-  height: 73px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 35px 0 35px;
+  padding: 0 var(--spacing-xl);
   border-bottom: 1px solid var(--color-border-default);
-  background: var(--color-bg-default);
+  background: var(--color-bg-elevated);
   z-index: 10;
 }
 

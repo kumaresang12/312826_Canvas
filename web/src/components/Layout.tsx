@@ -1,12 +1,9 @@
-import { IconButton } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
-import { LuBell, LuMoon, LuSearch } from 'react-icons/lu';
-import { Link, Outlet } from 'react-router-dom';
+import { Outlet } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
-import { ROUTE_PATHS } from '../router/routes';
-import Logo from '/images/reinventLogo.svg';
 
+import Header from './Header';
 import Sidebar from './Sidebar';
 import UserMenu from './UserMenu';
 
@@ -69,7 +66,7 @@ const Layout: React.FC = () => {
   }, [isUserMenuOpen]);
 
   return (
-    <div className="h-screen flex bg-bg-default">
+    <div className="h-screen flex bg-bg-canvas">
       {/* Sidebar */}
       <div className="fixed top-[4rem] left-0 h-[calc(100vh-4rem)] overflow-visible">
         <Sidebar
@@ -86,43 +83,7 @@ const Layout: React.FC = () => {
         }`}
       >
         {/* Navigation Bar */}
-        <nav className="fixed top-0 left-0 right-0 z-50 bg-bg-elevated">
-          <div className="flex items-center justify-between h-16 px-spacing-xl">
-            {/* Left: Logo */}
-            <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
-              <img src={Logo} alt="Reinvention.AI" className="h-[1.5rem] w-auto" />
-              <span className="text-body-lg font-semibold text-text-primary">REINVENTION.AI</span>
-            </Link>
-
-            {/* Right: Action Icons */}
-            <div className="flex items-center gap-[var(--spacing-md)]">
-              <IconButton
-                icon={LuSearch}
-                aria-label="Search"
-                size="md"
-                variant="outlined"
-                shape="circle"
-                className="!h-9 !w-9 !border-border-light !text-text-footer hover:!border-accent-teal hover:!text-accent-teal"
-              />
-              <IconButton
-                icon={LuMoon}
-                aria-label="Toggle dark mode"
-                size="md"
-                variant="outlined"
-                shape="circle"
-                className="!h-9 !w-9 !border-border-light !text-text-footer hover:!border-accent-teal hover:!text-accent-teal"
-              />
-              <IconButton
-                icon={LuBell}
-                aria-label="Notifications"
-                size="md"
-                variant="outlined"
-                shape="circle"
-                className="!h-9 !w-9 !border-border-light !text-text-footer hover:!border-accent-teal hover:!text-accent-teal"
-              />
-            </div>
-          </div>
-        </nav>
+        <Header />
 
         {/* Main Content Area */}
         <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-16">

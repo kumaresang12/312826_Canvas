@@ -1,17 +1,5 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
-import {
-  AiOutlineAppstore,
-  AiOutlineBulb,
-  AiOutlineComment,
-  AiOutlineCompass,
-  AiOutlineHome,
-  AiOutlineSync,
-} from 'react-icons/ai';
-import { BsStars } from 'react-icons/bs';
-import { HiChevronLeft, HiChevronRight } from 'react-icons/hi';
-import { IoIosArrowDown } from 'react-icons/io';
-import { MdOutlineAssignment } from 'react-icons/md';
 
 import avatarImage from '../assets/avatar.svg';
 import { useAuth } from '../auth/hooks/useAuth';
@@ -22,20 +10,30 @@ interface SidebarProps {
   isUserMenuOpen?: boolean;
 }
 
+const getCssVarPx = (name: string, fallback: number) => {
+  if (typeof window === 'undefined') return fallback;
+  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (!value) return fallback;
+  if (value.endsWith('rem')) return parseFloat(value) * 16;
+  if (value.endsWith('px')) return parseFloat(value);
+  const parsed = parseFloat(value);
+  return Number.isNaN(parsed) ? fallback : parsed;
+};
+
 const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMenuOpen }) => {
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState('AI Starters');
   const { user } = useAuth();
 
   const menuItems = [
-    { id: 'AI Starters', label: 'AI Starters', icon: <BsStars /> },
-    { id: 'Dashboard', label: 'Dashboard', icon: <AiOutlineHome /> },
-    { id: 'Actions', label: 'Actions', icon: <MdOutlineAssignment /> },
-    { id: 'Reinvent', label: 'Reinvent', icon: <AiOutlineBulb /> },
-    { id: 'Discover', label: 'Discover', icon: <AiOutlineCompass /> },
-    { id: 'AI Build', label: 'AI Build', icon: <AiOutlineSync /> },
-    { id: 'Agent Store', label: 'Agent Store', icon: <AiOutlineAppstore /> },
-    { id: 'Start Chat', label: 'Start Chat', icon: <AiOutlineComment /> },
+    { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
+    { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
+    { id: 'Actions', label: 'Actions', iconSrc: '/images/clipboard.svg' },
+    { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
+    { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
+    { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
+    { id: 'Agent Store', label: 'Agent Store', iconSrc: '/images/grid.svg' },
+    { id: 'Start Chat', label: 'Start Chat', iconSrc: '/images/message-plus.svg' },
   ];
 
   const handleToggle = () => {
@@ -51,9 +49,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
       const rect = event.currentTarget.getBoundingClientRect();
+      const menuWidth = getCssVarPx('--size-user-menu-width', 192);
+      const menuGap = getCssVarPx('--size-user-menu-gap', 10);
+      const menuOffsetY = getCssVarPx('--size-user-menu-offset-y', 150);
       const position = {
-        x: isCollapsed ? rect.right + 10 : rect.right - 192, // 192px = w-48
-        y: rect.top - 150, // Position above the profile button
+        x: isCollapsed ? rect.right + menuGap : rect.right - menuWidth,
+        y: rect.top - menuOffsetY,
       };
       onUserMenuToggle(event, position);
     }
@@ -63,43 +64,24 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     <div
       data-testid="sidebar-container"
       className={`
-        sidebar-container group overflow-visible
-        flex flex-col relative font-sans text-text-secondary py-spacing-lg box-border
-        transition-all duration-300 ease-in-out rounded-[1rem]
+        sidebar-container group overflow-visible h-full
+        flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
+        transition-all duration-[var(--transition-slow)] ease-in-out
         ${
           isCollapsed
-            ? 'w-[5.625rem] border-none bg-transparent'
-            : 'w-[16.25rem] bg-bg-default border-r border-border-default'
+            ? 'w-[var(--size-sidebar-collapsed)] border-none bg-transparent'
+            : 'w-[var(--size-sidebar-expanded)] bg-[var(--color-bg-canvas)] border-r border-[var(--color-border-light)]'
         }
       `}
     >
-      {/* <div
-        className={`
-          h-10 flex items-center px-spacing-lg mb-spacing-lg transition-all duration-300
-          ${isCollapsed ? 'w-[16.25rem]' : ''}
-        `}
-      >
-        <button
-          type="button"
-          className="flex items-center gap-spacing-sm cursor-pointer bg-transparent border-none p-0 hover:opacity-80 transition-opacity"
-          onClick={handleLogoClick}
-          aria-label="Reinvention AI Home"
-        >
-          <img
-            src={reinventionLogo}
-            alt="Reinvention AI"
-            className="h-6 flex-shrink-0"
-          />
-        </button>
-      </div> */}
-
+      {/* Main Content */}
       <div
         className={`
-          flex-1 flex flex-col transition-all duration-300 gap-spacing-md
+          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0
           ${
             isCollapsed
-              ? 'py-[var(--spacing-md)] mx-[var(--spacing-md)] my-0 border border-border-special rounded-[2.5rem] bg-bg-default h-full overflow-y-auto items-center'
-              : 'px-[var(--spacing-md)]'
+              ? 'py-[var(--spacing-md)] mx-[var(--spacing-md)] my-0 border border-[var(--color-border-special)] rounded-[var(--size-sidebar-pill-radius)] bg-[var(--color-bg-canvas)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              : 'px-[var(--spacing-lg)]'
           }
         `}
       >
@@ -113,10 +95,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               aria-current={activeItem === item.id ? 'page' : undefined}
               data-active={activeItem === item.id}
               className={`
-                flex items-center gap-[var(--spacing-sm)] rounded-lg cursor-pointer h-[1.9375rem]
-                transition-all duration-200 bg-transparent border-none text-left
-                ${isCollapsed ? 'justify-center p-0 w-[3rem] self-center py-[var(--spacing-xs)]' : 'px-[var(--spacing-sm)]'}
-                ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-bg-muted'}
+                flex items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)] cursor-pointer
+                transition-all duration-[var(--transition-base)] bg-transparent border-none text-left
+                ${isCollapsed ? 'justify-center p-[var(--spacing-xs)] w-[var(--size-sidebar-item-collapsed)] self-center' : 'px-[var(--spacing-sm)] py-[var(--spacing-2xs)]'}
+                ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-[var(--color-bg-muted)]'}
               `}
               onClick={() => setActiveItem(item.id)}
               onKeyDown={(e) => {
@@ -128,21 +110,26 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
             >
               <div
                 className={`
-                  flex items-center justify-center w-[2rem] h-[2rem] flex-shrink-0
-                  transition-all duration-200
+                  flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0
+                  transition-all duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
                   ${
                     activeItem === item.id
-                      ? 'rounded-full bg-accent-teal text-white shadow-sm'
-                      : 'text-text-secondary'
+                      ? 'rounded-full bg-[var(--color-accent-teal)] text-[var(--color-text-inverse)]'
+                      : 'text-[var(--color-icon-default)]'
                   }
                 `}
               >
-                {item.icon}
+                <img
+                  src={item.iconSrc}
+                  alt=""
+                  className="w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
+                  style={activeItem === item.id ? { filter: 'brightness(0) invert(1)' } : undefined}
+                />
               </div>
               <span
                 className={`
-                  text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-200
-                  ${activeItem === item.id ? 'font-semibold text-text-accent' : 'font-normal'}
+                  text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
+                  ${activeItem === item.id ? 'font-normal text-[var(--color-text-primary)]' : 'font-normal text-[var(--color-text-secondary)]'}
                   ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
                 `}
               >
@@ -152,26 +139,39 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           ))}
 
           {!isCollapsed && (
-            <div className="mt-[var(--spacing-lg)] border-t border-bg-muted pt-[var(--spacing-md)]">
+            <div className="mt-[var(--spacing-md)] pt-[var(--spacing-sm)]">
               <button
                 type="button"
-                className="flex justify-between items-center px-[var(--spacing-sm)] text-[0.8125rem] text-text-tertiary cursor-pointer w-full bg-transparent border-none text-left hover:text-text-primary transition-colors"
+                className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
                 onClick={handleRecentChatsToggle}
                 aria-label="Toggle recent chats"
               >
-                <span>Recent Chats</span>
-                <IoIosArrowDown className="text-text-secondary" />
+                <span className="font-normal">Recent Chats</span>
+                <svg
+                  className="text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)]"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <path
+                    d="M5 7.5L10 12.5L15 7.5"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
               </button>
             </div>
           )}
         </div>
 
-        <div className="relative">
+        <div className="relative mt-auto pb-[var(--spacing-md)]">
           <button
             type="button"
             className={`
-              pt-[var(--spacing-md)] mt-auto w-full flex bg-transparent border-none text-left cursor-pointer
-              ${isCollapsed ? 'justify-center' : 'justify-start border-t border-bg-muted'}
+              pt-[var(--spacing-sm)] w-full flex bg-transparent border-none text-left cursor-pointer
+              ${isCollapsed ? 'justify-center' : 'justify-start'}
             `}
             onClick={handleUserProfileClick}
             aria-label="User profile"
@@ -179,31 +179,31 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           >
             <div
               className={`
-                flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] rounded-lg
-                transition-all duration-200 hover:bg-bg-muted
+                flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] rounded-[var(--radius-md)]
+                transition-all duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]
                 ${isCollapsed ? 'justify-center p-0 w-auto' : 'w-full'}
               `}
             >
-              <div className="w-[2.25rem] h-[2.25rem] rounded-full bg-bg-muted relative overflow-hidden flex-shrink-0">
+              <div className="w-[var(--size-sidebar-avatar)] h-[var(--size-sidebar-avatar)] rounded-full bg-[var(--color-bg-muted)] relative overflow-hidden flex-shrink-0">
                 <img src={avatarImage} alt="User" className="w-full h-full object-cover" />
-                <div className="absolute bottom-[0.125rem] right-[0.125rem] w-[0.5rem] h-[0.5rem] bg-success border border-bg-default rounded-full" />
+                <div className="absolute bottom-0 right-0 w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[var(--color-bg-canvas)] rounded-full" />
               </div>
               <div
                 className={`
-                  flex flex-col transition-opacity duration-200
+                  flex flex-col transition-opacity duration-[var(--transition-base)]
                   ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}
                 `}
               >
                 <Typography
                   variant="body-sm"
-                  className="font-semibold text-text-primary whitespace-nowrap"
+                  className="font-medium text-[var(--color-text-primary)] whitespace-nowrap leading-tight"
                   as="div"
                 >
                   {user?.name || 'Matthew Hogger'}
                 </Typography>
                 <Typography
                   variant="caption"
-                  className="text-text-secondary whitespace-nowrap"
+                  className="text-[var(--color-text-tertiary)] whitespace-nowrap text-[var(--font-size-caption-sm)] leading-tight"
                   as="div"
                 >
                   Solution Architect
@@ -217,21 +217,47 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       <button
         className={`
           collapse-toggle
-          absolute top-1/2 -translate-y-1/2 w-[1.5rem] h-[1.5rem] 
-          bg-bg-canvas border border-border-default
+          absolute top-1/2 -translate-y-1/2 w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)] 
+          bg-[var(--color-bg-canvas)] border border-[var(--color-border-default)]
           rounded-full flex items-center justify-center cursor-pointer
-          text-gray-600 shadow-md z-50
-          transition-all duration-200 ease-in-out 
-          hover:bg-gray-100 hover:text-gray-900 hover:shadow-lg
-          ${isCollapsed ? '-right-3' : '-right-3'}
+          text-[var(--color-text-secondary)] shadow-md z-50
+          transition-all duration-[var(--transition-base)] ease-in-out 
+          hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)] hover:shadow-lg
+          ${isCollapsed ? '-right-[var(--size-sidebar-collapse-offset)]' : '-right-[var(--size-sidebar-collapse-offset)]'}
         `}
         onClick={handleToggle}
         aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
       >
         {isCollapsed ? (
-          <HiChevronRight className="w-4 h-4" />
+          <svg
+            className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]"
+            viewBox="0 0 20 20"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M8 5L13 10L8 15"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         ) : (
-          <HiChevronLeft className="w-4 h-4" />
+          <svg
+            className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]"
+            viewBox="0 0 20 20"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 5L7 10L12 15"
+              stroke="currentColor"
+              strokeWidth="1.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
         )}
       </button>
     </div>
