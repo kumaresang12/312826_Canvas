@@ -927,45 +927,57 @@
   }
 }
 
-// Typing indicator
-.app-chat__typing-indicator {
+// Thinking loader (Figma-style with rotating dotted ellipse and gradient text)
+.app-chat__thinking-loader {
   display: flex;
   align-items: center;
-  gap: var(--spacing-xs);
-  padding: var(--spacing-md) 0;
-  margin-top: var(--spacing-sm);
+  gap: var(--spacing-sm, 0.5rem);
+  padding: var(--spacing-xs, 0.25rem) 0;
+  min-height: 32px; // Prevent layout shift
 }
 
-.app-chat__typing-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-text-tertiary);
-  animation: typing 1.4s infinite ease-in-out;
+.app-chat__thinking-loader__spinner-wrapper {
+  width: 18px;
+  height: 18px;
+  animation: rotateLoader 1.1s linear infinite;
+  flex-shrink: 0;
+}
 
-  &:nth-child(1) {
-    animation-delay: 0s;
+.app-chat__thinking-loader__spinner-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+}
+
+@keyframes rotateLoader {
+  from {
+    transform: rotate(0deg);
   }
-
-  &:nth-child(2) {
-    animation-delay: 0.2s;
-  }
-
-  &:nth-child(3) {
-    animation-delay: 0.4s;
+  to {
+    transform: rotate(360deg);
   }
 }
 
-@keyframes typing {
-  0%,
-  60%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.7;
-  }
-  30% {
-    transform: translateY(-8px);
-    opacity: 1;
+.app-chat__thinking-loader__text {
+  background: linear-gradient(90deg, #1d163d 0%, #aaa 47.6%, #1d163d 94.23%);
+  background-size: 200% auto;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shimmer 2s linear infinite;
+
+  font-family: 'Graphik', var(--font-family-primary, sans-serif);
+  font-size: var(--font-size-body-md, 0.875rem);
+  font-style: normal;
+  font-weight: var(--font-weight-body-md, 400);
+  line-height: var(--font-line-height-body-md, 1.25rem);
+  letter-spacing: -0.14px;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: 200% center;
   }
 }
 
