@@ -829,6 +829,150 @@
   }
 }
 
+/* Markdown Content Styles */
+.markdown-content {
+  width: 100%;
+  max-width: 100%;
+  font-size: 14px;
+  font-family: var(--font-family-primary);
+  color: var(--color-text-primary);
+  line-height: var(--font-line-height-body-md-chat);
+}
+.markdown-content p {
+  font-size: 14px;              /* match user message */
+  font-weight: 400;
+  line-height: 1.5;
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary);
+  margin: 0 0 8px 0;
+}
+
+
+/* Markdown Headings */
+.markdown-h1,
+.markdown-h2,
+.markdown-h3,
+.markdown-h4,
+.markdown-h5,
+.markdown-h6 {
+  font-weight: 600;
+  margin: 8px 0;
+  color: var(--color-text-primary);
+  line-height: 1.4;
+}
+
+.markdown-h1 {
+  font-size: 1.5rem;
+  margin-top: 16px;
+  margin-bottom: 8px;
+}
+
+.markdown-h2 {
+  font-size: 1.25rem;
+  margin-top: 14px;
+  margin-bottom: 6px;
+}
+
+.markdown-h3 {
+  font-size: 1.125rem;
+  margin-top: 12px;
+  margin-bottom: 6px;
+}
+
+.markdown-h4,
+.markdown-h5,
+.markdown-h6 {
+  font-size: 1rem;
+  margin-top: 10px;
+  margin-bottom: 4px;
+}
+
+/* Markdown Lists */
+.markdown-ul,
+.markdown-ol {
+  padding-left: 18px;
+  margin: 8px 0;
+}
+
+.markdown-li {
+  margin-bottom: 4px;
+  line-height: 1.5;
+}
+
+.markdown-ul {
+  list-style-type: disc;
+}
+
+.markdown-ol {
+  list-style-type: decimal;
+}
+
+/* Markdown Paragraphs */
+.markdown-p {
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
+
+.markdown-p:first-child {
+  margin-top: 0;
+}
+
+.markdown-p:last-child {
+  margin-bottom: 0;
+}
+
+/* Markdown Code */
+.markdown-code-inline {
+  background: #f4f4f4;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9em;
+  color: var(--color-text-primary);
+}
+
+.markdown-pre {
+  background: #f4f4f4;
+  padding: 12px;
+  border-radius: 4px;
+  overflow-x: auto;
+  margin: 8px 0;
+  font-family: 'Courier New', monospace;
+  font-size: 0.9em;
+  line-height: 1.5;
+}
+
+.markdown-pre code {
+  background: transparent;
+  padding: 0;
+  border-radius: 0;
+}
+
+/* Markdown Links */
+.markdown-a {
+  color: var(--color-accent-teal, #00b4a6);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.markdown-a:hover {
+  color: var(--color-accent-teal-dark, #009688);
+}
+
+/* Markdown Bold */
+.markdown-strong {
+  display: block;
+  margin-top: 10px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+}
+
+/* Markdown Italic */
+.markdown-em {
+  font-style: italic;
+  color: var(--color-text-primary);
+}
+
 // Message formatting styles
 .app-chat__message-heading {
   font-size: var(--font-size-h3);

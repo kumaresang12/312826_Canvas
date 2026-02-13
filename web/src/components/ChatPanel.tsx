@@ -15,8 +15,8 @@ import thumbsDownIcon from '../icons/thumbs-down.svg';
 import thumbsUpIcon from '../icons/thumbs-up.svg';
 import { LLMFormProvider } from '../llm-form-engine';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
-import { parseMessageContent, renderFormattedContent } from '../utils/messageFormatter';
 
+import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
 
 interface ChatPanelProps {
@@ -224,13 +224,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         </div>
       );
 
-      // Pass postMetadataText and renderedPostContent for structured steps as well
+      // Pass postMetadataText for structured steps as well
       const postMetadataText = message.postMetadataText || '';
-      const shouldFormatPost = !message.isStreaming && postMetadataText.length > 0;
-      const formattedPostParts = shouldFormatPost ? parseMessageContent(postMetadataText) : [];
-      const renderedPostContent = shouldFormatPost
-        ? renderFormattedContent(formattedPostParts)
-        : null;
 
       // Wrap with form plugin (always enabled for metadata detection)
       return (
@@ -238,7 +233,9 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           key={message.id}
           message={message}
           postMetadataText={postMetadataText}
-          renderedPostContent={renderedPostContent}
+          renderedPostContent={
+            postMetadataText ? <MarkdownRenderer content={postMetadataText} /> : undefined
+          }
           onFormResponse={async (responseText) => {
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
@@ -262,23 +259,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     const postMetadataText = message.postMetadataText || '';
     const hasMetadata = !!(preMetadataText || postMetadataText);
 
-    // Format pre-metadata text
-    const shouldFormatPre = !message.isStreaming && preMetadataText.length > 0;
-    const formattedPreParts = shouldFormatPre ? parseMessageContent(preMetadataText) : [];
-    const renderedPreContent = shouldFormatPre ? renderFormattedContent(formattedPreParts) : null;
-
-    // Format post-metadata text
-    const shouldFormatPost = !message.isStreaming && postMetadataText.length > 0;
-    const formattedPostParts = shouldFormatPost ? parseMessageContent(postMetadataText) : [];
-    const renderedPostContent = shouldFormatPost
-      ? renderFormattedContent(formattedPostParts)
-      : null;
+    // Post-metadata text will be rendered with markdown support via FormMessagePlugin
 
     // Fallback to content if pre/post metadata not available (backward compatibility)
     const contentToFormat = message.content || '';
-    const shouldFormat = !message.isStreaming && contentToFormat.length > 0 && !hasMetadata;
-    const formattedParts = shouldFormat ? parseMessageContent(contentToFormat) : [];
-    const renderedContent = shouldFormat ? renderFormattedContent(formattedParts) : null;
 
     const messageContent = (
       <div
@@ -286,25 +270,17 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           message.isStreaming ? 'app-chat__message--streaming' : ''
         }`}
       >
-        {/* Text before metadata */}
+        {/* Text before metadata - render with markdown support */}
         {hasMetadata && preMetadataText && (
           <div className="app-chat__message-content">
-            {message.isStreaming ? (
-              <span>{preMetadataText || '\u00A0'}</span>
-            ) : (
-              renderedPreContent || preMetadataText || ''
-            )}
+            <MarkdownRenderer content={preMetadataText || '\u00A0'} />
           </div>
         )}
 
-        {/* Show content if no metadata separation (backward compatibility) */}
+        {/* Show content if no metadata separation (backward compatibility) - render with markdown support */}
         {!hasMetadata && (
           <div className="app-chat__message-content">
-            {message.isStreaming ? (
-              <span>{contentToFormat || '\u00A0'}</span>
-            ) : (
-              renderedContent || contentToFormat || ''
-            )}
+            <MarkdownRenderer content={contentToFormat || '\u00A0'} />
           </div>
         )}
 
@@ -342,7 +318,11 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
         key={message.id}
         message={message}
         postMetadataText={hasMetadata ? postMetadataText : undefined}
-        renderedPostContent={hasMetadata && !message.isStreaming ? renderedPostContent : undefined}
+        renderedPostContent={
+          hasMetadata && postMetadataText ? (
+            <MarkdownRenderer content={postMetadataText} />
+          ) : undefined
+        }
         onFormResponse={async (responseText) => {
           // Send form response directly to API as a user message
           // Don't display in input box, just send it
