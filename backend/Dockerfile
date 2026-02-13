@@ -42,10 +42,16 @@ RUN poetry lock --no-update && poetry install --without dev --no-root
 
 # Copy application code
 COPY src ./src
+# Copy entrypoint
+COPY entrypoint.sh /entrypoint.sh
 
-# Create a non-root user for security (ECS Best Practice)
+# Fix line endings + permissions (run as root)
+RUN sed -i 's/\r$//' /entrypoint.sh && chmod +x /entrypoint.sh
+
+# Create user
 RUN addgroup --system --gid 1001 appgroup && \
     adduser --system --uid 1001 --gid 1001 appuser
+
 
 # Change ownership of the app directory
 RUN chown -R appuser:appgroup /app
@@ -59,7 +65,6 @@ EXPOSE 8000
 # Health check (Adjust path to your actual health check endpoint)
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
   CMD curl -f http://localhost:8000/v1/health/ || exit 1
-
-COPY --chmod=755 entrypoint.sh /entrypoint.sh
+  
 ENTRYPOINT ["/entrypoint.sh"]
 CMD ["uvicorn", "src.app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
