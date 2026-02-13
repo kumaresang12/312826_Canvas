@@ -10,7 +10,7 @@ ENV PYTHONUNBUFFERED=1 \
     POETRY_HOME="/opt/poetry" \
     POETRY_VIRTUALENVS_CREATE=false \
     POETRY_NO_INTERACTION=1 \
-    PYTHONPATH="/app/src:$PYTHONPATH"
+    PYTHONPATH="/app/src"
 
 # Add poetry to PATH
 ENV PATH="$POETRY_HOME/bin:$PATH"
@@ -30,13 +30,15 @@ RUN curl -sSL https://install.python-poetry.org | python3 -
 # Set working directory
 WORKDIR /app
 
-# Copy dependency files first to leverage Docker cache
 COPY pyproject.toml poetry.lock* ./
+# Copy Alembic config and migrations
+COPY alembic.ini ./
+COPY migrations ./migrations
 
 # Install dependencies
 # --without dev: Prod only
 # --no-root: Don't install the project package itself yet, just dependencies
-RUN poetry install --without dev --no-root
+RUN poetry lock --no-update && poetry install --without dev --no-root
 
 # Copy application code
 COPY src ./src
@@ -58,7 +60,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=30s --start-period=5s --retries=3 \
   CMD curl -f http://localhost:8000/v1/health/ || exit 1
 
-# Run the application
-# --proxy-headers: trustworthy headers from the reverse proxy (ALB/Nginx)
-# --forwarded-allow-ips: allow all IPs (for ECS/ALB) or specify CIDR
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+COPY --chmod=755 entrypoint.sh /entrypoint.sh
+ENTRYPOINT ["/entrypoint.sh"]
+CMD ["uvicorn", "src.app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
