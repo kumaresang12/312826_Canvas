@@ -35,7 +35,7 @@ def get_current_user(_token: str | None = None) -> None:
 
 def extract_tenant_and_user(
     credentials: HTTPAuthorizationCredentials,
-) -> tuple[str, str, str | None]:
+) -> tuple[str, str | None]:
     """Extract tenant_id and user_id from bearer credentials.
 
     This centralizes the repeated logic used across endpoints:

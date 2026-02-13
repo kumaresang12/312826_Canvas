@@ -4,9 +4,22 @@
  * Type definitions for form metadata and rendering
  */
 
+export type FieldType =
+  | 'input'
+  | 'number'
+  | 'email'
+  | 'tel'
+  | 'date'
+  | 'textarea'
+  | 'select'
+  | 'multi-select'
+  | 'file-upload'
+  | 'checkbox-group'
+  | 'unsupported';
+
 export interface FormField {
   id: string;
-  type: 'input' | 'checkbox-group' | 'textarea' | 'select' | 'file-upload' | 'multi-select';
+  type: FieldType;
   label: string;
   placeholder?: string;
   required?: boolean;
@@ -20,6 +33,7 @@ export interface FormCTA {
 
 export interface FormMetadata {
   type: 'form';
+  instanceId?: string; // Unique instance ID to scope form state per metadata block
   fields: FormField[];
   cta: FormCTA;
 }
@@ -39,6 +53,7 @@ export interface FormSubmission {
 
 export interface FormWithId extends FormMetadata {
   formId: string;
+  instanceId: string; // Required: Unique instance ID for form state scoping
   messageId?: string; // Associate form with a message
 }
 

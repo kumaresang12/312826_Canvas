@@ -317,6 +317,7 @@ class ConversationHistory(SQLModel, table=True):
     tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
     role: str = Field(max_length=50)
     content: str
+    type: str = Field(max_length=50, default="chatMessage")
     model_used: Optional[str] = Field(default=None, max_length=100)
     token_count: Optional[int] = Field(default=None)
     created_at: datetime = Field(
@@ -333,6 +334,8 @@ class Visualization(SQLModel, table=True):
 
     visualization_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
     message_id: Optional[uuid.UUID] = Field(foreign_key="conversation_history.message_id")
+    journey_id: Optional[uuid.UUID] = Field(foreign_key="journey.journey_id", default=None)
+    step_id: Optional[uuid.UUID] = Field(default=None)
     visualization_type: str = Field(max_length=50)
     data: dict = Field(sa_column=Column(JSONB, nullable=False))
     raw_output: dict = Field(sa_column=Column(JSONB, nullable=False))

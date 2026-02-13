@@ -57,6 +57,7 @@ class ConversationMessage(BaseModel):
     tenant_id: str
     role: str
     content: str
+    type: str
     model_used: str | None = None
     token_count: int | None = None
     created_at: datetime

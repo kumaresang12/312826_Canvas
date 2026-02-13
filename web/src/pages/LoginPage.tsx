@@ -40,12 +40,12 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="relative h-screen w-full overflow-hidden bg-bg-default flex items-center justify-center">
+    <div className="relative h-screen w-full min-w-0 overflow-hidden bg-bg-default flex items-center justify-center">
       <div className="absolute inset-0 bg-login-glow" />
 
-      <div className="relative z-10 flex w-full flex-col items-center justify-center gap-spacing-3xl xl:flex-row xl:p-spacing-3xl">
+      <div className="relative z-10 flex w-full flex-col items-center justify-center gap-spacing-3xl lg:flex-row lg:p-spacing-3xl">
         <div className="items-center">
-          <div className="flex w-full flex-col items-start justify-center text-center xl:w-1/2">
+          <div className="flex w-full flex-col items-start justify-center text-center lg:w-1/2 lg:text-left">
             <div className="relative mb-spacing-lg inline-flex items-center">
               <Button size="md" variant="primary" className="uppercase tracking-widest rounded-lg">
                 AI-DRIVEN
@@ -68,7 +68,7 @@ const LoginPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="flex w-full items-center justify-center py-spacing-xl xl:w-1/2">
+        <div className="flex w-full items-center justify-center py-spacing-xl lg:w-1/2">
           <div className="rounded-glass-lg border-2 border-login-card-border p-spacing-md">
             <div className="rounded-glass-lg border-4 border-login-card-border p-spacing-md">
               <div className="relative rounded-glass-lg border-2 border-accent-teal px-spacing-3xl py-spacing-3xl shadow-none">

@@ -6,7 +6,7 @@ import {
   processStreamChunk,
   resetMetadataDetector,
   type MetadataDetectionState,
-} from '../mock-llm-form/streamMetadataDetector';
+} from '../llm-form-engine/streamMetadataDetector';
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';

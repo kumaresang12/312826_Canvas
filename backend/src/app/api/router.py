@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from .v1 import chat, health, project, journey
+from .v1 import chat, health, project, journey, visualization
 
 api_router = APIRouter(prefix="/v1")
 
@@ -8,3 +8,4 @@ api_router.include_router(health.router, prefix="/health", tags=["Health"])
 api_router.include_router(chat.router, prefix="", tags=["Chat Session"])
 api_router.include_router(project.router, prefix="/projects", tags=["Project"])
 api_router.include_router(journey.router, prefix="", tags=["Journey"])
+api_router.include_router(visualization.router, prefix="", tags=["Visualization"])
