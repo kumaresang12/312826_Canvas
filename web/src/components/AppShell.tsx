@@ -185,7 +185,7 @@ const AppShellInner: React.FC = () => {
   return (
     <RightPanelProvider>
       <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
-        <Header />
+        <Header isFixed={false} />
         {!isCanvasFullscreen && <Sidebar />}
         <Canvas
           isLoading={isLoading}

@@ -190,11 +190,7 @@ const HomePage: React.FC = () => {
     <div className="relative h-full w-full overflow-hidden bg-bg-canvas flex flex-col">
       {isFullscreenLoading && (
         <div
-          className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center"
-          style={{
-            backgroundColor: 'rgba(255, 255, 255, 0.4)',
-            backdropFilter: 'blur(4px)',
-          }}
+          className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-canvas/40 backdrop-blur-sm"
           aria-busy="true"
           role="status"
           aria-label="Creating project..."
@@ -206,18 +202,18 @@ const HomePage: React.FC = () => {
         </div>
       )}
       <div
-        className="pointer-events-none select-none absolute -top-10 left-[48%] w-[38.75rem] md:w-[47.5rem] lg:w-[51.25rem] z-0 opacity-90"
+        className="pointer-events-none select-none absolute -top-spacing-xxl left-1/2 w-full max-w-5xl -translate-x-1/2 z-0 opacity-90"
         aria-hidden="true"
       >
         <img src={ReinventBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-[62rem] w-full px-4 sm:px-6 pt-4 sm:pt-6 md:pt-8 pb-4 sm:pb-6 flex-1 flex flex-col justify-center min-h-0">
-        <header className="text-left mb-8 sm:mb-10">
+      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-spacing-md sm:pt-spacing-lg md:pt-spacing-xl pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
+        <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
           <Typography
             variant="hero"
             as="h1"
-            className="mb-2 sm:mb-3 ml-0 pl-0 text-3xl sm:text-4xl md:text-5xl lg:text-hero leading-tight sm:leading-[1.1] md:leading-[1.2] font-light"
+            className="mb-spacing-sm sm:mb-spacing-md ml-0 pl-0 font-light"
           >
             <span className="text-text-tertiary tracking-hero">Reinvent </span>
             <span className="bg-accent-teal bg-clip-text text-transparent tracking-hero">
@@ -226,14 +222,14 @@ const HomePage: React.FC = () => {
           </Typography>
           <Typography
             variant="subheading"
-            className="ml-0 pl-0 text-text-caption uppercase tracking-subheading sm:tracking-subheading text-xs sm:text-sm"
+            className="ml-0 pl-0 text-text-caption uppercase tracking-subheading"
           >
             {current.tagline}
           </Typography>
         </header>
 
         {/* Desktop Cards Grid */}
-        <section className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-4 lg:gap-6 mb-4 sm:mb-6">
+        <section className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-spacing-md lg:gap-spacing-lg mb-spacing-md sm:mb-spacing-lg">
           {current.features.map((f, i) => (
             <FeatureCard
               key={`grid-${current.key}-${i}`}
@@ -246,7 +242,7 @@ const HomePage: React.FC = () => {
         {/* Mobile Carousel */}
         <section
           ref={trackRef}
-          className="md:hidden w-full flex gap-3 sm:gap-4 overflow-x-auto px-2 sm:px-4 snap-x snap-mandatory scroll-smooth mb-4 sm:mb-6
+          className="md:hidden w-full flex gap-spacing-sm sm:gap-spacing-md overflow-x-auto px-spacing-sm sm:px-spacing-md snap-x snap-mandatory scroll-smooth mb-spacing-md sm:mb-spacing-lg
                        [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           aria-label="Features carousel"
           onScroll={updateActiveSlideOnScroll}
@@ -255,9 +251,9 @@ const HomePage: React.FC = () => {
             <div
               key={`slide-${s.key}`}
               ref={setItemRef(i)}
-              className="snap-center shrink-0 basis-[85%] sm:basis-[90%]"
+              className="snap-center shrink-0 basis-11/12 sm:basis-5/6"
             >
-              <div className="grid grid-cols-1 gap-3 sm:gap-4">
+              <div className="grid grid-cols-1 gap-spacing-sm sm:gap-spacing-md">
                 {s.features.map((f, j) => (
                   <FeatureCard
                     key={`m-${s.key}-${j}`}
@@ -271,7 +267,7 @@ const HomePage: React.FC = () => {
         </section>
 
         {/* Pagination Dots */}
-        <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-6 sm:mb-8">
+        <div className="flex items-center justify-center gap-spacing-xs sm:gap-spacing-sm mb-spacing-lg sm:mb-spacing-xl">
           {slides.map((_, i) => (
             <PaginationDot
               key={`dot-${i}`}
@@ -284,7 +280,7 @@ const HomePage: React.FC = () => {
       </div>
 
       {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-[52rem] px-4 sm:px-6 pb-4 sm:pb-6">
+      <div className="relative z-10 mx-auto w-full max-w-4xl px-spacing-md sm:px-spacing-lg pb-spacing-md sm:pb-spacing-lg">
         <ChatTextArea
           value={inputValue}
           onChange={(newValue) => {
@@ -328,7 +324,7 @@ const HomePage: React.FC = () => {
       </div>
 
       {/* Footer */}
-      <footer className="relative z-10 py-2 px-6">
+      <footer className="relative z-10 py-spacing-sm px-spacing-lg">
         <div className="mx-auto w-full flex justify-end">
           <Typography variant="helper" className="text-text-caption">
             © 2025 Accenture. All rights reserved.
@@ -370,17 +366,14 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
         }
       }}
     >
-      <div className="rounded-2xl bg-bg-canvas px-4 py-4 sm:px-5 sm:py-6 transition-all min-h-[4rem] max-h-[7rem] flex flex-col justify-center">
-        <div className="flex items-start gap-2 sm:gap-3">
+      <div className="rounded-2xl bg-bg-canvas px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
+        <div className="flex items-start gap-spacing-sm sm:gap-spacing-md">
           <img
             src={Stars}
             alt=""
-            className="w-5 h-5 sm:w-6 sm:h-6 object-contain flex-shrink-0 mt-0.5"
+            className="w-spacing-md h-spacing-md sm:w-spacing-lg sm:h-spacing-lg object-contain flex-shrink-0 mt-spacing-xs"
           />
-          <Typography
-            variant="body-lg"
-            className="text-text-tertiary text-left leading-tight sm:leading-relaxed text-xs sm:text-sm md:text-base"
-          >
+          <Typography variant="body-lg" className="text-text-tertiary text-left">
             {text}
             <span className="text-text-primary font-semibold">{highlight}</span>
             {suffix}
@@ -407,8 +400,8 @@ function PaginationDot({
       aria-current={active ? 'true' : undefined}
       className={
         active
-          ? 'h-2 w-6 rounded-full bg-accent-teal transition-all duration-300 ease-out'
-          : 'h-2 w-2 rounded-full bg-pagination-inactive transition-all duration-300 ease-out'
+          ? 'h-spacing-sm w-spacing-lg rounded-full bg-accent-teal transition-all duration-300 ease-out'
+          : 'h-spacing-sm w-spacing-sm rounded-full bg-pagination-inactive transition-all duration-300 ease-out'
       }
     />
   );
