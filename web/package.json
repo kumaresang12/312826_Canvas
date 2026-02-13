@@ -21,7 +21,7 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "vite --mode dev",
     "build": "vite build",
     "preview": "vite preview",
     "clean": "rimraf dist .turbo tsconfig.tsbuildinfo",

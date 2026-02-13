@@ -119,6 +119,16 @@ export interface ValidationError {
   message: string;
 }
 
+export interface StrategyFlowDocument {
+  $schema?: string;
+  version?: string;
+  workflow?: { id: string; title: string };
+  phases: StrategyFlowPhase[];
+  steps: StrategyFlowStep[];
+  edges: StrategyFlowEdge[];
+  execution?: StrategyFlowExecution;
+}
+
 // ---------------------------------------------------------------------------
 // Validation
 // ---------------------------------------------------------------------------

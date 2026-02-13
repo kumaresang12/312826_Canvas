@@ -1,0 +1,243 @@
+
+$circle-size: 32px;
+
+.preview {
+  padding: var(--spacing-lg);
+  background: var(--color-bg-elevated);
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  position: relative;
+}
+
+/* Scroll wrapper - enables horizontal scrolling */
+.preview__stepper-scroll {
+  width: 100%;
+  overflow-x: scroll !important; /* Force scrollbar to always show */
+  overflow-y: hidden;
+  margin-top: var(--spacing-xl);
+  margin-bottom: var(--spacing-xl);
+  padding-bottom: var(--spacing-lg);
+  position: relative;
+}
+
+/* Prominent scrollbar for better UX */
+.preview__stepper-scroll::-webkit-scrollbar {
+  height: 16px;
+  background: var(--color-bg-elevated);
+}
+
+.preview__stepper-scroll::-webkit-scrollbar-track {
+  background: var(--color-bg-default);
+  border-radius: var(--radius-md);
+  margin: 0;
+  border: 2px solid var(--color-border-default);
+}
+
+.preview__stepper-scroll::-webkit-scrollbar-thumb {
+  background: var(--color-text-secondary);
+  border-radius: var(--radius-md);
+  border: 3px solid var(--color-bg-default);
+  transition: all var(--transition-fast);
+  min-width: 50px;
+}
+
+.preview__stepper-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-primary);
+  border-width: 2px;
+}
+
+.preview__stepper {
+  position: relative;
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 0;
+  padding: 0;
+  white-space: nowrap;
+}
+
+/* Horizontal baseline (gray line - full width) */
+.preview__stepper::before {
+  content: '';
+  position: absolute;
+  top: 16px; /* Half of circle size (32px / 2) */
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--color-border-default);
+  z-index: 0;
+}
+
+/* Green line overlay (extends to completed steps) */
+.preview__stepper::after {
+  content: '';
+  position: absolute;
+  top: 16px; /* Half of circle size (32px / 2) */
+  left: 0;
+  width: var(--green-line-percentage, 0%);
+  height: 2px;
+  background: var(--color-success);
+  z-index: 1;
+  transition: width var(--transition-slow) cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+.preview__step {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  width: 240px;
+  flex-shrink: 0;
+  padding: 0 var(--spacing-lg);
+  text-align: center;
+  z-index: 2;
+  transition: transform var(--transition-fast);
+  vertical-align: top;
+
+  &:first-child {
+    padding-left: var(--spacing-xl);
+  }
+
+  &:last-child {
+    padding-right: var(--spacing-xl);
+  }
+}
+
+// .preview__step:hover {
+//   transform: translateY(-2px);
+// }
+
+.preview__circle {
+  width: $circle-size;
+  height: $circle-size;
+  border-radius: var(--radius-full);
+  background: var(--color-border-default);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-inverse);
+  margin-bottom: var(--spacing-lg);
+  position: relative;
+  z-index: 5;
+  box-shadow: var(--shadow-sm);
+  transition: background-color var(--transition-slow),
+              transform var(--transition-fast),
+              box-shadow var(--transition-fast);
+
+  svg {
+    position: relative;
+    z-index: 20;
+    opacity: 0;
+    transform: scale(0);
+    transition: opacity var(--transition-slow),
+                transform var(--transition-slow) cubic-bezier(0.68, -0.55, 0.265, 1.55);
+    pointer-events: none;
+  }
+}
+
+/* Completed state - animate circle and checkmark */
+.preview__step--completed .preview__circle {
+  background: var(--color-success);
+  transform: scale(1.05);
+  box-shadow: var(--shadow-md);
+  animation: circleComplete var(--transition-slow) ease;
+
+  svg {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes circleComplete {
+  0% {
+    transform: scale(1);
+    box-shadow: var(--shadow-sm);
+  }
+  50% {
+    transform: scale(1.15);
+    box-shadow: var(--shadow-lg);
+  }
+  100% {
+    transform: scale(1.05);
+    box-shadow: var(--shadow-md);
+  }
+}
+
+/* Label */
+.preview__label {
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+  width: 100%;
+  max-width: 200px;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  white-space: normal;
+  display: block;
+}
+
+.preview__step--completed .preview__label {
+  color: var(--color-success);
+  font-weight: var(--font-weight-h3);
+}
+
+/* ============================= */
+/* Empty state (no document/steps) */
+/* ============================= */
+
+.preview__empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  padding: var(--spacing-lg);
+  text-align: center;
+}
+
+.preview__empty-text {
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+/* HTML Preview Container */
+.preview__html-container {
+  margin-top: var(--spacing-xl);
+  width: 100%;
+  animation: fadeIn var(--transition-slow) ease;
+
+  iframe {
+    border: none;
+    width: 100%;
+  }
+
+  > div {
+    animation: slideIn var(--transition-slow) ease;
+
+    /* Ensure inner content scales to fit */
+    > div {
+      max-width: 100% !important;
+      width: 100% !important;
+      margin: 0 auto !important;
+      box-sizing: border-box;
+    }
+  }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideIn {
+  from {
+    opacity: 0;
+    transform: translateY(var(--spacing-md));
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+ 

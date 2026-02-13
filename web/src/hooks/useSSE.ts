@@ -1,11 +1,24 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken } from '../auth/authUtils';
+import {
+  JOURNEY_CREATED_FROM_STREAM_EVENT,
+  type JourneyCreatedFromStreamDetail,
+} from '../constants/journeyEvents';
 
 export interface SSEMessage {
-  type: 'stream_start' | 'content' | 'stream_end' | 'error';
+  type: 'stream_start' | 'content' | 'stream_end' | 'error' | 'system_generated';
   content?: string;
   error?: string;
+  /** Present when type is system_generated (e.g. journey_created from backend). */
+  metadata?: {
+    event?: string;
+    journey_id?: string;
+    journeyId?: string;
+    message?: string;
+    step_uuid?: string;
+    stepUuid?: string;
+  };
 }
 
 export interface UseSSEOptions {
@@ -186,6 +199,35 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   // Handle content chunks
                   if (data.type === 'content' && data.content) {
                     onMessage?.(data);
+                    continue;
+                  }
+
+                  // Handle system_generated (e.g. journey_created / step): forward to chat and emit for canvas
+                  if (data.type === 'system_generated' && data.metadata) {
+                    onMessage?.(data);
+                    const meta = data.metadata;
+                    const eventName =
+                      meta.event === 'journey_created' || meta.event === 'journey_updated'
+                        ? JOURNEY_CREATED_FROM_STREAM_EVENT
+                        : null;
+                    const journeyId =
+                      meta.journey_id ?? meta.journeyId;
+                    const step_UUID =
+                      meta.step_uuid ?? meta.stepUuid;
+                    const hasJourneyId = typeof journeyId === 'string' && journeyId.length > 0;
+                    const hasStepUUID = typeof step_UUID === 'string' && step_UUID.length > 0;
+                    if (eventName && (hasJourneyId || hasStepUUID)) {
+                      const detail: JourneyCreatedFromStreamDetail = {
+                        ...(hasJourneyId ? { journeyId: journeyId as string } : {}),
+                        ...(hasStepUUID ? { step_UUID: step_UUID as string } : {}),
+                        projectId: projectId || undefined,
+                        message: typeof meta.message === 'string' ? meta.message : undefined,
+                      };
+                      console.log('[ChatPanel → Canvas] Emitted event', { eventName, detail });
+                      window.dispatchEvent(
+                        new CustomEvent(eventName, { detail })
+                      );
+                    }
                     continue;
                   }
 
