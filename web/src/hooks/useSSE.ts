@@ -3,9 +3,15 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAccessToken } from '../auth/authUtils';
 
 export interface SSEMessage {
-  type: 'stream_start' | 'content' | 'stream_end' | 'error';
+  type: 'stream_start' | 'content' | 'stream_end' | 'error' | 'system_generated';
   content?: string;
   error?: string;
+  metadata?: {
+    event?: string;
+    journey_id?: string;
+    message?: string;
+    [key: string]: unknown;
+  };
 }
 
 export interface UseSSEOptions {
@@ -101,6 +107,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           },
           body: JSON.stringify({
             message: userMessage,
+            chat_session_id: chatSessionId,
           }),
           signal: controller.signal,
         });
@@ -180,6 +187,21 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   // Handle stream_start (can be ignored or used for initialization)
                   if (data.type === 'stream_start') {
                     // Stream has started, continue reading
+                    continue;
+                  }
+
+                  // Handle system_generated events - emit global event and skip chat rendering
+                  if (data.type === 'system_generated' && data.metadata) {
+                    // Debug logging: Log before emitting
+                    console.info('🚀 LLM SYSTEM EVENT EMITTED:', data.metadata);
+
+                    // Emit global event for other components to handle
+                    window.dispatchEvent(
+                      new CustomEvent('llm-system-event', {
+                        detail: data.metadata,
+                      })
+                    );
+                    // Do NOT pass to onMessage - system events should not appear in chat
                     continue;
                   }
 

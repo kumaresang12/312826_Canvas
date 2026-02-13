@@ -331,23 +331,99 @@ def determine_message_type(task_name: str | None) -> str:
         task_name: Task name from the stream_end event
 
     Returns:
-        "chatMessage" if task_name is "conversation", "workflowJson" if task_name is "journey",
-        defaults to "chatMessage" if task_name is None or unrecognized
+        "chat_message" if task_name is "conversation", "journey_json" if task_name is "journey",
+        defaults to "chat_message" if task_name is None or unrecognized
     """
     if task_name == "journey":
-        return "workflowJson"
-    return "chatMessage"
+        return "journey_json"
+    return "chat_message"
+
+
+def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
+    """Transform workflow data from incoming format to target format.
+
+    Converts the incoming format with 'matches' array (agent assignments)
+    to the target format with 'steps' array (structured step information).
+
+    Args:
+        workflow_data: The incoming workflow data dictionary with 'matches'
+
+    Returns:
+        Transformed workflow data with 'steps' array in target format
+    """
+    steps = []
+    matches = workflow_data.get("matches", [])
+
+    for match in matches:
+        # Extract step number from "Step: X" format
+        step_number_str = match.get("stepNumber", "")
+        # Parse the step number by extracting the number after "Step: "
+        step_num = None
+        if step_number_str.startswith("Step: "):
+            try:
+                step_num = int(step_number_str.split(": ")[1])
+            except (IndexError, ValueError):
+                logger.warning("Failed to parse step number: %s", step_number_str)
+                continue
+        
+        if step_num is None:
+            logger.warning("Invalid step number found: %s", step_number_str)
+            continue
+
+        # Extract agent information from metadata
+        agent_metadata = match.get("agentMetadata", {})
+
+        # Extract model from various possible locations
+        model = (
+            agent_metadata.get("litellmModelName")
+            or agent_metadata.get("model")
+            or workflow_data.get("model")
+            or ""
+        )
+
+        # Build step object in target format
+        step = {
+            "id": f"step-{step_num}",
+            "phaseId": None,
+            "parentStepId": None,
+            "order": step_num,
+            "stepIndex": step_num,
+            "phaseTitle": None,
+            "phaseDescription": None,
+            "stepNo": f"{step_num}",
+            "stepName": match.get("stepName", ""),
+            "stepDescription": match.get("stepDescription", ""),
+            "stepPre-Requisite": None,
+            "count": None,
+            "status": "",
+            "stepType": "independent",
+            "layout": {
+                "rowIndex": step_num,
+            },
+            "agent": {
+                "name": agent_metadata.get("agentName", ""),
+                "model": model,
+                "type": agent_metadata.get("agentType", ""),
+            },
+            "users": [],
+            "documents": [],
+        }
+        steps.append(step)
+
+    # Return transformed workflow with steps array
+    return {
+        "steps": steps,
+        "strategy": workflow_data.get("strategy"),
+        "model": workflow_data.get("model"),
+    }
 
 
 def modify_and_save_journey(workflow_json: str, project_id: UUID) -> UUID:
     """
     Parse and persist a journey from workflow JSON.
 
-    NOTE:
-        This function currently acts as a skeleton implementation.
-        The workflow modification logic is not yet implemented.
-        Future changes should transform `workflow_data` before
-        persisting the journey.
+    Transforms the incoming workflow format (with agent matches) to the target
+    journey format (with structured steps) before persisting.
     """
     try:
         workflow_data = json.loads(workflow_json) if workflow_json else {}
@@ -355,10 +431,8 @@ def modify_and_save_journey(workflow_json: str, project_id: UUID) -> UUID:
         logger.error("Invalid workflow JSON for project %s: %s", project_id, e)
         raise DatabaseError(message="Invalid workflow JSON", details=str(e)) from e
 
-    # TODO: Implement workflow transformation logic.
-    # Currently, this is a pass-through placeholder and does not
-    # modify `workflow_data` before saving.
-    modified_flow = workflow_data
+    # Transform workflow data from incoming format to target format
+    modified_flow = _transform_workflow_to_target_format(workflow_data)
 
     try:
         journey = create_journey(canvas_id=project_id, flow_json=modified_flow)
@@ -406,7 +480,7 @@ def format_conversation_context(message: str, chat_id: UUID, project_id: UUID) -
             # Filter for chatMessage type only
             chat_messages = [
                 msg for msg in previous_messages
-                if msg.get("type") == "chatMessage"
+                if msg.get("type") == "chat_message"
             ]
 
             # Append conversation history if there are any previous chat messages
@@ -660,7 +734,7 @@ async def handleIHResponse(
                 tenant_id=tenant_id,
                 message=remaining_content,
                 role="Assistant",
-                message_type="chat_response",
+                message_type="chat_message",
                 model_used=model_used,
                 token_count=token_count,
             )
@@ -808,7 +882,7 @@ def log_conversation_message(
     tenant_id: str,
     message: str,
     role: str,
-    message_type: str = "chatMessage",
+    message_type: str = "chat_message",
     model_used: str | None = None,
     token_count: int | None = None,
 ) -> str:
@@ -822,7 +896,7 @@ def log_conversation_message(
         tenant_id: Tenant identifier
         message: Message content
         role: Role of the message sender (e.g., "User", "Assistant")
-        message_type: Type of message ("chatMessage" or "workflowJson")
+        message_type: Type of message ("chat_message" or "journey_json")
         model_used: Model used to generate the response (optional, for assistant messages)
         token_count: Number of tokens in the message (optional)
 

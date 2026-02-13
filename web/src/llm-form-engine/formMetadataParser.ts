@@ -9,6 +9,26 @@
 import type { FieldType, FormMetadata, ParsedMetadata } from './types';
 
 /**
+ * Generate stable instanceId from metadata content
+ * Uses content hash to ensure same metadata → same instanceId → deduplication works
+ */
+function generateStableInstanceId(metadataContent: string, messageId?: string): string {
+  // Simple hash function for content
+  let hash = 0;
+  const contentToHash = metadataContent.trim();
+  for (let i = 0; i < contentToHash.length; i++) {
+    const char = contentToHash.charCodeAt(i);
+    hash = (hash << 5) - hash + char;
+    hash = hash & hash; // Convert to 32-bit integer
+  }
+  // Use absolute value and convert to base36 for shorter ID
+  const hashStr = Math.abs(hash).toString(36);
+  // Include messageId prefix if available for better scoping
+  const prefix = messageId ? `${messageId}_` : '';
+  return `form_${prefix}${hashStr}`;
+}
+
+/**
  * Safe field type parser helper
  * Maps LLM field types to internal types, with fallback to 'unsupported' for unknown types.
  * Unknown types render only the label to prevent chat blocking.
@@ -203,7 +223,8 @@ function parseXMLTags(content: string): FormMetadata | null {
   // If no fields found, return empty form to keep chat moving
   // This allows chat flow to continue even if all fields are unsupported
   if (fields.length === 0) {
-    const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    // Use stable instanceId based on content hash for deduplication
+    const formInstanceId = generateStableInstanceId(content);
     return {
       type: 'form',
       instanceId: formInstanceId,
@@ -223,9 +244,10 @@ function parseXMLTags(content: string): FormMetadata | null {
     };
   }
 
-  // Generate unique instance ID for form state scoping
+  // Generate stable instance ID based on metadata content hash
+  // Same metadata content → same instanceId → deduplication works
   // Prevents form values from auto-populating when same field names appear in new metadata blocks
-  const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+  const formInstanceId = generateStableInstanceId(content);
 
   return {
     type: 'form',
@@ -329,7 +351,7 @@ export function parseFormMetadata(rawText: string): ParsedMetadata {
       console.warn(
         '[Parser] Metadata JSON parse failed. Returning empty form to keep chat moving.'
       );
-      const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      const formInstanceId = generateStableInstanceId(metadataContent);
       return {
         success: true,
         metadata: {
@@ -422,7 +444,7 @@ export function extractAllMetadataBlocks(text: string): ParsedMetadata[] {
         console.warn(
           '[Parser] Metadata JSON structure invalid. Returning empty form to keep chat moving.'
         );
-        const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        const formInstanceId = generateStableInstanceId(metadataContent);
         results.push({
           success: true,
           metadata: {
@@ -441,7 +463,7 @@ export function extractAllMetadataBlocks(text: string): ParsedMetadata[] {
         console.warn(
           '[Parser] Metadata JSON parse failed. Returning empty form to keep chat moving.'
         );
-        const formInstanceId = `form_${Date.now()}_${Math.random().toString(36).slice(2)}`;
+        const formInstanceId = generateStableInstanceId(metadataContent);
         results.push({
           success: true,
           metadata: {
