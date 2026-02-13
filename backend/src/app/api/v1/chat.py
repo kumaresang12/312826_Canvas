@@ -229,7 +229,7 @@ async def stream_chat_handler(
             tenant_id=tenant_id,
             message=payload.message,
             role="User",
-            message_type="chatMessage",
+            message_type="chat_message",
         )
 
         # Stream from Integration Hub and log assistant response
