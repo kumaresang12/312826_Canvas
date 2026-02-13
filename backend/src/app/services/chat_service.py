@@ -331,23 +331,99 @@ def determine_message_type(task_name: str | None) -> str:
         task_name: Task name from the stream_end event
 
     Returns:
-        "chatMessage" if task_name is "conversation", "workflowJson" if task_name is "journey",
-        defaults to "chatMessage" if task_name is None or unrecognized
+        "chat_message" if task_name is "conversation", "journey_json" if task_name is "journey",
+        defaults to "chat_message" if task_name is None or unrecognized
     """
     if task_name == "journey":
-        return "workflowJson"
-    return "chatMessage"
+        return "journey_json"
+    return "chat_message"
+
+
+def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
+    """Transform workflow data from incoming format to target format.
+
+    Converts the incoming format with 'matches' array (agent assignments)
+    to the target format with 'steps' array (structured step information).
+
+    Args:
+        workflow_data: The incoming workflow data dictionary with 'matches'
+
+    Returns:
+        Transformed workflow data with 'steps' array in target format
+    """
+    steps = []
+    matches = workflow_data.get("matches", [])
+
+    for match in matches:
+        # Extract step number from "Step: X" format
+        step_number_str = match.get("stepNumber", "")
+        # Parse the step number by extracting the number after "Step: "
+        step_num = None
+        if step_number_str.startswith("Step: "):
+            try:
+                step_num = int(step_number_str.split(": ")[1])
+            except (IndexError, ValueError):
+                logger.warning("Failed to parse step number: %s", step_number_str)
+                continue
+        
+        if step_num is None:
+            logger.warning("Invalid step number found: %s", step_number_str)
+            continue
+
+        # Extract agent information from metadata
+        agent_metadata = match.get("agentMetadata", {})
+
+        # Extract model from various possible locations
+        model = (
+            agent_metadata.get("litellmModelName")
+            or agent_metadata.get("model")
+            or workflow_data.get("model")
+            or ""
+        )
+
+        # Build step object in target format
+        step = {
+            "id": f"step-{step_num}",
+            "phaseId": None,
+            "parentStepId": None,
+            "order": step_num,
+            "stepIndex": step_num,
+            "phaseTitle": None,
+            "phaseDescription": None,
+            "stepNo": f"{step_num}",
+            "stepName": match.get("stepName", ""),
+            "stepDescription": match.get("stepDescription", ""),
+            "stepPre-Requisite": None,
+            "count": None,
+            "status": "",
+            "stepType": "independent",
+            "layout": {
+                "rowIndex": step_num,
+            },
+            "agent": {
+                "name": agent_metadata.get("agentName", ""),
+                "model": model,
+                "type": agent_metadata.get("agentType", ""),
+            },
+            "users": [],
+            "documents": [],
+        }
+        steps.append(step)
+
+    # Return transformed workflow with steps array
+    return {
+        "steps": steps,
+        "strategy": workflow_data.get("strategy"),
+        "model": workflow_data.get("model"),
+    }
 
 
 def modify_and_save_journey(workflow_json: str, project_id: UUID) -> UUID:
     """
     Parse and persist a journey from workflow JSON.
 
-    NOTE:
-        This function currently acts as a skeleton implementation.
-        The workflow modification logic is not yet implemented.
-        Future changes should transform `workflow_data` before
-        persisting the journey.
+    Transforms the incoming workflow format (with agent matches) to the target
+    journey format (with structured steps) before persisting.
     """
     try:
         workflow_data = json.loads(workflow_json) if workflow_json else {}
@@ -355,10 +431,8 @@ def modify_and_save_journey(workflow_json: str, project_id: UUID) -> UUID:
         logger.error("Invalid workflow JSON for project %s: %s", project_id, e)
         raise DatabaseError(message="Invalid workflow JSON", details=str(e)) from e
 
-    # TODO: Implement workflow transformation logic.
-    # Currently, this is a pass-through placeholder and does not
-    # modify `workflow_data` before saving.
-    modified_flow = workflow_data
+    # Transform workflow data from incoming format to target format
+    modified_flow = _transform_workflow_to_target_format(workflow_data)
 
     try:
         journey = create_journey(canvas_id=project_id, flow_json=modified_flow)
@@ -406,7 +480,7 @@ def format_conversation_context(message: str, chat_id: UUID, project_id: UUID) -
             # Filter for chatMessage type only
             chat_messages = [
                 msg for msg in previous_messages
-                if msg.get("type") == "chatMessage"
+                if msg.get("type") == "chat_message"
             ]
 
             # Append conversation history if there are any previous chat messages
@@ -491,7 +565,7 @@ async def stream_and_log_chat_completion(
     # State tracking
     is_journey_mode = False
     journey_offset_marker = "<!-- "
-    skip_count = 0
+    journey_created_event_received = False
 
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
@@ -531,6 +605,7 @@ async def stream_and_log_chat_completion(
                                     project_id=project_id,
                                     tenant_id=tenant_id,
                                     model_used=model_used,
+                                    journey_created_event_received=journey_created_event_received,
                                 )
                                 
                                 # If journey was created, yield system_generated event
@@ -553,20 +628,12 @@ async def stream_and_log_chat_completion(
                                 yield f"data: {json.dumps({'type': 'stream_end'})}\n\n"
                                 continue
 
-                            # Skip events if in skip mode
-                            if skip_count > 0:
-                                skip_count -= 1
-                                logger.debug("Skipping event: %s", event_type)
-                                continue
 
                             # Check for finish_reason "stop" - triggers skip of next 2 events
                             if "choices" in event_data and event_data["choices"]:
                                 delta = event_data["choices"][0].get("delta", {})
                                 finish_reason = event_data["choices"][0].get("finish_reason")
                                 
-                                if finish_reason == "stop":
-                                    skip_count = 2  # Skip this and next event (agentic_metadata)
-                                    continue
 
                                 # Extract content from delta
                                 content = delta.get("content")
@@ -594,8 +661,14 @@ async def stream_and_log_chat_completion(
                                 if "model" in event_data and not model_used:
                                     model_used = event_data["model"]
 
-                            # Skip other event types (agentic_metadata, journey_created, etc.)
-                            elif event_type in ["agentic_metadata", "journey_created"]:
+                            # Handle journey_created event - set flag and skip
+                            elif event_type == "journey_created":
+                                journey_created_event_received = True
+                                logger.debug("Received journey_created event")
+                                continue
+                            
+                            # Skip other event types (agentic_metadata, etc.)
+                            elif event_type == "agentic_metadata":
                                 continue
 
                         except json.JSONDecodeError as e:
@@ -614,6 +687,7 @@ async def handleIHResponse(
     project_id: UUID,
     tenant_id: str,
     model_used: str | None,
+    journey_created_event_received: bool = False,
 ) -> UUID | None:
     """Handle the accumulated response from Integration Hub.
     
@@ -632,10 +706,11 @@ async def handleIHResponse(
         journey_id if a journey was created, None otherwise
     """
     logger.info(
-        "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d",
+        "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d, journey_created_event_received=%s",
         chat_id,
         len(chatResponse),
         len(journeyJson),
+        journey_created_event_received,
     )
     
     journey_id = None
@@ -659,7 +734,7 @@ async def handleIHResponse(
                 tenant_id=tenant_id,
                 message=remaining_content,
                 role="Assistant",
-                message_type="chat_response",
+                message_type="chat_message",
                 model_used=model_used,
                 token_count=token_count,
             )
@@ -669,8 +744,8 @@ async def handleIHResponse(
                 len(remaining_content),
             )
     
-    # Process journeyJson - extract and save journey
-    if journeyJson:
+    # Process journeyJson - extract and save journey only if journey_created event was received
+    if journey_created_event_received and journeyJson:
         # Extract JSON content between ```json and ```
         import re
         json_pattern = r'```json\s*(.+?)\s*```'
@@ -807,7 +882,7 @@ def log_conversation_message(
     tenant_id: str,
     message: str,
     role: str,
-    message_type: str = "chatMessage",
+    message_type: str = "chat_message",
     model_used: str | None = None,
     token_count: int | None = None,
 ) -> str:
@@ -821,7 +896,7 @@ def log_conversation_message(
         tenant_id: Tenant identifier
         message: Message content
         role: Role of the message sender (e.g., "User", "Assistant")
-        message_type: Type of message ("chatMessage" or "workflowJson")
+        message_type: Type of message ("chat_message" or "journey_json")
         model_used: Model used to generate the response (optional, for assistant messages)
         token_count: Number of tokens in the message (optional)
 
