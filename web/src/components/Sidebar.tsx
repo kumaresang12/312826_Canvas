@@ -14,7 +14,10 @@ const getCssVarPx = (name: string, fallback: number) => {
   if (typeof window === 'undefined') return fallback;
   const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   if (!value) return fallback;
-  if (value.endsWith('rem')) return parseFloat(value) * 16;
+  if (value.endsWith('rem')) {
+    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+    return parseFloat(value) * rootFontSize;
+  }
   if (value.endsWith('px')) return parseFloat(value);
   const parsed = parseFloat(value);
   return Number.isNaN(parsed) ? fallback : parsed;
@@ -186,7 +189,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
             >
               <div className="w-[var(--size-sidebar-avatar)] h-[var(--size-sidebar-avatar)] rounded-full bg-[var(--color-bg-muted)] relative overflow-hidden flex-shrink-0">
                 <img src={avatarImage} alt="User" className="w-full h-full object-cover" />
-                <div className="absolute bottom-0 right-0 w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[var(--color-bg-canvas)] rounded-full" />
+                <div className="absolute bottom-0 right-0 w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full" />
               </div>
               <div
                 className={`

@@ -21,7 +21,7 @@ const Header: React.FC<HeaderProps> = ({ isFixed = true, className }) => {
     'h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] border border-border-light text-text-footer hover:border-accent-teal hover:text-accent-teal rounded-full flex items-center justify-center';
 
   return (
-    <nav className={mergedClassName}>
+    <nav className={mergedClassName} aria-label="Primary navigation">
       <div className={containerClassName}>
         <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
           <img src={Logo} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />

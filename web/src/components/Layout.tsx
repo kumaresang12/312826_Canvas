@@ -12,7 +12,7 @@ import UserMenu from './UserMenu';
  * Provides navigation and layout structure for all pages
  */
 const Layout: React.FC = () => {
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -68,7 +68,7 @@ const Layout: React.FC = () => {
   return (
     <div className="h-screen flex bg-bg-canvas">
       {/* Sidebar */}
-      <div className="fixed top-[4rem] left-0 h-[calc(100vh-4rem)] overflow-visible">
+      <div className="fixed top-[var(--size-header-height)] left-0 h-[calc(100vh-var(--size-header-height))] overflow-visible">
         <Sidebar
           onToggle={handleSidebarToggle}
           onUserMenuToggle={handleUserMenuToggle}
@@ -86,7 +86,7 @@ const Layout: React.FC = () => {
         <Header />
 
         {/* Main Content Area */}
-        <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-16">
+        <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>

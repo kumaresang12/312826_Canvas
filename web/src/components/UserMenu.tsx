@@ -63,16 +63,16 @@ const UserMenu: React.FC<UserMenuProps> = ({
   return (
     <div
       ref={menuRef}
-      className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-width)] shadow-dropdown border border-[var(--color-border-light)]"
+      className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-width)] shadow-dropdown border border-[color:var(--color-border-light)]"
       style={{ left: position.x, top: position.y }}
       role="menu"
       aria-label="User menu"
     >
-      <div className="px-[var(--spacing-md)] py-[var(--spacing-md)] border-b border-[var(--color-border-light)]">
+      <div className="px-[var(--spacing-md)] py-[var(--spacing-md)] border-b border-b-[color:var(--color-border-light)]">
         <div className="flex items-center gap-[var(--spacing-sm)]">
           <div className="w-[var(--size-user-menu-avatar)] h-[var(--size-user-menu-avatar)] rounded-full bg-[var(--color-bg-muted)] relative overflow-hidden flex-shrink-0">
             <img src={avatarImage} alt="User" className="w-full h-full object-cover" />
-            <div className="absolute bottom-0 right-0 w-[var(--size-user-menu-status)] h-[var(--size-user-menu-status)] bg-[var(--color-success)] border border-[var(--color-bg-default)] rounded-full" />
+            <div className="absolute bottom-0 right-0 w-[var(--size-user-menu-status)] h-[var(--size-user-menu-status)] bg-[var(--color-success)] border border-[color:var(--color-bg-default)] rounded-full" />
           </div>
           <div className="flex-1 min-w-0">
             <Typography
@@ -114,7 +114,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
               </Typography>
             </button>
             {item.hasDivider && (
-              <div className="mx-[var(--spacing-md)] my-[var(--spacing-xs)] border-t border-[var(--color-border-light)]" />
+              <div className="mx-[var(--spacing-md)] my-[var(--spacing-xs)] border-t border-t-[color:var(--color-border-light)]" />
             )}
           </React.Fragment>
         ))}
