@@ -1,61 +1,100 @@
-import { IconButton } from '@reinvention-ai/canvas-core';
 import React from 'react';
-import { MdLightMode, MdNotifications, MdSearch } from 'react-icons/md';
+import { Link } from 'react-router-dom';
 
-/**
- * Header Component
- *
- * Top navigation bar with:
- * - Left: Logo placeholder and title
- * - Right: Search, theme toggle, notification, and user avatar icons
- */
-const Header: React.FC = () => {
+import { ROUTE_PATHS } from '../router/routes';
+import Logo from '/images/reinventLogo.svg';
+interface HeaderProps {
+  isFixed?: boolean;
+  className?: string;
+}
+
+const Header: React.FC<HeaderProps> = ({ isFixed = true, className }) => {
+  const baseClassName = isFixed
+    ? 'fixed top-0 left-0 right-0 z-50 bg-bg-elevated w-full'
+    : 'app-header w-full';
+  const mergedClassName = [baseClassName, className].filter(Boolean).join(' ');
+
+  const containerClassName = isFixed
+    ? 'flex items-center justify-between h-[var(--size-header-height)] px-spacing-xl w-full'
+    : 'flex items-center justify-between h-[var(--size-header-height)] w-full';
+  const actionButtonClassName =
+    'h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] border border-border-light text-text-footer hover:border-accent-teal hover:text-accent-teal rounded-full flex items-center justify-center';
+
   return (
-    <header className="app-header">
-      <div className="app-header__left">
-        <div className="app-header__logo">
-          {/* REINVENTION.AI Logo */}
-          <span className="app-header__logo-text">
-            <span className="app-header__logo-text--bold">RE</span>
-            <span className="app-header__logo-text--light">INVENTION.AI</span>
+    <nav className={mergedClassName} aria-label="Primary navigation">
+      <div className={containerClassName}>
+        <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
+          <img src={Logo} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />
+          <span className="text-[var(--font-size-h3)] font-normal text-text-primary">
+            <span className="font-semibold">RE</span>INVENTION.AI
           </span>
+        </Link>
+
+        <div className="flex items-center gap-[var(--spacing-md)]">
+          <button type="button" aria-label="Search" className={actionButtonClassName}>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              className="w-[var(--size-header-action-icon)] h-[var(--size-header-action-icon)]"
+              aria-hidden="true"
+            >
+              <circle
+                cx="11"
+                cy="11"
+                r="7"
+                stroke="currentColor"
+                strokeWidth="var(--size-header-icon-stroke)"
+              />
+              <path
+                d="M20 20L16.65 16.65"
+                stroke="currentColor"
+                strokeWidth="var(--size-header-icon-stroke)"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+          <button type="button" aria-label="Toggle dark mode" className={actionButtonClassName}>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              className="w-[var(--size-header-action-icon)] h-[var(--size-header-action-icon)]"
+              aria-hidden="true"
+            >
+              <path
+                d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"
+                stroke="currentColor"
+                strokeWidth="var(--size-header-icon-stroke)"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <button type="button" aria-label="Notifications" className={actionButtonClassName}>
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              className="w-[var(--size-header-action-icon)] h-[var(--size-header-action-icon)]"
+              aria-hidden="true"
+            >
+              <path
+                d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"
+                stroke="currentColor"
+                strokeWidth="var(--size-header-icon-stroke)"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M13.73 21a2 2 0 0 1-3.46 0"
+                stroke="currentColor"
+                strokeWidth="var(--size-header-icon-stroke)"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
         </div>
       </div>
-
-      <div className="app-header__right">
-        {/* Search icon */}
-        <IconButton
-          icon={MdSearch}
-          aria-label="Search"
-          size="sm"
-          variant="default"
-          shape="circle"
-          className="app-header__icon"
-        />
-
-        {/* Theme toggle icon */}
-        <IconButton
-          icon={MdLightMode}
-          aria-label="Toggle theme"
-          size="sm"
-          variant="default"
-          shape="circle"
-          className="app-header__icon"
-        />
-
-        {/* Notification icon */}
-        <IconButton
-          icon={MdNotifications}
-          aria-label="Notifications"
-          size="sm"
-          variant="default"
-          shape="circle"
-          className="app-header__icon"
-        />
-
-        {/* User avatar */}
-      </div>
-    </header>
+    </nav>
   );
 };
 
