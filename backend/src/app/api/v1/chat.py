@@ -228,6 +228,7 @@ async def stream_chat_handler(
             project_id=project_id,
             tenant_id=tenant_id,
             message=payload.message,
+            raw_message=payload.message,
             role="User",
             message_type="chat_message",
         )
