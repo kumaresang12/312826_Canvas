@@ -2,7 +2,11 @@ import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import strategyFlowJson from '../data/journey-flow.json';
-import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/journeyFlowTypes';
+import type {
+  StrategyFlowDocument,
+  StrategyFlowStep,
+  StrategyFlowStepUser,
+} from '../utils/journeyFlowTypes';
 import { assertValidStrategyFlow, normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 
 import StepAgent from './StepAgent';
@@ -66,6 +70,15 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
+
+  const handleStepUsersUpdate = useCallback(
+    (users: StrategyFlowStepUser[]) => {
+      if (step) {
+        step.users = users;
+      }
+    },
+    [step]
+  );
 
   // Get all top-level steps for the Map Step dropdown
   const availableSteps: Step[] = useMemo(() => {
@@ -138,7 +151,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       case 'agent':
         return <StepAgent step={step} />;
       case 'users':
-        return <StepUsers />;
+        return <StepUsers step={step} onUpdateUsers={handleStepUsersUpdate} />;
       case 'history':
         return <StepExecutionHistory />;
       default:
@@ -147,18 +160,18 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-white font-sans">
+    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-bg-muted/70 font-sans">
       <div className="px-6 pb-0 border-b border-border-muted">
         <div className="-mx-6 h-px bg-border-muted" />
 
         <StepTabs activeTab={activeTab} onTabChange={setActiveTab} onClose={onClose} />
       </div>
 
-      {/* Content: fixed height so switching Overview / Agent / etc. doesn't resize the accordion */}
-      <div className="flex-1 min-h-0 relative overflow-hidden flex flex-col bg-white">
+      {/* Content */}
+      <div className="flex-1 relative overflow-hidden">
         <div
           ref={scrollContainerRef}
-          className="flex-1 min-h-0 overflow-y-auto py-3 px-[40px] bg-white [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+          className="h-full overflow-y-auto py-3 px-[40px] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
         >
           {renderContent()}
         </div>
