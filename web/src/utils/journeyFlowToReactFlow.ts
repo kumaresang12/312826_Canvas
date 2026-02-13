@@ -12,21 +12,21 @@ import type {
 } from './journeyFlowTypes';
 
 /** Layout constants for horizontal linear flow (design: single row of steps). */
-export const LINEAR_STEP_WIDTH = 70;
+export const LINEAR_STEP_WIDTH = 100;
 export const LINEAR_STEP_BOX_HEIGHT = 50;
 /** Total step node height (box + label below). */
-export const LINEAR_STEP_HEIGHT = 70;
+export const LINEAR_STEP_HEIGHT = 100;
 /** Gap between step nodes. */
 export const LINEAR_GAP = 50;
 /** Total width of one step slot (node + gap). */
 export const LINEAR_SLOT_WIDTH = LINEAR_STEP_WIDTH + LINEAR_GAP;
-/** Start/Finish node dimensions. */
-export const START_FINISH_NODE_WIDTH = 43;
-export const START_FINISH_NODE_HEIGHT = 40;
-/** Top offset for Start/Finish nodes (applied via CSS top: 14px); center then aligns with step row edge line. */
-export const START_FINISH_NODE_TOP = 14;
-/** Y position (flow coords) for all horizontal edges – center of step row (nodes at y=0, step height 70). */
+/** Start/Finish node dimensions (width 63, height 70). */
+export const START_FINISH_NODE_WIDTH = 63;
+export const START_FINISH_NODE_HEIGHT = 70;
+/** Y position (flow coords) for all horizontal edges – center of step row (nodes at y=0, step height 90). */
 export const LINEAR_EDGE_Y = LINEAR_STEP_HEIGHT / 2;
+/** Top offset for Start/Finish nodes so their vertical center aligns with LINEAR_EDGE_Y (edge connection point). */
+export const START_FINISH_NODE_TOP = LINEAR_EDGE_Y - START_FINISH_NODE_HEIGHT / 2;
 /** Start node id (rendered before first step). */
 export const START_NODE_ID = 'strategy-flow-start';
 /** Finish node id (rendered after last step). */
@@ -161,7 +161,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
 
   // Start and Finish only when we have steps; otherwise load step nodes only
   if (topLevelSteps.length > 0) {
-    // 1. Start node (prefix of steps) – journey-start.svg, 43×40; vertical position via CSS top: 14px
+    // 1. Start node (prefix of steps) – 63×70; vertical position via CSS top (aligns with edge line)
     nodes.push({
       id: START_NODE_ID,
       type: 'startNode',
@@ -195,7 +195,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
   });
 
   if (topLevelSteps.length > 0) {
-    // 3. Finish node (postfix of steps) – journey-stop.svg, 43×40; vertical position via CSS top: 14px
+    // 3. Finish node (postfix of steps) – 63×70; vertical position via CSS top (aligns with edge line)
     nodes.push({
       id: FINISH_NODE_ID,
       type: 'finishNode',

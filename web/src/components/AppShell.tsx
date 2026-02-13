@@ -2,8 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
-import type { JourneyEventPayload } from '../constants/journeyEvents';
-import { isJourneyEventPayload } from '../constants/journeyEvents';
+import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
 import { RightPanelProvider } from '../contexts/RightPanelContext';
 import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
@@ -110,17 +109,20 @@ const AppShellInner: React.FC = () => {
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
   useEffect(() => {
     if (!import.meta.env.DEV) return;
-    const impl = async (payload: JourneyEventPayload) => {
-      if (!isJourneyEventPayload(payload)) {
-        console.warn('[triggerJourneyEvent] Invalid payload. Use { type: "journey_created" | "journey_updated", journeyId: string, phaseId?: string }. For local mock use journeyId: "mock"');
+    const impl = async (payload: unknown) => {
+      const normalized = normalizeToJourneyEventPayload(payload);
+      if (!normalized) {
+        console.warn(
+          '[triggerJourneyEvent] Invalid payload. Use { event: "journey_creation", id: string, message?: string } or { type: "journey_created" | "journey_updated", journeyId: string }. Example: { event: "journey_creation", id: "1b6931e3-ad07-4298-aa19-4cf25845f117", message: "Journey created successfully" }'
+        );
         return;
       }
       try {
-        const doc = await getJourneyDetails(payload.journeyId, session?.projectId);
+        const doc = await getJourneyDetails(normalized.journeyId, session?.projectId);
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {
           loadStrategyFlowFromChat(parsed);
-          console.log('[triggerJourneyEvent] Loaded journey into canvas. journeyId:', payload.journeyId);
+          console.log('[triggerJourneyEvent] Loaded journey into canvas. journeyId:', normalized.journeyId);
         } else {
           console.warn('[triggerJourneyEvent] API response failed validation.');
         }

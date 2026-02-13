@@ -508,7 +508,13 @@ export const useSession = (): UseSessionReturn => {
               if (obj.strategyFlow && typeof obj.strategyFlow === 'object') {
                 structuredData.strategyFlow = obj.strategyFlow as StrategyFlowDocument;
               }
-              if (
+              // Chat panel emit shape: { event: "journey_creation", id, message }
+              if (obj.event === 'journey_creation' && typeof obj.id === 'string' && obj.id.length > 0) {
+                structuredData.journeyEvent = {
+                  type: 'journey_created',
+                  journeyId: obj.id,
+                };
+              } else if (
                 obj.journeyEvent &&
                 typeof obj.journeyEvent === 'object' &&
                 typeof (obj.journeyEvent as { journeyId?: string }).journeyId === 'string'
@@ -524,14 +530,18 @@ export const useSession = (): UseSessionReturn => {
               }
               const hasStructured = Object.keys(structuredData).length > 0;
               const hasSeparateMetadata = finalPreMetadataText || finalPostMetadataText;
-              const finalContent = hasSeparateMetadata
+              const rawContent = hasSeparateMetadata
                 ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim()
                 : (combinedText || cleanBuffer)
                     .replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
                     .trim();
+              // When chat sends journey_creation, show message in bubble (e.g. "Journey created successfully")
+              const displayContent = hasStructured
+                ? (obj.event === 'journey_creation' && typeof obj.message === 'string' ? obj.message.trim() : '')
+                : rawContent;
               updatedMessages[messageIndex] = {
                 ...currentMessage,
-                content: hasStructured ? '' : finalContent,
+                content: displayContent,
                 preMetadataText: finalPreMetadataText,
                 postMetadataText: finalPostMetadataText,
                 isStreaming: false,

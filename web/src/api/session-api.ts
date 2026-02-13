@@ -12,11 +12,9 @@ import {
   journeyDetailsApiResponseToStrategyFlowDocument,
 } from '../utils/journeyFlowFromApi';
 
-/** Source of truth for mock: steps-only; we normalize (edges, phases) at fetch time. */
-import mockStepsData from '../data/journey-flow.json';
 
-// In development, Vite proxy will forward /v1/* requests to http://localhost:8000
-// In production, use environment variable VITE_API_BASE_URL if needed
+// Set VITE_API_BASE_URL to the backend base URL (e.g. http://172.18.55.219:8000).
+// If unset, requests use relative /v1/* (Vite proxy can forward to backend).
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
 // ============================================================================
@@ -256,34 +254,41 @@ export function useCreateChatSession() {
 // JOURNEY API (for chat → canvas: fetch journey details by id)
 // ============================================================================
 
-/** Local mock: use journeyId "mock" in dev – uses src/data/journey-flow.json (steps only) and normalizes at fetch time. */
-const JOURNEY_MOCK_ID = 'mock';
+/** Response shape from GET /v1/journeys/{journey_id}/draft */
+export interface JourneyDraftApiResponse {
+  draft_id: string;
+  journey_id: string;
+  project_id: string;
+  flow_json: Record<string, unknown>;
+  flow_metadata?: Record<string, unknown>;
+  version?: number;
+  status?: string;
+  [key: string]: unknown;
+}
 
-export function useGetJourneyDetails() {
+/**
+ * Fetch journey draft (flow_json) from GET /v1/journeys/{journey_id}/draft.
+ * Use when loading the canvas from the backend draft.
+ */
+export function useGetJourneyDraft() {
   const { user } = useAuth();
 
-  return async (journeyId: string, projectId?: string): Promise<StrategyFlowDocument> => {
-    if (import.meta.env.DEV && journeyId === JOURNEY_MOCK_ID) {
-      // Backend returns only steps; we build edges and full document dynamically each time.
-      return normalizeStrategyFlowDocument(mockStepsData);
-    }
-
+  return async (journeyId: string): Promise<StrategyFlowDocument> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error('User not authenticated');
     }
 
-    const url = projectId
-      ? `${API_BASE_URL}/v1/projects/${projectId}/journeys/${encodeURIComponent(journeyId)}`
-      : `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}`;
-
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
+    const response = await fetch(
+      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -296,14 +301,23 @@ export function useGetJourneyDetails() {
       throw new Error(errorMessage);
     }
 
-    const data = await response.json();
-    // Backend may return { strategyFlow: ... }, the document directly, or { steps: JourneyStepFromApi[], ... }
-    const raw = data.strategyFlow ?? data;
+    const data = (await response.json()) as JourneyDraftApiResponse;
+    const raw = data?.flow_json ?? data;
     const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
       ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
-      : (raw as StrategyFlowDocument);
-    // Normalize so edges and phases are always derived consistently (steps-only or partial → full doc).
+      : (raw as unknown as StrategyFlowDocument);
     return normalizeStrategyFlowDocument(doc);
+  };
+}
+
+/**
+ * Fetch journey and load into canvas: calls GET /v1/journeys/{journeyId}/draft.
+ * journeyId comes from the trigger, e.g. triggerJourneyEvent({ type: 'journey_created', journeyId: '1b6931e3-ad07-4298-aa19-4cf25845f117' }).
+ */
+export function useGetJourneyDetails() {
+  const getJourneyDraft = useGetJourneyDraft();
+  return async (journeyId: string, _projectId?: string): Promise<StrategyFlowDocument> => {
+    return getJourneyDraft(journeyId);
   };
 }
 

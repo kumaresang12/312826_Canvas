@@ -78,6 +78,11 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
         id="left"
         className="strategy-flow-step-handle"
       />
+      {/* Overlay: selection border only (no layout gap); visible only when selected */}
+      <div
+        className={`strategy-flow-step-node__outer-wrap${selected ? ' strategy-flow-step-node__outer-wrap--selected' : ''}`}
+        aria-hidden
+      />
       <div className="strategy-flow-step-node__box">
         {selected && SHOW_STEP_MENU && (
           <button

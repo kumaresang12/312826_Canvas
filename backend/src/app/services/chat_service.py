@@ -7,9 +7,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 import httpx
+from psycopg.rows import dict_row
 
 from app.api.exceptions import DatabaseError
 from app.core.config import settings
+from app.db.models import ChatSession, ConversationHistory
 from app.db.postgres import get_connection
 from app.models.chat import IntegrationHubResponse
 
@@ -69,7 +71,7 @@ def create_chat_session(
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 INSERT INTO chat_session (
@@ -86,16 +88,7 @@ def create_chat_session(
         if not row:
             raise DatabaseError(message="Failed to insert chat_session")
 
-        return {
-            "chat_id": row[0],
-            "project_id": row[1],
-            "tenant_id": row[2],
-            "user_id": row[3],
-            "status": row[4],
-            "memory_id": row[5],
-            "created_at": row[6],
-            "last_activity_at": row[7],
-        }
+        return ChatSession.model_validate(row).model_dump()
 
     except DatabaseError:
         raise
@@ -132,7 +125,7 @@ def upsert_chat_session(
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 SELECT chat_id::text
@@ -162,16 +155,7 @@ def upsert_chat_session(
                 if not updated:
                     raise DatabaseError(message="Failed to update chat_session")
 
-                return {
-                    "chat_id": updated[0],
-                    "project_id": updated[1],
-                    "tenant_id": updated[2],
-                    "user_id": updated[3],
-                    "status": updated[4],
-                    "memory_id": updated[5],
-                    "created_at": updated[6],
-                    "last_activity_at": updated[7],
-                }
+                return ChatSession.model_validate(updated).model_dump()
 
         return create_chat_session(
             project_id=project_id,
@@ -220,7 +204,7 @@ def get_chat_session(project_id: str, user_id: str) -> dict | None:
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 SELECT
@@ -236,16 +220,7 @@ def get_chat_session(project_id: str, user_id: str) -> dict | None:
         if not row:
             return None
 
-        return {
-            "chat_id": row[0],
-            "project_id": row[1],
-            "tenant_id": row[2],
-            "user_id": row[3],
-            "status": row[4],
-            "memory_id": row[5],
-            "created_at": row[6],
-            "last_activity_at": row[7],
-        }
+        return ChatSession.model_validate(row).model_dump()
 
     except Exception as e:
         logger.error(
@@ -641,7 +616,7 @@ def get_conversation_history(chat_id: str, project_id: str) -> list[dict]:
     conn = None
     try:
         conn = get_connection()
-        with conn.cursor() as cur:
+        with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
                 SELECT
@@ -657,19 +632,7 @@ def get_conversation_history(chat_id: str, project_id: str) -> list[dict]:
 
         messages = []
         for row in rows:
-            messages.append(
-                {
-                    "message_id": row[0],
-                    "chat_id": row[1],
-                    "project_id": row[2],
-                    "tenant_id": row[3],
-                    "role": row[4],
-                    "content": row[5],
-                    "model_used": row[6],
-                    "token_count": row[7],
-                    "created_at": row[8],
-                }
-            )
+            messages.append(ConversationHistory.model_validate(row).model_dump())
 
         return messages
 

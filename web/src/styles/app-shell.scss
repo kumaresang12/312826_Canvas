@@ -1538,6 +1538,16 @@
   border-top: 1px solid var(--color-border-default);
 }
 
+/* Step config accordion content: white background for panel and all form controls (inputs, combobox, dropdowns) */
+#step-config-accordion-content.step-config-accordion-content,
+#step-config-accordion-content.step-config-accordion-content input,
+#step-config-accordion-content.step-config-accordion-content textarea,
+#step-config-accordion-content.step-config-accordion-content [role="combobox"],
+#step-config-accordion-content.step-config-accordion-content [role="listbox"],
+#step-config-accordion-content.step-config-accordion-content .bg-bg-default {
+  background: #fff;
+}
+
 /* Steps Renderer Styles */
 .app-chat__steps-container {
   display: flex;
