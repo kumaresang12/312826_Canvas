@@ -340,85 +340,25 @@ def determine_message_type(task_name: str | None) -> str:
 
 
 def modify_and_save_journey(workflow_json: str, project_id: UUID) -> UUID:
-    """Parse and persist a journey from workflow JSON."""
+    """
+    Parse and persist a journey from workflow JSON.
+
+    NOTE:
+        This function currently acts as a skeleton implementation.
+        The workflow modification logic is not yet implemented.
+        Future changes should transform `workflow_data` before
+        persisting the journey.
+    """
     try:
         workflow_data = json.loads(workflow_json) if workflow_json else {}
     except json.JSONDecodeError as e:
         logger.error("Invalid workflow JSON for project %s: %s", project_id, e)
         raise DatabaseError(message="Invalid workflow JSON", details=str(e)) from e
 
-    # Transform workflow data to required format
-    steps = []
-    
-    # workflow_data is expected to be a list of step objects
-    if isinstance(workflow_data, list):
-        for step_data in workflow_data:
-            # Extract step number from "Step: <number>" format
-            step_no_str = step_data.get("Step No.", "")
-            step_number = None
-            if step_no_str.startswith("Step: "):
-                try:
-                    step_number = int(step_no_str.split(": ")[1])
-                except (IndexError, ValueError):
-                    logger.warning("Invalid step number format: %s", step_no_str)
-                    continue
-            else:
-                logger.warning("Step number missing or invalid format: %s", step_no_str)
-                continue
-            
-            # Parse pre-requisites
-            prereq_str = step_data.get("Pre-requisite")
-            prereq_list = []
-            
-            if prereq_str and prereq_str.lower() != "null":
-                # Handle formats like "Step: 1" or "Step: 1 & 2"
-                # Split by '&' and extract numbers
-                prereq_parts = prereq_str.split("&")
-                for part in prereq_parts:
-                    part = part.strip()
-                    if part.startswith("Step: "):
-                        try:
-                            prereq_num = int(part.split(": ")[1])
-                            prereq_list.append(prereq_num)
-                        except (IndexError, ValueError):
-                            logger.warning("Invalid prerequisite format: %s", part)
-            
-            # Determine step type
-            step_type = "independent" if not prereq_list else "pre-requisite"
-            
-            # Build the transformed step
-            transformed_step = {
-                "id": f"step-{step_number}",
-                "phaseId": None,
-                "parentStepId": None,
-                "order": str(step_number),
-                "stepIndex": step_number,
-
-                "phaseTitle": None,
-                "phaseDescription": None,
-
-                "Step No.": step_no_str,
-                "stepName": step_data.get("Step Name", ""),
-                "stepDescription": step_data.get("Description", ""),
-                "stepPre-Requisite": prereq_list,
-                
-                "count": None,
-                "status": "",
-                "stepType": step_type,
-                "layout": {
-                    "rowIndex": step_number,
-                },
-                "agent": {
-                    "name": "",
-                    "model": ""
-                },
-                "users": [],
-                "documents": []
-            }
-            
-            steps.append(transformed_step)
-    
-    modified_flow = {"steps": steps}
+    # TODO: Implement workflow transformation logic.
+    # Currently, this is a pass-through placeholder and does not
+    # modify `workflow_data` before saving.
+    modified_flow = workflow_data
 
     try:
         journey = create_journey(canvas_id=project_id, flow_json=modified_flow)
@@ -498,9 +438,9 @@ async def stream_and_log_chat_completion(
     This function:
     1. Formats the user message with conversation history context
     2. Streams the response from Integration Hub
-    3. Tracks event types to determine if response is chatMessage or workflowJson
-    4. Collects the assembled message
-    5. Logs the complete message to conversation_history after streaming ends
+    3. Separates chat content from journey JSON based on <!-- --> markers
+    4. Yields only relevant events to frontend
+    5. Handles the complete response after streaming ends
 
     Args:
         message: User message to send to Integration Hub
@@ -509,7 +449,7 @@ async def stream_and_log_chat_completion(
         tenant_id: Tenant identifier
 
     Yields:
-        Formatted SSE events with type and content fields only
+        Formatted SSE events for frontend consumption
 
     Raises:
         httpx.HTTPError: If the request to Integration Hub fails
@@ -519,7 +459,13 @@ async def stream_and_log_chat_completion(
     
     # Build the request payload
     payload = {
-        "messages": [{"role": "user", "content": formatted_content}],
+        "messages": [
+            {
+                "role": "user",
+                "content": formatted_content,
+                "chat_session_id": str(chat_id),
+            }
+        ],
         "stream": True,
     }
 
@@ -537,10 +483,15 @@ async def stream_and_log_chat_completion(
 
     logger.info("Streaming chat completion from IH: %s", url)
 
-    # Collect the assembled message content
-    assembled_message = ""
+    # Accumulate responses separately
+    chatResponse = ""
+    journeyJson = ""
     model_used = None
-    task_name = None
+    
+    # State tracking
+    is_journey_mode = False
+    journey_offset_marker = "<!-- "
+    journey_created_event_received = False
 
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
@@ -560,80 +511,209 @@ async def stream_and_log_chat_completion(
 
                         try:
                             event_data = json.loads(data_str)
-
-                            # Extract task_name from stream_end event
                             event_type = event_data.get("type")
+
+                            # Handle stream_start event
+                            if event_type == "stream_start":
+                                yield f"data: {json.dumps({'type': 'stream_start'})}\n\n"
+                                # Extract model if available
+                                if "model" in event_data:
+                                    model_used = event_data["model"]
+                                continue
+
+                            # Handle stream_end event
                             if event_type == "stream_end":
-                                task_name = event_data.get("task_name")
+                                # Process accumulated responses before yielding stream_end
+                                journey_id = await handleIHResponse(
+                                    chatResponse=chatResponse,
+                                    journeyJson=journeyJson,
+                                    chat_id=chat_id,
+                                    project_id=project_id,
+                                    tenant_id=tenant_id,
+                                    model_used=model_used,
+                                    journey_created_event_received=journey_created_event_received,
+                                )
+                                
+                                # If journey was created, yield system_generated event
+                                if journey_id:
+                                    system_event = {
+                                        "type": "system_generated",
+                                        "metadata": {
+                                            "event": "journey_created",
+                                            "journey_id": str(journey_id),
+                                            "message": "Journey created successfully and event sent to browser"
+                                        }
+                                    }
+                                    yield f"data: {json.dumps(system_event)}\n\n"
+                                    logger.info(
+                                        "Yielded journey_created system event: journey_id=%s",
+                                        journey_id,
+                                    )
+                                
+                                # Yield stream_end event
+                                yield f"data: {json.dumps({'type': 'stream_end'})}\n\n"
+                                continue
 
-                            # Collect content and model information
-                            if "content" in event_data:
-                                assembled_message += event_data["content"]
 
-                            if "model" in event_data and not model_used:
-                                model_used = event_data["model"]
+                            # Check for finish_reason "stop" - triggers skip of next 2 events
+                            if "choices" in event_data and event_data["choices"]:
+                                delta = event_data["choices"][0].get("delta", {})
+                                finish_reason = event_data["choices"][0].get("finish_reason")
+                                
 
-                            # Filter to only include type and content for client
-                            filtered_event = {"type": event_type}
+                                # Extract content from delta
+                                content = delta.get("content")
+                                
+                                if content:
+                                    # Check for journey mode markers
+                                    if content == journey_offset_marker:
+                                        is_journey_mode = True
+                                        journeyJson += content
+                                        logger.debug("Journey mode started with marker: %s", journey_offset_marker)
+                                        continue
 
-                            # Add content if present
-                            if "content" in event_data:
-                                filtered_event["content"] = event_data["content"]
+                                    if is_journey_mode:
+                                        journeyJson += content
+                                        if content == "-->":
+                                            is_journey_mode = False
+                                            logger.debug("Journey mode ended with marker: -->")
+                                        continue
+                                    else:
+                                        # Regular chat content - yield to frontend
+                                        chatResponse += content
+                                        yield f"data: {json.dumps({'type': 'content', 'content': content})}\n\n"
 
-                            # Format as SSE
-                            yield f"data: {json.dumps(filtered_event)}\n\n"
+                                # Track model if not yet set
+                                if "model" in event_data and not model_used:
+                                    model_used = event_data["model"]
+
+                            # Handle journey_created event - set flag and skip
+                            elif event_type == "journey_created":
+                                journey_created_event_received = True
+                                logger.debug("Received journey_created event")
+                                continue
+                            
+                            # Skip other event types (agentic_metadata, etc.)
+                            elif event_type == "agentic_metadata":
+                                continue
 
                         except json.JSONDecodeError as e:
                             logger.warning("Failed to parse stream event: %s", e)
                             continue
 
-        # Determine message type based on task_name from stream_end event
-        message_type = determine_message_type(task_name)
+    except httpx.HTTPError as e:
+        logger.error("Error streaming from Integration Hub: %s", e)
+        raise
 
-        # Log the assembled assistant response to conversation_history
-        if not assembled_message:
-            return
 
-        if message_type == "chatMessage":
-            token_count = _estimate_token_count(assembled_message)
+async def handleIHResponse(
+    chatResponse: str,
+    journeyJson: str,
+    chat_id: UUID,
+    project_id: UUID,
+    tenant_id: str,
+    model_used: str | None,
+    journey_created_event_received: bool = False,
+) -> UUID | None:
+    """Handle the accumulated response from Integration Hub.
+    
+    This function processes the chat response and journey JSON,
+    logs them to conversation history, and creates journey if applicable.
+    
+    Args:
+        chatResponse: Accumulated chat message content
+        journeyJson: Accumulated journey JSON content (including markers)
+        chat_id: UUID of the chat session
+        project_id: UUID of the project
+        tenant_id: Tenant identifier
+        model_used: Model used for the response
+        
+    Returns:
+        journey_id if a journey was created, None otherwise
+    """
+    logger.info(
+        "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d, journey_created_event_received=%s",
+        chat_id,
+        len(chatResponse),
+        len(journeyJson),
+        journey_created_event_received,
+    )
+    
+    journey_id = None
+    
+    # Process chatResponse - trim out ```json...``` blocks
+    if chatResponse:
+        remaining_content = chatResponse
+        
+        # Find and remove ```json...``` blocks
+        import re
+        # Pattern to match ```json...``` blocks
+        pattern = r'```json\s*.*?\s*```'
+        remaining_content = re.sub(pattern, '', remaining_content, flags=re.DOTALL).strip()
+        
+        # Log remaining content if any
+        if remaining_content:
+            token_count = _estimate_token_count(remaining_content)
             log_conversation_message(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
-                message=assembled_message,
+                message=remaining_content,
                 role="Assistant",
-                message_type=message_type,
+                message_type="chat_response",
                 model_used=model_used,
                 token_count=token_count,
             )
             logger.info(
-                "Logged assistant response: chat_id=%s, tokens=%d, model=%s",
+                "Logged chat response: chat_id=%s, length=%d",
                 chat_id,
-                token_count,
-                model_used,
+                len(remaining_content),
             )
-        elif message_type == "workflowJson":
-            journey_id = modify_and_save_journey(assembled_message, project_id)
-            log_message = f"Journey_created: Journey_id [{journey_id}]"
+    
+    # Process journeyJson - extract and save journey only if journey_created event was received
+    if journey_created_event_received and journeyJson:
+        # Extract JSON content between ```json and ```
+        import re
+        json_pattern = r'```json\s*(.+?)\s*```'
+        json_match = re.search(json_pattern, journeyJson, re.DOTALL)
+        
+        if json_match:
+            extracted_json = json_match.group(1).strip()
+            
+            # Log the journey JSON to conversation history
+            token_count = _estimate_token_count(extracted_json)
             log_conversation_message(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
-                message=log_message,
+                message=extracted_json,
                 role="Assistant",
-                message_type="chatMessage",
+                message_type="journey_json",
                 model_used=model_used,
-                token_count=_estimate_token_count(log_message),
+                token_count=token_count,
             )
             logger.info(
-                "Logged journey creation: chat_id=%s, journey_id=%s",
+                "Logged journey JSON: chat_id=%s, length=%d",
                 chat_id,
-                journey_id,
+                len(extracted_json),
             )
-
-    except httpx.HTTPError as e:
-        logger.error("Error streaming from Integration Hub: %s", e)
-        raise
+            
+            # Modify and save journey
+            try:
+                journey_id = modify_and_save_journey(extracted_json, project_id)
+                logger.info(
+                    "Journey created: journey_id=%s, chat_id=%s",
+                    journey_id,
+                    chat_id,
+                )
+            except Exception as e:
+                logger.error(
+                    "Failed to create journey from JSON: %s",
+                    e,
+                    exc_info=True,
+                )
+    
+    return journey_id
 
 
 def tenant_exists(tenant_id: str) -> bool:
