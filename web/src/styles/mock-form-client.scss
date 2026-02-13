@@ -51,6 +51,14 @@
     box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.1);
   }
 
+  &--error {
+    border-color: var(--color-error, #dc2626);
+    
+    &:focus {
+      border-color: var(--color-error, #dc2626);
+    }
+  }
+
   &::placeholder {
     color: var(--color-text-tertiary, #9CA3AF);
   }
@@ -129,6 +137,20 @@
     box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.1);
   }
 
+  &--error {
+    border-color: var(--color-error, #dc2626);
+    
+    &:focus {
+      border-color: var(--color-error, #dc2626);
+    }
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary, #1976d2);
+    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.1);
+  }
+
   &::placeholder {
     color: var(--color-text-tertiary, #9CA3AF);
   }
@@ -165,6 +187,34 @@
     opacity: 0.6;
     cursor: not-allowed;
   }
+}
+
+// Field error message
+.mock-form-client__field-error {
+  font-size: var(--font-size-body-sm, 0.75rem);
+  color: var(--color-error, #dc2626);
+  margin-top: 4px;
+  line-height: 1.4;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+// Validation summary message
+.mock-form-client__validation-summary {
+  font-size: var(--font-size-body-sm, 0.75rem);
+  color: var(--color-error, #dc2626);
+  margin-bottom: var(--spacing-sm, 0.5rem);
+  padding: var(--spacing-xs, 0.25rem) 0;
+  line-height: 1.4;
+  font-family: var(--font-family-primary, sans-serif);
+  font-weight: var(--font-weight-body-md, 400);
+}
+
+// Label-only field for unsupported types
+// Renders only the label without any input component
+.mock-form-client__field-label-only {
+  margin: var(--spacing-sm, 0.5rem) 0;
+  font-weight: var(--font-weight-h3, 500);
+  color: var(--color-text-primary, #1d163d);
 }
 
 

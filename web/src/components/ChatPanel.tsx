@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import type { ChatMessage } from '../hooks/useSession';
 import chevronDownIcon from '../icons/chevron-down.svg';
 import copyIcon from '../icons/copy.svg';
+import loaderIcon from '../icons/loader.svg';
 import microphoneIcon from '../icons/microphone.svg';
 import plusIcon from '../icons/plus.svg';
 import refreshIcon from '../icons/refresh.svg';
@@ -12,8 +13,8 @@ import shareIcon from '../icons/share.svg';
 import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
 import thumbsDownIcon from '../icons/thumbs-down.svg';
 import thumbsUpIcon from '../icons/thumbs-up.svg';
-import { MockFormProvider } from '../mock-llm-form';
-import { FormMessagePlugin } from '../mock-llm-form/FormMessagePlugin';
+import { LLMFormProvider } from '../llm-form-engine';
+import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { parseMessageContent, renderFormattedContent } from '../utils/messageFormatter';
 
 import StepsRenderer from './chat/StepsRenderer';
@@ -360,10 +361,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   };
 
   // Get header title
-  const headerTitle = 'Technology Reinvention';
+  const headerTitle = 'Chat';
 
   return (
-    <MockFormProvider>
+    <LLMFormProvider>
       <aside className="app-chat">
         {/* Chat header */}
         <div className="app-chat__header">
@@ -397,16 +398,21 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           ) : messages.length > 0 ? (
             <>
               {messages.map(renderMessage)}
-              {/* Typing indicator - shown when streaming */}
+              {/* Thinking loader - shown when streaming */}
               {isStreaming && (
                 <div
-                  className="app-chat__typing-indicator"
+                  className="app-chat__thinking-loader"
                   aria-live="polite"
-                  aria-label="Assistant is typing"
+                  aria-label="Assistant is thinking"
                 >
-                  <span className="app-chat__typing-dot" />
-                  <span className="app-chat__typing-dot" />
-                  <span className="app-chat__typing-dot" />
+                  <div className="app-chat__thinking-loader__spinner-wrapper">
+                    <img
+                      src={loaderIcon}
+                      alt="Loading"
+                      className="app-chat__thinking-loader__spinner-icon"
+                    />
+                  </div>
+                  <span className="app-chat__thinking-loader__text">Thinking...</span>
                 </div>
               )}
               {/* Scroll anchor for auto-scroll */}
@@ -483,7 +489,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
         </div>
       </aside>
-    </MockFormProvider>
+    </LLMFormProvider>
   );
 };
 

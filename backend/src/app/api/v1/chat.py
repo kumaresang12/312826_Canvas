@@ -195,9 +195,17 @@ async def stream_chat_handler(
     """Stream chat completions from Integration Hub.
 
     Accepts a message and streams back the AI response as server-sent events.
-    Each event contains only 'type' and optional 'content' fields.
+    The message is logged to conversation history as type "chatMessage", then
+    sent to Integration Hub along with formatted conversation context.
+    
+    The assistant's response is streamed back to the client and logged with
+    its type determined by the event types received (chatMessage or workflowJson).
+    
+    Each streamed event contains only 'type' and optional 'content' fields.
 
     Args:
+        project_id: UUID of the project
+        chat_session_id: UUID of the chat session
         payload: ChatStreamRequest with message field
         credentials: Authorization bearer token
 
@@ -221,6 +229,7 @@ async def stream_chat_handler(
             tenant_id=tenant_id,
             message=payload.message,
             role="User",
+            message_type="chatMessage",
         )
 
         # Stream from Integration Hub and log assistant response
@@ -299,6 +308,7 @@ async def get_chat_history_handler(
                 tenant_id=msg["tenant_id"],
                 role=msg["role"],
                 content=msg["content"],
+                type=msg["type"],
                 model_used=msg["model_used"],
                 token_count=msg["token_count"],
                 created_at=msg["created_at"],

@@ -5,15 +5,18 @@
  * Single rounded grey card inside assistant message.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 
-import { useMockForm } from './MockFormContext';
+import { validateRequiredFields, type ValidationErrors } from './formValidation';
+import { useLLMForm } from './LLMFormContext';
 import type { FormField } from './types';
 import { useMetadataFormStore } from './useMetadataFormStore';
 
 interface DynamicFormRendererProps {
   formId: string;
   onFormSubmit?: (responseText: string) => void;
+  validationErrors?: ValidationErrors; // Optional validation errors from parent
+  isSubmitted?: boolean; // Whether form has been submitted (triggers error border display)
 }
 
 /**
@@ -23,9 +26,11 @@ interface DynamicFormRendererProps {
 export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   formId,
   onFormSubmit: _onFormSubmit,
+  validationErrors: externalErrors,
+  isSubmitted = false,
 }) => {
-  const { state } = useMockForm();
-  const { values: formState, setFieldValue } = useMetadataFormStore();
+  const { state } = useLLMForm();
+  const { getInstanceValues, setFieldValue } = useMetadataFormStore();
 
   // Find the form matching this formId (check both activeForm and forms array)
   const form =
@@ -37,39 +42,83 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     return null;
   }
 
+  // Get instance ID for form state scoping
+  const instanceId = form.instanceId || formId;
+  const formState = getInstanceValues(instanceId);
+
+  // Compute validation errors for this form instance
+  const computedErrors = useMemo(() => {
+    return validateRequiredFields(form.fields, formState, instanceId);
+  }, [form.fields, formState, instanceId]);
+
+  // Use external errors if provided, otherwise use computed errors
+  const allErrors = externalErrors || computedErrors;
+
+  // Helper to check if field should show error border (no text, just visual indicator)
+  const shouldShowErrorBorder = useCallback(
+    (fieldId: string): boolean => {
+      const hasError = !!allErrors[fieldId];
+      // Show red border only if: field has error AND form is submitted
+      // After submit, live validation will remove borders as user corrects
+      return hasError && isSubmitted;
+    },
+    [allErrors, isSubmitted]
+  );
+
+  // Note: We don't initialize or reset instance values here
+  // The store auto-initializes instances on first setFieldValue call
+  // This prevents wiping existing values when component remounts (e.g., navigation/virtualization)
+
   const handleInputChange = useCallback(
     (fieldId: string, value: string) => {
-      setFieldValue(fieldId, value);
+      setFieldValue(instanceId, fieldId, value);
+      // After form is submitted, live validation will automatically update
+      // Red borders will disappear as user corrects fields (via shouldShowErrorBorder)
     },
-    [setFieldValue]
+    [setFieldValue, instanceId]
   );
 
   const handleSelectChange = useCallback(
     (fieldId: string, value: string) => {
-      setFieldValue(fieldId, value);
+      setFieldValue(instanceId, fieldId, value);
+      // After form is submitted, live validation will automatically update
+      // Red borders will disappear as user corrects fields (via shouldShowErrorBorder)
     },
-    [setFieldValue]
+    [setFieldValue, instanceId]
   );
 
   const handleCheckboxChange = useCallback(
     (fieldId: string, value: string, checked: boolean) => {
       const currentArray = (formState[fieldId] as string[]) || [];
       const newArray = checked ? [...currentArray, value] : currentArray.filter((v) => v !== value);
-      setFieldValue(fieldId, newArray);
+      setFieldValue(instanceId, fieldId, newArray);
+      // After form is submitted, live validation will automatically update
+      // Red borders will disappear as user corrects fields (via shouldShowErrorBorder)
     },
-    [setFieldValue, formState]
+    [setFieldValue, instanceId, formState]
   );
 
   const handleFileChange = useCallback(
     (fieldId: string, files: FileList | null) => {
       if (!files) return;
       const fileArray = Array.from(files);
-      setFieldValue(fieldId, fileArray);
+      setFieldValue(instanceId, fieldId, fileArray);
+      // After form is submitted, live validation will automatically update
+      // Red borders will disappear as user corrects fields (via shouldShowErrorBorder)
     },
-    [setFieldValue]
+    [setFieldValue, instanceId]
   );
 
   const renderField = (field: FormField) => {
+    // Handle unsupported field types - render only label
+    if (field.type === 'unsupported') {
+      return (
+        <div key={field.id} className="mock-form-client__field-label-only">
+          <label className="mock-form-client__label">{field.label}</label>
+        </div>
+      );
+    }
+
     // Get value from global store
     const fieldValue =
       formState[field.id] ??
@@ -81,6 +130,10 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
     switch (field.type) {
       case 'input':
+      case 'number':
+      case 'email':
+      case 'tel':
+      case 'date':
         return (
           <div key={field.id} className="mock-form-client__field">
             <label htmlFor={field.id} className="mock-form-client__label">
@@ -89,13 +142,26 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             </label>
             <input
               id={field.id}
-              type="text"
-              className="mock-form-client__input"
+              type={
+                field.type === 'number'
+                  ? 'number'
+                  : field.type === 'email'
+                    ? 'email'
+                    : field.type === 'tel'
+                      ? 'tel'
+                      : field.type === 'date'
+                        ? 'date'
+                        : 'text'
+              }
+              className={`mock-form-client__input ${
+                shouldShowErrorBorder(field.id) ? 'mock-form-client__input--error' : ''
+              }`}
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleInputChange(field.id, e.target.value)}
               placeholder={field.placeholder || ''}
               aria-label={field.label}
               required={field.required}
+              aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             />
           </div>
         );
@@ -112,11 +178,14 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             </label>
             <select
               id={field.id}
-              className="mock-form-client__input"
+              className={`mock-form-client__input ${
+                shouldShowErrorBorder(field.id) ? 'mock-form-client__input--error' : ''
+              }`}
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleSelectChange(field.id, e.target.value)}
               aria-label={field.label}
               required={field.required}
+              aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             >
               <option value="">Select an option...</option>
               {selectOptions.map((option) => (
@@ -251,19 +320,29 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             </label>
             <textarea
               id={field.id}
-              className="mock-form-client__textarea"
+              className={`mock-form-client__textarea ${
+                shouldShowErrorBorder(field.id) ? 'mock-form-client__textarea--error' : ''
+              }`}
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleInputChange(field.id, e.target.value)}
               placeholder={field.placeholder || ''}
               aria-label={field.label}
               rows={4}
               required={field.required}
+              aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             />
           </div>
         );
 
       default:
-        return null;
+        // This should never happen if parser is working correctly
+        // But handle gracefully by rendering label only
+        console.warn('[UI] Unknown field type encountered. Rendering label only.', field.type);
+        return (
+          <div key={field.id} className="mock-form-client__field-label-only">
+            <label className="mock-form-client__label">{field.label}</label>
+          </div>
+        );
     }
   };
 

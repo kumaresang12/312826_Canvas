@@ -7,7 +7,7 @@
 export { DynamicFormRenderer } from './DynamicFormRenderer';
 export { FormMessagePlugin } from './FormMessagePlugin';
 export { GlobalMetadataSubmit } from './GlobalMetadataSubmit';
-export { MockFormProvider, useMockForm } from './MockFormContext';
+export { LLMFormProvider, useLLMForm, MockFormProvider, useMockForm } from './LLMFormContext';
 export {
   parseFormMetadata,
   extractMetadataFromText,
