@@ -193,11 +193,11 @@ const HomePage: React.FC = () => {
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-canvas/40 backdrop-blur-sm"
           aria-busy="true"
           role="status"
-          aria-label="Creating project..."
+          aria-label="Creating session..."
         >
           <EllipseLoader />
           <Typography variant="body-lg" className="mt-4">
-            Creating project...
+            Creating session...
           </Typography>
         </div>
       )}
