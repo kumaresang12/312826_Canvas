@@ -1,15 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import { extractAllMetadataBlocks } from '../llm-form-engine/formMetadataParser';
 import {
   createMetadataDetector,
-  processStreamChunk,
   resetMetadataDetector,
   type MetadataDetectionState,
 } from '../llm-form-engine/streamMetadataDetector';
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
-import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { processStreamedJSON } from '../utils/streamDecoder';
 
 import { useSSE, type SSEMessage } from './useSSE';
@@ -43,15 +42,7 @@ export interface ChatMessage {
   postMetadataText?: string; // Text that appears after metadata in stream
   structuredData?: {
     steps?: StepItem[];
-    /** Full strategy flow document (phases, steps, edges) – when set, canvas can load it */
-    strategyFlow?: StrategyFlowDocument;
-    /** Journey event: when set, UI triggers API to fetch journey details and load canvas (e.g. journey_created, journey_updated) */
-    journeyEvent?: {
-      type: 'journey_created' | 'journey_updated';
-      journeyId: string;
-      phaseId?: string;
-    };
-  };
+  }; // Parsed JSON structure (e.g., steps array)
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -98,6 +89,7 @@ export const useSession = (): UseSessionReturn => {
   const metadataBufferRef = useRef<string>(''); // Accumulated metadata content
   const isCapturingMetadataRef = useRef<boolean>(false); // Whether currently capturing metadata
   const isMetadataCompleteRef = useRef<boolean>(false); // Whether metadata block is complete
+  const isInsideJsonBlockRef = useRef<boolean>(false); // Whether currently inside ```json code block
 
   // Extract route params
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
@@ -403,6 +395,7 @@ export const useSession = (): UseSessionReturn => {
   // Debounced persistence function for streaming updates
   // Persists session to localStorage with a delay to avoid blocking UI during streaming
   // Currently unused but kept for future streaming persistence optimization
+
   const _persistSessionDebounced = useCallback((sessionData: SessionData) => {
     if (!persistSessionDebouncedRef.current) {
       persistSessionDebouncedRef.current = debounce(
@@ -426,23 +419,36 @@ export const useSession = (): UseSessionReturn => {
     // let typing finish naturally
 
     const finalizeStream = () => {
-      // Process any remaining metadata in buffer before clearing
-      const buffer = streamingBufferRef.current;
-      if (metadataDetectorRef.current && buffer) {
-        const { detectedMetadata, hasNewMetadata } = processStreamChunk(
-          '',
-          metadataDetectorRef.current
-        );
+      // Process any remaining complete metadata in buffer before clearing
+      // CRITICAL: Only parse complete metadata blocks (those with closing </metadata> tag)
+      const metadataBuffer = metadataBufferRef.current;
+      if (
+        metadataBuffer &&
+        metadataBuffer.includes('<metadata>') &&
+        metadataBuffer.includes('</metadata>')
+      ) {
+        try {
+          const allBlocks = extractAllMetadataBlocks(metadataBuffer);
 
-        if (hasNewMetadata && detectedMetadata.length > 0) {
-          window.dispatchEvent(
-            new CustomEvent('metadata-detected', {
-              detail: {
-                messageId,
-                metadata: detectedMetadata,
-              },
-            })
-          );
+          if (allBlocks.length > 0 && messageId) {
+            const validMetadata = allBlocks
+              .map((b) => b.metadata)
+              .filter((metadata) => metadata !== null && metadata !== undefined);
+
+            if (validMetadata.length > 0) {
+              // Dispatch event for any remaining complete metadata blocks
+              window.dispatchEvent(
+                new CustomEvent('metadata-detected', {
+                  detail: {
+                    messageId,
+                    metadata: validMetadata,
+                  },
+                })
+              );
+            }
+          }
+        } catch (error) {
+          console.error('Failed to parse remaining metadata block on stream end:', error);
         }
       }
 
@@ -460,17 +466,25 @@ export const useSession = (): UseSessionReturn => {
         const updatedMessages = [...prev.messages];
 
         // Get final pre and post metadata text from refs
-        // Remove any metadata tags that might have leaked in
-        const finalPreMetadataText = preMetadataTextRef.current
-          .replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
-          .trim();
-        const finalPostMetadataText = postMetadataTextRef.current
-          .replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
-          .trim();
-        const combinedText = (finalPreMetadataText + ' ' + finalPostMetadataText).trim();
+        // CRITICAL: Text buffers should already be clean (metadata never added during streaming)
+        // But add safety check to ensure no metadata tags leaked in
+        // CRITICAL: Do NOT trim or add spaces - use exact concatenation
+        // Let backend formatting control layout, only remove metadata tags
+        const finalPreMetadataText = preMetadataTextRef.current.replace(
+          /<metadata[\s\S]*?<\/metadata>/gi,
+          ''
+        );
+        const finalPostMetadataText = postMetadataTextRef.current.replace(
+          /<metadata[\s\S]*?<\/metadata>/gi,
+          ''
+        );
+        const combinedText = finalPreMetadataText + finalPostMetadataText;
 
         // Remove metadata tags from buffer for display (keep original for processing)
-        const cleanBuffer = buffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim();
+        // Use streamingBufferRef.current instead of undefined 'buffer' variable
+        // CRITICAL: Do NOT trim - preserve exact formatting from backend
+        const buffer = streamingBufferRef.current;
+        const cleanBuffer = buffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
 
         // Only try to parse JSON if there's actual content (not just metadata)
         // AND if it looks like JSON (starts with [ or {)
@@ -501,69 +515,28 @@ export const useSession = (): UseSessionReturn => {
                   steps: data as StepItem[],
                 },
               };
-            } else if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
-              // Object: may contain strategyFlow or journeyEvent for chat → canvas
-              const obj = data as Record<string, unknown>;
-              const structuredData: ChatMessage['structuredData'] = {};
-              if (obj.strategyFlow && typeof obj.strategyFlow === 'object') {
-                structuredData.strategyFlow = obj.strategyFlow as StrategyFlowDocument;
-              }
-              // Chat panel emit shape: { event: "journey_creation", id, message }
-              if (obj.event === 'journey_creation' && typeof obj.id === 'string' && obj.id.length > 0) {
-                structuredData.journeyEvent = {
-                  type: 'journey_created',
-                  journeyId: obj.id,
-                };
-              } else if (
-                obj.journeyEvent &&
-                typeof obj.journeyEvent === 'object' &&
-                typeof (obj.journeyEvent as { journeyId?: string }).journeyId === 'string'
-              ) {
-                const je = obj.journeyEvent as { type?: string; journeyId: string; phaseId?: string };
-                if (je.type === 'journey_created' || je.type === 'journey_updated') {
-                  structuredData.journeyEvent = {
-                    type: je.type,
-                    journeyId: je.journeyId,
-                    phaseId: je.phaseId,
-                  };
-                }
-              }
-              const hasStructured = Object.keys(structuredData).length > 0;
-              const hasSeparateMetadata = finalPreMetadataText || finalPostMetadataText;
-              const rawContent = hasSeparateMetadata
-                ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim()
-                : (combinedText || cleanBuffer)
-                    .replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
-                    .trim();
-              // When chat sends journey_creation, show message in bubble; otherwise avoid blank bubbles by using rawContent or a default
-              const messageFromObj =
-                obj.event === 'journey_creation' && typeof obj.message === 'string'
-                  ? obj.message.trim()
-                  : '';
-              const displayContent = hasStructured
-                ? messageFromObj || rawContent || 'Update received.'
-                : rawContent;
-              updatedMessages[messageIndex] = {
-                ...currentMessage,
-                content: displayContent,
-                preMetadataText: finalPreMetadataText,
-                postMetadataText: finalPostMetadataText,
-                isStreaming: false,
-                ...(hasStructured ? { structuredData } : {}),
-              };
             } else {
-              // Not steps or event object - store as regular content (without metadata tags)
+              // Not steps format - store as regular content (without metadata tags)
+              // If we have separate pre/post metadata text, only use pre-metadata in content
+              // Post-metadata will be rendered separately after forms
               const hasSeparateMetadata = finalPreMetadataText || finalPostMetadataText;
-              const finalContent = hasSeparateMetadata
-                ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim()
-                : (combinedText || cleanBuffer)
-                    .replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
-                    .trim();
+
+              // CRITICAL: Preserve existing content from streaming - don't overwrite with empty refs
+              // CRITICAL: Use exact concatenation - no trimming, no spaces
+              const existingContent = currentMessage.content || '';
+              const contentFromRefs = hasSeparateMetadata
+                ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
+                : (combinedText || cleanBuffer).replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
+
+              // Use existing content if available, otherwise use refs
+              // This prevents message from disappearing when system_generated appears
+              const finalContent = existingContent || contentFromRefs;
+
               updatedMessages[messageIndex] = {
                 ...currentMessage,
                 content: finalContent,
-                preMetadataText: finalPreMetadataText,
-                postMetadataText: finalPostMetadataText,
+                preMetadataText: finalPreMetadataText || currentMessage.preMetadataText,
+                postMetadataText: finalPostMetadataText || currentMessage.postMetadataText,
                 isStreaming: false,
               };
             }
@@ -572,16 +545,23 @@ export const useSession = (): UseSessionReturn => {
             // Don't log warning for non-JSON content that we tried to parse
             // If we have separate pre/post metadata text, only use pre-metadata in content
             const hasSeparateMetadata = finalPreMetadataText || finalPostMetadataText;
-            const finalContent = hasSeparateMetadata
-              ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim()
-              : (combinedText || cleanBuffer)
-                  .replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
-                  .trim();
+
+            // CRITICAL: Preserve existing content from streaming - don't overwrite with empty refs
+            // CRITICAL: Use exact concatenation - no trimming, no spaces
+            const existingContent = currentMessage.content || '';
+            const contentFromRefs = hasSeparateMetadata
+              ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
+              : (combinedText || cleanBuffer).replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
+
+            // Use existing content if available, otherwise use refs
+            // This prevents message from disappearing when system_generated appears
+            const finalContent = existingContent || contentFromRefs;
+
             updatedMessages[messageIndex] = {
               ...currentMessage,
               content: finalContent,
-              preMetadataText: finalPreMetadataText,
-              postMetadataText: finalPostMetadataText,
+              preMetadataText: finalPreMetadataText || currentMessage.preMetadataText,
+              postMetadataText: finalPostMetadataText || currentMessage.postMetadataText,
               isStreaming: false,
             };
           }
@@ -589,14 +569,26 @@ export const useSession = (): UseSessionReturn => {
           // Buffer is empty, only contains metadata, or is plain text (not JSON)
           // If we have separate pre/post metadata text, only use pre-metadata in content
           const hasSeparateMetadata = finalPreMetadataText || finalPostMetadataText;
-          const finalContent = hasSeparateMetadata
-            ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim()
-            : (combinedText || cleanBuffer).replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim();
+
+          // CRITICAL: Preserve existing content if available, otherwise use refs
+          // If message already has content from streaming, preserve it
+          // This prevents message from disappearing when system_generated appears
+          // CRITICAL: Use exact concatenation - no trimming, no spaces
+          const existingContent = currentMessage.content || '';
+          const contentFromRefs = hasSeparateMetadata
+            ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
+            : (combinedText || cleanBuffer).replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
+
+          // Use existing content if it exists and is longer, otherwise use refs
+          // This ensures we don't lose content when system_generated appears
+          const finalContent =
+            existingContent.length > contentFromRefs.length ? existingContent : contentFromRefs;
+
           updatedMessages[messageIndex] = {
             ...currentMessage,
-            content: finalContent,
-            preMetadataText: finalPreMetadataText,
-            postMetadataText: finalPostMetadataText,
+            content: finalContent || existingContent, // Fallback to existing if both empty
+            preMetadataText: finalPreMetadataText || currentMessage.preMetadataText,
+            postMetadataText: finalPostMetadataText || currentMessage.postMetadataText,
             isStreaming: false,
           };
         }
@@ -621,6 +613,7 @@ export const useSession = (): UseSessionReturn => {
       metadataBufferRef.current = '';
       isCapturingMetadataRef.current = false;
       isMetadataCompleteRef.current = false;
+      isInsideJsonBlockRef.current = false; // Reset JSON block state
 
       // Reset metadata detector
       if (metadataDetectorRef.current) {
@@ -694,10 +687,33 @@ export const useSession = (): UseSessionReturn => {
         // Remove any metadata tags from the chunk before adding to text
         const cleanChunk = nextChunk.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
 
+        // Safe merge helper: adds space only when needed to prevent word sticking
+        // but preserves list formatting (e.g., "1. " + "Start" stays as "1. Start")
+        const safeMerge = (prev: string, chunk: string): string => {
+          if (!prev) return chunk;
+
+          // Don't add space if:
+          // - Previous text already ends with space
+          // - Chunk starts with space
+          // - Chunk starts with newline
+          // - Previous text ends with newline (preserves list formatting)
+          const needsSpace =
+            !prev.endsWith(' ') &&
+            !prev.endsWith('\n') &&
+            !chunk.startsWith(' ') &&
+            !chunk.startsWith('\n');
+
+          return prev + (needsSpace ? ' ' : '') + chunk;
+        };
+
         if (isMetadataCompleteRef.current) {
           // After metadata - update postMetadataText
-          updatedMessage.postMetadataText = (targetMessage.postMetadataText || '') + cleanChunk;
+          updatedMessage.postMetadataText = safeMerge(
+            targetMessage.postMetadataText || '',
+            cleanChunk
+          );
           // Also update content for backward compatibility (combined for display, without metadata)
+          // CRITICAL: Use safe merge - no newlines, smart spacing only when needed
           const preText = (targetMessage.preMetadataText || '').replace(
             /<metadata>[\s\S]*?<\/metadata>/gi,
             ''
@@ -706,16 +722,20 @@ export const useSession = (): UseSessionReturn => {
             /<metadata>[\s\S]*?<\/metadata>/gi,
             ''
           );
-          updatedMessage.content = (preText + ' ' + postText + cleanChunk).trim();
+          updatedMessage.content = safeMerge(preText + postText, cleanChunk);
         } else {
           // Before metadata - update preMetadataText
-          updatedMessage.preMetadataText = (targetMessage.preMetadataText || '') + cleanChunk;
+          updatedMessage.preMetadataText = safeMerge(
+            targetMessage.preMetadataText || '',
+            cleanChunk
+          );
           // Also update content for backward compatibility (without metadata)
+          // CRITICAL: Use safe merge - no newlines, smart spacing only when needed
           const preText = (targetMessage.preMetadataText || '').replace(
             /<metadata>[\s\S]*?<\/metadata>/gi,
             ''
           );
-          updatedMessage.content = (preText + cleanChunk).trim();
+          updatedMessage.content = safeMerge(preText, cleanChunk);
         }
 
         const updatedMessages = [
@@ -748,8 +768,29 @@ export const useSession = (): UseSessionReturn => {
         return;
       }
 
+      // Handle system_generated events - emit global event and skip chat rendering
+      // CRITICAL: system_generated must NOT modify chat message state
+      // It must NOT: append to message, create new message, finalize streaming message,
+      // clear streaming message, change isStreaming flag
+      if (sseMessage.type === 'system_generated' && sseMessage.metadata) {
+        // Debug logging: Log before emitting
+        console.info('🚀 LLM SYSTEM EVENT EMITTED:', sseMessage.metadata);
+
+        // Emit global event for other components to handle
+        window.dispatchEvent(
+          new CustomEvent('llm-system-event', {
+            detail: sseMessage.metadata,
+          })
+        );
+        // CRITICAL: Return immediately - DO NOT TOUCH CHAT STATE
+        // Do NOT modify messages, streaming state, or any refs
+        return;
+      }
+
       // Handle stream_end - process accumulated buffer immediately
       if (sseMessage.type === 'stream_end') {
+        // Reset JSON block state on stream end
+        isInsideJsonBlockRef.current = false;
         handleSSEComplete();
         return;
       }
@@ -757,6 +798,42 @@ export const useSession = (): UseSessionReturn => {
       // Handle content chunks - progressive rendering with typing effect + metadata detection
       if (sseMessage.type === 'content' && sseMessage.content) {
         const chunk = sseMessage.content;
+        const trimmed = chunk.trim();
+
+        // CRITICAL: Check for ```json code blocks - ignore completely
+        // This must run BEFORE any other processing
+        // Step 3: Detect start of JSON block
+        if (chunk.includes('```json')) {
+          isInsideJsonBlockRef.current = true;
+          // Check if closing ``` is in the same chunk (edge case)
+          const jsonStartIndex = chunk.indexOf('```json');
+          const afterJsonStart = chunk.substring(jsonStartIndex + '```json'.length);
+          // Check if closing tag appears after the opening tag in same chunk
+          if (afterJsonStart.trim().startsWith('```')) {
+            // Closing ``` found in same chunk - reset flag immediately
+            isInsideJsonBlockRef.current = false;
+          }
+          // Ignore this chunk completely - do NOT append to message text
+          return;
+        }
+
+        // Step 4: Detect end of JSON block
+        // Closing tag may arrive as "```" or "``` " (with spaces)
+        // So detection must check if trimmed starts with ```
+        if (isInsideJsonBlockRef.current && trimmed.startsWith('```')) {
+          // Found closing ``` - stop ignoring
+          isInsideJsonBlockRef.current = false;
+          // Ignore this chunk (the closing tag itself) - do NOT render closing tag
+          return;
+        }
+
+        // Step 5: Ignore only JSON content (while inside block)
+        if (isInsideJsonBlockRef.current) {
+          // Still inside JSON block - ignore this chunk completely
+          return;
+        }
+
+        // Step 6: Resume normal rendering (text before/after JSON block)
 
         // Accumulate in buffer for final processing
         streamingBufferRef.current += chunk;
@@ -800,26 +877,9 @@ export const useSession = (): UseSessionReturn => {
           isCapturingMetadataRef.current = true;
         }
 
-        // Process chunk for metadata detection
-        const messageId = streamingMessageIdRef.current;
-        if (messageId && metadataDetectorRef.current) {
-          const { detectedMetadata, hasNewMetadata } = processStreamChunk(
-            chunk,
-            metadataDetectorRef.current
-          );
-
-          // If new metadata detected, dispatch event for form context
-          if (hasNewMetadata && detectedMetadata.length > 0) {
-            window.dispatchEvent(
-              new CustomEvent('metadata-detected', {
-                detail: {
-                  messageId,
-                  metadata: detectedMetadata,
-                },
-              })
-            );
-          }
-        }
+        // CRITICAL: Do NOT parse metadata during streaming
+        // processStreamChunk was parsing partial metadata and overwriting fields
+        // We will parse ONLY when </metadata> tag is received (complete block)
 
         // Check for metadata end (handle tokenized metadata across chunks)
         // If we just detected metadata start in this chunk, check the metadata part, not the whole chunk
@@ -864,6 +924,40 @@ export const useSession = (): UseSessionReturn => {
               metadataBufferRef.current += chunkBeforeEnd;
             }
             chunkProcessed = true; // Mark that we've handled this chunk
+
+            // CRITICAL: Parse and dispatch metadata immediately when complete
+            // Do NOT wait for stream_end
+            const completeMetadataBuffer = metadataBufferRef.current;
+            if (
+              completeMetadataBuffer.includes('<metadata>') &&
+              completeMetadataBuffer.includes('</metadata>')
+            ) {
+              try {
+                // Get messageId from ref (required for event dispatch)
+                const messageId = streamingMessageIdRef.current;
+                const allBlocks = extractAllMetadataBlocks(completeMetadataBuffer);
+
+                if (allBlocks.length > 0 && messageId) {
+                  const validMetadata = allBlocks
+                    .map((b) => b.metadata)
+                    .filter((metadata) => metadata !== null && metadata !== undefined);
+
+                  if (validMetadata.length > 0) {
+                    // Dispatch event immediately when metadata completes
+                    window.dispatchEvent(
+                      new CustomEvent('metadata-detected', {
+                        detail: {
+                          messageId,
+                          metadata: validMetadata,
+                        },
+                      })
+                    );
+                  }
+                }
+              } catch (error) {
+                console.error('Failed to parse complete metadata block:', error);
+              }
+            }
           } else {
             // Metadata end is in combined buffer but not in this chunk alone
             // Add entire chunk (or remaining part) to metadata buffer
@@ -876,54 +970,76 @@ export const useSession = (): UseSessionReturn => {
             }
           }
 
+          // CRITICAL: Reset metadata capture state immediately when metadata ends
+          // This ensures subsequent chunks are routed to post-metadata text
           isCapturingMetadataRef.current = false;
           isMetadataCompleteRef.current = true;
-          // Metadata is already processed by processStreamChunk above
+
+          // Debug logging to confirm state reset
+          console.info('Metadata ended, state reset:', {
+            isCapturing: isCapturingMetadataRef.current,
+            isComplete: isMetadataCompleteRef.current,
+          });
         } else if (metadataStartIndex !== -1 && !hasMetadataEnd) {
           // Chunk contains metadata start but not end - already handled above
           chunkProcessed = true;
         }
 
         // Handle text before metadata start tag (if chunk contained the opening tag)
+        // CRITICAL: Only add CLEAN text - ensure no metadata tags leak in
         if (textBeforeMetadata) {
-          preMetadataTextRef.current += textBeforeMetadata;
-          // Push to typing queue for display
-          typingQueueRef.current.push(textBeforeMetadata);
-          processTypingQueue();
+          const cleanTextBefore = textBeforeMetadata.replace(/<metadata[\s\S]*?<\/metadata>/gi, '');
+          if (cleanTextBefore) {
+            preMetadataTextRef.current += cleanTextBefore;
+            // Push to typing queue for display
+            typingQueueRef.current.push(cleanTextBefore);
+            processTypingQueue();
+          }
         }
 
         // Route chunk to appropriate buffer based on metadata state
-        // Skip if we already processed it (when it contained metadata start or end)
-        if (!chunkProcessed && metadataStartIndex === -1) {
-          if (!isCapturingMetadataRef.current && !isMetadataCompleteRef.current) {
+        // CRITICAL: After metadata ends, ALL subsequent chunks must be routed to post-metadata text
+        // Skip only if chunk was already fully processed (contains metadata start/end and was split)
+        if (!chunkProcessed) {
+          // Debug logging to track metadata state
+          console.info('metadata mode:', {
+            isCapturing: isCapturingMetadataRef.current,
+            isComplete: isMetadataCompleteRef.current,
+            chunk: chunk.substring(0, 50),
+          });
+
+          if (isCapturingMetadataRef.current) {
+            // DURING metadata - accumulate in metadata buffer (don't display)
+            metadataBufferRef.current += chunk;
+            // Do NOT push to typing queue - metadata should not appear in chat
+          } else if (isMetadataCompleteRef.current) {
+            // AFTER metadata - add to post-metadata text
+            // This handles all chunks after metadata ends
+            postMetadataTextRef.current += chunk;
+            // Push to typing queue for display
+            typingQueueRef.current.push(chunk);
+            processTypingQueue();
+          } else {
             // BEFORE metadata - add to pre-metadata text
             preMetadataTextRef.current += chunk;
             // Push to typing queue for display
             typingQueueRef.current.push(chunk);
             processTypingQueue();
-          } else if (isCapturingMetadataRef.current && !hasMetadataEnd) {
-            // DURING metadata (and this chunk doesn't contain start or end) - accumulate in metadata buffer (don't display)
-            metadataBufferRef.current += chunk;
-            // Do NOT push to typing queue - metadata should not appear in chat
-          } else if (isMetadataCompleteRef.current && !isCapturingMetadataRef.current) {
-            // AFTER metadata - add to post-metadata text
-            postMetadataTextRef.current += chunk;
-            // Push to typing queue for display
-            typingQueueRef.current.push(chunk);
-            processTypingQueue();
           }
-        } else if (metadataStartIndex !== -1 && !chunkProcessed) {
-          // Chunk contains metadata start - metadata part already added to buffer above
-          // Only the metadata part goes to buffer, text before was handled above
-          // Do nothing here as we've already split and routed
         }
+        // Note: If chunk contains metadata start, it was already handled above
+        // when metadataStartIndex was set and chunk was processed accordingly
 
         // Handle text after metadata end tag (if chunk contained the closing tag)
+        // CRITICAL: Only add CLEAN text - ensure no metadata tags leak in
         if (textAfterMetadata) {
-          postMetadataTextRef.current += textAfterMetadata;
-          // Push to typing queue for display
-          typingQueueRef.current.push(textAfterMetadata);
-          processTypingQueue();
+          const cleanTextAfter = textAfterMetadata.replace(/<metadata[\s\S]*?<\/metadata>/gi, '');
+          if (cleanTextAfter) {
+            postMetadataTextRef.current += cleanTextAfter;
+            // Push to typing queue for display
+            typingQueueRef.current.push(cleanTextAfter);
+            processTypingQueue();
+          }
         }
       }
     },
@@ -985,6 +1101,7 @@ export const useSession = (): UseSessionReturn => {
       metadataBufferRef.current = '';
       isCapturingMetadataRef.current = false;
       isMetadataCompleteRef.current = false;
+      isInsideJsonBlockRef.current = false; // Reset JSON block state
       streamingMessageIdRef.current = assistantMessageId;
       // Clear typing queue for new message
       typingQueueRef.current = [];

@@ -10,7 +10,6 @@ export interface SSEMessage {
   type: 'stream_start' | 'content' | 'stream_end' | 'error' | 'system_generated';
   content?: string;
   error?: string;
-  /** Present when type is system_generated (e.g. journey_created from backend). */
   metadata?: {
     event?: string;
     journey_id?: string;
@@ -18,6 +17,7 @@ export interface SSEMessage {
     message?: string;
     step_uuid?: string;
     stepUuid?: string;
+    [key: string]: unknown;
   };
 }
 
@@ -114,6 +114,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           },
           body: JSON.stringify({
             message: userMessage,
+            chat_session_id: chatSessionId,
           }),
           signal: controller.signal,
         });
@@ -196,24 +197,26 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     continue;
                   }
 
-                  // Handle content chunks
-                  if (data.type === 'content' && data.content) {
-                    onMessage?.(data);
-                    continue;
-                  }
-
-                  // Handle system_generated (e.g. journey_created / step): forward to chat and emit for canvas
+                  // Handle system_generated events - emit global event and skip chat rendering
                   if (data.type === 'system_generated' && data.metadata) {
-                    onMessage?.(data);
                     const meta = data.metadata;
+                    // Debug logging: Log before emitting
+                    console.info('🚀 LLM SYSTEM EVENT EMITTED:', meta);
+
+                    // Emit global event for other components to handle
+                    window.dispatchEvent(
+                      new CustomEvent('llm-system-event', {
+                        detail: meta,
+                      })
+                    );
+
+                    // When journey_created/journey_updated (and we have journey_id or step_uuid), emit for canvas to trigger journey API
                     const eventName =
                       meta.event === 'journey_created' || meta.event === 'journey_updated'
                         ? JOURNEY_CREATED_FROM_STREAM_EVENT
                         : null;
-                    const journeyId =
-                      meta.journey_id ?? meta.journeyId;
-                    const step_UUID =
-                      meta.step_uuid ?? meta.stepUuid;
+                    const journeyId = meta.journey_id ?? meta.journeyId;
+                    const step_UUID = meta.step_uuid ?? meta.stepUuid;
                     const hasJourneyId = typeof journeyId === 'string' && journeyId.length > 0;
                     const hasStepUUID = typeof step_UUID === 'string' && step_UUID.length > 0;
                     if (eventName && (hasJourneyId || hasStepUUID)) {
@@ -224,10 +227,16 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                         message: typeof meta.message === 'string' ? meta.message : undefined,
                       };
                       console.log('[ChatPanel → Canvas] Emitted event', { eventName, detail });
-                      window.dispatchEvent(
-                        new CustomEvent(eventName, { detail })
-                      );
+                      window.dispatchEvent(new CustomEvent(eventName, { detail }));
                     }
+
+                    // Do NOT pass to onMessage - system events should not appear in chat
+                    continue;
+                  }
+
+                  // Handle content chunks
+                  if (data.type === 'content' && data.content) {
+                    onMessage?.(data);
                     continue;
                   }
 
