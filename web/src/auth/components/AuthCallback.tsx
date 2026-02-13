@@ -40,16 +40,21 @@ export const AuthCallback: React.FC = () => {
       const code = params.get('code');
       const state = params.get('state');
       const errorParam = params.get('error');
+      const errorDescription = params.get('error_description');
 
       console.info('[AuthCallback] URL params:', {
         hasCode: !!code,
         hasState: !!state,
         error: errorParam,
+        error_description: errorDescription,
       });
 
-      // Check for error from Keycloak
+      // Check for error from Keycloak (e.g. invalid redirect_uri, access_denied)
       if (errorParam) {
-        throw new Error(`Keycloak error: ${errorParam}`);
+        const msg = errorDescription
+          ? `${errorParam}: ${errorDescription}`
+          : errorParam;
+        throw new Error(msg);
       }
 
       // Validate required parameters

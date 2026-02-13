@@ -1,21 +1,24 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useState } from 'react';
 import {
+  MdAccountTree,
   MdDescription,
   MdDownload,
   MdFullscreen,
   MdFullscreenExit,
   MdPersonAdd,
   MdShare,
+  MdVisibility,
 } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
+import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useSession } from '../hooks/useSession';
 
 import ErrorState from './ErrorState';
 import StepConfigurationAccordion from './StepConfigurationAccordion';
-import StrategyFlowView from './strategy-flow/StrategyFlowView';
+import JourneyFlowView from './journey-flow/JourneyFlowView';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -34,15 +37,18 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
+type CanvasTab = 'journey-canvas' | 'preview';
+
 const Canvas: React.FC<CanvasProps> = ({
   isLoading = false,
   error = null,
   onRetry,
   sessionTitle,
   onFullscreenToggle,
-  canvasState,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [activeTab, setActiveTab] = useState<CanvasTab>('journey-canvas');
+  const { document: journeyDocument } = useStrategyFlowStore();
   const { projectId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -128,21 +134,54 @@ const Canvas: React.FC<CanvasProps> = ({
         </div>
       </div>
 
-      {/* Main content area */}
+      {/* Main content area: tab toggle (top left) + journey canvas or preview */}
       <div className="app-canvas__content">
-        {isLoading ? (
-          <EllipseLoader size={102} speed={2} />
-        ) : error ? (
-          <ErrorState error={error} onRetry={onRetry || (() => {})} />
-        ) : canvasState ? (
-          // TODO: Render actual canvas content when canvasState is available
-          <div>Canvas content will be rendered here</div>
-        ) : (
-          <div className="app-canvas__flow-and-detail">
-            <div className="app-canvas__strategy-flow-wrapper">
-              <StrategyFlowView />
-              <StepConfigurationAccordion />
+        <div className="app-canvas__content-tabs" role="tablist" aria-label="Canvas view">
+          <button
+            type="button"
+            role="tab"
+            className={`app-canvas__content-tab ${activeTab === 'preview' ? 'app-canvas__content-tab--active' : ''}`}
+            onClick={() => setActiveTab('preview')}
+            aria-selected={activeTab === 'preview'}
+            aria-label="Preview"
+          >
+            <MdVisibility className="app-canvas__content-tab-icon" aria-hidden />
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={`app-canvas__content-tab ${activeTab === 'journey-canvas' ? 'app-canvas__content-tab--active' : ''}`}
+            onClick={() => setActiveTab('journey-canvas')}
+            aria-selected={activeTab === 'journey-canvas'}
+            aria-label="Journey"
+          >
+            <MdAccountTree className="app-canvas__content-tab-icon" aria-hidden />
+            <span className="app-canvas__content-tab-label">Journey</span>
+          </button>
+        </div>
+        {error ? (
+          <div className="app-canvas__content-body app-canvas__content-body--error">
+            <ErrorState error={error} onRetry={onRetry || (() => {})} />
+          </div>
+        ) : activeTab === 'journey-canvas' ? (
+          <div className="app-canvas__content-body app-canvas__flow-and-detail">
+            <div className="app-canvas__journey-flow-wrapper">
+              <JourneyFlowView />
+              {journeyDocument !== null && <StepConfigurationAccordion />}
             </div>
+            {isLoading && (
+              <div
+                className="app-canvas__content-loading-overlay"
+                aria-busy="true"
+                aria-label="Loading session"
+              >
+                <EllipseLoader size={102} speed={2} />
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="app-canvas__content-body app-canvas__preview">
+            <p className="app-canvas__preview-placeholder">Preview</p>
           </div>
         )}
       </div>

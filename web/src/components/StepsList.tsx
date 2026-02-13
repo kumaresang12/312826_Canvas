@@ -3,16 +3,17 @@ import type { FC } from 'react';
 import { useCallback } from 'react';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
-import strategyFlowJson from '../data/strategy-flow.json';
+import strategyFlowJson from '../data/journey-flow.json';
 import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
 import dataflowIcon from '../icons/dataflow-01.svg';
-import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/strategyFlowTypes';
-import { assertValidStrategyFlow } from '../utils/strategyFlowTypes';
+import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/journeyFlowTypes';
+import { assertValidStrategyFlow, normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 
 function getInitialDoc(): StrategyFlowDocument {
-  const doc = strategyFlowJson as unknown;
+  const raw = strategyFlowJson as unknown;
+  const doc = normalizeStrategyFlowDocument(raw);
   assertValidStrategyFlow(doc);
-  return doc as StrategyFlowDocument;
+  return doc;
 }
 
 interface StepsListProps {
@@ -53,8 +54,8 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
   );
 
   return (
-    <div className="flex flex-col h-full w-full bg-[var(--color-bg-white)]">
-      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-white)] shrink-0">
+    <div className="flex flex-col h-full w-full bg-white">
+      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0">
         <div className="flex items-center gap-2 pt-2">
           <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
           <Typography variant="body-md" as="h2">
@@ -69,17 +70,16 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
           msOverflowStyle: 'none',
         }}
       >
-        {topLevelSteps.map((step) => (
+        {topLevelSteps.map((step) => {
+          const isSelected = effectiveSelectedStepId === step.id;
+          return (
           <button
             key={step.id}
             type="button"
             onClick={() => handleStepClick(step)}
-            aria-pressed={effectiveSelectedStepId === step.id}
-            className={`w-full px-5 py-3 min-h-[60px] border-0 bg-transparent text-left cursor-pointer transition-colors duration-[var(--transition-base)] border-l-4 border-l-transparent flex items-center gap-3 hover:bg-[var(--color-bg-hover-light)] focus:bg-[var(--color-bg-hover-light)] ${
-              effectiveSelectedStepId === step.id
-                ? 'bg-[var(--color-bg-hover-light)] border-l-[var(--color-primary)] font-medium'
-                : ''
-            }`}
+            aria-pressed={isSelected}
+            data-selected={isSelected}
+            className="w-full px-5 py-3 min-h-[60px] border-0 bg-transparent text-left cursor-pointer transition-colors duration-[var(--transition-base)] border-l-4 border-l-transparent flex items-center gap-3 hover:bg-[var(--color-bg-hover-light)] focus:bg-[var(--color-bg-hover-light)] data-[selected=true]:!bg-[var(--color-bg-hover-light)] data-[selected=true]:!border-l-[var(--color-primary)] data-[selected=true]:font-medium"
           >
             <Typography
               variant="body-sm"
@@ -88,7 +88,7 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
             >
               {step.title}
             </Typography>
-            {effectiveSelectedStepId === step.id && (
+            {isSelected && (
               <img
                 src={arrowNarrowRightIcon}
                 alt=""
@@ -99,7 +99,8 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
               />
             )}
           </button>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

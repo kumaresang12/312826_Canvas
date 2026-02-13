@@ -1,14 +1,15 @@
 /* IMPORTANT: All @use statements must come before @tailwind directives */
-
+ 
 /* Shared design system (tokens, fonts) - single source of truth */
 /* Use tokens and fonts directly to ensure they load */
 /* Path: from web/src/styles/ go up three levels (../../../) to canvas/, then into src/styles/ */
 @use '../../../library/styles/tokens.scss' as *;
 @use '../../../library/styles/fonts.scss' as *;
-
+ 
 /* Application shell layout (grid, header, sidebar, panels, chat) */
 @use './app-shell.scss' as *;
-@use './strategy-flow.scss' as *;
+/* Journey flow (React Flow flowchart in canvas) */
+@use './journey-flow.scss' as *;
 
 /* Mock form styles (for LLM form metadata plugin) */
 @use './mock-form.scss' as *;
@@ -17,12 +18,12 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
-
-/* Global font application via Tailwind base layer */
+ 
+/* Global font: Graphik everywhere (loaded via library/styles/fonts.scss) */
 @layer base {
   html,
   body {
-    font-family: theme('fontFamily.sans');
+    font-family: 'Graphik', var(--font-family-primary, system-ui), -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }

@@ -24,8 +24,8 @@ export const Input: React.FC<InputProps> = ({
   const hasSuccess = success && !hasError;
 
   const baseClasses =
-    'input-control h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-3 sm:px-[0.875rem] py-2 sm:py-[0.75rem] md:py-[0.9375rem] rounded-lg bg-bg-default text-sm sm:text-base md:text-body-md leading-[1.25rem] sm:leading-[1.3rem] md:leading-[1.3125rem] text-text-primary tracking-[-0.01em] ' +
-    'focus:ring-2 focus:ring-border-focus focus:ring-offset-2 transition-colors duration-150 placeholder:text-text-tertiary disabled:bg-bg-muted disabled:cursor-not-allowed';
+    'input-control min-h-spacing-xxl px-spacing-md py-spacing-sm rounded-md bg-bg-default text-body-md leading-font-line-height-body-md text-text-primary ' +
+    'focus:ring-2 focus:ring-border-focus focus:ring-offset-spacing-sm transition-colors duration-150 placeholder:text-text-tertiary disabled:bg-bg-muted disabled:cursor-not-allowed';
 
   const stateClasses = hasError
     ? 'border border-danger focus:border-danger'
@@ -34,16 +34,15 @@ export const Input: React.FC<InputProps> = ({
       : 'border border-border-default focus:border-border-focus';
 
   const iconClasses = `
-    ${startIcon ? 'pl-[2.5rem]' : ''}
-    ${endIcon ? 'pr-[2.5rem]' : ''}
+    ${startIcon ? 'pl-spacing-xxl' : ''}
+    ${endIcon ? 'pr-spacing-xxl' : ''}
   `;
 
-  const labelClasses =
-    'mb-[0.25rem] text-xs sm:text-sm md:text-caption font-medium text-text-secondary';
+  const labelClasses = 'text-left mb-spacing-xs text-caption text-text-secondary';
 
-  const errorClasses = 'mt-[0.25rem] text-xs sm:text-sm md:text-caption text-danger-text';
+  const errorClasses = 'mt-spacing-xs text-caption text-danger-text';
 
-  const successClasses = 'mt-[0.25rem] text-xs sm:text-sm md:text-caption text-success-text';
+  const successClasses = 'mt-spacing-xs text-caption text-success-text';
 
   const classes = `${baseClasses} ${stateClasses} ${iconClasses} ${className}`;
 
@@ -57,7 +56,7 @@ export const Input: React.FC<InputProps> = ({
 
       <div className="relative">
         {startIcon && (
-          <span className="absolute left-[0.75rem] top-1/2 -translate-y-1/2 text-text-tertiary">
+          <span className="absolute left-spacing-md top-1/2 -translate-y-1/2 text-text-tertiary">
             {startIcon}
           </span>
         )}
@@ -65,7 +64,7 @@ export const Input: React.FC<InputProps> = ({
         <input id={id} className={classes} {...props} />
 
         {endIcon && (
-          <span className="absolute right-[0.75rem] top-1/2 -translate-y-1/2 text-text-tertiary">
+          <span className="absolute right-spacing-md top-1/2 -translate-y-1/2 text-text-tertiary">
             {endIcon}
           </span>
         )}

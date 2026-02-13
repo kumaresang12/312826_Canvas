@@ -1,27 +1,36 @@
 /**
- * Converts strategy-flow.json document to React Flow nodes and edges.
+ * Converts journey-flow.json document to React Flow nodes and edges.
  * Layout: horizontal linear flow (top-level steps only, left to right).
  */
 
-import type { Node, Edge } from '@xyflow/react';
+import type { Edge, Node } from '@xyflow/react';
 
 import type {
   StrategyFlowDocument,
   StrategyFlowPhase,
   StrategyFlowStep,
-} from './strategyFlowTypes';
+} from './journeyFlowTypes';
 
 /** Layout constants for horizontal linear flow (design: single row of steps). */
-export const LINEAR_STEP_WIDTH = 160;
-export const LINEAR_STEP_BOX_HEIGHT = 80;
+export const LINEAR_STEP_WIDTH = 100;
+export const LINEAR_STEP_BOX_HEIGHT = 50;
 /** Total step node height (box + label below). */
-export const LINEAR_STEP_HEIGHT = 128;
+export const LINEAR_STEP_HEIGHT = 100;
 /** Gap between step nodes. */
-export const LINEAR_GAP = 24;
+export const LINEAR_GAP = 50;
 /** Total width of one step slot (node + gap). */
 export const LINEAR_SLOT_WIDTH = LINEAR_STEP_WIDTH + LINEAR_GAP;
-/** Add-step button node id (rendered after last step). */
-export const ADD_STEP_NODE_ID = 'strategy-flow-add-step';
+/** Start/Finish node dimensions (width 63, height 70). */
+export const START_FINISH_NODE_WIDTH = 63;
+export const START_FINISH_NODE_HEIGHT = 70;
+/** Y position (flow coords) for all horizontal edges – center of step row (nodes at y=0, step height 90). */
+export const LINEAR_EDGE_Y = LINEAR_STEP_HEIGHT / 2;
+/** Top offset for Start/Finish nodes so their vertical center aligns with LINEAR_EDGE_Y (edge connection point). */
+export const START_FINISH_NODE_TOP = LINEAR_EDGE_Y - START_FINISH_NODE_HEIGHT / 2;
+/** Start node id (rendered before first step). */
+export const START_NODE_ID = 'journey-flow-start';
+/** Finish node id (rendered after last step). */
+export const FINISH_NODE_ID = 'journey-flow-finish';
 
 /** Legacy layout constants (phase columns, step rows) – kept for getOrderedStepsWithLayout. */
 export const PHASE_COLUMN_WIDTH = 320;
@@ -43,6 +52,8 @@ export type StepNodeData = StrategyFlowStep & {
   linearIndex?: number;
 };
 export type AddStepNodeData = { type: 'addStepNode'; onAddStepAtEnd?: () => void };
+export type StartNodeData = { type: 'startNode' };
+export type FinishNodeData = { type: 'finishNode' };
 
 /** Flatten steps in display order (top-level first, then children in tree order) with row index and indent. */
 export function getOrderedStepsWithLayout(
@@ -104,8 +115,13 @@ export function computePhaseLayout(
   return layout;
 }
 
-/** Top-level steps in global order for linear flow. */
+/** Top-level steps in global order for linear flow. When phases is empty, all steps are top-level sorted by order. */
 function getTopLevelStepsInOrder(doc: StrategyFlowDocument): StrategyFlowStep[] {
+  if (doc.phases.length === 0) {
+    const top = doc.steps.filter((s) => s.parentStepId == null || s.parentStepId === '');
+    top.sort((a, b) => a.order - b.order);
+    return top;
+  }
   const stepsByPhase = new Map<
     string,
     { step: StrategyFlowStep; rowIndex: number; indentLevel: number }[]
@@ -141,14 +157,30 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
   });
 
   const green = '#4ab8b3';
+  let slotIndex = 0;
 
-  // Step nodes in a single row (no parent)
+  // Start and Finish only when we have steps; otherwise load step nodes only
+  if (topLevelSteps.length > 0) {
+    // 1. Start node (prefix of steps) – 63×70; vertical position via CSS top (aligns with edge line)
+    nodes.push({
+      id: START_NODE_ID,
+      type: 'startNode',
+      position: { x: slotIndex * LINEAR_SLOT_WIDTH, y: 0 },
+      data: { type: 'startNode' },
+      style: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
+      measured: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
+      draggable: false,
+    });
+    slotIndex += 1;
+  }
+
+  // 2. Step nodes in a single row (no parent)
   topLevelSteps.forEach((step, index) => {
     const phaseColor = phaseIdToColor.get(step.phaseId) ?? green;
     nodes.push({
       id: step.id,
       type: 'stepNode',
-      position: { x: index * LINEAR_SLOT_WIDTH, y: 0 },
+      position: { x: slotIndex * LINEAR_SLOT_WIDTH, y: 0 },
       data: {
         ...step,
         type: 'stepNode',
@@ -159,20 +191,37 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
       style: { width: LINEAR_STEP_WIDTH, height: LINEAR_STEP_HEIGHT },
       draggable: true,
     });
+    slotIndex += 1;
   });
 
-  // Add-step button node to the right of the last step (vertically centered with steps)
-  const addStepY = (LINEAR_STEP_HEIGHT - 48) / 2;
-  nodes.push({
-    id: ADD_STEP_NODE_ID,
-    type: 'addStepNode',
-    position: { x: topLevelSteps.length * LINEAR_SLOT_WIDTH, y: addStepY },
-    data: { type: 'addStepNode' },
-    draggable: false,
-  });
+  if (topLevelSteps.length > 0) {
+    // 3. Finish node (postfix of steps) – 63×70; vertical position via CSS top (aligns with edge line)
+    nodes.push({
+      id: FINISH_NODE_ID,
+      type: 'finishNode',
+      position: { x: slotIndex * LINEAR_SLOT_WIDTH, y: 0 },
+      data: { type: 'finishNode' },
+      style: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
+      measured: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
+      draggable: false,
+    });
+  }
 
-  // Edges: straight horizontal chain (source right → target left), green with no arrow
+  // Edges: Start → first step, step → step, last step → Finish
   const edges: Edge[] = [];
+  const edgeData = { phaseColor: green, connectionLineY: LINEAR_EDGE_Y };
+  if (topLevelSteps.length > 0) {
+    edges.push({
+      id: `e-${START_NODE_ID}-${topLevelSteps[0].id}`,
+      source: START_NODE_ID,
+      target: topLevelSteps[0].id,
+      type: 'singleLine',
+      sourceHandle: 'right',
+      targetHandle: 'left',
+      data: edgeData,
+      style: { stroke: green },
+    });
+  }
   for (let i = 0; i < topLevelSteps.length - 1; i++) {
     const src = topLevelSteps[i].id;
     const tgt = topLevelSteps[i + 1].id;
@@ -183,7 +232,20 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
       type: 'singleLine',
       sourceHandle: 'right',
       targetHandle: 'left',
-      data: { phaseColor: green },
+      data: edgeData,
+      style: { stroke: green },
+    });
+  }
+  if (topLevelSteps.length > 0) {
+    const lastId = topLevelSteps[topLevelSteps.length - 1].id;
+    edges.push({
+      id: `e-${lastId}-${FINISH_NODE_ID}`,
+      source: lastId,
+      target: FINISH_NODE_ID,
+      type: 'singleLine',
+      sourceHandle: 'right',
+      targetHandle: 'left',
+      data: edgeData,
       style: { stroke: green },
     });
   }

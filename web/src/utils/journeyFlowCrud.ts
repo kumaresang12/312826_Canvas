@@ -1,13 +1,13 @@
 /**
- * CRUD helpers for strategy-flow.json.
+ * CRUD helpers for journey-flow.json.
  * Insert at specific location, remove, reorder — each returns a validated document.
  */
 import type {
   StrategyFlowDocument,
   StrategyFlowStep,
   InsertStepPayload,
-} from './strategyFlowTypes';
-import { validateStrategyFlow } from './strategyFlowTypes';
+} from './journeyFlowTypes';
+import { validateStrategyFlow } from './journeyFlowTypes';
 
 function nextStepId(prefix: string, existingIds: Set<string>): string {
   let n = 1;
@@ -421,7 +421,16 @@ function getTopLevelStepIdsInOrder(doc: StrategyFlowDocument): string[] {
  */
 export function addStepAtEnd(doc: StrategyFlowDocument): StrategyFlowDocument {
   const topLevelIds = getTopLevelStepIdsInOrder(doc);
-  if (topLevelIds.length === 0) return doc;
+  if (topLevelIds.length === 0) {
+    // Empty canvas: insert first step in first phase
+    if (doc.phases.length === 0) return doc;
+    const firstPhase = [...doc.phases].sort((a, b) => a.order - b.order)[0];
+    return insertStepAt(doc, firstPhase.id, null, 0, {
+      title: 'New Step',
+      phaseId: firstPhase.id,
+      parentStepId: null,
+    });
+  }
   const lastId = topLevelIds[topLevelIds.length - 1];
   const lastStep = doc.steps.find((s) => s.id === lastId);
   if (!lastStep) return doc;

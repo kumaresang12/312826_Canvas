@@ -5,9 +5,16 @@
 
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
+import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
+import {
+  isJourneyDetailsListResponse,
+  journeyDetailsApiResponseToStrategyFlowDocument,
+} from '../utils/journeyFlowFromApi';
 
-// In development, Vite proxy will forward /v1/* requests to http://localhost:8000
-// In production, use environment variable VITE_API_BASE_URL if needed
+
+// Set VITE_API_BASE_URL to the backend base URL (e.g. http://172.18.55.219:8000).
+// If unset, requests use relative /v1/* (Vite proxy can forward to backend).
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
 // ============================================================================
@@ -240,6 +247,77 @@ export function useCreateChatSession() {
 
     const data: CreateChatSessionResponse = await response.json();
     return data;
+  };
+}
+
+// ============================================================================
+// JOURNEY API (for chat → canvas: fetch journey details by id)
+// ============================================================================
+
+/** Response shape from GET /v1/journeys/{journey_id}/draft */
+export interface JourneyDraftApiResponse {
+  draft_id: string;
+  journey_id: string;
+  project_id: string;
+  flow_json: Record<string, unknown>;
+  flow_metadata?: Record<string, unknown>;
+  version?: number;
+  status?: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch journey draft (flow_json) from GET /v1/journeys/{journey_id}/draft.
+ * Use when loading the canvas from the backend draft.
+ */
+export function useGetJourneyDraft() {
+  const { user } = useAuth();
+
+  return async (journeyId: string): Promise<StrategyFlowDocument> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(
+      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data = (await response.json()) as JourneyDraftApiResponse;
+    const raw = data?.flow_json ?? data;
+    const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
+      ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
+      : (raw as unknown as StrategyFlowDocument);
+    return normalizeStrategyFlowDocument(doc);
+  };
+}
+
+/**
+ * Fetch journey and load into canvas: calls GET /v1/journeys/{journeyId}/draft.
+ * journeyId comes from the trigger, e.g. triggerJourneyEvent({ type: 'journey_created', journeyId: '1b6931e3-ad07-4298-aa19-4cf25845f117' }).
+ */
+export function useGetJourneyDetails() {
+  const getJourneyDraft = useGetJourneyDraft();
+  return async (journeyId: string, _projectId?: string): Promise<StrategyFlowDocument> => {
+    return getJourneyDraft(journeyId);
   };
 }
 

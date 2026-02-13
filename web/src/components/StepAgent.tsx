@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react
 import { HiOutlineChartBar } from 'react-icons/hi';
 import { IoArrowBackOutline, IoCheckmarkCircle, IoEyeOutline, IoStar } from 'react-icons/io5';
 
-import type { StrategyFlowStep } from '../utils/strategyFlowTypes';
+import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */

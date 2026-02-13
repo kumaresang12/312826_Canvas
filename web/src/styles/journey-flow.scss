@@ -1,0 +1,611 @@
+/**
+ * Journey Flow (React Flow) – phase and step nodes, canvas
+ * Uses color and layout tokens from library/styles/tokens.scss (loaded via index.scss).
+ */
+
+.app-canvas__journey-flow-wrapper {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.journey-flow-view {
+  width: 100%;
+  flex: 1;
+  min-height: 400px;
+  background: var(--color-bg-canvas);
+  position: relative;
+  overflow: hidden; /* clip to viewport; pan/scroll via React Flow when flow exceeds width */
+  min-height: 0;
+}
+
+/* Empty state: journey loader with background graphic, icon, title, subtitle */
+.journey-flow-view--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-bg-canvas);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: min(80vmin, 480px);
+
+  .journey-flow-empty__content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 2rem;
+    max-width: 520px;
+  }
+
+  .journey-flow-empty__icon {
+    margin-bottom: 1.25rem;
+    flex-shrink: 0;
+
+    svg {
+      display: block;
+      filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.08));
+    }
+  }
+
+  .journey-flow-empty__title {
+    margin: 0 0 0.5rem;
+    font-family: 'Graphik', var(--font-family-primary), sans-serif;
+    font-size: 1.75rem;
+    font-weight: 400;
+    line-height: 1.25;
+    color: var(--color-text-primary);
+  }
+
+  .journey-flow-empty__subtitle {
+    margin: 0;
+    font-family: 'Graphik', var(--font-family-primary), sans-serif;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--color-text-secondary);
+  }
+}
+
+
+/* Hidden SVG defs for edge arrow markers (in document so url(#id) resolves) */
+.journey-flow-edge-markers-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.journey-flow-react-flow {
+  width: 100%;
+  height: 100%;
+}
+
+/* Draw nodes above edges so connecting lines don’t overlap step cards (e.g. Step 5 A, 5 A-01) */
+.journey-flow-react-flow .react-flow__edges {
+  z-index: 1;
+}
+.journey-flow-react-flow .react-flow__nodes {
+  z-index: 2;
+}
+
+/* Start and Finish nodes: top offset so vertical center aligns with edge line (LINEAR_EDGE_Y = 45px; node height 70px → top 10px) */
+.journey-flow-react-flow .react-flow__node.react-flow__node-startNode,
+.journey-flow-react-flow .react-flow__node.react-flow__node-finishNode {
+  top: 10px !important;
+}
+
+/* Step node: React Flow wrapper – no border here; selection outline is on __outer-wrap inside StepNode */
+.journey-flow-react-flow .react-flow__node.react-flow__node-stepNode {
+  box-sizing: border-box;
+}
+
+/* Shared node border/background (phase and step) – from tokens */
+$journey-flow-node-border: 1px solid var(--color-primary);
+$journey-flow-node-radius: var(--radius-lg);
+$journey-flow-label-grey: var(--color-text-secondary);
+$journey-flow-title-dark: var(--color-text-primary);
+
+/* Step node – square with semicircle on top */
+$journey-flow-step-border: 1px solid var(--color-border-default);
+$journey-flow-step-bg: var(--color-bg-muted);
+$journey-flow-step-top-radius: 50px; /* large radius so top is fully rounded (semicircle) */
+$journey-flow-step-icon-dark: var(--color-icon-default);
+$journey-flow-step-label-color: var(--color-text-primary);
+
+/* Phase group node – full border, rounded corners, overflow visible for nested steps */
+.journey-flow-phase-node {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  background: var(--color-bg-elevated);
+  overflow: visible;
+  display: flex;
+  flex-direction: column;
+  border: $journey-flow-node-border;
+  border-radius: $journey-flow-node-radius;
+}
+
+.journey-flow-phase-node__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 16px 18px;
+  flex-shrink: 0;
+}
+
+.journey-flow-phase-node__label-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.journey-flow-phase-node__dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.journey-flow-phase-node__label {
+  font-size: 13px;
+  font-weight: 500;
+  color: $journey-flow-label-grey;
+}
+
+.journey-flow-phase-node__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: $journey-flow-title-dark;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.journey-flow-phase-node__title-input {
+  font-size: 15px;
+  font-weight: 600;
+  color: $journey-flow-title-dark;
+  background: var(--color-bg-muted, #f3f4f6);
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 6px;
+  padding: 6px 10px;
+  outline: none;
+  width: 100%;
+  min-width: 0;
+}
+
+.journey-flow-phase-node__title-input:focus {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+}
+
+.journey-flow-phase-node__body {
+  flex: 1;
+  min-height: 0;
+  overflow: visible;
+}
+
+/* Ensure React Flow wrapper for phase nodes does not clip nested step levels */
+.journey-flow-react-flow .react-flow__node.journey-flow-phase-wrapper {
+  overflow: visible !important;
+}
+
+/* Step node – wrapper only; the “step” shape is on __box so label can sit outside */
+.journey-flow-step-node {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  height:100%;
+  box-sizing: border-box;
+}
+
+/* Fixed height so handle top: 50% is vertical center (right/left edge); matches LINEAR_STEP_HEIGHT (90px) */
+.journey-flow-step-node--linear {
+  padding: 0;
+  justify-content: flex-start;
+  position: relative;
+}
+
+/* When dropdown is open, bring this node (and dropdown) above other nodes */
+.journey-flow-step-node--menu-open {
+  z-index: 1000;
+}
+
+/* Selection outline: overlay only (no layout gap). Visible only when selected. +30px height. */
+.journey-flow-step-node__outer-wrap {
+  position: absolute;
+  top: -45px;
+  right: -30px;
+  bottom: -75px;
+  left: -30px;
+  border-radius: 8px;
+  border: 3px solid transparent;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+.journey-flow-step-node__outer-wrap--selected {
+  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-success);
+}
+
+/* The actual step shape (square with rounded top) – white gap between border and background, label below */
+.journey-flow-step-node__box {
+  position: relative;
+  width: 100%;
+  height:100%;
+  min-height: 50px;
+  padding: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 20px 20px 0 0;
+  background: $journey-flow-step-bg;
+  border: $journey-flow-step-border;
+  box-shadow: inset 0 0 0 5px var(--color-white), inset var(--shadow-sm);
+}
+
+.journey-flow-step-node__icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) hue-rotate(180deg); /* matches --color-icon-default */
+}
+
+.journey-flow-step-node__checkmark {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  color: var(--color-primary);
+  background: $journey-flow-step-bg;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* Label below the step box – outside the step shape */
+.journey-flow-step-node__label-below {
+  font-size: 12px;
+  font-weight: 500;
+  color: $journey-flow-step-label-color;
+  text-align: center;
+  padding: 8px 4px 0;
+  margin-top: 8px;
+  line-height: 1.3;
+  max-width: 100%;
+  word-break: break-word;
+}
+
+/* Legacy content (kept for any non-linear usage) */
+.journey-flow-step-node__content {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.journey-flow-step-node__circle {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.journey-flow-step-node__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.journey-flow-step-node__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: $journey-flow-label-grey;
+}
+
+.journey-flow-step-node__title {
+  font-size: 14px;
+  font-weight: 600;
+  color: $journey-flow-title-dark;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.journey-flow-step-node__count {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+.journey-flow-step-node__count-icon {
+  width: 16px;
+  height: 16px;
+  color: var(--color-icon-default);
+}
+
+.journey-flow-step-node__expand {
+  width: 20px;
+  height: 20px;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+/* 3-dot menu trigger (visible when step selected) */
+.journey-flow-step-node {
+  position: relative;
+}
+
+.journey-flow-step-node__menu-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  margin: -4px -4px -4px 4px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.journey-flow-step-node__menu-trigger:hover {
+  background: var(--color-bg-muted);
+  color: var(--color-text-primary);
+}
+
+.journey-flow-step-node__menu-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Dropdown menu */
+.journey-flow-step-node__dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1001;
+  min-width: 180px;
+  margin-top: 4px;
+  padding: 6px 0;
+  background: var(--color-bg-default);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-dropdown);
+}
+
+.journey-flow-step-node__dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 8px 14px;
+  border: none;
+  background: transparent;
+  font-size: 13px;
+  color: var(--color-text-primary);
+  text-align: left;
+  cursor: pointer;
+}
+
+.journey-flow-step-node__dropdown-item:hover {
+  background: var(--color-bg-muted);
+}
+
+.journey-flow-step-node__dropdown-chevron {
+  width: 18px;
+  height: 18px;
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+}
+
+/* React Flow handle for steps – right center of source, left center of target (1px so edge connection point is accurate) */
+.journey-flow-react-flow .journey-flow-step-handle {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  min-width: 1px;
+  min-height: 1px;
+  border: none;
+  background: transparent;
+  opacity: 0;
+  pointer-events: none;
+  margin: 0;
+  padding: 0;
+}
+
+/* Right handle (source): vertical center of right edge – edge from right-center to next node left-center */
+.journey-flow-react-flow .journey-flow-step-handle.react-flow__handle-right,
+.journey-flow-react-flow .journey-flow-step-handle.xyflow__handle-right {
+  left: 100% !important;
+  right: auto !important;
+  top: 50% !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%);
+}
+
+/* Left handle (target): vertical center of left edge */
+.journey-flow-react-flow .journey-flow-step-handle.react-flow__handle-left,
+.journey-flow-react-flow .journey-flow-step-handle.xyflow__handle-left {
+  left: 0 !important;
+  right: auto !important;
+  top: 50% !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%);
+}
+
+/* Plus icon below selected step – add step below */
+.journey-flow-step-node__add-below {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  transform: translateX(-50%);
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-text-primary);
+  color: var(--color-text-inverse);
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+}
+
+.journey-flow-step-node__add-below:hover {
+  background: var(--color-text-secondary);
+  color: var(--color-text-inverse);
+}
+
+.journey-flow-step-node__add-below-icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* Single edge line – custom edge renders one path only; hide any other path the library adds */
+.journey-flow-react-flow .react-flow__edge {
+  path:not(.journey-flow-single-line-edge) {
+    display: none !important;
+  }
+}
+
+.journey-flow-single-line-edge {
+  fill: none;
+  stroke: var(--color-primary-light);
+  stroke-width: 1px;
+  stroke-linecap: butt;
+}
+
+/* Edge label container: no transform so React Flow controls viewport transform for zoom/pan */
+.journey-flow-react-flow .react-flow__edgelabel-renderer {
+  transform: none !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* Viewport: no fixed top/left so content is centered by fitView; transform is set by React Flow for zoom in/out and pan */
+
+/* Start / Finish journey nodes – left side rounded (semicircle), right side straight (design ref) */
+/* Fills React Flow node (63×70); handle top: 50% is vertical center; matches START_FINISH_NODE_HEIGHT */
+.journey-flow-journey-node {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  justify-content: flex-start;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0;
+}
+
+.journey-flow-journey-node__box {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-top-left-radius: 999px;
+  border-bottom-left-radius: 999px;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  background: $journey-flow-step-bg;
+  border: $journey-flow-step-border;
+  box-shadow: inset var(--shadow-sm);
+}
+
+/* Start node: white gap between border and grey background, 5px padding around icon */
+.journey-flow-journey-node--start .journey-flow-journey-node__box {
+  padding: 5px;
+  background: var(--color-bg-muted);
+  box-shadow: inset 0 0 0 5px var(--color-white), inset var(--shadow-sm);
+}
+
+/* Finish node: same white gap and light grey for consistency */
+.journey-flow-journey-node--finish .journey-flow-journey-node__box {
+  padding: 5px;
+  background: var(--color-bg-muted);
+  box-shadow: inset 0 0 0 5px var(--color-white), inset var(--shadow-sm);
+}
+
+.journey-flow-journey-node__icon {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.journey-flow-journey-node__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: $journey-flow-label-grey;
+  text-align: center;
+  padding: 8px 10px 12px;
+  line-height: 1.3;
+}
+
+/* Add-step button node (circular plus to the right of last step) */
+.journey-flow-add-step-node {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+}
+
+.journey-flow-add-step-node__button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--color-border-default);
+  color: var(--color-text-primary);
+  cursor: pointer;
+  transition:
+    background var(--transition-fast),
+    color var(--transition-fast);
+}
+
+.journey-flow-add-step-node__button:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.journey-flow-add-step-node__icon {
+  width: 28px;
+  height: 28px;
+}

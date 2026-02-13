@@ -1,6 +1,6 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MdChevronRight } from 'react-icons/md';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
@@ -17,6 +17,11 @@ import StepsList from './StepsList';
 const StepConfigurationAccordion: FC = () => {
   const { contentProps, showChat, openStepConfig } = useRightPanel();
   const [isExpanded, setIsExpanded] = useState(false);
+  const lastStepIdRef = useRef<string | null>(null);
+
+  if (contentProps?.stepId) {
+    lastStepIdRef.current = contentProps.stepId;
+  }
 
   // Auto-expand when step config is opened via context
   useEffect(() => {
@@ -24,6 +29,13 @@ const StepConfigurationAccordion: FC = () => {
       setIsExpanded(true);
     }
   }, [contentProps]);
+
+  // When accordion is collapsed, clear last step id so next open starts fresh
+  useEffect(() => {
+    if (!isExpanded) {
+      lastStepIdRef.current = null;
+    }
+  }, [isExpanded]);
 
   const handleToggle = useCallback(() => {
     if (!isExpanded) {
@@ -42,7 +54,9 @@ const StepConfigurationAccordion: FC = () => {
   }, [isExpanded, contentProps, showChat, openStepConfig]);
 
   return (
-    <div className="relative w-full shrink-0 z-10 bg-[var(--color-bg-white)] border-t border-[var(--color-border-default)] flex flex-col max-h-[40vh] transition-[max-height] duration-[var(--transition-base)]">
+    <div
+      className={`relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col transition-[height] duration-[var(--transition-base)] ${isExpanded ? 'h-[40vh]' : 'max-h-[40vh]'}`}
+    >
       {/* Accordion Header - Only show when collapsed */}
       {!isExpanded && (
         <button
@@ -66,19 +80,19 @@ const StepConfigurationAccordion: FC = () => {
         </button>
       )}
 
-      {/* Accordion Content - Two Column Layout */}
+      {/* Accordion Content - Two Column Layout; fixed height when expanded so tab switch doesn't resize */}
       {isExpanded && (
         <div
           id="step-config-accordion-content"
-          className="flex-1 overflow-hidden p-0 min-h-0 bg-[var(--color-bg-white)] border-t border-[var(--color-border-default)] flex flex-col"
+          className="step-config-accordion-content flex-1 overflow-hidden p-0 min-h-0 h-full bg-white border-t border-[var(--color-border-default)] flex flex-col"
         >
-          <div className="flex flex-row h-full w-full overflow-hidden">
+          <div className="flex flex-row h-full w-full overflow-hidden bg-white">
             {/* Left Column: Steps List */}
-            <div className="w-[331px] shrink-0 border-r border-[var(--color-border-default)] bg-[var(--color-bg-white)] overflow-y-auto flex flex-col">
-              <StepsList selectedStepId={contentProps?.stepId} />
+            <div className="w-[331px] shrink-0 border-r border-[var(--color-border-default)] bg-white overflow-y-auto flex flex-col">
+              <StepsList selectedStepId={contentProps?.stepId ?? lastStepIdRef.current} />
             </div>
             {/* Right Column: Step Config Panel */}
-            <div className="flex-1 min-w-0 overflow-hidden flex flex-col h-full bg-[var(--color-bg-white)]">
+            <div className="flex-1 min-w-0 overflow-hidden flex flex-col h-full bg-white">
               <StepConfigPanel
                 stepId={contentProps?.stepId}
                 phaseId={contentProps?.phaseId}

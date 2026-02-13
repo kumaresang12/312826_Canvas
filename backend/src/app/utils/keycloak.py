@@ -7,6 +7,7 @@ import requests
 from jose import JWTError, jwt
 from jose.exceptions import ExpiredSignatureError
 
+from app.core.config import settings
 from app.core.keycloak_config import (
     ALGORITHMS,
     CLIENT_ID,
@@ -16,12 +17,16 @@ from app.core.keycloak_config import (
 
 logger = logging.getLogger(__name__)
 
+# Issuer with/without trailing slash for flexible validation
+_ISSUERS = (ISSUER.rstrip("/"), ISSUER.rstrip("/") + "/")
+
 
 @lru_cache(maxsize=1)
 def get_jwks():
     """Fetch JWKS from Keycloak with error handling."""
     try:
-        response = requests.get(JWKS_URL, timeout=10)
+        verify_ssl = getattr(settings, "keycloak_verify_ssl", True)
+        response = requests.get(JWKS_URL, timeout=10, verify=verify_ssl)
         response.raise_for_status()
 
         jwks_data = response.json()
@@ -104,17 +109,18 @@ def validate_access_token(access_token: str) -> dict:
             logger.error(f"Failed to decode token claims: {e!s}")
             raise ValueError("Malformed token") from e
 
-        # Keycloak tokens often have "account" as audience instead of client_id
-        # Accept either the client_id or "account" as valid audience
+        # Keycloak tokens often have "account" or client_id; aud can be string or list
         valid_audiences = [CLIENT_ID, "account"]
-        token_audience = unverified_payload.get("aud")
-
-        if not token_audience:
+        raw_aud = unverified_payload.get("aud")
+        if raw_aud is None:
             raise ValueError("Token missing audience claim")
-
-        if token_audience not in valid_audiences:
-            logger.warning(f"Invalid audience in token: {token_audience}")
-            raise ValueError(f"Invalid audience: {token_audience}")
+        aud_list = [raw_aud] if isinstance(raw_aud, str) else list(raw_aud)
+        token_audience = next(
+            (a for a in aud_list if a in valid_audiences), None
+        )
+        if not token_audience:
+            logger.warning(f"Invalid audience in token: {raw_aud}")
+            raise ValueError(f"Invalid audience: {raw_aud}")
 
         # Get JWKS with error handling
         try:
@@ -124,15 +130,17 @@ def validate_access_token(access_token: str) -> dict:
             logger.error(f"JWKS fetch error: {e!s}")
             raise ValueError("Authentication service unavailable") from e
 
-        # Validate JWT
+        # Validate JWT (issuer checked manually to allow with/without trailing slash)
         payload = jwt.decode(
             access_token,
             signing_key,
             algorithms=ALGORITHMS,
-            audience=token_audience,  # Use the actual audience from token
-            issuer=ISSUER,
-            options={"leeway": 600},  # 10 minutes clock skew
+            audience=token_audience,
+            options={"leeway": 600, "verify_iss": False},  # 10 min clock skew
         )
+        token_iss = (payload.get("iss") or "").rstrip("/")
+        if token_iss not in _ISSUERS:
+            raise ValueError(f"Issuer not allowed: {payload.get('iss')}")
 
         logger.info(f"Token validated successfully for user: {payload.get('sub')}")
         return payload

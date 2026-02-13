@@ -273,14 +273,103 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
+  align-items: stretch;
   padding: 0;
   max-width: none;
   margin: 0;
-  overflow-y: auto;
+  overflow: hidden;
   min-height: 0;
+}
+
+/* Segmented toggle: top left – [Eye] Preview | [Flow icon] Journey */
+.app-canvas__content-tabs {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: stretch;
+  padding: 12px 16px 0;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-bg-default);
+}
+
+.app-canvas__content-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-muted);
+  border: 1px solid var(--color-border-default);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.app-canvas__content-tab:first-child {
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+}
+
+.app-canvas__content-tab:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.app-canvas__content-tab:hover {
+  background: var(--color-bg-hover-light);
+  color: var(--color-text-primary);
+}
+
+.app-canvas__content-tab--active {
+  background: var(--color-bg-default);
+  color: var(--color-text-primary);
+  border-color: var(--color-border-default);
+  box-shadow: var(--shadow-sm);
+}
+
+.app-canvas__content-tab--active:first-child {
+  border-right: 1px solid var(--color-border-default);
+}
+
+.app-canvas__content-tab-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.app-canvas__content-tab-label {
+  white-space: nowrap;
+}
+
+/* Content body (journey canvas, preview, or error): fills below tabs */
+.app-canvas__content-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-canvas__content-body--error {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.app-canvas__preview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--color-bg-muted);
+}
+
+.app-canvas__preview-placeholder {
+  font-size: 16px;
+  color: var(--color-text-secondary);
+  margin: 0;
 }
 
 /* When strategy flow is shown, use full height and allow bottom panel */
@@ -291,6 +380,19 @@
   min-height: 0;
   width: 100%;
   align-items: stretch;
+  position: relative;
+}
+
+/* Loading overlay so flowchart stays visible underneath */
+.app-canvas__content-loading-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--color-white) 60%, transparent);
+  backdrop-filter: blur(4px);
+  z-index: 10;
 }
 
 .app-canvas__step-detail-bottom {
@@ -300,8 +402,8 @@
   max-height: 45vh;
   display: flex;
   flex-direction: column;
-  border-top: 1px solid var(--color-border-default, #e5e7eb);
-  background: var(--color-bg-default, #fff);
+  border-top: 1px solid var(--color-border-default);
+  background: var(--color-bg-default);
   box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
 }
 
@@ -310,14 +412,14 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 16px;
-  border-bottom: 1px solid var(--color-border-default, #e5e7eb);
+  border-bottom: 1px solid var(--color-border-default);
   flex-shrink: 0;
 }
 
 .app-canvas__step-detail-bottom-title {
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-text-primary, #111827);
+  color: var(--color-text-primary);
 }
 
 .app-canvas__step-detail-bottom-close {
@@ -327,14 +429,14 @@
   padding: 4px;
   border: none;
   background: transparent;
-  color: var(--color-text-secondary, #6b7280);
+  color: var(--color-text-secondary);
   cursor: pointer;
   border-radius: 4px;
 }
 
 .app-canvas__step-detail-bottom-close:hover {
-  background: var(--color-bg-muted, #f3f4f6);
-  color: var(--color-text-primary, #111827);
+  background: var(--color-bg-muted);
+  color: var(--color-text-primary);
 }
 
 .app-canvas__step-detail-bottom-close svg {
@@ -914,16 +1016,16 @@
 }
 
 .app-chat__message-phase--2 {
-  border-left-color: var(--color-success, #10b981);
+  border-left-color: var(--color-success);
   .app-chat__message-phase-label {
-    color: var(--color-success, #10b981);
+    color: var(--color-success);
   }
 }
 
 .app-chat__message-phase--3 {
-  border-left-color: var(--color-warning, #f59e0b);
+  border-left-color: var(--color-warning);
   .app-chat__message-phase-label {
-    color: var(--color-warning, #f59e0b);
+    color: var(--color-warning);
   }
 }
 
@@ -1055,7 +1157,7 @@
 
 .chatTextareaContainer {
   width: 100%;
-  border: 1px solid #e4e7ec;
+  border: 1px solid var(--color-border-default);
   padding: 14px 16px 10px 16px;
   display: flex;
   flex-direction: column;
@@ -1069,7 +1171,7 @@
   outline: none;
   background: transparent;
   font-size: 14px;
-  color: #111827;
+  color: var(--color-text-primary);
   line-height: 1.4;
   padding: 4px 2px 10px 2px;
   font-family: var(--font-family-primary);
@@ -1080,7 +1182,7 @@
   overflow-x: hidden;
 
   &::placeholder {
-    color: #9aa1a9;
+    color: var(--color-text-tertiary);
   }
 
   &:disabled {
@@ -1104,7 +1206,7 @@
 }
 
 .bubbleIcon {
-  background: #e9ecef;
+  background: var(--color-bg-hover);
   border-radius: 50%;
   padding: 8px;
   display: flex;
@@ -1112,7 +1214,7 @@
   justify-content: center;
   border: none;
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition: opacity var(--transition-base);
   width: 34px;
   height: 34px;
   flex-shrink: 0;
@@ -1132,18 +1234,18 @@
 }
 
 .sendBubble {
-  background: #e9ecef;
+  background: var(--color-bg-hover);
 }
 
 .modelBubble {
-  background: #e9ecef;
+  background: var(--color-bg-hover);
   border-radius: 18px;
   padding: 6px 12px;
   display: flex;
   align-items: center;
   gap: 6px;
   cursor: pointer;
-  transition: opacity 0.2s;
+  transition: opacity var(--transition-base);
   border: none;
 
   &:hover {
@@ -1152,7 +1254,7 @@
 
   &__text {
     font-size: 14px;
-    color: #111827;
+    color: var(--color-text-primary);
     font-family: var(--font-family-primary);
     letter-spacing: -0.14px;
     line-height: 1.4;
@@ -1407,7 +1509,7 @@
   width: 100%;
   flex-shrink: 0;
   z-index: 10;
-  background: var(--color-bg-accordion, #f3f4f4);
+  background: var(--color-bg-accordion);
   border-top: 1px solid var(--color-border-default);
   box-shadow: 0 -2px 8px rgba(0, 0, 0, 0.06);
   display: flex;
@@ -1421,7 +1523,7 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 24px;
-  background: var(--color-bg-accordion, #f3f4f4);
+  background: var(--color-bg-accordion);
   border: none;
   cursor: pointer;
   transition: background-color var(--transition-base);
@@ -1458,6 +1560,16 @@
   min-height: 0;
   background: var(--color-bg-muted);
   border-top: 1px solid var(--color-border-default);
+}
+
+/* Step config accordion content: white background for panel and all form controls (inputs, combobox, dropdowns) – tokens */
+#step-config-accordion-content.step-config-accordion-content,
+#step-config-accordion-content.step-config-accordion-content input,
+#step-config-accordion-content.step-config-accordion-content textarea,
+#step-config-accordion-content.step-config-accordion-content [role="combobox"],
+#step-config-accordion-content.step-config-accordion-content [role="listbox"],
+#step-config-accordion-content.step-config-accordion-content .bg-bg-default {
+  background: var(--color-white);
 }
 
 /* Steps Renderer Styles */

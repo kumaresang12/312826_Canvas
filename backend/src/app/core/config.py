@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     keycloak_url: str = Field(default="", description="Keycloak server URL")
     keycloak_realm: str = Field(default="", description="Keycloak realm name")
     keycloak_client_id: str = Field(default="", description="Keycloak client ID")
+    keycloak_verify_ssl: bool = Field(
+        default=True, description="Verify SSL when fetching Keycloak JWKS"
+    )
     redirect_uri: str = Field(default="", description="OAuth redirect URI")
     post_logout_redirect_uri: str = Field(
         default="", description="Post-logout redirect URI"

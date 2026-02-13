@@ -9,6 +9,7 @@ import {
 } from '../llm-form-engine/streamMetadataDetector';
 import { debounce } from '../utils/debounce';
 import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
+import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { processStreamedJSON } from '../utils/streamDecoder';
 
 import { useSSE, type SSEMessage } from './useSSE';
@@ -42,7 +43,15 @@ export interface ChatMessage {
   postMetadataText?: string; // Text that appears after metadata in stream
   structuredData?: {
     steps?: StepItem[];
-  }; // Parsed JSON structure (e.g., steps array)
+    /** Full strategy flow document (phases, steps, edges) – when set, canvas can load it */
+    strategyFlow?: StrategyFlowDocument;
+    /** Journey event: when set, UI triggers API to fetch journey details and load canvas (e.g. journey_created, journey_updated) */
+    journeyEvent?: {
+      type: 'journey_created' | 'journey_updated';
+      journeyId: string;
+      phaseId?: string;
+    };
+  };
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -492,10 +501,58 @@ export const useSession = (): UseSessionReturn => {
                   steps: data as StepItem[],
                 },
               };
+            } else if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
+              // Object: may contain strategyFlow or journeyEvent for chat → canvas
+              const obj = data as Record<string, unknown>;
+              const structuredData: ChatMessage['structuredData'] = {};
+              if (obj.strategyFlow && typeof obj.strategyFlow === 'object') {
+                structuredData.strategyFlow = obj.strategyFlow as StrategyFlowDocument;
+              }
+              // Chat panel emit shape: { event: "journey_creation", id, message }
+              if (obj.event === 'journey_creation' && typeof obj.id === 'string' && obj.id.length > 0) {
+                structuredData.journeyEvent = {
+                  type: 'journey_created',
+                  journeyId: obj.id,
+                };
+              } else if (
+                obj.journeyEvent &&
+                typeof obj.journeyEvent === 'object' &&
+                typeof (obj.journeyEvent as { journeyId?: string }).journeyId === 'string'
+              ) {
+                const je = obj.journeyEvent as { type?: string; journeyId: string; phaseId?: string };
+                if (je.type === 'journey_created' || je.type === 'journey_updated') {
+                  structuredData.journeyEvent = {
+                    type: je.type,
+                    journeyId: je.journeyId,
+                    phaseId: je.phaseId,
+                  };
+                }
+              }
+              const hasStructured = Object.keys(structuredData).length > 0;
+              const hasSeparateMetadata = finalPreMetadataText || finalPostMetadataText;
+              const rawContent = hasSeparateMetadata
+                ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim()
+                : (combinedText || cleanBuffer)
+                    .replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
+                    .trim();
+              // When chat sends journey_creation, show message in bubble; otherwise avoid blank bubbles by using rawContent or a default
+              const messageFromObj =
+                obj.event === 'journey_creation' && typeof obj.message === 'string'
+                  ? obj.message.trim()
+                  : '';
+              const displayContent = hasStructured
+                ? messageFromObj || rawContent || 'Update received.'
+                : rawContent;
+              updatedMessages[messageIndex] = {
+                ...currentMessage,
+                content: displayContent,
+                preMetadataText: finalPreMetadataText,
+                postMetadataText: finalPostMetadataText,
+                isStreaming: false,
+                ...(hasStructured ? { structuredData } : {}),
+              };
             } else {
-              // Not steps format - store as regular content (without metadata tags)
-              // If we have separate pre/post metadata text, only use pre-metadata in content
-              // Post-metadata will be rendered separately after forms
+              // Not steps or event object - store as regular content (without metadata tags)
               const hasSeparateMetadata = finalPreMetadataText || finalPostMetadataText;
               const finalContent = hasSeparateMetadata
                 ? finalPreMetadataText.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim()

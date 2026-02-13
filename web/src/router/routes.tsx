@@ -13,7 +13,7 @@ import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import LoginPage from '../pages/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
-import StrategyPage from '../pages/StrategyPage';
+import JourneyPage from '../pages/JourneyPage';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
@@ -62,7 +62,7 @@ export const routes: RouteObject[] = [
     path: ROUTE_PATHS.STRATEGY,
     element: (
       <ProtectedRoute>
-        <StrategyPage />
+        <JourneyPage />
       </ProtectedRoute>
     ),
     handle: {
@@ -73,7 +73,7 @@ export const routes: RouteObject[] = [
     path: `${ROUTE_PATHS.PLAYGROUND}/:projectId`,
     element: (
       <ProtectedRoute>
-        <StrategyPage />
+        <JourneyPage />
       </ProtectedRoute>
     ),
     handle: {

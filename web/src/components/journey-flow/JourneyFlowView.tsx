@@ -4,15 +4,16 @@ import {
   BackgroundVariant,
   Controls,
   ReactFlow,
+  useReactFlow,
   type EdgeTypes,
   type Node,
   type NodeChange,
   type NodeTypes,
 } from '@xyflow/react';
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
-import strategyFlowJson from '../../data/strategy-flow.json';
+import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import {
   addStepAtEnd,
   copyStep,
@@ -24,35 +25,50 @@ import {
   renumberNestedAfterMove,
   renumberSeriesAfterMove,
   renumberSourceSiblingsAfterMove,
-} from '../../utils/strategyFlowCrud';
-import type { StepNodeData } from '../../utils/strategyFlowToReactFlow';
-import { LINEAR_SLOT_WIDTH, strategyFlowToReactFlow } from '../../utils/strategyFlowToReactFlow';
-import type { StrategyFlowDocument, StrategyFlowStep } from '../../utils/strategyFlowTypes';
-import { assertValidStrategyFlow } from '../../utils/strategyFlowTypes';
+} from '../../utils/journeyFlowCrud';
+import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
+import { LINEAR_SLOT_WIDTH, strategyFlowToReactFlow } from '../../utils/journeyFlowToReactFlow';
+import type { StrategyFlowStep } from '../../utils/journeyFlowTypes';
 
-import AddStepNode from './AddStepNode';
+import journeyLoaderBg from '../../assets/journey-loader-text.svg';
+import journeyHexagonSvg from '../../assets/journey-hexagon.svg';
+
+import FinishNode from './FinishNode';
 import SingleLineEdge from './SingleLineEdge';
+import StartNode from './StartNode';
 import StepNode from './StepNode';
 
 import '@xyflow/react/dist/style.css';
 
 const nodeTypes: NodeTypes = {
   stepNode: StepNode as NodeTypes['stepNode'],
-  addStepNode: AddStepNode as NodeTypes['addStepNode'],
+  startNode: StartNode as NodeTypes['startNode'],
+  finishNode: FinishNode as NodeTypes['finishNode'],
 };
 
 const edgeTypes: EdgeTypes = {
   singleLine: SingleLineEdge as EdgeTypes['singleLine'],
 };
 
-function getInitialDoc(): StrategyFlowDocument {
-  const doc = strategyFlowJson as unknown;
-  assertValidStrategyFlow(doc);
-  return doc as StrategyFlowDocument;
+/** Calls fitView after node list changes (e.g. after load) so Start/Finish and all steps are visible. */
+function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
+  const { fitView } = useReactFlow();
+  const prevCountRef = useRef(nodeCount);
+  useEffect(() => {
+    if (nodeCount !== prevCountRef.current) {
+      prevCountRef.current = nodeCount;
+      const id = setTimeout(() => {
+        // minZoom: when flow is wider than canvas, don't shrink below this so user can pan (scroll) to see the rest
+        fitView({ padding: 0.2, maxZoom: 1, minZoom: 0.25, duration: 0 });
+      }, 100);
+      return () => clearTimeout(id);
+    }
+  }, [nodeCount, fitView]);
+  return null;
 }
 
 /**
- * Strategy flowchart view: loads strategy-flow.json and renders a horizontal linear flow of steps.
+ * Strategy flowchart view: loads journey-flow.json and renders a horizontal linear flow of steps.
  */
 export interface StrategyFlowViewProps {
   /** When set, step details are shown in the bottom panel instead of the right panel. */
@@ -61,13 +77,16 @@ export interface StrategyFlowViewProps {
 
 const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
   const { openStepConfig } = useRightPanel();
-  const [doc, setDoc] = useState<StrategyFlowDocument>(getInitialDoc);
-  const [nodes, setNodes] = useState<Node[]>(() => strategyFlowToReactFlow(getInitialDoc()).nodes);
-  const [edges, setEdges] = useState(() => strategyFlowToReactFlow(getInitialDoc()).edges);
+  const { document: storeDocument, updateDocument } = useStrategyFlowStore();
+
+  // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
+  const [nodes, setNodes] = useState<Node[]>([]);
+  const [edges, setEdges] = useState<ReturnType<typeof strategyFlowToReactFlow>['edges']>([]);
+  const doc = storeDocument;
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
-      if (node.type !== 'stepNode') return;
+      if (node.type !== 'stepNode' || !doc) return;
       const stepId = node.id;
       const step = doc.steps.find((s) => s.id === stepId);
       if (!step) return;
@@ -78,71 +97,88 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         openStepConfig({ stepId, phaseId, step });
       }
     },
-    [doc.steps, openStepConfig, onStepSelect]
+    [doc?.steps, openStepConfig, onStepSelect]
   );
 
-  const handleCopyStep = useCallback((stepId: string) => {
-    setDoc((prev) => {
-      try {
-        return copyStep(prev, stepId);
-      } catch {
-        return prev;
-      }
-    });
-  }, []);
+  const handleCopyStep = useCallback(
+    (stepId: string) => {
+      updateDocument((prev) => {
+        try {
+          return copyStep(prev, stepId);
+        } catch {
+          return prev;
+        }
+      });
+    },
+    [updateDocument]
+  );
 
-  const handleDuplicateStep = useCallback((stepId: string) => {
-    setDoc((prev) => {
-      try {
-        return duplicateStep(prev, stepId);
-      } catch {
-        return prev;
-      }
-    });
-  }, []);
+  const handleDuplicateStep = useCallback(
+    (stepId: string) => {
+      updateDocument((prev) => {
+        try {
+          return duplicateStep(prev, stepId);
+        } catch {
+          return prev;
+        }
+      });
+    },
+    [updateDocument]
+  );
 
-  const handleDeleteStep = useCallback((stepId: string) => {
-    setDoc((prev) => {
-      try {
-        return removeStep(prev, stepId);
-      } catch {
-        return prev;
-      }
-    });
-  }, []);
+  const handleDeleteStep = useCallback(
+    (stepId: string) => {
+      updateDocument((prev) => {
+        try {
+          return removeStep(prev, stepId);
+        } catch {
+          return prev;
+        }
+      });
+    },
+    [updateDocument]
+  );
 
-  const handleAddStepBelow = useCallback((stepId: string) => {
-    setDoc((prev) => {
-      try {
-        const step = prev.steps.find((s) => s.id === stepId);
-        if (!step) return prev;
-        const siblings = prev.steps
-          .filter((s) => s.phaseId === step.phaseId && s.parentStepId === step.parentStepId)
-          .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
-        const index = siblings.findIndex((s) => s.id === stepId);
-        if (index < 0) return prev;
-        return insertStepAt(prev, step.phaseId, step.parentStepId, index + 1, {
-          title: 'New Step',
-          phaseId: step.phaseId,
-          parentStepId: step.parentStepId,
-        });
-      } catch {
-        return prev;
-      }
-    });
-  }, []);
+  const handleAddStepBelow = useCallback(
+    (stepId: string) => {
+      updateDocument((prev) => {
+        try {
+          const step = prev.steps.find((s) => s.id === stepId);
+          if (!step) return prev;
+          const siblings = prev.steps
+            .filter((s) => s.phaseId === step.phaseId && s.parentStepId === step.parentStepId)
+            .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+          const index = siblings.findIndex((s) => s.id === stepId);
+          if (index < 0) return prev;
+          return insertStepAt(prev, step.phaseId, step.parentStepId, index + 1, {
+            title: 'New Step',
+            phaseId: step.phaseId,
+            parentStepId: step.parentStepId,
+          });
+        } catch {
+          return prev;
+        }
+      });
+    },
+    [updateDocument]
+  );
 
   const handleAddStepAtEnd = useCallback(() => {
-    setDoc((prev) => {
+    updateDocument((prev) => {
       try {
         return addStepAtEnd(prev);
       } catch {
         return prev;
       }
     });
-  }, []);
+  }, [updateDocument]);
 
   useEffect(() => {
+    if (!doc) {
+      setNodes([]);
+      setEdges([]);
+      return;
+    }
     const { nodes: nextNodes, edges: nextEdges } = strategyFlowToReactFlow(doc);
     const nodesWithHandlers = nextNodes.map((n) => {
       if (n.type === 'stepNode') {
@@ -157,11 +193,9 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
           },
         };
       }
-      if (n.type === 'addStepNode') {
-        return {
-          ...n,
-          data: { ...n.data, onAddStepAtEnd: handleAddStepAtEnd },
-        };
+      // Preserve Start and Finish nodes as prefix/postfix (fresh ref so React Flow picks them up)
+      if (n.type === 'startNode' || n.type === 'finishNode') {
+        return { ...n };
       }
       return n;
     });
@@ -182,7 +216,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
 
   const onNodeDragStop = useCallback(
     (_: React.MouseEvent, draggedNode: Node) => {
-      if (draggedNode.type !== 'stepNode') return;
+      if (draggedNode.type !== 'stepNode' || !doc) return;
 
       const stepId = draggedNode.id;
       const draggedStep = doc.steps.find((s) => s.id === stepId);
@@ -268,7 +302,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
           targetParentStepId,
           targetIndex
         );
-        setDoc(nextDoc);
+        updateDocument(() => nextDoc);
       } catch {
         // Move invalid; doc unchanged, effect will reset nodes
       }
@@ -276,20 +310,49 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     [doc, nodes]
   );
 
+  // No flow loaded yet: show journey loader (design with background, icon, title, subtitle)
+  if (doc === null) {
+    return (
+      <div
+        className="journey-flow-view journey-flow-view--empty"
+        data-state="empty"
+        style={{ backgroundImage: `url(${journeyLoaderBg})` }}
+      >
+        <div className="journey-flow-empty__content">
+          <div className="journey-flow-empty__icon" aria-hidden>
+            <img src={journeyHexagonSvg} alt="" width={40} height={40} />
+          </div>
+          <h2 className="journey-flow-empty__title">Start your reinvention journey</h2>
+          <p className="journey-flow-empty__subtitle">Leverage intelligence, signals, and agents to drive change</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className="strategy-flow-view">
-      {/* SVG defs for edge connection dots (green circles at line ends) */}
-      <svg aria-hidden="true" className="strategy-flow-edge-markers-defs">
+    <div className="journey-flow-view">
+      {/* SVG defs: circle at source, arrow at target (thin edge, same line) */}
+      <svg aria-hidden="true" className="journey-flow-edge-markers-defs">
         <defs>
           <marker
-            id="strategy-flow-edge-dot"
+            id="journey-flow-edge-dot"
+            markerWidth={5}
+            markerHeight={5}
+            refX={2.5}
+            refY={2.5}
+            orient="auto"
+          >
+            <circle cx={2.5} cy={2.5} r={1.5} fill="#a8c2cb" />
+          </marker>
+          <marker
+            id="journey-flow-edge-arrow"
             markerWidth={8}
             markerHeight={8}
-            refX={4}
+            refX={8}
             refY={4}
             orient="auto"
           >
-            <circle cx={4} cy={4} r={3} fill="#4ab8b3" />
+            <path d="M0,0 L8,4 L0,8 Z" fill="#a8c2cb" />
           </marker>
         </defs>
       </svg>
@@ -303,11 +366,15 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         edgeTypes={edgeTypes}
         noDragClassName="nodrag"
         fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+        fitViewOptions={{ padding: 0.2, maxZoom: 1, minZoom: 0.25 }}
+        minZoom={0.25}
+        maxZoom={1.5}
+        panOnScroll
         defaultEdgeOptions={{ type: 'singleLine' }}
         proOptions={{ hideAttribution: true }}
-        className="strategy-flow-react-flow"
+        className="journey-flow-react-flow"
       >
+        <FitViewAfterLoad nodeCount={nodes.length} />
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />
         <Controls showInteractive={false} />
       </ReactFlow>

@@ -1,13 +1,75 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
+import { useGetJourneyDetails } from '../api/session-api';
+import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
 import { RightPanelProvider } from '../contexts/RightPanelContext';
+import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
+import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
+import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
+import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
+import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 
 import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
+
+/**
+ * Emits strategy flow from chat messages to the canvas channel.
+ * - When a message has structuredData.strategyFlow or structuredData.steps, load it into the channel.
+ * - When a message has structuredData.journeyEvent (journey_created / journey_updated with journeyId),
+ *   triggers API to get journey details and then loads the result into the channel.
+ */
+function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string) {
+  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+  const getJourneyDetails = useGetJourneyDetails();
+  const lastEmittedMessageIdRef = useRef<string | null>(null);
+  const lastEmittedJourneyEventIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const list = messages ?? [];
+
+    for (let i = list.length - 1; i >= 0; i--) {
+      const msg = list[i];
+      if (msg.role !== 'assistant' || !msg.structuredData) continue;
+
+      const { strategyFlow, steps, journeyEvent } = msg.structuredData;
+
+      if (strategyFlow) {
+        if (lastEmittedMessageIdRef.current === msg.id) break;
+        lastEmittedMessageIdRef.current = msg.id;
+        loadStrategyFlowFromChat(strategyFlow);
+        break;
+      }
+
+      if (steps && steps.length > 0) {
+        if (lastEmittedMessageIdRef.current === msg.id) break;
+        lastEmittedMessageIdRef.current = msg.id;
+        const doc = stepsArrayToStrategyFlowDocument(steps);
+        loadStrategyFlowFromChat(doc);
+        break;
+      }
+
+      if (isJourneyEventPayload(journeyEvent) && journeyEvent.journeyId) {
+        if (lastEmittedJourneyEventIdRef.current === msg.id) break;
+        lastEmittedJourneyEventIdRef.current = msg.id;
+        getJourneyDetails(journeyEvent.journeyId, projectId)
+          .then((doc) => {
+            const parsed = parseAndValidateStrategyFlow(doc);
+            if (parsed) {
+              loadStrategyFlowFromChat(parsed);
+            }
+          })
+          .catch((err) => {
+            console.warn('[useEmitStrategyFlowFromChat] Failed to fetch journey details:', err);
+          });
+        break;
+      }
+    }
+  }, [messages, loadStrategyFlowFromChat, getJourneyDetails, projectId]);
+}
 
 /**
  * Application Shell Layout Component
@@ -19,8 +81,9 @@ import Sidebar from './Sidebar';
  * - Right Chat Panel (360px fixed width)
  *
  * Integrates session management with single session support.
+ * Establishes emit/listener connection: chat → strategy flow channel → canvas.
  */
-const AppShell: React.FC = () => {
+const AppShellInner: React.FC = () => {
   const location = useLocation();
   const {
     session,
@@ -34,6 +97,44 @@ const AppShell: React.FC = () => {
     isStreaming,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+
+  
+
+  // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
+  const activeTabMessagesForEmit = session?.messages || [];
+  useEmitStrategyFlowFromChat(activeTabMessagesForEmit, session?.projectId);
+
+  // Dev-only: real implementation for window.triggerJourneyEvent (stub is set in main.tsx so it's never "not defined")
+  const getJourneyDetails = useGetJourneyDetails();
+  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const impl = async (payload: unknown) => {
+      const normalized = normalizeToJourneyEventPayload(payload);
+      if (!normalized) {
+        console.warn(
+          '[triggerJourneyEvent] Invalid payload. Use { event: "journey_creation", id: string, message?: string } or { type: "journey_created" | "journey_updated", journeyId: string }. Example: { event: "journey_creation", id: "1b6931e3-ad07-4298-aa19-4cf25845f117", message: "Journey created successfully" }'
+        );
+        return;
+      }
+      try {
+        const doc = await getJourneyDetails(normalized.journeyId, session?.projectId);
+        const parsed = parseAndValidateStrategyFlow(doc);
+        if (parsed) {
+          loadStrategyFlowFromChat(parsed);
+          console.log('[triggerJourneyEvent] Loaded journey into canvas. journeyId:', normalized.journeyId);
+        } else {
+          console.warn('[triggerJourneyEvent] API response failed validation.');
+        }
+      } catch (err) {
+        console.error('[triggerJourneyEvent] Failed:', err);
+      }
+    };
+    (window as Window & { __triggerJourneyEventImpl?: typeof impl }).__triggerJourneyEventImpl = impl;
+    return () => {
+      delete (window as Window & { __triggerJourneyEventImpl?: unknown }).__triggerJourneyEventImpl;
+    };
+  }, [getJourneyDetails, loadStrategyFlowFromChat, session?.projectId]);
 
   // Initialize session on mount if no session exists
   // Only if we don't have a sessionId from location state (to prevent creating duplicate sessions)
@@ -109,5 +210,16 @@ const AppShell: React.FC = () => {
     </RightPanelProvider>
   );
 };
+
+/**
+ * App shell with strategy flow store (single source of truth) and channel (chat → store).
+ */
+const AppShell: React.FC = () => (
+  <StrategyFlowStoreProvider>
+    <StrategyFlowChannelProvider>
+      <AppShellInner />
+    </StrategyFlowChannelProvider>
+  </StrategyFlowStoreProvider>
+);
 
 export default AppShell;
