@@ -2,6 +2,7 @@ import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdChevronRight, MdMoreVert } from 'react-icons/md';
 
+import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 
 import journeyStepsSvg from '../../assets/journey-steps.svg';
@@ -101,7 +102,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
         )}
         <img src={journeyStepsSvg} alt="" className="journey-flow-step-node__icon" aria-hidden />
       </div>
-      <div className="journey-flow-step-node__label-below">{data.title}</div>
+      <div className="journey-flow-step-node__label-below">
+        {getStepDisplayTitle(data)}
+      </div>
       {menuOpen && SHOW_STEP_MENU && (
         <div
           className="journey-flow-step-node__dropdown nodrag"
