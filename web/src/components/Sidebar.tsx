@@ -1,8 +1,9 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 
-import avatarImage from '../assets/avatar.svg';
 import { useAuth } from '../auth/hooks/useAuth';
+
+const AVATAR_IMAGE = '/images/avatar.svg';
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
@@ -188,7 +189,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               `}
             >
               <div className="w-[var(--size-sidebar-avatar)] h-[var(--size-sidebar-avatar)] rounded-full bg-[var(--color-bg-muted)] relative overflow-hidden flex-shrink-0">
-                <img src={avatarImage} alt="User" className="w-full h-full object-cover" />
+                <img src={AVATAR_IMAGE} alt="User" className="w-full h-full object-cover" />
                 <div className="absolute bottom-0 right-0 w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full" />
               </div>
               <div

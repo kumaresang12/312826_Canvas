@@ -1,7 +1,7 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React from 'react';
 
-import journeyStartSvg from '../../assets/journey-start.svg';
+const JOURNEY_START_ICON = '/images/journey-start.svg';
 
 /**
  * Start node: journey-start.svg, begins the flow. Has source handle on the right.
@@ -11,7 +11,7 @@ const StartNode: React.FC<NodeProps> = () => {
     <div className="journey-flow-journey-node journey-flow-journey-node--start">
       <div className="journey-flow-journey-node__box">
         <img
-          src={journeyStartSvg}
+          src={JOURNEY_START_ICON}
           alt="Start"
           className="journey-flow-journey-node__icon"
         />

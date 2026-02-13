@@ -5,7 +5,7 @@ import { MdAdd, MdChevronRight, MdMoreVert } from 'react-icons/md';
 import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 
-import journeyStepsSvg from '../../assets/journey-steps.svg';
+const JOURNEY_STEPS_ICON = '/images/journey-steps.svg';
 
 const STEP_MENU_OPTIONS = [
   { key: 'open', label: 'Open' },
@@ -100,7 +100,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
           </button>
         )}
-        <img src={journeyStepsSvg} alt="" className="journey-flow-step-node__icon" aria-hidden />
+        <img src={JOURNEY_STEPS_ICON} alt="" className="journey-flow-step-node__icon" aria-hidden />
       </div>
       <div className="journey-flow-step-node__label-below">
         {getStepDisplayTitle(data)}
