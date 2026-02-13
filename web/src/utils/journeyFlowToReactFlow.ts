@@ -28,9 +28,9 @@ export const LINEAR_EDGE_Y = LINEAR_STEP_HEIGHT / 2;
 /** Top offset for Start/Finish nodes so their vertical center aligns with LINEAR_EDGE_Y (edge connection point). */
 export const START_FINISH_NODE_TOP = LINEAR_EDGE_Y - START_FINISH_NODE_HEIGHT / 2;
 /** Start node id (rendered before first step). */
-export const START_NODE_ID = 'strategy-flow-start';
+export const START_NODE_ID = 'journey-flow-start';
 /** Finish node id (rendered after last step). */
-export const FINISH_NODE_ID = 'strategy-flow-finish';
+export const FINISH_NODE_ID = 'journey-flow-finish';
 
 /** Legacy layout constants (phase columns, step rows) – kept for getOrderedStepsWithLayout. */
 export const PHASE_COLUMN_WIDTH = 320;

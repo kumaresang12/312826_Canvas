@@ -69,25 +69,25 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   return (
     <div
-      className={`strategy-flow-step-node strategy-flow-step-node--linear${isFirst ? ' strategy-flow-step-node--first' : ''}${menuOpen ? ' strategy-flow-step-node--menu-open' : ''}`}
+      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}`}
       ref={menuRef}
     >
       <Handle
         type="target"
         position={Position.Left}
         id="left"
-        className="strategy-flow-step-handle"
+        className="journey-flow-step-handle"
       />
       {/* Overlay: selection border only (no layout gap); visible only when selected */}
       <div
-        className={`strategy-flow-step-node__outer-wrap${selected ? ' strategy-flow-step-node__outer-wrap--selected' : ''}`}
+        className={`journey-flow-step-node__outer-wrap${selected ? ' journey-flow-step-node__outer-wrap--selected' : ''}`}
         aria-hidden
       />
-      <div className="strategy-flow-step-node__box">
+      <div className="journey-flow-step-node__box">
         {selected && SHOW_STEP_MENU && (
           <button
             type="button"
-            className="strategy-flow-step-node__menu-trigger nodrag"
+            className="journey-flow-step-node__menu-trigger nodrag"
             onClick={(e) => {
               e.stopPropagation();
               setMenuOpen((open) => !open);
@@ -96,15 +96,15 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             aria-expanded={menuOpen}
             aria-haspopup="true"
           >
-            <MdMoreVert className="strategy-flow-step-node__menu-icon" aria-hidden />
+            <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
           </button>
         )}
-        <img src={journeyStepsSvg} alt="" className="strategy-flow-step-node__icon" aria-hidden />
+        <img src={journeyStepsSvg} alt="" className="journey-flow-step-node__icon" aria-hidden />
       </div>
-      <div className="strategy-flow-step-node__label-below">{data.title}</div>
+      <div className="journey-flow-step-node__label-below">{data.title}</div>
       {menuOpen && SHOW_STEP_MENU && (
         <div
-          className="strategy-flow-step-node__dropdown nodrag"
+          className="journey-flow-step-node__dropdown nodrag"
           role="menu"
           onClick={(e) => e.stopPropagation()}
         >
@@ -112,13 +112,13 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <button
               key={opt.key}
               type="button"
-              className="strategy-flow-step-node__dropdown-item"
+              className="journey-flow-step-node__dropdown-item"
               role="menuitem"
               onClick={() => handleMenuAction(opt.key)}
             >
               <span>{opt.label}</span>
               {opt.hasChevron && (
-                <MdChevronRight className="strategy-flow-step-node__dropdown-chevron" aria-hidden />
+                <MdChevronRight className="journey-flow-step-node__dropdown-chevron" aria-hidden />
               )}
             </button>
           ))}
@@ -127,7 +127,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
       {selected && SHOW_ADD_STEP_BELOW && (
         <button
           type="button"
-          className="strategy-flow-step-node__add-below nodrag"
+          className="journey-flow-step-node__add-below nodrag"
           onClick={(e) => {
             e.stopPropagation();
             (data as StepNodeData & { onAddStepBelow?: (stepId: string) => void }).onAddStepBelow?.(
@@ -136,14 +136,14 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           }}
           aria-label="Add step below"
         >
-          <MdAdd className="strategy-flow-step-node__add-below-icon" aria-hidden />
+          <MdAdd className="journey-flow-step-node__add-below-icon" aria-hidden />
         </button>
       )}
       <Handle
         type="source"
         position={Position.Right}
         id="right"
-        className="strategy-flow-step-handle"
+        className="journey-flow-step-handle"
       />
     </div>
   );

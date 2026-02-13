@@ -165,7 +165,7 @@ const Canvas: React.FC<CanvasProps> = ({
           </div>
         ) : activeTab === 'journey-canvas' ? (
           <div className="app-canvas__content-body app-canvas__flow-and-detail">
-            <div className="app-canvas__strategy-flow-wrapper">
+            <div className="app-canvas__journey-flow-wrapper">
               <JourneyFlowView />
               {journeyDocument !== null && <StepConfigurationAccordion />}
             </div>

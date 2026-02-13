@@ -45,20 +45,20 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
   );
 
   return (
-    <div className="strategy-flow-phase-node">
-      <div className="strategy-flow-phase-node__header">
-        <div className="strategy-flow-phase-node__label-row">
+    <div className="journey-flow-phase-node">
+      <div className="journey-flow-phase-node__header">
+        <div className="journey-flow-phase-node__label-row">
           <span
-            className="strategy-flow-phase-node__dot"
+            className="journey-flow-phase-node__dot"
             style={{ backgroundColor: color }}
             aria-hidden
           />
-          <span className="strategy-flow-phase-node__label">Phase {phaseNum}</span>
+          <span className="journey-flow-phase-node__label">Phase {phaseNum}</span>
         </div>
         {isEditing ? (
           <input
             type="text"
-            className="strategy-flow-phase-node__title-input nodrag"
+            className="journey-flow-phase-node__title-input nodrag"
             value={editValue}
             onChange={(e) => setEditValue(e.target.value)}
             onBlur={commitEdit}
@@ -68,7 +68,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
           />
         ) : (
           <span
-            className="strategy-flow-phase-node__title"
+            className="journey-flow-phase-node__title"
             onClick={startEditing}
             onKeyDown={(e) => e.key === 'Enter' && startEditing()}
             role="button"
@@ -79,7 +79,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
           </span>
         )}
       </div>
-      <div className="strategy-flow-phase-node__body" />
+      <div className="journey-flow-phase-node__body" />
     </div>
   );
 };

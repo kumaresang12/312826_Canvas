@@ -8,16 +8,16 @@ import journeyStopSvg from '../../assets/journey-stop.svg';
  */
 const FinishNode: React.FC<NodeProps> = () => {
   return (
-    <div className="strategy-flow-journey-node strategy-flow-journey-node--finish">
-      <Handle type="target" position={Position.Left} id="left" className="strategy-flow-step-handle" />
-      <div className="strategy-flow-journey-node__box">
+    <div className="journey-flow-journey-node journey-flow-journey-node--finish">
+      <Handle type="target" position={Position.Left} id="left" className="journey-flow-step-handle" />
+      <div className="journey-flow-journey-node__box">
         <img
           src={journeyStopSvg}
           alt="Finish"
-          className="strategy-flow-journey-node__icon"
+          className="journey-flow-journey-node__icon"
         />
       </div>
-      <div className="strategy-flow-journey-node__label">Finish</div>
+      <div className="journey-flow-journey-node__label">Finish</div>
     </div>
   );
 };

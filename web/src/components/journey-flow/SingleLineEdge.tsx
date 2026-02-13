@@ -22,8 +22,8 @@ const SingleLineEdge: React.FC<EdgeProps> = ({
   const path = `M ${sourceX},${y} L ${targetX},${y}`;
 
   const strokeColor = style?.stroke ?? (data as { phaseColor?: string })?.phaseColor ?? '#a8c2cb';
-  const markerCircle = 'url(#strategy-flow-edge-dot)';
-  const markerArrow = 'url(#strategy-flow-edge-arrow)';
+  const markerCircle = 'url(#journey-flow-edge-dot)';
+  const markerArrow = 'url(#journey-flow-edge-arrow)';
 
   return (
     <>
@@ -36,7 +36,7 @@ const SingleLineEdge: React.FC<EdgeProps> = ({
         strokeLinecap="butt"
         markerStart={markerCircle}
         markerEnd={markerArrow}
-        className="strategy-flow-single-line-edge"
+        className="journey-flow-single-line-edge"
       />
     </>
   );

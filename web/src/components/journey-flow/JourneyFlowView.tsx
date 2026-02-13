@@ -314,7 +314,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   if (doc === null) {
     return (
       <div
-        className="strategy-flow-view strategy-flow-view--empty"
+        className="journey-flow-view journey-flow-view--empty"
         data-state="empty"
         style={{ backgroundImage: `url(${journeyLoaderBg})` }}
       >
@@ -330,12 +330,12 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   }
 
   return (
-    <div className="strategy-flow-view">
+    <div className="journey-flow-view">
       {/* SVG defs: circle at source, arrow at target (thin edge, same line) */}
-      <svg aria-hidden="true" className="strategy-flow-edge-markers-defs">
+      <svg aria-hidden="true" className="journey-flow-edge-markers-defs">
         <defs>
           <marker
-            id="strategy-flow-edge-dot"
+            id="journey-flow-edge-dot"
             markerWidth={5}
             markerHeight={5}
             refX={2.5}
@@ -345,7 +345,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
             <circle cx={2.5} cy={2.5} r={1.5} fill="#a8c2cb" />
           </marker>
           <marker
-            id="strategy-flow-edge-arrow"
+            id="journey-flow-edge-arrow"
             markerWidth={8}
             markerHeight={8}
             refX={8}
@@ -372,7 +372,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         panOnScroll
         defaultEdgeOptions={{ type: 'singleLine' }}
         proOptions={{ hideAttribution: true }}
-        className="strategy-flow-react-flow"
+        className="journey-flow-react-flow"
       >
         <FitViewAfterLoad nodeCount={nodes.length} />
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />

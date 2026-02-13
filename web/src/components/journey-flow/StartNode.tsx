@@ -8,16 +8,16 @@ import journeyStartSvg from '../../assets/journey-start.svg';
  */
 const StartNode: React.FC<NodeProps> = () => {
   return (
-    <div className="strategy-flow-journey-node strategy-flow-journey-node--start">
-      <div className="strategy-flow-journey-node__box">
+    <div className="journey-flow-journey-node journey-flow-journey-node--start">
+      <div className="journey-flow-journey-node__box">
         <img
           src={journeyStartSvg}
           alt="Start"
-          className="strategy-flow-journey-node__icon"
+          className="journey-flow-journey-node__icon"
         />
       </div>
-      <div className="strategy-flow-journey-node__label">Start</div>
-      <Handle type="source" position={Position.Right} id="right" className="strategy-flow-step-handle" />
+      <div className="journey-flow-journey-node__label">Start</div>
+      <Handle type="source" position={Position.Right} id="right" className="journey-flow-step-handle" />
     </div>
   );
 };
