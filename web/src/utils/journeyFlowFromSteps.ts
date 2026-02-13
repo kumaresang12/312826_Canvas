@@ -28,13 +28,13 @@ function stepIndexToId(index: number): string {
 
 /**
  * Parse "Step: N" or "Step: N.a" to a step index for edge mapping.
+ * Only the major number (N) is used; optional minor (e.g. .a) is accepted but ignored for flat step list indexing.
  * Returns null if not parseable.
  */
 function parseStepNoToIndex(stepNo: string): number | null {
   const match = stepNo.trim().match(/^Step:\s*(\d+)(?:\.(\d+))?$/i);
   if (!match) return null;
   const major = parseInt(match[1], 10);
-  const minor = match[2] ? parseInt(match[2], 10) : 0;
   return major > 0 ? major - 1 : null; // 1-based to 0-based
 }
 
@@ -55,6 +55,8 @@ export function stepsArrayToStrategyFlowDocument(
   const flowSteps: StrategyFlowStep[] = steps.map((item, index) => {
     const id = stepIndexToId(index);
     const prevIndex = item['Pre-Requisite'] ? parseStepNoToIndex(item['Pre-Requisite']) : null;
+    const validPrev =
+      prevIndex != null && prevIndex >= 0 && prevIndex < steps.length && prevIndex !== index;
     return {
       id,
       phaseId: DEFAULT_PHASE_ID,
@@ -67,6 +69,7 @@ export function stepsArrayToStrategyFlowDocument(
       'Step Name': item['Step Name'],
       'Description': item['Description'],
       'Pre-Requisite': item['Pre-Requisite'],
+      ...(validPrev ? { mapStepId: stepIndexToId(prevIndex) } : {}),
       layout: { rowIndex: index },
       agent: { name: '', model: '' },
       users: [],

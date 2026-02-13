@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import strategyFlowJson from '../data/journey-flow.json';
 import type {
   StrategyFlowDocument,
@@ -46,10 +47,12 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   // intentionally underscore-prefixed to avoid unused-variable lint errors.
   // TODO: when wiring data loading, use `stepId`/`phaseId` to fetch step details
   // and call `onClose` from a close action in the panel header.
+  const { updateDocument } = useStrategyFlowStore();
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
   );
+  const [stepUsers, setStepUsers] = useState<StrategyFlowStepUser[]>(() => step?.users ?? []);
 
   // Initialize form data from step when step changes
   useEffect(() => {
@@ -61,9 +64,10 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
       });
+      setStepUsers(step.users ?? []);
     } else {
-      // Reset to initial state when no step is selected
       setOverviewFormData(getInitialStepOverviewFormData());
+      setStepUsers([]);
     }
   }, [step]);
 
@@ -73,11 +77,18 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
 
   const handleStepUsersUpdate = useCallback(
     (users: StrategyFlowStepUser[]) => {
-      if (step) {
-        step.users = users;
+      setStepUsers(users);
+      const stepId = step?.id;
+      if (stepId) {
+        updateDocument((prev) => ({
+          ...prev,
+          steps: prev.steps.map((s) =>
+            s.id === stepId ? { ...s, users } : s
+          ),
+        }));
       }
     },
-    [step]
+    [step?.id, updateDocument]
   );
 
   // Get all top-level steps for the Map Step dropdown
@@ -151,7 +162,12 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       case 'agent':
         return <StepAgent step={step} />;
       case 'users':
-        return <StepUsers step={step} onUpdateUsers={handleStepUsersUpdate} />;
+        return (
+          <StepUsers
+            step={step ? { ...step, users: stepUsers } : null}
+            onUpdateUsers={handleStepUsersUpdate}
+          />
+        );
       case 'history':
         return <StepExecutionHistory />;
       default:

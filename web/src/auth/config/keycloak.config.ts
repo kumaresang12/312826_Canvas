@@ -1,27 +1,36 @@
 /**
- * Keycloak configuration loaded from environment variables
- * All values should be set in .env.local file
+ * Keycloak configuration loaded from environment variables.
+ * Environment-specific URLs (Keycloak server, realm, client) must be set in .env.*
+ * (e.g. .env.local, .env.dev, .env.production). No hardcoded IdP defaults — missing
+ * required vars cause a fast-fail to avoid silently sending users to the wrong IdP.
  */
 const env = import.meta.env;
 
-const DEFAULT_KEYCLOAK_URL = 'https://reinventionai-sandbox.accenture.com/keycloak';
-const DEFAULT_REALM = 'eng-sandbox1';
-const DEFAULT_CLIENT_ID = 'canvas-web';
-const DEFAULT_REDIRECT_URI = 'http://localhost:3000/auth/callback';
+const url = (env.VITE_KEYCLOAK_URL as string) ?? '';
+const realm = (env.VITE_KEYCLOAK_REALM as string) ?? '';
+const clientId = (env.VITE_KEYCLOAK_CLIENT_ID as string) ?? '';
+// Redirect URIs are app URLs; safe to default to localhost for local dev when unset
+const redirectUri =
+  (env.VITE_REDIRECT_URI as string) || 'http://localhost:3000/auth/callback';
+const postLogoutRedirectUri =
+  (env.VITE_POST_LOGOUT_REDIRECT_URI as string) || 'http://localhost:3000/auth/logout';
+
+function requireKeycloakEnv(name: string, value: string): asserts value is string {
+  if (!value || value.trim() === '') {
+    throw new Error(
+      `Missing required Keycloak env: ${name}. Set it in .env.local or your environment-specific .env file. ` +
+        'Required: VITE_KEYCLOAK_URL, VITE_KEYCLOAK_REALM, VITE_KEYCLOAK_CLIENT_ID.'
+    );
+  }
+}
+requireKeycloakEnv('VITE_KEYCLOAK_URL', url);
+requireKeycloakEnv('VITE_KEYCLOAK_REALM', realm);
+requireKeycloakEnv('VITE_KEYCLOAK_CLIENT_ID', clientId);
 
 export const keycloakConfig = {
-  url: (env.VITE_KEYCLOAK_URL as string) || DEFAULT_KEYCLOAK_URL,
-  realm: (env.VITE_KEYCLOAK_REALM as string) || DEFAULT_REALM,
-  clientId: (env.VITE_KEYCLOAK_CLIENT_ID as string) || DEFAULT_CLIENT_ID,
-  redirectUri: (env.VITE_REDIRECT_URI as string) || DEFAULT_REDIRECT_URI,
-  postLogoutRedirectUri:
-    (env.VITE_POST_LOGOUT_REDIRECT_URI as string) || 'http://localhost:3000/auth/logout',
+  url,
+  realm,
+  clientId,
+  redirectUri,
+  postLogoutRedirectUri,
 } as const;
-
-// Validate configuration
-if (!keycloakConfig.url || !keycloakConfig.realm || !keycloakConfig.clientId) {
-  console.warn('Missing required Keycloak configuration. Check your .env.local file.');
-  console.warn(
-    'Required variables: VITE_KEYCLOAK_URL, VITE_KEYCLOAK_REALM, VITE_KEYCLOAK_CLIENT_ID'
-  );
-}
