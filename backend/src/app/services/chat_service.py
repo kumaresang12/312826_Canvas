@@ -491,7 +491,7 @@ async def stream_and_log_chat_completion(
     # State tracking
     is_journey_mode = False
     journey_offset_marker = "<!-- "
-    skip_count = 0
+    journey_created_event_received = False
 
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
@@ -531,6 +531,7 @@ async def stream_and_log_chat_completion(
                                     project_id=project_id,
                                     tenant_id=tenant_id,
                                     model_used=model_used,
+                                    journey_created_event_received=journey_created_event_received,
                                 )
                                 
                                 # If journey was created, yield system_generated event
@@ -553,20 +554,12 @@ async def stream_and_log_chat_completion(
                                 yield f"data: {json.dumps({'type': 'stream_end'})}\n\n"
                                 continue
 
-                            # Skip events if in skip mode
-                            if skip_count > 0:
-                                skip_count -= 1
-                                logger.debug("Skipping event: %s", event_type)
-                                continue
 
                             # Check for finish_reason "stop" - triggers skip of next 2 events
                             if "choices" in event_data and event_data["choices"]:
                                 delta = event_data["choices"][0].get("delta", {})
                                 finish_reason = event_data["choices"][0].get("finish_reason")
                                 
-                                if finish_reason == "stop":
-                                    skip_count = 2  # Skip this and next event (agentic_metadata)
-                                    continue
 
                                 # Extract content from delta
                                 content = delta.get("content")
@@ -594,8 +587,14 @@ async def stream_and_log_chat_completion(
                                 if "model" in event_data and not model_used:
                                     model_used = event_data["model"]
 
-                            # Skip other event types (agentic_metadata, journey_created, etc.)
-                            elif event_type in ["agentic_metadata", "journey_created"]:
+                            # Handle journey_created event - set flag and skip
+                            elif event_type == "journey_created":
+                                journey_created_event_received = True
+                                logger.debug("Received journey_created event")
+                                continue
+                            
+                            # Skip other event types (agentic_metadata, etc.)
+                            elif event_type == "agentic_metadata":
                                 continue
 
                         except json.JSONDecodeError as e:
@@ -614,6 +613,7 @@ async def handleIHResponse(
     project_id: UUID,
     tenant_id: str,
     model_used: str | None,
+    journey_created_event_received: bool = False,
 ) -> UUID | None:
     """Handle the accumulated response from Integration Hub.
     
@@ -632,10 +632,11 @@ async def handleIHResponse(
         journey_id if a journey was created, None otherwise
     """
     logger.info(
-        "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d",
+        "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d, journey_created_event_received=%s",
         chat_id,
         len(chatResponse),
         len(journeyJson),
+        journey_created_event_received,
     )
     
     journey_id = None
@@ -669,8 +670,8 @@ async def handleIHResponse(
                 len(remaining_content),
             )
     
-    # Process journeyJson - extract and save journey
-    if journeyJson:
+    # Process journeyJson - extract and save journey only if journey_created event was received
+    if journey_created_event_received and journeyJson:
         # Extract JSON content between ```json and ```
         import re
         json_pattern = r'```json\s*(.+?)\s*```'
