@@ -6,37 +6,23 @@ ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=off \
     PIP_DISABLE_PIP_VERSION_CHECK=on \
-    POETRY_VERSION=1.8.2 \
-    POETRY_HOME="/opt/poetry" \
-    POETRY_VIRTUALENVS_CREATE=false \
-    POETRY_NO_INTERACTION=1 \
     PYTHONPATH="/app/src:$PYTHONPATH"
 
-# Add poetry to PATH
-ENV PATH="$POETRY_HOME/bin:$PATH"
-
 # Install system dependencies
-# curl for poetry installation
-# build-essential and libpq-dev for potential compilation of python packages (e.g. psycopg2)
+# build-essential and libpq-dev for potential compilation of python packages (e.g. psycopg)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl \
     build-essential \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Poetry
-RUN curl -sSL https://install.python-poetry.org | python3 -
-
 # Set working directory
 WORKDIR /app
 
-# Copy dependency files first to leverage Docker cache
-COPY pyproject.toml poetry.lock* ./
+# Copy dependency file first to leverage Docker cache
+COPY pyproject.toml ./
 
-# Install dependencies
-# --without dev: Prod only
-# --no-root: Don't install the project package itself yet, just dependencies
-RUN poetry install --without dev --no-root
+# Install production dependencies and this package (PEP 621 / pyproject.toml)
+RUN pip install --no-cache-dir .
 
 # Copy application code
 COPY src ./src

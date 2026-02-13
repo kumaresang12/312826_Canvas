@@ -535,9 +535,13 @@ export const useSession = (): UseSessionReturn => {
                 : (combinedText || cleanBuffer)
                     .replace(/<metadata>[\s\S]*?<\/metadata>/gi, '')
                     .trim();
-              // When chat sends journey_creation, show message in bubble (e.g. "Journey created successfully")
+              // When chat sends journey_creation, show message in bubble; otherwise avoid blank bubbles by using rawContent or a default
+              const messageFromObj =
+                obj.event === 'journey_creation' && typeof obj.message === 'string'
+                  ? obj.message.trim()
+                  : '';
               const displayContent = hasStructured
-                ? (obj.event === 'journey_creation' && typeof obj.message === 'string' ? obj.message.trim() : '')
+                ? messageFromObj || rawContent || 'Update received.'
                 : rawContent;
               updatedMessages[messageIndex] = {
                 ...currentMessage,

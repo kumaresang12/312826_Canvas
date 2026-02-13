@@ -84,21 +84,15 @@ Configuration section.
 
 ### Installation
 
-1. **Configure Poetry for project-scoped venv (one-time):**
+This package is part of the repo’s UV workspace. From the **repository root**:
+
+1. **Install workspace dependencies (includes this backend):**
 
    ```bash
-   poetry config virtualenvs.in-project true
+   uv sync
    ```
 
-   This creates `.venv` in the project folder instead of globally.
-
-2. **Generate lock file (if not present):**
-
-   ```bash
-   poetry lock
-   ```
-
-3. **Activate the virtual environment:**
+2. **Activate the virtual environment** (UV creates it at the root):
 
    **On Windows (PowerShell):**
 
@@ -112,26 +106,24 @@ Configuration section.
    source .venv/bin/activate
    ```
 
-4. **Install dependencies:**
-
-   ```bash
-   poetry install
-   ```
-
-5. **Set up environment:**
+3. **Set up environment:**
    ```bash
    cp .env.example .env
    # Edit .env with your settings
    ```
 
+To work only in this backend directory with a local venv, use `uv sync` in this directory (UV will create a local `.venv` and resolve from `pyproject.toml`).
+
 ### Running Locally
 
-**With Poetry:**
+**With UV (from repo root after `uv sync`):**
 ```bash
-poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-**With pip/venv (recommended):** Use the launcher so the reload worker finds the `app` module:
+Run from the backend directory so the `app` package is found, or set `PYTHONPATH=packages/canvas/backend/src` when running from root.
+
+**With pip/venv:** Use the launcher so the reload worker finds the `app` module:
 ```bash
 cd packages/canvas/backend
 .venv/bin/python run.py
