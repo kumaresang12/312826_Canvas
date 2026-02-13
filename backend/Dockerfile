@@ -12,12 +12,20 @@ ENV PYTHONUNBUFFERED=1 \
     POETRY_NO_INTERACTION=1 \
     PYTHONPATH="/app/src"
 
+# Add poetry to PATH
+ENV PATH="$POETRY_HOME/bin:$PATH"
+
 # Install system dependencies
-# build-essential and libpq-dev for potential compilation of python packages (e.g. psycopg)
+# curl for poetry installation
+# build-essential and libpq-dev for potential compilation of python packages (e.g. psycopg2)
 RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
     build-essential \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
+
+# Install Poetry
+RUN curl -sSL https://install.python-poetry.org | python3 -
 
 # Set working directory
 WORKDIR /app

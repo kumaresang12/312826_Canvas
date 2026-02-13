@@ -1,4 +1,4 @@
-[project]
+[tool.poetry]
 name = "backend"
 version = "0.1.0"
 description = "Canvas BFF Backend"
@@ -29,7 +29,8 @@ httpx = "^0.27.0"
 [tool.ruff.lint]
 ignore = ["TCH001", "TCH002", "TCH003"]
 
-[dependency-groups]
-dev = [
-    "ruff (>=0.15.0,<0.16.0)"
-]
+
+[build-system]
+requires = ["poetry-core"]
+build-backend = "poetry.core.masonry.api"
+ 

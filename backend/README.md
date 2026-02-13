@@ -84,15 +84,21 @@ Configuration section.
 
 ### Installation
 
-This package is part of the repo’s UV workspace. From the **repository root**:
-
-1. **Install workspace dependencies (includes this backend):**
+1. **Configure Poetry for project-scoped venv (one-time):**
 
    ```bash
-   uv sync
+   poetry config virtualenvs.in-project true
    ```
 
-2. **Activate the virtual environment** (UV creates it at the root):
+   This creates `.venv` in the project folder instead of globally.
+
+2. **Generate lock file (if not present):**
+
+   ```bash
+   poetry lock
+   ```
+
+3. **Activate the virtual environment:**
 
    **On Windows (PowerShell):**
 
@@ -106,32 +112,22 @@ This package is part of the repo’s UV workspace. From the **repository root**:
    source .venv/bin/activate
    ```
 
-3. **Set up environment:**
+4. **Install dependencies:**
+
+   ```bash
+   poetry install
+   ```
+
+5. **Set up environment:**
    ```bash
    cp .env.example .env
    # Edit .env with your settings
    ```
 
-To work only in this backend directory with a local venv, use `uv sync` in this directory (UV will create a local `.venv` and resolve from `pyproject.toml`).
-
 ### Running Locally
 
-**With UV (from repo root after `uv sync`):**
 ```bash
-uv run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
-
-Run from the backend directory so the `app` package is found, or set `PYTHONPATH=packages/canvas/backend/src` when running from root.
-
-**With pip/venv:** Use the launcher so the reload worker finds the `app` module:
-```bash
-cd packages/canvas/backend
-.venv/bin/python run.py
-```
-Or with `PYTHONPATH` set (reload worker must inherit it):
-```bash
-cd packages/canvas/backend
-PYTHONPATH=src .venv/bin/python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
 Visit `http://localhost:8000/docs` for interactive API documentation (Swagger
@@ -163,13 +159,8 @@ DB_SSLMODE=disable
 AWS_ENDPOINT_URL=http://localhost:8001
 AWS_DEFAULT_REGION=us-east-1
 
-# Keycloak (must match frontend VITE_KEYCLOAK_* and redirect URIs)
-KEYCLOAK_URL=https://reinventionai-sandbox.accenture.com/keycloak
-KEYCLOAK_REALM=eng-sandbox1
-KEYCLOAK_CLIENT_ID=canvas-web
-REDIRECT_URI=http://localhost:3000/auth/callback
-POST_LOGOUT_REDIRECT_URI=http://localhost:3000/auth/logout
-KEYCLOAK_VERIFY_SSL=false
+# Keycloak (optional, for auth testing)
+KEYCLOAK_URL=http://localhost:8080
 ```
 
 ## API Endpoints
