@@ -186,7 +186,7 @@ async def get_chat_session_handler(
 
 
 @router.get(
-    "/chat-sessions",
+    "/projects/chat-sessions",
     response_model=list[ChatSessionResponse],
     status_code=status.HTTP_200_OK,
 )
