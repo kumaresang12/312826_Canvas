@@ -101,18 +101,26 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
 
   const visualizationCache = useRef<Record<string, string>>({});
   const attemptedFetchRef = useRef<Set<string>>(new Set());
-  const isMountedRef = useRef(true);
+  const failedFetchCount = useRef<Record<string, number>>({});
   const userHasSelectedRef = useRef(false);
 
   const hasSteps = useMemo(() => doc != null && (steps?.length ?? 0) > 0, [doc, steps?.length]);
 
-  /* -------------------- mount safety -------------------- */
+  /* -------------------- Reset refs on document change -------------------- */
 
   useEffect(() => {
-    return () => {
-      isMountedRef.current = false;
-    };
-  }, []);
+    visualizationCache.current = {};
+    attemptedFetchRef.current = new Set();
+    failedFetchCount.current = {};
+    userHasSelectedRef.current = false;
+    setCompletedSteps([]);
+    setStepUuidByStepKey({});
+    setCurrentStepId(null);
+    setSelectedStepIndex(-1);
+    setPreviewHtml(null);
+    previewStepIdRef.current = null;
+    setPreviewError(null);
+  }, [doc]);
 
   /* -------------------- Start step init -------------------- */
 
@@ -131,9 +139,15 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       const detail = (e as CustomEvent<LLMSystemEventDetail>).detail;
       if (!detail?.event?.endsWith('_completed')) return;
 
-      // Match both "step1_completed" and "Step: 1_completed" (backend format)
-      const match = detail.event.match(/step(?::\s*)?(\d+)_completed/i);
-      if (!match) return;
+      // Match common step completion formats from backend:
+      //   "step1_completed", "step_1_completed", "Step: 1_completed", "STEP 1_COMPLETED", etc.
+      const match = detail.event.match(/step\s*[:_]?\s*(\d+)_completed/i);
+      if (!match) {
+        console.warn('LLM system event did not match expected step completion format', {
+          event: detail.event,
+        });
+        return;
+      }
 
       const stepNumber = parseInt(match[1], 10);
       const stepKey = `step-${stepNumber}`;
@@ -217,6 +231,13 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       return;
     }
 
+    // Max retry limit: prevent excessive API calls for consistently failing requests
+    const MAX_RETRIES = 3;
+    const retryCount = failedFetchCount.current[currentStepId] || 0;
+    if (retryCount >= MAX_RETRIES) {
+      return;
+    }
+
     attemptedFetchRef.current.add(currentStepId);
 
     const fetchData = async () => {
@@ -231,15 +252,18 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
           throw new Error('Visualization failed');
         }
 
-        // Always update state when fetch succeeds (avoid bailing due to isMountedRef after Strict Mode unmount/remount)
         visualizationCache.current[currentStepId] = html;
         previewStepIdRef.current = currentStepId;
         setPreviewHtml(html);
+        // Reset retry count on success
+        failedFetchCount.current[currentStepId] = 0;
       } catch (err) {
         attemptedFetchRef.current.delete(currentStepId);
         previewStepIdRef.current = null;
         setPreviewHtml(null);
         setPreviewError(err instanceof Error ? err.message : 'Unable to load visualization');
+        // Increment retry count on failure
+        failedFetchCount.current[currentStepId] = retryCount + 1;
       } finally {
         setIsFetchingPreview(false);
       }

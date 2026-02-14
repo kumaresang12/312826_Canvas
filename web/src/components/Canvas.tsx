@@ -55,6 +55,13 @@ const Canvas: React.FC<CanvasProps> = ({
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   const { document: journeyDocument } = useStrategyFlowStore();
 
+  // Reset journeyRunStarted when document changes to a new journey
+  useEffect(() => {
+    if (journeyDocument === null) {
+      setJourneyRunStarted(false);
+    }
+  }, [journeyDocument]);
+
   // Preview tab enabled only when journey_run_started is received (not on journey_created/document load)
   const isPreviewEnabled = journeyRunStarted;
   const { projectId } = useParams<{ projectId?: string }>();
@@ -97,6 +104,10 @@ const Canvas: React.FC<CanvasProps> = ({
 
       // Load journey document when journey_created or journey_updated
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
+        // Reset journey run state when a new journey is created
+        if (meta.event === 'journey_created') {
+          setJourneyRunStarted(false);
+        }
         const journeyId = meta.journey_id ?? meta.journeyId;
         const effectiveProjectId = meta.project_id ?? meta.projectId ?? session?.projectId;
 
@@ -199,6 +210,11 @@ const Canvas: React.FC<CanvasProps> = ({
             aria-selected={activeTab === 'preview'}
             aria-disabled={!isPreviewEnabled}
             aria-label="Preview"
+            title={
+              !isPreviewEnabled
+                ? 'Preview will be available once the journey run starts'
+                : 'Preview'
+            }
           >
             <MdVisibility className="app-canvas__content-tab-icon" aria-hidden />
           </button>

@@ -48,6 +48,12 @@ $circle-size: 32px;
   background: var(--color-border-emphasis, #a0a0a0);
 }
 
+/* Firefox scrollbar styling */
+.preview__stepper-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong, #d0d0d0) transparent;
+}
+
 .preview__stepper {
   position: relative;
   display: inline-flex;
