@@ -12,7 +12,7 @@ import {
 } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
-import { useGetJourneyDetails, useGetVisualizationByStepId } from '../api/session-api';
+import { useGetJourneyDetails } from '../api/session-api';
 import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
@@ -68,7 +68,6 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [projectId, session?.journeyId, openStepConfig]);
 
   const getJourneyDetails = useGetJourneyDetails();
-  const getVisualizationByStepId = useGetVisualizationByStepId();
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
 
   // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
@@ -96,30 +95,6 @@ const Canvas: React.FC<CanvasProps> = ({
             detail: { step_UUID, projectId: effectiveProjectId },
           })
         );
-        getVisualizationByStepId(step_UUID)
-          .then((viz) => {
-            const journeyIdFromViz = viz.journey_id ?? undefined;
-            if (journeyIdFromViz && typeof journeyIdFromViz === 'string') {
-              return getJourneyDetails(journeyIdFromViz, effectiveProjectId);
-            }
-            if (viz.data && typeof viz.data === 'object' && viz.data !== null) {
-              const parsed = parseAndValidateStrategyFlow(viz.data);
-              if (parsed) {
-                loadStrategyFlowFromChat(parsed);
-                return undefined;
-              }
-            }
-            return undefined;
-          })
-          .then((doc) => {
-            if (doc) {
-              const parsed = parseAndValidateStrategyFlow(doc);
-              if (parsed) loadStrategyFlowFromChat(parsed);
-            }
-          })
-          .catch((err) => {
-            console.warn('[Canvas] llm-system-event (step_UUID): failed to fetch visualization/journey:', err);
-          });
         return;
       }
 
@@ -136,7 +111,7 @@ const Canvas: React.FC<CanvasProps> = ({
     };
     window.addEventListener('llm-system-event', handler);
     return () => window.removeEventListener('llm-system-event', handler);
-  }, [getJourneyDetails, getVisualizationByStepId, loadStrategyFlowFromChat, session?.projectId]);
+  }, [getJourneyDetails, loadStrategyFlowFromChat, session?.projectId]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
