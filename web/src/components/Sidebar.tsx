@@ -194,7 +194,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 aria-label="Toggle recent chats"
                 aria-expanded={isRecentChatsOpen}
               >
-                <span className="font-normal">Recent Chats</span>
+                <span className="font-normal text-[var(--font-size-body-sm)]">Recent Chats</span>
                 <svg
                   className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
                     isRecentChatsOpen ? 'rotate-180' : 'rotate-0'
@@ -239,29 +239,29 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   )}
                   {!isLoadingRecentChats && !recentChatsError && recentChats.length > 0 && (
                     <div className="flex flex-col gap-[var(--spacing-2xs)]">
-                      {recentChats.map((chat, index) => (
-                        <button
-                          key={chat.chat_id || `${chat.project_id}-${index}`}
-                          type="button"
-                          className="flex flex-col items-start px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
-                          onClick={() => {
-                            if (!chat.project_id || !chat.chat_id) return;
-                            navigate(`/playground/${chat.project_id}`, {
-                              state: {
-                                sessionId: chat.chat_id,
-                              },
-                            });
-                          }}
-                        >
-                          <Typography
-                            variant="body-sm"
-                            className="text-[var(--color-text-primary)]"
-                            as="div"
+                      {recentChats
+                        .filter((chat): chat is ChatSessionData & { chat_id: string } =>
+                          Boolean(chat.chat_id)
+                        )
+                        .map((chat, index) => (
+                          <button
+                            key={chat.chat_id}
+                            type="button"
+                            className="flex flex-col items-start px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
+                            onClick={() => {
+                              if (!chat.project_id || !chat.chat_id) return;
+                              navigate(`/playground/${chat.project_id}`, {
+                                state: {
+                                  sessionId: chat.chat_id,
+                                },
+                              });
+                            }}
                           >
-                            {chat.title || `Chat ${index + 1}`}
-                          </Typography>
-                        </button>
-                      ))}
+                            <span className="font-normal text-[var(--font-size-body-sm)]">
+                              {chat.title || `Chat ${index + 1}`}
+                            </span>
+                          </button>
+                        ))}
                     </div>
                   )}
                 </div>
