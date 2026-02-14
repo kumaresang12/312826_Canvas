@@ -223,9 +223,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
 /* Selection outline: overlay only (no layout gap). Visible only when selected. +30px height. */
 .journey-flow-step-node__outer-wrap {
   position: absolute;
-  top: -45px;
+  top: -65px;
   right: -30px;
-  bottom: -75px;
+  bottom: -100px;
   left: -30px;
   border-radius: 8px;
   border: 3px solid transparent;

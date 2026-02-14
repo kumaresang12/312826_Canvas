@@ -1,20 +1,13 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
-import strategyFlowJson from '../data/journey-flow.json';
+import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
 import dataflowIcon from '../icons/dataflow-01.svg';
-import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/journeyFlowTypes';
-import { assertValidStrategyFlow, normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
-
-function getInitialDoc(): StrategyFlowDocument {
-  const raw = strategyFlowJson as unknown;
-  const doc = normalizeStrategyFlowDocument(raw);
-  assertValidStrategyFlow(doc);
-  return doc;
-}
+import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
+import { getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 interface StepsListProps {
   selectedStepId?: string | null;
@@ -24,19 +17,22 @@ interface StepsListProps {
 /**
  * StepsList Component
  *
- * Displays a list of all steps in a sidebar format.
+ * Displays a list of all steps from the central store (same journey JSON as the flowchart).
  * Shows step titles and allows selection.
  */
 const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
   const { openStepConfig, activeStepId } = useRightPanel();
-  const doc = getInitialDoc();
+  const { document: storeDocument, getDocumentOrEmpty } = useStrategyFlowStore();
 
   const effectiveSelectedStepId = selectedStepId ?? activeStepId ?? null;
 
-  // Get all top-level steps (steps without parentStepId)
-  const topLevelSteps = doc.steps
-    .filter((step) => step.parentStepId === null)
-    .sort((a, b) => a.order - b.order);
+  // Get all top-level steps from central store only (same journey JSON as flowchart)
+  const topLevelSteps = useMemo(() => {
+    const doc = getDocumentOrEmpty();
+    return doc.steps
+      .filter((step) => step.parentStepId === null || step.parentStepId === '')
+      .sort((a, b) => a.order - b.order);
+  }, [storeDocument, getDocumentOrEmpty]);
 
   const handleStepClick = useCallback(
     (step: StrategyFlowStep) => {
@@ -86,7 +82,7 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
               as="span"
               className="text-sm text-[var(--color-text-primary)] leading-6 flex-1 break-words"
             >
-              {step.title}
+              {getStepDisplayTitle(step)}
             </Typography>
             {isSelected && (
               <img

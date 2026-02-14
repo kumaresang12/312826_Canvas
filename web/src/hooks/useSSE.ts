@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken } from '../auth/authUtils';
+import {
+  JOURNEY_CREATED_FROM_STREAM_EVENT,
+  type JourneyCreatedFromStreamDetail,
+} from '../constants/journeyEvents';
 
 export interface SSEMessage {
   type: 'stream_start' | 'content' | 'stream_end' | 'error' | 'system_generated';
@@ -9,7 +13,10 @@ export interface SSEMessage {
   metadata?: {
     event?: string;
     journey_id?: string;
+    journeyId?: string;
     message?: string;
+    step_uuid?: string;
+    stepUuid?: string;
     [key: string]: unknown;
   };
 }
@@ -192,15 +199,37 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
 
                   // Handle system_generated events - emit global event and skip chat rendering
                   if (data.type === 'system_generated' && data.metadata) {
+                    const meta = data.metadata;
                     // Debug logging: Log before emitting
-                    console.info('🚀 LLM SYSTEM EVENT EMITTED:', data.metadata);
+                    console.info('🚀 LLM SYSTEM EVENT EMITTED:', meta);
 
                     // Emit global event for other components to handle
                     window.dispatchEvent(
                       new CustomEvent('llm-system-event', {
-                        detail: data.metadata,
+                        detail: meta,
                       })
                     );
+
+                    // When journey_created/journey_updated (and we have journey_id or step_uuid), emit for canvas to trigger journey API
+                    const eventName =
+                      meta.event === 'journey_created' || meta.event === 'journey_updated'
+                        ? JOURNEY_CREATED_FROM_STREAM_EVENT
+                        : null;
+                    const journeyId = meta.journey_id ?? meta.journeyId;
+                    const step_UUID = meta.step_uuid ?? meta.stepUuid;
+                    const hasJourneyId = typeof journeyId === 'string' && journeyId.length > 0;
+                    const hasStepUUID = typeof step_UUID === 'string' && step_UUID.length > 0;
+                    if (eventName && (hasJourneyId || hasStepUUID)) {
+                      const detail: JourneyCreatedFromStreamDetail = {
+                        ...(hasJourneyId ? { journeyId: journeyId as string } : {}),
+                        ...(hasStepUUID ? { step_UUID: step_UUID as string } : {}),
+                        projectId: projectId || undefined,
+                        message: typeof meta.message === 'string' ? meta.message : undefined,
+                      };
+                      console.log('[ChatPanel → Canvas] Emitted event', { eventName, detail });
+                      window.dispatchEvent(new CustomEvent(eventName, { detail }));
+                    }
+
                     // Do NOT pass to onMessage - system events should not appear in chat
                     continue;
                   }

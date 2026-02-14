@@ -30,15 +30,15 @@ import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 import { LINEAR_SLOT_WIDTH, strategyFlowToReactFlow } from '../../utils/journeyFlowToReactFlow';
 import type { StrategyFlowStep } from '../../utils/journeyFlowTypes';
 
-import journeyLoaderBg from '../../assets/journey-loader-text.svg';
-import journeyHexagonSvg from '../../assets/journey-hexagon.svg';
-
 import FinishNode from './FinishNode';
 import SingleLineEdge from './SingleLineEdge';
 import StartNode from './StartNode';
 import StepNode from './StepNode';
 
 import '@xyflow/react/dist/style.css';
+
+const JOURNEY_LOADER_BG = '/images/journey-loader-text.svg';
+const JOURNEY_HEXAGON_ICON = '/images/journey-hexagon.svg';
 
 const nodeTypes: NodeTypes = {
   stepNode: StepNode as NodeTypes['stepNode'],
@@ -316,11 +316,11 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
       <div
         className="journey-flow-view journey-flow-view--empty"
         data-state="empty"
-        style={{ backgroundImage: `url(${journeyLoaderBg})` }}
+        style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
       >
         <div className="journey-flow-empty__content">
           <div className="journey-flow-empty__icon" aria-hidden>
-            <img src={journeyHexagonSvg} alt="" width={40} height={40} />
+            <img src={JOURNEY_HEXAGON_ICON} alt="" width={40} height={40} />
           </div>
           <h2 className="journey-flow-empty__title">Start your reinvention journey</h2>
           <p className="journey-flow-empty__subtitle">Leverage intelligence, signals, and agents to drive change</p>

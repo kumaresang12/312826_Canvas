@@ -194,9 +194,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
       // Render structured steps UI
       const stepsContent = (
         <div
-          className={`app-chat__message app-chat__message--${message.role} ${
-            message.isStreaming ? 'app-chat__message--streaming' : ''
-          }`}
+          className={`app-chat__message app-chat__message--${message.role} ${message.isStreaming ? 'app-chat__message--streaming' : ''
+            }`}
         >
           <StepsRenderer steps={message.structuredData.steps} />
           {message.isStreaming && (
@@ -266,9 +265,8 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
 
     const messageContent = (
       <div
-        className={`app-chat__message app-chat__message--${message.role} ${
-          message.isStreaming ? 'app-chat__message--streaming' : ''
-        }`}
+        className={`app-chat__message app-chat__message--${message.role} ${message.isStreaming ? 'app-chat__message--streaming' : ''
+          }`}
       >
         {/* Text before metadata - render with markdown support */}
         {hasMetadata && preMetadataText && (

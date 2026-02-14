@@ -10,6 +10,7 @@ import type {
   StrategyFlowPhase,
   StrategyFlowStep,
 } from './journeyFlowTypes';
+import { getStepDisplayDescription, getStepDisplayTitle } from './journeyFlowTypes';
 
 /** Agent as returned by the API */
 export interface JourneyStepAgentFromApi {
@@ -72,17 +73,19 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
 
   const steps: StrategyFlowStep[] = apiSteps.map((s, index) => {
     const phaseId = s.phaseId ?? '';
+    const stepTitle = getStepDisplayTitle(s as Record<string, unknown>);
+    const stepDesc = getStepDisplayDescription(s as Record<string, unknown>);
     return {
       id: s.step_id,
       phaseId,
       parentStepId: s.parentStepId ?? null,
       order: s.order,
       stepIndex: index + 1,
-      title: s.title ?? '',
-      description: s.Description ?? '',
+      title: stepTitle,
+      description: stepDesc,
       'Step No.': `Step: ${s.order}`,
-      'Step Name': s.title ?? '',
-      'Description': s.Description ?? '',
+      'Step Name': stepTitle,
+      'Description': stepDesc,
       'Pre-Requisite': s['Pre-Requisite'] ?? null,
       mapStepId: s.mapStepId ?? undefined,
       stepType: s.stepType ?? 'independent',

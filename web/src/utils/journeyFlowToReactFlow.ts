@@ -10,6 +10,7 @@ import type {
   StrategyFlowPhase,
   StrategyFlowStep,
 } from './journeyFlowTypes';
+import { getStepDisplayTitle } from './journeyFlowTypes';
 
 /** Layout constants for horizontal linear flow (design: single row of steps). */
 export const LINEAR_STEP_WIDTH = 100;
@@ -174,15 +175,17 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
     slotIndex += 1;
   }
 
-  // 2. Step nodes in a single row (no parent)
+  // 2. Step nodes in a single row (no parent) – ensure title is set for display (mapping from Step Name, step_name, name, etc.)
   topLevelSteps.forEach((step, index) => {
     const phaseColor = phaseIdToColor.get(step.phaseId) ?? green;
+    const displayTitle = getStepDisplayTitle(step);
     nodes.push({
       id: step.id,
       type: 'stepNode',
       position: { x: slotIndex * LINEAR_SLOT_WIDTH, y: 0 },
       data: {
         ...step,
+        title: displayTitle,
         type: 'stepNode',
         phaseColor,
         isFirst: index === 0,

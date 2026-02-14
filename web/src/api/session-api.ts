@@ -5,12 +5,12 @@
 
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
-import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
-import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   isJourneyDetailsListResponse,
   journeyDetailsApiResponseToStrategyFlowDocument,
 } from '../utils/journeyFlowFromApi';
+import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 
 
 // Set VITE_API_BASE_URL to the backend base URL (e.g. http://172.18.55.219:8000).
@@ -322,6 +322,62 @@ export function useGetJourneyDetails() {
 }
 
 // ============================================================================
+// VISUALIZATION API (step_uuid → GET /v1/visualization/{step_id})
+// ============================================================================
+
+/** Response shape from GET /v1/visualization/{step_id} */
+export interface VisualizationApiResponse {
+  visualization_id: string;
+  message_id?: string | null;
+  journey_id?: string | null;
+  step_id?: string | null;
+  visualization_type: string;
+  data: Record<string, unknown>;
+  raw_output: Record<string, unknown>;
+  created_at: string;
+  [key: string]: unknown;
+}
+
+/**
+ * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
+ * Use when the stream emit contains step_uuid; response may include journey_id to load the full journey.
+ */
+export function useGetVisualizationByStepId() {
+  const { user } = useAuth();
+
+  return async (stepId: string): Promise<VisualizationApiResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return (await response.json()) as VisualizationApiResponse;
+  };
+}
+
+// ============================================================================
 // LEGACY SESSION API (for backward compatibility)
 // ============================================================================
 
@@ -390,6 +446,88 @@ export function useCreateSession() {
     }
 
     const data: CreateSessionResponse = await response.json();
+    return data;
+  };
+}
+
+// ============================================================================
+// AGENT PREVIEW API
+// ============================================================================
+
+export interface AgentPreviewResponse {
+  visualization_id: string;
+  message_id: string | null;
+  visualization_type: string;
+  data: Record<string, unknown>;
+  raw_output: Record<string, unknown>;
+  created_at: string;
+  step_id?: string;
+  journey_id?: string;
+}
+
+/**
+* Get agent preview HTML using the existing visualization endpoint
+* GET /v1/visualization/{step_id}
+* 
+* Note: This uses the existing visualization endpoint. Only stepId is required.
+* Other parameters (projectId, messageId, visualizationId) are ignored but kept for backward compatibility.
+*/
+export function useGetAgentPreview() {
+  const { user } = useAuth();
+
+  return async (
+    _projectId?: string,
+    stepId?: string,
+    _messageId?: string,
+    _visualizationId?: string
+  ): Promise<AgentPreviewResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    if (!stepId) {
+      throw new Error('stepId is required to fetch visualization');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
+      try {
+        const text = await response.text();
+        if (text) {
+          try {
+            const errorData = JSON.parse(text) as Record<string, unknown>;
+            const detail =
+              errorData.detail ??
+              errorData.message ??
+              errorData.error ??
+              (typeof errorData.details === 'string' ? errorData.details : null);
+            errorMessage = detail ? String(detail) : errorMessage;
+            // For 500, append raw body in dev so you can see server error details
+            if (response.status === 500 && import.meta.env.DEV && text.length < 500) {
+              errorMessage += ` — Server response: ${text}`;
+            } else if (response.status === 500 && import.meta.env.DEV) {
+              errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
+            }
+          } catch {
+            errorMessage += ` — ${text.slice(0, 200)}`;
+          }
+        }
+      } catch {
+        // ignore
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: AgentPreviewResponse = await response.json();
     return data;
   };
 }

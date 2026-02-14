@@ -69,6 +69,46 @@ export interface StrategyFlowStep {
   [key: string]: unknown;
 }
 
+/**
+ * Resolve the display name for a step from any common key (title, Step Name, step_name, name, stepName).
+ * Use this when mapping API/backend steps or rendering so the canvas always shows a label.
+ */
+export function getStepDisplayTitle(step: Record<string, unknown> | StrategyFlowStep): string {
+  if (!step || typeof step !== 'object') return 'Step';
+  const t = (step.title as string)?.trim();
+  if (t) return t;
+  const stepName = (step['Step Name'] as string)?.trim();
+  if (stepName) return stepName;
+  const step_name = (step.step_name as string)?.trim();
+  if (step_name) return step_name;
+  const name = (step.name as string)?.trim();
+  if (name) return name;
+  const stepNameCamel = (step.stepName as string)?.trim();
+  if (stepNameCamel) return stepNameCamel;
+  const id = step.id as string;
+  if (id) return id;
+  const step_id = step.step_id as string;
+  if (step_id) return step_id;
+  return 'Step';
+}
+
+/**
+ * Resolve the step description from any common key (description, Description, stepDescription, step_description, etc.).
+ * Use when loading step configuration from journey JSON so the panel shows the description.
+ */
+export function getStepDisplayDescription(step: Record<string, unknown> | StrategyFlowStep): string {
+  if (!step || typeof step !== 'object') return '';
+  const desc = (step.description as string)?.trim();
+  if (desc) return desc;
+  const stepDescription = (step.stepDescription as string)?.trim();
+  if (stepDescription) return stepDescription;
+  const descriptionCapital = (step['Description'] as string)?.trim();
+  if (descriptionCapital) return descriptionCapital;
+  const step_description = (step.step_description as string)?.trim();
+  if (step_description) return step_description;
+  return '';
+}
+
 export interface StrategyFlowEdge {
   id: string;
   source: string;
@@ -117,6 +157,16 @@ export interface ValidationResult {
 export interface ValidationError {
   path: string;
   message: string;
+}
+
+export interface StrategyFlowDocument {
+  $schema?: string;
+  version?: string;
+  workflow?: { id: string; title: string };
+  phases: StrategyFlowPhase[];
+  steps: StrategyFlowStep[];
+  edges: StrategyFlowEdge[];
+  execution?: StrategyFlowExecution;
 }
 
 // ---------------------------------------------------------------------------
@@ -309,12 +359,19 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
       }));
   }
 
+  // Ensure every step has title and description for display (fallback from Step Name, Description, etc.)
+  const stepsWithTitle: StrategyFlowStep[] = steps.map((s) => {
+    const title = getStepDisplayTitle(s as Record<string, unknown>);
+    const description = getStepDisplayDescription(s as Record<string, unknown>);
+    return { ...s, title, description };
+  });
+
   return {
     $schema: (d.$schema as string) ?? 'workflow-definition',
     version: (d.version as string) ?? '1',
     workflow: (d.workflow as StrategyFlowDocument['workflow']) ?? { id: 'workflow-1', title: 'Strategy' },
     phases: [], // no phases
-    steps,
+    steps: stepsWithTitle,
     edges,
     execution: d.execution as StrategyFlowExecution | undefined,
   };

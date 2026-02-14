@@ -2,13 +2,11 @@ import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
-import strategyFlowJson from '../data/journey-flow.json';
 import type {
-  StrategyFlowDocument,
   StrategyFlowStep,
   StrategyFlowStepUser,
 } from '../utils/journeyFlowTypes';
-import { assertValidStrategyFlow, normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
@@ -20,46 +18,43 @@ import StepOverview, {
 import StepTabs, { type StepTabId } from './StepTabs';
 import StepUsers from './StepUsers';
 
-function getInitialDoc(): StrategyFlowDocument {
-  const raw = strategyFlowJson as unknown;
-  const doc = normalizeStrategyFlowDocument(raw);
-  assertValidStrategyFlow(doc);
-  return doc;
-}
-
 interface StepConfigPanelProps {
   stepId?: string | null;
   phaseId?: string | null;
-  /** Full step data from strategy flow (when opened by clicking a step node). */
+  /** @deprecated Step is resolved from central store by stepId; kept for backwards compatibility. */
   journeyId?: string | null;
+  /** @deprecated Step is resolved from central store by stepId; kept for backwards compatibility. */
   step?: StrategyFlowStep | null;
   /** Optional close handler for the panel. */
   onClose?: () => void;
 }
 
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
-  stepId: _stepId,
+  stepId,
   phaseId: _phaseId,
-  step,
+  step: _stepProp,
   onClose,
 }) => {
-  // NOTE: props are currently unused in this initial UI stub. They are
-  // intentionally underscore-prefixed to avoid unused-variable lint errors.
-  // TODO: when wiring data loading, use `stepId`/`phaseId` to fetch step details
-  // and call `onClose` from a close action in the panel header.
-  const { updateDocument } = useStrategyFlowStore();
+  const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
+
+  // Resolve current step from central store only (same journey JSON used to draw the flowchart)
+  const step = useMemo(() => {
+    if (!stepId || !storeDocument) return null;
+    return storeDocument.steps.find((s) => s.id === stepId) ?? null;
+  }, [storeDocument, stepId]);
+
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
   );
   const [stepUsers, setStepUsers] = useState<StrategyFlowStepUser[]>(() => step?.users ?? []);
 
-  // Initialize form data from step when step changes
+  // Initialize form data from step when step changes (step comes from store)
   useEffect(() => {
     if (step) {
       setOverviewFormData({
-        stepName: step.title || '',
-        description: step.description || '',
+        stepName: getStepDisplayTitle(step),
+        description: getStepDisplayDescription(step),
         stepType: step.stepType || '',
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
@@ -91,18 +86,18 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     [step?.id, updateDocument]
   );
 
-  // Get all top-level steps for the Map Step dropdown
+  // Get all top-level steps for the Map Step dropdown from central store only
   const availableSteps: Step[] = useMemo(() => {
-    const doc = getInitialDoc();
+    const doc = getDocumentOrEmpty();
     return doc.steps
-      .filter((s) => s.parentStepId === null)
+      .filter((s) => s.parentStepId === null || s.parentStepId === '')
       .sort((a, b) => a.order - b.order)
       .map((s) => ({
         id: s.id,
-        name: s.title,
+        name: getStepDisplayTitle(s),
         order: s.order,
       }));
-  }, []);
+  }, [storeDocument]);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);

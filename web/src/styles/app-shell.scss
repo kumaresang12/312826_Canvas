@@ -827,110 +827,6 @@
   align-items: flex-end;
 }
 
-/* User message styling - matches Figma design */
-.app-chat__message--user .app-chat__message-text {
-  background: var(--color-bg-muted);
-  padding: var(--spacing-chat-message-padding-y) var(--spacing-chat-message-padding-x);
-  border-radius: var(--radius-md);
-  font-size: var(--font-size-body-md);
-  font-weight: var(--font-weight-body-md);
-  color: var(--color-text-secondary);
-  margin: 0;
-  line-height: var(--font-line-height-body-md-chat);
-  letter-spacing: -0.35px;
-  font-family: var(--font-family-primary);
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  max-width: 100%;
-}
-
-/* Assistant message text styling */
-.app-chat__message--assistant .app-chat__message-text {
-  font-size: var(--font-size-body-md);
-  font-weight: var(--font-weight-body-md);
-  color: var(--color-text-primary);
-  margin: 0;
-  line-height: var(--font-line-height-body-md-chat);
-  letter-spacing: -0.14px;
-  font-family: var(--font-family-primary);
-}
-
-/* Fallback for message-text class when not inside role-specific container */
-.app-chat__message-text {
-  font-size: var(--font-size-body-md);
-  font-weight: var(--font-weight-body-md);
-  color: var(--color-text-primary);
-  margin: 0;
-  line-height: var(--font-line-height-body-md-chat);
-  letter-spacing: -0.14px;
-  font-family: var(--font-family-primary);
-}
-
-.app-chat__message-content {
-  display: flex;
-  flex-direction: column;
-  gap: var(--spacing-md);
-  width: 100%;
-  max-width: 100%;
-}
-
-/* Assistant message container - ensure proper alignment */
-.app-chat__message--assistant .app-chat__message-content {
-  align-items: flex-start;
-}
-
-.app-chat__message--streaming {
-  position: relative;
-}
-
-.app-chat__message-cursor {
-  display: inline-block;
-  color: var(--color-text-primary);
-  animation: blink 1s infinite;
-  margin-left: var(--spacing-xs);
-}
-
-.reactionBar {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-top: 6px;
-  padding-left: 4px;
-}
-
-.reactionBtn {
-  background: transparent;
-  border: none;
-  cursor: pointer;
-  padding: 4px;
-  opacity: 0.7;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: opacity 0.2s;
-
-  img {
-    width: 16px;
-    height: 16px;
-    display: block;
-  }
-
-  &:hover {
-    opacity: 1;
-  }
-}
-
-@keyframes blink {
-  0%,
-  50% {
-    opacity: 1;
-  }
-  51%,
-  100% {
-    opacity: 0;
-  }
-}
-
 /* Markdown Content Styles */
 .markdown-content {
   width: 100%;
@@ -1073,6 +969,110 @@
 .markdown-em {
   font-style: italic;
   color: var(--color-text-primary);
+}
+
+/* User message styling - matches Figma design */
+.app-chat__message--user .app-chat__message-text {
+  background: var(--color-bg-muted);
+  padding: var(--spacing-chat-message-padding-y) var(--spacing-chat-message-padding-x);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-body-md);
+  font-weight: var(--font-weight-body-md);
+  color: var(--color-text-secondary);
+  margin: 0;
+  line-height: var(--font-line-height-body-md-chat);
+  letter-spacing: -0.35px;
+  font-family: var(--font-family-primary);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  max-width: 100%;
+}
+
+/* Assistant message text styling */
+.app-chat__message--assistant .app-chat__message-text {
+  font-size: var(--font-size-body-md);
+  font-weight: var(--font-weight-body-md);
+  color: var(--color-text-primary);
+  margin: 0;
+  line-height: var(--font-line-height-body-md-chat);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary);
+}
+
+/* Fallback for message-text class when not inside role-specific container */
+.app-chat__message-text {
+  font-size: var(--font-size-body-md);
+  font-weight: var(--font-weight-body-md);
+  color: var(--color-text-primary);
+  margin: 0;
+  line-height: var(--font-line-height-body-md-chat);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary);
+}
+
+.app-chat__message-content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-md);
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Assistant message container - ensure proper alignment */
+.app-chat__message--assistant .app-chat__message-content {
+  align-items: flex-start;
+}
+
+.app-chat__message--streaming {
+  position: relative;
+}
+
+.app-chat__message-cursor {
+  display: inline-block;
+  color: var(--color-text-primary);
+  animation: blink 1s infinite;
+  margin-left: var(--spacing-xs);
+}
+
+.reactionBar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+  padding-left: 4px;
+}
+
+.reactionBtn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  padding: 4px;
+  opacity: 0.7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.2s;
+
+  img {
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+@keyframes blink {
+  0%,
+  50% {
+    opacity: 1;
+  }
+  51%,
+  100% {
+    opacity: 0;
+  }
 }
 
 // Message formatting styles

@@ -17,8 +17,9 @@ import { useRightPanel } from '../contexts/RightPanelContext';
 import { useSession } from '../hooks/useSession';
 
 import ErrorState from './ErrorState';
-import StepConfigurationAccordion from './StepConfigurationAccordion';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
+import Preview from './Preview';
+import StepConfigurationAccordion from './StepConfigurationAccordion';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -161,7 +162,7 @@ const Canvas: React.FC<CanvasProps> = ({
         </div>
         {error ? (
           <div className="app-canvas__content-body app-canvas__content-body--error">
-            <ErrorState error={error} onRetry={onRetry || (() => {})} />
+            <ErrorState error={error} onRetry={onRetry || (() => { })} />
           </div>
         ) : activeTab === 'journey-canvas' ? (
           <div className="app-canvas__content-body app-canvas__flow-and-detail">
@@ -181,7 +182,7 @@ const Canvas: React.FC<CanvasProps> = ({
           </div>
         ) : (
           <div className="app-canvas__content-body app-canvas__preview">
-            <p className="app-canvas__preview-placeholder">Preview</p>
+            <Preview document={journeyDocument} />
           </div>
         )}
       </div>

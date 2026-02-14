@@ -1,8 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { useGetJourneyDetails } from '../api/session-api';
-import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
+import { useGetJourneyDetails, useGetVisualizationByStepId } from '../api/session-api';
+import {
+  isJourneyEventPayload,
+  JOURNEY_CREATED_FROM_STREAM_EVENT,
+  normalizeToJourneyEventPayload,
+  PREVIEW_REQUESTED_FROM_STREAM_EVENT,
+  type JourneyCreatedFromStreamDetail,
+} from '../constants/journeyEvents';
 import { RightPanelProvider } from '../contexts/RightPanelContext';
 import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
@@ -104,9 +110,70 @@ const AppShellInner: React.FC = () => {
   const activeTabMessagesForEmit = session?.messages || [];
   useEmitStrategyFlowFromChat(activeTabMessagesForEmit, session?.projectId);
 
-  // Dev-only: real implementation for window.triggerJourneyEvent (stub is set in main.tsx so it's never "not defined")
   const getJourneyDetails = useGetJourneyDetails();
+  const getVisualizationByStepId = useGetVisualizationByStepId();
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+
+  // Listen for journey_created / step from stream: chat panel emits when SSE type is system_generated; canvas branches on journeyId vs step_UUID
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<JourneyCreatedFromStreamDetail>).detail;
+      const { journeyId, step_UUID, projectId } = detail;
+      console.log('[Canvas] Received event from chat panel', { event: JOURNEY_CREATED_FROM_STREAM_EVENT, detail: { journeyId, step_UUID, projectId } });
+
+      if (step_UUID) {
+        // Emit contained step_UUID → call GET /v1/visualization/{step_id}, load journey if present, and trigger agent preview
+        const effectiveProjectId = projectId ?? session?.projectId;
+        window.dispatchEvent(
+          new CustomEvent(PREVIEW_REQUESTED_FROM_STREAM_EVENT, {
+            detail: { step_UUID, projectId: effectiveProjectId },
+          })
+        );
+        getVisualizationByStepId(step_UUID)
+          .then((viz) => {
+            const journeyIdFromViz = viz.journey_id ?? undefined;
+            if (journeyIdFromViz && typeof journeyIdFromViz === 'string') {
+              return getJourneyDetails(journeyIdFromViz, effectiveProjectId);
+            }
+            // Optional: if viz.data is a strategy flow, parse and load it
+            if (viz.data && typeof viz.data === 'object' && viz.data !== null) {
+              const parsed = parseAndValidateStrategyFlow(viz.data);
+              if (parsed) {
+                loadStrategyFlowFromChat(parsed);
+                return;
+              }
+            }
+            return undefined;
+          })
+          .then((doc) => {
+            if (doc) {
+              const parsed = parseAndValidateStrategyFlow(doc);
+              if (parsed) loadStrategyFlowFromChat(parsed);
+            }
+          })
+          .catch((err) => {
+            console.warn('[AppShell] journey-created-from-stream (step_UUID): failed to fetch visualization/journey:', err);
+          });
+        return;
+      }
+
+      if (journeyId) {
+        // Emit contained journey_id → existing flow: GET /v1/journeys/{journey_id}/draft
+        getJourneyDetails(journeyId, projectId ?? session?.projectId)
+          .then((doc) => {
+            const parsed = parseAndValidateStrategyFlow(doc);
+            if (parsed) loadStrategyFlowFromChat(parsed);
+          })
+          .catch((err) => {
+            console.warn('[AppShell] journey-created-from-stream: failed to fetch journey:', err);
+          });
+      }
+    };
+    window.addEventListener(JOURNEY_CREATED_FROM_STREAM_EVENT, handler);
+    return () => window.removeEventListener(JOURNEY_CREATED_FROM_STREAM_EVENT, handler);
+  }, [getJourneyDetails, getVisualizationByStepId, loadStrategyFlowFromChat, session?.projectId]);
+
+  // Dev-only: real implementation for window.triggerJourneyEvent (stub is set in main.tsx so it's never "not defined")
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const impl = async (payload: unknown) => {
