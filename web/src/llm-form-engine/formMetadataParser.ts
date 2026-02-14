@@ -75,65 +75,65 @@ const METADATA_TEST_PATTERN = /<metadata>[\s\S]*?<\/metadata>/i;
  * - placeholder: placeholder text (optional)
  * - options: comma-separated options string or nested <option> tags
  */
+
 function parseIntegrationHubFields(content: string): FormMetadata['fields'] {
   const fields: FormMetadata['fields'] = [];
 
-  // Parse <field> tags (Integration Hub format)
-  // Handles both self-closing and with nested options
-  // Updated pattern to capture placeholder attribute
-  const fieldPattern =
-    /<field\s+name="([^"]+)"\s+type="([^"]+)"\s+label="([^"]+)"(?:\s+required="([^"]+)")?(?:\s+placeholder="([^"]+)")?(?:\s+options="([^"]+)")?\s*(?:\/>|>([\s\S]*?)<\/field>)/gi;
-  let fieldMatch;
+  const fieldBlockPattern = /<field\b([^>]*?)(?:\/>|>([\s\S]*?)<\/field>)/gi;
 
-  while ((fieldMatch = fieldPattern.exec(content)) !== null) {
-    const fieldName = fieldMatch[1];
-    const fieldType = fieldMatch[2];
-    const fieldLabel = fieldMatch[3];
-    const required = fieldMatch[4] === 'true';
-    const placeholder = fieldMatch[5];
-    const optionsAttr = fieldMatch[6];
-    const nestedContent = fieldMatch[7];
+  let match;
 
-    // Map Integration Hub types to internal types using safe parser
-    // Unknown types map to 'unsupported' which renders only the label
+  while ((match = fieldBlockPattern.exec(content)) !== null) {
+    const attrs = match[1];
+    const nestedContent = match[2];
+
+    const getAttr = (name: string) => {
+      const attrMatch = new RegExp(`${name}="([^"]*)"`, 'i').exec(attrs);
+      return attrMatch ? attrMatch[1] : undefined;
+    };
+
+    const fieldName = getAttr('name');
+    const fieldType = getAttr('type');
+    const fieldLabel = getAttr('label');
+    const requiredAttr = getAttr('required');
+    const placeholder = getAttr('placeholder');
+    const optionsAttr = getAttr('options');
+
+    if (!fieldName || !fieldType || !fieldLabel) continue;
+
+    const required = requiredAttr === 'true';
     const mappedType = safeParseFieldType(fieldType);
 
-    // Parse options
-    let options: string[] | Array<{ value: string; label: string }> = [];
+    /**
+     * 🔥 CRITICAL FIX
+     * Options must ALWAYS be object format.
+     * NEVER string[]
+     */
+    let options: Array<{ value: string; label: string }> = [];
 
     if (nestedContent) {
-      // Parse nested <option> tags (for MULTI_SELECT or SELECT)
       const optionPattern = /<option>([^<]+)<\/option>/gi;
-      const nestedOptions: string[] = [];
       let optionMatch;
       while ((optionMatch = optionPattern.exec(nestedContent)) !== null) {
-        nestedOptions.push(optionMatch[1].trim());
-      }
-      if (nestedOptions.length > 0) {
-        options = nestedOptions;
+        const val = optionMatch[1].trim();
+        options.push({ value: val, label: val });
       }
     } else if (optionsAttr) {
-      // Parse options from attribute (comma-separated string)
-      options = optionsAttr.split(',').map((opt) => opt.trim());
+      options = optionsAttr.split(',').map((opt) => {
+        const val = opt.trim();
+        return { value: val, label: val };
+      });
     }
 
     const field: FormMetadata['fields'][0] = {
       id: fieldName,
       type: mappedType,
       label: fieldLabel,
-      // Unsupported fields must never be required
       required: mappedType === 'unsupported' ? false : required,
     };
 
-    // Add placeholder if provided
-    if (placeholder) {
-      field.placeholder = placeholder;
-    }
-
-    // Add options if provided
-    if (options.length > 0) {
-      field.options = options;
-    }
+    if (placeholder) field.placeholder = placeholder;
+    if (options.length > 0) field.options = options;
 
     fields.push(field);
   }

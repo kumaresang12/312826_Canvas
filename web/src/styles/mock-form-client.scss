@@ -12,9 +12,9 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  width: 100%;
-  max-width: 100%;
+  width: 120%;
   box-sizing: border-box;
+  margin: 16px 0px 16px 0px;
 }
 
 .mock-form-client__field {
@@ -162,7 +162,7 @@
   color: var(--color-primary, #1976d2);
   cursor: pointer;
   user-select: none;
-  margin-top: 4px;
+  margin-top: 16px;
   align-self: flex-start;
   font-family: var(--font-family-primary, sans-serif);
   line-height: 1.4;
@@ -215,6 +215,116 @@
   margin: var(--spacing-sm, 0.5rem) 0;
   font-weight: var(--font-weight-h3, 500);
   color: var(--color-text-primary, #1d163d);
+}
+
+// Custom upload card styles for FILE_UPLOAD fields
+.upload-card {
+  border: 1px dashed #d0d5dd;
+  border-radius: 12px;
+  padding: 16px;
+  background: #f9fafb;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+
+  &:hover {
+    border-color: #98a2b3;
+    background: #f3f4f6;
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary, #1976d2);
+    outline-offset: 2px;
+  }
+
+  &--error {
+    border-color: var(--color-error, #dc2626);
+    
+    &:hover {
+      border-color: var(--color-error, #dc2626);
+    }
+  }
+}
+
+.upload-icon {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+
+.upload-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary, #000);
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.upload-subtext {
+  font-size: 13px;
+  color: #667085;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.upload-formats {
+  font-size: 12px;
+  color: #98a2b3;
+  margin-top: 4px;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.upload-files {
+  margin-top: 10px;
+  width: 100%;
+}
+
+.upload-file-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  background: #f2f4f7;
+  border-radius: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  font-family: var(--font-family-primary, sans-serif);
+  color: var(--color-text-primary, #000);
+
+  span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.upload-file-remove {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  color: #667085;
+  padding: 0;
+  margin-left: 8px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background: #e5e7eb;
+    color: #dc2626;
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary, #1976d2);
+    outline-offset: 2px;
+  }
 }
 
 

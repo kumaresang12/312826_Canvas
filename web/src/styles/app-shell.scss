@@ -963,7 +963,7 @@
 .markdown-strong {
   display: block;
   margin-top: 10px;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--color-text-primary);
 }
 
@@ -1661,3 +1661,73 @@
   font-family: var(--font-family-primary);
   letter-spacing: -0.12px;
 }
+/* =========================================================
+   SCROLL FIX + SLIM SCROLLBAR (SAFE PATCH)
+   ========================================================= */
+
+/* 1️⃣ Fix nested scroll freeze */
+.app-right-panel,
+.app-right-panel__content,
+.app-chat {
+  min-height: 0;
+}
+
+/* Ensure scrolling only happens in ONE place */
+.app-chat__messages {
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
+  scroll-behavior: smooth;
+
+  /* momentum scroll */
+  -webkit-overflow-scrolling: touch;
+}
+
+/* prevent parent swallowing scroll */
+.app-right-panel {
+  overflow: hidden;
+}
+
+.app-right-panel__body {
+  overflow: hidden;
+}
+
+/* 2️⃣ Smooth wheel scrolling */
+.app-chat__messages {
+  overscroll-behavior: contain;
+}
+
+/* 3️⃣ Slim scrollbar (Chrome / Edge / Safari) */
+.app-chat__messages::-webkit-scrollbar {
+  width: 6px;
+}
+
+.app-chat__messages::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.app-chat__messages::-webkit-scrollbar-thumb {
+  background: rgba(0,0,0,0.18);
+  border-radius: 6px;
+}
+
+.app-chat__messages::-webkit-scrollbar-thumb:hover {
+  background: rgba(0,0,0,0.28);
+}
+
+/* 4️⃣ Slim scrollbar (Firefox) */
+.app-chat__messages {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0,0,0,0.25) transparent;
+}
+
+/* 5️⃣ Prevent scroll jump during streaming */
+.app-chat__messages {
+  contain: strict;
+}
+
+/* 6️⃣ Make drag scroll smoother */
+.app-chat__messages:active {
+  cursor: grabbing;
+}
+

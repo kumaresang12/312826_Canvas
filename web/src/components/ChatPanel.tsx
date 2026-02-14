@@ -13,8 +13,10 @@ import shareIcon from '../icons/share.svg';
 import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
 import thumbsDownIcon from '../icons/thumbs-down.svg';
 import thumbsUpIcon from '../icons/thumbs-up.svg';
-import { LLMFormProvider } from '../llm-form-engine';
+import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
+import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
+import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
 
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
@@ -25,6 +27,7 @@ interface ChatPanelProps {
   isStreaming?: boolean;
   onSendMessage?: (content: string) => Promise<void>;
   onCloseChat?: () => void;
+  onMetadataSubmit?: (messageId: string) => void; // Callback when metadata form is submitted
 }
 
 /**
@@ -37,13 +40,18 @@ interface ChatPanelProps {
  * - Formatted message rendering (headings, lists, phases)
  * - Disabled input during loading
  */
-const ChatPanel: React.FC<ChatPanelProps> = ({
+// Inner component that uses the hook (must be inside LLMFormProvider)
+const ChatPanelContent: React.FC<ChatPanelProps> = ({
   messages,
   isLoading = false,
   isStreaming: isStreamingProp = false,
   onSendMessage,
   onCloseChat,
+  onMetadataSubmit,
 }) => {
+  // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
+  const { state: formState } = useLLMForm();
+
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
   const [_isUserScrolling, setIsUserScrolling] = useState(false);
@@ -179,6 +187,32 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
     }
   };
 
+  // Helper function to determine if reactions should be shown
+  const shouldShowReactions = (message: ChatMessage): boolean => {
+    if (message.role !== 'assistant') {
+      return false;
+    }
+
+    // Must not be streaming
+    if (message.isStreaming) {
+      return false;
+    }
+
+    // Must be final (streaming finished)
+    if (!message.isFinal) {
+      return false;
+    }
+
+    // If message has metadata, it must be submitted
+    // If no metadata, reactions can show
+    if (message.hasMetadata) {
+      return message.metadataSubmitted === true;
+    }
+
+    // No metadata - reactions can show
+    return true;
+  };
+
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
     if (message.role === 'user') {
@@ -202,7 +236,7 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
           )}
-          {!message.isStreaming && (
+          {shouldShowReactions(message) && (
             <div className="reactionBar">
               <button type="button" className="reactionBtn" aria-label="Copy">
                 <img src={copyIcon} alt="" width="16" height="16" />
@@ -247,19 +281,124 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
               }
             }
           }}
+          onMetadataSubmit={(messageId) => {
+            // Mark metadata as submitted for this message
+            onMetadataSubmit?.(messageId);
+          }}
         >
           {stepsContent}
         </FormMessagePlugin>
       );
     }
 
-    // Regular assistant messages - apply formatting
+    // 🔥 NEW ARCHITECTURE: Render parts sequentially (preserves stream order)
+    // Forms are already registered via metadata-detected events in useSession
+    if (message.parts && message.parts.length > 0) {
+      // Get all forms for this message from LLMFormContext (formState is from top-level hook)
+      const messageForms = formState.forms.filter((f) => f.messageId === message.id);
+      const hasMetadataForms = messageForms.length > 0 && !message.isStreaming;
+
+      const messageContent = (
+        <div
+          className={`app-chat__message app-chat__message--${message.role} ${
+            message.isStreaming ? 'app-chat__message--streaming' : ''
+          }`}
+        >
+          {/* Render parts in stream order */}
+          {message.parts.map((part, index) => {
+            const key =
+              part.type === 'metadata'
+                ? `meta-${message.id}-${part.value.instanceId || index}`
+                : `text-${message.id}-${index}`;
+
+            if (part.type === 'text') {
+              return (
+                <div key={key} className="app-chat__message-content">
+                  <MarkdownRenderer content={part.value || '\u00A0'} />
+                </div>
+              );
+            }
+
+            if (part.type === 'metadata') {
+              const instanceId = part.value.instanceId || `form_${message.id}_${index}`;
+              const formId = `form-${message.id}-${instanceId}`;
+
+              return (
+                <div key={key} className="app-chat__message-form">
+                  <DynamicFormRenderer
+                    formId={formId}
+                    onFormSubmit={async (responseText) => {
+                      if (onSendMessage && responseText.trim()) {
+                        try {
+                          await onSendMessage(responseText);
+                        } catch (error) {
+                          console.error('Failed to send form response:', error);
+                        }
+                      }
+                    }}
+                  />
+                </div>
+              );
+            }
+
+            return null;
+          })}
+
+          {/* Render global CTA button after all metadata parts */}
+          {hasMetadataForms && (
+            <div key={`global-cta-${message.id}`} className="app-chat__message-form-wrapper">
+              <GlobalMetadataSubmit
+                allForms={messageForms}
+                onFormSubmit={async (responseText) => {
+                  if (onSendMessage && responseText.trim()) {
+                    try {
+                      await onSendMessage(responseText);
+                      // Mark metadata as submitted
+                      if (onMetadataSubmit) {
+                        onMetadataSubmit(message.id);
+                      }
+                    } catch (error) {
+                      console.error('Failed to send form response:', error);
+                    }
+                  }
+                }}
+              />
+            </div>
+          )}
+
+          {message.isStreaming && (
+            <span className="app-chat__message-cursor" aria-hidden="true"></span>
+          )}
+          {shouldShowReactions(message) && (
+            <div className="reactionBar">
+              <button type="button" className="reactionBtn" aria-label="Copy">
+                <img src={copyIcon} alt="" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Thumbs up">
+                <img src={thumbsUpIcon} alt="" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Thumbs down">
+                <img src={thumbsDownIcon} alt="" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="Share">
+                <img src={shareIcon} alt="" width="16" height="16" />
+              </button>
+              <button type="button" className="reactionBtn" aria-label="More options">
+                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+              </button>
+            </div>
+          )}
+        </div>
+      );
+
+      return messageContent;
+    }
+
+    // FALLBACK: Old architecture (backward compatibility)
     // Render pre-metadata text, form, and post-metadata text in correct order
     const preMetadataText = message.preMetadataText || '';
     const postMetadataText = message.postMetadataText || '';
     const hasMetadata = !!(preMetadataText || postMetadataText);
-
-    // Post-metadata text will be rendered with markdown support via FormMessagePlugin
 
     // Fallback to content if pre/post metadata not available (backward compatibility)
     const contentToFormat = message.content || '';
@@ -284,12 +423,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
           </div>
         )}
 
-        {/* Post-metadata text will be rendered after form by FormMessagePlugin */}
-
         {message.isStreaming && (
           <span className="app-chat__message-cursor" aria-hidden="true"></span>
         )}
-        {!message.isStreaming && (
+        {shouldShowReactions(message) && (
           <div className="reactionBar">
             <button type="button" className="reactionBtn" aria-label="Copy">
               <img src={copyIcon} alt="" width="16" height="16" />
@@ -334,6 +471,10 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
             }
           }
         }}
+        onMetadataSubmit={(messageId) => {
+          // Mark metadata as submitted for this message
+          onMetadataSubmit?.(messageId);
+        }}
       >
         {messageContent}
       </FormMessagePlugin>
@@ -344,131 +485,138 @@ const ChatPanel: React.FC<ChatPanelProps> = ({
   const headerTitle = 'Chat';
 
   return (
+    <aside className="app-chat">
+      {/* Chat header */}
+      <div className="app-chat__header">
+        <div className="app-chat__header-title">{headerTitle}</div>
+        <div className="app-chat__header-actions">
+          <button
+            type="button"
+            className="app-chat__header-icon-btn"
+            aria-label="Refresh chat"
+            onClick={handleRefreshChat}
+          >
+            <img src={refreshIcon} alt="" width="18" height="18" />
+          </button>
+          <button
+            type="button"
+            className="app-chat__header-icon-btn"
+            aria-label="Close chat"
+            onClick={handleCloseChat}
+          >
+            <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
+          </button>
+        </div>
+      </div>
+
+      {/* Message area */}
+      <div className="app-chat__messages" ref={messagesContainerRef} onScroll={handleScroll}>
+        {isLoading && messages.length === 0 ? (
+          <div className="app-chat__messages-loading">
+            <EllipseLoader size={102} speed={2} />
+          </div>
+        ) : messages.length > 0 ? (
+          <>
+            {messages.map(renderMessage)}
+            {/* Thinking loader - shown when streaming */}
+            {isStreaming && (
+              <div
+                className="app-chat__thinking-loader"
+                aria-live="polite"
+                aria-label="Assistant is thinking"
+              >
+                <div className="app-chat__thinking-loader__spinner-wrapper">
+                  <img
+                    src={loaderIcon}
+                    alt="Loading"
+                    className="app-chat__thinking-loader__spinner-icon"
+                  />
+                </div>
+                <span className="app-chat__thinking-loader__text">Thinking...</span>
+              </div>
+            )}
+            {/* Scroll anchor for auto-scroll */}
+            <div ref={messagesEndRef} />
+          </>
+        ) : (
+          <div className="app-chat__message app-chat__message--assistant">
+            <p className="app-chat__message-text">
+              I see you're currently working with the Citibank account. Would you like help
+              identifying the next best strategic move for this client?
+            </p>
+          </div>
+        )}
+      </div>
+
+      {/* Input area */}
+      <div className="app-chat__input-wrapper">
+        <div className="chatTextareaContainer">
+          <input
+            ref={fileInputRef}
+            type="file"
+            className="app-chat__file-input"
+            onChange={handleFileChange}
+            accept="*/*"
+            aria-label="File upload"
+            disabled={isLoading || isStreaming}
+          />
+          <textarea
+            ref={textareaRef}
+            className="chatTextarea"
+            placeholder="Type here"
+            value={inputValue}
+            onChange={(e) => setInputValue(e.target.value)}
+            onKeyDown={handleInputKeyDown}
+            disabled={isLoading || isStreaming}
+            rows={1}
+          />
+          <div className="chatUtilityRow">
+            <div className="leftUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Attach file"
+                onClick={handleFileUploadClick}
+                disabled={isLoading || isStreaming}
+              >
+                <img src={plusIcon} alt="" width="18" height="18" />
+              </button>
+              <div className="modelBubble">
+                <span className="modelBubble__text">Model</span>
+                <img src={chevronDownIcon} alt="" width="18" height="18" />
+              </div>
+            </div>
+            <div className="rightUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Voice input"
+                disabled={isLoading || isStreaming}
+              >
+                <img src={microphoneIcon} alt="" width="18" height="18" />
+              </button>
+              <button
+                type="button"
+                className="bubbleIcon sendBubble"
+                aria-label="Send"
+                onClick={handleSendMessage}
+                disabled={isLoading || isStreaming || !inputValue.trim()}
+              >
+                <img src={sendIcon} alt="" width="10" height="14" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  );
+};
+
+// Outer component that provides LLMFormProvider context
+const ChatPanel: React.FC<ChatPanelProps> = (props) => {
+  return (
     <LLMFormProvider>
-      <aside className="app-chat">
-        {/* Chat header */}
-        <div className="app-chat__header">
-          <div className="app-chat__header-title">{headerTitle}</div>
-          <div className="app-chat__header-actions">
-            <button
-              type="button"
-              className="app-chat__header-icon-btn"
-              aria-label="Refresh chat"
-              onClick={handleRefreshChat}
-            >
-              <img src={refreshIcon} alt="" width="18" height="18" />
-            </button>
-            <button
-              type="button"
-              className="app-chat__header-icon-btn"
-              aria-label="Close chat"
-              onClick={handleCloseChat}
-            >
-              <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
-            </button>
-          </div>
-        </div>
-
-        {/* Message area */}
-        <div className="app-chat__messages" ref={messagesContainerRef} onScroll={handleScroll}>
-          {isLoading && messages.length === 0 ? (
-            <div className="app-chat__messages-loading">
-              <EllipseLoader size={102} speed={2} />
-            </div>
-          ) : messages.length > 0 ? (
-            <>
-              {messages.map(renderMessage)}
-              {/* Thinking loader - shown when streaming */}
-              {isStreaming && (
-                <div
-                  className="app-chat__thinking-loader"
-                  aria-live="polite"
-                  aria-label="Assistant is thinking"
-                >
-                  <div className="app-chat__thinking-loader__spinner-wrapper">
-                    <img
-                      src={loaderIcon}
-                      alt="Loading"
-                      className="app-chat__thinking-loader__spinner-icon"
-                    />
-                  </div>
-                  <span className="app-chat__thinking-loader__text">Thinking...</span>
-                </div>
-              )}
-              {/* Scroll anchor for auto-scroll */}
-              <div ref={messagesEndRef} />
-            </>
-          ) : (
-            <div className="app-chat__message app-chat__message--assistant">
-              <p className="app-chat__message-text">
-                I see you're currently working with the Citibank account. Would you like help
-                identifying the next best strategic move for this client?
-              </p>
-            </div>
-          )}
-        </div>
-
-        {/* Input area */}
-        <div className="app-chat__input-wrapper">
-          <div className="chatTextareaContainer">
-            <input
-              ref={fileInputRef}
-              type="file"
-              className="app-chat__file-input"
-              onChange={handleFileChange}
-              accept="*/*"
-              aria-label="File upload"
-              disabled={isLoading || isStreaming}
-            />
-            <textarea
-              ref={textareaRef}
-              className="chatTextarea"
-              placeholder="Type here"
-              value={inputValue}
-              onChange={(e) => setInputValue(e.target.value)}
-              onKeyDown={handleInputKeyDown}
-              disabled={isLoading || isStreaming}
-              rows={1}
-            />
-            <div className="chatUtilityRow">
-              <div className="leftUtilities">
-                <button
-                  type="button"
-                  className="bubbleIcon"
-                  aria-label="Attach file"
-                  onClick={handleFileUploadClick}
-                  disabled={isLoading || isStreaming}
-                >
-                  <img src={plusIcon} alt="" width="18" height="18" />
-                </button>
-                <div className="modelBubble">
-                  <span className="modelBubble__text">Model</span>
-                  <img src={chevronDownIcon} alt="" width="18" height="18" />
-                </div>
-              </div>
-              <div className="rightUtilities">
-                <button
-                  type="button"
-                  className="bubbleIcon"
-                  aria-label="Voice input"
-                  disabled={isLoading || isStreaming}
-                >
-                  <img src={microphoneIcon} alt="" width="18" height="18" />
-                </button>
-                <button
-                  type="button"
-                  className="bubbleIcon sendBubble"
-                  aria-label="Send"
-                  onClick={handleSendMessage}
-                  disabled={isLoading || isStreaming || !inputValue.trim()}
-                >
-                  <img src={sendIcon} alt="" width="10" height="14" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </aside>
+      <ChatPanelContent {...props} />
     </LLMFormProvider>
   );
 };

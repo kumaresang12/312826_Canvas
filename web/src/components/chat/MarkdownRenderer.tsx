@@ -2,29 +2,13 @@ import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
+import { normalizeMarkdown } from '../../utils/normalizeMarkdown';
+
 interface MarkdownRendererProps {
   content: string;
   className?: string;
 }
 
-/**
- * Markdown Renderer Component
- *
- * Pure renderer - no preprocessing, no text modification, no formatting logic.
- * Simply passes content to ReactMarkdown and lets it handle rendering.
- *
- * CRITICAL: This component does NOT:
- * - Fix bold syntax
- * - Repair markdown
- * - Normalize text
- * - Restructure lists
- * - Insert line breaks
- * - Touch metadata
- * - Clean or modify content in any way
- *
- * If markdown is broken, it will render as-is (which is correct behavior).
- * Only the backend or stream assembler should fix incomplete markdown.
- */
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className = '' }) => {
   if (!content || content.trim() === '') {
     return null;
@@ -52,7 +36,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
           ),
         }}
       >
-        {content}
+        {normalizeMarkdown(content)}
       </ReactMarkdown>
     </div>
   );

@@ -32,6 +32,7 @@ const AppShell: React.FC = () => {
     resumeSession,
     sendMessage,
     isStreaming,
+    handleMetadataSubmit,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -102,6 +103,7 @@ const AppShell: React.FC = () => {
               isStreaming,
               onSendMessage: sendMessage,
               onCloseChat: handleCloseChat,
+              onMetadataSubmit: handleMetadataSubmit,
             }}
           />
         )}
