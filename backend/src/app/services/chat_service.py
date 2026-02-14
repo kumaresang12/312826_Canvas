@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from app.api.v1 import visualization
 import httpx
 from psycopg.rows import dict_row
 from sqlmodel import Session, desc, select
@@ -608,6 +609,51 @@ async def stream_and_log_chat_completion(
                             event_type = event_data.get("type")
                             # Log every event type and its data
                             logger.info(f"[IH STREAM EVENT] type={event_type} data={data_str}")
+                            if event_type == "journey_run_started":
+                                # Yield the event to frontend immediately
+                                stream_start_event = {
+                                    "type": "stream_start"
+                                }
+                                yield f"data: {json.dumps(stream_start_event)}\n\n"
+                                stream_content_event = {
+                                    "type": "content",
+                                    "content":event_data.get("message")
+                                }
+                                yield f"data: {json.dumps(stream_content_event)}\n\n"
+                                
+                                journey_run_started_event = {
+                                    "type": "system_generated",
+                                    "metadata": {
+                                        "event": "journey_run_started",
+                                        "message": "Journey run has started"
+                                    }
+                                }
+                                yield f"data: {json.dumps(journey_run_started_event)}\n\n"
+                                continue
+                            
+                            if event_type == "journey_run_completed":
+                                
+                                stream_content_event = {
+                                    "type": "content",
+                                    "content":event_data.get("message")
+                                }
+                                yield f"data: {json.dumps(stream_content_event)}\n\n"
+                                
+                                journey_run_completed_event = {
+                                    "type": "system_generated",
+                                    "metadata": {
+                                        "event": "journey_run_completed",
+                                        "message": "Journey run has completed"
+                                    }
+                                }
+                                yield f"data: {json.dumps(journey_run_completed_event)}\n\n"
+                                
+                                stream_content_end = {
+                                    "type": "strem_end"
+                                }
+                                yield f"data: {json.dumps(stream_content_end)}\n\n"
+                                yield "data: [DONE]\n\n"
+                                continue
 
                             # Check for step completion events and save visualization
                             if event_type and event_type.startswith("Step:") and event_type.endswith("_completed") and "output" in event_data:
@@ -727,6 +773,15 @@ async def stream_and_log_chat_completion(
                                                 f"[VIS DEBUG] Saved visualization | message_id={message_id}, "
                                                 f"step_uuid={step_uuid}, journey_id={journey_id_val}"
                                             )
+                                        visualization_event = {
+                                            "type": "system_generated",
+                                            "metadata": {
+                                                "event": f"{event_type}",
+                                                "step_id": str(uuid_step) if uuid_step else None,
+                                                "message": f"{event_type} visualization saved successfully" if uuid_step else f"{event_type} visualization received but not saved due to missing step_id"
+                                            }
+                                        }
+                                        yield f"data: {json.dumps(visualization_event)}\n\n"
 
                                     except Exception as e:
                                         logger.error(f"Failed to save visualization: {e}", exc_info=True)
