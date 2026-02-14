@@ -617,7 +617,7 @@ async def stream_and_log_chat_completion(
                                 yield f"data: {json.dumps(stream_start_event)}\n\n"
                                 stream_content_event = {
                                     "type": "content",
-                                    "content":event_data.get("message")
+                                    "content": f"{event_data.get("message")}\n\n"
                                 }
                                 yield f"data: {json.dumps(stream_content_event)}\n\n"
                                 
@@ -635,7 +635,7 @@ async def stream_and_log_chat_completion(
                                 
                                 stream_content_event = {
                                     "type": "content",
-                                    "content":event_data.get("message")
+                                    "content":f"{event_data.get("message")}\n\n"
                                 }
                                 yield f"data: {json.dumps(stream_content_event)}\n\n"
                                 
