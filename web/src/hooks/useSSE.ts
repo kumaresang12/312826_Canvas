@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken } from '../auth/authUtils';
-import {
-  JOURNEY_CREATED_FROM_STREAM_EVENT,
-  type JourneyCreatedFromStreamDetail,
-} from '../constants/journeyEvents';
 
 export interface SSEMessage {
   type: 'stream_start' | 'content' | 'stream_end' | 'error' | 'system_generated';
@@ -203,32 +199,17 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     // Debug logging: Log before emitting
                     console.info('🚀 LLM SYSTEM EVENT EMITTED:', meta);
 
-                    // Emit global event for other components to handle
+                    // Emit global event for canvas (observer) to handle; chat panel only emits, does not handle
                     window.dispatchEvent(
                       new CustomEvent('llm-system-event', {
                         detail: meta,
                       })
                     );
 
-                    // When journey_created/journey_updated (and we have journey_id or step_uuid), emit for canvas to trigger journey API
-                    const eventName =
-                      meta.event === 'journey_created' || meta.event === 'journey_updated'
-                        ? JOURNEY_CREATED_FROM_STREAM_EVENT
-                        : null;
-                    const journeyId = meta.journey_id ?? meta.journeyId;
-                    const step_UUID = meta.step_uuid ?? meta.stepUuid;
-                    const hasJourneyId = typeof journeyId === 'string' && journeyId.length > 0;
-                    const hasStepUUID = typeof step_UUID === 'string' && step_UUID.length > 0;
-                    if (eventName && (hasJourneyId || hasStepUUID)) {
-                      const detail: JourneyCreatedFromStreamDetail = {
-                        ...(hasJourneyId ? { journeyId: journeyId as string } : {}),
-                        ...(hasStepUUID ? { step_UUID: step_UUID as string } : {}),
-                        projectId: projectId || undefined,
-                        message: typeof meta.message === 'string' ? meta.message : undefined,
-                      };
-                      console.log('[ChatPanel → Canvas] Emitted event', { eventName, detail });
-                      window.dispatchEvent(new CustomEvent(eventName, { detail }));
-                    }
+                    // Treat any system_generated as stream done: clear thinking loader and re-enable input
+                    // so metadata transformation doesn't leave the UI stuck (stream_end may follow)
+                    setIsStreaming(false);
+                    onComplete?.();
 
                     // Do NOT pass to onMessage - system events should not appear in chat
                     continue;

@@ -1,5 +1,5 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   MdAccountTree,
   MdDescription,
@@ -12,9 +12,13 @@ import {
 } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
+import { useGetJourneyDetails, useGetVisualizationByStepId } from '../api/session-api';
+import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
+import { PREVIEW_REQUESTED_FROM_STREAM_EVENT } from '../constants/journeyEvents';
 import { useSession } from '../hooks/useSession';
+import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import ErrorState from './ErrorState';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
@@ -62,6 +66,77 @@ const Canvas: React.FC<CanvasProps> = ({
       journeyId: session?.journeyId ?? undefined,
     });
   }, [projectId, session?.journeyId, openStepConfig]);
+
+  const getJourneyDetails = useGetJourneyDetails();
+  const getVisualizationByStepId = useGetVisualizationByStepId();
+  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+
+  // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const meta = (e as CustomEvent<{
+        event?: string;
+        journey_id?: string;
+        journeyId?: string;
+        step_uuid?: string;
+        stepUuid?: string;
+        project_id?: string;
+        projectId?: string;
+        message?: string;
+      }>).detail;
+      if (!meta || (meta.event !== 'journey_created' && meta.event !== 'journey_updated')) return;
+
+      const journeyId = meta.journey_id ?? meta.journeyId;
+      const step_UUID = meta.step_uuid ?? meta.stepUuid;
+      const effectiveProjectId = meta.project_id ?? meta.projectId ?? session?.projectId;
+
+      if (step_UUID) {
+        window.dispatchEvent(
+          new CustomEvent(PREVIEW_REQUESTED_FROM_STREAM_EVENT, {
+            detail: { step_UUID, projectId: effectiveProjectId },
+          })
+        );
+        getVisualizationByStepId(step_UUID)
+          .then((viz) => {
+            const journeyIdFromViz = viz.journey_id ?? undefined;
+            if (journeyIdFromViz && typeof journeyIdFromViz === 'string') {
+              return getJourneyDetails(journeyIdFromViz, effectiveProjectId);
+            }
+            if (viz.data && typeof viz.data === 'object' && viz.data !== null) {
+              const parsed = parseAndValidateStrategyFlow(viz.data);
+              if (parsed) {
+                loadStrategyFlowFromChat(parsed);
+                return undefined;
+              }
+            }
+            return undefined;
+          })
+          .then((doc) => {
+            if (doc) {
+              const parsed = parseAndValidateStrategyFlow(doc);
+              if (parsed) loadStrategyFlowFromChat(parsed);
+            }
+          })
+          .catch((err) => {
+            console.warn('[Canvas] llm-system-event (step_UUID): failed to fetch visualization/journey:', err);
+          });
+        return;
+      }
+
+      if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
+        getJourneyDetails(journeyId, effectiveProjectId)
+          .then((doc) => {
+            const parsed = parseAndValidateStrategyFlow(doc);
+            if (parsed) loadStrategyFlowFromChat(parsed);
+          })
+          .catch((err) => {
+            console.warn('[Canvas] llm-system-event: failed to fetch journey:', err);
+          });
+      }
+    };
+    window.addEventListener('llm-system-event', handler);
+    return () => window.removeEventListener('llm-system-event', handler);
+  }, [getJourneyDetails, getVisualizationByStepId, loadStrategyFlowFromChat, session?.projectId]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
