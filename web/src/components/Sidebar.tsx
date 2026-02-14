@@ -1,8 +1,8 @@
 import { Typography } from '@reinvention-ai/canvas-core';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { FiFolder } from 'react-icons/fi';
 
-import { useListProjects, type ListProjectResponse } from '../api/session-api';
+// Using static mock projects for sidebar to avoid runtime API errors
 import { useAuth } from '../auth/hooks/useAuth';
 
 const AVATAR_IMAGE = '/images/avatar.svg';
@@ -31,16 +31,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const [activeItem, setActiveItem] = useState('AI Starters');
   const [isProjectsOpen, setIsProjectsOpen] = useState(true);
   const [isChatsOpen, setIsChatsOpen] = useState(true);
-  const [projects, setProjects] = useState<Array<{ project_id: string; project_name: string }>>([]);
-  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
+  const projects = [
+    { project_id: '1', project_name: 'Nexas' },
+    { project_id: '2', project_name: 'British Telecom' },
+    { project_id: '3', project_name: 'Learning' },
+  ];
   const { user } = useAuth();
-  const listProjects = useListProjects();
-  const listProjectsRef = useRef(listProjects);
-
-  // Keep ref updated with latest function
-  useEffect(() => {
-    listProjectsRef.current = listProjects;
-  }, [listProjects]);
 
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
@@ -67,41 +63,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     setIsChatsOpen(!isChatsOpen);
   };
 
-  // Map project names: first 3 projects get specific names
-  const getProjectName = (index: number): string => {
-    const projectNames = ['Nexas', 'British Telecom', 'Learning'];
-    return projectNames[index] || `Project ${index + 1}`;
-  };
-
-  // Fetch projects on mount and when sidebar expands
-  useEffect(() => {
-    if (!isCollapsed && projects.length === 0 && !isLoadingProjects) {
-      setIsLoadingProjects(true);
-      listProjectsRef
-        .current()
-        .then((projectList: ListProjectResponse[]) => {
-          // Map API response to UI structure with specific project names
-          const mappedProjects = projectList.map((project, index) => ({
-            project_id: project.project_id,
-            project_name: getProjectName(index),
-          }));
-          console.log('Fetched projects:', mappedProjects);
-          setProjects(mappedProjects);
-        })
-        .catch((error) => {
-          console.error('Failed to fetch projects:', error);
-          // On error, use mock data as fallback with specific names
-          setProjects([
-            { project_id: '1', project_name: 'Nexas' },
-            { project_id: '2', project_name: 'British Telecom' },
-            { project_id: '3', project_name: 'Learning' },
-          ]);
-        })
-        .finally(() => {
-          setIsLoadingProjects(false);
-        });
-    }
-  }, [isCollapsed, projects.length, isLoadingProjects]);
+  // Projects are mocked above to avoid network/API errors in the sidebar
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
@@ -225,7 +187,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 </button>
                 {isProjectsOpen && (
                   <div className="mt-[var(--spacing-xs)] pl-[var(--spacing-sm)]">
-                    {isLoadingProjects ? null : projects.length > 0 ? (
+                    {projects.length > 0 ? (
                       <div className="flex flex-col gap-[var(--spacing-2xs)]">
                         {projects.map((project) => (
                           <div
