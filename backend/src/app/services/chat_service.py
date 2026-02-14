@@ -13,7 +13,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import DatabaseError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, Journey
+from app.db.models import ChatSession, ConversationHistory, JourneyDraft
 from app.db.postgres import get_connection
 from app.models.chat import IntegrationHubResponse
 from app.services.journey_service import create_journey
@@ -630,32 +630,44 @@ async def stream_and_log_chat_completion(
                                     step_uuid = None
                                     uuid_step = None
 
-                                    def normalize_step_id(val):
-                                        if not val:
-                                            return None
-                                        return str(val).replace("Step:", "").strip()
 
                                     try:
+                                        journey_id_val = None
                                         with Session(engine) as session:
-                                            statement = select(Journey).where(Journey.project_id == project_id).order_by(desc(Journey.created_at))
+                                            statement = select(JourneyDraft).where(JourneyDraft.project_id == project_id).order_by(desc(JourneyDraft.updated_at))
                                             journey = session.exec(statement).first()
 
                                             if journey:
+                                                journey_id_val = getattr(journey, "journey_id", None)
                                                 # Get flow_json safely
                                                 flow_json = getattr(journey, "flow_json", None)
                                                 if flow_json is None:
                                                     flow_json = getattr(journey, "flow", None)
 
-                                                event_step_id = event_data.get("step_id")
+                                                logger.info(f"[VIS DEBUG] flow_json type={type(flow_json)} value={str(flow_json)[:500]}")
 
+                                                # If flow_json is a string, try to parse it
+                                                if isinstance(flow_json, str):
+                                                    import json as _json
+                                                    try:
+                                                        flow_json = _json.loads(flow_json)
+                                                        logger.info("[VIS DEBUG] flow_json successfully parsed from string.")
+                                                    except Exception as e:
+                                                        logger.error(f"[VIS DEBUG] Failed to parse flow_json string: {e}")
+                                                        flow_json = None
+
+                                                event_step_id = event_data.get("step_id")
                                                 logger.info(f"[VIS DEBUG] event_step_id={event_step_id}")
 
                                                 # Find matching step UUID
                                                 if flow_json and event_step_id and isinstance(flow_json, dict):
                                                     steps = flow_json.get("steps", [])
-                                                    logger.info(f"[VIS DEBUG] total_steps={len(steps)}")
 
-                                                    for step_obj in steps:
+                                                    logger.info(f"[VIS DEBUG] total_steps={len(steps)}")
+                                                    logger.info(f"[VIS DEBUG] steps dump: {[{k: v for k, v in step_obj.items()} for step_obj in steps]}")
+
+                                                    for idx, step_obj in enumerate(steps):
+                                                        logger.info(f"[VIS DEBUG] step[{idx}] keys: {list(step_obj.keys())}, values: {step_obj}")
                                                         step_id_val = step_obj.get("step_id")
 
                                                         logger.debug(
@@ -663,7 +675,7 @@ async def stream_and_log_chat_completion(
                                                             f"with event_step_id={event_step_id}"
                                                         )
 
-                                                        if normalize_step_id(step_id_val) == normalize_step_id(event_step_id):
+                                                        if str(step_id_val) == str(event_step_id):
                                                             step_uuid = step_obj.get("id")
                                                             logger.info(f"[VIS DEBUG] matched step_uuid={step_uuid}")
                                                             break
@@ -673,28 +685,31 @@ async def stream_and_log_chat_completion(
                                                             f"[VIS DEBUG] No matching step found for event_step_id={event_step_id}"
                                                         )
 
-                                            # Safe UUID conversion
-                                            if step_uuid:
-                                                try:
-                                                    uuid_step = uuid.UUID(str(step_uuid).strip())
-                                                except (ValueError, TypeError) as e:
-                                                    logger.error(
-                                                        f"[VIS DEBUG] Invalid step_uuid={step_uuid}, error={e}"
-                                                    )
-                                                    uuid_step = None
-                                            else:
-                                                logger.warning(
-                                                    f"[VIS DEBUG] step_uuid is None for event_step_id={event_data.get('step_id')}"
-                                                )
-
-                                            # Always validate message_id too
+                                        # Safe UUID conversion
+                                        if step_uuid:
                                             try:
-                                                message_uuid = uuid.UUID(str(message_id))
+                                                uuid_step = uuid.UUID(str(step_uuid).strip())
                                             except (ValueError, TypeError) as e:
-                                                logger.error(f"[VIS DEBUG] Invalid message_id={message_id}, error={e}")
-                                                raise
+                                                logger.error(
+                                                    f"[VIS DEBUG] Invalid step_uuid={step_uuid}, error={e}"
+                                                )
+                                                uuid_step = None
+                                        else:
+                                            logger.warning(
+                                                f"[VIS DEBUG] step_uuid is None for event_step_id={event_data.get('step_id')}"
+                                            )
 
-                                            vis_service = VisualizationService(session)
+                                        # Always validate message_id too
+                                        try:
+                                            message_uuid = uuid.UUID(str(message_id))
+                                        except (ValueError, TypeError) as e:
+                                            logger.error(f"[VIS DEBUG] Invalid message_id={message_id}, error={e}")
+                                            raise
+
+
+                                        # Open a new session for VisualizationService
+                                        with Session(engine) as vis_session:
+                                            vis_service = VisualizationService(vis_session)
 
                                             if uuid_step is not None:
                                                 vis_service.store_visual_output(
@@ -703,16 +718,15 @@ async def stream_and_log_chat_completion(
                                                     visualization_output=html_output,
                                                     raw_output=event_data,
                                                     step_id=uuid_step,
-                                                    journey_id=journey.journey_id if journey else None,
+                                                    journey_id=journey_id_val,
                                                 )
                                             else:
                                                 logger.warning(f"[VIS DEBUG] Visualization not saved: step_id is None (event_data={event_data})")
-                                                
 
-                                        logger.info(
-                                            f"[VIS DEBUG] Saved visualization | message_id={message_id}, "
-                                            f"step_uuid={step_uuid}, journey_id={journey.journey_id if journey else None}"
-                                        )
+                                            logger.info(
+                                                f"[VIS DEBUG] Saved visualization | message_id={message_id}, "
+                                                f"step_uuid={step_uuid}, journey_id={journey_id_val}"
+                                            )
 
                                     except Exception as e:
                                         logger.error(f"Failed to save visualization: {e}", exc_info=True)
