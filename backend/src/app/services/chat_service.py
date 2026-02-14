@@ -480,7 +480,7 @@ def format_conversation_context(message: str, chat_id: UUID, project_id: UUID) -
             # Filter for chatMessage type only
             chat_messages = [
                 msg for msg in previous_messages
-                if msg.get("type") == "chat_message"
+                # if msg.get("type") == "chat_message"
             ]
 
             # Append conversation history if there are any previous chat messages
@@ -488,7 +488,7 @@ def format_conversation_context(message: str, chat_id: UUID, project_id: UUID) -
                 formatted_content += "\nConversation history:"
                 for msg in chat_messages:
                     role = msg.get("role", "Unknown")
-                    content = msg.get("content", "")
+                    content = msg.get("raw_content", "")
                     formatted_content += f"\n{role}: {content}"
 
     except Exception as e:
@@ -559,6 +559,7 @@ async def stream_and_log_chat_completion(
 
     # Accumulate responses separately
     chatResponse = ""
+    raw_journeyJson = ""
     journeyJson = ""
     model_used = None
     
@@ -601,6 +602,7 @@ async def stream_and_log_chat_completion(
                                 journey_id = await handleIHResponse(
                                     chatResponse=chatResponse,
                                     journeyJson=journeyJson,
+                                    raw_journeyJson=raw_journeyJson,
                                     chat_id=chat_id,
                                     project_id=project_id,
                                     tenant_id=tenant_id,
@@ -637,7 +639,7 @@ async def stream_and_log_chat_completion(
 
                                 # Extract content from delta
                                 content = delta.get("content")
-                                
+                                raw_journeyJson += content if content else ""
                                 if content:
                                     # Check for journey mode markers
                                     if content == journey_offset_marker:
@@ -683,6 +685,7 @@ async def stream_and_log_chat_completion(
 async def handleIHResponse(
     chatResponse: str,
     journeyJson: str,
+    raw_journeyJson: str,
     chat_id: UUID,
     project_id: UUID,
     tenant_id: str,
@@ -733,6 +736,7 @@ async def handleIHResponse(
                 project_id=project_id,
                 tenant_id=tenant_id,
                 message=remaining_content,
+                raw_message=raw_journeyJson,
                 role="Assistant",
                 message_type="chat_message",
                 model_used=model_used,
@@ -761,6 +765,7 @@ async def handleIHResponse(
                 project_id=project_id,
                 tenant_id=tenant_id,
                 message=extracted_json,
+                raw_message=raw_journeyJson,
                 role="Assistant",
                 message_type="journey_json",
                 model_used=model_used,
@@ -881,6 +886,7 @@ def log_conversation_message(
     project_id: UUID,
     tenant_id: str,
     message: str,
+    raw_message: str,
     role: str,
     message_type: str = "chat_message",
     model_used: str | None = None,
@@ -918,8 +924,8 @@ def log_conversation_message(
             cur.execute(
                 """
                 INSERT INTO conversation_history (
-                    message_id, chat_id, project_id, tenant_id, role, content, type, model_used, token_count, created_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                    message_id, chat_id, project_id, tenant_id, role, content, raw_content, type, model_used, token_count, created_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
                 """,
                 (
                     message_id,
@@ -928,6 +934,7 @@ def log_conversation_message(
                     tenant_id,
                     role,
                     message,
+                    raw_message,
                     message_type,
                     model_used,
                     token_count,
@@ -981,7 +988,7 @@ def get_conversation_history(chat_id: str, project_id: str) -> list[dict]:
                 """
                 SELECT
                     message_id::text, chat_id::text, project_id::text, tenant_id,
-                    role, content, type, model_used, token_count, created_at
+                    role, content, raw_content, type, model_used, token_count, created_at
                 FROM conversation_history
                 WHERE chat_id = %s AND project_id = %s
                 ORDER BY created_at ASC
