@@ -1,5 +1,5 @@
 import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   MdAccountTree,
   MdDescription,
@@ -12,9 +12,12 @@ import {
 } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
+import { useGetJourneyDetails } from '../api/session-api';
+import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useSession } from '../hooks/useSession';
+import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import ErrorState from './ErrorState';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
@@ -62,6 +65,44 @@ const Canvas: React.FC<CanvasProps> = ({
       journeyId: session?.journeyId ?? undefined,
     });
   }, [projectId, session?.journeyId, openStepConfig]);
+
+  const getJourneyDetails = useGetJourneyDetails();
+  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+
+  // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const meta = (
+        e as CustomEvent<{
+          event?: string;
+          journey_id?: string;
+          journeyId?: string;
+          step_uuid?: string;
+          stepUuid?: string;
+          project_id?: string;
+          projectId?: string;
+          message?: string;
+        }>
+      ).detail;
+      if (!meta || (meta.event !== 'journey_created' && meta.event !== 'journey_updated')) return;
+
+      const journeyId = meta.journey_id ?? meta.journeyId;
+      const effectiveProjectId = meta.project_id ?? meta.projectId ?? session?.projectId;
+
+      if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
+        getJourneyDetails(journeyId, effectiveProjectId)
+          .then((doc) => {
+            const parsed = parseAndValidateStrategyFlow(doc);
+            if (parsed) loadStrategyFlowFromChat(parsed);
+          })
+          .catch((err) => {
+            console.warn('[Canvas] llm-system-event: failed to fetch journey:', err);
+          });
+      }
+    };
+    window.addEventListener('llm-system-event', handler);
+    return () => window.removeEventListener('llm-system-event', handler);
+  }, [getJourneyDetails, loadStrategyFlowFromChat, session?.projectId]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
@@ -162,7 +203,7 @@ const Canvas: React.FC<CanvasProps> = ({
         </div>
         {error ? (
           <div className="app-canvas__content-body app-canvas__content-body--error">
-            <ErrorState error={error} onRetry={onRetry || (() => { })} />
+            <ErrorState error={error} onRetry={onRetry || (() => {})} />
           </div>
         ) : activeTab === 'journey-canvas' ? (
           <div className="app-canvas__content-body app-canvas__flow-and-detail">

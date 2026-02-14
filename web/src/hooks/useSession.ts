@@ -90,6 +90,7 @@ export const useSession = (): UseSessionReturn => {
   const isCapturingMetadataRef = useRef<boolean>(false); // Whether currently capturing metadata
   const isMetadataCompleteRef = useRef<boolean>(false); // Whether metadata block is complete
   const isInsideJsonBlockRef = useRef<boolean>(false); // Whether currently inside ```json code block
+  const streamEndedRef = useRef<boolean>(false); // True once the thinking phase ends (onComplete ran, e.g. after system_generated); keeps thinking loader hidden
 
   // Extract route params
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
@@ -415,6 +416,18 @@ export const useSession = (): UseSessionReturn => {
 
     if (!session || !messageId) return;
 
+    streamEndedRef.current = true;
+
+    // Hide thinking loader immediately when stream ends (message content may still be typing)
+    setSession((prev) => {
+      if (!prev) return prev;
+      const idx = prev.messages.findIndex((msg) => msg.id === messageId);
+      if (idx === -1) return prev;
+      const updated = [...prev.messages];
+      updated[idx] = { ...updated[idx], isStreaming: false };
+      return { ...prev, messages: updated };
+    });
+
     // 🚨 DO NOT clear queue here
     // let typing finish naturally
 
@@ -678,10 +691,10 @@ export const useSession = (): UseSessionReturn => {
 
         const targetMessage = prev.messages[messageIndex];
 
-        // Update appropriate text field based on metadata state
+        // Once stream has ended, always show message as not streaming so thinking loader stays hidden
         const updatedMessage = {
           ...targetMessage,
-          isStreaming: true,
+          isStreaming: streamEndedRef.current ? false : targetMessage.isStreaming,
         };
 
         // Remove any metadata tags from the chunk before adding to text
@@ -1102,6 +1115,7 @@ export const useSession = (): UseSessionReturn => {
       isCapturingMetadataRef.current = false;
       isMetadataCompleteRef.current = false;
       isInsideJsonBlockRef.current = false; // Reset JSON block state
+      streamEndedRef.current = false;
       streamingMessageIdRef.current = assistantMessageId;
       // Clear typing queue for new message
       typingQueueRef.current = [];
