@@ -1263,13 +1263,18 @@ export const useSession = (): UseSessionReturn => {
         // Try localStorage first for faster recovery (page refresh)
         const storedData = getSessionData<SessionData>(sessionId);
         if (storedData) {
-          // Restore from localStorage immediately for instant UI
-          setSession(storedData);
-          setStatus('ready');
-          // Still fetch from API in background to ensure data freshness
-          resumeSession(sessionId).catch(() => {
-            // If API fails, keep using localStorage data
-          });
+          // Guard: skip setState if already loaded to avoid infinite loop (resumeSession
+          // depends on session/status, so setState would recreate resumeSession and re-trigger this effect)
+          if (session?.sessionId === sessionId && status === 'ready') {
+            // Already loaded - no-op
+          } else {
+            setSession(storedData);
+            setStatus('ready');
+            // Still fetch from API in background to ensure data freshness
+            resumeSession(sessionId).catch(() => {
+              // If API fails, keep using localStorage data
+            });
+          }
         } else {
           resumeSession(sessionId);
         }

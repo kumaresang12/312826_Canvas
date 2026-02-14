@@ -1,12 +1,12 @@
 /**
-* Predefined journey events for chat-panel → canvas interaction.
-* When the chat sends these events (e.g. in message structuredData),
-* the UI triggers an API to fetch journey details and loads the result into the canvas.
-*
-* Two payload shapes are supported:
-* - Internal: { type: 'journey_created' | 'journey_updated', journeyId, phaseId? }
-* - Chat panel emit: { event: 'journey_creation', id: string, message?: string }
-*/
+ * Predefined journey events for chat-panel → canvas interaction.
+ * When the chat sends these events (e.g. in message structuredData),
+ * the UI triggers an API to fetch journey details and loads the result into the canvas.
+ *
+ * Two payload shapes are supported:
+ * - Internal: { type: 'journey_created' | 'journey_updated', journeyId, phaseId? }
+ * - Chat panel emit: { event: 'journey_creation', id: string, message?: string }
+ */
 
 export const JOURNEY_CREATED = 'journey_created';
 export const JOURNEY_UPDATED = 'journey_updated';
@@ -24,6 +24,8 @@ export interface JourneyCreatedFromStreamDetail {
   message?: string;
   /** When present, canvas should call the step/visualization API and trigger agent preview. */
   step_UUID?: string;
+  /** Event type from metadata (e.g., 'step1_completed', 'step2_completed', 'journey_created') */
+  event?: string;
 }
 
 /** Event name: canvas dispatches when stream emit has step_UUID so Preview can fetch agent preview. */
@@ -97,9 +99,9 @@ export function isEventPayload(value: unknown): value is EventPayload {
 }
 
 /**
-* Normalizes either internal or chat-panel payload to JourneyEventPayload.
-* Use when receiving an emit from chat (event + id) or for dev trigger.
-*/
+ * Normalizes either internal or chat-panel payload to JourneyEventPayload.
+ * Use when receiving an emit from chat (event + id) or for dev trigger.
+ */
 export function normalizeToJourneyEventPayload(value: unknown): JourneyEventPayload | null {
   if (isJourneyEventPayload(value)) return value;
   if (isChatJourneyCreationPayload(value)) {
@@ -107,4 +109,3 @@ export function normalizeToJourneyEventPayload(value: unknown): JourneyEventPayl
   }
   return null;
 }
- 
