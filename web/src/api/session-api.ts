@@ -3,6 +3,8 @@
  * Handles all backend API calls for projects and chat sessions
  */
 
+import { useCallback } from 'react';
+
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
 import {
@@ -11,7 +13,6 @@ import {
 } from '../utils/journeyFlowFromApi';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
-
 
 // Set VITE_API_BASE_URL to the backend base URL (e.g. http://172.18.55.219:8000).
 // If unset, requests use relative /v1/* (Vite proxy can forward to backend).
@@ -134,11 +135,14 @@ export interface ChatSessionData {
   project_id: string;
   tenant_id: string;
   user_id: string;
+  title?: string | null;
   status: string;
-  memory_id: string;
+  memory_id: string | null;
   created_at: string;
   last_activity_at: string;
 }
+
+export type ChatSessionListResponse = ChatSessionData[];
 
 export interface GetChatSessionResponse {
   data: ChatSessionData | null;
@@ -251,6 +255,47 @@ export function useCreateChatSession() {
 }
 
 // ============================================================================
+// LIST CHAT SESSIONS API
+// ============================================================================
+
+/**
+ * List chat sessions
+ * GET /v1/chat-sessions
+ */
+export function useListChatSessions() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ChatSessionListResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ChatSessionListResponse = await response.json();
+    return data;
+  }, [user]);
+}
+
+// ============================================================================
 // JOURNEY API (for chat → canvas: fetch journey details by id)
 // ============================================================================
 
@@ -351,16 +396,13 @@ export function useGetVisualizationByStepId() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(
-      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
+    const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -466,12 +508,12 @@ export interface AgentPreviewResponse {
 }
 
 /**
-* Get agent preview HTML using the existing visualization endpoint
-* GET /v1/visualization/{step_id}
-* 
-* Note: This uses the existing visualization endpoint. Only stepId is required.
-* Other parameters (projectId, messageId, visualizationId) are ignored but kept for backward compatibility.
-*/
+ * Get agent preview HTML using the existing visualization endpoint
+ * GET /v1/visualization/{step_id}
+ *
+ * Note: This uses the existing visualization endpoint. Only stepId is required.
+ * Other parameters (projectId, messageId, visualizationId) are ignored but kept for backward compatibility.
+ */
 export function useGetAgentPreview() {
   const { user } = useAuth();
 

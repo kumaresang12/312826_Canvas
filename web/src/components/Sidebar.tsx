@@ -1,6 +1,8 @@
 import { Typography } from '@reinvention-ai/canvas-core';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
+import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 
 const AVATAR_IMAGE = '/images/avatar.svg';
@@ -27,7 +29,13 @@ const getCssVarPx = (name: string, fallback: number) => {
 const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMenuOpen }) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState('AI Starters');
+  const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
+  const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
+  const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
+  const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
   const { user } = useAuth();
+  const listChatSessions = useListChatSessions();
+  const navigate = useNavigate();
 
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
@@ -47,8 +55,42 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   };
 
   const handleRecentChatsToggle = () => {
-    // TODO: Implement toggling of the recent chats section
+    setIsRecentChatsOpen((prev) => !prev);
   };
+
+  useEffect(() => {
+    let isMounted = true;
+
+    if (isCollapsed || !isRecentChatsOpen) {
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    const loadRecentChats = async () => {
+      try {
+        setIsLoadingRecentChats(true);
+        setRecentChatsError(null);
+        const sessions = await listChatSessions();
+        if (!isMounted) return;
+        setRecentChats(sessions || []);
+      } catch (error) {
+        if (!isMounted) return;
+        const message = error instanceof Error ? error.message : 'Failed to load recent chats';
+        setRecentChatsError(message);
+      } finally {
+        if (isMounted) {
+          setIsLoadingRecentChats(false);
+        }
+      }
+    };
+
+    loadRecentChats();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isCollapsed, isRecentChatsOpen, listChatSessions]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
@@ -70,6 +112,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       className={`
         sidebar-container group overflow-visible h-full
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
+        col-[1] row-[2] self-stretch
         transition-all duration-[var(--transition-slow)] ease-in-out
         ${
           isCollapsed
@@ -149,10 +192,13 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
                 onClick={handleRecentChatsToggle}
                 aria-label="Toggle recent chats"
+                aria-expanded={isRecentChatsOpen}
               >
                 <span className="font-normal">Recent Chats</span>
                 <svg
-                  className="text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)]"
+                  className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
+                    isRecentChatsOpen ? 'rotate-180' : 'rotate-0'
+                  }`}
                   viewBox="0 0 20 20"
                   fill="none"
                   aria-hidden="true"
@@ -166,6 +212,60 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   />
                 </svg>
               </button>
+              {isRecentChatsOpen && (
+                <div className="mt-[var(--spacing-2xs)] pl-[var(--spacing-sm)]">
+                  {isLoadingRecentChats && (
+                    <Typography
+                      variant="caption"
+                      className="text-[var(--color-text-tertiary)]"
+                      as="div"
+                    >
+                      Loading...
+                    </Typography>
+                  )}
+                  {!isLoadingRecentChats && recentChatsError && (
+                    <Typography variant="caption" className="text-[var(--color-danger)]" as="div">
+                      {recentChatsError}
+                    </Typography>
+                  )}
+                  {!isLoadingRecentChats && !recentChatsError && recentChats.length === 0 && (
+                    <Typography
+                      variant="caption"
+                      className="text-[var(--color-text-tertiary)]"
+                      as="div"
+                    >
+                      No recent chats
+                    </Typography>
+                  )}
+                  {!isLoadingRecentChats && !recentChatsError && recentChats.length > 0 && (
+                    <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                      {recentChats.map((chat, index) => (
+                        <button
+                          key={chat.chat_id || `${chat.project_id}-${index}`}
+                          type="button"
+                          className="flex flex-col items-start px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
+                          onClick={() => {
+                            if (!chat.project_id || !chat.chat_id) return;
+                            navigate(`/playground/${chat.project_id}`, {
+                              state: {
+                                sessionId: chat.chat_id,
+                              },
+                            });
+                          }}
+                        >
+                          <Typography
+                            variant="body-sm"
+                            className="text-[var(--color-text-primary)]"
+                            as="div"
+                          >
+                            {chat.title || `Chat ${index + 1}`}
+                          </Typography>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -224,7 +324,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           absolute top-1/2 -translate-y-1/2 w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)] 
           bg-[var(--color-bg-canvas)] border border-[var(--color-border-default)]
           rounded-full flex items-center justify-center cursor-pointer
-          text-[var(--color-text-secondary)] shadow-md z-50
+          text-[var(--color-text-secondary)] shadow-md z-10
           transition-all duration-[var(--transition-base)] ease-in-out 
           hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)] hover:shadow-lg
           ${isCollapsed ? '-right-[var(--size-sidebar-collapse-offset)]' : '-right-[var(--size-sidebar-collapse-offset)]'}
