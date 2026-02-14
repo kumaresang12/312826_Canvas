@@ -615,9 +615,10 @@ async def stream_and_log_chat_completion(
                                     "type": "stream_start"
                                 }
                                 yield f"data: {json.dumps(stream_start_event)}\n\n"
+                                content = event_data.get("message")
                                 stream_content_event = {
                                     "type": "content",
-                                    "content": f"{event_data.get("message")}\n\n"
+                                    "content": f"{content}\n\n"
                                 }
                                 yield f"data: {json.dumps(stream_content_event)}\n\n"
                                 
@@ -632,10 +633,10 @@ async def stream_and_log_chat_completion(
                                 continue
                             
                             if event_type == "journey_run_completed":
-                                
+                                content = event_data.get("message")
                                 stream_content_event = {
                                     "type": "content",
-                                    "content":f"{event_data.get("message")}\n\n"
+                                    "content":f"{content}\n\n"
                                 }
                                 yield f"data: {json.dumps(stream_content_event)}\n\n"
                                 
