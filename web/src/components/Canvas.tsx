@@ -16,7 +16,6 @@ import { useGetJourneyDetails } from '../api/session-api';
 import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
-import { PREVIEW_REQUESTED_FROM_STREAM_EVENT } from '../constants/journeyEvents';
 import { useSession } from '../hooks/useSession';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
@@ -86,17 +85,7 @@ const Canvas: React.FC<CanvasProps> = ({
       if (!meta || (meta.event !== 'journey_created' && meta.event !== 'journey_updated')) return;
 
       const journeyId = meta.journey_id ?? meta.journeyId;
-      const step_UUID = meta.step_uuid ?? meta.stepUuid;
       const effectiveProjectId = meta.project_id ?? meta.projectId ?? session?.projectId;
-
-      if (step_UUID) {
-        window.dispatchEvent(
-          new CustomEvent(PREVIEW_REQUESTED_FROM_STREAM_EVENT, {
-            detail: { step_UUID, projectId: effectiveProjectId },
-          })
-        );
-        return;
-      }
 
       if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
         getJourneyDetails(journeyId, effectiveProjectId)

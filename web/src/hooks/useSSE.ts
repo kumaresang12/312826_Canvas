@@ -206,8 +206,10 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                       })
                     );
 
-                    // Treat any system_generated as stream done: clear thinking loader and re-enable input
-                    // so metadata transformation doesn't leave the UI stuck (stream_end may follow)
+                    // system_generated marks the end of the "thinking" phase: hide the loader and re-enable input.
+                    // The stream may not be fully complete—stream_end may follow, and content chunks can still
+                    // arrive after this event. We clear streaming state here so the UI does not stay stuck
+                    // waiting for a final stream_end that might be delayed or missing.
                     setIsStreaming(false);
                     onComplete?.();
 

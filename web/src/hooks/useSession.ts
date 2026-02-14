@@ -90,7 +90,7 @@ export const useSession = (): UseSessionReturn => {
   const isCapturingMetadataRef = useRef<boolean>(false); // Whether currently capturing metadata
   const isMetadataCompleteRef = useRef<boolean>(false); // Whether metadata block is complete
   const isInsideJsonBlockRef = useRef<boolean>(false); // Whether currently inside ```json code block
-  const streamEndedRef = useRef<boolean>(false); // True once stream_end/onComplete ran – keeps thinking loader hidden
+  const streamEndedRef = useRef<boolean>(false); // True once the thinking phase ends (onComplete ran, e.g. after system_generated); keeps thinking loader hidden
 
   // Extract route params
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
