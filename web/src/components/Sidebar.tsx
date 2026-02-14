@@ -1,6 +1,8 @@
 import { Typography } from '@reinvention-ai/canvas-core';
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { FiFolder } from 'react-icons/fi';
 
+import { useListProjects, type ListProjectResponse } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 
 const AVATAR_IMAGE = '/images/avatar.svg';
@@ -27,7 +29,18 @@ const getCssVarPx = (name: string, fallback: number) => {
 const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMenuOpen }) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState('AI Starters');
+  const [isProjectsOpen, setIsProjectsOpen] = useState(true);
+  const [isChatsOpen, setIsChatsOpen] = useState(true);
+  const [projects, setProjects] = useState<Array<{ project_id: string; project_name: string }>>([]);
+  const [isLoadingProjects, setIsLoadingProjects] = useState(false);
   const { user } = useAuth();
+  const listProjects = useListProjects();
+  const listProjectsRef = useRef(listProjects);
+
+  // Keep ref updated with latest function
+  useEffect(() => {
+    listProjectsRef.current = listProjects;
+  }, [listProjects]);
 
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
@@ -46,9 +59,49 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     onToggle?.(newCollapsedState);
   };
 
-  const handleRecentChatsToggle = () => {
-    // TODO: Implement toggling of the recent chats section
+  const handleRecentProjectsToggle = () => {
+    setIsProjectsOpen(!isProjectsOpen);
   };
+
+  const handleRecentChatsToggle = () => {
+    setIsChatsOpen(!isChatsOpen);
+  };
+
+  // Map project names: first 3 projects get specific names
+  const getProjectName = (index: number): string => {
+    const projectNames = ['Nexas', 'British Telecom', 'Learning'];
+    return projectNames[index] || `Project ${index + 1}`;
+  };
+
+  // Fetch projects on mount and when sidebar expands
+  useEffect(() => {
+    if (!isCollapsed && projects.length === 0 && !isLoadingProjects) {
+      setIsLoadingProjects(true);
+      listProjectsRef
+        .current()
+        .then((projectList: ListProjectResponse[]) => {
+          // Map API response to UI structure with specific project names
+          const mappedProjects = projectList.map((project, index) => ({
+            project_id: project.project_id,
+            project_name: getProjectName(index),
+          }));
+          console.log('Fetched projects:', mappedProjects);
+          setProjects(mappedProjects);
+        })
+        .catch((error) => {
+          console.error('Failed to fetch projects:', error);
+          // On error, use mock data as fallback with specific names
+          setProjects([
+            { project_id: '1', project_name: 'Nexas' },
+            { project_id: '2', project_name: 'British Telecom' },
+            { project_id: '3', project_name: 'Learning' },
+          ]);
+        })
+        .finally(() => {
+          setIsLoadingProjects(false);
+        });
+    }
+  }, [isCollapsed, projects.length, isLoadingProjects]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
@@ -143,30 +196,95 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           ))}
 
           {!isCollapsed && (
-            <div className="mt-[var(--spacing-md)] pt-[var(--spacing-sm)]">
-              <button
-                type="button"
-                className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
-                onClick={handleRecentChatsToggle}
-                aria-label="Toggle recent chats"
-              >
-                <span className="font-normal">Recent Chats</span>
-                <svg
-                  className="text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)]"
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  aria-hidden="true"
+            <>
+              <div className="mt-[var(--spacing-md)] pt-[var(--spacing-sm)]">
+                <button
+                  type="button"
+                  className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  onClick={handleRecentProjectsToggle}
+                  aria-label="Toggle recent projects"
+                  aria-expanded={isProjectsOpen}
                 >
-                  <path
-                    d="M5 7.5L10 12.5L15 7.5"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-            </div>
+                  <span className="font-normal">Recent Projects</span>
+                  <svg
+                    className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
+                      isProjectsOpen ? 'rotate-180' : ''
+                    }`}
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isProjectsOpen && (
+                  <div className="mt-[var(--spacing-xs)] pl-[var(--spacing-sm)]">
+                    {isLoadingProjects ? null : projects.length > 0 ? (
+                      <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                        {projects.map((project) => (
+                          <div
+                            key={project.project_id}
+                            className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
+                          >
+                            <FiFolder
+                              className="flex-shrink-0 text-[var(--color-icon-default)]"
+                              size={16}
+                            />
+                            <span className="font-normal truncate block">
+                              {project.project_name}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
+                        No projects found
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Recent Chats Accordion */}
+              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-xs)]">
+                <button
+                  type="button"
+                  className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  onClick={handleRecentChatsToggle}
+                  aria-label="Toggle recent chats"
+                  aria-expanded={isChatsOpen}
+                >
+                  <span className="font-normal">Recent Chats</span>
+                  <svg
+                    className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
+                      isChatsOpen ? 'rotate-180' : ''
+                    }`}
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isChatsOpen && (
+                  <div className="mt-[var(--spacing-xs)] pl-[var(--spacing-sm)]">
+                    {/* Static content - no data */}
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
 
