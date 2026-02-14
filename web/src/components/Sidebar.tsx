@@ -167,7 +167,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="font-normal">Recent Projects</span>
+                  <span className="font-normal">Projects</span>
                   <svg
                     className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
                       isProjectsOpen ? 'rotate-180' : ''
