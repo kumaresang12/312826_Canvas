@@ -6,15 +6,19 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from app.api.v1 import visualization
 import httpx
 from psycopg.rows import dict_row
+from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.core.config import settings
-from app.db.models import ChatSession, ConversationHistory
+from app.db.engine import engine
+from app.db.models import ChatSession, ConversationHistory, JourneyDraft
 from app.db.postgres import get_connection
 from app.models.chat import IntegrationHubResponse
 from app.services.journey_service import create_journey
+from app.services.visualization_service import VisualizationService
 
 logger = logging.getLogger(__name__)
 
@@ -280,7 +284,6 @@ async def stream_chat_completion(message: str) -> AsyncGenerator[str, None]:
 
                 async for line in response.aiter_lines():
                     if line.startswith("data: "):
-                        # Extract JSON after "data: " prefix
                         data_str = line[6:]
 
                         if data_str == "[DONE]":
@@ -289,17 +292,20 @@ async def stream_chat_completion(message: str) -> AsyncGenerator[str, None]:
 
                         try:
                             event_data = json.loads(data_str)
-
-                            # Filter to only include type and content
-                            filtered_event = {"type": event_data.get("type")}
-
-                            # Add content if present
-                            if "content" in event_data:
-                                filtered_event["content"] = event_data["content"]
-
-                            # Format as SSE
-                            yield f"data: {json.dumps(filtered_event)}\n\n"
-
+                            event_type = event_data.get("type")
+                            logger.info("[IH STREAM EVENT] type=%s data=%s", event_type, data_str)
+                            if event_type is None:
+                                # Filter to only include type and content (legacy behavior)
+                                filtered_event = {"type": event_data.get("type")}
+                                if "content" in event_data:
+                                    filtered_event["content"] = event_data["content"]
+                                yield f"data: {json.dumps(filtered_event)}\n\n"
+                            else:
+                                # Yield all journey events as soon as they arrive
+                                yield f"data: {json.dumps(event_data)}\n\n"
+                                # Stop streaming if journey_run_completed is received
+                                if event_type == "journey_run_completed":
+                                    break
                         except json.JSONDecodeError as e:
                             logger.warning("Failed to parse stream event: %s", e)
                             continue
@@ -383,14 +389,15 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
 
         # Build step object in target format
         step = {
-            "id": f"step-{step_num}",
+            "id": str(uuid.uuid4()),
             "phaseId": None,
             "parentStepId": None,
             "order": step_num,
             "stepIndex": step_num,
             "phaseTitle": None,
             "phaseDescription": None,
-            "stepNo": f"{step_num}",
+            "stepNo":f"{step_num}",
+            "step_id": f"{step_number_str}",
             "stepName": match.get("stepName", ""),
             "stepDescription": match.get("stepDescription", ""),
             "stepPre-Requisite": None,
@@ -528,19 +535,32 @@ async def stream_and_log_chat_completion(
     Raises:
         httpx.HTTPError: If the request to Integration Hub fails
     """
-    # Format conversation context with history
-    formatted_content = format_conversation_context(message, chat_id, project_id)
+    # Retrieve conversation history
+    history = get_conversation_history(str(chat_id), str(project_id))
+    
+    # Build messages array with full conversation history, normalizing role
+    messages = []
+    for msg in history:
+        role = msg["role"].lower()
+        if role not in ("user", "assistant"):
+            continue  # skip invalid roles
+        messages.append({
+            "role": role,
+            "content": msg.get("raw_content") or msg["content"]
+        })
+
+    # Add the current user message only if it's not already the last message in history
+    if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
+        messages.append({
+            "role": "user",
+            "content": message
+        })
     
     # Build the request payload
     payload = {
-        "messages": [
-            {
-                "role": "user",
-                "content": formatted_content,
-                "chat_session_id": str(chat_id),
-            }
-        ],
+        "messages": messages,
         "stream": True,
+        "agentic_mode": True,
     }
 
     logger.info("\n\nPayload: %s\n\n", payload)
@@ -587,6 +607,185 @@ async def stream_and_log_chat_completion(
                         try:
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
+                            # Log every event type and its data
+                            logger.info(f"[IH STREAM EVENT] type={event_type} data={data_str}")
+                            if event_type == "journey_run_started":
+                                # Yield the event to frontend immediately
+                                stream_start_event = {
+                                    "type": "stream_start"
+                                }
+                                yield f"data: {json.dumps(stream_start_event)}\n\n"
+                                content = event_data.get("message")
+                                stream_content_event = {
+                                    "type": "content",
+                                    "content": f"{content}\n\n"
+                                }
+                                yield f"data: {json.dumps(stream_content_event)}\n\n"
+                                
+                                journey_run_started_event = {
+                                    "type": "system_generated",
+                                    "metadata": {
+                                        "event": "journey_run_started",
+                                        "message": "Journey run has started"
+                                    }
+                                }
+                                yield f"data: {json.dumps(journey_run_started_event)}\n\n"
+                                continue
+                            
+                            if event_type == "journey_run_completed":
+                                content = event_data.get("message")
+                                stream_content_event = {
+                                    "type": "content",
+                                    "content":f"{content}\n\n"
+                                }
+                                yield f"data: {json.dumps(stream_content_event)}\n\n"
+                                
+                                journey_run_completed_event = {
+                                    "type": "system_generated",
+                                    "metadata": {
+                                        "event": "journey_run_completed",
+                                        "message": "Journey run has completed"
+                                    }
+                                }
+                                yield f"data: {json.dumps(journey_run_completed_event)}\n\n"
+                                
+                                stream_content_end = {
+                                    "type": "strem_end"
+                                }
+                                yield f"data: {json.dumps(stream_content_end)}\n\n"
+                                yield "data: [DONE]\n\n"
+                                continue
+
+                            # Check for step completion events and save visualization
+                            if event_type and event_type.startswith("Step:") and event_type.endswith("_completed") and "output" in event_data:
+                                html_output = event_data["output"]
+                                if html_output and isinstance(html_output, str):
+                                    # Log as conversation message
+                                    message_id = log_conversation_message(
+                                        chat_id=chat_id,
+                                        project_id=project_id,
+                                        tenant_id=tenant_id,
+                                        message=html_output,
+                                        raw_message=json.dumps(event_data),
+                                        role="Assistant",
+                                        message_type="visualization",
+                                        model_used=model_used,
+                                    )
+                                    # Save visualization
+                                    journey = None
+                                    flow_json = None
+                                    step_uuid = None
+                                    uuid_step = None
+
+
+                                    try:
+                                        journey_id_val = None
+                                        with Session(engine) as session:
+                                            statement = select(JourneyDraft).where(JourneyDraft.project_id == project_id).order_by(desc(JourneyDraft.updated_at))
+                                            journey = session.exec(statement).first()
+
+                                            if journey:
+                                                journey_id_val = getattr(journey, "journey_id", None)
+                                                # Get flow_json safely
+                                                flow_json = getattr(journey, "flow_json", None)
+                                                if flow_json is None:
+                                                    flow_json = getattr(journey, "flow", None)
+
+                                                logger.info(f"[VIS DEBUG] flow_json type={type(flow_json)} value={str(flow_json)[:500]}")
+
+                                                # If flow_json is a string, try to parse it
+                                                if isinstance(flow_json, str):
+                                                    import json as _json
+                                                    try:
+                                                        flow_json = _json.loads(flow_json)
+                                                        logger.info("[VIS DEBUG] flow_json successfully parsed from string.")
+                                                    except Exception as e:
+                                                        logger.error(f"[VIS DEBUG] Failed to parse flow_json string: {e}")
+                                                        flow_json = None
+
+                                                event_step_id = event_data.get("step_id")
+                                                logger.info(f"[VIS DEBUG] event_step_id={event_step_id}")
+
+                                                # Find matching step UUID
+                                                if flow_json and event_step_id and isinstance(flow_json, dict):
+                                                    steps = flow_json.get("steps", [])
+
+                                                    logger.info(f"[VIS DEBUG] total_steps={len(steps)}")
+                                                    logger.info(f"[VIS DEBUG] steps dump: {[{k: v for k, v in step_obj.items()} for step_obj in steps]}")
+
+                                                    for idx, step_obj in enumerate(steps):
+                                                        logger.info(f"[VIS DEBUG] step[{idx}] keys: {list(step_obj.keys())}, values: {step_obj}")
+                                                        step_id_val = step_obj.get("step_id")
+
+                                                        logger.debug(
+                                                            f"[VIS DEBUG] comparing step_id={step_id_val} "
+                                                            f"with event_step_id={event_step_id}"
+                                                        )
+
+                                                        if str(step_id_val) == str(event_step_id):
+                                                            step_uuid = step_obj.get("id")
+                                                            logger.info(f"[VIS DEBUG] matched step_uuid={step_uuid}")
+                                                            break
+
+                                                    if not step_uuid:
+                                                        logger.warning(
+                                                            f"[VIS DEBUG] No matching step found for event_step_id={event_step_id}"
+                                                        )
+
+                                        # Safe UUID conversion
+                                        if step_uuid:
+                                            try:
+                                                uuid_step = uuid.UUID(str(step_uuid).strip())
+                                            except (ValueError, TypeError) as e:
+                                                logger.error(
+                                                    f"[VIS DEBUG] Invalid step_uuid={step_uuid}, error={e}"
+                                                )
+                                                uuid_step = None
+                                        else:
+                                            logger.warning(
+                                                f"[VIS DEBUG] step_uuid is None for event_step_id={event_data.get('step_id')}"
+                                            )
+
+                                        # Always validate message_id too
+                                        try:
+                                            message_uuid = uuid.UUID(str(message_id))
+                                        except (ValueError, TypeError) as e:
+                                            logger.error(f"[VIS DEBUG] Invalid message_id={message_id}, error={e}")
+                                            raise
+
+
+                                        # Open a new session for VisualizationService
+                                        with Session(engine) as vis_session:
+                                            vis_service = VisualizationService(vis_session)
+
+                                            if uuid_step is not None:
+                                                vis_service.store_visual_output(
+                                                    message_id=message_uuid,
+                                                    visualization_type="html",
+                                                    visualization_output=html_output,
+                                                    raw_output=event_data,
+                                                    step_id=uuid_step,
+                                                    journey_id=journey_id_val,
+                                                )
+                                            else:
+                                                logger.warning(f"[VIS DEBUG] Visualization not saved: step_id is None (event_data={event_data})")
+
+                                            logger.info(
+                                                f"[VIS DEBUG] Saved visualization | message_id={message_id}, "
+                                                f"step_uuid={step_uuid}, journey_id={journey_id_val}"
+                                            )
+                                        visualization_event = {
+                                            "type": "system_generated",
+                                            "metadata": {
+                                                "event": f"{event_type}",
+                                                "step_id": str(uuid_step) if uuid_step else None,
+                                                "message": f"{event_type} visualization saved successfully" if uuid_step else f"{event_type} visualization received but not saved due to missing step_id"
+                                            }
+                                        }
+                                        yield f"data: {json.dumps(visualization_event)}\n\n"
+
+                                    except Exception as e:
+                                        logger.error(f"Failed to save visualization: {e}", exc_info=True)
 
                             # Handle stream_start event
                             if event_type == "stream_start":
