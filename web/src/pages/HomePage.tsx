@@ -103,16 +103,16 @@ const HomePage: React.FC = () => {
         state: { initialMessage: trimmedValue },
       });
     } catch (error) {
-      console.error('Failed to create project:', error);
+      console.error('Failed to create session:', error);
       // Stop loader and re-enable input
       setIsFullscreenLoading(false);
       // Show inline error message
       setErrorMessage(
-        error instanceof Error ? error.message : 'Unable to create project. Please try again.'
+        error instanceof Error ? error.message : 'Unable to create session. Please try again.'
       );
       setErrorToast({
-        title: 'Failed to start project',
-        message: 'Unable to create a new project. Please try again.',
+        title: 'Failed to start session',
+        message: 'Unable to create a new session. Please try again.',
       });
     }
     // Note: Don't set isFullscreenLoading to false on success - navigation will unmount component
@@ -122,17 +122,17 @@ const HomePage: React.FC = () => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
-      // Create project via API
+      // Create session via API
       const response = await createProject();
 
       // Navigate to playground with project_id (no message for feature card clicks)
       navigate(`/playground/${response.project_id}`);
     } catch (error) {
-      console.error('Failed to create project:', error);
+      console.error('Failed to create session:', error);
       setIsFullscreenLoading(false);
       setErrorToast({
-        title: 'Failed to start project',
-        message: 'Unable to create a new project. Please try again.',
+        title: 'Failed to start session',
+        message: 'Unable to create a new session. Please try again.',
       });
     }
   };
@@ -193,11 +193,11 @@ const HomePage: React.FC = () => {
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-canvas/40 backdrop-blur-sm"
           aria-busy="true"
           role="status"
-          aria-label="Creating project..."
+          aria-label="Creating session..."
         >
           <EllipseLoader />
           <Typography variant="body-lg" className="mt-4">
-            Creating project...
+            Creating session...
           </Typography>
         </div>
       )}

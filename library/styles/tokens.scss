@@ -52,6 +52,9 @@
   --color-icon-default: #808283;
   --color-icon-primary: #1a2842;
 
+  /* Filter to tint img/svg to icon color (use when color cannot be applied directly) */
+  --filter-icon-default: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) hue-rotate(180deg);
+
   /* ======================================================
      BACKGROUND COLORS
      ====================================================== */
@@ -258,6 +261,12 @@
   --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.1);
   --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-dropdown: 0 4px 12px rgba(0, 0, 0, 0.12);
+
+  /* Convenience color tokens used by components that previously inlined literals.
+     These preserve current visuals while allowing styles to reference tokens only. */
+  --color-shadow-weak: rgba(0, 0, 0, 0.08);
+  --color-bg-muted-alt: #f3f4f6;
+  --color-border-default-alt: #e5e7eb;
 
   /* ======================================================
      TRANSITIONS
