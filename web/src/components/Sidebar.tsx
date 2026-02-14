@@ -1,8 +1,10 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useState } from 'react';
+import { FiFolder } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
+// Using static mock projects for sidebar to avoid runtime API errors
 import { useAuth } from '../auth/hooks/useAuth';
 
 const AVATAR_IMAGE = '/images/avatar.svg';
@@ -33,6 +35,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
+  const [isProjectsOpen, setIsProjectsOpen] = useState(true);
+  const projects = [
+    { project_id: '1', project_name: 'Nexas' },
+    { project_id: '2', project_name: 'British Telecom' },
+    { project_id: '3', project_name: 'Learning' },
+  ];
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
@@ -52,6 +60,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     const newCollapsedState = !isCollapsed;
     setIsCollapsed(newCollapsedState);
     onToggle?.(newCollapsedState);
+  };
+
+  const handleRecentProjectsToggle = () => {
+    setIsProjectsOpen(!isProjectsOpen);
   };
 
   const handleRecentChatsToggle = () => {
@@ -186,87 +198,144 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           ))}
 
           {!isCollapsed && (
-            <div className="mt-[var(--spacing-md)] pt-[var(--spacing-sm)]">
-              <button
-                type="button"
-                className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
-                onClick={handleRecentChatsToggle}
-                aria-label="Toggle recent chats"
-                aria-expanded={isRecentChatsOpen}
-              >
-                <span className="font-normal text-[var(--font-size-body-sm)]">Recent Chats</span>
-                <svg
-                  className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
-                    isRecentChatsOpen ? 'rotate-180' : 'rotate-0'
-                  }`}
-                  viewBox="0 0 20 20"
-                  fill="none"
-                  aria-hidden="true"
+            <>
+              <div className="mt-[var(--spacing-md)] pt-[var(--spacing-sm)]">
+                <button
+                  type="button"
+                  className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  onClick={handleRecentProjectsToggle}
+                  aria-label="Toggle recent projects"
+                  aria-expanded={isProjectsOpen}
                 >
-                  <path
-                    d="M5 7.5L10 12.5L15 7.5"
-                    stroke="currentColor"
-                    strokeWidth="1.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                </svg>
-              </button>
-              {isRecentChatsOpen && (
-                <div className="mt-[var(--spacing-2xs)] pl-[var(--spacing-sm)]">
-                  {isLoadingRecentChats && (
-                    <Typography
-                      variant="caption"
-                      className="text-[var(--color-text-tertiary)]"
-                      as="div"
-                    >
-                      Loading...
-                    </Typography>
-                  )}
-                  {!isLoadingRecentChats && recentChatsError && (
-                    <Typography variant="caption" className="text-[var(--color-danger)]" as="div">
-                      {recentChatsError}
-                    </Typography>
-                  )}
-                  {!isLoadingRecentChats && !recentChatsError && recentChats.length === 0 && (
-                    <Typography
-                      variant="caption"
-                      className="text-[var(--color-text-tertiary)]"
-                      as="div"
-                    >
-                      No recent chats
-                    </Typography>
-                  )}
-                  {!isLoadingRecentChats && !recentChatsError && recentChats.length > 0 && (
-                    <div className="flex flex-col gap-[var(--spacing-2xs)]">
-                      {recentChats
-                        .filter((chat): chat is ChatSessionData & { chat_id: string } =>
-                          Boolean(chat.chat_id)
-                        )
-                        .map((chat, index) => (
-                          <button
-                            key={chat.chat_id}
-                            type="button"
-                            className="flex flex-col items-start px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
-                            onClick={() => {
-                              if (!chat.project_id || !chat.chat_id) return;
-                              navigate(`/playground/${chat.project_id}`, {
-                                state: {
-                                  sessionId: chat.chat_id,
-                                },
-                              });
-                            }}
+                  <span className="font-normal">Projects</span>
+                  <svg
+                    className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
+                      isProjectsOpen ? 'rotate-180' : ''
+                    }`}
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isProjectsOpen && (
+                  <div className="mt-[var(--spacing-xs)] pl-[var(--spacing-sm)]">
+                    {projects.length > 0 ? (
+                      <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                        {projects.map((project) => (
+                          <div
+                            key={project.project_id}
+                            className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
                           >
-                            <span className="font-normal text-[var(--font-size-body-sm)]">
-                              {chat.title || `Chat ${index + 1}`}
+                            <FiFolder
+                              className="flex-shrink-0 text-[var(--color-icon-default)]"
+                              size={16}
+                            />
+                            <span className="font-normal truncate block">
+                              {project.project_name}
                             </span>
-                          </button>
+                          </div>
                         ))}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+                      </div>
+                    ) : (
+                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
+                        No projects found
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Recent Chats Accordion */}
+              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-xs)]">
+                <button
+                  type="button"
+                  className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  onClick={handleRecentChatsToggle}
+                  aria-label="Toggle recent chats"
+                  aria-expanded={isRecentChatsOpen}
+                >
+                  <span className="font-normal">Recent Chats</span>
+                  <svg
+                    className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
+                      isRecentChatsOpen ? 'rotate-180' : ''
+                    }`}
+                    viewBox="0 0 20 20"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isRecentChatsOpen && (
+                  <div className="mt-[var(--spacing-xs)] pl-[var(--spacing-sm)]">
+                    {isLoadingRecentChats && (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        Loading...
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && recentChatsError && (
+                      <Typography variant="caption" className="text-[var(--color-danger)]" as="div">
+                        {recentChatsError}
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && !recentChatsError && recentChats.length === 0 && (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        No recent chats
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && !recentChatsError && recentChats.length > 0 && (
+                      <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                        {recentChats
+                          .filter((chat): chat is ChatSessionData & { chat_id: string } =>
+                            Boolean(chat.chat_id)
+                          )
+                          .map((chat, index) => (
+                            <button
+                              key={chat.chat_id}
+                              type="button"
+                              className="flex flex-col items-start px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
+                              onClick={() => {
+                                if (!chat.project_id || !chat.chat_id) return;
+                                navigate(`/playground/${chat.project_id}`, {
+                                  state: {
+                                    sessionId: chat.chat_id,
+                                  },
+                                });
+                              }}
+                            >
+                              <span className="font-normal text-[var(--font-size-body-sm)]">
+                                {chat.title || `Chat ${index + 1}`}
+                              </span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            </>
           )}
         </div>
 
