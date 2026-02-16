@@ -3,7 +3,7 @@ import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
-import { useCreateProject } from '../api/session-api';
+import { useCreatePlaygroundSession } from '../api/session-api';
 
 import ReinventBg from '/images/reinvent-bg.png';
 import Stars from '/images/stars.svg';
@@ -73,7 +73,7 @@ const HomePage: React.FC = () => {
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
-  const createProject = useCreateProject();
+  const createPlaygroundSession = useCreatePlaygroundSession();
 
   const handleAddButtonClick = (): void => {
     // TODO: Implement add button click handling.
@@ -94,12 +94,10 @@ const HomePage: React.FC = () => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
-      // Create project via API
-      const response = await createProject();
+      // Create playground session (chat session id for URL; project_id kept in state for APIs)
+      const response = await createPlaygroundSession();
 
-      // Only navigate after project_id is received
-      // Store message in navigation state (not URL)
-      navigate(`/playground/${response.project_id}`, {
+      navigate(`/playground/${response.chat_id}`, {
         state: { initialMessage: trimmedValue },
       });
     } catch (error) {
@@ -122,11 +120,8 @@ const HomePage: React.FC = () => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
-      // Create session via API
-      const response = await createProject();
-
-      // Navigate to playground with project_id (no message for feature card clicks)
-      navigate(`/playground/${response.project_id}`);
+      const response = await createPlaygroundSession();
+      navigate(`/playground/${response.chat_id}`);
     } catch (error) {
       console.error('Failed to create session:', error);
       setIsFullscreenLoading(false);
@@ -228,54 +223,61 @@ const HomePage: React.FC = () => {
           </Typography>
         </header>
 
-        {/* Desktop Cards Grid */}
-        <section className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-spacing-md lg:gap-spacing-lg mb-spacing-md sm:mb-spacing-lg">
-          {current.features.map((f, i) => (
-            <FeatureCard
-              key={`grid-${current.key}-${i}`}
-              {...f}
-              onClick={() => handleFeatureCardClick(f)}
-            />
-          ))}
-        </section>
+        {/* Carousel: one sheet per slide, with dots at bottom showing number of sheets */}
+        <div className="flex flex-col mb-spacing-lg sm:mb-spacing-xl" aria-label="Features carousel">
+          {/* Desktop: single sheet (current slide) as grid */}
+          <section
+            className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-spacing-md lg:gap-spacing-lg"
+            aria-roledescription="carousel"
+            aria-label={`Slide ${active + 1} of ${slides.length}`}
+          >
+            {current.features.map((f, i) => (
+              <FeatureCard
+                key={`grid-${current.key}-${i}`}
+                {...f}
+                onClick={() => handleFeatureCardClick(f)}
+              />
+            ))}
+          </section>
 
-        {/* Mobile Carousel */}
-        <section
-          ref={trackRef}
-          className="md:hidden w-full flex gap-spacing-sm sm:gap-spacing-md overflow-x-auto px-spacing-sm sm:px-spacing-md snap-x snap-mandatory scroll-smooth mb-spacing-md sm:mb-spacing-lg
-                       [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-          aria-label="Features carousel"
-          onScroll={updateActiveSlideOnScroll}
-        >
-          {slides.map((s, i) => (
-            <div
-              key={`slide-${s.key}`}
-              ref={setItemRef(i)}
-              className="snap-center shrink-0 basis-11/12 sm:basis-5/6"
-            >
-              <div className="grid grid-cols-1 gap-spacing-sm sm:gap-spacing-md">
-                {s.features.map((f, j) => (
-                  <FeatureCard
-                    key={`m-${s.key}-${j}`}
-                    {...f}
-                    onClick={() => handleFeatureCardClick(f)}
-                  />
-                ))}
+          {/* Mobile: horizontal scroll carousel */}
+          <section
+            ref={trackRef}
+            className="md:hidden w-full flex gap-spacing-sm sm:gap-spacing-md overflow-x-auto px-spacing-sm sm:px-spacing-md snap-x snap-mandatory scroll-smooth
+                         [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            aria-roledescription="carousel"
+            onScroll={updateActiveSlideOnScroll}
+          >
+            {slides.map((s, i) => (
+              <div
+                key={`slide-${s.key}`}
+                ref={setItemRef(i)}
+                className="snap-center shrink-0 basis-11/12 sm:basis-5/6"
+              >
+                <div className="grid grid-cols-1 gap-spacing-sm sm:gap-spacing-md">
+                  {s.features.map((f, j) => (
+                    <FeatureCard
+                      key={`m-${s.key}-${j}`}
+                      {...f}
+                      onClick={() => handleFeatureCardClick(f)}
+                    />
+                  ))}
+                </div>
               </div>
-            </div>
-          ))}
-        </section>
+            ))}
+          </section>
 
-        {/* Pagination Dots */}
-        <div className="flex items-center justify-center gap-spacing-xs sm:gap-spacing-sm mb-spacing-lg sm:mb-spacing-xl">
-          {slides.map((_, i) => (
-            <PaginationDot
-              key={`dot-${i}`}
-              active={i === active}
-              onClick={() => goToSlide(i)}
-              label={`Go to ${slides[i].title}`}
-            />
-          ))}
+          {/* Pagination dots: show number of carousel sheets (one dot per slide) */}
+          <div className="flex items-center justify-center gap-spacing-xs sm:gap-spacing-sm mt-spacing-md sm:mt-spacing-lg">
+            {slides.map((_, i) => (
+              <PaginationDot
+                key={`dot-${i}`}
+                active={i === active}
+                onClick={() => goToSlide(i)}
+                label={`Go to slide ${i + 1}, ${slides[i].title}`}
+              />
+            ))}
+          </div>
         </div>
       </div>
 
@@ -395,14 +397,16 @@ function PaginationDot({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-label={label}
       aria-current={active ? 'true' : undefined}
-      className={
-        active
-          ? 'h-spacing-sm w-spacing-lg rounded-full bg-accent-teal transition-all duration-300 ease-out'
-          : 'h-spacing-sm w-spacing-sm rounded-full bg-pagination-inactive transition-all duration-300 ease-out'
-      }
+      className="rounded-[888px] transition-all duration-300 ease-out"
+      style={{
+        background: active ? '#46AFB8' : '#DFE7E8',
+        height: 'var(--spacing-sm, 8px)',
+        width: active ? 'var(--spacing-lg, 24px)' : 'var(--spacing-sm, 8px)',
+      }}
     />
   );
 }

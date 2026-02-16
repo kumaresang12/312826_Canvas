@@ -241,6 +241,50 @@ def get_chat_session(project_id: str, user_id: str) -> dict | None:
                 conn.close()
 
 
+def get_chat_session_by_id(chat_id: str, user_id: str) -> dict | None:
+    """Retrieve a chat_session by chat_id and user_id (for playground/session routes).
+
+    Returns the session row so the client can resolve project_id from chat_session_id.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                FROM chat_session
+                WHERE chat_id = %s AND user_id = %s
+                LIMIT 1
+                """,
+                (chat_id, user_id),
+            )
+            row = cur.fetchone()
+
+        if not row:
+            return None
+
+        return ChatSession.model_validate(row).model_dump()
+
+    except Exception as e:
+        logger.error(
+            "Error retrieving chat_session by chat_id %s and user %s: %s",
+            chat_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve chat_session", details=str(e)
+        ) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
 async def stream_chat_completion(message: str) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub.
 
@@ -891,7 +935,7 @@ def log_conversation_message(
     message_type: str = "chat_message",
     model_used: str | None = None,
     token_count: int | None = None,
-) -> str:
+) -> str | None:
     """Log a message to the conversation_history table.
 
     Ensures tenant exists before logging. If tenant doesn't exist, creates it with name and region as null.
@@ -907,14 +951,19 @@ def log_conversation_message(
         token_count: Number of tokens in the message (optional)
 
     Returns:
-        The message_id of the logged message
-
-    Raises:
-        DatabaseError: If the insert fails
+        The message_id of the logged message, or None if logging failed (non-fatal; errors are logged).
     """
     # Ensure tenant exists, create if necessary
-    if not tenant_exists(tenant_id):
-        create_tenant(tenant_id)
+    try:
+        if not tenant_exists(tenant_id):
+            create_tenant(tenant_id)
+    except Exception as e:
+        logger.warning(
+            "Skipping conversation log: tenant check/create failed for tenant %s: %s",
+            tenant_id,
+            e,
+        )
+        return None
 
     message_id = str(uuid.uuid4())
     conn = None
@@ -957,9 +1006,8 @@ def log_conversation_message(
             e,
             exc_info=True,
         )
-        raise DatabaseError(
-            message="Failed to log conversation message", details=str(e)
-        ) from e
+        # Non-fatal: do not raise so stream can complete and UI does not get stuck
+        return None
 
     finally:
         if conn is not None:
