@@ -496,80 +496,20 @@ export function useCreateSession() {
 // AGENT PREVIEW API
 // ============================================================================
 
-export interface AgentPreviewResponse {
-  visualization_id: string;
-  message_id: string | null;
-  visualization_type: string;
-  data: Record<string, unknown>;
-  raw_output: Record<string, unknown>;
-  created_at: string;
-  step_id?: string;
-  journey_id?: string;
-}
+/** Agent preview response – same shape as VisualizationApiResponse for GET /v1/visualization/{step_id} */
+export type AgentPreviewResponse = VisualizationApiResponse;
 
 /**
- * Get agent preview HTML using the existing visualization endpoint
- * GET /v1/visualization/{step_id}
- *
- * Note: This uses the existing visualization endpoint. Only stepId is required.
- * Other parameters (projectId, messageId, visualizationId) are ignored but kept for backward compatibility.
+ * Get agent preview HTML using the visualization endpoint GET /v1/visualization/{step_id}.
+ * Returns the full response with data.visualization_output or data.html for the Preview component.
  */
 export function useGetAgentPreview() {
-  const { user } = useAuth();
+  const getVisualizationByStepId = useGetVisualizationByStepId();
 
-  return async (
-    _projectId?: string,
-    stepId?: string,
-    _messageId?: string,
-    _visualizationId?: string
-  ): Promise<AgentPreviewResponse> => {
-    const token = getAccessToken();
-    if (!token || !user) {
-      throw new Error('User not authenticated');
-    }
-
+  return async (stepId?: string): Promise<AgentPreviewResponse> => {
     if (!stepId) {
       throw new Error('stepId is required to fetch visualization');
     }
-
-    const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (!response.ok) {
-      let errorMessage = `HTTP ${response.status}: ${response.statusText}`;
-      try {
-        const text = await response.text();
-        if (text) {
-          try {
-            const errorData = JSON.parse(text) as Record<string, unknown>;
-            const detail =
-              errorData.detail ??
-              errorData.message ??
-              errorData.error ??
-              (typeof errorData.details === 'string' ? errorData.details : null);
-            errorMessage = detail ? String(detail) : errorMessage;
-            // For 500, append raw body in dev so you can see server error details
-            if (response.status === 500 && import.meta.env.DEV && text.length < 500) {
-              errorMessage += ` — Server response: ${text}`;
-            } else if (response.status === 500 && import.meta.env.DEV) {
-              errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
-            }
-          } catch {
-            errorMessage += ` — ${text.slice(0, 200)}`;
-          }
-        }
-      } catch {
-        // ignore
-      }
-      throw new Error(errorMessage);
-    }
-
-    const data: AgentPreviewResponse = await response.json();
-    return data;
+    return getVisualizationByStepId(stepId);
   };
 }
