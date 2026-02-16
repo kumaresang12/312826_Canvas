@@ -25,7 +25,15 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
           h3: ({ children }) => <h3 className="markdown-h3">{children}</h3>,
           ul: ({ children }) => <ul className="markdown-ul">{children}</ul>,
           ol: ({ children }) => <ol className="markdown-ol">{children}</ol>,
-          li: ({ children }) => <li className="markdown-li">{children}</li>,
+          li: ({ children }) => {
+            // flatten paragraph wrappers inside list items
+            return (
+              <li className="markdown-li">
+                <span className="markdown-li-inline">{children}</span>
+              </li>
+            );
+          },
+
           p: ({ children }) => <p className="markdown-p">{children}</p>,
           strong: ({ children }) => <strong className="markdown-strong">{children}</strong>,
           em: ({ children }) => <em className="markdown-em">{children}</em>,

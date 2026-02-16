@@ -637,13 +637,21 @@ export const useSession = (): UseSessionReturn => {
 
         // 🔥 append chunk progressively
         const existingContent = targetMessage.content || '';
-        const updatedContent = existingContent + nextChunk;
+
+        // prevent duplicate append when stream finalizing
+        let updatedContent = existingContent;
+
+        if (!existingContent.endsWith(nextChunk)) {
+          updatedContent = existingContent + nextChunk;
+        }
 
         // 🔥 update parts sequentially
         const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
 
         if (lastPart && lastPart.type === 'text') {
-          lastPart.value += nextChunk;
+          if (!lastPart.value.endsWith(nextChunk)) {
+            lastPart.value += nextChunk;
+          }
         } else {
           streamingPartsRef.current.push({
             type: 'text',

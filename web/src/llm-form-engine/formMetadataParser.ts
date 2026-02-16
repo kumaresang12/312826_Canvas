@@ -240,7 +240,7 @@ function parseXMLTags(content: string): FormMetadata | null {
   if (!cta) {
     cta = {
       type: 'inline-text',
-      label: 'Confirm client details to continue →',
+      label: 'Confirm details to continue →',
     };
   }
 
@@ -432,7 +432,7 @@ export function extractAllMetadataBlocks(text: string): ParsedMetadata[] {
               fields: oldFormat.fields as FormMetadata['fields'],
               cta: {
                 type: 'inline-text',
-                label: 'Confirm client details to continue →',
+                label: 'Confirm details to continue →',
               },
             },
             rawText: metadataContent,

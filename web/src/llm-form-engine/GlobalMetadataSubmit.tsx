@@ -169,7 +169,7 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
         </div>
       )}
       <button type="button" className="mock-form-client__cta" onClick={handleCTAClick}>
-        Confirm client details to continue →
+        Confirm details to continue →
       </button>
     </div>
   );
