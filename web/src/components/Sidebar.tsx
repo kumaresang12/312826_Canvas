@@ -1,9 +1,11 @@
 import { Typography } from '@reinvention-ai/canvas-core';
-import React, { useState } from 'react';
-import { FiFolder } from 'react-icons/fi';
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
+import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 // Using static mock projects for sidebar to avoid runtime API errors
 import { useAuth } from '../auth/hooks/useAuth';
+import folderCheckIcon from '../icons/folder-check.svg';
 
 const AVATAR_IMAGE = '/images/avatar.svg';
 
@@ -29,14 +31,19 @@ const getCssVarPx = (name: string, fallback: number) => {
 const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMenuOpen }) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState('AI Starters');
-  const [isProjectsOpen, setIsProjectsOpen] = useState(true);
-  const [isChatsOpen, setIsChatsOpen] = useState(true);
+  const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(false);
+  const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
+  const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
+  const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
+  const [isProjectsOpen, setIsProjectsOpen] = useState(false);
   const projects = [
     { project_id: '1', project_name: 'Nexas' },
     { project_id: '2', project_name: 'British Telecom' },
     { project_id: '3', project_name: 'Learning' },
   ];
   const { user } = useAuth();
+  const listChatSessions = useListChatSessions();
+  const navigate = useNavigate();
 
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
@@ -60,10 +67,42 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   };
 
   const handleRecentChatsToggle = () => {
-    setIsChatsOpen(!isChatsOpen);
+    setIsRecentChatsOpen((prev) => !prev);
   };
 
-  // Projects are mocked above to avoid network/API errors in the sidebar
+  useEffect(() => {
+    let isMounted = true;
+
+    if (isCollapsed) {
+      return () => {
+        isMounted = false;
+      };
+    }
+
+    const loadRecentChats = async () => {
+      try {
+        setIsLoadingRecentChats(true);
+        setRecentChatsError(null);
+        const sessions = await listChatSessions();
+        if (!isMounted) return;
+        setRecentChats(sessions || []);
+      } catch (error) {
+        if (!isMounted) return;
+        const message = error instanceof Error ? error.message : 'Failed to load recent chats';
+        setRecentChatsError(message);
+      } finally {
+        if (isMounted) {
+          setIsLoadingRecentChats(false);
+        }
+      }
+    };
+
+    loadRecentChats();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isCollapsed, listChatSessions]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
@@ -83,8 +122,9 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     <div
       data-testid="sidebar-container"
       className={`
-        sidebar-container group overflow-visible h-full
+        sidebar-container group overflow-visible h-full min-h-0
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
+        col-[1] row-[2] self-stretch
         transition-all duration-[var(--transition-slow)] ease-in-out
         ${
           isCollapsed
@@ -96,7 +136,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       {/* Main Content */}
       <div
         className={`
-          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0
+          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
           ${
             isCollapsed
               ? 'py-[var(--spacing-md)] mx-[var(--spacing-md)] my-0 border border-[var(--color-border-special)] rounded-[var(--size-sidebar-pill-radius)] bg-[var(--color-bg-canvas)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
@@ -104,7 +144,14 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           }
         `}
       >
-        <div className="flex-1 flex flex-col gap-[var(--spacing-xs)] w-full">
+        <div
+          className={`
+            flex-1 flex flex-col gap-[var(--spacing-2xs)] w-full min-h-0 overflow-y-auto overflow-x-hidden pr-[var(--spacing-2xs)]
+            [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent]
+            [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent
+            [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full
+          `}
+        >
           {menuItems.map((item) => (
             <button
               key={item.id}
@@ -116,7 +163,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               className={`
                 flex items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)] cursor-pointer
                 transition-all duration-[var(--transition-base)] bg-transparent border-none text-left
-                ${isCollapsed ? 'justify-center p-[var(--spacing-xs)] w-[var(--size-sidebar-item-collapsed)] self-center' : 'px-[var(--spacing-sm)] py-[var(--spacing-2xs)]'}
+                ${isCollapsed ? 'justify-center p-[var(--spacing-xs)] w-[var(--size-sidebar-item-collapsed)] self-center' : 'px-[var(--spacing-sm)] py-[2px]'}
                 ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-[var(--color-bg-muted)]'}
               `}
               onClick={() => setActiveItem(item.id)}
@@ -161,15 +208,17 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
 
           {!isCollapsed && (
             <>
-              <div className="mt-[var(--spacing-md)] pt-[var(--spacing-sm)]">
+              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-sidebar-section)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
                   onClick={handleRecentProjectsToggle}
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="font-normal">Projects</span>
+                  <span className="font-normal text-[var(--font-size-sidebar-section)] leading-tight">
+                    Projects
+                  </span>
                   <svg
                     className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] ${
                       isProjectsOpen ? 'rotate-180' : ''
@@ -198,11 +247,14 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                             key={project.project_id}
                             className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
                           >
-                            <FiFolder
-                              className="flex-shrink-0 text-[var(--color-icon-default)]"
-                              size={16}
+                            <img
+                              src={folderCheckIcon}
+                              alt=""
+                              className="flex-shrink-0"
+                              width={16}
+                              height={16}
                             />
-                            <span className="font-normal truncate block">
+                            <span className="font-normal truncate block text-[var(--font-size-sidebar-item)]">
                               {project.project_name}
                             </span>
                           </div>
@@ -218,18 +270,20 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               </div>
 
               {/* Recent Chats Accordion */}
-              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-xs)]">
+              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className="flex justify-between items-center px-[var(--spacing-sm)] text-[var(--font-size-sidebar-section)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
                   onClick={handleRecentChatsToggle}
                   aria-label="Toggle recent chats"
-                  aria-expanded={isChatsOpen}
+                  aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="font-normal">Recent Chats</span>
+                  <span className="font-normal text-[var(--font-size-sidebar-section)] leading-tight">
+                    Recent Chats
+                  </span>
                   <svg
                     className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] ${
-                      isChatsOpen ? 'rotate-180' : ''
+                      isRecentChatsOpen ? 'rotate-180' : ''
                     }`}
                     viewBox="0 0 20 20"
                     width={20}
@@ -246,9 +300,58 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                     />
                   </svg>
                 </button>
-                {isChatsOpen && (
+                {isRecentChatsOpen && (
                   <div className="mt-[var(--spacing-xs)] pl-[var(--spacing-sm)]">
-                    {/* Static content - no data */}
+                    {isLoadingRecentChats && (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        Loading...
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && recentChatsError && (
+                      <Typography variant="caption" className="text-[var(--color-danger)]" as="div">
+                        {recentChatsError}
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && !recentChatsError && recentChats.length === 0 && (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        No recent chats
+                      </Typography>
+                    )}
+                    {!isLoadingRecentChats && !recentChatsError && recentChats.length > 0 && (
+                      <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                        {recentChats
+                          .filter((chat): chat is ChatSessionData & { chat_id: string } =>
+                            Boolean(chat.chat_id)
+                          )
+                          .map((chat) => (
+                            <button
+                              key={chat.chat_id}
+                              type="button"
+                              className="flex flex-col items-start w-full px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
+                              onClick={() => {
+                                if (!chat.project_id || !chat.chat_id) return;
+                                navigate(`/playground/${chat.project_id}`, {
+                                  state: {
+                                    sessionId: chat.chat_id,
+                                  },
+                                });
+                              }}
+                            >
+                              <span className="font-normal text-[var(--font-size-sidebar-item)] leading-tight block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                                {chat.title || 'Untitled'}
+                              </span>
+                            </button>
+                          ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -310,7 +413,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           absolute top-1/2 -translate-y-1/2 w-[var(--size-sidebar-collapse)] h-[var(--size-sidebar-collapse)] 
           bg-[var(--color-bg-canvas)] border border-[var(--color-border-default)]
           rounded-full flex items-center justify-center cursor-pointer
-          text-[var(--color-text-secondary)] shadow-md z-50
+          text-[var(--color-text-secondary)] shadow-md z-10
           transition-all duration-[var(--transition-base)] ease-in-out 
           hover:bg-[var(--color-bg-hover)] hover:text-[var(--color-text-primary)] hover:shadow-lg
           ${isCollapsed ? '-right-[var(--size-sidebar-collapse-offset)]' : '-right-[var(--size-sidebar-collapse-offset)]'}

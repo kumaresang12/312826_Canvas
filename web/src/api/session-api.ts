@@ -3,6 +3,8 @@
  * Handles all backend API calls for projects and chat sessions
  */
 
+import { useCallback } from 'react';
+
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
 import {
@@ -212,6 +214,25 @@ export function useGetProject() {
 // CHAT SESSION API (no project_id in paths or responses)
 // ============================================================================
 
+export interface ChatSessionData {
+  chat_id: string | null;
+  project_id: string;
+  tenant_id: string;
+  user_id: string;
+  title?: string | null;
+  status: string;
+  memory_id: string | null;
+  created_at: string;
+  last_activity_at: string;
+}
+
+export type ChatSessionListResponse = ChatSessionData[];
+
+export interface GetChatSessionResponse {
+  data: ChatSessionData | null;
+  found: boolean;
+}
+
 /**
  * Custom error class to include HTTP status and response data
  */
@@ -225,6 +246,137 @@ export class ApiError extends Error {
     this.status = status;
     this.response = response;
   }
+}
+
+/**
+ * Get chat session for a project
+ * GET /v1/projects/{project_id}/chat-session
+ *
+ * Returns: { data: ChatSessionData | null, found: boolean }
+ * - If found: true, data contains the chat session
+ * - If found: false, data is null (chat session doesn't exist)
+ */
+export function useGetChatSession() {
+  const { user } = useAuth();
+
+  return async (projectId: string): Promise<GetChatSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}/chat-session`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      let errorData: { detail?: string; message?: string } | undefined = undefined;
+      try {
+        errorData = await response.json();
+        errorMessage = errorData?.detail || errorData?.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new ApiError(errorMessage, response.status, errorData);
+    }
+
+    const data: GetChatSessionResponse = await response.json();
+    return data;
+  };
+}
+
+export interface CreateChatSessionRequest {
+  status: string;
+  memory_id: string;
+}
+
+export interface CreateChatSessionResponse {
+  chat_id: string;
+}
+
+/**
+ * Create or update chat session for a project
+ * PUT /v1/projects/{project_id}/chat-session
+ */
+export function useCreateChatSession() {
+  const { user } = useAuth();
+
+  return async (projectId: string): Promise<CreateChatSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}/chat-session`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({}),
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: CreateChatSessionResponse = await response.json();
+    return data;
+  };
+}
+
+// ============================================================================
+// LIST CHAT SESSIONS API
+// ============================================================================
+
+/**
+ * List chat sessions
+ * GET /v1/chat-sessions
+ */
+export function useListChatSessions() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ChatSessionListResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ChatSessionListResponse = await response.json();
+    return data;
+  }, [user]);
 }
 
 // ============================================================================

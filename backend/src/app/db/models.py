@@ -293,6 +293,7 @@ class ChatSession(SQLModel, table=True):
     project_id: uuid.UUID = Field(foreign_key="project.project_id")
     tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
     user_id: str = Field(max_length=255)
+    title: Optional[str] = Field(default="", max_length=255)
     status: str = Field(max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
     created_at: datetime = Field(
@@ -321,6 +322,8 @@ class ConversationHistory(SQLModel, table=True):
     type: str = Field(max_length=50, default="chatMessage")
     model_used: Optional[str] = Field(default=None, max_length=100)
     token_count: Optional[int] = Field(default=None)
+    minio_bucket_name: Optional[str] = Field(default=None, max_length=255)
+    document_path: Optional[str] = Field(default=None, max_length=1024)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
