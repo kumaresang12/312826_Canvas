@@ -340,7 +340,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                               }}
                             >
                               <span className="font-normal text-[var(--font-size-sidebar-item)] leading-tight block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
-                                {chat.title || 'Technology Reinvention'}
+                                {chat.title || 'Untitled'}
                               </span>
                             </button>
                           ))}

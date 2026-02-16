@@ -271,7 +271,7 @@ export function useListChatSessions() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/chat-sessions`, {
+    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
       method: 'GET',
       headers: {
         Accept: 'application/json',
