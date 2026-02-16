@@ -1,0 +1,285 @@
+"""Service for handling artifact-related operations."""
+
+import asyncio
+import contextlib
+import json
+import logging
+import tempfile
+from collections.abc import AsyncGenerator
+from datetime import datetime, timezone
+from functools import partial
+from uuid import UUID
+
+import httpx
+from fastapi import HTTPException, status
+
+from app.core.config import settings
+from app.db.postgres import get_connection
+from app.services.chat_service import stream_and_log_chat_completion
+from app.utils.minio_client import MinioClient
+
+logger = logging.getLogger(__name__)
+
+# Allowed MIME types for upload validation
+ALLOWED_CONTENT_TYPES: set[str] = {
+    "application/pdf",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "text/csv",
+}
+
+# Chunk size for streaming reads (1 MB)
+UPLOAD_CHUNK_SIZE: int = 1024 * 1024
+
+# Threshold before SpooledTemporaryFile spills to disk (10 MB)
+SPOOL_MAX_SIZE: int = 10 * 1024 * 1024
+
+
+def _get_minio_client() -> MinioClient:
+    """Create a MinIO client from application settings."""
+    return MinioClient(
+        endpoint=settings.minio_endpoint,
+        access_key=settings.minio_access_key,
+        secret_key=settings.minio_secret_key,
+        secure=settings.minio_secure,
+    )
+
+
+class ArtifactService:
+    """Service for handling artifact upload and storage operations."""
+
+    def __init__(self) -> None:
+        self.minio_client = _get_minio_client()
+        self.bucket_name = settings.minio_bucket_name
+
+    @staticmethod
+    def validate_chat_session_exists(chat_id: str, project_id: str) -> None:
+        """Verify a chat_session record exists for the given chat_id and project_id.
+
+        Raises:
+            HTTPException(404): If no matching chat session is found.
+        """
+        conn = None
+        try:
+            conn = get_connection()
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT 1 FROM chat_session WHERE chat_id = %s AND project_id = %s LIMIT 1",
+                    (chat_id, project_id),
+                )
+                if cur.fetchone() is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail=(
+                            f"No chat session found for chat_id='{chat_id}' "
+                            f"and project_id='{project_id}'. "
+                            "Cannot upload artifacts to a non-existing chat session."
+                        ),
+                    )
+        finally:
+            if conn is not None:
+                with contextlib.suppress(Exception):
+                    conn.close()
+
+    async def upload_document(
+        self,
+        file_content: bytes,
+        filename: str,
+        content_type: str,
+        tenant_id: str,
+        project_id: str,
+        chat_id: str,
+    ) -> AsyncGenerator[str, None]:
+        """Upload a document to MinIO and Enterprise Memory, then stream IH response.
+
+        The caller is responsible for validating content-type, chat-session
+        existence, and reading the file bytes eagerly (before the streaming
+        response starts).
+
+        Yields SSE events: first an 'upload_complete' event with file metadata
+        and em_response, then the IH streaming events, and finally logs the
+        assembled assistant response to conversation history.
+        """
+        file_size = len(file_content)
+
+        # --- Build object path ---
+        object_path = f"{tenant_id}/{project_id}/{chat_id}/{filename}"
+
+        logger.info(
+            "Uploading artifact (streaming): bucket=%s, path=%s, size=%d, type=%s",
+            self.bucket_name,
+            object_path,
+            file_size,
+            content_type,
+        )
+
+        # --- Run MinIO upload and Enterprise Memory call concurrently ---
+        tmp_file = tempfile.SpooledTemporaryFile(max_size=SPOOL_MAX_SIZE)
+        tmp_file.write(file_content)
+        tmp_file.seek(0)
+
+        try:
+            loop = asyncio.get_running_loop()
+            minio_coro = loop.run_in_executor(
+                None,
+                partial(
+                    self.minio_client.upload_file_object,
+                    bucket_name=self.bucket_name,
+                    object_name=object_path,
+                    file_obj=tmp_file,
+                    length=file_size,
+                    content_type=content_type,
+                ),
+            )
+            em_coro = self._send_to_enterprise_memory(
+                tenant_id=tenant_id,
+                file_bytes=file_content,
+                filename=filename,
+                content_type=content_type,
+            )
+
+            _minio_result, em_response = await asyncio.gather(minio_coro, em_coro)
+            logger.info("Artifact uploaded successfully: %s", object_path)
+        finally:
+            tmp_file.close()
+
+        # --- Emit upload_complete event with file metadata ---
+        upload_event = {
+            "type": "upload_complete",
+            "file_name": filename,
+            "object_path": object_path,
+            "bucket": self.bucket_name,
+            "size": file_size,
+            "content_type": content_type,
+            "uploaded_at": datetime.now(timezone.utc).isoformat(),
+            "em_response": em_response,
+        }
+        yield f"data: {json.dumps(upload_event)}\n\n"
+
+        # --- Stream IH response using shared helper ---
+        ingestion_id = self._extract_ingestion_id(em_response) if em_response else None
+        if ingestion_id is None:
+            logger.warning("Skipping Integration Hub stream: no ingestion_id available")
+            yield "data: [DONE]\n\n"
+            return
+
+        # Delegate streaming + logging to the shared chat_service helper
+        documents = [{"ingestion_id": ingestion_id}]
+
+        async for event in stream_and_log_chat_completion(
+            message="",
+            chat_id=UUID(chat_id),
+            project_id=UUID(project_id),
+            tenant_id=tenant_id,
+            documents=documents,
+            minio_bucket_name=self.bucket_name,
+            document_path=object_path,
+        ):
+            yield event
+
+    @staticmethod
+    def _extract_ingestion_id(em_response: dict) -> str | None:
+        """Extract the ingestion_id from an Enterprise Memory response.
+
+        Handles common EM response shapes:
+        - {"ingestion_id": "..."}
+        - {"data": {"ingestion_id": "..."}}
+        - {"ingestions": [{"ingestion_id": "..."}]}
+        """
+        if "ingestion_id" in em_response:
+            return em_response["ingestion_id"]
+        if isinstance(em_response.get("data"), dict):
+            return em_response["data"].get("ingestion_id")
+        ingestions = em_response.get("ingestions", [])
+        if ingestions and isinstance(ingestions[0], dict):
+            return ingestions[0].get("ingestion_id")
+        return None
+
+    async def _send_to_enterprise_memory(
+        self,
+        tenant_id: str,
+        file_bytes: bytes,
+        filename: str,
+        content_type: str,
+        language: str = "en",
+    ) -> dict | None:
+        """Forward the file to the Enterprise Memory and return its response.
+
+        Returns None (instead of raising) when the EM call fails so the
+        upload response can still be returned to the client.
+        """
+        try:
+            em_response = await self._call_enterprise_memory(
+                tenant_id=tenant_id,
+                file_bytes=file_bytes,
+                filename=filename,
+                content_type=content_type,
+                language=language,
+            )
+            logger.info("Enterprise Memory response for %s: %s", filename, em_response)
+            return em_response
+
+        except httpx.HTTPStatusError as exc:
+            logger.error(
+                "Enterprise Memory returned %d for %s: %s",
+                exc.response.status_code,
+                filename,
+                exc.response.text,
+            )
+        except httpx.RequestError as exc:
+            logger.error(
+                "Enterprise Memory request failed for %s: %s",
+                filename,
+                exc,
+            )
+        except Exception as exc:
+            logger.error(
+                "Unexpected error sending %s to Enterprise Memory: %s",
+                filename,
+                exc,
+                exc_info=True,
+            )
+        return None
+
+    async def _call_enterprise_memory(
+        self,
+        tenant_id: str,
+        file_bytes: bytes,
+        filename: str,
+        content_type: str,
+        language: str = "en",
+    ) -> dict:
+        """Upload the file to the Enterprise Memory for processing."""
+        url = f"{settings.em_api_url}/v1/ingestions"
+        headers = {
+            "authorization": "Bearer test-token-123",  # Authorization not implemented yet in EM, Using placeholder token for now
+            "tenant-id": settings.em_tenant_id,
+            "classification-context": "sop",  # TODO: Make this dynamic based on the use case (e.g. sop, rfp, etc.)
+            "language": language,
+            "x-productCaller": "canvas-backend",
+            # "x-transactionId": "07b5ec60-cc6f-4062-bdd9-857ac93306fd", # TODO: Generate and pass a unique transaction ID for better traceability in logs across systems, Currently Optional since EM can also accept requests without it
+        }
+        files = {
+            "files": (filename, file_bytes, content_type),
+        }
+
+        logger.info(
+            "Calling Enterprise Memory: POST %s | tenant=%s, language=%s, file=%s",
+            url,
+            tenant_id,
+            language,
+            filename,
+        )
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post(url, files=files, headers=headers)
+
+        response.raise_for_status()
+        response_data = response.json()
+
+        logger.info(
+            "Enterprise Memory responded with status=%d for %s",
+            response.status_code,
+            filename,
+        )
+        return response_data
