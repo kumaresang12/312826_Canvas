@@ -10,7 +10,7 @@ interface HeaderProps {
 
 const Header: React.FC<HeaderProps> = ({ isFixed = true, className }) => {
   const baseClassName = isFixed
-    ? 'fixed top-0 left-0 right-0 z-50 bg-bg-elevated w-full'
+    ? 'fixed top-0 left-0 right-0 z-50 bg-bg- w-full'
     : 'app-header w-full';
   const mergedClassName = [baseClassName, className].filter(Boolean).join(' ');
 
@@ -35,7 +35,9 @@ const Header: React.FC<HeaderProps> = ({ isFixed = true, className }) => {
             <svg
               viewBox="0 0 24 24"
               fill="none"
-              className="w-[var(--size-header-action-icon)] h-[var(--size-header-action-icon)]"
+              className="svg-icon"
+              width={20}
+              height={20}
               aria-hidden="true"
             >
               <circle
@@ -57,7 +59,9 @@ const Header: React.FC<HeaderProps> = ({ isFixed = true, className }) => {
             <svg
               viewBox="0 0 24 24"
               fill="none"
-              className="w-[var(--size-header-action-icon)] h-[var(--size-header-action-icon)]"
+              className="svg-icon"
+              width={20}
+              height={20}
               aria-hidden="true"
             >
               <path
@@ -73,7 +77,9 @@ const Header: React.FC<HeaderProps> = ({ isFixed = true, className }) => {
             <svg
               viewBox="0 0 24 24"
               fill="none"
-              className="w-[var(--size-header-action-icon)] h-[var(--size-header-action-icon)]"
+              className="svg-icon"
+              width={20}
+              height={20}
               aria-hidden="true"
             >
               <path

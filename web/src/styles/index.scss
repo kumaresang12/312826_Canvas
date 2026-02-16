@@ -90,3 +90,26 @@
 .-right-8 {
   right: calc(-1 * var(--spacing-xl));
 }
+
+/* Standard size for all SVG icons */
+.svg-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Home page: feature card outer wrapper */
+.home-feature-card-wrapper {
+  background: var(--color-bg-white);
+  filter: var(--filter-feature-card);
+}
+
+/* Home page: pagination dot (carousel) */
+.home-pagination-dot {
+  height: var(--spacing-sm);
+  width: var(--spacing-sm);
+  background: var(--color-bg-accordion);
+}
+.home-pagination-dot[aria-current='true'] {
+  width: var(--spacing-lg);
+  background: var(--color-brand-teal);
+}

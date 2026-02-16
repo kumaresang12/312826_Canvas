@@ -239,19 +239,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {shouldShowReactions(message) && (
             <div className="reactionBar">
               <button type="button" className="reactionBtn" aria-label="Copy">
-                <img src={copyIcon} alt="" width="16" height="16" />
+                <img src={copyIcon} alt="" width="20" height="20" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Thumbs up">
-                <img src={thumbsUpIcon} alt="" width="16" height="16" />
+                <img src={thumbsUpIcon} alt="" width="20" height="20" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Thumbs down">
-                <img src={thumbsDownIcon} alt="" width="16" height="16" />
+                <img src={thumbsDownIcon} alt="" width="20" height="20" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Share">
-                <img src={shareIcon} alt="" width="16" height="16" />
+                <img src={shareIcon} alt="" width="20" height="20" />
               </button>
               <button type="button" className="reactionBtn" aria-label="More options">
-                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+                <img src={threeDotsMenuIcon} alt="" width="20" height="20" />
               </button>
             </div>
           )}
@@ -372,19 +372,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {shouldShowReactions(message) && (
             <div className="reactionBar">
               <button type="button" className="reactionBtn" aria-label="Copy">
-                <img src={copyIcon} alt="" width="16" height="16" />
+                <img src={copyIcon} alt="" width="20" height="20" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Thumbs up">
-                <img src={thumbsUpIcon} alt="" width="16" height="16" />
+                <img src={thumbsUpIcon} alt="" width="20" height="20" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Thumbs down">
-                <img src={thumbsDownIcon} alt="" width="16" height="16" />
+                <img src={thumbsDownIcon} alt="" width="20" height="20" />
               </button>
               <button type="button" className="reactionBtn" aria-label="Share">
-                <img src={shareIcon} alt="" width="16" height="16" />
+                <img src={shareIcon} alt="" width="20" height="20" />
               </button>
               <button type="button" className="reactionBtn" aria-label="More options">
-                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+                <img src={threeDotsMenuIcon} alt="" width="20" height="20" />
               </button>
             </div>
           )}
@@ -429,19 +429,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         {shouldShowReactions(message) && (
           <div className="reactionBar">
             <button type="button" className="reactionBtn" aria-label="Copy">
-              <img src={copyIcon} alt="" width="16" height="16" />
+              <img src={copyIcon} alt="" width="20" height="20" />
             </button>
             <button type="button" className="reactionBtn" aria-label="Thumbs up">
-              <img src={thumbsUpIcon} alt="" width="16" height="16" />
+              <img src={thumbsUpIcon} alt="" width="20" height="20" />
             </button>
             <button type="button" className="reactionBtn" aria-label="Thumbs down">
-              <img src={thumbsDownIcon} alt="" width="16" height="16" />
+              <img src={thumbsDownIcon} alt="" width="20" height="20" />
             </button>
             <button type="button" className="reactionBtn" aria-label="Share">
-              <img src={shareIcon} alt="" width="16" height="16" />
+              <img src={shareIcon} alt="" width="20" height="20" />
             </button>
             <button type="button" className="reactionBtn" aria-label="More options">
-              <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+              <img src={threeDotsMenuIcon} alt="" width="20" height="20" />
             </button>
           </div>
         )}
@@ -496,7 +496,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             aria-label="Refresh chat"
             onClick={handleRefreshChat}
           >
-            <img src={refreshIcon} alt="" width="18" height="18" />
+            <img src={refreshIcon} alt="" width="20" height="20" />
           </button>
           <button
             type="button"
@@ -504,7 +504,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             aria-label="Close chat"
             onClick={handleCloseChat}
           >
-            <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
+            <img src={threeDotsMenuIcon} alt="" width="20" height="20" />
           </button>
         </div>
       </div>
@@ -529,7 +529,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   <img
                     src={loaderIcon}
                     alt="Loading"
-                    className="app-chat__thinking-loader__spinner-icon"
+                    className="app-chat__thinking-loader__spinner-icon svg-icon"
+                    width={20}
+                    height={20}
                   />
                 </div>
                 <span className="app-chat__thinking-loader__text">Thinking...</span>
@@ -579,11 +581,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 onClick={handleFileUploadClick}
                 disabled={isLoading || isStreaming}
               >
-                <img src={plusIcon} alt="" width="18" height="18" />
+                <img src={plusIcon} alt="" width="20" height="20" />
               </button>
               <div className="modelBubble">
                 <span className="modelBubble__text">Model</span>
-                <img src={chevronDownIcon} alt="" width="18" height="18" />
+                <img src={chevronDownIcon} alt="" width="20" height="20" />
               </div>
             </div>
             <div className="rightUtilities">
@@ -593,7 +595,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 aria-label="Voice input"
                 disabled={isLoading || isStreaming}
               >
-                <img src={microphoneIcon} alt="" width="18" height="18" />
+                <img src={microphoneIcon} alt="" width="20" height="20" />
               </button>
               <button
                 type="button"
@@ -602,7 +604,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 onClick={handleSendMessage}
                 disabled={isLoading || isStreaming || !inputValue.trim()}
               >
-                <img src={sendIcon} alt="" width="10" height="14" />
+                <img src={sendIcon} alt="" width="20" height="20" />
               </button>
             </div>
           </div>

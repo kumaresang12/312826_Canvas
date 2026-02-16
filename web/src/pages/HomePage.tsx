@@ -5,7 +5,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { useCreatePlaygroundSession } from '../api/session-api';
 
-import ReinventBg from '/images/reinvent-bg.png';
+import HomeBg from '/images/home-bg.svg';
 import Stars from '/images/stars.svg';
 
 // Tailwind 'md' breakpoint
@@ -182,10 +182,10 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-bg-canvas flex flex-col">
+    <div className="relative h-full w-full overflow-hidden bg-bg-default flex flex-col">
       {isFullscreenLoading && (
         <div
-          className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-canvas/40 backdrop-blur-sm"
+          className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default/40 backdrop-blur-sm"
           aria-busy="true"
           role="status"
           aria-label="Creating session..."
@@ -200,7 +200,7 @@ const HomePage: React.FC = () => {
         className="pointer-events-none select-none absolute -top-spacing-xxl left-1/2 w-full max-w-5xl -translate-x-1/2 z-0 opacity-90"
         aria-hidden="true"
       >
-        <img src={ReinventBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
+        <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
       <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-spacing-md sm:pt-spacing-lg md:pt-spacing-xl pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
@@ -356,33 +356,37 @@ interface FeatureCardProps {
 
 const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onClick }) => {
   return (
-    <button
-      onClick={onClick}
-      className="relative rounded-2xl border border-accent-teal focus:outline-none focus:ring-2 focus:ring-accent-teal-pale focus:ring-offset-2 w-full transition-all hover:shadow-md"
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && onClick) {
-          e.preventDefault();
-          onClick();
-        }
-      }}
-    >
-      <div className="rounded-2xl bg-bg-canvas px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
-        <div className="flex items-start gap-spacing-sm sm:gap-spacing-md">
-          <img
-            src={Stars}
-            alt=""
-            className="w-spacing-md h-spacing-md sm:w-spacing-lg sm:h-spacing-lg object-contain flex-shrink-0 mt-spacing-xs"
-          />
-          <Typography variant="body-lg" className="text-text-tertiary text-left">
-            {text}
-            <span className="text-text-primary font-semibold">{highlight}</span>
-            {suffix}
-          </Typography>
+    <div className="home-feature-card-wrapper rounded-2xl border  p-spacing-sm">
+      <button
+        onClick={onClick}
+        className="relative h-full rounded-2xl border border-accent-teal w-full transition-all hover:shadow-md bg-bg-white"
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && onClick) {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+      >
+        <div className="rounded-2xl bg-bg-white px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
+          <div className="flex items-start gap-spacing-sm sm:gap-spacing-md">
+            <img
+              src={Stars}
+              alt=""
+              className="svg-icon object-contain flex-shrink-0 mt-spacing-xs"
+              width={20}
+              height={20}
+            />
+            <Typography variant="body-lg" className="text-text-tertiary text-left">
+              {text}
+              <span className="text-text-primary font-semibold">{highlight}</span>
+              {suffix}
+            </Typography>
+          </div>
         </div>
-      </div>
-    </button>
+      </button>
+    </div>
   );
 };
 
@@ -401,12 +405,7 @@ function PaginationDot({
       onClick={onClick}
       aria-label={label}
       aria-current={active ? 'true' : undefined}
-      className="rounded-[888px] transition-all duration-300 ease-out"
-      style={{
-        background: active ? '#46AFB8' : '#DFE7E8',
-        height: 'var(--spacing-sm, 8px)',
-        width: active ? 'var(--spacing-lg, 24px)' : 'var(--spacing-sm, 8px)',
-      }}
+      className="home-pagination-dot rounded-[888px] transition-all duration-300 ease-out"
     />
   );
 }

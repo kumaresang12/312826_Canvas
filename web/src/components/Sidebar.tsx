@@ -141,7 +141,9 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 <img
                   src={item.iconSrc}
                   alt=""
-                  className="w-[var(--size-sidebar-icon)] h-[var(--size-sidebar-icon)]"
+                  className="svg-icon"
+                  width={20}
+                  height={20}
                   style={activeItem === item.id ? { filter: 'brightness(0) invert(1)' } : undefined}
                 />
               </div>
@@ -169,10 +171,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 >
                   <span className="font-normal">Projects</span>
                   <svg
-                    className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] ${
                       isProjectsOpen ? 'rotate-180' : ''
                     }`}
                     viewBox="0 0 20 20"
+                    width={20}
+                    height={20}
                     fill="none"
                     aria-hidden="true"
                   >
@@ -224,10 +228,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 >
                   <span className="font-normal">Recent Chats</span>
                   <svg
-                    className={`text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] ${
                       isChatsOpen ? 'rotate-180' : ''
                     }`}
                     viewBox="0 0 20 20"
+                    width={20}
+                    height={20}
                     fill="none"
                     aria-hidden="true"
                   >
@@ -269,7 +275,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               `}
             >
               <div className="w-[var(--size-sidebar-avatar)] h-[var(--size-sidebar-avatar)] rounded-full bg-[var(--color-bg-muted)] relative overflow-hidden flex-shrink-0">
-                <img src={AVATAR_IMAGE} alt="User" className="w-full h-full object-cover" />
+                <img src={AVATAR_IMAGE} alt="User" className="svg-icon object-cover" width={20} height={20} />
                 <div className="absolute bottom-0 right-0 w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full" />
               </div>
               <div
@@ -314,8 +320,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       >
         {isCollapsed ? (
           <svg
-            className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]"
+            className="svg-icon"
             viewBox="0 0 20 20"
+            width={20}
+            height={20}
             fill="none"
             aria-hidden="true"
           >
@@ -329,8 +337,10 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           </svg>
         ) : (
           <svg
-            className="w-[var(--size-sidebar-collapse-icon)] h-[var(--size-sidebar-collapse-icon)]"
+            className="svg-icon"
             viewBox="0 0 20 20"
+            width={20}
+            height={20}
             fill="none"
             aria-hidden="true"
           >

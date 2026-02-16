@@ -14,7 +14,9 @@ const FinishNode: React.FC<NodeProps> = () => {
         <img
           src={JOURNEY_STOP_ICON}
           alt="Finish"
-          className="journey-flow-journey-node__icon"
+          className="journey-flow-journey-node__icon svg-icon"
+          width={20}
+          height={20}
         />
       </div>
       <div className="journey-flow-journey-node__label">Finish</div>

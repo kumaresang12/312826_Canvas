@@ -53,7 +53,7 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
     <div className="flex flex-col h-full w-full bg-white">
       <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0">
         <div className="flex items-center gap-2 pt-2">
-          <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
+          <img src={dataflowIcon} alt="" className="svg-icon" width={20} height={20} aria-hidden="true" />
           <Typography variant="body-md" as="h2">
             Steps
           </Typography>
@@ -88,10 +88,10 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
               <img
                 src={arrowNarrowRightIcon}
                 alt=""
-                width="16"
-                height="16"
+                className="svg-icon shrink-0"
+                width={20}
+                height={20}
                 aria-hidden="true"
-                className="shrink-0"
               />
             )}
           </button>

@@ -15,8 +15,9 @@ const ErrorState: React.FC<ErrorStateProps> = ({ error, onRetry }) => {
       <div className="error-state__content">
         <div className="error-state__icon">
           <svg
-            width="48"
-            height="48"
+            className="svg-icon"
+            width={20}
+            height={20}
             viewBox="0 0 24 24"
             fill="none"
             xmlns="http://www.w3.org/2000/svg"
