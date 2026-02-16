@@ -72,6 +72,7 @@ def create_chat_session(
       chat_id (uuid), project_id (uuid), tenant_id, user_id, status, memory_id, created_at, last_activity_at
     """
     chat_id = str(uuid.uuid4())
+    title = ""
     conn = None
     try:
         conn = get_connection()
@@ -79,12 +80,12 @@ def create_chat_session(
             cur.execute(
                 """
                 INSERT INTO chat_session (
-                    chat_id, project_id, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, now(), now())
+                    chat_id, project_id, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, now(), now())
                 RETURNING
-                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
                 """,
-                (chat_id, project_id, tenant_id, user_id, status, memory_id),
+                (chat_id, project_id, tenant_id, user_id, title, status, memory_id),
             )
             row = cur.fetchone()
         conn.commit()
@@ -150,7 +151,7 @@ def upsert_chat_session(
                         last_activity_at = now()
                     WHERE project_id = %s AND user_id = %s
                     RETURNING
-                        chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                        chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
                     """,
                     (status, memory_id, project_id, user_id),
                 )
@@ -212,7 +213,7 @@ def get_chat_session(project_id: str, user_id: str) -> dict | None:
             cur.execute(
                 """
                 SELECT
-                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
                 FROM chat_session
                 WHERE project_id = %s AND user_id = %s
                 LIMIT 1
@@ -236,6 +237,52 @@ def get_chat_session(project_id: str, user_id: str) -> dict | None:
         )
         raise DatabaseError(
             message="Failed to retrieve chat_session", details=str(e)
+        ) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
+    """Return chat sessions filtered by tenant_id and user_id.
+
+    Args:
+        tenant_id: Tenant identifier
+        user_id: User identifier
+
+    Returns:
+        List of chat_session rows as dictionaries
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
+                FROM chat_session
+                WHERE tenant_id = %s AND user_id = %s
+                ORDER BY last_activity_at DESC NULLS LAST, created_at DESC
+                """,
+                (tenant_id, user_id),
+            )
+            rows = cur.fetchall() or []
+
+        return [ChatSession.model_validate(row).model_dump() for row in rows]
+
+    except Exception as e:
+        logger.error(
+            "Error listing chat sessions for tenant %s user %s: %s",
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to list chat sessions", details=str(e)
         ) from e
 
     finally:

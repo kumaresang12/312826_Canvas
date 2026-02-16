@@ -293,6 +293,7 @@ class ChatSession(SQLModel, table=True):
     project_id: uuid.UUID = Field(foreign_key="project.project_id")
     tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
     user_id: str = Field(max_length=255)
+    title: Optional[str] = Field(default="", max_length=255)
     status: str = Field(max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
     created_at: datetime = Field(
