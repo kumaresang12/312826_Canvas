@@ -73,7 +73,7 @@ def create_chat_session(
       chat_id (uuid), project_id (uuid), tenant_id, user_id, status, memory_id, created_at, last_activity_at
     """
     chat_id = str(uuid.uuid4())
-    title = "chat session tab"
+    title = "Technology Reinvention"
     conn = None
     try:
         conn = get_connection()
