@@ -322,6 +322,8 @@ class ConversationHistory(SQLModel, table=True):
     type: str = Field(max_length=50, default="chatMessage")
     model_used: Optional[str] = Field(default=None, max_length=100)
     token_count: Optional[int] = Field(default=None)
+    minio_bucket_name: Optional[str] = Field(default=None, max_length=255)
+    document_path: Optional[str] = Field(default=None, max_length=1024)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))

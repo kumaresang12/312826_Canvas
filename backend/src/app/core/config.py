@@ -56,6 +56,25 @@ class Settings(BaseSettings):
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
 
+    # MinIO settings
+    minio_endpoint: str = Field(
+        default="localhost:9000", description="MinIO server endpoint"
+    )
+    minio_access_key: str = Field(default="", description="MinIO access key")
+    minio_secret_key: str = Field(default="", description="MinIO secret key")
+    minio_secure: bool = Field(default=False, description="Use HTTPS for MinIO")
+    minio_bucket_name: str = Field(default="", description="Default MinIO bucket name")
+
+    # Upload limits
+    max_upload_size_mb: int = Field(
+        default=50,
+        description="Maximum allowed upload file size in megabytes",
+    )
+
+    # Enterprise Memory settings
+    em_api_url: str = Field(default="", description="Enterprise Memory API URL")
+    em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
+
     class Config:
         env_file = ".env"
         case_sensitive = False
