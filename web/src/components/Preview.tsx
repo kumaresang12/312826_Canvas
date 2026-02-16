@@ -1,15 +1,70 @@
 import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdCheck } from 'react-icons/md';
-import { useParams } from 'react-router-dom';
 
+import type { AgentPreviewResponse } from '../api/session-api';
 import { useGetAgentPreview } from '../api/session-api';
-import {
-  PREVIEW_REQUESTED_FROM_STREAM_EVENT,
-  STEP_COMPLETED,
-  isStepEventPayload,
-} from '../constants/journeyEvents';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
+
+/** Extract HTML from visualization API response (data or raw_output). */
+function getHtmlFromPreviewResponse(
+  response: AgentPreviewResponse | null | undefined
+): string | null {
+  if (!response || typeof response !== 'object') {
+    return null;
+  }
+  const data = response.data as Record<string, unknown> | undefined;
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+
+  // Primary: data.visualization_output (standard API shape)
+  const fromData =
+    (data?.visualization_output as string) ??
+    (data?.html as string) ??
+    (data?.content as string) ??
+    (data?.output as string);
+  if (typeof fromData === 'string' && fromData.length > 0) {
+    return fromData;
+  }
+
+  // Fallback: raw_output (various backend shapes)
+  const result = raw?.result as Record<string, unknown> | undefined;
+  const fromRaw =
+    (raw?.visualization_output as string) ??
+    (raw?.html as string) ??
+    (raw?.content as string) ??
+    (raw?.output as string) ??
+    (raw?.step_output as string) ??
+    (result?.output as string);
+  if (typeof fromRaw === 'string' && fromRaw.length > 0) {
+    return fromRaw;
+  }
+
+  // Fallback: top-level (some APIs return visualization_output or html at root)
+  const fromRoot =
+    (response as Record<string, unknown>)?.visualization_output ??
+    (response as Record<string, unknown>)?.html ??
+    (response as Record<string, unknown>)?.content;
+  if (typeof fromRoot === 'string' && fromRoot.length > 0) {
+    return fromRoot;
+  }
+
+  return null;
+}
+
+const LLM_SYSTEM_EVENT = 'llm-system-event';
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const isUuid = (s: string | undefined | null) =>
+  typeof s === 'string' && s.length > 0 && UUID_REGEX.test(s);
+
+type LLMSystemEventDetail = {
+  event?: string;
+  step_id?: string;
+  step_uuid?: string;
+  stepUuid?: string;
+  step_UUID?: string;
+  [key: string]: unknown;
+};
 
 export interface PreviewProps {
   document: StrategyFlowDocument | null;
@@ -20,140 +75,105 @@ interface StepperStepItem {
   label: string;
   isCompleted: boolean;
   stepIndex: number;
+  /** Step UUID for API/cache - from completion event or document step.id */
+  stepUuid: string | null;
 }
 
-// Constants
 const START_STEP_NAME = 'Start';
 const CHECKMARK_SIZE = 16;
 
 const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const steps = doc?.steps ?? [];
-  const { projectId } = useParams<{ projectId?: string }>();
-  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
-  const [isLoadingPreview, setIsLoadingPreview] = useState(false);
-  const [previewError, setPreviewError] = useState<string | null>(null);
-  const [completedSteps, setCompletedSteps] = useState<string[]>([]);
-  const [currentStepMetadata, setCurrentStepMetadata] = useState<{
-    stepId?: string;
-    messageId?: string;
-    visualizationId?: string;
-  } | null>(null);
-  const [isStepperVisible, setIsStepperVisible] = useState(false);
+
   const getAgentPreview = useGetAgentPreview();
-  const completedStepsRef = useRef<string[]>([]);
 
-  const hasSteps = doc != null && (steps?.length ?? 0) > 0;
+  const [completedSteps, setCompletedSteps] = useState<string[]>([]);
+  const [stepUuidByStepKey, setStepUuidByStepKey] = useState<Record<string, string>>({});
+  const [currentStepId, setCurrentStepId] = useState<string | null>(null);
+  const [selectedStepIndex, setSelectedStepIndex] = useState<number>(-1);
 
-  // Show stepper by default when document is loaded and auto-complete Start step
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
+  /** Which step UUID the current previewHtml belongs to (so we can show it when that step is selected) */
+  const previewStepIdRef = useRef<string | null>(null);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  const [isFetchingPreview, setIsFetchingPreview] = useState(false);
+
+  const visualizationCache = useRef<Record<string, string>>({});
+  const attemptedFetchRef = useRef<Set<string>>(new Set());
+  const failedFetchCount = useRef<Record<string, number>>({});
+  const userHasSelectedRef = useRef(false);
+
+  const hasSteps = useMemo(() => doc != null && (steps?.length ?? 0) > 0, [doc, steps?.length]);
+
+  /* -------------------- Reset refs on document change -------------------- */
+
+  useEffect(() => {
+    visualizationCache.current = {};
+    attemptedFetchRef.current = new Set();
+    failedFetchCount.current = {};
+    userHasSelectedRef.current = false;
+    setCompletedSteps([]);
+    setStepUuidByStepKey({});
+    setCurrentStepId(null);
+    setSelectedStepIndex(-1);
+    setPreviewHtml(null);
+    previewStepIdRef.current = null;
+    setPreviewError(null);
+  }, [doc]);
+
+  /* -------------------- Start step init -------------------- */
+
   useEffect(() => {
     if (hasSteps) {
-      setIsStepperVisible(true);
-      // Automatically mark Start as completed when journey is loaded (only if not already completed)
-      setCompletedSteps((prev) => {
-        if (!prev.includes(START_STEP_NAME)) {
-          console.log('[Preview] Start step auto-completed when journey loaded');
-          return [START_STEP_NAME];
-        }
-        return prev;
-      });
+      setCompletedSteps((prev) =>
+        prev.includes(START_STEP_NAME) ? prev : [START_STEP_NAME, ...prev]
+      );
     }
   }, [hasSteps]);
 
-  // Sync ref with state - initialize on mount
+  /* -------------------- Listen for step completion via llm-system-event -------------------- */
+
   useEffect(() => {
-    completedStepsRef.current = completedSteps;
-  }, [completedSteps]);
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<LLMSystemEventDetail>).detail;
+      if (!detail?.event?.endsWith('_completed')) return;
 
-  // Listen for step completion events - completely independent from journey events
-  // Use useLayoutEffect to ensure listener is attached before any events fire
-  useLayoutEffect(() => {
-    const handleStepCompleted = (event: Event) => {
-      const customEvent = event as CustomEvent;
-      const payload = customEvent.detail;
-
-      if (isStepEventPayload(payload) && payload.type === STEP_COMPLETED) {
-        const stepName = payload.stepName;
-
-        // Get current state from ref to avoid stale closures
-        const currentSteps = completedStepsRef.current;
-
-        // Only update if step is not already completed
-        if (currentSteps.includes(stepName)) {
-          return;
-        }
-
-        // Store metadata (UUIDs) for the current step
-        setCurrentStepMetadata({
-          stepId: payload.stepId,
-          messageId: payload.messageId,
-          visualizationId: payload.visualizationId,
+      // Match common step completion formats from backend:
+      //   "step1_completed", "step_1_completed", "Step: 1_completed", "STEP 1_COMPLETED", etc.
+      const match = detail.event.match(/step\s*[:_]?\s*(\d+)_completed/i);
+      if (!match) {
+        console.warn('LLM system event did not match expected step completion format', {
+          event: detail.event,
         });
-
-        // Create a new array to ensure React detects the change
-        const next = [...currentSteps, stepName];
-
-        // Update state - this will trigger re-render
-        setCompletedSteps(next);
-        console.log(`[Preview] Step completed: ${stepName}, UUID: ${payload.stepId}`);
-        
-        // Trigger preview fetch immediately for the newly completed step
-        // The useEffect will handle calling fetchPreview with updated metadata
+        return;
       }
+
+      const stepNumber = parseInt(match[1], 10);
+      const stepKey = `step-${stepNumber}`;
+
+      const stepUuid =
+        detail.step_UUID ??
+        detail.stepUuid ??
+        detail.step_uuid ??
+        (isUuid(detail.step_id) ? detail.step_id : null) ??
+        null;
+      setCurrentStepId(stepUuid);
+      if (stepUuid && isUuid(stepUuid)) {
+        setStepUuidByStepKey((prev) => ({ ...prev, [stepKey]: stepUuid }));
+      }
+
+      setCompletedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
     };
 
-    // Listen for custom step completion events - handled independently in Preview
-    // Use capture phase to ensure we catch the event early
-    window.addEventListener('step-completed', handleStepCompleted as EventListener, true);
-
-    return () => {
-      window.removeEventListener('step-completed', handleStepCompleted as EventListener, true);
-    };
+    window.addEventListener(LLM_SYSTEM_EVENT, handler);
+    return () => window.removeEventListener(LLM_SYSTEM_EVENT, handler);
   }, []);
 
-  // Listen for preview requested from stream (step_UUID): auto-trigger getAgentPreview like journey API
-  useLayoutEffect(() => {
-    const handlePreviewRequestedFromStream = async (event: Event) => {
-      const customEvent = event as CustomEvent<{ step_UUID: string; projectId?: string }>;
-      const { step_UUID, projectId: eventProjectId } = customEvent.detail ?? {};
-      if (!step_UUID || typeof step_UUID !== 'string') return;
-      const effectiveProjectId = eventProjectId ?? projectId;
-      setIsLoadingPreview(true);
-      setPreviewError(null);
-      try {
-        const response = await getAgentPreview(
-          effectiveProjectId,
-          step_UUID,
-          undefined,
-          undefined
-        );
-        if (response?.data) {
-          const html = response.data.visualization_output ?? response.data.html;
-          if (html && typeof html === 'string') {
-            setPreviewHtml(html);
-            console.log('[Preview] Loaded agent preview from stream (step_UUID):', step_UUID);
-            return;
-          }
-        }
-        setPreviewError('Preview data missing in response');
-      } catch (err) {
-        console.warn('[Preview] Failed to fetch agent preview from stream:', err);
-        setPreviewError(err instanceof Error ? err.message : 'Failed to load preview');
-      } finally {
-        setIsLoadingPreview(false);
-      }
-    };
-    window.addEventListener(PREVIEW_REQUESTED_FROM_STREAM_EVENT, handlePreviewRequestedFromStream as EventListener);
-    return () => {
-      window.removeEventListener(PREVIEW_REQUESTED_FROM_STREAM_EVENT, handlePreviewRequestedFromStream as EventListener);
-    };
-  }, [getAgentPreview, projectId]);
+  /* -------------------- Stepper items -------------------- */
 
   const stepperItems: StepperStepItem[] = useMemo(() => {
     if (!hasSteps) return [];
-    // need to remove this logic if the steps will be coming as required order
-    const sortedSteps = [...steps].sort(
-      (a, b) => (a.order ?? a.stepIndex ?? 0) - (b.order ?? b.stepIndex ?? 0)
-    );
 
     return [
       {
@@ -161,209 +181,262 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         label: START_STEP_NAME,
         isCompleted: completedSteps.includes(START_STEP_NAME),
         stepIndex: 0,
+        stepUuid: null,
       },
-      ...sortedSteps.map((step, idx) => ({
-        id: step.id,
-        label: step.title,
-        isCompleted: completedSteps.includes(step.title),
-        stepIndex: idx + 1,
-      })),
+      ...steps.map((step, idx) => {
+        const stepKey = `step-${idx + 1}`;
+        const stepUuid =
+          stepUuidByStepKey[stepKey] ?? (step as { stepUuid?: string }).stepUuid ?? step.id;
+        return {
+          id: step.id,
+          label: step.title,
+          isCompleted: completedSteps.includes(stepKey),
+          stepIndex: idx + 1,
+          stepUuid,
+        };
+      }),
     ];
-  }, [hasSteps, steps, completedSteps]);
+  }, [hasSteps, steps, completedSteps, stepUuidByStepKey]);
 
-  // Find the last completed step index to determine where the green line should end
   const lastCompletedStepIndex = useMemo(() => {
-    if (stepperItems.length === 0) return -1;
-
-    // Find the last index where a step is completed
-    return stepperItems.reduce((lastIndex, item, index) => {
-      return item.isCompleted ? index : lastIndex;
-    }, -1);
+    return stepperItems.reduce((last, item, index) => (item.isCompleted ? index : last), -1);
   }, [stepperItems]);
 
-  // Calculate the percentage of the line that should be green
-  // The line extends to the center of the last completed step's circle
+  // Calculate green line percentage for progress indicator
   const greenLinePercentage = useMemo(() => {
-    if (lastCompletedStepIndex < 0 || stepperItems.length === 0) {
-      return 0;
-    }
+    if (lastCompletedStepIndex < 0 || stepperItems.length === 0) return 0;
+    if (lastCompletedStepIndex === stepperItems.length - 1) return 100;
 
-    // If last step is completed, extend to 100%
-    if (lastCompletedStepIndex === stepperItems.length - 1) {
-      return 100;
-    }
-
-    // Calculate percentage: extend to the center of the last completed step's circle
-    // Each step takes up 1/n of the width, so the center of step i is at (i + 0.5) / n
-    const totalSteps = stepperItems.length;
-    const centerOfLastCompleted = (lastCompletedStepIndex + 0.5) / totalSteps;
-
+    // Line extends to center of last completed step
+    const centerOfLastCompleted = (lastCompletedStepIndex + 0.5) / stepperItems.length;
     return centerOfLastCompleted * 100;
   }, [lastCompletedStepIndex, stepperItems.length]);
 
-  // Helper function to get HTML based on step name
-  const getHtmlForStep = useCallback((stepName: string | null): string => {
-    if (!stepName) {
-      return '';
+  /* -------------------- Auto select latest -------------------- */
+
+  useEffect(() => {
+    if (!userHasSelectedRef.current && lastCompletedStepIndex >= 0) {
+      setSelectedStepIndex(lastCompletedStepIndex);
+    }
+  }, [lastCompletedStepIndex]);
+
+  /* -------------------- Fetch preview (NO LOOP) -------------------- */
+
+  useEffect(() => {
+    if (!currentStepId) return;
+    if (!isUuid(currentStepId)) return;
+
+    // already fetched or attempted
+    if (visualizationCache.current[currentStepId] || attemptedFetchRef.current.has(currentStepId)) {
+      return;
     }
 
-    // HTML for Start step
-    if (stepName === START_STEP_NAME) {
-      return '<div style="font-family: Arial, sans-serif; max-width: 1400px; margin: 0 auto; padding: 40px; background-color: #f5f5f5; text-align: center;"><div style="background-color: #2c3e50; color: white; padding: 40px; border-radius: 8px;"><h1 style="margin: 0 0 20px 0; font-size: 36px;">Journey Started</h1><p style="margin: 0; font-size: 18px; opacity: 0.9;">Your transformation journey has begun. Let\'s proceed with the next steps.</p></div></div>';
+    // Max retry limit: prevent excessive API calls for consistently failing requests
+    const MAX_RETRIES = 3;
+    const retryCount = failedFetchCount.current[currentStepId] || 0;
+    if (retryCount >= MAX_RETRIES) {
+      return;
     }
 
-    // HTML for Application Portfolio Assessment & Wave Design (Step 1)
-    if (stepName === 'Application Portfolio Assessment & Wave Design' || stepName === 'Discovery') {
-      return '<div style="font-family: Arial, sans-serif; max-width: 1400px; margin: 0 auto; padding: 20px; background-color: #f5f5f5;"><div style="background-color: #2c3e50; color: white; padding: 30px; margin-bottom: 30px; border-radius: 8px;"><h1 style="margin: 0 0 10px 0; font-size: 32px;">Application Inventory Analysis</h1><p style="margin: 0; font-size: 16px; opacity: 0.9;">Comprehensive Analysis of 200 Applications</p></div><div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 20px; margin-bottom: 30px;"><div style="background-color: #4CAF50; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">200</div><div style="font-size: 14px;">Total Applications</div></div><div style="background-color: #FF5722; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">$115.9M</div><div style="font-size: 14px;">Total Annual Cost</div></div><div style="background-color: #2196F3; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">18</div><div style="font-size: 14px;">EOL Applications</div></div><div style="background-color: #FF9800; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">42</div><div style="font-size: 14px;">Protected Zone Apps</div></div><div style="background-color: #9C27B0; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">85</div><div style="font-size: 14px;">High Sensitivity</div></div></div><div style="background-color: white; padding: 25px; margin-bottom: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><h2 style="margin-top: 0; color: #2c3e50; border-bottom: 3px solid #4CAF50; padding-bottom: 10px;">Key Insights</h2><ul style="line-height: 1.8; color: #333;"><li><strong>Lifecycle Risk:</strong> 18 applications (9%) are End-of-Life, representing $12.4M in annual costs and significant modernization risk</li><li><strong>Cost Concentration:</strong> Top 10 applications account for $27.8M (24%) of total spend, with PAM Service ($3.1M) and Workforce Planning ($3.0M) leading</li><li><strong>Cloud Migration:</strong> Only 31% of applications are Cloud-hosted, while 34% remain On-premise - significant cloud migration opportunity</li><li><strong>Security Posture:</strong> 42 applications (21%) are in Protected Zones with high data sensitivity requiring enhanced security controls</li><li><strong>Vendor Risk:</strong> 15 applications flagged for renewal within 12 months, requiring immediate contract attention</li><li><strong>Legacy Technology:</strong> 8 applications still use Oracle Forms, presenting technical debt and support challenges</li></ul></div><div style="background-color: white; padding: 25px; margin-bottom: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><h2 style="margin-top: 0; color: #2c3e50; border-bottom: 3px solid #2196F3; padding-bottom: 10px;">Application Distribution by Hosting Model</h2><table style="width: 100%; border-collapse: collapse; margin-top: 20px;"><thead><tr style="background-color: #2196F3; color: white;"><th style="padding: 12px; text-align: left; border: 1px solid #ddd;">Hosting Model</th><th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Count</th><th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Percentage</th><th style="padding: 12px; text-align: right; border: 1px solid #ddd;">Total Cost (USD)</th></tr></thead><tbody><tr style="background-color: #f9f9f9;"><td style="padding: 12px; border: 1px solid #ddd;">Cloud</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">62</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">31%</td><td style="padding: 12px; text-align: right; border: 1px solid #ddd;">$36,447,392</td></tr><tr><td style="padding: 12px; border: 1px solid #ddd;">SaaS</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">48</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">24%</td><td style="padding: 12px; text-align: right; border: 1px solid #ddd;">$27,964,849</td></tr><tr style="background-color: #f9f9f9;"><td style="padding: 12px; border: 1px solid #ddd;">Hybrid</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">22</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">11%</td><td style="padding: 12px; text-align: right; border: 1px solid #ddd;">$20,869,481</td></tr><tr><td style="padding: 12px; border: 1px solid #ddd;">On-prem</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">68</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">34%</td><td style="padding: 12px; text-align: right; border: 1px solid #ddd;">$30,653,439</td></tr><tr style="background-color: #e3f2fd; font-weight: bold;"><td style="padding: 12px; border: 1px solid #ddd;">TOTAL</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">200</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">100%</td><td style="padding: 12px; text-align: right; border: 1px solid #ddd;">$115,935,161</td></tr></tbody></table></div><div style="background-color: white; padding: 25px; margin-bottom: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><h2 style="margin-top: 0; color: #2c3e50; border-bottom: 3px solid #FF9800; padding-bottom: 10px;">Criticality & Lifecycle Analysis</h2><table style="width: 100%; border-collapse: collapse; margin-top: 20px;"><thead><tr style="background-color: #FF9800; color: white;"><th style="padding: 12px; text-align: left; border: 1px solid #ddd;">Lifecycle Status</th><th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Tier-1</th><th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Tier-2</th><th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Tier-3</th><th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Total</th></tr></thead><tbody><tr style="background-color: #f9f9f9;"><td style="padding: 12px; border: 1px solid #ddd;">Active</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">44</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">61</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">38</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd; font-weight: bold;">143</td></tr><tr><td style="padding: 12px; border: 1px solid #ddd;">Aging</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">10</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">15</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">14</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd; font-weight: bold;">39</td></tr><tr style="background-color: #ffebee;"><td style="padding: 12px; border: 1px solid #ddd;"><strong>End-of-Life</strong></td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">4</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">6</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd;">8</td><td style="padding: 12px; text-align: center; border: 1px solid #ddd; font-weight: bold;">18</td></tr></tbody></table></div><div style="background-color: white; padding: 25px; margin-bottom: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><h2 style="margin-top: 0; color: #2c3e50; border-bottom: 3px solid #9C27B0; padding-bottom: 10px;">Top 15 Applications by Annual Cost</h2><table style="width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 14px;"><thead><tr style="background-color: #9C27B0; color: white;"><th style="padding: 10px; text-align: left; border: 1px solid #ddd;">App ID</th><th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Application Name</th><th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Domain</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Lifecycle</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Criticality</th><th style="padding: 10px; text-align: right; border: 1px solid #ddd;">Annual Cost</th></tr></thead><tbody><tr style="background-color: #f9f9f9;"><td style="padding: 10px; border: 1px solid #ddd;">APP-012</td><td style="padding: 10px; border: 1px solid #ddd;">PAM Service</td><td style="padding: 10px; border: 1px solid #ddd;">Security</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Active</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Tier-2</td><td style="padding: 10px; text-align: right; border: 1px solid #ddd;">$3,148,072</td></tr><tr><td style="padding: 10px; border: 1px solid #ddd;">APP-154</td><td style="padding: 10px; border: 1px solid #ddd;">Workforce Planning Service</td><td style="padding: 10px; border: 1px solid #ddd;">HR</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Active</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Tier-3</td><td style="padding: 10px; text-align: right; border: 1px solid #ddd;">$3,030,431</td></tr><tr style="background-color: #f9f9f9;"><td style="padding: 10px; border: 1px solid #ddd;">APP-157</td><td style="padding: 10px; border: 1px solid #ddd;">BOM Mgmt Service</td><td style="padding: 10px; border: 1px solid #ddd;">Engineering</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Active</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Tier-1</td><td style="padding: 10px; text-align: right; border: 1px solid #ddd;">$2,916,261</td></tr><tr><td style="padding: 10px; border: 1px solid #ddd;">APP-172</td><td style="padding: 10px; border: 1px solid #ddd;">Maintenance Service</td><td style="padding: 10px; border: 1px solid #ddd;">Manufacturing</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Active</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Tier-2</td><td style="padding: 10px; text-align: right; border: 1px solid #ddd;">$2,554,510</td></tr></tbody></table></div></div>';
-    }
+    attemptedFetchRef.current.add(currentStepId);
 
-    // HTML for AWS Landing Zone & Cloud Foundation Setup (Step 2) or North Star Definition
-    if (stepName === 'AWS Landing Zone & Cloud Foundation Setup' || stepName === 'North Star Definition') {
-      return '<div style="font-family: Arial, sans-serif; max-width: 1400px; margin: 0 auto; padding: 20px; background-color: #f5f5f5;">    <div style="background-color: #2c3e50; color: white; padding: 30px; margin-bottom: 30px; border-radius: 8px;">        <h1 style="margin: 0 0 10px 0; font-size: 32px;">Application Inventory Analysis Report</h1>        <p style="margin: 0; font-size: 16px; opacity: 0.9;">Comprehensive Analysis of 200 Applications</p>    </div>    <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; margin-bottom: 30px;">        <div style="background-color: #3498db; color: white; padding: 20px; border-radius: 8px; text-align: center;">            <div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">200</div>            <div style="font-size: 14px;">Total Applications</div>        </div>        <div style="background-color: #e74c3c; color: white; padding: 20px; border-radius: 8px; text-align: center;">            <div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">$109.8M</div>            <div style="font-size: 14px;">Total Annual Cost</div>        </div>        <div style="background-color: #f39c12; color: white; padding: 20px; border-radius: 8px; text-align: center;">            <div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">12</div>            <div style="font-size: 14px;">End-of-Life Apps</div>        </div>        <div style="background-color: #27ae60; color: white; padding: 20px; border-radius: 8px; text-align: center;">            <div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">35</div>            <div style="font-size: 14px;">Protected Zone Apps</div>        </div>        <div style="background-color: #9b59b6; color: white; padding: 20px; border-radius: 8px; text-align: center;">            <div style="font-size: 36px; font-weight: bold; margin-bottom: 5px;">22</div>            <div style="font-size: 14px;">Renewal Due &lt;12mo</div>        </div>    </div>    <div style="background-color: white; padding: 25px; margin-bottom: 30px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">        <h2 style="margin-top: 0; color: #2c3e50; border-bottom: 3px solid #3498db; padding-bottom: 10px;">Complete Application Inventory</h2>        <div style="overflow-x: auto;">            <table style="width: 100%; border-collapse: collapse; font-size: 13px;">                <thead>                    <tr style="background-color: #34495e; color: white;">                        <th style="padding: 12px; text-align: left; border: 1px solid #ddd;">App ID</th>                        <th style="padding: 12px; text-align: left; border: 1px solid #ddd;">App Name</th>                        <th style="padding: 12px; text-align: left; border: 1px solid #ddd;">Domain</th>                        <th style="padding: 12px; text-align: left; border: 1px solid #ddd;">Owner</th>                        <th style="padding: 12px; text-align: left; border: 1px solid #ddd;">Hosting</th>                        <th style="padding: 12px; text-align: left; border: 1px solid #ddd;">Tech Stack</th>                        <th style="padding: 12px; text-align: right; border: 1px solid #ddd;">Annual Cost</th>                        <th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Lifecycle</th>                        <th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Criticality</th>                        <th style="padding: 12px; text-align: center; border: 1px solid #ddd;">Data Sensitivity</th>                    </tr>                </thead>                <tbody>                    <tr style="background-color: #f9f9f9;">                        <td style="padding: 10px; border: 1px solid #ddd;">APP-001</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Case Mgmt Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Customer Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Customer IT</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Cloud</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Managed API Gateway</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: right;">$315,514</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;"><span style="background-color: #f39c12; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Aging</span></td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Tier-2</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Med</td>                    </tr>                    <tr style="background-color: white;">                        <td style="padding: 10px; border: 1px solid #ddd;">APP-002</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Change Control Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Engineering</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Engineering IT</td>                        <td style="padding: 10px; border: 1px solid #ddd;">SaaS</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Dynamics</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: right;">$130,707</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;"><span style="background-color: #f39c12; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Aging</span></td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Tier-1</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Low</td>                    </tr>                    <tr style="background-color: #f9f9f9;">                        <td style="padding: 10px; border: 1px solid #ddd;">APP-003</td>                        <td style="padding: 10px; border: 1px solid #ddd;">DevOps Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Integration & Platform</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Integration IT</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Hybrid</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Python</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: right;">$829,201</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Active</span></td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Tier-1</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">High</td>                    </tr>                    <tr style="background-color: white;">                        <td style="padding: 10px; border: 1px solid #ddd;">APP-004</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Knowledge Base Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Customer Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Customer IT</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Cloud</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Node.js</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: right;">$620,555</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Active</span></td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Tier-3</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Med</td>                    </tr>                    <tr style="background-color: #f9f9f9;">                        <td style="padding: 10px; border: 1px solid #ddd;">APP-005</td>                        <td style="padding: 10px; border: 1px solid #ddd;">AP/Invoice Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Finance</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Finance IT</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Cloud</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Tableau/Power BI</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: right;">$415,544</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Active</span></td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Tier-2</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Med</td>                    </tr>                    <tr style="background-color: white;">                        <td style="padding: 10px; border: 1px solid #ddd;">APP-006</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Contact Center Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Customer Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Customer IT</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Hybrid</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Dynamics</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: right;">$779,963</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Active</span></td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Tier-2</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">High</td>                    </tr>                    <tr style="background-color: #f9f9f9;">                        <td style="padding: 10px; border: 1px solid #ddd;">APP-007</td>                        <td style="padding: 10px; border: 1px solid #ddd;">iPaaS Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Integration & Platform</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Integration IT</td>                        <td style="padding: 10px; border: 1px solid #ddd;">SaaS</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Salesforce</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: right;">$899,245</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Active</span></td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Tier-1</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: center;">Med</td>                    </tr>                    <tr style="background-color: white;">                        <td style="padding: 10px; border: 1px solid #ddd;">APP-008</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Plant Scheduling Service</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Manufacturing</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Manufacturing IT</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Cloud</td>                        <td style="padding: 10px; border: 1px solid #ddd;">Python</td>                        <td style="padding: 10px; border: 1px solid #ddd; text-align: right;">$280,078</td></tr></tbody></table></div></div>';
-    }
+    const fetchData = async () => {
+      try {
+        setIsFetchingPreview(true);
+        setPreviewError(null);
 
-    // HTML for Migration Tooling & Automation Framework (Step 3) or Program Definition
-    if (
-      stepName === 'Migration Tooling & Automation Framework' ||
-      stepName === 'Program Definition'
-    ) {
-      return '<div style="font-family: Arial, sans-serif; max-width: 1200px; margin: 0 auto; padding: 30px; background-color: #f5f5f5;"><div style="background-color: #3498db; color: white; padding: 25px; margin-bottom: 20px; border-radius: 8px;"><h1 style="margin: 0 0 10px 0; font-size: 24px;">Program Definition</h1><p style="margin: 0; font-size: 14px; opacity: 0.9;">Strategic Program Overview</p></div><div style="background-color: white; padding: 25px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><h2 style="margin-top: 0; color: #2c3e50; font-size: 20px; border-bottom: 2px solid #3498db; padding-bottom: 8px;">Program Objectives</h2><ul style="line-height: 1.8; color: #333; padding-left: 20px;"><li>Modernize application portfolio</li><li>Reduce operational costs by 25%</li><li>Improve security posture</li><li>Accelerate cloud migration</li></ul></div><div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;"><div style="background-color: #27ae60; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 28px; font-weight: bold; margin-bottom: 5px;">12</div><div style="font-size: 13px;">Months Duration</div></div><div style="background-color: #e74c3c; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 28px; font-weight: bold; margin-bottom: 5px;">$15M</div><div style="font-size: 13px;">Budget</div></div><div style="background-color: #f39c12; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 28px; font-weight: bold; margin-bottom: 5px;">5</div><div style="font-size: 13px;">Workstreams</div></div></div></div>';
-    }
+        const response = await getAgentPreview(currentStepId);
+        const html = getHtmlFromPreviewResponse(response);
 
-    // HTML for Phased Migration Execution & Cutover (Step 4) or Process Definition
-    if (
-      stepName === 'Phased Migration Execution & Cutover' ||
-      stepName === 'Process Definition'
-    ) {
-      return '<div style="font-family: Arial, sans-serif; max-width: 1200px; margin: 0 auto; padding: 30px; background-color: #f5f5f5;"><div style="background-color: #9b59b6; color: white; padding: 25px; margin-bottom: 20px; border-radius: 8px;"><h1 style="margin: 0 0 10px 0; font-size: 24px;">Process Definition</h1><p style="margin: 0; font-size: 14px; opacity: 0.9;">Key Business Processes</p></div><div style="background-color: white; padding: 25px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><h2 style="margin-top: 0; color: #2c3e50; font-size: 20px; border-bottom: 2px solid #9b59b6; padding-bottom: 8px;">Core Processes</h2><table style="width: 100%; border-collapse: collapse; margin-top: 15px;"><thead><tr style="background-color: #9b59b6; color: white;"><th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Process</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Status</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Priority</th></tr></thead><tbody><tr style="background-color: #f9f9f9;"><td style="padding: 10px; border: 1px solid #ddd;">Application Discovery</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Active</span></td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">High</td></tr><tr><td style="padding: 10px; border: 1px solid #ddd;">Assessment & Analysis</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #f39c12; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Pending</span></td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">High</td></tr><tr style="background-color: #f9f9f9;"><td style="padding: 10px; border: 1px solid #ddd;">Modernization Planning</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #e74c3c; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Not Started</span></td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">Medium</td></tr></tbody></table></div></div>';
-    }
-
-    // HTML for Cost Optimization & FinOps Framework (Step 5) or Implementation Planning
-    if (
-      stepName === 'Cost Optimization & FinOps Framework' ||
-      stepName === 'Implementation Planning'
-    ) {
-      return '<div style="font-family: Arial, sans-serif; max-width: 1200px; margin: 0 auto; padding: 30px; background-color: #f5f5f5;"><div style="background-color: #16a085; color: white; padding: 25px; margin-bottom: 20px; border-radius: 8px;"><h1 style="margin: 0 0 10px 0; font-size: 24px;">Implementation Planning</h1><p style="margin: 0; font-size: 14px; opacity: 0.9;">Detailed Implementation Roadmap</p></div><div style="background-color: white; padding: 25px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><h2 style="margin-top: 0; color: #2c3e50; font-size: 20px; border-bottom: 2px solid #16a085; padding-bottom: 8px;">Implementation Phases</h2><table style="width: 100%; border-collapse: collapse; margin-top: 15px;"><thead><tr style="background-color: #16a085; color: white;"><th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Phase</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Duration</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Resources</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Status</th></tr></thead><tbody><tr style="background-color: #f9f9f9;"><td style="padding: 10px; border: 1px solid #ddd;">Phase 1: Foundation</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">3 months</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">15 FTE</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #f39c12; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Planned</span></td></tr><tr><td style="padding: 10px; border: 1px solid #ddd;">Phase 2: Migration</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">6 months</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">25 FTE</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #e74c3c; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Pending</span></td></tr><tr style="background-color: #f9f9f9;"><td style="padding: 10px; border: 1px solid #ddd;">Phase 3: Optimization</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">3 months</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">10 FTE</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #e74c3c; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Pending</span></td></tr></tbody></table></div><div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;"><div style="background-color: #16a085; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 28px; font-weight: bold; margin-bottom: 5px;">12</div><div style="font-size: 13px;">Months Total</div></div><div style="background-color: #e74c3c; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 28px; font-weight: bold; margin-bottom: 5px;">50</div><div style="font-size: 13px;">Total FTE</div></div><div style="background-color: #f39c12; color: white; padding: 20px; border-radius: 8px; text-align: center;"><div style="font-size: 28px; font-weight: bold; margin-bottom: 5px;">$15M</div><div style="font-size: 13px;">Budget Allocated</div></div></div></div>';
-    }
-
-    // HTML for Post-Migration Stabilization & Governance (Step 6) or Risk Assessment or Final Review
-    if (
-      stepName === 'Post-Migration Stabilization & Governance' ||
-      stepName === 'Risk Assessment' ||
-      stepName === 'Final Review'
-    ) {
-      return '<div style="font-family: Arial, sans-serif; max-width: 1200px; margin: 0 auto; padding: 30px; background-color: #f5f5f5;"><div style="background-color: #27ae60; color: white; padding: 25px; margin-bottom: 20px; border-radius: 8px;"><h1 style="margin: 0 0 10px 0; font-size: 24px;">Final Review</h1><p style="margin: 0; font-size: 14px; opacity: 0.9;">Strategy Approval & Sign-off</p></div><div style="background-color: white; padding: 25px; margin-bottom: 20px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);"><h2 style="margin-top: 0; color: #2c3e50; font-size: 20px; border-bottom: 2px solid #27ae60; padding-bottom: 8px;">Review Checklist</h2><table style="width: 100%; border-collapse: collapse; margin-top: 15px;"><thead><tr style="background-color: #27ae60; color: white;"><th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Review Item</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Status</th><th style="padding: 10px; text-align: left; border: 1px solid #ddd;">Reviewer</th><th style="padding: 10px; text-align: center; border: 1px solid #ddd;">Date</th></tr></thead><tbody><tr style="background-color: #f9f9f9;"><td style="padding: 10px; border: 1px solid #ddd;">Strategy Alignment</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Approved</span></td><td style="padding: 10px; border: 1px solid #ddd;">CTO</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">2024-01-15</td></tr><tr><td style="padding: 10px; border: 1px solid #ddd;">Budget Approval</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Approved</span></td><td style="padding: 10px; border: 1px solid #ddd;">CFO</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">2024-01-16</td></tr><tr style="background-color: #f9f9f9;"><td style="padding: 10px; border: 1px solid #ddd;">Risk Assessment</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Approved</span></td><td style="padding: 10px; border: 1px solid #ddd;">Risk Manager</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">2024-01-17</td></tr><tr><td style="padding: 10px; border: 1px solid #ddd;">Implementation Plan</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;"><span style="background-color: #27ae60; color: white; padding: 3px 8px; border-radius: 3px; font-size: 11px;">Approved</span></td><td style="padding: 10px; border: 1px solid #ddd;">Program Manager</td><td style="padding: 10px; text-align: center; border: 1px solid #ddd;">2024-01-18</td></tr></tbody></table></div><div style="background-color: #e8f8f5; padding: 20px; border-radius: 8px; border-left: 4px solid #27ae60;"><h3 style="margin-top: 0; color: #27ae60;">Strategy Status: Approved</h3><p style="margin: 0; color: #2c3e50; line-height: 1.6;">All review items have been completed and approved. The strategy is ready for implementation. Next steps include resource allocation and kick-off planning.</p></div></div>';
-    }
-
-    // Default: return empty string if step not recognized
-    return '';
-  }, []);
-
-  const fetchPreview = useCallback(async () => {
-    setIsLoadingPreview(true);
-    setPreviewError(null);
-
-    try {
-      const currentStep =
-        completedSteps.length > 0 ? completedSteps[completedSteps.length - 1] : null;
-      
-      // Try to use visualization API if we have the stepId (UUID)
-      if (currentStepMetadata?.stepId && projectId && projectId !== 'mock') {
-        try {
-          console.log(`[Preview] Fetching visualization for step UUID: ${currentStepMetadata.stepId}`);
-          const response = await getAgentPreview(
-            projectId,
-            currentStepMetadata.stepId,
-            currentStepMetadata.messageId,
-            currentStepMetadata.visualizationId
-          );
-          // Extract HTML from the visualization data structure
-          // The backend returns data: { visualization_output: "<html>..." }
-          if (response?.data) {
-            const html = response.data.visualization_output || response.data.html;
-            if (html && typeof html === 'string') {
-              console.log(`[Preview] Successfully loaded visualization from API for step: ${currentStep}`);
-              setPreviewHtml(html);
-              return;
-            }
-          }
-        } catch (apiError) {
-          console.warn('Visualization API failed, falling back to mock data:', apiError);
-          // Fall through to mock data
+        if (!html) {
+          throw new Error('Visualization failed');
         }
-      }
 
-      // Use mock data for testing or fallback
-      console.log(`[Preview] Using mock data for step: ${currentStep}`);
-      const stepHtml = getHtmlForStep(currentStep);
-      if (stepHtml) {
-        setPreviewHtml(stepHtml);
+        visualizationCache.current[currentStepId] = html;
+        previewStepIdRef.current = currentStepId;
+        setPreviewHtml(html);
+        // Reset retry count on success
+        failedFetchCount.current[currentStepId] = 0;
+      } catch (err) {
+        attemptedFetchRef.current.delete(currentStepId);
+        previewStepIdRef.current = null;
+        setPreviewHtml(null);
+        setPreviewError(err instanceof Error ? err.message : 'Unable to load visualization');
+        // Increment retry count on failure
+        failedFetchCount.current[currentStepId] = retryCount + 1;
+      } finally {
+        setIsFetchingPreview(false);
+      }
+    };
+
+    fetchData();
+  }, [currentStepId, getAgentPreview]);
+
+  /* -------------------- Step click (navigate back to previous steps) -------------------- */
+
+  const fetchVisualizationForStep = useCallback(
+    async (stepUuid: string) => {
+      if (!stepUuid || !isUuid(stepUuid)) return;
+      // Always prefer cache: avoid API call when we already have HTML for this step
+      const cached = visualizationCache.current[stepUuid];
+      if (cached) {
+        previewStepIdRef.current = stepUuid;
+        setPreviewHtml(cached);
+        setPreviewError(null);
+        return;
+      }
+      try {
+        setIsFetchingPreview(true);
+        setPreviewError(null);
+
+        const response = await getAgentPreview(stepUuid);
+        const html = getHtmlFromPreviewResponse(response);
+
+        if (!html) {
+          throw new Error('Visualization not available');
+        }
+
+        // Always update state when fetch succeeds
+        visualizationCache.current[stepUuid] = html;
+        previewStepIdRef.current = stepUuid;
+        setPreviewHtml(html);
+      } catch (err) {
+        setPreviewError(
+          err instanceof Error ? err.message : 'Unable to load visualization for this step'
+        );
+        setPreviewHtml(null);
+      } finally {
+        setIsFetchingPreview(false);
+      }
+    },
+    [getAgentPreview]
+  );
+
+  const handleStepClick = useCallback(
+    (item: StepperStepItem, index: number) => {
+      if (!item.isCompleted) return;
+
+      userHasSelectedRef.current = true;
+      setSelectedStepIndex(index);
+      setPreviewError(null);
+
+      if (item.id === 'start') {
+        previewStepIdRef.current = null;
+        setPreviewHtml(null);
         return;
       }
 
-      // Fallback mock HTML
-      const fallbackHtml =
-        '<div style="font-family: Arial, sans-serif; max-width: 1400px; margin: 0 auto; padding: 20px; background-color: #f5f5f5;"><div style="background-color: #2c3e50; color: white; padding: 30px; margin-bottom: 30px; border-radius: 8px;"><h1 style="margin: 0 0 10px 0; font-size: 32px;">Application Inventory Analysis</h1><p style="margin: 0; font-size: 16px; opacity: 0.9;">Comprehensive Analysis of 200 Applications</p></div></div>';
-      setPreviewHtml(fallbackHtml);
-    } catch (error) {
-      console.error('Failed to fetch preview:', error);
-      setPreviewError(error instanceof Error ? error.message : 'Failed to load preview');
-    } finally {
-      setIsLoadingPreview(false);
+      const stepUuid = item.stepUuid ?? item.id;
+      const cached = visualizationCache.current[stepUuid];
+
+      if (cached) {
+        previewStepIdRef.current = stepUuid;
+        setPreviewHtml(cached);
+      } else if (stepUuid && isUuid(stepUuid)) {
+        fetchVisualizationForStep(stepUuid);
+      } else {
+        setPreviewHtml(null);
+      }
+    },
+    [fetchVisualizationForStep]
+  );
+
+  /* -------------------- Render -------------------- */
+
+  const isStartStepSelected =
+    selectedStepIndex >= 0 && stepperItems[selectedStepIndex]?.id === 'start';
+
+  // Resolve displayed HTML for the *selected* step: prefer cache, then previewHtml if it's for this step
+  const selectedItem = selectedStepIndex >= 0 ? stepperItems[selectedStepIndex] : undefined;
+  const selectedStepUuid = selectedItem?.stepUuid ?? selectedItem?.id;
+  const displayedHtml =
+    selectedStepUuid && isUuid(selectedStepUuid)
+      ? (visualizationCache.current[selectedStepUuid] ??
+        (previewStepIdRef.current === selectedStepUuid ? previewHtml : null))
+      : null;
+
+  const renderContent = () => {
+    // Start step: always show journey started message (no loader, no error)
+    if (isStartStepSelected) {
+      return (
+        <div className="preview__journey-started">
+          <Typography variant="h3" as="h2" className="preview__journey-started-title">
+            Your journey has started
+          </Typography>
+          <Typography variant="body-md" as="p" className="preview__journey-started-message">
+            Select a step above to view its visualization as agents analyze your strategy.
+          </Typography>
+        </div>
+      );
     }
-  }, [getAgentPreview, projectId, completedSteps, currentStepMetadata, getHtmlForStep]);
 
-  // Fetch preview when projectId or completedSteps changes
-  useEffect(() => {
-    fetchPreview();
-  }, [fetchPreview]);
+    // Error: show failure message (prioritized over loader so failed fetches are visible)
+    if (previewError) {
+      return (
+        <div className="preview__error">
+          <Typography variant="h4" as="p" className="preview__error-title">
+            Visualization failed
+          </Typography>
+          <Typography variant="body-md" as="p" className="preview__error-detail">
+            {previewError}
+          </Typography>
+          <Typography variant="caption" as="p" className="preview__error-hint">
+            Select another step or try again later.
+          </Typography>
+        </div>
+      );
+    }
 
-  // Show loading state
-  if (isLoadingPreview) {
+    // Visualization content: show when we have HTML for the selected step (cache or current previewHtml)
+    if (displayedHtml) {
+      return (
+        <div
+          className="preview__visualization"
+          key={selectedStepUuid ?? 'viz'}
+          dangerouslySetInnerHTML={{ __html: displayedHtml }}
+        />
+      );
+    }
+
+    // Loading: only when we're fetching and the selected step has no content yet
+    if (isFetchingPreview) {
+      return (
+        <div className="preview__loading">
+          <EllipseLoader size={64} speed={2} />
+        </div>
+      );
+    }
+
+    // Empty / analyzing
     return (
-      <div
-        className="preview"
-        style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%' }}
-      >
-        <EllipseLoader size={64} speed={2} />
-      </div>
-    );
-  }
-
-  // Show error state
-  if (previewError) {
-    return (
-      <div className="preview" style={{ padding: '40px', textAlign: 'center' }}>
-        <Typography variant="h3" style={{ color: 'var(--color-error)', marginBottom: '16px' }}>
-          Failed to Load Data
+      <div className="preview__empty-state">
+        <Typography variant="body-md" as="p">
+          AI Agents Are Analyzing Your Strategy
         </Typography>
-        <Typography variant="body-md">{previewError}</Typography>
       </div>
     );
-  }
+  };
 
   return (
     <div className="preview">
-      {/* Stepper: show when document has steps and stepper is visible */}
-      {hasSteps && isStepperVisible && (
+      {hasSteps && (
         <div className="preview__stepper-scroll">
           <div
             className="preview__stepper"
             style={
               {
+                minWidth: `${stepperItems.length * 250}px`,
                 '--green-line-percentage': `${greenLinePercentage}%`,
-                minWidth: `${stepperItems.length * 250}px`, // Force minimum width based on step count
               } as React.CSSProperties
             }
-            data-green-percentage={greenLinePercentage}
-            data-step-count={stepperItems.length}
           >
             {stepperItems.map((item, index) => (
               <div
                 key={`${item.id}-${index}`}
-                className={`preview__step ${item.isCompleted ? 'preview__step--completed' : ''}`}
-                data-step-id={item.id}
-                data-completed={item.isCompleted}
+                className={`preview__step ${
+                  item.isCompleted ? 'preview__step--completed preview__step--clickable' : ''
+                } ${selectedStepIndex === index ? 'preview__step--active' : ''}`}
+                onClick={() => handleStepClick(item, index)}
               >
                 <div className="preview__circle">
                   <MdCheck size={CHECKMARK_SIZE} />
@@ -378,24 +451,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         </div>
       )}
 
-      {/* Empty state when no document or no steps */}
-      {!hasSteps && (
-        <div className="preview__empty">
-          <Typography variant="body-md" as="p" className="preview__empty-text">
-            No steps yet. Add steps to your journey to see them here.
-          </Typography>
-        </div>
-      )}
-
-      {/* HTML Preview */}
-      {previewHtml && (
-        <div
-          key={completedSteps[completedSteps.length - 1] || 'initial'}
-          className="preview__html-container"
-        >
-          <div dangerouslySetInnerHTML={{ __html: previewHtml }} />
-        </div>
-      )}
+      <div className="preview__html-container">{renderContent()}</div>
     </div>
   );
 };
