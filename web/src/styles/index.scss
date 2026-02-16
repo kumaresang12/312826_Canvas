@@ -28,3 +28,64 @@
     -moz-osx-font-smoothing: grayscale;
   }
 }
+
+/* Login page: outer border layers — border is #9FDCE1 at 0.3 opacity (no element opacity so inner card stays clear) */
+.login-card-outer,
+.login-card-outer-inner {
+  border-radius: 54.85px;
+  border: 1.94px solid rgba(159, 220, 225, 0.3); /* #9FDCE1 at 30% */
+}
+
+/* Inner card: full opacity, border actual #9FDCE1 */
+.login-card-content {
+    opacity: 0.7;
+    width: 447px;
+    height: 372px;
+}
+
+/* Login page AI-DRIVEN button */
+.login-ai-driven-btn {
+  border-radius: 23.5px !important;
+  background: #46afb8 !important;
+}
+.login-ai-driven-btn:hover {
+  background: #3d9da5 !important;
+}
+
+/* Login page submit button */
+.login-submit-btn {
+  border-radius: 8px !important;
+  background: #46afb8 !important;
+}
+.login-submit-btn:hover {
+  background: #3d9da5 !important;
+}
+.login-submit-btn:disabled {
+  opacity: 0.3;
+}
+
+/* Login page hero badge wrap (AI-DRIVEN + stars) */
+.login-hero-badge-wrap {
+  padding-left: 5px;
+}
+
+/* Login page hero title (Reinvention) */
+.login-hero-title {
+  font-size: 4.5rem;
+  font-family: 'Graphik', var(--font-family-primary, system-ui), sans-serif;
+  font-weight: 100;
+}
+
+/* Login page hero subtitle (Reinvent Smarter with AI) */
+.login-hero-subtitle {
+  font-size: 1.5rem;
+  padding-left: 5px;
+}
+
+/* Position overrides */
+.-top-2 {
+  top: -1rem;
+}
+.-right-8 {
+  right: -1rem;
+}
