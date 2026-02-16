@@ -3,51 +3,58 @@ export const normalizeMarkdown = (text: string): string => {
 
   let formatted = text;
 
-  // Fix numbered lists broken across lines
-  // "Are you looking for: 1.\nCode snippets" → "Are you looking for:\n\n1. Code snippets"
-  formatted = formatted.replace(/:\s*(\d+)\.\s*\n\s*/g, ':\n\n$1. ');
+  /**
+   * 🚀 NEW FIX — convert inline numbered sentences into real markdown list
+   *
+   * "and the choice matters: 1. Start ... 2. Design ..."
+   * →
+   * "and the choice matters:
+   *
+   * 1. Start ...
+   * 2. Design ..."
+   */
+  formatted = formatted.replace(/:\s*(\d+)\.\s*/g, ':\n\n$1. ');
 
-  // Fix cases:
-  // "1.\nHeading" → "1. Heading"
+  formatted = formatted.replace(/(\d+)\.\s+(?=[A-Z])/g, '\n$1. ');
+
+  /**
+   * Fix numbered lists broken across lines
+   */
   formatted = formatted.replace(/(\d+)\.\s*\n\s*/g, '$1. ');
 
   /**
-   * 1️⃣ Convert bullet symbol to markdown dash
+   * Convert bullet symbol to markdown dash
    */
   formatted = formatted.replace(/•/g, '\n- ');
 
   /**
-   * 2️⃣ Ensure dash bullets start on new line
-   * "text - item" → "text\n- item"
+   * Ensure dash bullets start on new line
    */
   formatted = formatted.replace(/\s-\s/g, '\n- ');
 
   /**
-   * 3️⃣ Attach colon content to heading
-   * "Assessment Phase\n: Inventory" → "Assessment Phase:\n- Inventory"
+   * Attach colon content to heading
    */
   formatted = formatted.replace(/\n:\s*/g, ':\n- ');
 
   /**
-   * 4️⃣ Force headings to break lines before lists
+   * Force headings to break lines before lists
    */
   formatted = formatted.replace(/([a-zA-Z])\n- /g, '$1\n\n- ');
 
   /**
-   * 5️⃣ Fix mid-line broken headings
-   * "Angular to React migration\nat enterprise" →
-   * "Angular to React migration\n\nat enterprise"
+   * Fix mid-line broken headings
    */
   formatted = formatted.replace(/([a-z])\n([A-Z])/g, '$1\n\n$2');
 
   /**
-   * 6️⃣ Repair bold markers
+   * Repair bold markers
    */
   formatted = formatted.replace(/\*\*\s*\n([\s\S]*?)\n\s*\*\*/g, '**$1**');
   formatted = formatted.replace(/\*{3,}/g, '**');
 
   /**
-   * 7️⃣ Normalize spacing
+   * Normalize spacing
    */
   formatted = formatted.replace(/\n{3,}/g, '\n\n');
 
