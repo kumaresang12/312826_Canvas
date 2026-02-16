@@ -52,7 +52,18 @@ const Canvas: React.FC<CanvasProps> = ({
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [activeTab, setActiveTab] = useState<CanvasTab>('journey-canvas');
+  const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   const { document: journeyDocument } = useStrategyFlowStore();
+
+  // Reset journeyRunStarted when document changes to a new journey
+  useEffect(() => {
+    if (journeyDocument === null) {
+      setJourneyRunStarted(false);
+    }
+  }, [journeyDocument]);
+
+  // Preview tab enabled only when journey_run_started is received (not on journey_created/document load)
+  const isPreviewEnabled = journeyRunStarted;
   const { projectId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -72,30 +83,44 @@ const Canvas: React.FC<CanvasProps> = ({
   // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
   useEffect(() => {
     const handler = (e: Event) => {
-      const meta = (e as CustomEvent<{
-        event?: string;
-        journey_id?: string;
-        journeyId?: string;
-        step_uuid?: string;
-        stepUuid?: string;
-        project_id?: string;
-        projectId?: string;
-        message?: string;
-      }>).detail;
-      if (!meta || (meta.event !== 'journey_created' && meta.event !== 'journey_updated')) return;
+      const meta = (
+        e as CustomEvent<{
+          event?: string;
+          journey_id?: string;
+          journeyId?: string;
+          step_uuid?: string;
+          stepUuid?: string;
+          project_id?: string;
+          projectId?: string;
+          message?: string;
+        }>
+      ).detail;
+      if (!meta?.event) return;
 
-      const journeyId = meta.journey_id ?? meta.journeyId;
-      const effectiveProjectId = meta.project_id ?? meta.projectId ?? session?.projectId;
+      // Enable Preview tab when journey run has started
+      if (meta.event === 'journey_run_started') {
+        setJourneyRunStarted(true);
+      }
 
-      if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
-        getJourneyDetails(journeyId, effectiveProjectId)
-          .then((doc) => {
-            const parsed = parseAndValidateStrategyFlow(doc);
-            if (parsed) loadStrategyFlowFromChat(parsed);
-          })
-          .catch((err) => {
-            console.warn('[Canvas] llm-system-event: failed to fetch journey:', err);
-          });
+      // Load journey document when journey_created or journey_updated
+      if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
+        // Reset journey run state when a new journey is created
+        if (meta.event === 'journey_created') {
+          setJourneyRunStarted(false);
+        }
+        const journeyId = meta.journey_id ?? meta.journeyId;
+        const effectiveProjectId = meta.project_id ?? meta.projectId ?? session?.projectId;
+
+        if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
+          getJourneyDetails(journeyId, effectiveProjectId)
+            .then((doc) => {
+              const parsed = parseAndValidateStrategyFlow(doc);
+              if (parsed) loadStrategyFlowFromChat(parsed);
+            })
+            .catch((err) => {
+              console.warn('[Canvas] llm-system-event: failed to fetch journey:', err);
+            });
+        }
       }
     };
     window.addEventListener('llm-system-event', handler);
@@ -180,10 +205,16 @@ const Canvas: React.FC<CanvasProps> = ({
           <button
             type="button"
             role="tab"
-            className={`app-canvas__content-tab ${activeTab === 'preview' ? 'app-canvas__content-tab--active' : ''}`}
-            onClick={() => setActiveTab('preview')}
+            className={`app-canvas__content-tab ${activeTab === 'preview' ? 'app-canvas__content-tab--active' : ''} ${!isPreviewEnabled ? 'app-canvas__content-tab--disabled' : ''}`}
+            onClick={() => isPreviewEnabled && setActiveTab('preview')}
             aria-selected={activeTab === 'preview'}
+            aria-disabled={!isPreviewEnabled}
             aria-label="Preview"
+            title={
+              !isPreviewEnabled
+                ? 'Preview will be available once the journey run starts'
+                : 'Preview'
+            }
           >
             <MdVisibility className="app-canvas__content-tab-icon" aria-hidden />
           </button>
@@ -201,27 +232,34 @@ const Canvas: React.FC<CanvasProps> = ({
         </div>
         {error ? (
           <div className="app-canvas__content-body app-canvas__content-body--error">
-            <ErrorState error={error} onRetry={onRetry || (() => { })} />
-          </div>
-        ) : activeTab === 'journey-canvas' ? (
-          <div className="app-canvas__content-body app-canvas__flow-and-detail">
-            <div className="app-canvas__journey-flow-wrapper">
-              <JourneyFlowView />
-              {journeyDocument !== null && <StepConfigurationAccordion />}
-            </div>
-            {isLoading && (
-              <div
-                className="app-canvas__content-loading-overlay"
-                aria-busy="true"
-                aria-label="Loading session"
-              >
-                <EllipseLoader size={102} speed={2} />
-              </div>
-            )}
+            <ErrorState error={error} onRetry={onRetry || (() => {})} />
           </div>
         ) : (
-          <div className="app-canvas__content-body app-canvas__preview">
-            <Preview document={journeyDocument} />
+          <div className="app-canvas__content-body">
+            <div
+              className="app-canvas__flow-and-detail"
+              style={{ display: activeTab === 'journey-canvas' ? 'flex' : 'none' }}
+            >
+              <div className="app-canvas__journey-flow-wrapper">
+                <JourneyFlowView />
+                {journeyDocument !== null && <StepConfigurationAccordion />}
+              </div>
+              {isLoading && (
+                <div
+                  className="app-canvas__content-loading-overlay"
+                  aria-busy="true"
+                  aria-label="Loading session"
+                >
+                  <EllipseLoader size={102} speed={2} />
+                </div>
+              )}
+            </div>
+            <div
+              className="app-canvas__preview"
+              style={{ display: activeTab === 'preview' ? 'flex' : 'none' }}
+            >
+              <Preview document={journeyDocument} />
+            </div>
           </div>
         )}
       </div>

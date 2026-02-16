@@ -331,6 +331,17 @@
   border-right: 1px solid var(--color-border-default);
 }
 
+.app-canvas__content-tab--disabled {
+  color: var(--color-text-tertiary);
+  cursor: not-allowed;
+  opacity: 0.7;
+
+  &:hover {
+    background: var(--color-bg-muted);
+    color: var(--color-text-tertiary);
+  }
+}
+
 .app-canvas__content-tab-icon {
   width: 20px;
   height: 20px;
@@ -361,8 +372,9 @@
   flex: 1;
   min-height: 0;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
   background: var(--color-bg-muted);
 }
 

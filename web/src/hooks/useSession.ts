@@ -75,6 +75,7 @@ export const useSession = (): UseSessionReturn => {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const abortControllerRef = useRef<AbortController | null>(null);
   const previousLocationRef = useRef<string>('');
+  const lastLoadedSessionIdRef = useRef<string | null>(null);
   const lastErrorStatusRef = useRef<number | null>(null);
   const streamingMessageIdRef = useRef<string | null>(null);
   const initialMessageTriggeredRef = useRef(false);
@@ -195,6 +196,7 @@ export const useSession = (): UseSessionReturn => {
 
         setSession(newSession);
         setStatus('ready');
+        lastLoadedSessionIdRef.current = newSession.sessionId;
 
         // Store session for page refresh recovery
         storeActiveSession({
@@ -333,6 +335,7 @@ export const useSession = (): UseSessionReturn => {
 
         setSession(resumedSession);
         setStatus('ready');
+        lastLoadedSessionIdRef.current = resumedSession.sessionId;
 
         // Store session for page refresh recovery
         storeActiveSession({
@@ -1251,8 +1254,9 @@ export const useSession = (): UseSessionReturn => {
     if (locationChanged) {
       cancelRequest();
       previousLocationRef.current = currentLocation;
-      // Reset trigger flag on location change
+      // Reset trigger flag and loaded session ID on location change
       initialMessageTriggeredRef.current = false;
+      lastLoadedSessionIdRef.current = null;
     }
 
     if (sessionId) {
@@ -1263,13 +1267,18 @@ export const useSession = (): UseSessionReturn => {
         // Try localStorage first for faster recovery (page refresh)
         const storedData = getSessionData<SessionData>(sessionId);
         if (storedData) {
-          // Restore from localStorage immediately for instant UI
-          setSession(storedData);
-          setStatus('ready');
-          // Still fetch from API in background to ensure data freshness
-          resumeSession(sessionId).catch(() => {
-            // If API fails, keep using localStorage data
-          });
+          // Guard: skip setState if already loaded to avoid infinite loop
+          if (lastLoadedSessionIdRef.current === sessionId && status === 'ready') {
+            // Already loaded - no-op
+          } else {
+            setSession(storedData);
+            setStatus('ready');
+            lastLoadedSessionIdRef.current = sessionId;
+            // Still fetch from API in background to ensure data freshness
+            resumeSession(sessionId).catch(() => {
+              // If API fails, keep using localStorage data
+            });
+          }
         } else {
           resumeSession(sessionId);
         }
