@@ -5,6 +5,7 @@ import { MdChevronRight } from 'react-icons/md';
 
 import { useRightPanel } from '../contexts/RightPanelContext';
 
+import AgentMarketplacePanel from './AgentMarketplacePanel';
 import StepConfigPanel from './StepConfigPanel';
 import StepsList from './StepsList';
 
@@ -17,6 +18,7 @@ import StepsList from './StepsList';
 const StepConfigurationAccordion: FC = () => {
   const { contentProps, showChat, openStepConfig } = useRightPanel();
   const [isExpanded, setIsExpanded] = useState(false);
+  const [showAgentMarketplace, setShowAgentMarketplace] = useState(false);
   const lastStepIdRef = useRef<string | null>(null);
 
   if (contentProps?.stepId) {
@@ -34,8 +36,13 @@ const StepConfigurationAccordion: FC = () => {
   useEffect(() => {
     if (!isExpanded) {
       lastStepIdRef.current = null;
+      setShowAgentMarketplace(false);
     }
   }, [isExpanded]);
+
+  useEffect(() => {
+    setShowAgentMarketplace(false);
+  }, [contentProps?.stepId]);
 
   const handleToggle = useCallback(() => {
     if (!isExpanded) {
@@ -86,25 +93,30 @@ const StepConfigurationAccordion: FC = () => {
           id="step-config-accordion-content"
           className="step-config-accordion-content flex-1 overflow-hidden p-0 min-h-0 h-full bg-white border-t border-[var(--color-border-default)] flex flex-col"
         >
-          <div className="flex flex-row h-full w-full overflow-hidden bg-white">
-            {/* Left Column: Steps List */}
-            <div className="w-[331px] shrink-0 border-r border-[var(--color-border-default)] bg-white overflow-y-auto flex flex-col">
-              <StepsList selectedStepId={contentProps?.stepId ?? lastStepIdRef.current} />
+          {showAgentMarketplace ? (
+            <div className="flex-1 min-h-0 h-full bg-white">
+              <AgentMarketplacePanel onBack={() => setShowAgentMarketplace(false)} />
             </div>
-            {/* Right Column: Step Config Panel */}
-            <div className="flex-1 min-w-0 overflow-hidden flex flex-col h-full bg-white">
-              <StepConfigPanel
-                stepId={contentProps?.stepId}
-                phaseId={contentProps?.phaseId}
-                step={contentProps?.step}
-                journeyId={contentProps?.journeyId}
-                onClose={() => {
-                  setIsExpanded(false);
-                  showChat();
-                }}
-              />
+          ) : (
+            <div className="flex flex-row h-full w-full overflow-hidden bg-white">
+              <div className="w-[331px] shrink-0 border-r border-[var(--color-border-default)] bg-white overflow-y-auto flex flex-col">
+                <StepsList selectedStepId={contentProps?.stepId ?? lastStepIdRef.current} />
+              </div>
+              <div className="flex-1 min-w-0 overflow-hidden flex flex-col h-full bg-white">
+                <StepConfigPanel
+                  stepId={contentProps?.stepId}
+                  phaseId={contentProps?.phaseId}
+                  step={contentProps?.step}
+                  journeyId={contentProps?.journeyId}
+                  onExploreAgentspace={() => setShowAgentMarketplace(true)}
+                  onClose={() => {
+                    setIsExpanded(false);
+                    showChat();
+                  }}
+                />
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
     </div>

@@ -8,6 +8,7 @@ import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */
   step?: StrategyFlowStep | null;
+  onExploreAgentspace?: () => void;
 }
 
 type AgentTab = 'profile' | 'configure';
@@ -238,7 +239,11 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
   );
 };
 
-const AgentDetailsHeader: FC<{ onClose: () => void; onUse: () => void }> = ({ onClose, onUse }) => (
+const AgentDetailsHeader: FC<{
+  onClose: () => void;
+  onUse: () => void;
+  onExplore?: () => void;
+}> = ({ onClose, onUse, onExplore }) => (
   <div className="border-b border-border-muted px-spacing-md py-spacing-md sm:px-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-spacing-sm">
@@ -255,7 +260,13 @@ const AgentDetailsHeader: FC<{ onClose: () => void; onUse: () => void }> = ({ on
         </div>
       </div>
       <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center">
-        <Button variant="outlined" size="sm" className="w-full sm:w-auto" disabled>
+        <Button
+          variant="outlined"
+          size="sm"
+          className="w-full sm:w-auto"
+          onClick={onExplore}
+          disabled={!onExplore}
+        >
           Explore Agentspace
         </Button>
         <Button
@@ -449,10 +460,11 @@ const AgentDetails: FC<{
   activeTab: AgentTab;
   onClose: () => void;
   onTabChange: (tab: AgentTab) => void;
+  onExplore?: () => void;
   onUse: () => void;
-}> = ({ model, activeTab, onClose, onTabChange, onUse }) => (
+}> = ({ model, activeTab, onClose, onTabChange, onExplore, onUse }) => (
   <div className="rounded-md border border-border-default bg-bg-elevated shadow-sm">
-    <AgentDetailsHeader onClose={onClose} onUse={onUse} />
+    <AgentDetailsHeader onClose={onClose} onUse={onUse} onExplore={onExplore} />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
       <AgentSummaryCard model={model} />
       <div className="mt-spacing-md">
@@ -475,7 +487,7 @@ const AgentDetails: FC<{
   </div>
 );
 
-const StepAgent: FC<StepAgentProps> = ({ step }) => {
+const StepAgent: FC<StepAgentProps> = ({ step, onExploreAgentspace }) => {
   const agent = step?.agent;
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTab>('profile');
@@ -505,6 +517,7 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
         activeTab={activeTab}
         onClose={() => setIsDetailOpen(false)}
         onTabChange={setActiveTab}
+        onExplore={onExploreAgentspace}
         onUse={() => {
           if (stepId) {
             setSelectedStepIds((prev) => ({ ...prev, [stepId]: true }));
