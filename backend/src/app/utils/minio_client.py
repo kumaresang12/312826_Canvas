@@ -9,6 +9,15 @@ from minio.error import S3Error
 logger = logging.getLogger(__name__)
 
 
+def build_object_path(tenant_id: str, project_id: str, chat_id: str, filename: str) -> str:
+    """Build the canonical MinIO object path for an artifact.
+
+    Returns a path of the form ``<tenant_id>/<project_id>/<chat_id>/<filename>``.
+    All call-sites should use this helper so the layout is defined in one place.
+    """
+    return f"{tenant_id}/{project_id}/{chat_id}/{filename}"
+
+
 class MinioClient:
     """Client for interacting with MinIO object storage."""
 
@@ -24,7 +33,7 @@ class MinioClient:
                 break
         clean_endpoint = clean_endpoint.rstrip("/")
 
-        logger.info("Initializing MinIO client with endpoint: %s", clean_endpoint)
+        logger.info("Initializing MinIO client")
         self.client = Minio(
             clean_endpoint,
             access_key=access_key,
@@ -121,7 +130,14 @@ class MinioClient:
         except S3Error as e:
             logger.error("Error downloading '%s/%s': %s", bucket_name, object_name, e)
             raise
+        except Exception as e:
+            logger.error(
+                "Unexpected error reading '%s/%s': %s", bucket_name, object_name, e
+            )
+            raise
         finally:
             if response is not None:
-                response.close()
-                response.release_conn()
+                try:
+                    response.close()
+                finally:
+                    response.release_conn()

@@ -548,7 +548,7 @@ async def stream_and_log_chat_completion(
 
     # If documents are provided but no message, use a default prompt
     if documents and not message.strip():
-        message = "A document has been uploaded. Please analyze and summarize it."
+        message = "Here is the document for reference."
 
     # Retrieve conversation history
     history = get_conversation_history(str(chat_id), str(project_id))
@@ -1146,6 +1146,7 @@ def create_tenant(
         DatabaseError: If insert fails
     """
     conn = None
+    name = name or tenant_id
     try:
         conn = get_connection()
         with conn.cursor() as cur:

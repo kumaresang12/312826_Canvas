@@ -18,6 +18,8 @@ from app.core.config import settings
 from app.core.security import extract_tenant_and_user
 from app.services.artifact_service import ALLOWED_CONTENT_TYPES, ArtifactService
 from app.services.chat_service import log_conversation_message
+from app.utils.file_validation import validate_file_content
+from app.utils.minio_client import build_object_path
 
 logger = logging.getLogger(__name__)
 
@@ -72,15 +74,42 @@ async def upload_document(
 
         artifact_service.validate_chat_session_exists(str(chat_id), str(project_id))
 
-        file_content = await file.read()
+        # Enforce a maximum upload size to prevent memory exhaustion.
+        # The file is read in chunks so we can bail out early without
+        # buffering an arbitrarily large payload into memory.
+        max_upload_bytes = settings.max_upload_size_mb * 1024 * 1024
+        chunks: list[bytes] = []
+        bytes_read = 0
+        while True:
+            chunk = await file.read(1024 * 1024)  # 1 MB at a time
+            if not chunk:
+                break
+            bytes_read += len(chunk)
+            if bytes_read > max_upload_bytes:
+                raise HTTPException(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    detail=(
+                        f"File exceeds the maximum allowed size of "
+                        f"{settings.max_upload_size_mb} MB."
+                    ),
+                )
+            chunks.append(chunk)
+
+        file_content = b"".join(chunks)
         if len(file_content) == 0:
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Uploaded file is empty.",
             )
 
+        # Server-side validation: verify the actual file content matches
+        # the declared MIME type to prevent Content-Type spoofing.
+        validate_file_content(file_content, content_type)
+
         # Log the document upload as a user message in conversation history
-        upload_message = f"Uploaded document: {file.filename or 'unnamed'}"
+        filename = file.filename or "unnamed"
+        document_path = build_object_path(tenant_id, str(project_id), str(chat_id), filename)
+        upload_message = f"Uploaded document: {filename}"
         log_conversation_message(
             chat_id=chat_id,
             project_id=project_id,
@@ -90,7 +119,7 @@ async def upload_document(
             role="User",
             message_type="chat_message",
             minio_bucket_name=settings.minio_bucket_name,
-            document_path=f"{tenant_id}/{project_id}/{chat_id}/{file.filename or 'unnamed'}",
+            document_path=document_path,
         )
 
         return StreamingResponse(
