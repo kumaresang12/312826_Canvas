@@ -10,7 +10,7 @@ class ChatSessionRequest(BaseModel):
 
 class ChatSessionResponse(BaseModel):
     chat_id: UUID
-    project_id: UUID
+    project_id: UUID | None = None
     tenant_id: str
     user_id: str
     status: str
@@ -30,9 +30,10 @@ class ChatSessionGetResponse(BaseModel):
     found: bool
 
 
-class ChatSessionUpsertRequest(BaseModel):
-    status: str | None = None
+class ChatSessionUpdateRequest(BaseModel):
+    project_id: UUID | None = None
     memory_id: UUID | None = None
+    status: str | None = None
 
 
 class ChatStreamRequest(BaseModel):
@@ -53,7 +54,7 @@ class ConversationMessage(BaseModel):
 
     message_id: UUID
     chat_id: UUID
-    project_id: UUID
+    project_id: UUID | None = None
     tenant_id: str
     role: str
     content: str

@@ -20,7 +20,7 @@ class Tenant(SQLModel, table=True):
     __tablename__: str = "tenant"
 
     tenant_id: str = Field(primary_key=True, max_length=255)
-    name: str = Field(nullable=False, max_length=255)
+    name: Optional[str] = Field(default=None, max_length=255)
     region: Optional[str] = Field(default=None)
 
     projects: List["Project"] = Relationship(back_populates="tenant")
@@ -290,7 +290,12 @@ class ChatSession(SQLModel, table=True):
     __tablename__: str = "chat_session"
 
     chat_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
-    project_id: uuid.UUID = Field(foreign_key="project.project_id")
+
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        foreign_key="project.project_id"
+    )
+
     tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
     user_id: str = Field(max_length=255)
     status: str = Field(max_length=50)
@@ -313,12 +318,21 @@ class ConversationHistory(SQLModel, table=True):
 
     message_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
     chat_id: uuid.UUID = Field(foreign_key="chat_session.chat_id")
-    project_id: uuid.UUID = Field(foreign_key="project.project_id")
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        foreign_key="project.project_id"
+    )
     tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
     role: str = Field(max_length=50)
     content: str
     raw_content: Optional[str] = Field(default=None)
-    type: str = Field(max_length=50, default="chatMessage")
+    type: str = Field(default="chat_message", max_length=50)
+
+    system_event: Optional[dict] = Field(
+        default=None,
+        sa_column=Column(JSONB, nullable=True)
+    )
+
     model_used: Optional[str] = Field(default=None, max_length=100)
     token_count: Optional[int] = Field(default=None)
     created_at: datetime = Field(

@@ -11,17 +11,18 @@ from app.core.security import extract_tenant_and_user
 from app.models.chat import (
     ChatSessionGetResponse,
     ChatSessionResponse,
-    ChatSessionUpsertRequest,
+    ChatSessionUpdateRequest,
     ChatStreamRequest,
     ConversationHistoryResponse,
     ConversationMessage,
 )
 from app.services.chat_service import (
-    get_chat_session,
+    get_chat_sessions_for_user,
     get_conversation_history,
     log_conversation_message,
     stream_and_log_chat_completion,
-    upsert_chat_session,
+    update_chat_session,
+    create_chat_session,
 )
 
 logger = logging.getLogger(__name__)
@@ -30,51 +31,51 @@ router = APIRouter()
 security = HTTPBearer()
 
 
-@router.put(
-    "/projects/{project_id}/chat-session",
+def _require_tenant_and_user(
+    credentials: HTTPAuthorizationCredentials,
+) -> tuple[str, str]:
+    """Extract tenant/user and ensure both are present."""
+    tenant_id, user_id = extract_tenant_and_user(credentials)
+    if tenant_id is None or user_id is None:
+        raise ValueError("Token is missing required tenant_id or user_id")
+    return tenant_id, user_id
+
+
+@router.post(
+    "/chat-sessions",
     response_model=ChatSessionResponse,
-    status_code=status.HTTP_200_OK,
+    status_code=status.HTTP_201_CREATED,
 )
-async def upsert_chat_session_handler(
-    project_id: UUID,
-    payload: ChatSessionUpsertRequest,
+async def create_chat_session_handler(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Update or create a chat session for a project and user.
+    """Create a new chat session for a user.
 
-    Payload: { "status": "active" (optional), "memory_id": "<uuid>" (optional) }
-
-    If a chat session exists for project_id + user_id, update status, memory_id,
-    and last_activity_at. If none exists, create a new one.
+    Creates a new chat session for the authenticated user with project_id initially set to NULL.
+    No payload required.
     """
     try:
         # Extract and validate access token
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         logger.info(
-            "Upserting chat session for tenant=%s, user=%s, project=%s",
+            "Creating chat session for tenant=%s, user=%s",
             tenant_id,
             user_id,
-            project_id,
         )
 
-        status = payload.status or "Active"
-        memory_id_value = payload.memory_id
-
-        # Update or create DB chat_session row
-        row = upsert_chat_session(
-            project_id=str(project_id),
+        # Create new DB chat_session row with project_id as NULL and default status
+        row = create_chat_session(
             tenant_id=tenant_id,
             user_id=user_id,
-            status=status,
-            memory_id=str(memory_id_value) if memory_id_value else None,
+            status="Active",
+            memory_id=None,
         )
         logger.info(
-            "Chat session upserted successfully: %s for project: %s",
+            "Chat session created successfully: %s",
             row.get("chat_id"),
-            project_id,
         )
 
-        # Return the inserted record as JSON
+        # Return the created record as JSON
         return ChatSessionResponse(
             chat_id=row["chat_id"],
             project_id=row["project_id"],
@@ -98,58 +99,67 @@ async def upsert_chat_session_handler(
         ) from e
 
     except Exception as exc:
-        logger.error("Failed to upsert chat session: %s", exc)
+        logger.error("Failed to create chat session: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat session upsert failed: {exc!s}",
+            detail=f"Chat session creation failed: {exc!s}",
         ) from exc
 
 
-@router.get(
-    "/projects/{project_id}/chat-session",
-    response_model=ChatSessionGetResponse,
+@router.put(
+    "/chat-sessions/{chat_session_id}",
+    response_model=ChatSessionResponse,
     status_code=status.HTTP_200_OK,
 )
-async def get_chat_session_handler(
-    project_id: UUID,
+async def update_chat_session_handler(
+    chat_session_id: UUID,
+    payload: ChatSessionUpdateRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Retrieve an existing chat session by project_id and user_id.
+    """Update an existing chat session.
 
-    The user_id is extracted from the access token in the Authorization header.
-    Returns 200 with found=True if chat session exists, found=False otherwise.
+    Updates specified fields (project_id, memory_id, status) of an existing chat session.
+    At least one field must be provided in the payload.
 
     Args:
-        project_id: UUID of the project (from URL path)
-        credentials: Authorization bearer token (extracts user_id)
+        chat_session_id: UUID of the chat session to update (from URL path)
+        payload: Optional fields to update (project_id, memory_id, status)
+        credentials: Authorization bearer token
 
     Returns:
-        ChatSessionGetResponse with found flag and optional chat session details
+        The updated ChatSessionResponse
     """
     try:
-        # Extract user_id from access token
-        _tenant_id, user_id = extract_tenant_and_user(credentials)
+        # Extract and validate access token
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         logger.info(
-            "Retrieving chat session for project=%s, user=%s", project_id, user_id
+            "Updating chat session %s for tenant=%s, user=%s",
+            chat_session_id,
+            tenant_id,
+            user_id,
         )
 
-        # Retrieve chat_session from DB
-        row = get_chat_session(str(project_id), user_id)
-
-        if row is None:
-            logger.info(
-                "No chat session found for project=%s, user=%s", project_id, user_id
+        # Validate that at least one field is provided for update
+        if payload.project_id is None and payload.memory_id is None and payload.status is None:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="No fields provided for update. At least one field (project_id, memory_id, or status) must be provided.",
             )
-            return ChatSessionGetResponse(data=None, found=False)
 
+        # Update DB chat_session row with provided fields
+        row = update_chat_session(
+            chat_session_id=str(chat_session_id),
+            project_id=str(payload.project_id) if payload.project_id else None,
+            memory_id=str(payload.memory_id) if payload.memory_id else None,
+            status=payload.status,
+        )
         logger.info(
-            "Chat session retrieved successfully: %s for project: %s",
+            "Chat session updated successfully: %s",
             row.get("chat_id"),
-            project_id,
         )
 
-        # Create ChatSessionResponse from row data
-        chat_session = ChatSessionResponse(
+        # Return the updated record as JSON
+        return ChatSessionResponse(
             chat_id=row["chat_id"],
             project_id=row["project_id"],
             tenant_id=row["tenant_id"],
@@ -160,8 +170,76 @@ async def get_chat_session_handler(
             last_activity_at=row["last_activity_at"],
         )
 
-        # Return the record with data and found=True
-        return ChatSessionGetResponse(data=chat_session, found=True)
+    except HTTPException:
+        # Re-raise HTTPException as-is
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to update chat session: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Chat session update failed: {exc!s}",
+        ) from exc
+
+
+@router.get(
+    "/chat-sessions",
+    status_code=status.HTTP_200_OK,
+)
+async def get_chat_session_handler(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Retrieve all chat sessions for the authenticated user.
+
+    The user_id and tenant_id are extracted from the access token in the Authorization header.
+    Returns a list of all chat sessions for the user and tenant.
+
+    Args:
+        credentials: Authorization bearer token (extracts user_id and tenant_id)
+
+    Returns:
+        List of ChatSessionResponse objects for the user
+    """
+    try:
+        # Extract user_id and tenant_id from access token
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        logger.info(
+            "Retrieving all chat sessions for tenant=%s, user=%s", tenant_id, user_id
+        )
+
+        # Retrieve all chat_sessions from DB for this user and tenant
+        rows = get_chat_sessions_for_user(tenant_id, user_id)
+
+        chat_sessions = [
+            ChatSessionResponse(
+                chat_id=row["chat_id"],
+                project_id=row["project_id"],
+                tenant_id=row["tenant_id"],
+                user_id=row["user_id"],
+                status=row["status"],
+                memory_id=row["memory_id"],
+                created_at=row["created_at"],
+                last_activity_at=row["last_activity_at"],
+            )
+            for row in rows
+        ]
+
+        logger.info(
+            "Retrieved %d chat sessions for tenant=%s, user=%s",
+            len(chat_sessions),
+            tenant_id,
+            user_id,
+        )
+
+        # Return the list of chat sessions
+        return {"data": chat_sessions, "count": len(chat_sessions)}
 
     except HTTPException:
         # Re-raise HTTPException as-is
@@ -260,22 +338,20 @@ async def stream_chat_handler(
 
 
 @router.get(
-    "/projects/{project_id}/chat-sessions/{chat_session_id}/history",
+    "/chat-sessions/{chat_session_id}/history",
     response_model=ConversationHistoryResponse,
     status_code=status.HTTP_200_OK,
 )
 async def get_chat_history_handler(
-    project_id: UUID,
     chat_session_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Retrieve conversation history for a chat session.
 
-    Returns all messages (user and assistant) for the given project and chat session,
-    ordered by creation time.
+    Returns all messages (user and assistant) for the given chat session,
+    ordered by creation time. User and tenant are validated from the access token.
 
     Args:
-        project_id: UUID of the project (from URL path)
         chat_session_id: UUID of the chat session (from URL path)
         credentials: Authorization bearer token
 
@@ -284,20 +360,18 @@ async def get_chat_history_handler(
     """
     try:
         # Extract and validate access token
-        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         logger.info(
-            "Retrieving conversation history for project=%s, chat_session=%s",
-            project_id,
+            "Retrieving conversation history for chat_session=%s",
             chat_session_id,
         )
 
         # Retrieve conversation history from DB
-        messages_data = get_conversation_history(str(chat_session_id), str(project_id))
+        messages_data = get_conversation_history(str(chat_session_id))
         logger.info(
-            "Retrieved %d messages for chat_session=%s, project=%s",
+            "Retrieved %d messages for chat_session=%s",
             len(messages_data),
             chat_session_id,
-            project_id,
         )
 
         # Convert to ConversationMessage objects
