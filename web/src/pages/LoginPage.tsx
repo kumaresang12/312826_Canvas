@@ -68,7 +68,7 @@ const LoginPage: React.FC = () => {
         <div className="flex w-full items-center justify-center py-spacing-xl lg:w-1/2">
           <div className="login-card-outer rounded-glass-lg border-2 border-login-card-border p-spacing-md">
             <div className="login-card-outer-inner rounded-glass-lg border-4 border-login-card-border p-spacing-md">
-              <div className="login-card-content relative rounded-glass-lg border-2 border-accent-teal px-spacing-3xl py-spacing-3xl shadow-none" style={{ borderColor: '#9FDCE1' }}>
+              <div className="login-card-content relative rounded-glass-lg border-2 border-accent-teal px-spacing-3xl py-spacing-3xl shadow-none">
                 <div className="mb-spacing-3xl">
                   <Typography variant="h2" className="mb-spacing-sm font-light text-text-primary">
                     Get Started with AI
@@ -142,7 +142,7 @@ const LoginPage: React.FC = () => {
         </div>
       </div>
       <Typography variant="caption" className="absolute bottom-6 right-8">
-        © 2025 Accenture. All rights reserved.
+        © 2026 Accenture. All rights reserved.
       </Typography>
     </div>
   );
