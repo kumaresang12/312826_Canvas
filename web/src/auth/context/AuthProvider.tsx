@@ -128,18 +128,24 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
    */
   const login = useCallback(async () => {
     try {
-      const codeVerifier = generateCodeVerifier();
-      const codeChallenge = await generateCodeChallenge(codeVerifier);
       const state = generateState();
+      let codeChallenge: string | undefined;
+      let codeVerifier: string | undefined;
 
-      storePKCEParams(codeVerifier, state);
+      // Generate PKCE parameters only if PKCE is enabled
+      const usePKCE = import.meta.env.VITE_USE_PKCE !== 'false';
+      if (usePKCE) {
+        codeVerifier = generateCodeVerifier();
+        codeChallenge = await generateCodeChallenge(codeVerifier);
+        storePKCEParams(codeVerifier, state);
+      }
 
       const currentPath = window.location.pathname;
       if (currentPath !== ROUTE_PATHS.LOGIN) {
         localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, currentPath);
       }
 
-      const authUrl = buildAuthorizationUrl(codeChallenge, state);
+      const authUrl = buildAuthorizationUrl(state, codeChallenge);
       window.location.href = authUrl;
     } catch (error) {
       console.error('[Auth] Login failed:', error);

@@ -16,6 +16,7 @@ interface RightPanelProps {
     isStreaming?: boolean;
     onSendMessage?: (content: string) => Promise<void>;
     onCloseChat?: () => void;
+    onMetadataSubmit?: (messageId: string) => void;
   };
 }
 
@@ -48,6 +49,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             isStreaming={chatProps.isStreaming}
             onSendMessage={chatProps.onSendMessage}
             onCloseChat={chatProps.onCloseChat}
+            onMetadataSubmit={chatProps.onMetadataSubmit}
           />
         );
 

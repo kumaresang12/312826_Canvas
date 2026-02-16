@@ -50,6 +50,7 @@ export interface StrategyFlowStep {
   count?: number | null;
   order: number;
   stepIndex?: number;
+  stepUuid?: string;
   status?: string;
   stepType?: string;
   mapStepId?: string;
@@ -63,7 +64,7 @@ export interface StrategyFlowStep {
   /** Step display name (same as title) */
   'Step Name'?: string;
   /** Full description text */
-  'Description'?: string;
+  Description?: string;
   /** Pre-requisite step label (e.g. "Step: 6") */
   'Pre-Requisite'?: string | null;
   [key: string]: unknown;
@@ -96,7 +97,9 @@ export function getStepDisplayTitle(step: Record<string, unknown> | StrategyFlow
  * Resolve the step description from any common key (description, Description, stepDescription, step_description, etc.).
  * Use when loading step configuration from journey JSON so the panel shows the description.
  */
-export function getStepDisplayDescription(step: Record<string, unknown> | StrategyFlowStep): string {
+export function getStepDisplayDescription(
+  step: Record<string, unknown> | StrategyFlowStep
+): string {
   if (!step || typeof step !== 'object') return '';
   const desc = (step.description as string)?.trim();
   if (desc) return desc;
@@ -157,16 +160,6 @@ export interface ValidationResult {
 export interface ValidationError {
   path: string;
   message: string;
-}
-
-export interface StrategyFlowDocument {
-  $schema?: string;
-  version?: string;
-  workflow?: { id: string; title: string };
-  phases: StrategyFlowPhase[];
-  steps: StrategyFlowStep[];
-  edges: StrategyFlowEdge[];
-  execution?: StrategyFlowExecution;
 }
 
 // ---------------------------------------------------------------------------
@@ -369,7 +362,10 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
   return {
     $schema: (d.$schema as string) ?? 'workflow-definition',
     version: (d.version as string) ?? '1',
-    workflow: (d.workflow as StrategyFlowDocument['workflow']) ?? { id: 'workflow-1', title: 'Strategy' },
+    workflow: (d.workflow as StrategyFlowDocument['workflow']) ?? {
+      id: 'workflow-1',
+      title: 'Strategy',
+    },
     phases: [], // no phases
     steps: stepsWithTitle,
     edges,

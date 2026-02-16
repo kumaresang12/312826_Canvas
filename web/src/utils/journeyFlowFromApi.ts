@@ -46,9 +46,7 @@ export interface JourneyDetailsApiResponse {
 }
 
 /** Type guard: response is the list-from-API shape (not the full StrategyFlowDocument) */
-export function isJourneyDetailsListResponse(
-  data: unknown
-): data is JourneyDetailsApiResponse {
+export function isJourneyDetailsListResponse(data: unknown): data is JourneyDetailsApiResponse {
   if (data == null || typeof data !== 'object') return false;
   const d = data as Record<string, unknown>;
   if (!Array.isArray(d.steps)) return false;
@@ -75,8 +73,10 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
     const phaseId = s.phaseId ?? '';
     const stepTitle = getStepDisplayTitle(s as Record<string, unknown>);
     const stepDesc = getStepDisplayDescription(s as Record<string, unknown>);
+    const stepUuid = (s as { id?: string }).id;
     return {
       id: s.step_id,
+      ...(stepUuid && { stepUuid }),
       phaseId,
       parentStepId: s.parentStepId ?? null,
       order: s.order,
@@ -85,7 +85,7 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
       description: stepDesc,
       'Step No.': `Step: ${s.order}`,
       'Step Name': stepTitle,
-      'Description': stepDesc,
+      Description: stepDesc,
       'Pre-Requisite': s['Pre-Requisite'] ?? null,
       mapStepId: s.mapStepId ?? undefined,
       stepType: s.stepType ?? 'independent',
