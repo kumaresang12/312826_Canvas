@@ -2,17 +2,17 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
+import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
 import {
-  isJourneyEventPayload,
-  normalizeToJourneyEventPayload,
-} from '../constants/journeyEvents';
-import { RightPanelProvider } from '../contexts/RightPanelContext';
-import { StrategyFlowChannelProvider, useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
+  StrategyFlowChannelProvider,
+  useStrategyFlowChannel,
+} from '../contexts/JourneyFlowChannelContext';
 import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
+import { RightPanelProvider } from '../contexts/RightPanelContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
-import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
+import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import Canvas from './Canvas';
 import Header from './Header';
@@ -98,10 +98,9 @@ const AppShellInner: React.FC = () => {
     resumeSession,
     sendMessage,
     isStreaming,
+    handleMetadataSubmit,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
-
-  
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
   const activeTabMessagesForEmit = session?.messages || [];
@@ -126,7 +125,10 @@ const AppShellInner: React.FC = () => {
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {
           loadStrategyFlowFromChat(parsed);
-          console.log('[triggerJourneyEvent] Loaded journey into canvas. journeyId:', normalized.journeyId);
+          console.log(
+            '[triggerJourneyEvent] Loaded journey into canvas. journeyId:',
+            normalized.journeyId
+          );
         } else {
           console.warn('[triggerJourneyEvent] API response failed validation.');
         }
@@ -134,7 +136,8 @@ const AppShellInner: React.FC = () => {
         console.error('[triggerJourneyEvent] Failed:', err);
       }
     };
-    (window as Window & { __triggerJourneyEventImpl?: typeof impl }).__triggerJourneyEventImpl = impl;
+    (window as Window & { __triggerJourneyEventImpl?: typeof impl }).__triggerJourneyEventImpl =
+      impl;
     return () => {
       delete (window as Window & { __triggerJourneyEventImpl?: unknown }).__triggerJourneyEventImpl;
     };
@@ -207,6 +210,7 @@ const AppShellInner: React.FC = () => {
               isStreaming,
               onSendMessage: sendMessage,
               onCloseChat: handleCloseChat,
+              onMetadataSubmit: handleMetadataSubmit,
             }}
           />
         )}

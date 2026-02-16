@@ -11,9 +11,9 @@ const realm = (env.VITE_KEYCLOAK_REALM as string) ?? '';
 const clientId = (env.VITE_KEYCLOAK_CLIENT_ID as string) ?? '';
 // Redirect URIs are app URLs; safe to default to localhost for local dev when unset
 const redirectUri =
-  (env.VITE_REDIRECT_URI as string) || 'http://localhost:3000/auth/callback';
+  (env.VITE_KEYCLOAK_REDIRECT_URI as string) || 'http://localhost:3000/auth/callback';
 const postLogoutRedirectUri =
-  (env.VITE_POST_LOGOUT_REDIRECT_URI as string) || 'http://localhost:3000/auth/logout';
+  (env.VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI as string) || 'http://localhost:3000/auth/logout';
 
 function requireKeycloakEnv(name: string, value: string): asserts value is string {
   if (!value || value.trim() === '') {

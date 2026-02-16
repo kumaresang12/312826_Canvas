@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { ROUTE_PATHS } from '../../router/routes';
 import { isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
 import { exchangeCodeForTokens } from '../services/KeycloakAPI';
-import { retrievePKCEParams, clearPKCEParams, validateState } from '../utils/pkce';
+import { clearPKCEParams, retrievePKCEParams, validateState } from '../utils/pkce';
 
 export const AuthCallback: React.FC = () => {
   const navigate = useNavigate();
@@ -51,9 +51,7 @@ export const AuthCallback: React.FC = () => {
 
       // Check for error from Keycloak (e.g. invalid redirect_uri, access_denied)
       if (errorParam) {
-        const msg = errorDescription
-          ? `${errorParam}: ${errorDescription}`
-          : errorParam;
+        const msg = errorDescription ? `${errorParam}: ${errorDescription}` : errorParam;
         throw new Error(msg);
       }
 
@@ -62,29 +60,45 @@ export const AuthCallback: React.FC = () => {
         throw new Error('Missing authorization code or state');
       }
 
-      // Retrieve stored PKCE parameters first (before validation to preserve state)
-      const pkceParams = retrievePKCEParams();
-      if (!pkceParams) {
-        throw new Error('PKCE parameters not found in session');
-      }
-      console.info('[AuthCallback] PKCE parameters retrieved:', {
-        hasVerifier: !!pkceParams.codeVerifier,
-        storedState: pkceParams.state,
-        receivedState: state,
-      });
+      // Check if PKCE is enabled
+      const usePKCE = import.meta.env.VITE_USE_PKCE !== 'false';
+      let codeVerifier: string | undefined;
 
-      // Validate state (CSRF protection)
-      const isValidState = validateState(state);
-      console.info('[AuthCallback] State validation result:', isValidState);
+      if (usePKCE) {
+        // Retrieve stored PKCE parameters first (before validation to preserve state)
+        const pkceParams = retrievePKCEParams();
+        if (!pkceParams) {
+          throw new Error('PKCE parameters not found in session');
+        }
+        console.info('[AuthCallback] PKCE parameters retrieved:', {
+          hasVerifier: !!pkceParams.codeVerifier,
+          storedState: pkceParams.state,
+          receivedState: state,
+        });
 
-      if (!isValidState) {
-        throw new Error('Invalid state parameter - possible CSRF attack');
+        // Validate state (CSRF protection)
+        const isValidState = validateState(state);
+        console.info('[AuthCallback] State validation result:', isValidState);
+
+        if (!isValidState) {
+          throw new Error('Invalid state parameter - possible CSRF attack');
+        }
+        console.info('[AuthCallback] State validated successfully');
+
+        codeVerifier = pkceParams.codeVerifier;
+      } else {
+        console.info('[AuthCallback] PKCE disabled - skipping PKCE validation');
+        // Note: In non-PKCE mode, you may want to add alternative state validation
+        // For now, we'll still validate state if it exists in sessionStorage
+        const isValidState = validateState(state);
+        if (!isValidState) {
+          console.warn('[AuthCallback] State validation failed, but continuing without PKCE');
+        }
       }
-      console.info('[AuthCallback] State validated successfully');
 
       // Exchange code for tokens
       console.info('[AuthCallback] Exchanging code for tokens...');
-      const tokenResponse = await exchangeCodeForTokens(code, pkceParams.codeVerifier);
+      const tokenResponse = await exchangeCodeForTokens(code, codeVerifier);
       console.info('[AuthCallback] Token exchange successful');
 
       // Store tokens

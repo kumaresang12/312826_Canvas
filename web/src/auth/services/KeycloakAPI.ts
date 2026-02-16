@@ -2,9 +2,10 @@ import { keycloakConfig } from '../config/keycloak.config';
 import type { TokenResponse, UserInfo } from '../types';
 
 /**
- * Build authorization URL for initiating OAuth flow with PKCE
+ * Build authorization URL for initiating OAuth flow
+ * Supports both PKCE and non-PKCE flows based on configuration
  */
-export function buildAuthorizationUrl(codeChallenge: string, state: string): string {
+export function buildAuthorizationUrl(state: string, codeChallenge?: string): string {
   const realm = encodeURIComponent(keycloakConfig.realm);
   const authUrl = new URL(`${keycloakConfig.url}/realms/${realm}/protocol/openid-connect/auth`);
 
@@ -13,18 +14,23 @@ export function buildAuthorizationUrl(codeChallenge: string, state: string): str
   authUrl.searchParams.append('response_type', 'code');
   authUrl.searchParams.append('scope', 'openid profile email');
   authUrl.searchParams.append('state', state);
-  authUrl.searchParams.append('code_challenge', codeChallenge);
-  authUrl.searchParams.append('code_challenge_method', 'S256');
+
+  // Add PKCE parameters only if enabled and codeChallenge is provided
+  if (keycloakConfig.usePKCE && codeChallenge) {
+    authUrl.searchParams.append('code_challenge', codeChallenge);
+    authUrl.searchParams.append('code_challenge_method', 'S256');
+  }
 
   return authUrl.toString();
 }
 
 /**
  * Exchange authorization code for tokens
+ * Supports both PKCE and non-PKCE flows based on configuration
  */
 export async function exchangeCodeForTokens(
   code: string,
-  codeVerifier: string
+  codeVerifier?: string
 ): Promise<TokenResponse> {
   const realm = encodeURIComponent(keycloakConfig.realm);
   const tokenUrl = `${keycloakConfig.url}/realms/${realm}/protocol/openid-connect/token`;
@@ -34,8 +40,12 @@ export async function exchangeCodeForTokens(
     code,
     redirect_uri: keycloakConfig.redirectUri,
     client_id: keycloakConfig.clientId,
-    code_verifier: codeVerifier,
   });
+
+  // Add code_verifier only if PKCE is enabled and verifier is provided
+  if (keycloakConfig.usePKCE && codeVerifier) {
+    body.append('code_verifier', codeVerifier);
+  }
 
   const response = await fetch(tokenUrl, {
     method: 'POST',

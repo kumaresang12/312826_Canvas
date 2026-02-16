@@ -5,7 +5,7 @@
  * Single rounded grey card inside assistant message.
  */
 
-import React, { useCallback, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { validateRequiredFields, type ValidationErrors } from './formValidation';
 import { useLLMForm } from './LLMFormContext';
@@ -199,44 +199,114 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
       }
 
       case 'file-upload': {
-        const files = (fieldValue as File[]) || [];
-        return (
-          <div key={field.id} className="mock-form-client__field">
-            <label htmlFor={field.id} className="mock-form-client__label">
-              {field.label}
-              {field.required && <span className="mock-form-client__required"> *</span>}
-            </label>
-            <div className="mock-form-client__file-upload">
+        // Custom upload card component for FILE_UPLOAD fields
+        const FileUploadField: React.FC<{ field: FormField }> = ({ field }) => {
+          const fileInputRef = useRef<HTMLInputElement>(null);
+          const files = (fieldValue as File[]) || [];
+          const [selectedFiles, setSelectedFiles] = useState<File[]>(files);
+
+          // Sync with form state when fieldValue changes externally
+          useEffect(() => {
+            if (Array.isArray(fieldValue)) {
+              setSelectedFiles(fieldValue as File[]);
+            }
+          }, [fieldValue]);
+
+          const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+            if (!e.target.files) return;
+            const filesArray = Array.from(e.target.files);
+            setSelectedFiles(filesArray);
+            // Update form state
+            handleFileChange(field.id, e.target.files);
+          };
+
+          const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+            e.preventDefault();
+            const droppedFiles = Array.from(e.dataTransfer.files);
+            setSelectedFiles(droppedFiles);
+            // Create a FileList-like object for handleFileChange
+            const dataTransfer = new DataTransfer();
+            droppedFiles.forEach((file) => dataTransfer.items.add(file));
+            handleFileChange(field.id, dataTransfer.files);
+          };
+
+          const handleDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+            e.preventDefault();
+          };
+
+          const removeFile = (fileName: string) => {
+            const updatedFiles = selectedFiles.filter((f) => f.name !== fileName);
+            setSelectedFiles(updatedFiles);
+            // Update form state with remaining files
+            const dataTransfer = new DataTransfer();
+            updatedFiles.forEach((file) => dataTransfer.items.add(file));
+            handleFileChange(field.id, dataTransfer.files);
+          };
+
+          return (
+            <div key={field.id} className="mock-form-client__field">
+              <label htmlFor={field.id} className="mock-form-client__label">
+                {field.label}
+                {field.required && <span className="mock-form-client__required"> *</span>}
+              </label>
+              <div
+                className={`upload-card ${shouldShowErrorBorder(field.id) ? 'upload-card--error' : ''}`}
+                onClick={() => fileInputRef.current?.click()}
+                onDrop={handleDrop}
+                onDragOver={handleDragOver}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                aria-label={field.label}
+              >
+                <div className="upload-icon">📎</div>
+                <div className="upload-title">{field.label}</div>
+                <div className="upload-subtext">Drag & drop or click to browse</div>
+                <div className="upload-formats">PDF • DOC • PNG • ZIP</div>
+              </div>
               <input
                 id={field.id}
+                ref={fileInputRef}
                 type="file"
-                className="mock-form-client__file-input"
-                onChange={(e) => handleFileChange(field.id, e.target.files)}
-                aria-label={field.label}
+                hidden
                 multiple
+                onChange={handleFileSelect}
+                aria-label={field.label}
                 required={field.required}
               />
-              <div className="mock-form-client__file-upload-box">
-                {files.length > 0 ? (
-                  <div className="mock-form-client__file-list">
-                    {files.map((file, idx) => (
-                      <span key={idx} className="mock-form-client__file-name">
-                        {file.name}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="mock-form-client__file-placeholder">
-                    Click to upload or drag and drop
-                  </span>
-                )}
-              </div>
+              {selectedFiles.length > 0 && (
+                <div className="upload-files">
+                  {selectedFiles.map((file) => (
+                    <div className="upload-file-row" key={file.name}>
+                      <span>{file.name}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          removeFile(file.name);
+                        }}
+                        className="upload-file-remove"
+                        aria-label={`Remove ${file.name}`}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
               {field.placeholder && (
                 <div className="mock-form-client__helper-text">{field.placeholder}</div>
               )}
             </div>
-          </div>
-        );
+          );
+        };
+
+        return <FileUploadField field={field} />;
       }
 
       case 'multi-select': {

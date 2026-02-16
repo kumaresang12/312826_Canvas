@@ -38,50 +38,45 @@ export function processStreamChunk(
   detectedMetadata: FormMetadata[];
   hasNewMetadata: boolean;
 } {
-  let hasNewMetadata = false;
-  const newMetadataBlocks: FormMetadata[] = [];
-
-  // Add chunk to buffer
   detector.buffer += chunk;
 
-  // Check for metadata start tag
-  if (detector.buffer.includes('<metadata>')) {
-    detector.capturing = true;
-  }
+  const detectedMetadata: FormMetadata[] = [];
 
-  // If capturing, check for complete metadata blocks
-  if (detector.capturing) {
-    // Extract all complete metadata blocks
-    const allBlocks = extractAllMetadataBlocks(detector.buffer);
+  while (true) {
+    const start = detector.buffer.indexOf('<metadata>');
+    const end = detector.buffer.indexOf('</metadata>');
 
-    // Check if we have new blocks
-    if (allBlocks.length > detector.detectedBlocks.length) {
-      hasNewMetadata = true;
-      // Get only the new blocks
-      const newBlocks = allBlocks.slice(detector.detectedBlocks.length);
-      const validMetadata = newBlocks
-        .map((b) => b.metadata)
-        .filter(
-          (metadata): metadata is FormMetadata => metadata !== null && metadata !== undefined
-        );
-      newMetadataBlocks.push(...validMetadata);
-      detector.detectedBlocks.push(...newMetadataBlocks);
+    // No complete block yet
+    if (start === -1 || end === -1) break;
+
+    // Ensure valid order
+    if (end < start) {
+      detector.buffer = detector.buffer.slice(end + '</metadata>'.length);
+      continue;
     }
 
-    // Check if we've completed a metadata block
-    const lastMetadataEnd = detector.buffer.lastIndexOf('</metadata>');
-    if (lastMetadataEnd !== -1) {
-      // We've seen at least one complete metadata block
-      // Keep buffer for potential additional blocks, but mark as not actively capturing
-      // unless there's another <metadata> tag after the last </metadata>
-      const afterLastEnd = detector.buffer.slice(lastMetadataEnd + '</metadata>'.length);
-      detector.capturing = afterLastEnd.includes('<metadata>');
+    // Extract full metadata block
+    const fullBlock = detector.buffer.slice(start, end + '</metadata>'.length);
+
+    // Remove parsed block from buffer FIRST (prevents re-parsing + race)
+    detector.buffer = detector.buffer.slice(end + '</metadata>'.length);
+
+    // Parse ONLY full block
+    const parsed = extractAllMetadataBlocks(fullBlock);
+
+    if (parsed.length > 0) {
+      parsed.forEach((block) => {
+        if (block.success && block.metadata) {
+          detectedMetadata.push(block.metadata);
+          detector.detectedBlocks.push(block.metadata);
+        }
+      });
     }
   }
 
   return {
-    detectedMetadata: newMetadataBlocks,
-    hasNewMetadata,
+    detectedMetadata,
+    hasNewMetadata: detectedMetadata.length > 0,
   };
 }
 

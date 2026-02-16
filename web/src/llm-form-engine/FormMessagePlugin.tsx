@@ -20,6 +20,7 @@ interface FormMessagePluginProps {
   postMetadataText?: string; // Text that appears after metadata (renders after forms)
   renderedPostContent?: React.ReactNode; // Pre-rendered post-metadata content
   onFormResponse?: (responseText: string) => void; // Callback for form response
+  onMetadataSubmit?: (messageId: string) => void; // Callback when metadata form is submitted
 }
 
 /**
@@ -34,6 +35,7 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   postMetadataText,
   renderedPostContent,
   onFormResponse,
+  onMetadataSubmit,
 }) => {
   // All hooks must be called at the top level, before any conditional returns
   const { state, getFormsForMessage, getMetadataBlockCount } = useLLMForm();
@@ -154,6 +156,10 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
             onFormSubmit={(responseText) => {
               if (onFormResponse) {
                 onFormResponse(responseText);
+              }
+              // Mark metadata as submitted when form is successfully submitted
+              if (onMetadataSubmit) {
+                onMetadataSubmit(message.id);
               }
             }}
             onValidationErrorsChange={(errors) => {
