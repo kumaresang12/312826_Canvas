@@ -61,12 +61,40 @@ export const LLMFormProvider: React.FC<LLMFormProviderProps> = ({ children }) =>
           messageId,
         };
 
-        // Add form (deduplication happens in addForm by instanceId)
-        addForm(formWithId);
-        // Only increment count if form was actually added (not duplicate)
-        // Note: addForm now handles deduplication, so we increment for all attempts
-        // The deduplication prevents duplicate rendering, but we still track metadata detection
-        incrementMetadataBlockCount(messageId);
+        // Atomic state update: only accept LARGEST snapshot, never overwrite with smaller fields array
+        setState((prev) => {
+          const existing = prev.forms.find(
+            (f) => f.instanceId === formWithId.instanceId && f.messageId === messageId
+          );
+
+          // 🧠 Decide which snapshot is newer (larger = more complete)
+          // Streaming parser sends progressive full snapshots.
+          // We enforce: only snapshot with >= field count can replace existing
+          const shouldReplace = !existing || formWithId.fields.length >= existing.fields.length;
+
+          const updatedForms = existing
+            ? prev.forms.map((f) =>
+                f.instanceId === formWithId.instanceId && f.messageId === messageId
+                  ? shouldReplace
+                    ? { ...f, ...formWithId, fields: formWithId.fields }
+                    : f // 🚫 ignore smaller snapshot
+                  : f
+              )
+            : [...prev.forms, formWithId];
+
+          return {
+            ...prev,
+            forms: updatedForms,
+            activeForm: formWithId,
+            metadataBlockCount: {
+              ...prev.metadataBlockCount,
+              // Increment ONLY when truly new block (not an update)
+              [messageId]: existing
+                ? prev.metadataBlockCount[messageId] || 1
+                : (prev.metadataBlockCount[messageId] || 0) + 1,
+            },
+          };
+        });
       });
     };
 
@@ -97,23 +125,20 @@ export const LLMFormProvider: React.FC<LLMFormProviderProps> = ({ children }) =>
       );
 
       if (existingByInstanceId) {
-        // Form with same instanceId already exists - merge fields instead of overwriting
-        // This handles the case where metadata is parsed in chunks and fields arrive incrementally
+        // Form with same instanceId already exists - replace fields instead of merging
+        // Streaming metadata arrives progressively, but parser returns complete snapshot each time.
+        // Latest parse is always the most complete snapshot, so we replace fields entirely.
         const existingIndex = prev.forms.findIndex(
           (f) => f.instanceId === form.instanceId && f.messageId === form.messageId
         );
 
         if (existingIndex >= 0) {
           const existingForm = prev.forms[existingIndex];
-          // Merge fields: combine existing fields with new fields, avoiding duplicates
-          const existingFieldIds = new Set(existingForm.fields.map((f) => f.id));
-          const newFields = form.fields.filter((f) => !existingFieldIds.has(f.id));
-          const mergedFields = [...existingForm.fields, ...newFields];
-
+          // Replace fields: latest parse is always the most complete snapshot
           const updatedForm: FormWithId = {
             ...existingForm,
             ...form, // Update other properties (CTA, etc.)
-            fields: mergedFields, // Use merged fields instead of overwriting
+            fields: form.fields, // Replace with latest complete snapshot
           };
 
           const updatedForms = [...prev.forms];
@@ -133,16 +158,14 @@ export const LLMFormProvider: React.FC<LLMFormProviderProps> = ({ children }) =>
       const existingIndex = prev.forms.findIndex((f) => f.formId === form.formId);
 
       if (existingIndex >= 0) {
-        // Update existing form - merge fields instead of overwriting
+        // Update existing form - replace fields instead of merging
+        // Streaming metadata arrives progressively, but parser returns complete snapshot each time.
+        // Latest parse is always the most complete snapshot, so we replace fields entirely.
         const existingForm = prev.forms[existingIndex];
-        const existingFieldIds = new Set(existingForm.fields.map((f) => f.id));
-        const newFields = form.fields.filter((f) => !existingFieldIds.has(f.id));
-        const mergedFields = [...existingForm.fields, ...newFields];
-
         const updatedForm: FormWithId = {
           ...existingForm,
           ...form,
-          fields: mergedFields,
+          fields: form.fields, // Replace with latest complete snapshot
         };
 
         const updatedForms = [...prev.forms];
@@ -203,7 +226,7 @@ export const LLMFormProvider: React.FC<LLMFormProviderProps> = ({ children }) =>
   const submitForm = useCallback(async () => {
     const { activeForm, formValues } = state;
 
-    if (!activeForm) {
+    if (!activeForm || !activeForm.formId) {
       return;
     }
 

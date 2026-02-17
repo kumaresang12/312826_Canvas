@@ -3,6 +3,8 @@
  * Handles all backend API calls for projects and chat sessions
  */
 
+import { useCallback } from 'react';
+
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
 import {
@@ -133,11 +135,14 @@ export interface ChatSessionData {
   project_id: string;
   tenant_id: string;
   user_id: string;
+  title?: string | null;
   status: string;
-  memory_id: string;
+  memory_id: string | null;
   created_at: string;
   last_activity_at: string;
 }
+
+export type ChatSessionListResponse = ChatSessionData[];
 
 export interface GetChatSessionResponse {
   data: ChatSessionData | null;
@@ -247,6 +252,47 @@ export function useCreateChatSession() {
     const data: CreateChatSessionResponse = await response.json();
     return data;
   };
+}
+
+// ============================================================================
+// LIST CHAT SESSIONS API
+// ============================================================================
+
+/**
+ * List chat sessions
+ * GET /v1/chat-sessions
+ */
+export function useListChatSessions() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ChatSessionListResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ChatSessionListResponse = await response.json();
+    return data;
+  }, [user]);
 }
 
 // ============================================================================
