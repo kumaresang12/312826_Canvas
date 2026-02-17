@@ -39,9 +39,6 @@ class User(SQLModel, table=True):
     email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
     display_name: Optional[str] = Field(default=None)
 
-    chat_sessions: List["ChatSession"] = Relationship(back_populates="user")
-    actions: List["LLMAction"] = Relationship(back_populates="user")
-
 
 # --------------------
 # Project Core
@@ -179,7 +176,7 @@ class JourneyChatSession(SQLModel, table=True):
     )
 
     journey: Optional["Journey"] = Relationship(back_populates="chat_sessions")
-    chat_session: Optional["ChatSession"] = Relationship(back_populates="journey_links")
+    chat_session: Optional["ChatSession"] = Relationship(back_populates="journey_link")
 
 
 class JourneyDraft(SQLModel, table=True):
@@ -296,7 +293,7 @@ class ChatSession(SQLModel, table=True):
     )
 
     tenant_id: str = Field(foreign_key="tenant.tenant_id")
-    user_id: str = Field(foreign_key="user.user_id")
+    user_id: str = Field(max_length=255)
     status: str = Field(max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
     created_at: datetime = Field(
@@ -309,9 +306,8 @@ class ChatSession(SQLModel, table=True):
     )
 
     tenant: Optional["Tenant"] = Relationship(back_populates="chat_sessions")
-    user: Optional["User"] = Relationship(back_populates="chat_sessions")
     messages: List["ConversationHistory"] = Relationship(back_populates="chat")
-    journey_links: List["JourneyChatSession"] = Relationship(back_populates="chat_session")
+    journey_link: Optional["JourneyChatSession"] = Relationship(back_populates="chat_session")
 
 
 class ConversationHistory(SQLModel, table=True):
@@ -326,7 +322,7 @@ class ConversationHistory(SQLModel, table=True):
         sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"))
     )
     tenant_id: str = Field(foreign_key="tenant.tenant_id")
-    user_id: str = Field(foreign_key="user.user_id")
+    user_id: str = Field(max_length=255)
     role: str = Field(max_length=50)
     content: str
     raw_content: Optional[str] = Field(default=None)
@@ -391,7 +387,7 @@ class LLMAction(SQLModel, table=True):
         sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"))
     )
     tenant_id: str = Field(foreign_key="tenant.tenant_id")
-    user_id: str = Field(foreign_key="user.user_id")
+    user_id: str = Field(max_length=255)
     action_type: Optional[str] = Field(default=None, max_length=100)
     status: Optional[str] = Field(default=None, max_length=50)
     diff_preview: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
@@ -406,4 +402,6 @@ class LLMAction(SQLModel, table=True):
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+
+    tenant: Optional["Tenant"] = Relationship(back_populates="actions")
  

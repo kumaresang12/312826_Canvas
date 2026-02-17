@@ -1,22 +1,18 @@
-import contextlib
 import json
 import logging
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID
 
 from app.api.v1 import visualization
 import httpx
-from psycopg import sql
-from psycopg.rows import dict_row
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, JourneyDraft
-from app.db.postgres import get_connection
+from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant
 from app.models.chat import IntegrationHubResponse
 from app.services.journey_service import create_journey
 from app.services.visualization_service import VisualizationService
@@ -77,44 +73,24 @@ def create_chat_session(
     if not tenant_exists(tenant_id):
         create_tenant(tenant_id)
     
-    chat_id = str(uuid.uuid4())
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            # Build dynamic INSERT to handle optional project_id
-            if project_id:
-                cur.execute(
-                    """
-                    INSERT INTO chat_session (
-                        chat_id, project_id, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, now(), now())
-                    RETURNING
-                        chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                    """,
-                    (chat_id, project_id, tenant_id, user_id, status, memory_id),
-                )
-            else:
-                cur.execute(
-                    """
-                    INSERT INTO chat_session (
-                        chat_id, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                    ) VALUES (%s, %s, %s, %s, %s, now(), now())
-                    RETURNING
-                        chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                    """,
-                    (chat_id, tenant_id, user_id, status, memory_id),
-                )
-            row = cur.fetchone()
-        conn.commit()
-
-        if not row:
-            raise DatabaseError(message="Failed to insert chat_session")
-
-        return ChatSession.model_validate(row).model_dump()
-
-    except DatabaseError:
-        raise
+        with Session(engine) as session:
+            # Create new chat session
+            chat_session = ChatSession(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                status=status,
+                memory_id=UUID(memory_id) if memory_id else None,
+                project_id=UUID(project_id) if project_id else None,
+                created_at=datetime.now(timezone.utc),
+                last_activity_at=datetime.now(timezone.utc),
+            )
+            
+            session.add(chat_session)
+            session.commit()
+            session.refresh(chat_session)
+            
+            return chat_session.model_dump(mode="json")
 
     except Exception as e:
         logger.error(
@@ -127,11 +103,6 @@ def create_chat_session(
         raise DatabaseError(
             message="Failed to create chat_session", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 
@@ -158,53 +129,39 @@ def update_chat_session(
     Raises:
         DatabaseError: If update fails or chat_session not found
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            # Build dynamic UPDATE based on provided fields
-            update_parts = []
-            params = []
-
-            # Always update last_activity_at
-            update_parts.append(sql.SQL("last_activity_at = now()"))
-
-            if status is not None:
-                update_parts.append(sql.SQL("status = %s"))
-                params.append(status)
-
-            if memory_id is not None:
-                update_parts.append(sql.SQL("memory_id = %s"))
-                params.append(memory_id)
-
-            if project_id is not None:
-                update_parts.append(sql.SQL("project_id = %s"))
-                params.append(project_id)
-
-            # Add the chat_session_id for WHERE clause
-            params.append(chat_session_id)
-
-            update_clause = sql.SQL(", ").join(update_parts)
-
-            query = sql.SQL("""
-                UPDATE chat_session
-                SET {}
-                WHERE chat_id = %s
-                RETURNING
-                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                """).format(update_clause)
-
-            cur.execute(query, params)
-            row = cur.fetchone()
-            conn.commit()
-
-            if not row:
+        with Session(engine) as session:
+            # Query for the chat session
+            statement = select(ChatSession).where(
+                ChatSession.chat_id == UUID(chat_session_id)
+            )
+            result = session.exec(statement)
+            chat_session = result.first()
+            
+            if not chat_session:
                 raise DatabaseError(
                     message="Chat session not found",
                     details=f"chat_session_id={chat_session_id}",
                 )
-
-            return ChatSession.model_validate(row).model_dump()
+            
+            # Update fields if provided
+            if status is not None:
+                chat_session.status = status
+            
+            if memory_id is not None:
+                chat_session.memory_id = UUID(memory_id)
+            
+            if project_id is not None:
+                chat_session.project_id = UUID(project_id)
+            
+            # Always update last_activity_at
+            chat_session.last_activity_at = datetime.now(timezone.utc)
+            
+            session.add(chat_session)
+            session.commit()
+            session.refresh(chat_session)
+            
+            return chat_session.model_dump(mode="json")
 
     except DatabaseError:
         raise
@@ -220,11 +177,6 @@ def update_chat_session(
             message="Failed to update chat_session", details=str(e)
         ) from e
 
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
-
 
 def get_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
     """Retrieve all chat_sessions for a given tenant and user.
@@ -239,27 +191,22 @@ def get_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
     Raises:
         DatabaseError: If query fails
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                FROM chat_session
-                WHERE tenant_id = %s AND user_id = %s
-                ORDER BY last_activity_at DESC NULLS LAST, created_at DESC
-                """,
-                (tenant_id, user_id),
+        with Session(engine) as session:
+            # Query for chat sessions
+            statement = (
+                select(ChatSession)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .order_by(
+                    desc(ChatSession.last_activity_at),
+                    desc(ChatSession.created_at)
+                )
             )
-            rows = cur.fetchall()
-
-        chat_sessions = []
-        for row in rows:
-            chat_sessions.append(ChatSession.model_validate(row).model_dump())
-
-        return chat_sessions
+            result = session.exec(statement)
+            chat_sessions = result.all()
+            
+            return [cs.model_dump(mode="json") for cs in chat_sessions]
 
     except Exception as e:
         logger.error(
@@ -272,11 +219,6 @@ def get_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
         raise DatabaseError(
             message="Failed to retrieve chat_sessions", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
@@ -293,25 +235,22 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
     Raises:
         DatabaseError: If query fails
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                FROM chat_session
-                WHERE chat_id = %s AND tenant_id = %s AND user_id = %s
-                """,
-                (chat_id, tenant_id, user_id),
+        with Session(engine) as session:
+            # Query for specific chat session
+            statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == UUID(chat_id))
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
             )
-            row = cur.fetchone()
-
-        if not row:
-            return None
-
-        return ChatSession.model_validate(row).model_dump()
+            result = session.exec(statement)
+            chat_session = result.first()
+            
+            if not chat_session:
+                return None
+            
+            return chat_session.model_dump(mode="json")
 
     except Exception as e:
         logger.error(
@@ -325,11 +264,6 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
         raise DatabaseError(
             message="Failed to retrieve chat_session", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 def _estimate_token_count(text: str) -> int:
@@ -1023,15 +957,11 @@ def tenant_exists(tenant_id: str) -> bool:
     Raises:
         DatabaseError: If query fails
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT 1 FROM tenant WHERE tenant_id = %s LIMIT 1",
-                (tenant_id,),
-            )
-            return cur.fetchone() is not None
+        with Session(engine) as session:
+            statement = select(Tenant).where(Tenant.tenant_id == tenant_id)
+            result = session.exec(statement)
+            return result.first() is not None
 
     except Exception as e:
         logger.error(
@@ -1043,11 +973,6 @@ def tenant_exists(tenant_id: str) -> bool:
         raise DatabaseError(
             message="Failed to check tenant existence", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 def create_tenant(
@@ -1063,24 +988,22 @@ def create_tenant(
     Raises:
         DatabaseError: If insert fails
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO tenant (tenant_id, name, region)
-                VALUES (%s, %s, %s)
-                """,
-                (tenant_id, name, region),
+        with Session(engine) as session:
+            tenant = Tenant(
+                tenant_id=tenant_id,
+                name=name,
+                region=region,
             )
-        conn.commit()
-        logger.info(
-            "Created tenant: tenant_id=%s, name=%s, region=%s",
-            tenant_id,
-            name,
-            region,
-        )
+            session.add(tenant)
+            session.commit()
+            
+            logger.info(
+                "Created tenant: tenant_id=%s, name=%s, region=%s",
+                tenant_id,
+                name,
+                region,
+            )
 
     except Exception as e:
         logger.error(
@@ -1090,11 +1013,6 @@ def create_tenant(
             exc_info=True,
         )
         raise DatabaseError(message="Failed to create tenant", details=str(e)) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 def log_conversation_message(
@@ -1132,39 +1050,45 @@ def log_conversation_message(
     if not tenant_exists(tenant_id):
         create_tenant(tenant_id)
 
-    message_id = str(uuid.uuid4())
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO conversation_history (
-                    message_id, chat_id, project_id, tenant_id, role, content, raw_content, type, model_used, token_count, created_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
-                """,
-                (
-                    message_id,
-                    str(chat_id),
-                    str(project_id),
-                    tenant_id,
-                    role,
-                    message,
-                    raw_message,
-                    message_type,
-                    model_used,
-                    token_count,
-                ),
+        with Session(engine) as session:
+            # Fetch the chat session to get user_id
+            chat_statement = select(ChatSession).where(ChatSession.chat_id == chat_id)
+            chat_result = session.exec(chat_statement)
+            chat_session = chat_result.first()
+            
+            if not chat_session:
+                raise DatabaseError(
+                    message="Chat session not found",
+                    details=f"chat_id={chat_id}"
+                )
+            
+            conversation_message = ConversationHistory(
+                chat_id=chat_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=chat_session.user_id,
+                role=role,
+                content=message,
+                raw_content=raw_message,
+                type=message_type,
+                model_used=model_used,
+                token_count=token_count,
+                created_at=datetime.now(timezone.utc),
             )
-        conn.commit()
-        logger.info(
-            "Logged message to conversation_history: message_id=%s, chat_id=%s, project_id=%s, type=%s",
-            message_id,
-            chat_id,
-            project_id,
-            message_type,
-        )
-        return message_id
+            
+            session.add(conversation_message)
+            session.commit()
+            session.refresh(conversation_message)
+            
+            logger.info(
+                "Logged message to conversation_history: message_id=%s, chat_id=%s, project_id=%s, type=%s",
+                conversation_message.message_id,
+                chat_id,
+                project_id,
+                message_type,
+            )
+            return str(conversation_message.message_id)
 
     except Exception as e:
         logger.error(
@@ -1176,11 +1100,6 @@ def log_conversation_message(
         raise DatabaseError(
             message="Failed to log conversation message", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 def get_conversation_history(chat_id: str) -> list[dict]:
@@ -1195,31 +1114,24 @@ def get_conversation_history(chat_id: str) -> list[dict]:
     Raises:
         DatabaseError: If query fails
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    message_id::text, chat_id::text, project_id::text, tenant_id,
-                    role, content, type, model_used, token_count, created_at
-                FROM conversation_history
-                WHERE chat_id = %s
-                ORDER BY created_at ASC
-                """,
-                (chat_id,),
+        with Session(engine) as session:
+            statement = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .order_by(getattr(ConversationHistory, "created_at"))
             )
-            rows = cur.fetchall()
-
-        messages = []
-        for row in rows:
-            # Add raw_content as None to satisfy model validation
-            row_dict = dict(row)
-            row_dict['raw_content'] = None
-            messages.append(ConversationHistory.model_validate(row_dict).model_dump())
-
-        return messages
+            result = session.exec(statement)
+            messages = result.all()
+            
+            # Convert to dict and exclude raw_content
+            return [
+                {
+                    **msg.model_dump(mode="json"),
+                    "raw_content": None
+                }
+                for msg in messages
+            ]
 
     except Exception as e:
         logger.error(
@@ -1231,11 +1143,6 @@ def get_conversation_history(chat_id: str) -> list[dict]:
         raise DatabaseError(
             message="Failed to retrieve conversation history", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 def get_conversation_history_with_raw_content(chat_id: str) -> list[dict]:
@@ -1250,28 +1157,17 @@ def get_conversation_history_with_raw_content(chat_id: str) -> list[dict]:
     Raises:
         DatabaseError: If query fails
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    message_id::text, chat_id::text, project_id::text, tenant_id,
-                    role, content, raw_content, type, model_used, token_count, created_at
-                FROM conversation_history
-                WHERE chat_id = %s
-                ORDER BY created_at ASC
-                """,
-                (chat_id,),
+        with Session(engine) as session:
+            statement = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .order_by(getattr(ConversationHistory, "created_at"))
             )
-            rows = cur.fetchall()
-
-        messages = []
-        for row in rows:
-            messages.append(ConversationHistory.model_validate(row).model_dump())
-
-        return messages
+            result = session.exec(statement)
+            messages = result.all()
+            
+            return [msg.model_dump(mode="json") for msg in messages]
 
     except Exception as e:
         logger.error(
@@ -1283,8 +1179,3 @@ def get_conversation_history_with_raw_content(chat_id: str) -> list[dict]:
         raise DatabaseError(
             message="Failed to retrieve conversation history with raw content", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
