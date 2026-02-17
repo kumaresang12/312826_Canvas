@@ -6,7 +6,6 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
-from app.api.v1 import visualization
 import httpx
 from psycopg.rows import dict_row
 from sqlmodel import Session, desc, select
@@ -73,6 +72,7 @@ def create_chat_session(
       chat_id (uuid), project_id (uuid), tenant_id, user_id, status, memory_id, created_at, last_activity_at
     """
     chat_id = str(uuid.uuid4())
+    title = ""
     conn = None
     try:
         conn = get_connection()
@@ -80,12 +80,12 @@ def create_chat_session(
             cur.execute(
                 """
                 INSERT INTO chat_session (
-                    chat_id, project_id, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, now(), now())
+                    chat_id, project_id, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, now(), now())
                 RETURNING
-                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
                 """,
-                (chat_id, project_id, tenant_id, user_id, status, memory_id),
+                (chat_id, project_id, tenant_id, user_id, title, status, memory_id),
             )
             row = cur.fetchone()
         conn.commit()
@@ -151,7 +151,7 @@ def upsert_chat_session(
                         last_activity_at = now()
                     WHERE project_id = %s AND user_id = %s
                     RETURNING
-                        chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                        chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
                     """,
                     (status, memory_id, project_id, user_id),
                 )
@@ -213,7 +213,7 @@ def get_chat_session(project_id: str, user_id: str) -> dict | None:
             cur.execute(
                 """
                 SELECT
-                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
                 FROM chat_session
                 WHERE project_id = %s AND user_id = %s
                 LIMIT 1
@@ -237,6 +237,52 @@ def get_chat_session(project_id: str, user_id: str) -> dict | None:
         )
         raise DatabaseError(
             message="Failed to retrieve chat_session", details=str(e)
+        ) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
+    """Return chat sessions filtered by tenant_id and user_id.
+
+    Args:
+        tenant_id: Tenant identifier
+        user_id: User identifier
+
+    Returns:
+        List of chat_session rows as dictionaries
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
+                FROM chat_session
+                WHERE tenant_id = %s AND user_id = %s
+                ORDER BY last_activity_at DESC NULLS LAST, created_at DESC
+                """,
+                (tenant_id, user_id),
+            )
+            rows = cur.fetchall() or []
+
+        return [ChatSession.model_validate(row).model_dump() for row in rows]
+
+    except Exception as e:
+        logger.error(
+            "Error listing chat sessions for tenant %s user %s: %s",
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to list chat sessions", details=str(e)
         ) from e
 
     finally:
@@ -293,7 +339,11 @@ async def stream_chat_completion(message: str) -> AsyncGenerator[str, None]:
                         try:
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
-                            logger.info("[IH STREAM EVENT] type=%s data=%s", event_type, data_str)
+                            logger.info(
+                                "[IH STREAM EVENT] type=%s data=%s",
+                                event_type,
+                                data_str,
+                            )
                             if event_type is None:
                                 # Filter to only include type and content (legacy behavior)
                                 filtered_event = {"type": event_data.get("type")}
@@ -371,7 +421,7 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             except (IndexError, ValueError):
                 logger.warning("Failed to parse step number: %s", step_number_str)
                 continue
-        
+
         if step_num is None:
             logger.warning("Invalid step number found: %s", step_number_str)
             continue
@@ -396,7 +446,7 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             "stepIndex": step_num,
             "phaseTitle": None,
             "phaseDescription": None,
-            "stepNo":f"{step_num}",
+            "stepNo": f"{step_num}",
             "step_id": f"{step_number_str}",
             "stepName": match.get("stepName", ""),
             "stepDescription": match.get("stepDescription", ""),
@@ -486,7 +536,8 @@ def format_conversation_context(message: str, chat_id: UUID, project_id: UUID) -
 
             # Filter for chatMessage type only
             chat_messages = [
-                msg for msg in previous_messages
+                msg
+                for msg in previous_messages
                 # if msg.get("type") == "chat_message"
             ]
 
@@ -513,6 +564,9 @@ async def stream_and_log_chat_completion(
     chat_id: UUID,
     project_id: UUID,
     tenant_id: str,
+    documents: list[dict] | None = None,
+    minio_bucket_name: str | None = None,
+    document_path: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -528,6 +582,9 @@ async def stream_and_log_chat_completion(
         chat_id: UUID of the chat session
         project_id: UUID of the project
         tenant_id: Tenant identifier
+        documents: Optional list of document references (e.g. ingestion IDs) to include in the payload for document-aware completions.
+        minio_bucket_name: Optional name of the MinIO bucket where documents are stored.
+        document_path: Optional path to the document within the MinIO bucket.
 
     Yields:
         Formatted SSE events for frontend consumption
@@ -535,33 +592,41 @@ async def stream_and_log_chat_completion(
     Raises:
         httpx.HTTPError: If the request to Integration Hub fails
     """
+
+    # If documents are provided but no message, use a default prompt
+    if documents and not message.strip():
+        message = "Here is the document for reference."
+
     # Retrieve conversation history
     history = get_conversation_history(str(chat_id), str(project_id))
-    
+
     # Build messages array with full conversation history, normalizing role
     messages = []
     for msg in history:
         role = msg["role"].lower()
         if role not in ("user", "assistant"):
             continue  # skip invalid roles
-        messages.append({
-            "role": role,
-            "content": msg.get("raw_content") or msg["content"]
-        })
+        messages.append(
+            {"role": role, "content": msg.get("raw_content") or msg["content"]}
+        )
 
     # Add the current user message only if it's not already the last message in history
-    if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
-        messages.append({
-            "role": "user",
-            "content": message
-        })
-    
+    if (
+        not messages
+        or messages[-1]["role"] != "user"
+        or messages[-1]["content"] != message
+    ):
+        messages.append({"role": "user", "content": message})
+
     # Build the request payload
     payload = {
         "messages": messages,
         "stream": True,
         "agentic_mode": True,
     }
+
+    if documents:
+        payload["documents"] = documents
 
     logger.info("\n\nPayload: %s\n\n", payload)
 
@@ -582,7 +647,7 @@ async def stream_and_log_chat_completion(
     raw_journeyJson = ""
     journeyJson = ""
     model_used = None
-    
+
     # State tracking
     is_journey_mode = False
     journey_offset_marker = "<!-- "
@@ -608,56 +673,59 @@ async def stream_and_log_chat_completion(
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
                             # Log every event type and its data
-                            logger.info(f"[IH STREAM EVENT] type={event_type} data={data_str}")
+                            logger.info(
+                                f"[IH STREAM EVENT] type={event_type} data={data_str}"
+                            )
                             if event_type == "journey_run_started":
                                 # Yield the event to frontend immediately
-                                stream_start_event = {
-                                    "type": "stream_start"
-                                }
+                                stream_start_event = {"type": "stream_start"}
                                 yield f"data: {json.dumps(stream_start_event)}\n\n"
                                 content = event_data.get("message")
                                 stream_content_event = {
                                     "type": "content",
-                                    "content": f"{content}\n\n"
+                                    "content": f"{content}\n\n",
                                 }
                                 yield f"data: {json.dumps(stream_content_event)}\n\n"
-                                
+
                                 journey_run_started_event = {
                                     "type": "system_generated",
                                     "metadata": {
                                         "event": "journey_run_started",
-                                        "message": "Journey run has started"
-                                    }
+                                        "message": "Journey run has started",
+                                    },
                                 }
                                 yield f"data: {json.dumps(journey_run_started_event)}\n\n"
                                 continue
-                            
+
                             if event_type == "journey_run_completed":
                                 content = event_data.get("message")
                                 stream_content_event = {
                                     "type": "content",
-                                    "content":f"{content}\n\n"
+                                    "content": f"{content}\n\n",
                                 }
                                 yield f"data: {json.dumps(stream_content_event)}\n\n"
-                                
+
                                 journey_run_completed_event = {
                                     "type": "system_generated",
                                     "metadata": {
                                         "event": "journey_run_completed",
-                                        "message": "Journey run has completed"
-                                    }
+                                        "message": "Journey run has completed",
+                                    },
                                 }
                                 yield f"data: {json.dumps(journey_run_completed_event)}\n\n"
-                                
-                                stream_content_end = {
-                                    "type": "strem_end"
-                                }
+
+                                stream_content_end = {"type": "stream_end"}
                                 yield f"data: {json.dumps(stream_content_end)}\n\n"
                                 yield "data: [DONE]\n\n"
                                 continue
 
                             # Check for step completion events and save visualization
-                            if event_type and event_type.startswith("Step:") and event_type.endswith("_completed") and "output" in event_data:
+                            if (
+                                event_type
+                                and event_type.startswith("Step:")
+                                and event_type.endswith("_completed")
+                                and "output" in event_data
+                            ):
                                 html_output = event_data["output"]
                                 if html_output and isinstance(html_output, str):
                                     # Log as conversation message
@@ -670,6 +738,8 @@ async def stream_and_log_chat_completion(
                                         role="Assistant",
                                         message_type="visualization",
                                         model_used=model_used,
+                                        minio_bucket_name=minio_bucket_name,
+                                        document_path=document_path,
                                     )
                                     # Save visualization
                                     journey = None
@@ -677,54 +747,99 @@ async def stream_and_log_chat_completion(
                                     step_uuid = None
                                     uuid_step = None
 
-
                                     try:
                                         journey_id_val = None
                                         with Session(engine) as session:
-                                            statement = select(JourneyDraft).where(JourneyDraft.project_id == project_id).order_by(desc(JourneyDraft.updated_at))
+                                            statement = (
+                                                select(JourneyDraft)
+                                                .where(
+                                                    JourneyDraft.project_id
+                                                    == project_id
+                                                )
+                                                .order_by(desc(JourneyDraft.updated_at))
+                                            )
                                             journey = session.exec(statement).first()
 
                                             if journey:
-                                                journey_id_val = getattr(journey, "journey_id", None)
+                                                journey_id_val = getattr(
+                                                    journey, "journey_id", None
+                                                )
                                                 # Get flow_json safely
-                                                flow_json = getattr(journey, "flow_json", None)
+                                                flow_json = getattr(
+                                                    journey, "flow_json", None
+                                                )
                                                 if flow_json is None:
-                                                    flow_json = getattr(journey, "flow", None)
+                                                    flow_json = getattr(
+                                                        journey, "flow", None
+                                                    )
 
-                                                logger.info(f"[VIS DEBUG] flow_json type={type(flow_json)} value={str(flow_json)[:500]}")
+                                                logger.info(
+                                                    f"[VIS DEBUG] flow_json type={type(flow_json)} value={str(flow_json)[:500]}"
+                                                )
 
                                                 # If flow_json is a string, try to parse it
                                                 if isinstance(flow_json, str):
                                                     import json as _json
+
                                                     try:
-                                                        flow_json = _json.loads(flow_json)
-                                                        logger.info("[VIS DEBUG] flow_json successfully parsed from string.")
+                                                        flow_json = _json.loads(
+                                                            flow_json
+                                                        )
+                                                        logger.info(
+                                                            "[VIS DEBUG] flow_json successfully parsed from string."
+                                                        )
                                                     except Exception as e:
-                                                        logger.error(f"[VIS DEBUG] Failed to parse flow_json string: {e}")
+                                                        logger.error(
+                                                            f"[VIS DEBUG] Failed to parse flow_json string: {e}"
+                                                        )
                                                         flow_json = None
 
-                                                event_step_id = event_data.get("step_id")
-                                                logger.info(f"[VIS DEBUG] event_step_id={event_step_id}")
+                                                event_step_id = event_data.get(
+                                                    "step_id"
+                                                )
+                                                logger.info(
+                                                    f"[VIS DEBUG] event_step_id={event_step_id}"
+                                                )
 
                                                 # Find matching step UUID
-                                                if flow_json and event_step_id and isinstance(flow_json, dict):
+                                                if (
+                                                    flow_json
+                                                    and event_step_id
+                                                    and isinstance(flow_json, dict)
+                                                ):
                                                     steps = flow_json.get("steps", [])
 
-                                                    logger.info(f"[VIS DEBUG] total_steps={len(steps)}")
-                                                    logger.info(f"[VIS DEBUG] steps dump: {[{k: v for k, v in step_obj.items()} for step_obj in steps]}")
+                                                    logger.info(
+                                                        f"[VIS DEBUG] total_steps={len(steps)}"
+                                                    )
+                                                    logger.info(
+                                                        f"[VIS DEBUG] steps dump: {[{k: v for k, v in step_obj.items()} for step_obj in steps]}"
+                                                    )
 
-                                                    for idx, step_obj in enumerate(steps):
-                                                        logger.info(f"[VIS DEBUG] step[{idx}] keys: {list(step_obj.keys())}, values: {step_obj}")
-                                                        step_id_val = step_obj.get("step_id")
+                                                    for idx, step_obj in enumerate(
+                                                        steps
+                                                    ):
+                                                        logger.info(
+                                                            f"[VIS DEBUG] step[{idx}] keys: {list(step_obj.keys())}, values: {step_obj}"
+                                                        )
+                                                        step_id_val = step_obj.get(
+                                                            "step_id"
+                                                        )
 
                                                         logger.debug(
                                                             f"[VIS DEBUG] comparing step_id={step_id_val} "
                                                             f"with event_step_id={event_step_id}"
                                                         )
 
-                                                        if str(step_id_val) == str(event_step_id):
-                                                            step_uuid = step_obj.get("id")
-                                                            logger.info(f"[VIS DEBUG] matched step_uuid={step_uuid}")
+                                                        if str(step_id_val) == str(
+                                                            event_step_id
+                                                        ):
+                                                            step_uuid = step_obj.get(
+                                                                "id"
+                                                            )
+                                                            logger.info(
+                                                                f"[VIS DEBUG] matched step_uuid={step_uuid}"
+                                                            )
                                                             break
 
                                                     if not step_uuid:
@@ -735,7 +850,9 @@ async def stream_and_log_chat_completion(
                                         # Safe UUID conversion
                                         if step_uuid:
                                             try:
-                                                uuid_step = uuid.UUID(str(step_uuid).strip())
+                                                uuid_step = uuid.UUID(
+                                                    str(step_uuid).strip()
+                                                )
                                             except (ValueError, TypeError) as e:
                                                 logger.error(
                                                     f"[VIS DEBUG] Invalid step_uuid={step_uuid}, error={e}"
@@ -750,13 +867,16 @@ async def stream_and_log_chat_completion(
                                         try:
                                             message_uuid = uuid.UUID(str(message_id))
                                         except (ValueError, TypeError) as e:
-                                            logger.error(f"[VIS DEBUG] Invalid message_id={message_id}, error={e}")
+                                            logger.error(
+                                                f"[VIS DEBUG] Invalid message_id={message_id}, error={e}"
+                                            )
                                             raise
-
 
                                         # Open a new session for VisualizationService
                                         with Session(engine) as vis_session:
-                                            vis_service = VisualizationService(vis_session)
+                                            vis_service = VisualizationService(
+                                                vis_session
+                                            )
 
                                             if uuid_step is not None:
                                                 vis_service.store_visual_output(
@@ -768,7 +888,9 @@ async def stream_and_log_chat_completion(
                                                     journey_id=journey_id_val,
                                                 )
                                             else:
-                                                logger.warning(f"[VIS DEBUG] Visualization not saved: step_id is None (event_data={event_data})")
+                                                logger.warning(
+                                                    f"[VIS DEBUG] Visualization not saved: step_id is None (event_data={event_data})"
+                                                )
 
                                             logger.info(
                                                 f"[VIS DEBUG] Saved visualization | message_id={message_id}, "
@@ -778,14 +900,21 @@ async def stream_and_log_chat_completion(
                                             "type": "system_generated",
                                             "metadata": {
                                                 "event": f"{event_type}",
-                                                "step_id": str(uuid_step) if uuid_step else None,
-                                                "message": f"{event_type} visualization saved successfully" if uuid_step else f"{event_type} visualization received but not saved due to missing step_id"
-                                            }
+                                                "step_id": str(uuid_step)
+                                                if uuid_step
+                                                else None,
+                                                "message": f"{event_type} visualization saved successfully"
+                                                if uuid_step
+                                                else f"{event_type} visualization received but not saved due to missing step_id",
+                                            },
                                         }
                                         yield f"data: {json.dumps(visualization_event)}\n\n"
 
                                     except Exception as e:
-                                        logger.error(f"Failed to save visualization: {e}", exc_info=True)
+                                        logger.error(
+                                            f"Failed to save visualization: {e}",
+                                            exc_info=True,
+                                        )
 
                             # Handle stream_start event
                             if event_type == "stream_start":
@@ -807,8 +936,10 @@ async def stream_and_log_chat_completion(
                                     tenant_id=tenant_id,
                                     model_used=model_used,
                                     journey_created_event_received=journey_created_event_received,
+                                    minio_bucket_name=minio_bucket_name,
+                                    document_path=document_path,
                                 )
-                                
+
                                 # If journey was created, yield system_generated event
                                 if journey_id:
                                     system_event = {
@@ -816,25 +947,25 @@ async def stream_and_log_chat_completion(
                                         "metadata": {
                                             "event": "journey_created",
                                             "journey_id": str(journey_id),
-                                            "message": "Journey created successfully and event sent to browser"
-                                        }
+                                            "message": "Journey created successfully and event sent to browser",
+                                        },
                                     }
                                     yield f"data: {json.dumps(system_event)}\n\n"
                                     logger.info(
                                         "Yielded journey_created system event: journey_id=%s",
                                         journey_id,
                                     )
-                                
+
                                 # Yield stream_end event
                                 yield f"data: {json.dumps({'type': 'stream_end'})}\n\n"
                                 continue
 
-
                             # Check for finish_reason "stop" - triggers skip of next 2 events
                             if "choices" in event_data and event_data["choices"]:
                                 delta = event_data["choices"][0].get("delta", {})
-                                finish_reason = event_data["choices"][0].get("finish_reason")
-                                
+                                finish_reason = event_data["choices"][0].get(
+                                    "finish_reason"
+                                )
 
                                 # Extract content from delta
                                 content = delta.get("content")
@@ -844,14 +975,19 @@ async def stream_and_log_chat_completion(
                                     if content == journey_offset_marker:
                                         is_journey_mode = True
                                         journeyJson += content
-                                        logger.debug("Journey mode started with marker: %s", journey_offset_marker)
+                                        logger.debug(
+                                            "Journey mode started with marker: %s",
+                                            journey_offset_marker,
+                                        )
                                         continue
 
                                     if is_journey_mode:
                                         journeyJson += content
                                         if content == "-->":
                                             is_journey_mode = False
-                                            logger.debug("Journey mode ended with marker: -->")
+                                            logger.debug(
+                                                "Journey mode ended with marker: -->"
+                                            )
                                         continue
                                     else:
                                         # Regular chat content - yield to frontend
@@ -867,7 +1003,7 @@ async def stream_and_log_chat_completion(
                                 journey_created_event_received = True
                                 logger.debug("Received journey_created event")
                                 continue
-                            
+
                             # Skip other event types (agentic_metadata, etc.)
                             elif event_type == "agentic_metadata":
                                 continue
@@ -890,12 +1026,14 @@ async def handleIHResponse(
     tenant_id: str,
     model_used: str | None,
     journey_created_event_received: bool = False,
+    minio_bucket_name: str | None = None,
+    document_path: str | None = None,
 ) -> UUID | None:
     """Handle the accumulated response from Integration Hub.
-    
+
     This function processes the chat response and journey JSON,
     logs them to conversation history, and creates journey if applicable.
-    
+
     Args:
         chatResponse: Accumulated chat message content
         journeyJson: Accumulated journey JSON content (including markers)
@@ -903,7 +1041,7 @@ async def handleIHResponse(
         project_id: UUID of the project
         tenant_id: Tenant identifier
         model_used: Model used for the response
-        
+
     Returns:
         journey_id if a journey was created, None otherwise
     """
@@ -914,19 +1052,22 @@ async def handleIHResponse(
         len(journeyJson),
         journey_created_event_received,
     )
-    
+
     journey_id = None
-    
+
     # Process chatResponse - trim out ```json...``` blocks
     if chatResponse:
         remaining_content = chatResponse
-        
+
         # Find and remove ```json...``` blocks
         import re
+
         # Pattern to match ```json...``` blocks
-        pattern = r'```json\s*.*?\s*```'
-        remaining_content = re.sub(pattern, '', remaining_content, flags=re.DOTALL).strip()
-        
+        pattern = r"```json\s*.*?\s*```"
+        remaining_content = re.sub(
+            pattern, "", remaining_content, flags=re.DOTALL
+        ).strip()
+
         # Log remaining content if any
         if remaining_content:
             token_count = _estimate_token_count(remaining_content)
@@ -940,23 +1081,26 @@ async def handleIHResponse(
                 message_type="chat_message",
                 model_used=model_used,
                 token_count=token_count,
+                minio_bucket_name=minio_bucket_name,
+                document_path=document_path,
             )
             logger.info(
                 "Logged chat response: chat_id=%s, length=%d",
                 chat_id,
                 len(remaining_content),
             )
-    
+
     # Process journeyJson - extract and save journey only if journey_created event was received
     if journey_created_event_received and journeyJson:
         # Extract JSON content between ```json and ```
         import re
-        json_pattern = r'```json\s*(.+?)\s*```'
+
+        json_pattern = r"```json\s*(.+?)\s*```"
         json_match = re.search(json_pattern, journeyJson, re.DOTALL)
-        
+
         if json_match:
             extracted_json = json_match.group(1).strip()
-            
+
             # Log the journey JSON to conversation history
             token_count = _estimate_token_count(extracted_json)
             log_conversation_message(
@@ -969,13 +1113,15 @@ async def handleIHResponse(
                 message_type="journey_json",
                 model_used=model_used,
                 token_count=token_count,
+                minio_bucket_name=minio_bucket_name,
+                document_path=document_path,
             )
             logger.info(
                 "Logged journey JSON: chat_id=%s, length=%d",
                 chat_id,
                 len(extracted_json),
             )
-            
+
             # Modify and save journey
             try:
                 journey_id = modify_and_save_journey(extracted_json, project_id)
@@ -990,7 +1136,7 @@ async def handleIHResponse(
                     e,
                     exc_info=True,
                 )
-    
+
     return journey_id
 
 
@@ -1047,6 +1193,7 @@ def create_tenant(
         DatabaseError: If insert fails
     """
     conn = None
+    name = name or tenant_id
     try:
         conn = get_connection()
         with conn.cursor() as cur:
@@ -1090,6 +1237,8 @@ def log_conversation_message(
     message_type: str = "chat_message",
     model_used: str | None = None,
     token_count: int | None = None,
+    minio_bucket_name: str | None = None,
+    document_path: str | None = None,
 ) -> str:
     """Log a message to the conversation_history table.
 
@@ -1123,8 +1272,8 @@ def log_conversation_message(
             cur.execute(
                 """
                 INSERT INTO conversation_history (
-                    message_id, chat_id, project_id, tenant_id, role, content, raw_content, type, model_used, token_count, created_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
+                    message_id, chat_id, project_id, tenant_id, role, content, raw_content, type, model_used, token_count, minio_bucket_name, document_path, created_at
+                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
                 """,
                 (
                     message_id,
@@ -1137,6 +1286,8 @@ def log_conversation_message(
                     message_type,
                     model_used,
                     token_count,
+                    minio_bucket_name,
+                    document_path,
                 ),
             )
         conn.commit()
@@ -1187,7 +1338,8 @@ def get_conversation_history(chat_id: str, project_id: str) -> list[dict]:
                 """
                 SELECT
                     message_id::text, chat_id::text, project_id::text, tenant_id,
-                    role, content, raw_content, type, model_used, token_count, created_at
+                    role, content, raw_content, type, model_used, token_count,
+                    minio_bucket_name, document_path, created_at
                 FROM conversation_history
                 WHERE chat_id = %s AND project_id = %s
                 ORDER BY created_at ASC
