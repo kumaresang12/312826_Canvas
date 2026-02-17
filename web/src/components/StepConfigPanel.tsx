@@ -2,10 +2,7 @@ import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
-import type {
-  StrategyFlowStep,
-  StrategyFlowStepUser,
-} from '../utils/journeyFlowTypes';
+import type { StrategyFlowStep, StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import StepAgent from './StepAgent';
@@ -20,6 +17,7 @@ import StepUsers from './StepUsers';
 
 interface StepConfigPanelProps {
   stepId?: string | null;
+  /** @deprecated Not currently used; step is resolved from central store by stepId. */
   phaseId?: string | null;
   /** @deprecated Step is resolved from central store by stepId; kept for backwards compatibility. */
   journeyId?: string | null;
@@ -27,6 +25,7 @@ interface StepConfigPanelProps {
   step?: StrategyFlowStep | null;
   /** Optional close handler for the panel. */
   onClose?: () => void;
+  onExploreMarketplace?: () => void;
 }
 
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
@@ -34,6 +33,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   phaseId: _phaseId,
   step: _stepProp,
   onClose,
+  onExploreMarketplace,
 }) => {
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
 
@@ -77,9 +77,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       if (stepId) {
         updateDocument((prev) => ({
           ...prev,
-          steps: prev.steps.map((s) =>
-            s.id === stepId ? { ...s, users } : s
-          ),
+          steps: prev.steps.map((s) => (s.id === stepId ? { ...s, users } : s)),
         }));
       }
     },
@@ -155,7 +153,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           />
         );
       case 'agent':
-        return <StepAgent step={step} />;
+        return <StepAgent step={step} onExploreMarketplace={onExploreMarketplace} />;
       case 'users':
         return (
           <StepUsers

@@ -3,9 +3,19 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAccessToken } from '../auth/authUtils';
 
 export interface SSEMessage {
-  type: 'stream_start' | 'content' | 'stream_end' | 'error' | 'system_generated';
+  type:
+    | 'stream_start'
+    | 'content'
+    | 'stream_end'
+    | 'stream_end'
+    | 'strem_end'
+    | 'error'
+    | 'system_generated'
+    | 'upload_complete';
   content?: string;
   error?: string;
+  file_name?: string;
+  object_path?: string; // From upload_complete event (backend sends snake_case)
   metadata?: {
     event?: string;
     journey_id?: string;
@@ -210,8 +220,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     // The stream may not be fully complete—stream_end may follow, and content chunks can still
                     // arrive after this event. We clear streaming state here so the UI does not stay stuck
                     // waiting for a final stream_end that might be delayed or missing.
-                    setIsStreaming(false);
-                    onComplete?.();
+                    // setIsStreaming(false);
+                    // onComplete?.();
 
                     // Do NOT pass to onMessage - system events should not appear in chat
                     continue;
@@ -224,11 +234,17 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   }
 
                   // Handle stream_end
-                  if (data.type === 'stream_end') {
+                  if (data.type === 'stream_end' || data.type === 'strem_end') {
                     setIsStreaming(false);
                     onComplete?.();
                     reader.cancel();
                     return;
+                  }
+
+                  // Handle upload_complete (forward to handler; chat panel marks file uploaded)
+                  if (data.type === 'upload_complete') {
+                    onMessage?.(data);
+                    continue;
                   }
 
                   // Handle errors

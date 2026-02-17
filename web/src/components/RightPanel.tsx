@@ -17,6 +17,11 @@ interface RightPanelProps {
     onSendMessage?: (content: string) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
+    projectId?: string;
+    chatSessionId?: string;
+    onAddFileUploadMessages?: (files: File[]) => void;
+    onStartUploadStream?: () => void;
+    processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
   };
 }
 
@@ -50,6 +55,11 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onSendMessage={chatProps.onSendMessage}
             onCloseChat={chatProps.onCloseChat}
             onMetadataSubmit={chatProps.onMetadataSubmit}
+            projectId={chatProps.projectId}
+            chatSessionId={chatProps.chatSessionId}
+            onAddFileUploadMessages={chatProps.onAddFileUploadMessages}
+            onStartUploadStream={chatProps.onStartUploadStream}
+            processSSEMessage={chatProps.processSSEMessage}
           />
         );
 
