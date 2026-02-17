@@ -230,7 +230,7 @@ const HomePage: React.FC = () => {
             as="h1"
             className="mb-spacing-sm sm:mb-spacing-md ml-0 pl-0 font-light"
           >
-            <span className="text-text-tertiary tracking-hero">Reinvent </span>
+            <span className="text-[#1D163D] tracking-hero">Reinvent </span>
             <span className="bg-accent-teal bg-clip-text text-transparent tracking-hero">
               {current.title}
             </span>
@@ -391,10 +391,10 @@ interface FeatureCardProps {
 
 const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onClick }) => {
   return (
-    <div className="home-feature-card-wrapper rounded-2xl border  p-spacing-sm">
+    <div className="home-feature-card-wrapper rounded-xl p-spacing-sm">
       <button
         onClick={onClick}
-        className="relative h-full rounded-2xl border border-accent-teal w-full transition-all hover:shadow-md bg-bg-white"
+        className="relative h-full rounded-lg border border-accent-teal w-full transition-all hover:shadow-md bg-bg-white"
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
@@ -404,7 +404,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
           }
         }}
       >
-        <div className="rounded-2xl bg-bg-white px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
+        <div className="rounded-xl bg-bg-white px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
           <div className="flex items-start gap-spacing-sm sm:gap-spacing-md">
             <img
               src={Stars}

@@ -28,6 +28,8 @@ const LoginPage: React.FC = () => {
     return null;
   };
 
+  const isEmailValid = EMAIL_REGEX.test(email.trim());
+
   const handleSubmit = () => {
     const validationError = validateEmail(email);
     if (validationError) {
@@ -66,10 +68,10 @@ const LoginPage: React.FC = () => {
 
         <div className="flex w-full items-center justify-center py-spacing-xl lg:w-1/2">
           <div className="login-card-outer rounded-glass-lg border-2 border-login-card-border p-spacing-md">
-            <div className="login-card-outer-inner rounded-glass-lg border-4 border-login-card-border p-spacing-md">
-              <div className="login-card-content relative rounded-glass-lg border-2 border-accent-teal px-spacing-3xl py-spacing-3xl shadow-none">
+            <div className="login-card-outer-inner rounded-glass-sm border-4 border-login-card-border p-spacing-md">
+              <div className="login-card-content relative rounded-[20px] border-2 border-accent-teal px-spacing-3xl py-spacing-3xl shadow-none">
                 <div className="mb-spacing-3xl">
-                  <Typography variant="h2" className="mb-spacing-sm font-light text-text-primary">
+                  <Typography variant="h2" className="mb-spacing-sm font-light !text-text-primary">
                     Get Started with AI
                   </Typography>
 
@@ -124,7 +126,8 @@ const LoginPage: React.FC = () => {
                   <Button
                     type="submit"
                     variant="primary"
-                    className="login-submit-btn w-full rounded-lg py-3 hover:opacity-90"
+                    disabled={!isEmailValid}
+                    className="login-submit-btn w-full rounded-lg py-3 disabled:cursor-not-allowed"
                   >
                     Login
                   </Button>

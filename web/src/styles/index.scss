@@ -36,9 +36,12 @@
   border: 1.94px solid color-mix(in srgb, var(--color-login-card-border) 30%, transparent);
 }
 
+.login-card-outer-inner{
+  border-radius: var(--radius-glass-sm);
+}
+
 /* Inner card: full opacity, border from token */
 .login-card-content {
-  opacity: 0.7;
   width: 447px;
   height: 372px;
   border-color: var(--color-login-card-border) !important;
@@ -62,7 +65,7 @@
   background: var(--color-brand-teal-hover) !important;
 }
 .login-submit-btn:disabled {
-  opacity: 0.3;
+  cursor: not-allowed;
 }
 
 /* Login page hero badge wrap (AI-DRIVEN + stars) */

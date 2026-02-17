@@ -1,5 +1,5 @@
 import { Typography } from '@reinvention-ai/canvas-core';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
@@ -47,6 +47,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
+  const sidebarRef = useRef<HTMLDivElement>(null);
 
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
@@ -107,6 +108,22 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     };
   }, [isCollapsed, listChatSessions]);
 
+  // Collapse sidebar when clicking outside (only when expanded)
+  useEffect(() => {
+    if (isCollapsed) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (sidebarRef.current && !sidebarRef.current.contains(target)) {
+        setIsCollapsed(true);
+        onToggle?.(true);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isCollapsed, onToggle]);
+
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
       const rect = event.currentTarget.getBoundingClientRect();
@@ -123,6 +140,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
 
   return (
     <div
+      ref={sidebarRef}
       data-testid="sidebar-container"
       data-collapsed={isCollapsed}
       className={`
@@ -143,7 +161,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
           ${
             isCollapsed
-              ? 'w-[75px] py-[var(--spacing-md)] mx-[var(--spacing-md)] my-0 border border-solid border-[#DFE7E8] rounded-[var(--size-sidebar-pill-radius)] bg-[var(--color-bg-white)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              ? 'w-[62px] py-[var(--spacing-md)] mx-[var(--spacing-md)] my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
               : 'px-[var(--spacing-md)]'
           }
         `}
@@ -164,7 +182,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
         )}
         <div
           className={`
-            flex-1 flex flex-col gap-[var(--spacing-2xs)] w-full min-h-0 overflow-y-auto overflow-x-hidden pt-[16px] pr-[var(--spacing-2xs)]
+            flex-1 flex flex-col gap-[var(--spacing-2xs)] w-full min-h-0 overflow-y-auto overflow-x-hidden pt-[16px]
             [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent]
             [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent
             [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full
@@ -215,7 +233,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               <span
                 className={`
                   text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
-                  ${activeItem === item.id ? 'font-normal text-[var(--color-text-primary)]' : 'font-normal text-[var(--color-text-secondary)]'}
+                  ${activeItem === item.id ? 'font-normal text-[var(--color-black)]' : 'font-normal text-[var(--color-text-secondary)]'}
                   ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
                 `}
               >
@@ -234,7 +252,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="font-normal text-[14px] text-[#74777A] leading-tight pr-[6px]">
+                  <span className="font-normal text-[10px] text-[#74777A] leading-tight pr-[6px]">
                     Projects
                   </span>
                   <svg
@@ -272,7 +290,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                               width={16}
                               height={16}
                             />
-                            <span className="font-normal truncate block text-[var(--font-size-sidebar-item)] pl-[8px]">
+                            <span className="font-normal truncate block text-[12px] pl-[8px]">
                               {project.project_name}
                             </span>
                           </div>
@@ -296,7 +314,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="font-normal text-[14px] text-[#74777A] leading-tight pr-[6px]">
+                  <span className="font-normal text-[10px] text-[#74777A] leading-tight pr-[6px]">
                     Recent Chats
                   </span>
                   <svg
@@ -363,7 +381,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                                 });
                               }}
                             >
-                              <span className="font-normal text-[14px] leading-tight block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                              <span className="font-normal text-[12px] leading-tight block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
                                 {chat.title || 'Untitled'}
                               </span>
                             </button>
@@ -444,8 +462,8 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           text-[var(--color-text-secondary)] shadow-md z-10
           transition-all duration-[var(--transition-base)] ease-in-out 
           hover:bg-[#1A2842] hover:text-[var(--color-text-primary)] hover:shadow-lg
-          ${isCollapsed ? '' : 'opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto'}
-          ${isCollapsed ? '-right-[var(--size-sidebar-collapse-offset)]' : '-right-[var(--size-sidebar-collapse-offset)]'}
+          opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto
+          -right-[var(--size-sidebar-collapse-offset)]
         `}
         onClick={handleToggle}
         aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
