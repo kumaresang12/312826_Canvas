@@ -7,7 +7,7 @@ import { useRightPanel } from '../contexts/RightPanelContext';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
-import { getStepDisplayTitle } from '../utils/journeyFlowTypes';
+import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import StepAgent from './StepAgent';
@@ -31,34 +31,12 @@ interface StepsListProps {
  * Displays a list of all steps from the central store (same journey JSON as the flowchart).
  * Shows step titles and allows selection.
  */
-const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
-  const { openStepConfig, activeStepId, setContentProps } = useRightPanel();
-  const { document: storeDocument, getDocumentOrEmpty } = useStrategyFlowStore();
-
-  const _effectiveSelectedStepId = selectedStepId ?? activeStepId ?? null;
-
-  // Get all top-level steps from central store only (same journey JSON as flowchart)
-  const _topLevelSteps = useMemo(() => {
-    const doc = getDocumentOrEmpty();
-    return doc.steps
-      .filter((step) => step.parentStepId === null || step.parentStepId === '')
-      .sort((a, b) => a.order - b.order);
-  }, [storeDocument, getDocumentOrEmpty]);
-
-  const _handleStepClick = useCallback(
-    (step: StrategyFlowStep) => {
-      if (onStepSelect) {
-        onStepSelect(step);
-      } else {
-        openStepConfig({
-          stepId: step.id,
-          phaseId: step.phaseId,
-          step,
-        });
-      }
-    },
-    [onStepSelect, openStepConfig]
-  );
+const StepsList: FC<StepsListProps> = ({
+  selectedStepId: _selectedStepId,
+  onStepSelect: _onStepSelect,
+}: StepsListProps) => {
+  const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
+  const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior)
   const step = useMemo(() => {
@@ -70,14 +48,14 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
   );
-  const [stepUsers, setStepUsers] = useState(() => step?.users ?? []);
+  const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
   const [showAgentMarketplace, setShowAgentMarketplace] = useState(false);
 
   useEffect(() => {
     if (step) {
       setOverviewFormData({
         stepName: getStepDisplayTitle(step),
-        description: step.description ?? '',
+        description: getStepDisplayDescription(step),
         stepType: step.stepType || '',
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
@@ -96,18 +74,25 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
   const handleStepUsersUpdate = useCallback(
     (users: StrategyFlowStep['users']) => {
       setStepUsers(users ?? []);
+      const stepId = step?.id;
+      if (stepId) {
+        updateDocument((prev) => ({
+          ...prev,
+          steps: prev.steps.map((s) => (s.id === stepId ? { ...s, users: users ?? [] } : s)),
+        }));
+      }
     },
-    [step?.id]
+    [step?.id, updateDocument]
   );
 
   // Prepare available steps for mapped-step dropdown
   const availableSteps: StepOverviewType[] = useMemo(() => {
-    const doc = getDocumentOrEmpty();
+    const doc = storeDocument ?? getDocumentOrEmpty();
     return doc.steps
       .filter((s) => s.parentStepId === null || s.parentStepId === '')
       .sort((a, b) => a.order - b.order)
       .map((s) => ({ id: s.id, name: getStepDisplayTitle(s), order: s.order }));
-  }, [storeDocument, getDocumentOrEmpty]);
+  }, [storeDocument]);
 
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
@@ -181,8 +166,26 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
     }
   };
 
-  // Default noop close handler (StepsList doesn't provide onClose)
-  const _onClose = undefined;
+  const handleSave = useCallback(() => {
+    const stepId = step?.id;
+    if (!stepId) return;
+
+    updateDocument((prev) => ({
+      ...prev,
+      steps: prev.steps.map((s) =>
+        s.id === stepId
+          ? {
+              ...s,
+              title: overviewFormData.stepName,
+              description: overviewFormData.description,
+              stepType: overviewFormData.stepType,
+              mapStepId: overviewFormData.mappedStepId,
+              users: stepUsers ?? [],
+            }
+          : s
+      ),
+    }));
+  }, [step?.id, overviewFormData, stepUsers, updateDocument]);
 
   return (
     <div className="flex flex-col h-full w-full bg-white">
@@ -217,7 +220,7 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
 
             <button
               type="button"
-              onClick={() => {}}
+              onClick={handleSave}
               className="w-[60px] h-[32px] rounded-[4px] bg-[var(--color-primary)] flex items-center justify-center text-white font-medium text-[12px] leading-normal tracking-[-0.12px]"
             >
               Save
