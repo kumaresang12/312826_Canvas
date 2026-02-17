@@ -74,7 +74,12 @@ interface UseSessionReturn {
  * Handles initialization, resumption, and state management
  */
 export const useSession = (): UseSessionReturn => {
-  const params = useParams<{ sessionId?: string; journeyId?: string; projectId?: string }>();
+  const params = useParams<{
+    sessionId?: string;
+    journeyId?: string;
+    projectId?: string;
+    chatSessionId?: string;
+  }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
@@ -99,14 +104,21 @@ export const useSession = (): UseSessionReturn => {
   const isInsideJsonBlockRef = useRef<boolean>(false); // Whether currently inside ```json code block
   const streamEndedRef = useRef<boolean>(false); // True once the thinking phase ends (onComplete ran, e.g. after system_generated); keeps thinking loader hidden
 
-  // Extract route params
+  // Extract route params (playground can be keyed by projectId or chatSessionId)
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
-  const projectId = params.projectId || searchParams.get('projectId') || undefined;
-
-  // Get sessionId and initial message from navigation state (preferred) or URL query param (fallback)
-  const locationState = location.state as { sessionId?: string; initialMessage?: string } | null;
+  const locationState = location.state as {
+    sessionId?: string;
+    initialMessage?: string;
+    projectId?: string;
+  } | null;
+  const projectId =
+    params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
   const sessionId =
-    locationState?.sessionId || params.sessionId || searchParams.get('sessionId') || undefined;
+    params.chatSessionId ||
+    locationState?.sessionId ||
+    params.sessionId ||
+    searchParams.get('sessionId') ||
+    undefined;
   const initialMessage =
     locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
 
@@ -850,12 +862,11 @@ export const useSession = (): UseSessionReturn => {
 
   // Use SSE hook for streaming (always call hook, but disable when not needed)
   const { isStreaming, startStream, stopStream } = useSSE({
-    projectId: session?.projectId || projectId || '',
     chatSessionId: session?.sessionId || '',
     onMessage: handleSSEMessage,
     onComplete: handleSSEComplete,
     onError: handleSSEError,
-    enabled: !!session?.sessionId && !!(session?.projectId || projectId),
+    enabled: !!session?.sessionId,
   });
 
   // Enhanced sendMessage that actually starts the stream

@@ -279,6 +279,58 @@ def get_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
                 conn.close()
 
 
+def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
+    """Retrieve a single chat_session by chat_id, tenant_id, and user_id.
+
+    Args:
+        chat_id: Chat session identifier
+        tenant_id: Tenant identifier
+        user_id: User identifier
+
+    Returns:
+        Chat_session dictionary if found, None otherwise
+
+    Raises:
+        DatabaseError: If query fails
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                FROM chat_session
+                WHERE chat_id = %s AND tenant_id = %s AND user_id = %s
+                """,
+                (chat_id, tenant_id, user_id),
+            )
+            row = cur.fetchone()
+
+        if not row:
+            return None
+
+        return ChatSession.model_validate(row).model_dump()
+
+    except Exception as e:
+        logger.error(
+            "Error retrieving chat_session %s for tenant %s and user %s: %s",
+            chat_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve chat_session", details=str(e)
+        ) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
 
 def _estimate_token_count(text: str) -> int:
     """Estimate token count using a simple heuristic.

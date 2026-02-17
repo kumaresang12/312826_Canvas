@@ -18,6 +18,7 @@ from app.models.chat import (
 )
 from app.services.chat_service import (
     get_chat_sessions_for_user,
+    get_chat_session_by_id,
     get_conversation_history,
     log_conversation_message,
     stream_and_log_chat_completion,
@@ -240,6 +241,95 @@ async def get_chat_session_handler(
 
         # Return the list of chat sessions
         return {"data": chat_sessions, "count": len(chat_sessions)}
+
+    except HTTPException:
+        # Re-raise HTTPException as-is
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to retrieve chat session: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Chat session retrieval failed: {exc!s}",
+        ) from exc
+
+
+@router.get(
+    "/chat-sessions/{chat_session_id}",
+    response_model=ChatSessionResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def get_chat_session_by_id_handler(
+    chat_session_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Retrieve a single chat session by ID for the authenticated user.
+
+    The user_id and tenant_id are extracted from the access token in the Authorization header.
+    Validates that the chat session exists and belongs to the authenticated user.
+
+    Args:
+        chat_session_id: UUID of the chat session (from URL path)
+        credentials: Authorization bearer token (extracts user_id and tenant_id)
+
+    Returns:
+        ChatSessionResponse object if found
+
+    Raises:
+        HTTPException: 404 if chat session not found or doesn't belong to user
+        HTTPException: 401 if token validation fails
+        HTTPException: 500 if retrieval fails
+    """
+    try:
+        # Extract user_id and tenant_id from access token
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+        logger.info(
+            "Retrieving chat session %s for tenant=%s, user=%s",
+            chat_session_id,
+            tenant_id,
+            user_id,
+        )
+
+        # Retrieve chat_session from DB for this specific ID, user, and tenant
+        row = get_chat_session_by_id(str(chat_session_id), tenant_id, user_id)
+
+        if not row:
+            logger.warning(
+                "Chat session %s not found for tenant=%s, user=%s",
+                chat_session_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
+
+        logger.info(
+            "Retrieved chat session %s for tenant=%s, user=%s",
+            chat_session_id,
+            tenant_id,
+            user_id,
+        )
+
+        # Return the chat session
+        return ChatSessionResponse(
+            chat_id=row["chat_id"],
+            project_id=row["project_id"],
+            tenant_id=row["tenant_id"],
+            user_id=row["user_id"],
+            status=row["status"],
+            memory_id=row["memory_id"],
+            created_at=row["created_at"],
+            last_activity_at=row["last_activity_at"],
+        )
 
     except HTTPException:
         # Re-raise HTTPException as-is
