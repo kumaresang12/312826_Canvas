@@ -33,6 +33,8 @@ export interface ChatTextAreaProps {
   expandedButtonsLayout?: 'row' | 'column';
   /** When true, always show stacked layout: placeholder/textarea first, controls on second line inside the box */
   stackedLayout?: boolean;
+  /** When true, left/right buttons and dropdowns are disabled (visible but not clickable); send and textarea stay enabled */
+  disableAuxiliaryControls?: boolean;
   /** Pill-style dropdowns shown after left buttons (e.g. Agent, Model) */
   leftDropdowns?: Array<{
     label: string;
@@ -62,14 +64,15 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       submitButton,
       buttonSize = 'md',
       buttonVariant = 'outlined',
-      buttonClassName =
-        'inline-flex items-center justify-center transition-all duration-200 outline-none focus:ring-2 focus:ring-offset-2 focus:!ring-border-focus rounded-full !h-8 !w-8 !min-h-8 !min-w-8 !bg-transparent border !border-border-light !text-text-secondary hover:!border-accent-teal hover:!text-accent-teal hover:!bg-transparent active:!bg-transparent [&_svg]:stroke-[var(--color-text-secondary)] [&_svg]:stroke-[1.25px]',
+      buttonClassName = 'inline-flex items-center justify-center transition-all duration-200 outline-none focus:ring-2 focus:ring-offset-2 focus:!ring-border-focus rounded-full !h-8 !w-8 !min-h-8 !min-w-8 !bg-transparent border !border-border-light !text-text-secondary hover:!border-accent-teal hover:!text-accent-teal hover:!bg-transparent active:!bg-transparent [&_svg]:stroke-[var(--color-text-secondary)] [&_svg]:stroke-[1.25px]',
       expandedButtonsLayout = 'row',
       stackedLayout = false,
+      disableAuxiliaryControls = false,
       leftDropdowns = [],
     },
     ref
   ) => {
+    const auxiliaryDisabled = disabled || disableAuxiliaryControls;
     const isExpanded =
       stackedLayout || (value.trim() && (value.includes('\n') || value.length > expandThreshold));
 
@@ -175,7 +178,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       variant={buttonVariant}
                       shape="circle"
                       className={btn.className || buttonClassName}
-                      disabled={disabled}
+                      disabled={auxiliaryDisabled}
                     />
                   ))}
                   {leftDropdowns.map((dd, i) => (
@@ -186,7 +189,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       value={dd.value}
                       placeholder={dd.label}
                       onChange={dd.onChange}
-                      disabled={disabled}
+                      disabled={auxiliaryDisabled}
                       className="w-auto min-w-[90px]"
                     />
                   ))}
@@ -204,7 +207,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       variant={buttonVariant}
                       shape="circle"
                       className={btn.className || buttonClassName}
-                      disabled={disabled}
+                      disabled={auxiliaryDisabled}
                     />
                   ))}
 
@@ -238,7 +241,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     variant={buttonVariant}
                     shape="circle"
                     className={btn.className || buttonClassName}
-                    disabled={disabled}
+                    disabled={auxiliaryDisabled}
                   />
                 ))}
                 {leftDropdowns.map((dd, i) => (
@@ -249,7 +252,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     value={dd.value}
                     placeholder={dd.label}
                     onChange={dd.onChange}
-                    disabled={disabled}
+                    disabled={auxiliaryDisabled}
                     className="w-auto min-w-[90px]"
                   />
                 ))}
@@ -287,7 +290,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     variant={buttonVariant}
                     shape="circle"
                     className={btn.className || buttonClassName}
-                    disabled={disabled}
+                    disabled={auxiliaryDisabled}
                   />
                 ))}
 

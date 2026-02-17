@@ -244,7 +244,10 @@ const HomePage: React.FC = () => {
         </header>
 
         {/* Carousel: one sheet per slide, with dots at bottom showing number of sheets */}
-        <div className="flex flex-col mb-spacing-lg sm:mb-spacing-xl" aria-label="Features carousel">
+        <div
+          className="flex flex-col mb-spacing-lg sm:mb-spacing-xl"
+          aria-label="Features carousel"
+        >
           {/* Desktop: single sheet (current slide) as grid */}
           <section
             className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-spacing-md lg:gap-spacing-lg"
@@ -317,6 +320,7 @@ const HomePage: React.FC = () => {
           disabled={isFullscreenLoading}
           textareaRef={textareaRef}
           placeholder="Ask anything"
+          disableAuxiliaryControls
           leftButtons={[
             {
               icon: LuPlus,
