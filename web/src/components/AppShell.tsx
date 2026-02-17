@@ -211,6 +211,8 @@ const AppShellInner: React.FC = () => {
               onSendMessage: sendMessage,
               onCloseChat: handleCloseChat,
               onMetadataSubmit: handleMetadataSubmit,
+              projectId: session?.projectId,
+              chatSessionId: session?.sessionId,
             }}
           />
         )}

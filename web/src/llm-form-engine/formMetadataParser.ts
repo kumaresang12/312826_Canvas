@@ -46,6 +46,8 @@ function safeParseFieldType(fieldType: string): FieldType {
     MULTI_SELECT: 'multi-select',
     FILE_UPLOAD: 'file-upload',
     TEXTAREA: 'textarea',
+    HIDDEN: 'hidden',
+    BUTTON_GROUP: 'button-group',
   };
 
   if (!typeMap[normalized]) {
@@ -62,6 +64,27 @@ function safeParseFieldType(fieldType: string): FieldType {
 const METADATA_PATTERN = /<metadata>([\s\S]*?)<\/metadata>/gi;
 // Non-global pattern for testing (avoids stateful lastIndex issues)
 const METADATA_TEST_PATTERN = /<metadata>[\s\S]*?<\/metadata>/i;
+
+/**
+ * Standalone <field> pattern: self-closing or with body, for use when no <metadata> block exists
+ */
+const STANDALONE_FIELD_PATTERN = /<field\b([^>]*?)(?:\/>|>([\s\S]*?)<\/field>)/gi;
+
+/**
+ * Extract concatenated standalone <field> blocks from text (when not inside <metadata>).
+ * Used when no <metadata> tags exist: wrap result in virtual <metadata> and parse as IntegrationHub.
+ */
+function extractStandaloneFieldsContent(text: string): string | null {
+  const hasMetadata = METADATA_TEST_PATTERN.test(text);
+  if (hasMetadata) {
+    return null;
+  }
+  const matches = Array.from(text.matchAll(STANDALONE_FIELD_PATTERN));
+  if (matches.length === 0) {
+    return null;
+  }
+  return matches.map((m) => m[0]).join('\n');
+}
 
 /**
  * Parse Integration Hub <field> tags
@@ -99,10 +122,47 @@ function parseIntegrationHubFields(content: string): FormMetadata['fields'] {
     const placeholder = getAttr('placeholder');
     const optionsAttr = getAttr('options');
 
-    if (!fieldName || !fieldType || !fieldLabel) continue;
+    if (!fieldName || !fieldType) continue;
+
+    const mappedType = safeParseFieldType(fieldType);
+
+    if (mappedType === 'hidden') {
+      fields.push({
+        id: fieldName,
+        type: 'hidden',
+        label: fieldLabel || fieldName,
+        value: getAttr('value') ?? '',
+      });
+      continue;
+    }
+
+    if (mappedType === 'button-group') {
+      const options: Array<{ value: string; label: string; description?: string }> = [];
+      if (nestedContent) {
+        const buttonPattern =
+          /<button\s+value="([^"]+)"\s+label="([^"]+)"(?:\s+description="([^"]+)")?\s*\/>/gi;
+        let btnMatch;
+        while ((btnMatch = buttonPattern.exec(nestedContent)) !== null) {
+          options.push({
+            value: btnMatch[1],
+            label: btnMatch[2],
+            description: btnMatch[3],
+          });
+        }
+      }
+      fields.push({
+        id: fieldName,
+        type: 'button-group',
+        label: fieldLabel || fieldName,
+        required: requiredAttr === 'true',
+        options,
+      });
+      continue;
+    }
+
+    if (!fieldLabel) continue;
 
     const required = requiredAttr === 'true';
-    const mappedType = safeParseFieldType(fieldType);
 
     /**
      * 🔥 CRITICAL FIX
@@ -275,6 +335,18 @@ export function parseFormMetadata(rawText: string): ParsedMetadata {
   const matches = Array.from(rawText.matchAll(METADATA_PATTERN));
 
   if (matches.length === 0) {
+    // Support standalone <field> outside <metadata>: wrap into virtual metadata and parse
+    const standaloneContent = extractStandaloneFieldsContent(rawText);
+    if (standaloneContent) {
+      const xmlParsed = parseXMLTags(standaloneContent);
+      if (xmlParsed) {
+        return {
+          success: true,
+          metadata: xmlParsed,
+          rawText: standaloneContent,
+        };
+      }
+    }
     return {
       success: false,
       error: 'No metadata tags found',

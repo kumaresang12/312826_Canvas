@@ -67,8 +67,9 @@ export function processStreamChunk(
     if (parsed.length > 0) {
       parsed.forEach((block) => {
         if (block.success && block.metadata) {
-          detectedMetadata.push(block.metadata);
-          detector.detectedBlocks.push(block.metadata);
+          const metaWithRaw: FormMetadata = { ...block.metadata, rawText: block.rawText };
+          detectedMetadata.push(metaWithRaw);
+          detector.detectedBlocks.push(metaWithRaw);
         }
       });
     }
