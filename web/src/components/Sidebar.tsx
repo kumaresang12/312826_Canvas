@@ -232,7 +232,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               </div>
               <span
                 className={`
-                  text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
+                  text-[14px] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
                   ${activeItem === item.id ? 'font-normal text-[var(--color-black)]' : 'font-normal text-[var(--color-text-secondary)]'}
                   ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
                 `}
