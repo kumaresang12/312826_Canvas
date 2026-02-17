@@ -43,7 +43,7 @@ def _require_tenant_and_user(
 
 
 @router.post(
-    "/chat-sessions",
+    "/",
     response_model=ChatSessionResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -108,12 +108,12 @@ async def create_chat_session_handler(
 
 
 @router.put(
-    "/chat-sessions/{chat_session_id}",
+    "/{chat_id}",
     response_model=ChatSessionResponse,
     status_code=status.HTTP_200_OK,
 )
 async def update_chat_session_handler(
-    chat_session_id: UUID,
+    chat_id: UUID,
     payload: ChatSessionUpdateRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -123,7 +123,7 @@ async def update_chat_session_handler(
     At least one field must be provided in the payload.
 
     Args:
-        chat_session_id: UUID of the chat session to update (from URL path)
+        chat_id: UUID of the chat session to update (from URL path)
         payload: Optional fields to update (project_id, memory_id, status)
         credentials: Authorization bearer token
 
@@ -135,7 +135,7 @@ async def update_chat_session_handler(
         tenant_id, user_id = _require_tenant_and_user(credentials)
         logger.info(
             "Updating chat session %s for tenant=%s, user=%s",
-            chat_session_id,
+            chat_id,
             tenant_id,
             user_id,
         )
@@ -149,7 +149,7 @@ async def update_chat_session_handler(
 
         # Update DB chat_session row with provided fields
         row = update_chat_session(
-            chat_session_id=str(chat_session_id),
+            chat_id=str(chat_id),
             project_id=str(payload.project_id) if payload.project_id else None,
             memory_id=str(payload.memory_id) if payload.memory_id else None,
             status=payload.status,
@@ -191,7 +191,7 @@ async def update_chat_session_handler(
 
 
 @router.get(
-    "/chat-sessions",
+    "/",
     status_code=status.HTTP_200_OK,
 )
 async def get_chat_session_handler(
@@ -262,12 +262,12 @@ async def get_chat_session_handler(
 
 
 @router.get(
-    "/chat-sessions/{chat_session_id}",
+    "/{chat_id}",
     response_model=ChatSessionResponse,
     status_code=status.HTTP_200_OK,
 )
 async def get_chat_session_by_id_handler(
-    chat_session_id: UUID,
+    chat_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Retrieve a single chat session by ID for the authenticated user.
@@ -276,7 +276,7 @@ async def get_chat_session_by_id_handler(
     Validates that the chat session exists and belongs to the authenticated user.
 
     Args:
-        chat_session_id: UUID of the chat session (from URL path)
+        chat_id: UUID of the chat session (from URL path)
         credentials: Authorization bearer token (extracts user_id and tenant_id)
 
     Returns:
@@ -292,18 +292,18 @@ async def get_chat_session_by_id_handler(
         tenant_id, user_id = _require_tenant_and_user(credentials)
         logger.info(
             "Retrieving chat session %s for tenant=%s, user=%s",
-            chat_session_id,
+            chat_id,
             tenant_id,
             user_id,
         )
 
         # Retrieve chat_session from DB for this specific ID, user, and tenant
-        row = get_chat_session_by_id(str(chat_session_id), tenant_id, user_id)
+        row = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
 
         if not row:
             logger.warning(
                 "Chat session %s not found for tenant=%s, user=%s",
-                chat_session_id,
+                chat_id,
                 tenant_id,
                 user_id,
             )
@@ -314,7 +314,7 @@ async def get_chat_session_by_id_handler(
 
         logger.info(
             "Retrieved chat session %s for tenant=%s, user=%s",
-            chat_session_id,
+            chat_id,
             tenant_id,
             user_id,
         )
@@ -351,12 +351,11 @@ async def get_chat_session_by_id_handler(
 
 
 @router.post(
-    "/projects/{project_id}/chat-sessions/{chat_session_id}/stream",
+    "/{chat_id}/stream",
     status_code=status.HTTP_200_OK,
 )
 async def stream_chat_handler(
-    project_id: UUID,
-    chat_session_id: UUID,
+    chat_id: UUID,
     payload: ChatStreamRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -372,8 +371,7 @@ async def stream_chat_handler(
     Each streamed event contains only 'type' and optional 'content' fields.
 
     Args:
-        project_id: UUID of the project
-        chat_session_id: UUID of the chat session
+        chat_id: UUID of the chat session
         payload: ChatStreamRequest with message field
         credentials: Authorization bearer token
 
@@ -382,17 +380,36 @@ async def stream_chat_handler(
     """
     try:
         # Extract and validate access token
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         logger.info(
-            "Streaming chat for tenant=%s, user=%s, message=%s",
+            "Streaming chat for tenant=%s, user=%s, chat_id=%s, message=%s",
             tenant_id,
             user_id,
+            chat_id,
             payload.message[:50],  # Log first 50 chars
         )
 
+        # Retrieve chat session to get project_id
+        chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        
+        if not chat_session:
+            logger.warning(
+                "Chat session %s not found for tenant=%s, user=%s",
+                chat_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
+        
+        # Extract project_id from chat session (can be None)
+        project_id = chat_session.get("project_id")
+
         # Log message to conversation history
         log_conversation_message(
-            chat_id=chat_session_id,
+            chat_id=chat_id,
             project_id=project_id,
             tenant_id=tenant_id,
             message=payload.message,
@@ -405,12 +422,16 @@ async def stream_chat_handler(
         return StreamingResponse(
             stream_and_log_chat_completion(
                 message=payload.message,
-                chat_id=chat_session_id,
+                chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
             ),
             media_type="text/event-stream",
         )
+
+    except HTTPException:
+        # Re-raise HTTPException as-is
+        raise
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
@@ -428,12 +449,12 @@ async def stream_chat_handler(
 
 
 @router.get(
-    "/chat-sessions/{chat_session_id}/history",
+    "/{chat_id}/history",
     response_model=ConversationHistoryResponse,
     status_code=status.HTTP_200_OK,
 )
 async def get_chat_history_handler(
-    chat_session_id: UUID,
+    chat_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Retrieve conversation history for a chat session.
@@ -442,7 +463,7 @@ async def get_chat_history_handler(
     ordered by creation time. User and tenant are validated from the access token.
 
     Args:
-        chat_session_id: UUID of the chat session (from URL path)
+        chat_id: UUID of the chat session (from URL path)
         credentials: Authorization bearer token
 
     Returns:
@@ -450,18 +471,18 @@ async def get_chat_history_handler(
     """
     try:
         # Extract and validate access token
-        tenant_id, user_id = _require_tenant_and_user(credentials)
+        tenant_id, _ = _require_tenant_and_user(credentials)
         logger.info(
             "Retrieving conversation history for chat_session=%s",
-            chat_session_id,
+            chat_id,
         )
 
         # Retrieve conversation history from DB
-        messages_data = get_conversation_history(str(chat_session_id))
+        messages_data = get_conversation_history(str(chat_id), str(tenant_id))
         logger.info(
             "Retrieved %d messages for chat_session=%s",
             len(messages_data),
-            chat_session_id,
+            chat_id,
         )
 
         # Convert to ConversationMessage objects

@@ -20,43 +20,6 @@ from app.services.visualization_service import VisualizationService
 logger = logging.getLogger(__name__)
 
 
-def mock_integration_hub_call(
-    _tenant_id: str,
-    _user_id: str,
-    _context: str,
-    _journey_id: str,
-    _access_token: str,
-) -> IntegrationHubResponse:
-    """Mock function to simulate Integration Hub API call.
-
-    This function simulates a POST request to:
-    integrationHub/v1/afal/chat/sessions
-
-    Args:
-        _tenant_id: Tenant identifier (unused in mock)
-        _user_id: User identifier (unused in mock)
-        _context: Chat context (unused in mock)
-        _journey_id: Journey identifier (unused in mock)
-        _access_token: JWT access token for authentication (unused in mock)
-
-    Returns:
-        IntegrationHubResponse with generated session_id, status, and expiration
-
-    Note:
-        This is a mock implementation. Replace with actual HTTP request
-        when Integration Hub endpoint is configured.
-    """
-    # Generate a mock session_id
-    session_id = str(uuid.uuid4())
-
-    # Mock response
-    return IntegrationHubResponse(
-        session_id=session_id,
-        status="active",
-        expires_at=datetime.now(UTC) + timedelta(hours=24),
-    )
-
-
 def create_chat_session(
     tenant_id: str,
     user_id: str,
@@ -105,9 +68,8 @@ def create_chat_session(
         ) from e
 
 
-
 def update_chat_session(
-    chat_session_id: str,
+    chat_id: str,
     project_id: str | None = None,
     memory_id: str | None = None,
     status: str | None = None,
@@ -118,7 +80,7 @@ def update_chat_session(
     still updates last_activity_at to mark session as active.
 
     Args:
-        chat_session_id: UUID of the chat session to update
+        chat_id: UUID of the chat session to update
         project_id: Optional project UUID to set
         memory_id: Optional memory UUID to set
         status: Optional status to set
@@ -133,7 +95,7 @@ def update_chat_session(
         with Session(engine) as session:
             # Query for the chat session
             statement = select(ChatSession).where(
-                ChatSession.chat_id == UUID(chat_session_id)
+                ChatSession.chat_id == UUID(chat_id)
             )
             result = session.exec(statement)
             chat_session = result.first()
@@ -141,7 +103,7 @@ def update_chat_session(
             if not chat_session:
                 raise DatabaseError(
                     message="Chat session not found",
-                    details=f"chat_session_id={chat_session_id}",
+                    details=f"chat_id={chat_id}",
                 )
             
             # Update fields if provided
@@ -169,7 +131,7 @@ def update_chat_session(
     except Exception as e:
         logger.error(
             "Error updating chat_session %s: %s",
-            chat_session_id,
+            chat_id,
             e,
             exc_info=True,
         )
@@ -376,7 +338,7 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
     }
 
 
-def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID) -> UUID:
+def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID | None) -> UUID:
     """
     Parse and persist a journey from workflow JSON.
 
@@ -416,91 +378,25 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID)
         )
         raise
 
-    return journey.journey_id
 
-
-def format_conversation_context(message: str, chat_id: UUID, project_id: UUID) -> str:
+def format_conversation_context(message: str, chat_id: UUID, tenant_id: str) -> list[dict]:
     """
-    Format a new request with prior conversation history for Integration Hub.
+    Build messages array with full conversation history for Integration Hub.
 
-    - Starts with the new message.
-    - Appends previous messages (type "chatMessage") from oldest to newest.
-    - Skips the current message from history.
-    - Omits history if no prior messages exist.
+    Retrieves conversation history, normalizes roles to 'user' or 'assistant',
+    and appends the current user message if not already present.
 
     Args:
         message: New user message.
         chat_id: Chat session UUID.
-        project_id: Project UUID.
+        tenant_id: Tenant identifier.
+
 
     Returns:
-        Formatted string including new request and conversation history.
-    """
-    # Start with the new user message
-    formatted_content = f"New Request: {message}"
-
-    # Retrieve conversation history
-    try:
-        history = get_conversation_history(str(chat_id))
-
-        # Only include previous messages (skip the most recent one)
-        if len(history) > 1:
-            # Exclude the last message which is the current user message
-            previous_messages = history[:-1]
-
-            # Filter for chatMessage type only
-            chat_messages = [
-                msg for msg in previous_messages
-                # if msg.get("type") == "chat_message"
-            ]
-
-            # Append conversation history if there are any previous chat messages
-            if chat_messages:
-                formatted_content += "\nConversation history:"
-                for msg in chat_messages:
-                    role = msg.get("role", "Unknown")
-                    content = msg.get("raw_content", "")
-                    formatted_content += f"\n{role}: {content}"
-
-    except Exception as e:
-        logger.warning(
-            "Failed to retrieve conversation history for chat %s: %s",
-            chat_id,
-            e,
-        )
-
-    return formatted_content
-
-
-async def stream_and_log_chat_completion(
-    message: str,
-    chat_id: UUID,
-    project_id: UUID,
-    tenant_id: str,
-) -> AsyncGenerator[str, None]:
-    """Stream chat completions from Integration Hub and log the response.
-
-    This function:
-    1. Formats the user message with conversation history context
-    2. Streams the response from Integration Hub
-    3. Separates chat content from journey JSON based on <!-- --> markers
-    4. Yields only relevant events to frontend
-    5. Handles the complete response after streaming ends
-
-    Args:
-        message: User message to send to Integration Hub
-        chat_id: UUID of the chat session
-        project_id: UUID of the project
-        tenant_id: Tenant identifier
-
-    Yields:
-        Formatted SSE events for frontend consumption
-
-    Raises:
-        httpx.HTTPError: If the request to Integration Hub fails
+        List of message dictionaries with 'role' and 'content' keys.
     """
     # Retrieve conversation history
-    history = get_conversation_history(str(chat_id))
+    history = get_conversation_history(str(chat_id), tenant_id)
     
     # Build messages array with full conversation history, normalizing role
     messages = []
@@ -519,6 +415,39 @@ async def stream_and_log_chat_completion(
             "role": "user",
             "content": message
         })
+    
+    return messages
+
+
+async def stream_and_log_chat_completion(
+    message: str,
+    chat_id: UUID,
+    project_id: UUID | None,
+    tenant_id: str,
+) -> AsyncGenerator[str, None]:
+    """Stream chat completions from Integration Hub and log the response.
+
+    This function:
+    1. Formats the user message with conversation history context
+    2. Streams the response from Integration Hub
+    3. Separates chat content from journey JSON based on <!-- --> markers
+    4. Yields only relevant events to frontend
+    5. Handles the complete response after streaming ends
+
+    Args:
+        message: User message to send to Integration Hub
+        chat_id: UUID of the chat session
+        project_id: UUID of the project (optional, can be None)
+        tenant_id: Tenant identifier
+
+    Yields:
+        Formatted SSE events for frontend consumption
+
+    Raises:
+        httpx.HTTPError: If the request to Integration Hub fails
+    """
+    # Build messages array using format_conversation_context
+    messages = format_conversation_context(message, chat_id, tenant_id)
     
     # Build the request payload
     payload = {
@@ -850,7 +779,7 @@ async def handleIHResponse(
     journeyJson: str,
     raw_journeyJson: str,
     chat_id: UUID,
-    project_id: UUID,
+    project_id: UUID | None,
     tenant_id: str,
     model_used: str | None,
     journey_created_event_received: bool = False,
@@ -864,7 +793,7 @@ async def handleIHResponse(
         chatResponse: Accumulated chat message content
         journeyJson: Accumulated journey JSON content (including markers)
         chat_id: UUID of the chat session
-        project_id: UUID of the project
+        project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
         model_used: Model used for the response
         
@@ -1030,7 +959,7 @@ def create_tenant(
 
 def log_conversation_message(
     chat_id: UUID,
-    project_id: UUID,
+    project_id: UUID | None,
     tenant_id: str,
     message: str,
     raw_message: str,
@@ -1045,7 +974,7 @@ def log_conversation_message(
 
     Args:
         chat_id: UUID of the chat session
-        project_id: UUID of the project
+        project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
         message: Message content
         role: Role of the message sender (e.g., "User", "Assistant")
@@ -1115,11 +1044,12 @@ def log_conversation_message(
         ) from e
 
 
-def get_conversation_history(chat_id: str) -> list[dict]:
+def get_conversation_history(chat_id: str, tenant_id: str) -> list[dict]:
     """Retrieve conversation history for a given chat session (without raw_content).
 
     Args:
         chat_id: UUID of the chat session
+        tenant_id: Tenant identifier
 
     Returns:
         List of conversation messages ordered by created_at (raw_content excluded)
@@ -1132,6 +1062,7 @@ def get_conversation_history(chat_id: str) -> list[dict]:
             statement = (
                 select(ConversationHistory)
                 .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
                 .order_by(getattr(ConversationHistory, "created_at"))
             )
             result = session.exec(statement)
@@ -1148,9 +1079,10 @@ def get_conversation_history(chat_id: str) -> list[dict]:
 
     except Exception as e:
         logger.error(
-            "Error retrieving conversation history for chat %s: %s",
+            "Error retrieving conversation history for chat %s: %s and tenant %s",
             chat_id,
             e,
+            tenant_id,
             exc_info=True,
         )
         raise DatabaseError(
@@ -1158,11 +1090,12 @@ def get_conversation_history(chat_id: str) -> list[dict]:
         ) from e
 
 
-def get_conversation_history_with_raw_content(chat_id: str) -> list[dict]:
+def get_conversation_history_with_raw_content(chat_id: str, tenant_id: str) -> list[dict]:
     """Retrieve conversation history for a given chat session (with raw_content).
 
     Args:
         chat_id: UUID of the chat session
+        tenant_id: Tenant identifier
 
     Returns:
         List of conversation messages ordered by created_at (including raw_content)
@@ -1175,6 +1108,7 @@ def get_conversation_history_with_raw_content(chat_id: str) -> list[dict]:
             statement = (
                 select(ConversationHistory)
                 .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
                 .order_by(getattr(ConversationHistory, "created_at"))
             )
             result = session.exec(statement)
@@ -1184,8 +1118,9 @@ def get_conversation_history_with_raw_content(chat_id: str) -> list[dict]:
 
     except Exception as e:
         logger.error(
-            "Error retrieving conversation history with raw content for chat %s: %s",
+            "Error retrieving conversation history with raw content for chat %s and tenant %s: %s",
             chat_id,
+            tenant_id,
             e,
             exc_info=True,
         )
