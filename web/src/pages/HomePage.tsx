@@ -1,4 +1,10 @@
-import { ChatTextArea, EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
+import {
+  ChatTextArea,
+  EllipseLoader,
+  Toast,
+  Typography,
+  type DropdownOption,
+} from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
@@ -63,11 +69,25 @@ const slides: Slide[] = [
   },
 ];
 
+const AGENT_OPTIONS: DropdownOption[] = [
+  { id: 'default', label: 'Agent', value: 'default' },
+  { id: 'strategy', label: 'Strategy', value: 'strategy' },
+  { id: 'delivery', label: 'Delivery', value: 'delivery' },
+];
+
+const MODEL_OPTIONS: DropdownOption[] = [
+  { id: 'default', label: 'Model', value: 'default' },
+  { id: 'gpt-4', label: 'GPT-4', value: 'gpt-4' },
+  { id: 'claude', label: 'Claude', value: 'claude' },
+];
+
 const HomePage: React.FC = () => {
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
+  const [selectedAgent, setSelectedAgent] = useState('default');
+  const [selectedModel, setSelectedModel] = useState('default');
   const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
@@ -203,7 +223,7 @@ const HomePage: React.FC = () => {
         <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-spacing-md sm:pt-spacing-lg md:pt-spacing-xl pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
+      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[180px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
         <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
           <Typography
             variant="hero"
@@ -282,8 +302,9 @@ const HomePage: React.FC = () => {
       </div>
 
       {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-4xl px-spacing-md sm:px-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+      <div className="relative z-10 mx-auto w-full max-w-4xl pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
         <ChatTextArea
+          stackedLayout
           value={inputValue}
           onChange={(newValue) => {
             setInputValue(newValue);
@@ -301,6 +322,20 @@ const HomePage: React.FC = () => {
               icon: LuPlus,
               ariaLabel: 'Add',
               onClick: handleAddButtonClick,
+            },
+          ]}
+          leftDropdowns={[
+            {
+              label: 'Agent',
+              value: selectedAgent,
+              options: AGENT_OPTIONS,
+              onChange: (value) => setSelectedAgent(value),
+            },
+            {
+              label: 'Model',
+              value: selectedModel,
+              options: MODEL_OPTIONS,
+              onChange: (value) => setSelectedModel(value),
             },
           ]}
           rightButtons={[
@@ -329,7 +364,7 @@ const HomePage: React.FC = () => {
       <footer className="relative z-10 py-spacing-sm px-spacing-lg">
         <div className="mx-auto w-full flex justify-end">
           <Typography variant="helper" className="text-text-caption">
-            © 2025 Accenture. All rights reserved.
+            © 2026 Accenture. All rights reserved.
           </Typography>
         </div>
       </footer>

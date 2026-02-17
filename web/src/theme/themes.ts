@@ -22,7 +22,7 @@ export const reinventionTheme: ThemeConfig = {
 
     // Text colors
     textPrimary: '#000000',
-    textSecondary: '#1A2842',
+    textSecondary: '#74777A',
     textTertiary: '#1D163D',
     textInverse: '#FFFFFF',
     textAccent: '#46AFB8',

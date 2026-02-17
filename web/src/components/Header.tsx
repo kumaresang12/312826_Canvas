@@ -6,9 +6,11 @@ import Logo from '/images/reinventLogo.svg';
 interface HeaderProps {
   isFixed?: boolean;
   className?: string;
+  /** When false, logo is hidden (e.g. when sidebar is expanded and shows its own logo). */
+  showLogo?: boolean;
 }
 
-const Header: React.FC<HeaderProps> = ({ isFixed = true, className }) => {
+const Header: React.FC<HeaderProps> = ({ isFixed = true, className, showLogo = true }) => {
   const baseClassName = isFixed
     ? 'fixed top-0 left-0 right-0 z-50 bg-bg- w-full'
     : 'app-header w-full';
@@ -23,12 +25,16 @@ const Header: React.FC<HeaderProps> = ({ isFixed = true, className }) => {
   return (
     <nav className={mergedClassName} aria-label="Primary navigation">
       <div className={containerClassName}>
-        <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
-          <img src={Logo} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />
-          <span className="text-[var(--font-size-h3)] font-normal text-text-primary">
-            <span className="font-semibold">RE</span>INVENTION.AI
-          </span>
-        </Link>
+        {showLogo ? (
+          <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
+            <img src={Logo} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />
+            <span className="text-[var(--font-size-h3)] font-normal text-text-primary">
+              <span className="font-semibold">RE</span>INVENTION.AI
+            </span>
+          </Link>
+        ) : (
+          <div className="flex-1" aria-hidden />
+        )}
 
         <div className="flex items-center gap-[var(--spacing-md)]">
           <button type="button" aria-label="Search" className={actionButtonClassName}>
