@@ -17,6 +17,8 @@ interface RightPanelProps {
     onSendMessage?: (content: string) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
+    projectId?: string;
+    chatSessionId?: string;
   };
 }
 
@@ -50,6 +52,8 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onSendMessage={chatProps.onSendMessage}
             onCloseChat={chatProps.onCloseChat}
             onMetadataSubmit={chatProps.onMetadataSubmit}
+            projectId={chatProps.projectId}
+            chatSessionId={chatProps.chatSessionId}
           />
         );
 

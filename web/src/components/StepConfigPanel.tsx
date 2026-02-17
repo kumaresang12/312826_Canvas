@@ -17,6 +17,7 @@ import StepUsers from './StepUsers';
 
 interface StepConfigPanelProps {
   stepId?: string | null;
+  /** @deprecated Not currently used; step is resolved from central store by stepId. */
   phaseId?: string | null;
   /** @deprecated Step is resolved from central store by stepId; kept for backwards compatibility. */
   journeyId?: string | null;
@@ -24,6 +25,7 @@ interface StepConfigPanelProps {
   step?: StrategyFlowStep | null;
   /** Optional close handler for the panel. */
   onClose?: () => void;
+  onExploreMarketplace?: () => void;
 }
 
 const StepConfigPanel: FC<StepConfigPanelProps> = ({
@@ -31,6 +33,8 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   phaseId: _phaseId,
   step: _stepProp,
   onClose: _onClose,
+  // onClose,
+  onExploreMarketplace,
 }) => {
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
 
@@ -150,7 +154,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           />
         );
       case 'agent':
-        return <StepAgent step={step} />;
+        return <StepAgent step={step} onExploreMarketplace={onExploreMarketplace} />;
       case 'users':
         return (
           <StepUsers
