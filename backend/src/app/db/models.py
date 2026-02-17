@@ -1,10 +1,10 @@
-
 from datetime import datetime, timezone
 from typing import Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
 from sqlalchemy import Column, TIMESTAMP, ForeignKey, CheckConstraint, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import declared_attr
 
 
 # UUID Helper
@@ -13,28 +13,34 @@ def generate_uuid():
 
 
 # --------------------
-# Base Model with Audit
+# Base Models
 # --------------------
 
 class Tenant(SQLModel, table=True):
-    __tablename__: str = "tenant"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "tenant"
 
     tenant_id: str = Field(primary_key=True, max_length=255)
     name: Optional[str] = Field(default=None, max_length=255)
     region: Optional[str] = Field(default=None)
 
     projects: List["Project"] = Relationship(back_populates="tenant")
+    chat_sessions: List["ChatSession"] = Relationship(back_populates="tenant")
+    actions: List["LLMAction"] = Relationship(back_populates="tenant")
 
 
 class User(SQLModel, table=True):
-    __tablename__: str = "user"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "user"
 
     user_id: str = Field(primary_key=True, max_length=255)
-    email: str = Field(
-        nullable=False,
-        sa_column_kwargs={"unique": True}
-    )
+    email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
     display_name: Optional[str] = Field(default=None)
+
+    chat_sessions: List["ChatSession"] = Relationship(back_populates="user")
+    actions: List["LLMAction"] = Relationship(back_populates="user")
 
 
 # --------------------
@@ -42,49 +48,33 @@ class User(SQLModel, table=True):
 # --------------------
 
 class Project(SQLModel, table=True):
-    __tablename__: str = "project"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "project"
 
-    project_id: uuid.UUID = Field(
-        default_factory=uuid.uuid4,
-        primary_key=True
-    )
+    project_id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     tenant_id: str = Field(
-        sa_column=Column(
-            ForeignKey("tenant.tenant_id"),
-            nullable=False
-        )
+        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
     )
     title: Optional[str] = Field(default=None)
     classification: Optional[str] = Field(default=None)
-    current_version: int = Field(
-        default=0,
-        sa_column_kwargs={"server_default": text("0")}
-    )
-    created_at: datetime = Field(
-        sa_column=Column(
-            TIMESTAMP,
-            server_default=text("now()")
-        )
-    )
-    updated_at: Optional[datetime] = Field(
-        default=None,
-        sa_column=Column(TIMESTAMP)
-    )
-    deleted_at: Optional[datetime] = Field(
-        default=None,
-        sa_column=Column(TIMESTAMP)
-    )
+    current_version: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
+    created_at: datetime = Field(sa_column=Column(TIMESTAMP, server_default=text("now()")))
+    updated_at: Optional[datetime] = Field(default=None)
+    deleted_at: Optional[datetime] = Field(default=None)
 
     tenant: Optional["Tenant"] = Relationship(back_populates="projects")
-    journeys: List["Journey"] = Relationship(back_populates="project")
-    chats: List["ChatSession"] = Relationship(back_populates="project")
+    versions: List["ProjectVersion"] = Relationship(back_populates="project")
+    blocks: List["Block"] = Relationship(back_populates="project")
 
 
 class ProjectVersion(SQLModel, table=True):
-    __tablename__: str = "project_version"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "project_version"
 
     version_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
-    project_id: Optional[uuid.UUID] = Field(foreign_key="project.project_id")
+    project_id: uuid.UUID = Field(foreign_key="project.project_id")
     version_number: int
     blocks_snapshot: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
     change_summary: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
@@ -94,15 +84,19 @@ class ProjectVersion(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True))
     )
 
+    project: Optional["Project"] = Relationship(back_populates="versions")
+
 
 class Block(SQLModel, table=True):
-    __tablename__: str = "block"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "block"
 
     block_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
-    project_id: Optional[uuid.UUID] = Field(foreign_key="project.project_id")
+    project_id: uuid.UUID = Field(foreign_key="project.project_id")
     type: Optional[str] = Field(default=None, max_length=100)
     content: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
-    position: Optional[int] = Field(default=None)
+    position: Optional[int] = None
     author_id: Optional[str] = Field(default=None, max_length=255)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
@@ -113,13 +107,18 @@ class Block(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True))
     )
 
+    project: Optional["Project"] = Relationship(back_populates="blocks")
+
+
 
 # --------------------
 # Journeys
 # --------------------
 
 class Journey(SQLModel, table=True):
-    __tablename__: str = "journey"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey"
 
     __table_args__ = (
         CheckConstraint(
@@ -132,10 +131,10 @@ class Journey(SQLModel, table=True):
         default_factory=uuid.uuid4,
         primary_key=True
     )
-    project_id: uuid.UUID = Field(
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
         sa_column=Column(
-            ForeignKey("project.project_id", ondelete="CASCADE"),
-            nullable=False
+            ForeignKey("project.project_id", ondelete="SET NULL")
         )
     )
     status: str = Field(nullable=False)
@@ -150,17 +149,23 @@ class Journey(SQLModel, table=True):
         sa_column=Column(TIMESTAMP)
     )
 
-    project: Optional["Project"] = Relationship(back_populates="journeys")
     drafts: List["JourneyDraft"] = Relationship(back_populates="journey")
+    versions: List["JourneyVersion"] = Relationship(back_populates="journey")
     chat_sessions: List["JourneyChatSession"] = Relationship(back_populates="journey")
+    visualizations: List["Visualization"] = Relationship()
 
 
 class JourneyChatSession(SQLModel, table=True):
-    __tablename__: str = "journey_chat_session"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_chat_session"
 
     id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
-    journey_id: Optional[uuid.UUID] = Field(foreign_key="journey.journey_id")
-    project_id: uuid.UUID = Field(foreign_key="project.project_id")
+    journey_id: uuid.UUID = Field(foreign_key="journey.journey_id")
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("project.project_id"), nullable=True)
+    )
     user_id: str = Field(max_length=255)
     chat_id: uuid.UUID = Field(foreign_key="chat_session.chat_id")
     status: str = Field(max_length=50)
@@ -174,33 +179,22 @@ class JourneyChatSession(SQLModel, table=True):
     )
 
     journey: Optional["Journey"] = Relationship(back_populates="chat_sessions")
-    chat_session: Optional["ChatSession"] = Relationship()
+    chat_session: Optional["ChatSession"] = Relationship(back_populates="journey_links")
 
 
 class JourneyDraft(SQLModel, table=True):
-    __tablename__: str = "journey_draft"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_draft"
 
     draft_id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         primary_key=True
     )
-    journey_id: uuid.UUID = Field(
-        sa_column=Column(
-            ForeignKey("journey.journey_id", ondelete="CASCADE"),
-            nullable=False
-        )
-    )
-    project_id: uuid.UUID = Field(
-        sa_column=Column(
-            ForeignKey("project.project_id"),
-            nullable=False
-        )
-    )
-    user_id: Optional[str] = Field(
+    journey_id: uuid.UUID = Field(foreign_key="journey.journey_id")
+    project_id: Optional[uuid.UUID] = Field(
         default=None,
-        sa_column=Column(
-            ForeignKey("user.user_id")
-        )
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"))
     )
     flow_json: dict = Field(
         sa_column=Column(
@@ -243,7 +237,9 @@ class JourneyDraft(SQLModel, table=True):
 
 
 class JourneyVersion(SQLModel, table=True):
-    __tablename__: str = "journey_version"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "journey_version"
 
     journey_version_id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
@@ -280,6 +276,7 @@ class JourneyVersion(SQLModel, table=True):
             server_default=text("now()")
         )
     )
+    journey: Optional["Journey"] = Relationship(back_populates="versions")
 
 
 # --------------------
@@ -287,17 +284,19 @@ class JourneyVersion(SQLModel, table=True):
 # --------------------
 
 class ChatSession(SQLModel, table=True):
-    __tablename__: str = "chat_session"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "chat_session"
 
     chat_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
 
     project_id: Optional[uuid.UUID] = Field(
         default=None,
-        foreign_key="project.project_id"
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"))
     )
 
-    tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
-    user_id: str = Field(max_length=255)
+    tenant_id: str = Field(foreign_key="tenant.tenant_id")
+    user_id: str = Field(foreign_key="user.user_id")
     status: str = Field(max_length=50)
     memory_id: Optional[uuid.UUID] = Field(default=None)
     created_at: datetime = Field(
@@ -309,20 +308,25 @@ class ChatSession(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True))
     )
 
-    project: Optional["Project"] = Relationship(back_populates="chats")
+    tenant: Optional["Tenant"] = Relationship(back_populates="chat_sessions")
+    user: Optional["User"] = Relationship(back_populates="chat_sessions")
     messages: List["ConversationHistory"] = Relationship(back_populates="chat")
+    journey_links: List["JourneyChatSession"] = Relationship(back_populates="chat_session")
 
 
 class ConversationHistory(SQLModel, table=True):
-    __tablename__: str = "conversation_history"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "conversation_history"
 
     message_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
     chat_id: uuid.UUID = Field(foreign_key="chat_session.chat_id")
     project_id: Optional[uuid.UUID] = Field(
         default=None,
-        foreign_key="project.project_id"
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"))
     )
-    tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
+    tenant_id: str = Field(foreign_key="tenant.tenant_id")
+    user_id: str = Field(foreign_key="user.user_id")
     role: str = Field(max_length=50)
     content: str
     raw_content: Optional[str] = Field(default=None)
@@ -343,13 +347,23 @@ class ConversationHistory(SQLModel, table=True):
     chat: Optional["ChatSession"] = Relationship(back_populates="messages")
     visualizations: List["Visualization"] = Relationship(back_populates="message")
 
+# --------------------
+# Visualization
+# --------------------
 
 class Visualization(SQLModel, table=True):
-    __tablename__: str = "visualization"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "visualization"
 
     visualization_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
     message_id: Optional[uuid.UUID] = Field(foreign_key="conversation_history.message_id")
     journey_id: Optional[uuid.UUID] = Field(foreign_key="journey.journey_id", default=None)
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"))
+    )
+    chat_id: uuid.UUID = Field(foreign_key="chat_session.chat_id")
     step_id: Optional[uuid.UUID] = Field(default=None)
     visualization_type: str = Field(max_length=50)
     data: dict = Field(sa_column=Column(JSONB, nullable=False))
@@ -367,11 +381,17 @@ class Visualization(SQLModel, table=True):
 # --------------------
 
 class LLMAction(SQLModel, table=True):
-    __tablename__: str = "llm_action"
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "llm_action"
 
     action_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
-    project_id: Optional[uuid.UUID] = Field(foreign_key="project.project_id")
-    user_id: Optional[str] = Field(foreign_key="user.user_id")
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"))
+    )
+    tenant_id: str = Field(foreign_key="tenant.tenant_id")
+    user_id: str = Field(foreign_key="user.user_id")
     action_type: Optional[str] = Field(default=None, max_length=100)
     status: Optional[str] = Field(default=None, max_length=50)
     diff_preview: Optional[dict] = Field(default=None, sa_column=Column(JSONB))
