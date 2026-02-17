@@ -7,6 +7,8 @@ export interface SSEMessage {
     | 'stream_start'
     | 'content'
     | 'stream_end'
+    | 'stream_end'
+    | 'strem_end'
     | 'error'
     | 'system_generated'
     | 'upload_complete';
@@ -218,8 +220,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     // The stream may not be fully complete—stream_end may follow, and content chunks can still
                     // arrive after this event. We clear streaming state here so the UI does not stay stuck
                     // waiting for a final stream_end that might be delayed or missing.
-                    setIsStreaming(false);
-                    onComplete?.();
+                    // setIsStreaming(false);
+                    // onComplete?.();
 
                     // Do NOT pass to onMessage - system events should not appear in chat
                     continue;
@@ -232,7 +234,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   }
 
                   // Handle stream_end
-                  if (data.type === 'stream_end') {
+                  if (data.type === 'stream_end' || data.type === 'strem_end') {
                     setIsStreaming(false);
                     onComplete?.();
                     reader.cancel();
