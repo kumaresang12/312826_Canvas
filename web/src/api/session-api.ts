@@ -14,7 +14,7 @@ import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 
 // Set VITE_API_BASE_URL to the backend base URL (e.g. http://172.18.55.219:8000).
 // If unset, requests use relative /v1/* (Vite proxy can forward to backend).
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
 
 // ============================================================================
 // PROJECT API
