@@ -99,6 +99,9 @@ const AppShellInner: React.FC = () => {
     sendMessage,
     isStreaming,
     handleMetadataSubmit,
+    addFileUploadMessages,
+    startUploadStream,
+    processSSEMessage,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -213,6 +216,9 @@ const AppShellInner: React.FC = () => {
               onMetadataSubmit: handleMetadataSubmit,
               projectId: session?.projectId,
               chatSessionId: session?.sessionId,
+              onAddFileUploadMessages: addFileUploadMessages,
+              onStartUploadStream: startUploadStream,
+              processSSEMessage,
             }}
           />
         )}
