@@ -36,12 +36,6 @@ type MarketplaceAgentDetails = {
   configureOutputs: ConfigureItem[];
 };
 
-const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string; count: number }[] = [
-  { id: 'all', label: 'All Agents', count: 12 },
-  { id: 'tenants', label: 'By Tenants', count: 11 },
-  { id: 'mine', label: 'My Agents', count: 1 },
-];
-
 const MARKETPLACE_AGENTS: MarketplaceAgent[] = [
   {
     id: 'market-intelligence',
@@ -114,6 +108,24 @@ const MARKETPLACE_AGENTS: MarketplaceAgent[] = [
     category: 'Sales',
     rating: 4.7,
     isMine: false,
+  },
+];
+
+const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string; count: number }[] = [
+  {
+    id: 'all',
+    label: 'All Agents',
+    count: MARKETPLACE_AGENTS.length,
+  },
+  {
+    id: 'tenants',
+    label: 'By Tenants',
+    count: MARKETPLACE_AGENTS.filter((agent) => !agent.isMine).length,
+  },
+  {
+    id: 'mine',
+    label: 'My Agents',
+    count: MARKETPLACE_AGENTS.filter((agent) => agent.isMine).length,
   },
 ];
 
@@ -679,7 +691,7 @@ const AgentMarketplacePanel: FC<{ onBack: () => void }> = ({ onBack }) => {
             className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
           />
           <div className="flex flex-row gap-2">
-            <img src={GridIcon} alt="grid-icon" />
+            <img src={GridIcon} alt="grid-icon" aria-hidden="true" />
             <p className="text-body-md text-text-primary">Agent Marketplace</p>
           </div>
         </div>
@@ -744,7 +756,7 @@ const AgentMarketplacePanel: FC<{ onBack: () => void }> = ({ onBack }) => {
         ) : (
           <div className="grid gap-spacing-md sm:grid-cols-2 lg:grid-cols-3">
             {filteredAgents.map((agent) => (
-              <AgentMarketplaceCard key={agent.id} agent={agent} />
+              <AgentMarketplaceCard key={agent.id} agent={agent} onSelect={handleSelectAgent} />
             ))}
           </div>
         )}

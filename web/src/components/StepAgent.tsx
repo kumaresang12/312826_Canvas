@@ -8,7 +8,7 @@ import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */
   step?: StrategyFlowStep | null;
-  onExploreAgentspace?: () => void;
+  onExploreMarketplace?: () => void;
 }
 
 type AgentTab = 'profile' | 'configure';
@@ -267,7 +267,7 @@ const AgentDetailsHeader: FC<{
           onClick={onExplore}
           disabled={!onExplore}
         >
-          Explore Agentspace
+          Explore Agents
         </Button>
         <Button
           variant="primary"
@@ -487,7 +487,7 @@ const AgentDetails: FC<{
   </div>
 );
 
-const StepAgent: FC<StepAgentProps> = ({ step, onExploreAgentspace }) => {
+const StepAgent: FC<StepAgentProps> = ({ step, onExploreMarketplace }) => {
   const agent = step?.agent;
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTab>('profile');
@@ -517,7 +517,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onExploreAgentspace }) => {
         activeTab={activeTab}
         onClose={() => setIsDetailOpen(false)}
         onTabChange={setActiveTab}
-        onExplore={onExploreAgentspace}
+        onExplore={onExploreMarketplace}
         onUse={() => {
           if (stepId) {
             setSelectedStepIds((prev) => ({ ...prev, [stepId]: true }));

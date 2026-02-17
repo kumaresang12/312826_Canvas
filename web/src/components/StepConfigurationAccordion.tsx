@@ -108,7 +108,7 @@ const StepConfigurationAccordion: FC = () => {
                   phaseId={contentProps?.phaseId}
                   step={contentProps?.step}
                   journeyId={contentProps?.journeyId}
-                  onExploreAgentspace={() => setShowAgentMarketplace(true)}
+                  onExploreMarketplace={() => setShowAgentMarketplace(true)}
                   onClose={() => {
                     setIsExpanded(false);
                     showChat();
