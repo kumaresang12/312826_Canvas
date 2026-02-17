@@ -282,7 +282,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                     Recent Chats
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] ${
+                    className={`svg-icon text-[var(--color-text-secondary)] w-[var(--font-size-body-lg)] h-[var(--font-size-body-lg)] transition-transform duration-[var(--transition-base)] ${
                       isRecentChatsOpen ? 'rotate-180' : ''
                     }`}
                     viewBox="0 0 20 20"

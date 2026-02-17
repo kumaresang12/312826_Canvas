@@ -109,6 +109,29 @@ export function useCreatePlaygroundSession() {
   };
 }
 
+// ============================================================================
+// CHAT SESSION API
+// ============================================================================
+
+export interface ChatSessionData {
+  chat_id: string | null;
+  project_id: string;
+  tenant_id: string;
+  user_id: string;
+  title?: string | null;
+  status: string;
+  memory_id: string | null;
+  created_at: string;
+  last_activity_at: string;
+}
+
+export type ChatSessionListResponse = ChatSessionData[];
+
+export interface GetChatSessionResponse {
+  data: ChatSessionData | null;
+  found: boolean;
+}
+
 /**
  * Get chat session by id (validates session exists). Response does not include project_id.
  * GET /v1/chat-sessions/{chat_session_id}
@@ -206,134 +229,6 @@ export function useGetProject() {
     }
 
     const data: GetProjectResponse = await response.json();
-    return data;
-  };
-}
-
-// ============================================================================
-// CHAT SESSION API (no project_id in paths or responses)
-// ============================================================================
-
-export interface ChatSessionData {
-  chat_id: string | null;
-  project_id: string;
-  tenant_id: string;
-  user_id: string;
-  title?: string | null;
-  status: string;
-  memory_id: string | null;
-  created_at: string;
-  last_activity_at: string;
-}
-
-export type ChatSessionListResponse = ChatSessionData[];
-
-export interface GetChatSessionResponse {
-  data: ChatSessionData | null;
-  found: boolean;
-}
-
-/**
- * Custom error class to include HTTP status and response data
- */
-export class ApiError extends Error {
-  status?: number;
-  response?: { detail?: string; message?: string };
-
-  constructor(message: string, status?: number, response?: { detail?: string; message?: string }) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.response = response;
-  }
-}
-
-/**
- * Get chat session for a project
- * GET /v1/projects/{project_id}/chat-session
- *
- * Returns: { data: ChatSessionData | null, found: boolean }
- * - If found: true, data contains the chat session
- * - If found: false, data is null (chat session doesn't exist)
- */
-export function useGetChatSession() {
-  const { user } = useAuth();
-
-  return async (projectId: string): Promise<GetChatSessionResponse> => {
-    const token = getAccessToken();
-    if (!token || !user) {
-      throw new Error('User not authenticated');
-    }
-
-    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}/chat-session`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      let errorData: { detail?: string; message?: string } | undefined = undefined;
-      try {
-        errorData = await response.json();
-        errorMessage = errorData?.detail || errorData?.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new ApiError(errorMessage, response.status, errorData);
-    }
-
-    const data: GetChatSessionResponse = await response.json();
-    return data;
-  };
-}
-
-export interface CreateChatSessionRequest {
-  status: string;
-  memory_id: string;
-}
-
-export interface CreateChatSessionResponse {
-  chat_id: string;
-}
-
-/**
- * Create or update chat session for a project
- * PUT /v1/projects/{project_id}/chat-session
- */
-export function useCreateChatSession() {
-  const { user } = useAuth();
-
-  return async (projectId: string): Promise<CreateChatSessionResponse> => {
-    const token = getAccessToken();
-    if (!token || !user) {
-      throw new Error('User not authenticated');
-    }
-
-    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}/chat-session`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-      body: JSON.stringify({}),
-    });
-
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
-
-    const data: CreateChatSessionResponse = await response.json();
     return data;
   };
 }
