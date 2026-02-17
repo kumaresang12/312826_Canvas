@@ -1,6 +1,9 @@
 :root {
   /* ======================================================
      BASE / BRAND COLORS
+     Single source of truth for teal/gold. Use these tokens
+     (e.g. var(--color-brand-teal), var(--color-brand-teal-pale))
+     in styles and themes; avoid hardcoding #46afb8, #9fdce1.
      ====================================================== */
 
   --color-white: #ffffff;

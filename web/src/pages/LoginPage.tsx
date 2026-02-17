@@ -50,7 +50,6 @@ const LoginPage: React.FC = () => {
                 AI-DRIVEN
               </Button>
 
-             
               <div className="absolute -right-8 -top-2 text-primary">
                 <img src="/images/re-ai-stars.svg" alt="" className="svg-icon" width={20} height={20} aria-hidden />
               </div>

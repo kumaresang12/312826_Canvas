@@ -83,8 +83,9 @@ const JourneyPage: React.FC = () => {
           undefined);
 
       const stateSessionId = (locationStateRef.current as { sessionId?: string } | null)?.sessionId;
-      const stateInitialMessage = (locationStateRef.current as { initialMessage?: string } | null)?.initialMessage;
-      if (stateSessionId === chatSessionIdParam || (stateInitialMessage !== undefined && stateInitialMessage !== null)) {
+      // Only skip API validation when we already have a validated session from state (same session id).
+      // Having an initialMessage does not imply the session was validated; always validate via API otherwise.
+      if (stateSessionId === chatSessionIdParam) {
         setChatSessionId(chatSessionIdParam);
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,

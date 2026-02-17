@@ -2,56 +2,57 @@ import type { ThemeConfig } from './types';
 
 /**
  * Default Reinvention Theme
- * Based on the login screen design provided
+ * Uses design tokens from tokens.scss as single source of truth.
+ * Teal/gold hex values: see --color-brand-teal, --color-brand-teal-pale, --color-gradient-end in library/styles/tokens.scss.
  */
 export const reinventionTheme: ThemeConfig = {
   id: 'reinvention',
   name: 'Reinvention AI',
   mode: 'light',
   colors: {
-    // Brand colors - Reinvention gradient
-    primary: '#46AFB8',
-    primaryHover: '#3D9BA3',
-    primaryLight: '#5BC0C8',
-    secondary: '#D9A439',
+    // Brand colors — reference tokens (no hardcoded #46afb8 / #9fdce1)
+    primary: 'var(--color-brand-teal)',
+    primaryHover: 'var(--color-brand-teal-hover)',
+    primaryLight: 'var(--color-brand-teal-light)',
+    secondary: 'var(--color-gradient-end)',
     secondaryHover: '#C69433',
 
-    // Gradient colors - signature Reinvention gradient
-    gradientStart: '#46AFB8',
-    gradientEnd: '#D9A439',
+    // Gradient colors — signature Reinvention gradient
+    gradientStart: 'var(--color-brand-teal)',
+    gradientEnd: 'var(--color-gradient-end)',
 
     // Text colors
-    textPrimary: '#000000',
-    textSecondary: '#74777A',
-    textTertiary: '#1D163D',
-    textInverse: '#FFFFFF',
-    textAccent: '#46AFB8',
+    textPrimary: 'var(--color-text-primary)',
+    textSecondary: 'var(--color-text-secondary)',
+    textTertiary: 'var(--color-text-tertiary)',
+    textInverse: 'var(--color-text-inverse)',
+    textAccent: 'var(--color-brand-teal)',
 
-    // Background colors - subtle cream/beige
-    bgDefault: '#FBFBF8',
-    bgMuted: '#F5F5F2',
-    bgElevated: '#FFFFFF',
-    bgOverlay: 'rgba(0, 0, 0, 0.5)',
+    // Background colors
+    bgDefault: 'var(--color-bg-default)',
+    bgMuted: 'var(--color-bg-muted)',
+    bgElevated: 'var(--color-bg-elevated)',
+    bgOverlay: 'var(--color-bg-overlay)',
 
     // Border colors
-    borderDefault: '#E5E7EB',
-    borderMuted: '#F3F4F6',
-    borderFocus: '#46AFB8',
-    borderSpecial: '#CFE5E7',
+    borderDefault: 'var(--color-border-default)',
+    borderMuted: 'var(--color-border-muted)',
+    borderFocus: 'var(--color-brand-teal)',
+    borderSpecial: 'var(--color-border-special)',
 
     // Status colors
-    success: '#10B981',
-    successLight: '#D1FAE5',
-    successText: '#065F46',
-    warning: '#F59E0B',
-    warningLight: '#FEF3C7',
-    warningText: '#92400E',
-    danger: '#EF4444',
-    dangerLight: '#FEE2E2',
-    dangerText: '#991B1B',
-    info: '#3B82F6',
-    infoLight: '#DBEAFE',
-    infoText: '#1E40AF',
+    success: 'var(--color-success)',
+    successLight: 'var(--color-success-light)',
+    successText: 'var(--color-success-text)',
+    warning: 'var(--color-warning)',
+    warningLight: 'var(--color-warning-light)',
+    warningText: 'var(--color-warning-text)',
+    danger: 'var(--color-danger)',
+    dangerLight: 'var(--color-danger-light)',
+    dangerText: 'var(--color-danger-text)',
+    info: 'var(--color-info)',
+    infoLight: 'var(--color-info-light)',
+    infoText: 'var(--color-info-text)',
   },
   typography: {
     fontFamily: {
