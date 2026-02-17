@@ -376,28 +376,41 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
     }
 
 
-def modify_and_save_journey(workflow_json: str, project_id: UUID) -> UUID:
+def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID) -> UUID:
     """
     Parse and persist a journey from workflow JSON.
 
     Transforms the incoming workflow format (with agent matches) to the target
     journey format (with structured steps) before persisting.
+    
+    Args:
+        workflow_json: JSON string containing the workflow data
+        chat_id: UUID of the chat session to link the journey to
+        project_id: UUID of the project (optional, can be None)
+    
+    Returns:
+        The created journey_id
     """
     try:
         workflow_data = json.loads(workflow_json) if workflow_json else {}
     except json.JSONDecodeError as e:
-        logger.error("Invalid workflow JSON for project %s: %s", project_id, e)
+        logger.error("Invalid workflow JSON for chat %s: %s", chat_id, e)
         raise DatabaseError(message="Invalid workflow JSON", details=str(e)) from e
 
     # Transform workflow data from incoming format to target format
     modified_flow = _transform_workflow_to_target_format(workflow_data)
 
     try:
-        journey = create_journey(canvas_id=project_id, flow_json=modified_flow)
+        journey_dict = create_journey(
+            chat_id=str(chat_id),
+            flow_json=modified_flow,
+            project_id=str(project_id) if project_id else None,
+        )
+        return UUID(journey_dict["journey_id"])
     except Exception as e:
         logger.error(
-            "Failed to create journey for project %s: %s",
-            project_id,
+            "Failed to create journey for chat %s: %s",
+            chat_id,
             e,
             exc_info=True,
         )
@@ -929,7 +942,7 @@ async def handleIHResponse(
             
             # Modify and save journey
             try:
-                journey_id = modify_and_save_journey(extracted_json, project_id)
+                journey_id = modify_and_save_journey(extracted_json, chat_id, project_id)
                 logger.info(
                     "Journey created: journey_id=%s, chat_id=%s",
                     journey_id,

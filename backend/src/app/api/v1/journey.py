@@ -3,120 +3,151 @@ import logging
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from app.api.exceptions import NotFoundError
+from app.models.journey import JourneyCreateRequest
+
+from app.api.exceptions import NotFoundError, DatabaseError
 from app.core.security import extract_tenant_and_user
-from app.models.journey import (
-    JourneyCreateRequest,
-    JourneyCreateResponse,
-    JourneyDraftResponse,
-    JourneyResponse,
-    JourneyUpdateDraftRequest,
-    JourneyVersionResponse,
-)
 from app.services.journey_service import (
     create_journey,
-    create_journey_version,
     get_journey,
     get_journey_draft,
-    restore_journey_version,
-    update_journey_draft,
 )
-from app.services.project_service import get_project
+
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
 router = APIRouter()
 
-@router.post("/project/{project_id}/journeys", response_model=JourneyCreateResponse, tags=["Journey"])
+
+
+@router.post("/", response_model=dict, tags=["Journey"])
 async def api_create_journey(
-    project_id: UUID,
-    request: JourneyCreateRequest | None = None,
+    request: JourneyCreateRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Create a new Journey for a Canvas."""
+    """Create a new Journey linked to a ChatSession.
+    
+    Requires both chat_id (UUID) and flow_json in the request body.
+    Returns the created Journey entity.
+    """
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
-        # Verify Canvas (Project) access
-        # canvas_id matches project_id in our model
-        project = get_project(str(project_id), str(user_id))
-        if project.tenant_id != tenant_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Access to canvas denied"
-            )
         
-        flow_json = request.flow_json if request else None
-        return create_journey(project_id, flow_json)
-    except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Unexpected error in create journey: %s", e, exc_info=True)
+        # Create journey with the provided chat_id and flow_json
+        journey = create_journey(
+            chat_id=request.chat_id,
+            flow_json=request.flow_json,
+        )
+        
+        logger.info(
+            "Created journey: journey_id=%s, chat_id=%s, user=%s, tenant=%s",
+            journey.get("journey_id"),
+            request.chat_id,
+            user_id,
+            tenant_id,
+        )
+        
+        return journey
+
+    except DatabaseError as e:
+        logger.error("Database error creating journey: %s", e.details, exc_info=True)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to create journey"
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
         ) from e
 
-@router.get("/journeys/{journey_id}", response_model=JourneyResponse, tags=["Journey"])
+    except Exception as e:
+        logger.error("Unexpected error creating journey: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create journey",
+        ) from e
+
+
+@router.get("/{journey_id}", response_model=dict)
 async def api_get_journey(
     journey_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Get Journey metadata."""
+    """Get Journey metadata by ID.
+    
+    Returns the Journey entity.
+    """
     try:
-        # Access control: Check if user has access to the journey's canvas/project?
-        # Ideally we check tenant_id of the linked canvas.
-        # But get_journey only returns journey info.
-        # We should probably verify ownership.
-        # For MVP/Task, I'll fetch journey, then fetch project to check tenant?
-        # Or just return it.
-        # User prompt "Header, Permissions, Status badges".
+        tenant_id, user_id = extract_tenant_and_user(credentials)
         
         journey = get_journey(str(journey_id))
         
-        # Verify access via project/tenant
-        tenant_id, user_id = extract_tenant_and_user(credentials)
-        project = get_project(journey.project_id, str(user_id))
-        if project.tenant_id != tenant_id:
-             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Access to journey denied"
-            )
-            
+        logger.info(
+            "Retrieved journey: journey_id=%s, user=%s, tenant=%s",
+            journey_id,
+            user_id,
+            tenant_id,
+        )
+        
         return journey
+
     except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Unexpected error in get journey: %s", e, exc_info=True)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to get journey"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
         ) from e
 
-@router.get("/journeys/{journey_id}/draft", response_model=JourneyDraftResponse, tags=["Journey"])
+    except DatabaseError as e:
+        logger.error("Database error retrieving journey: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error retrieving journey: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get journey",
+        ) from e
+
+
+@router.get("/{journey_id}/draft", response_model=dict)
 async def api_get_journey_draft(
     journey_id: UUID,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Get active draft for a journey."""
+    """Get the active draft for a journey.
+    
+    Returns the JourneyDraft entity.
+    """
     try:
-        # In a real app we'd verify access here too.
-        # Repeating the verify logic or assuming middleware handles it.
-        # I'll enable basic tenant check via get_journey -> get_project
         tenant_id, user_id = extract_tenant_and_user(credentials)
-        journey = get_journey(str(journey_id))
-        project = get_project(journey.project_id, str(user_id))
-        if project.tenant_id != tenant_id:
-             raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Access to journey denied"
-            )
-        return get_journey_draft(str(journey_id))
+        
+        draft = get_journey_draft(str(journey_id))
+        
+        logger.info(
+            "Retrieved journey draft: journey_id=%s, user=%s, tenant=%s",
+            journey_id,
+            user_id,
+            tenant_id,
+        )
+        
+        return draft
+
     except NotFoundError as e:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error("Unexpected error in get journey draft: %s", e, exc_info=True)
         raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to get journey draft"
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+
+    except DatabaseError as e:
+        logger.error("Database error retrieving journey draft: %s", e.details, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=str(e.message),
+        ) from e
+
+    except Exception as e:
+        logger.error("Unexpected error retrieving journey draft: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to get journey draft",
         ) from e
 
 # @router.put("/journeys/{journey_id}/draft", response_model=JourneyDraftResponse, tags=["Journey"])
