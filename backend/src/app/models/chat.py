@@ -20,18 +20,6 @@ class ChatSessionResponse(BaseModel):
     last_activity_at: datetime
 
 
-class ChatSessionPublicResponse(BaseModel):
-    """Chat session response without project_id (for public chat session API)."""
-
-    chat_id: UUID
-    tenant_id: str
-    user_id: str
-    status: str
-    memory_id: UUID | None = None
-    created_at: datetime
-    last_activity_at: datetime
-
-
 class ChatSessionGetResponse(BaseModel):
     """Response model for GET chat session endpoint.
 

@@ -1255,19 +1255,14 @@ def log_conversation_message(
         token_count: Number of tokens in the message (optional)
 
     Returns:
-        The message_id of the logged message, or None if logging failed (non-fatal; errors are logged).
+        The message_id of the logged message
+
+    Raises:
+        DatabaseError: If the insert fails
     """
     # Ensure tenant exists, create if necessary
-    try:
-        if not tenant_exists(tenant_id):
-            create_tenant(tenant_id)
-    except Exception as e:
-        logger.warning(
-            "Skipping conversation log: tenant check/create failed for tenant %s: %s",
-            tenant_id,
-            e,
-        )
-        return None
+    if not tenant_exists(tenant_id):
+        create_tenant(tenant_id)
 
     message_id = str(uuid.uuid4())
     conn = None
@@ -1312,8 +1307,9 @@ def log_conversation_message(
             e,
             exc_info=True,
         )
-        # Non-fatal: do not raise so stream can complete and UI does not get stuck
-        return None
+        raise DatabaseError(
+            message="Failed to log conversation message", details=str(e)
+        ) from e
 
     finally:
         if conn is not None:
