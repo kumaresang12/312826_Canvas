@@ -462,34 +462,11 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     }
   };
 
-  // Extract HIDDEN field values from raw metadata for informational tiles only (no form state)
-  const hiddenTileValues = useMemo(() => {
-    const rawText = form.rawText ?? '';
-    if (!rawText || !/type="HIDDEN"/i.test(rawText)) return [];
-    const values: string[] = [];
-    const fieldRegex = /<field\s+([^>]+?)\s*\/?>/gi;
-    let m;
-    while ((m = fieldRegex.exec(rawText)) !== null) {
-      const attrs = m[1];
-      if (/type="HIDDEN"/i.test(attrs)) {
-        const valueMatch = /value="([^"]*)"/.exec(attrs);
-        if (valueMatch && valueMatch[1]) values.push(valueMatch[1]);
-      }
-    }
-    return values;
-  }, [form.rawText]);
-
   // Render fields in order they appear in metadata
   // NO CTA - removed per-block CTA, using global CTA instead
 
   return (
     <>
-      {hiddenTileValues.length > 0 &&
-        hiddenTileValues.map((value, i) => (
-          <div key={`hidden-${i}`} className="metadata-hidden-tile">
-            <span className="metadata-hidden-tile__text">{value}</span>
-          </div>
-        ))}
       <div className="mock-form-client">{form.fields.map(renderField)}</div>
     </>
   );

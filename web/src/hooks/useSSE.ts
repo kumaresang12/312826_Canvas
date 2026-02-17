@@ -13,6 +13,7 @@ export interface SSEMessage {
   content?: string;
   error?: string;
   file_name?: string;
+  object_path?: string; // From upload_complete event (backend sends snake_case)
   metadata?: {
     event?: string;
     journey_id?: string;
