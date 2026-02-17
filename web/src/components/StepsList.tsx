@@ -9,6 +9,7 @@ import xIcon from '../icons/x.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
+import AgentMarketplacePanel from './AgentMarketplacePanel';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
@@ -70,6 +71,7 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
     getInitialStepOverviewFormData
   );
   const [stepUsers, setStepUsers] = useState(() => step?.users ?? []);
+  const [showAgentMarketplace, setShowAgentMarketplace] = useState(false);
 
   useEffect(() => {
     if (step) {
@@ -162,7 +164,9 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
           />
         );
       case 'agent':
-        return <StepAgent step={step} />;
+        return (
+          <StepAgent step={step} _onExploreMarketplace={() => setShowAgentMarketplace(true)} />
+        );
       case 'users':
         return (
           <StepUsers
@@ -203,6 +207,7 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
             {activeTab === 'agent' && (
               <button
                 type="button"
+                onClick={() => setShowAgentMarketplace(true)}
                 className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
                 style={{ fontFamily: 'Graphik' }}
               >
@@ -245,10 +250,16 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
             ref={scrollContainerRef}
             className="h-full overflow-y-auto py-3 px-[40px] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
           >
-            {renderConfigContent()}
+            {showAgentMarketplace ? (
+              <div className="h-full min-h-0">
+                <AgentMarketplacePanel onBack={() => setShowAgentMarketplace(false)} />
+              </div>
+            ) : (
+              renderConfigContent()
+            )}
           </div>
           <div
-            className="absolute right-0 w-[2px] bg-[#DFE7E8] pointer-events-none"
+            className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"
             style={{
               top: `${scrollIndicatorTop}px`,
               height: INDICATOR_HEIGHT,

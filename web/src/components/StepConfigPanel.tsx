@@ -154,7 +154,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           />
         );
       case 'agent':
-        return <StepAgent step={step} onExploreMarketplace={onExploreMarketplace} />;
+        return <StepAgent step={step} _onExploreMarketplace={onExploreMarketplace} />;
       case 'users':
         return (
           <StepUsers
