@@ -1,6 +1,8 @@
 import { EllipseLoader } from '@reinvention-ai/canvas-core';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { API_BASE_URL } from '../api/session-api';
+import { getAccessToken } from '../auth/authUtils';
 import type { ChatMessage } from '../hooks/useSession';
 import chevronDownIcon from '../icons/chevron-down.svg';
 import copyIcon from '../icons/copy.svg';
@@ -28,6 +30,8 @@ interface ChatPanelProps {
   onSendMessage?: (content: string) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void; // Callback when metadata form is submitted
+  projectId?: string;
+  chatSessionId?: string;
 }
 
 /**
@@ -48,6 +52,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onSendMessage,
   onCloseChat,
   onMetadataSubmit,
+  projectId,
+  chatSessionId,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -61,6 +67,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [inputValue, setInputValue] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [uploadingMap, setUploadingMap] = useState<Record<string, boolean>>({});
+  const [uploadedFileNames, setUploadedFileNames] = useState<Set<string>>(new Set());
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -142,19 +152,62 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      // Handle file upload
-      // TODO: Implement file upload logic (e.g., upload to server, attach to message, etc.)
-      // You can integrate this with your API endpoint for file uploads
-      // File details: name, type, size available for use
-    }
-    // Reset input to allow selecting the same file again
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    setSelectedFiles((prev) => [...prev, ...files]);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
   };
+
+  const handleRemoveFile = (index: number) => {
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const uploadSingleFile = useCallback(
+    async (file: File) => {
+      if (!projectId || !chatSessionId) {
+        throw new Error('Upload unavailable: missing project or chat session');
+      }
+      const formData = new FormData();
+      formData.append('file', file);
+      setUploadingMap((prev) => ({ ...prev, [file.name]: true }));
+      try {
+        const token = getAccessToken();
+        // Same pattern as session-api: empty API_BASE_URL => relative /v1/* (Vite proxy forwards)
+        const url = `${API_BASE_URL}/v1/artifact/upload/${projectId}/${chatSessionId}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          body: formData,
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+        });
+        if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+      } finally {
+        setUploadingMap((prev) => ({ ...prev, [file.name]: false }));
+      }
+    },
+    [projectId, chatSessionId]
+  );
+
+  const uploadFilesSequentially = useCallback(
+    async (files: File[]) => {
+      for (const file of files) {
+        await uploadSingleFile(file);
+      }
+    },
+    [uploadSingleFile]
+  );
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ file_name: string }>).detail;
+      if (detail?.file_name) {
+        setUploadedFileNames((prev) => new Set([...prev, detail.file_name]));
+      }
+    };
+    window.addEventListener('chat-upload-complete', handler);
+    return () => window.removeEventListener('chat-upload-complete', handler);
+  }, []);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -164,19 +217,38 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
   }, [inputValue]);
 
-  const handleSendMessage = async () => {
-    const trimmedValue = inputValue.trim();
-    if (!trimmedValue || isLoading || isStreaming || !onSendMessage) {
-      return;
-    }
+  const canSend = inputValue.trim().length > 0 || selectedFiles.length > 0;
 
-    setInputValue('');
+  const handleSendMessage = async () => {
+    if (!canSend || isLoading || isStreaming) return;
+
+    const trimmedValue = inputValue.trim();
+    const filesToUpload = [...selectedFiles];
+
     try {
-      await onSendMessage(trimmedValue);
+      if (filesToUpload.length > 0) {
+        if (!projectId || !chatSessionId) {
+          console.error('Cannot upload files: missing projectId or chatSessionId', {
+            projectId,
+            chatSessionId,
+          });
+          return;
+        }
+        console.log('Files to upload:', filesToUpload);
+        console.log('Calling upload endpoint...');
+        await uploadFilesSequentially(filesToUpload);
+      }
+
+      if (trimmedValue.length > 0 && onSendMessage) {
+        await onSendMessage(trimmedValue);
+      }
+
+      setInputValue('');
+      setSelectedFiles([]);
+      setUploadedFileNames(new Set());
     } catch (error) {
-      console.error('Failed to send message:', error);
-      // Restore input value on error
-      setInputValue(trimmedValue);
+      console.error('Failed to send message or upload:', error);
+      if (trimmedValue) setInputValue(trimmedValue);
     }
   };
 
@@ -555,13 +627,58 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         <div className="chatTextareaContainer">
           <input
             ref={fileInputRef}
+            id="chatFileUpload"
             type="file"
+            multiple
+            hidden
             className="app-chat__file-input"
-            onChange={handleFileChange}
+            onChange={handleFileSelect}
             accept="*/*"
             aria-label="File upload"
             disabled={isLoading || isStreaming}
           />
+          {selectedFiles.length > 0 && (
+            <div className="filePreviewContainer">
+              {selectedFiles.map((file, index) => (
+                <div
+                  className="fileCard"
+                  key={`${file.name}-${file.size}-${file.lastModified}-${index}`}
+                >
+                  <span className="fileCard__icon" aria-hidden="true">
+                    📎
+                  </span>
+                  <div className="fileMeta">
+                    <div className="fileName">{file.name}</div>
+                    <div className="fileType">{file.type || 'File'}</div>
+                  </div>
+                  {uploadedFileNames.has(file.name) && (
+                    <span className="fileCard__uploaded">Uploaded</span>
+                  )}
+                  <button
+                    type="button"
+                    className="fileCard__remove"
+                    onClick={() => handleRemoveFile(index)}
+                    aria-label={`Remove ${file.name}`}
+                    disabled={isLoading || isStreaming}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          {Object.values(uploadingMap).some(Boolean) && (
+            <div className="capturingState">
+              <img
+                src={loaderIcon}
+                alt=""
+                width="18"
+                height="18"
+                className="capturingState__loader"
+              />
+              <span>Capturing ...</span>
+            </div>
+          )}
           <textarea
             ref={textareaRef}
             className="chatTextarea"
@@ -599,10 +716,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               </button>
               <button
                 type="button"
-                className="bubbleIcon sendBubble"
+                className={`bubbleIcon sendBubble sendBtn ${canSend ? 'active' : ''}`}
                 aria-label="Send"
                 onClick={handleSendMessage}
-                disabled={isLoading || isStreaming || !inputValue.trim()}
+                disabled={isLoading || isStreaming || !canSend}
               >
                 <img src={sendIcon} alt="" width="20" height="20" />
               </button>

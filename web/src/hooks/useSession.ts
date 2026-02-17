@@ -704,6 +704,14 @@ export const useSession = (): UseSessionReturn => {
     (sseMessage: SSEMessage) => {
       if (!session) return;
 
+      // UPLOAD COMPLETE: notify chat panel to mark file uploaded
+      if (sseMessage.type === 'upload_complete' && sseMessage.file_name != null) {
+        window.dispatchEvent(
+          new CustomEvent('chat-upload-complete', { detail: { file_name: sseMessage.file_name } })
+        );
+        return;
+      }
+
       // SYSTEM EVENTS
       if (sseMessage.type === 'system_generated' && sseMessage.metadata) {
         window.dispatchEvent(new CustomEvent('llm-system-event', { detail: sseMessage.metadata }));
@@ -817,34 +825,22 @@ export const useSession = (): UseSessionReturn => {
           });
         }
 
-        /**
-         * STRICT TEXT FLOW CONTROL
-         *
-         * Only allow text into typing queue if:
-         * 1. Detector is NOT capturing metadata
-         * 2. Detector did NOT just emit metadata in this cycle
-         *
-         * This guarantees:
-         * - metadata never leaks
-         * - normal text always streams
-         * - no regex hacks needed
-         */
-
-        const detectorIsCapturing = metadataDetectorRef.current?.capturing;
-        const metadataJustDetected =
-          detectorResult.hasNewMetadata && detectorResult.detectedMetadata.length > 0;
-
-        // If detector is in metadata mode → NEVER push text
-        if (detectorIsCapturing || metadataJustDetected) {
+        // 🔥 HARD STOP: never stream metadata text into chat
+        const capturing =
+          metadataDetectorRef.current?.capturing ||
+          !!metadataDetectorRef.current?.buffer?.includes('<metadata>');
+        if (
+          capturing ||
+          (detectorResult.hasNewMetadata && detectorResult.detectedMetadata.length > 0)
+        ) {
           return;
         }
 
-        // remove wrapper tags only if they appear standalone
         const cleanChunk = chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, '');
 
         if (!cleanChunk || cleanChunk.trim().length === 0) return;
 
-        // safe to stream text
+        // stream only real assistant text
         typingQueueRef.current.push(cleanChunk);
         streamingBufferRef.current += cleanChunk;
 

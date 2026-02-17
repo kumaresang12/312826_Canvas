@@ -3,9 +3,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getAccessToken } from '../auth/authUtils';
 
 export interface SSEMessage {
-  type: 'stream_start' | 'content' | 'stream_end' | 'error' | 'system_generated';
+  type:
+    | 'stream_start'
+    | 'content'
+    | 'stream_end'
+    | 'error'
+    | 'system_generated'
+    | 'upload_complete';
   content?: string;
   error?: string;
+  file_name?: string;
   metadata?: {
     event?: string;
     journey_id?: string;
@@ -230,6 +237,12 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     onComplete?.();
                     reader.cancel();
                     return;
+                  }
+
+                  // Handle upload_complete (forward to handler; chat panel marks file uploaded)
+                  if (data.type === 'upload_complete') {
+                    onMessage?.(data);
+                    continue;
                   }
 
                   // Handle errors
