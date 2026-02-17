@@ -1,13 +1,23 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useRightPanel } from '../contexts/RightPanelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
-import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
+import { useRightPanel } from '../contexts/RightPanelContext';
 import dataflowIcon from '../icons/dataflow-01.svg';
+import xIcon from '../icons/x.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayTitle } from '../utils/journeyFlowTypes';
+
+import StepAgent from './StepAgent';
+import StepExecutionHistory from './StepExecutionHistory';
+import StepOverview, {
+  getInitialStepOverviewFormData,
+  type StepOverviewFormData,
+  type Step as StepOverviewType,
+} from './StepOverview';
+import StepTabs, { type StepTabId } from './StepTabs';
+import StepUsers from './StepUsers';
 
 interface StepsListProps {
   selectedStepId?: string | null;
@@ -21,20 +31,20 @@ interface StepsListProps {
  * Shows step titles and allows selection.
  */
 const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
-  const { openStepConfig, activeStepId } = useRightPanel();
+  const { openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, getDocumentOrEmpty } = useStrategyFlowStore();
 
-  const effectiveSelectedStepId = selectedStepId ?? activeStepId ?? null;
+  const _effectiveSelectedStepId = selectedStepId ?? activeStepId ?? null;
 
   // Get all top-level steps from central store only (same journey JSON as flowchart)
-  const topLevelSteps = useMemo(() => {
+  const _topLevelSteps = useMemo(() => {
     const doc = getDocumentOrEmpty();
     return doc.steps
       .filter((step) => step.parentStepId === null || step.parentStepId === '')
       .sort((a, b) => a.order - b.order);
   }, [storeDocument, getDocumentOrEmpty]);
 
-  const handleStepClick = useCallback(
+  const _handleStepClick = useCallback(
     (step: StrategyFlowStep) => {
       if (onStepSelect) {
         onStepSelect(step);
@@ -48,55 +58,204 @@ const StepsList: FC<StepsListProps> = ({ selectedStepId, onStepSelect }) => {
     },
     [onStepSelect, openStepConfig]
   );
+  // --- Begin embedded StepConfigPanel logic ---
+  // Resolve current step from central store (mirrors StepConfigPanel behavior)
+  const step = useMemo(() => {
+    if (!activeStepId || !storeDocument) return null;
+    return storeDocument.steps.find((s) => s.id === activeStepId) ?? null;
+  }, [storeDocument, activeStepId]);
+
+  const [activeTab, setActiveTab] = useState<StepTabId>('overview');
+  const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
+    getInitialStepOverviewFormData
+  );
+  const [stepUsers, setStepUsers] = useState(() => step?.users ?? []);
+
+  useEffect(() => {
+    if (step) {
+      setOverviewFormData({
+        stepName: getStepDisplayTitle(step),
+        description: step.description ?? '',
+        stepType: step.stepType || '',
+        mappedStepId: step.mapStepId || undefined,
+        selectedFile: null,
+      });
+      setStepUsers(step.users ?? []);
+    } else {
+      setOverviewFormData(getInitialStepOverviewFormData());
+      setStepUsers([]);
+    }
+  }, [step]);
+
+  const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
+    setOverviewFormData(data);
+  }, []);
+
+  const handleStepUsersUpdate = useCallback(
+    (users: StrategyFlowStep['users']) => {
+      setStepUsers(users ?? []);
+    },
+    [step?.id]
+  );
+
+  // Prepare available steps for mapped-step dropdown
+  const availableSteps: StepOverviewType[] = useMemo(() => {
+    const doc = getDocumentOrEmpty();
+    return doc.steps
+      .filter((s) => s.parentStepId === null || s.parentStepId === '')
+      .sort((a, b) => a.order - b.order)
+      .map((s) => ({ id: s.id, name: getStepDisplayTitle(s), order: s.order }));
+  }, [storeDocument, getDocumentOrEmpty]);
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
+  const INDICATOR_HEIGHT = 77;
+
+  const calculateScrollIndicator = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    const scrollableHeight = scrollHeight - clientHeight;
+
+    if (scrollableHeight <= 0) {
+      setScrollIndicatorTop(0);
+      return;
+    }
+
+    const scrollPercentage = scrollTop / scrollableHeight;
+    const availableHeight = clientHeight - INDICATOR_HEIGHT;
+    const top = scrollPercentage * availableHeight;
+
+    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
+  }, []);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      requestAnimationFrame(calculateScrollIndicator);
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    calculateScrollIndicator();
+
+    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
+    resizeObserver.observe(container);
+
+    return () => {
+      container.removeEventListener('scroll', handleScroll);
+      resizeObserver.disconnect();
+    };
+  }, [calculateScrollIndicator, activeTab]);
+
+  const renderConfigContent = () => {
+    switch (activeTab) {
+      case 'overview':
+        return (
+          <StepOverview
+            formData={overviewFormData}
+            onFormChange={handleOverviewFormChange}
+            step={step}
+            steps={availableSteps}
+          />
+        );
+      case 'agent':
+        return <StepAgent step={step} />;
+      case 'users':
+        return (
+          <StepUsers
+            step={step ? { ...step, users: stepUsers } : null}
+            onUpdateUsers={(u) => handleStepUsersUpdate(u)}
+          />
+        );
+      case 'history':
+        return <StepExecutionHistory />;
+      default:
+        return null;
+    }
+  };
+
+  // Default noop close handler (StepsList doesn't provide onClose)
+  const _onClose = undefined;
 
   return (
     <div className="flex flex-col h-full w-full bg-white">
       <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0">
-        <div className="flex items-center gap-2 pt-2">
-          <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-          <Typography variant="body-md" as="h2">
-            Steps
-          </Typography>
+        <div className="flex items-center justify-between gap-2 pt-2">
+          <div className="flex items-center gap-2">
+            <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
+            <Typography
+              variant="body-md"
+              as="h3"
+              className="text-base !font-bold text-text-primary tracking-[-0.16px] leading-[16px]"
+            >
+              {overviewFormData?.stepName?.trim()
+                ? overviewFormData.stepName
+                : step
+                  ? getStepDisplayTitle(step)
+                  : ''}
+            </Typography>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {activeTab === 'agent' && (
+              <button
+                type="button"
+                className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
+                style={{ fontFamily: 'Graphik' }}
+              >
+                Explore Agents
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {}}
+              className="w-[60px] h-[32px] rounded-[4px] bg-[var(--color-primary)] flex items-center justify-center text-white font-medium text-[12px] leading-normal tracking-[-0.12px]"
+            >
+              Save
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                // Clear only the step selection so StepsList closes its detail view
+                setContentProps?.(undefined);
+              }}
+              aria-label="Close step list"
+              className="flex items-center justify-center w-8 h-8 rounded-[4px] border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+            >
+              <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
-      <div
-        className="flex-1 overflow-y-auto py-2 min-h-0 flex flex-col gap-[1px] [&::-webkit-scrollbar]:hidden"
-        style={{
-          scrollbarWidth: 'none',
-          msOverflowStyle: 'none',
-        }}
-      >
-        {topLevelSteps.map((step) => {
-          const isSelected = effectiveSelectedStepId === step.id;
-          return (
-          <button
-            key={step.id}
-            type="button"
-            onClick={() => handleStepClick(step)}
-            aria-pressed={isSelected}
-            data-selected={isSelected}
-            className="w-full px-5 py-3 min-h-[60px] border-0 bg-transparent text-left cursor-pointer transition-colors duration-[var(--transition-base)] border-l-4 border-l-transparent flex items-center gap-3 hover:bg-[var(--color-bg-hover-light)] focus:bg-[var(--color-bg-hover-light)] data-[selected=true]:!bg-[var(--color-bg-hover-light)] data-[selected=true]:!border-l-[var(--color-primary)] data-[selected=true]:font-medium"
+
+      <div className="flex-1 flex min-h-0">
+        {/* Left vertical tabs */}
+        <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
+          <StepTabs activeTab={activeTab} onTabChange={setActiveTab} orientation="vertical" />
+        </aside>
+
+        {/* Right content area */}
+        <div className="flex-1 relative overflow-hidden">
+          <div
+            ref={scrollContainerRef}
+            className="h-full overflow-y-auto py-3 px-[40px] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
           >
-            <Typography
-              variant="body-sm"
-              as="span"
-              className="text-sm text-[var(--color-text-primary)] leading-6 flex-1 break-words"
-            >
-              {getStepDisplayTitle(step)}
-            </Typography>
-            {isSelected && (
-              <img
-                src={arrowNarrowRightIcon}
-                alt=""
-                width="16"
-                height="16"
-                aria-hidden="true"
-                className="shrink-0"
-              />
-            )}
-          </button>
-          );
-        })}
+            {renderConfigContent()}
+          </div>
+          <div
+            className="absolute right-0 w-[2px] bg-[#DFE7E8] pointer-events-none"
+            style={{
+              top: `${scrollIndicatorTop}px`,
+              height: INDICATOR_HEIGHT,
+              transition: 'top 100ms',
+            }}
+          />
+        </div>
       </div>
     </div>
   );

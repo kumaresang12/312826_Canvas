@@ -2,10 +2,7 @@ import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
-import type {
-  StrategyFlowStep,
-  StrategyFlowStepUser,
-} from '../utils/journeyFlowTypes';
+import type { StrategyFlowStep, StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import StepAgent from './StepAgent';
@@ -15,7 +12,7 @@ import StepOverview, {
   type Step,
   type StepOverviewFormData,
 } from './StepOverview';
-import StepTabs, { type StepTabId } from './StepTabs';
+import type { StepTabId } from './StepTabs';
 import StepUsers from './StepUsers';
 
 interface StepConfigPanelProps {
@@ -33,7 +30,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   stepId,
   phaseId: _phaseId,
   step: _stepProp,
-  onClose,
+  onClose: _onClose,
 }) => {
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
 
@@ -43,7 +40,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     return storeDocument.steps.find((s) => s.id === stepId) ?? null;
   }, [storeDocument, stepId]);
 
-  const [activeTab, setActiveTab] = useState<StepTabId>('overview');
+  const [activeTab, _setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
   );
@@ -77,9 +74,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       if (stepId) {
         updateDocument((prev) => ({
           ...prev,
-          steps: prev.steps.map((s) =>
-            s.id === stepId ? { ...s, users } : s
-          ),
+          steps: prev.steps.map((s) => (s.id === stepId ? { ...s, users } : s)),
         }));
       }
     },
@@ -174,8 +169,6 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     <div className="h-full flex flex-col overflow-hidden rounded-lg bg-bg-muted/70 font-sans">
       <div className="px-6 pb-0 border-b border-border-muted">
         <div className="-mx-6 h-px bg-border-muted" />
-
-        <StepTabs activeTab={activeTab} onTabChange={setActiveTab} onClose={onClose} />
       </div>
 
       {/* Content */}
