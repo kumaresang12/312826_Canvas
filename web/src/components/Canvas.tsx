@@ -140,7 +140,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
   const handleNewDocTab = () => {
     const id = `tab-${Date.now()}`;
-    setDocTabs((prev) => [...prev, { id, title: 'Untitled' }]);
+    setDocTabs((prev) => [...prev, { id, title: 'New Tab' }]);
     setActiveDocTabId(id);
   };
 
