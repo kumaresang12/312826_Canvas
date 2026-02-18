@@ -44,7 +44,7 @@ def _require_tenant_and_user(
 
 
 @router.post(
-    "/",
+    "",
     response_model=ChatSessionResponse,
     status_code=status.HTTP_201_CREATED,
 )
@@ -194,39 +194,29 @@ async def update_chat_session_handler(
 
 
 @router.get(
-    "/",
+    "",
     status_code=status.HTTP_200_OK,
 )
-async def get_chat_session_handler(
+async def list_chat_sessions_handler(
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Retrieve all chat sessions for the authenticated user.
-
-    The user_id and tenant_id are extracted from the access token in the Authorization header.
-    Returns a list of all chat sessions for the user and tenant.
-
-    Args:
-        credentials: Authorization bearer token (extracts user_id and tenant_id)
-
-    Returns:
-        List of ChatSessionResponse objects for the user
-    """
+    """Return chat sessions for the authenticated tenant and user."""
     try:
-        # Extract user_id and tenant_id from access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
+
         logger.info(
-            "Retrieving all chat sessions for tenant=%s, user=%s", tenant_id, user_id
+            "Listing chat sessions for tenant=%s, user=%s", tenant_id, user_id
         )
 
-        # Retrieve all chat_sessions from DB for this user and tenant
-        rows = get_chat_sessions_for_user(tenant_id, user_id)
+        rows = list_chat_sessions_for_user(tenant_id=tenant_id, user_id=user_id)
 
-        chat_sessions = [
+        return [
             ChatSessionResponse(
                 chat_id=row["chat_id"],
                 project_id=row["project_id"],
                 tenant_id=row["tenant_id"],
                 user_id=row["user_id"],
+                title=row.get("title"),
                 status=row["status"],
                 memory_id=row["memory_id"],
                 created_at=row["created_at"],
@@ -235,33 +225,16 @@ async def get_chat_session_handler(
             for row in rows
         ]
 
-        logger.info(
-            "Retrieved %d chat sessions for tenant=%s, user=%s",
-            len(chat_sessions),
-            tenant_id,
-            user_id,
-        )
-
-        # Return the list of chat sessions
-        return {"data": chat_sessions, "count": len(chat_sessions)}
-
     except HTTPException:
-        # Re-raise HTTPException as-is
         raise
 
-    except ValueError as e:
-        logger.warning("Token validation failed: %s", e)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=str(e),
-        ) from e
-
     except Exception as exc:
-        logger.error("Failed to retrieve chat session: %s", exc)
+        logger.error("Failed to list chat sessions: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat session retrieval failed: {exc!s}",
+            detail=f"Chat sessions list failed: {exc!s}",
         ) from exc
+
 
 
 @router.get(
@@ -353,48 +326,6 @@ async def get_chat_session_by_id_handler(
         ) from exc
 
 
-@router.get(
-    "/chat-sessions",
-    response_model=list[ChatSessionResponse],
-    status_code=status.HTTP_200_OK,
-)
-async def list_chat_sessions_handler(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
-):
-    """Return chat sessions for the authenticated tenant and user."""
-    try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
-
-        logger.info(
-            "Listing chat sessions for tenant=%s, user=%s", tenant_id, user_id
-        )
-
-        rows = list_chat_sessions_for_user(tenant_id=tenant_id, user_id=user_id)
-
-        return [
-            ChatSessionResponse(
-                chat_id=row["chat_id"],
-                project_id=row["project_id"],
-                tenant_id=row["tenant_id"],
-                user_id=row["user_id"],
-                title=row.get("title"),
-                status=row["status"],
-                memory_id=row["memory_id"],
-                created_at=row["created_at"],
-                last_activity_at=row["last_activity_at"],
-            )
-            for row in rows
-        ]
-
-    except HTTPException:
-        raise
-
-    except Exception as exc:
-        logger.error("Failed to list chat sessions: %s", exc)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Chat sessions list failed: {exc!s}",
-        ) from exc
 
 
 @router.post(
@@ -455,7 +386,7 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
 
         # Log message to conversation history
-        log_conversation_message(
+        user_message_id = log_conversation_message(
             chat_id=chat_id,
             project_id=project_id,
             tenant_id=tenant_id,
@@ -472,6 +403,7 @@ async def stream_chat_handler(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
+                user_message_id=user_message_id,
             ),
             media_type="text/event-stream",
         )

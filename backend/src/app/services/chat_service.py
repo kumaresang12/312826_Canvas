@@ -41,6 +41,7 @@ def create_chat_session(
             chat_session = ChatSession(
                 tenant_id=tenant_id,
                 user_id=user_id,
+                title="",
                 status=status,
                 memory_id=UUID(memory_id) if memory_id else None,
                 project_id=UUID(project_id) if project_id else None,
@@ -193,23 +194,22 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
     Returns:
         List of chat_session rows as dictionaries
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
-                FROM chat_session
-                WHERE tenant_id = %s AND user_id = %s
-                ORDER BY last_activity_at DESC NULLS LAST, created_at DESC
-                """,
-                (tenant_id, user_id),
+        with Session(engine) as session:
+            # Query for chat sessions
+            statement = (
+                select(ChatSession)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .order_by(
+                    desc(ChatSession.last_activity_at),
+                    desc(ChatSession.created_at)
+                )
             )
-            rows = cur.fetchall() or []
-
-        return [ChatSession.model_validate(row).model_dump() for row in rows]
+            result = session.exec(statement)
+            chat_sessions = result.all()
+            
+            return [cs.model_dump(mode="json") for cs in chat_sessions]
 
     except Exception as e:
         logger.error(
@@ -222,11 +222,6 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
         raise DatabaseError(
             message="Failed to list chat sessions", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
     """Retrieve a single chat_session by chat_id, tenant_id, and user_id.
@@ -464,6 +459,84 @@ def format_conversation_context(message: str, chat_id: UUID, tenant_id: str) -> 
     return messages
 
 
+def update_user_message_with_ih_payload(
+    user_message_id: str,
+    payload: dict,
+) -> None:
+    """Update a user's conversation_history record with the IH payload in system_event.
+    
+    Args:
+        user_message_id: UUID of the user's message to update
+        payload: Integration Hub request payload to store
+    """
+    try:
+        with Session(engine) as session:
+            statement = select(ConversationHistory).where(
+                ConversationHistory.message_id == UUID(user_message_id)
+            )
+            result = session.exec(statement)
+            conversation_record = result.first()
+            
+            if conversation_record:
+                conversation_record.system_event = payload
+                session.add(conversation_record)
+                session.commit()
+                logger.info(
+                    "Updated user message %s with IH payload in system_event",
+                    user_message_id,
+                )
+            else:
+                logger.warning(
+                    "User message %s not found for IH payload update",
+                    user_message_id,
+                )
+    except Exception as e:
+        logger.error(
+            "Failed to update user message with IH payload: %s",
+            e,
+            exc_info=True,
+        )
+
+
+def update_journey_message_with_system_event(
+    journey_message_id: str,
+    system_event: dict,
+) -> None:
+    """Update a journey message's conversation_history record with system_event data.
+    
+    Args:
+        journey_message_id: UUID of the journey message to update
+        system_event: System event data containing journey creation details
+    """
+    try:
+        with Session(engine) as session:
+            statement = select(ConversationHistory).where(
+                ConversationHistory.message_id == UUID(journey_message_id)
+            )
+            result = session.exec(statement)
+            conversation_record = result.first()
+            
+            if conversation_record:
+                conversation_record.system_event = system_event
+                session.add(conversation_record)
+                session.commit()
+                logger.info(
+                    "Updated journey message %s with system_event data",
+                    journey_message_id,
+                )
+            else:
+                logger.warning(
+                    "Journey message %s not found for system_event update",
+                    journey_message_id,
+                )
+    except Exception as e:
+        logger.error(
+            "Failed to update journey message with system_event: %s",
+            e,
+            exc_info=True,
+        )
+
+
 async def stream_and_log_chat_completion(
     message: str,
     chat_id: UUID,
@@ -472,6 +545,7 @@ async def stream_and_log_chat_completion(
     documents: list[dict] | None = None,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
+    user_message_id: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -490,6 +564,7 @@ async def stream_and_log_chat_completion(
         documents: Optional list of document references (e.g. ingestion IDs) to include in the payload for document-aware completions.
         minio_bucket_name: Optional name of the MinIO bucket where documents are stored.
         document_path: Optional path to the document within the MinIO bucket.
+        user_message_id: Optional message_id of the user's message to update with IH payload
 
     Yields:
         Formatted SSE events for frontend consumption
@@ -517,6 +592,10 @@ async def stream_and_log_chat_completion(
         payload["documents"] = documents
 
     logger.info("\n\nPayload: %s\n\n", payload)
+
+    # Update the user's conversation_history record with the IH payload in system_event
+    if user_message_id:
+        update_user_message_with_ih_payload(user_message_id, payload)
 
     headers = {
         "accept": "application/json",
@@ -564,9 +643,9 @@ async def stream_and_log_chat_completion(
                         except Exception:
                             continue
 
-                        # Only process if this is a chunk with content
+                        # Only process if this is a chat completion chunk with content
                         delta = None
-                        if "choices" in event_data and event_data["choices"]:
+                        if event_data.get("object") == "chat.completion.chunk" and event_data.get("choices"):
                             delta = event_data["choices"][0].get("delta", {})
                         content = delta.get("content") if delta else None
 
@@ -861,7 +940,7 @@ async def stream_and_log_chat_completion(
                             # Handle stream_end event
                             if event_type == "stream_end":
                                 # Process accumulated responses before yielding stream_end
-                                journey_id = await handleIHResponse(
+                                journey_id, journey_message_id = await handleIHResponse(
                                     chatResponse=chatResponse,
                                     journeyJson=journeyJson,
                                     raw_journeyJson=raw_journeyJson,
@@ -874,7 +953,7 @@ async def stream_and_log_chat_completion(
                                     document_path=document_path,
                                 )
 
-                                # If journey was created, yield system_generated event
+                                # If journey was created, yield system_generated event and update journey message
                                 if journey_id:
                                     system_event = {
                                         "type": "system_generated",
@@ -884,6 +963,14 @@ async def stream_and_log_chat_completion(
                                             "message": "Journey created successfully and event sent to browser",
                                         },
                                     }
+                                    
+                                    # Update the journey message with system_event data
+                                    if journey_message_id:
+                                        update_journey_message_with_system_event(
+                                            journey_message_id,
+                                            system_event,
+                                        )
+                                    
                                     yield f"data: {json.dumps(system_event)}\n\n"
                                     logger.info(
                                         "Yielded journey_created system event: journey_id=%s",
@@ -894,8 +981,8 @@ async def stream_and_log_chat_completion(
                                 yield f"data: {json.dumps({'type': 'stream_end'})}\n\n"
                                 continue
 
-                            # Check for finish_reason "stop" - triggers skip of next 2 events
-                            if "choices" in event_data and event_data["choices"]:
+                            # Process chat completion chunks with content and journey mode markers
+                            if event_data.get("object") == "chat.completion.chunk" and event_data.get("choices"):
                                 delta = event_data["choices"][0].get("delta", {})
                                 finish_reason = event_data["choices"][0].get(
                                     "finish_reason"
@@ -951,23 +1038,43 @@ async def stream_and_log_chat_completion(
         raise
                         
 def update_chat_session_title(chat_id: str, title: str):
-    conn = None
-    try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE chat_session SET title = %s WHERE chat_id = %s",
-                (title, chat_id)
-            )
-        conn.commit()
-    except Exception as e:
-        logger.error("Failed to update chat_session title: %s", e, exc_info=True)
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
-
+    """Update the title of a chat session.
     
+    Args:
+        chat_id: UUID of the chat session
+        title: New title to set
+    """
+    try:
+        with Session(engine) as session:
+            # Query for the chat session
+            statement = select(ChatSession).where(
+                ChatSession.chat_id == UUID(chat_id)
+            )
+            result = session.exec(statement)
+            chat_session = result.first()
+            
+            if chat_session:
+                chat_session.title = title
+                session.add(chat_session)
+                session.commit()
+                
+                logger.info(
+                    "Updated chat_session title: chat_id=%s, title=%s",
+                    chat_id,
+                    title,
+                )
+            else:
+                logger.warning(
+                    "Chat session not found for title update: chat_id=%s",
+                    chat_id,
+                )
+    except Exception as e:
+        logger.error(
+            "Failed to update chat_session title for %s: %s",
+            chat_id,
+            e,
+            exc_info=True,
+        )
 
 
 async def handleIHResponse(
@@ -981,7 +1088,7 @@ async def handleIHResponse(
     journey_created_event_received: bool = False,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
-) -> UUID | None:
+) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
     This function processes the chat response and journey JSON,
@@ -996,7 +1103,7 @@ async def handleIHResponse(
         model_used: Model used for the response
 
     Returns:
-        journey_id if a journey was created, None otherwise
+        Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
     """
     logger.info(
         "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d, journey_created_event_received=%s",
@@ -1007,6 +1114,7 @@ async def handleIHResponse(
     )
 
     journey_id = None
+    journey_message_id = None
 
     # Process chatResponse - trim out ```json...``` blocks
     if chatResponse:
@@ -1051,9 +1159,9 @@ async def handleIHResponse(
         if json_match:
             extracted_json = json_match.group(1).strip()
 
-            # Log the journey JSON to conversation history
+            # Log the journey JSON to conversation history and capture message_id
             token_count = _estimate_token_count(extracted_json)
-            log_conversation_message(
+            journey_message_id = log_conversation_message(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
@@ -1067,8 +1175,9 @@ async def handleIHResponse(
                 document_path=document_path,
             )
             logger.info(
-                "Logged journey JSON: chat_id=%s, length=%d",
+                "Logged journey JSON: chat_id=%s, message_id=%s, length=%d",
                 chat_id,
+                journey_message_id,
                 len(extracted_json),
             )
 
@@ -1087,7 +1196,7 @@ async def handleIHResponse(
                     exc_info=True,
                 )
 
-    return journey_id
+    return journey_id, journey_message_id
 
 
 def tenant_exists(tenant_id: str) -> bool:
@@ -1221,6 +1330,8 @@ def log_conversation_message(
                 type=message_type,
                 model_used=model_used,
                 token_count=token_count,
+                minio_bucket_name=minio_bucket_name,
+                document_path=document_path,
                 created_at=datetime.now(timezone.utc),
             )
             

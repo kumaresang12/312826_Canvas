@@ -94,7 +94,7 @@ export function useCreateChatSession() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions/`, {
+    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
