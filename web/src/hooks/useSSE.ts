@@ -7,12 +7,15 @@ export interface SSEMessage {
     | 'stream_start'
     | 'content'
     | 'stream_end'
+    | 'stream_end'
+    | 'strem_end'
     | 'error'
     | 'system_generated'
     | 'upload_complete';
   content?: string;
   error?: string;
   file_name?: string;
+  object_path?: string; // From upload_complete event (backend sends snake_case)
   metadata?: {
     event?: string;
     journey_id?: string;
@@ -25,8 +28,7 @@ export interface SSEMessage {
 }
 
 export interface UseSSEOptions {
-  /** Optional; stream API uses only chatSessionId. Kept for backward compatibility. */
-  projectId?: string;
+  projectId: string;
   chatSessionId: string;
   onMessage?: (message: SSEMessage) => void;
   onComplete?: () => void;
@@ -59,7 +61,7 @@ const USE_MOCK_STREAM =
  * Can be configured to use mock streaming via VITE_USE_MOCK_STREAM env var
  */
 export function useSSE(options: UseSSEOptions): UseSSEReturn {
-  const { chatSessionId, onMessage, onComplete, onError, enabled = true } = options;
+  const { projectId, chatSessionId, onMessage, onComplete, onError, enabled = true } = options;
   const [isStreaming, setIsStreaming] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -77,7 +79,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       // Close any existing stream
       stopStream();
 
-      if (!enabled || !chatSessionId) {
+      if (!enabled || !projectId || !chatSessionId) {
         return;
       }
 
@@ -108,7 +110,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       // Real API: use fetch with ReadableStream
       try {
         // Use fetch with ReadableStream for POST requests
-        const streamUrl = `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
+        const streamUrl = `${API_BASE_URL}/v1/projects/${projectId}/chat-sessions/${chatSessionId}/stream`;
         const response = await fetch(streamUrl, {
           method: 'POST',
           headers: {
@@ -218,8 +220,8 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     // The stream may not be fully complete—stream_end may follow, and content chunks can still
                     // arrive after this event. We clear streaming state here so the UI does not stay stuck
                     // waiting for a final stream_end that might be delayed or missing.
-                    setIsStreaming(false);
-                    onComplete?.();
+                    // setIsStreaming(false);
+                    // onComplete?.();
 
                     // Do NOT pass to onMessage - system events should not appear in chat
                     continue;
@@ -232,7 +234,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   }
 
                   // Handle stream_end
-                  if (data.type === 'stream_end') {
+                  if (data.type === 'stream_end' || data.type === 'strem_end') {
                     setIsStreaming(false);
                     onComplete?.();
                     reader.cancel();
@@ -282,11 +284,11 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         onError?.(streamError);
       }
     },
-    [chatSessionId, enabled, onMessage, onComplete, onError, stopStream]
+    [projectId, chatSessionId, enabled, onMessage, onComplete, onError, stopStream]
   );
 
   // Cleanup on unmount only
-  // Don't cleanup when chatSessionId changes - let the stream complete naturally
+  // Don't cleanup when projectId/chatSessionId changes - let the stream complete naturally
   // The startStream function already handles closing existing streams before starting new ones
   useEffect(() => {
     return () => {

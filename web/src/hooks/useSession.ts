@@ -37,17 +37,27 @@ export type MessagePart =
   | { type: 'text'; value: string }
   | { type: 'metadata'; value: FormMetadata };
 
+/** File upload item for user messages (file-only flow) */
+export interface FileUploadItem {
+  fileName: string;
+  uploading: boolean;
+  objectPath?: string;
+}
+
 export interface ChatMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string; // Kept for backward compatibility, but parts is the source of truth
   parts?: MessagePart[]; // Sequential parts preserving stream order (text + metadata)
+  fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
   timestamp: Date;
   isStreaming?: boolean; // Indicates if message is currently being streamed
   preMetadataText?: string; // DEPRECATED: Use parts instead
   postMetadataText?: string; // DEPRECATED: Use parts instead
   structuredData?: {
     steps?: StepItem[];
+    strategyFlow?: unknown;
+    journeyEvent?: unknown;
   }; // Parsed JSON structure (e.g., steps array)
   isFinal?: boolean; // Indicates if message is complete (streaming finished, no pending metadata)
   metadataSubmitted?: boolean; // Indicates if metadata form has been submitted
@@ -66,7 +76,10 @@ interface UseSessionReturn {
   retry: () => Promise<void>;
   sendMessage: (content: string) => Promise<void>;
   isStreaming: boolean;
-  handleMetadataSubmit: (messageId: string) => void; // Handler for metadata form submission
+  handleMetadataSubmit: (messageId: string) => void;
+  addFileUploadMessages: (files: File[]) => void;
+  startUploadStream: () => void;
+  processSSEMessage: (event: SSEMessage) => void;
 }
 
 /**
@@ -74,18 +87,14 @@ interface UseSessionReturn {
  * Handles initialization, resumption, and state management
  */
 export const useSession = (): UseSessionReturn => {
-  const params = useParams<{
-    sessionId?: string;
-    journeyId?: string;
-    projectId?: string;
-    chatSessionId?: string;
-  }>();
+  const params = useParams<{ sessionId?: string; journeyId?: string; projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
+  const [isUploadStreaming, setIsUploadStreaming] = useState(false);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -104,24 +113,14 @@ export const useSession = (): UseSessionReturn => {
   const isInsideJsonBlockRef = useRef<boolean>(false); // Whether currently inside ```json code block
   const streamEndedRef = useRef<boolean>(false); // True once the thinking phase ends (onComplete ran, e.g. after system_generated); keeps thinking loader hidden
 
-  // Extract route params (playground can be keyed by projectId or chatSessionId)
+  // Extract route params
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
-  const locationState = location.state as {
-    sessionId?: string;
-    initialMessage?: string;
-    projectId?: string;
-  } | null;
-  const projectId =
-    params.projectId ||
-    locationState?.projectId ||
-    searchParams.get('projectId') ||
-    undefined;
+  const projectId = params.projectId || searchParams.get('projectId') || undefined;
+
+  // Get sessionId and initial message from navigation state (preferred) or URL query param (fallback)
+  const locationState = location.state as { sessionId?: string; initialMessage?: string } | null;
   const sessionId =
-    params.chatSessionId ||
-    locationState?.sessionId ||
-    params.sessionId ||
-    searchParams.get('sessionId') ||
-    undefined;
+    locationState?.sessionId || params.sessionId || searchParams.get('sessionId') || undefined;
   const initialMessage =
     locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
 
@@ -441,6 +440,7 @@ export const useSession = (): UseSessionReturn => {
     if (!session || !messageId) return;
 
     streamEndedRef.current = true;
+    setIsUploadStreaming(false);
 
     // Hide thinking loader immediately when stream ends (message content may still be typing)
     setSession((prev) => {
@@ -699,16 +699,73 @@ export const useSession = (): UseSessionReturn => {
     typeNext();
   }, []);
 
+  // Update last user message with file uploads when upload_complete arrives
+  const updateLastUploadingFileMessage = useCallback(
+    (payload: { uploading: boolean; objectPath?: string; fileName: string }) => {
+      setSession((prev) => {
+        if (!prev) return prev;
+        // Find last user message with fileUploads
+        for (let i = prev.messages.length - 1; i >= 0; i--) {
+          const msg = prev.messages[i];
+          if (msg.role !== 'user' || !msg.fileUploads?.length) continue;
+          const idx = msg.fileUploads.findIndex((f) => f.fileName === payload.fileName);
+          if (idx === -1) continue;
+          const updated = [...prev.messages];
+          const uploads = [...msg.fileUploads];
+          uploads[idx] = {
+            ...uploads[idx],
+            uploading: payload.uploading,
+            objectPath: payload.objectPath,
+          };
+          updated[i] = { ...msg, fileUploads: uploads };
+          return { ...prev, messages: updated };
+        }
+        return prev;
+      });
+    },
+    []
+  );
+
   // SSE integration for streaming responses
   const handleSSEMessage = useCallback(
     (sseMessage: SSEMessage) => {
       if (!session) return;
 
-      // UPLOAD COMPLETE: notify chat panel to mark file uploaded
+      // UPLOAD COMPLETE: update last file bubble (do not return; stream_start follows)
       if (sseMessage.type === 'upload_complete' && sseMessage.file_name != null) {
-        window.dispatchEvent(
-          new CustomEvent('chat-upload-complete', { detail: { file_name: sseMessage.file_name } })
-        );
+        updateLastUploadingFileMessage({
+          uploading: false,
+          objectPath: sseMessage.object_path,
+          fileName: sseMessage.file_name,
+        });
+        // DO NOT return - stream_start comes next
+      }
+
+      // STREAM START (e.g. from upload response for 2nd+ file): ensure assistant message exists
+      if (sseMessage.type === 'stream_start' && !streamingMessageIdRef.current && session) {
+        const assistantMessageId = `assistant-${Date.now()}`;
+        const assistantMessage: ChatMessage = {
+          id: assistantMessageId,
+          role: 'assistant',
+          content: '',
+          parts: [],
+          timestamp: new Date(),
+          isStreaming: true,
+        };
+        streamingMessageIdRef.current = assistantMessageId;
+        streamingBufferRef.current = '';
+        streamingPartsRef.current = [];
+        typingQueueRef.current = [];
+        isTypingRef.current = false;
+        setSession((prev) => {
+          if (!prev) return prev;
+          const updated = {
+            ...prev,
+            messages: [...prev.messages, assistantMessage],
+          };
+          storeSessionData(updated.sessionId, updated);
+          return updated;
+        });
         return;
       }
 
@@ -847,7 +904,7 @@ export const useSession = (): UseSessionReturn => {
         processTypingQueue();
       }
     },
-    [session, handleSSEComplete, processTypingQueue]
+    [session, handleSSEComplete, processTypingQueue, updateLastUploadingFileMessage]
   );
 
   const handleSSEError = useCallback(
@@ -861,11 +918,12 @@ export const useSession = (): UseSessionReturn => {
 
   // Use SSE hook for streaming (always call hook, but disable when not needed)
   const { isStreaming, startStream, stopStream } = useSSE({
+    projectId: session?.projectId || projectId || '',
     chatSessionId: session?.sessionId || '',
     onMessage: handleSSEMessage,
     onComplete: handleSSEComplete,
     onError: handleSSEError,
-    enabled: !!session?.sessionId,
+    enabled: !!session?.sessionId && !!(session?.projectId || projectId),
   });
 
   // Enhanced sendMessage that actually starts the stream
@@ -924,6 +982,74 @@ export const useSession = (): UseSessionReturn => {
       }
     },
     [session, startStream]
+  );
+
+  // File upload: add user message with file bubbles (before upload starts)
+  const addFileUploadMessages = useCallback((files: File[]) => {
+    const fileUploads = files.map((f) => ({
+      fileName: f.name,
+      uploading: true,
+      objectPath: undefined as string | undefined,
+    }));
+    const userMessage: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: '',
+      fileUploads,
+      timestamp: new Date(),
+    };
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = {
+        ...prev,
+        messages: [...prev.messages, userMessage],
+      };
+      storeSessionData(updated.sessionId, updated);
+      return updated;
+    });
+  }, []);
+
+  // File upload: add assistant placeholder and prepare for SSE from upload response
+  const startUploadStream = useCallback(() => {
+    const assistantMessageId = `assistant-${Date.now()}`;
+    const assistantMessage: ChatMessage = {
+      id: assistantMessageId,
+      role: 'assistant',
+      content: '',
+      parts: [],
+      timestamp: new Date(),
+      isStreaming: true,
+    };
+    streamingBufferRef.current = '';
+    streamingContentRef.current = '';
+    streamingPartsRef.current = [];
+    if (metadataDetectorRef.current) {
+      resetMetadataDetector(metadataDetectorRef.current);
+      metadataDetectorRef.current = null;
+    }
+    isInsideJsonBlockRef.current = false;
+    streamEndedRef.current = false;
+    streamingMessageIdRef.current = assistantMessageId;
+    typingQueueRef.current = [];
+    isTypingRef.current = false;
+    setIsUploadStreaming(true);
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = {
+        ...prev,
+        messages: [...prev.messages, assistantMessage],
+      };
+      storeSessionData(updated.sessionId, updated);
+      return updated;
+    });
+  }, []);
+
+  // Expose handleSSEMessage for upload response SSE (ChatPanel feeds events from upload POST response)
+  const processSSEMessage = useCallback(
+    (event: SSEMessage) => {
+      handleSSEMessage(event);
+    },
+    [handleSSEMessage]
   );
 
   // Cleanup streaming on unmount or when sessionId actually changes (not just session object reference)
@@ -1120,7 +1246,10 @@ export const useSession = (): UseSessionReturn => {
     resumeSession,
     retry,
     sendMessage: sendMessageWithStream,
-    isStreaming,
+    isStreaming: isStreaming || isUploadStreaming,
     handleMetadataSubmit,
+    addFileUploadMessages,
+    startUploadStream,
+    processSSEMessage,
   };
 };
