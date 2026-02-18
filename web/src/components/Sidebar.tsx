@@ -3,10 +3,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
-import { ROUTE_PATHS } from '../router/routes';
 // Using static mock projects for sidebar to avoid runtime API errors
 import { useAuth } from '../auth/hooks/useAuth';
 import folderCheckIcon from '../icons/folder-check.svg';
+import { ROUTE_PATHS } from '../router/routes';
 
 const AVATAR_IMAGE = '/images/user_avatar.svg';
 const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
@@ -154,7 +154,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
             : 'w-[var(--size-sidebar-expanded)] bg-[var(--color-bg-white)] border-r border-[var(--color-border-light)]'
         }
       `}
-      >
+    >
       {/* Main Content */}
       <div
         className={`
@@ -173,7 +173,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               className="flex items-center gap-[var(--spacing-sm)] text-[var(--color-text-primary)]"
               aria-label="Reinvention.AI home"
             >
-              <img src={SIDEBAR_LOGO} alt="" className="h-[var(--size-header-logo)] w-auto" aria-hidden />
+              <img
+                src={SIDEBAR_LOGO}
+                alt=""
+                className="h-[var(--size-header-logo)] w-auto"
+                aria-hidden
+              />
               <span className="text-[var(--font-size-h3)] font-normal text-[var(--color-text-primary)]">
                 <span className="font-semibold">RE</span>INVENTION.AI
               </span>
@@ -416,14 +421,24 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               <div
                 className="p-[4px] rounded-full flex-shrink-0 border border-transparent box-border"
                 style={{
-                  backgroundImage: 'linear-gradient(#fff, #fff), linear-gradient(180deg, rgba(183, 168, 249, 1), rgba(255, 210, 212, 1))',
+                  backgroundImage:
+                    'linear-gradient(#fff, #fff), linear-gradient(180deg, rgba(183, 168, 249, 1), rgba(255, 210, 212, 1))',
                   backgroundOrigin: 'padding-box, border-box',
                   backgroundClip: 'padding-box, border-box',
                 }}
               >
                 <div className="w-[calc(var(--size-sidebar-avatar)+5px)] h-[calc(var(--size-sidebar-avatar)+5px)] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
-                  <img src={AVATAR_IMAGE} alt="User" className="absolute inset-0 w-full h-full object-cover rounded-full block" />
-                  <img src={ELLIPSE_BORDER_IMAGE} alt="" aria-hidden className="absolute inset-0 w-full h-full object-contain rounded-full pointer-events-none" />
+                  <img
+                    src={AVATAR_IMAGE}
+                    alt="User"
+                    className="absolute inset-0 w-full h-full object-cover rounded-full block"
+                  />
+                  <img
+                    src={ELLIPSE_BORDER_IMAGE}
+                    alt=""
+                    aria-hidden
+                    className="absolute inset-0 w-full h-full object-contain rounded-full pointer-events-none"
+                  />
                   <div className="absolute bottom-0 right-0 w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full" />
                 </div>
               </div>
@@ -456,7 +471,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       <button
         className={`
           collapse-toggle
-          absolute top-1/2 -translate-y-1/2 w-[35px] h-[35px] 
+          absolute top-1/2 -translate-y-1/2 w-[25px] h-[25px] 
           bg-[#1A2842] border border-[#1A2842]
           rounded-full flex items-center justify-center cursor-pointer overflow-hidden
           text-[var(--color-text-secondary)] shadow-md z-10

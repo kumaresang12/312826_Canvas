@@ -6,7 +6,7 @@
  * - Columns: auto (sidebar) 1fr (canvas) 423px (chat)
  */
 
-.app-shell {
+ .app-shell {
   display: grid;
   grid-template-rows: var(--size-header-height) 1fr;
   grid-template-columns: auto 1fr;
