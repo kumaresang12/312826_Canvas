@@ -436,7 +436,7 @@ def format_conversation_context(message: str, chat_id: UUID, tenant_id: str) -> 
         List of message dictionaries with 'role' and 'content' keys.
     """
     # Retrieve conversation history
-    history = get_conversation_history(str(chat_id), tenant_id)
+    history = get_conversation_history_with_raw_content(str(chat_id), tenant_id)
     
     # Build messages array with full conversation history, normalizing role
     messages = []
@@ -446,7 +446,7 @@ def format_conversation_context(message: str, chat_id: UUID, tenant_id: str) -> 
             continue  # skip invalid roles
         messages.append({
             "role": role,
-            "content": msg.get("raw_content") or msg["content"]
+            "content": msg["raw_content"] or msg["content"]
         })
 
     # Add the current user message only if it's not already the last message in history
