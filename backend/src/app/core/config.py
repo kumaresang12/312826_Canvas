@@ -58,7 +58,7 @@ class Settings(BaseSettings):
 
     # MinIO settings
     minio_endpoint: str = Field(
-        default="localhost:9000", description="MinIO server endpoint"
+        default="", description="MinIO server endpoint"
     )
     minio_access_key: str = Field(default="", description="MinIO access key")
     minio_secret_key: str = Field(default="", description="MinIO secret key")

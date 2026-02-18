@@ -1,6 +1,5 @@
 """Service for handling tool-related operations."""
 
-from http import server
 import json
 import logging
 import uuid
@@ -11,15 +10,25 @@ from fastapi import HTTPException, status
 
 from app.core.config import settings
 from app.services.chat_service import get_conversation_history
+from app.utils.minio_client import MinioClient
 
 
 logger = logging.getLogger(__name__)
+
+def _get_minio_client() -> MinioClient:
+    """Create a MinIO client from application settings."""
+    return MinioClient(
+        endpoint=settings.minio_endpoint,
+        access_key=settings.minio_access_key,
+        secret_key=settings.minio_secret_key,
+        secure=settings.minio_secure,
+    )
 
 class ToolsService:
     """Service for handling tool-related operations."""
 
     def __init__(self):
-        pass
+        self.minio_client = _get_minio_client()
 
     async def generate_ppt(self, project_id: str, chat_id: str) -> dict:
         """Generate a PowerPoint presentation from a conversation."""
@@ -34,15 +43,24 @@ class ToolsService:
                 for msg in history
             ]
 
-            # Extract document URLs from messages that have an associated document
-            document_urls = [
-                msg["document_path"]
+            # Extract document_path and minio_bucket_name for messages that have an associated document
+            document_refs = [
+                {
+                    "bucket": msg.get("minio_bucket_name") or settings.minio_bucket_name,
+                    "path": msg["document_path"],
+                }
                 for msg in history
                 if msg.get("document_path")
             ]
 
-            # TODO:Prefix Document URLs with Bucket from conversation_history table to form complete URLs
-
+            # Generate presigned URLs so the tools service can fetch the documents
+            document_urls = [
+                self.minio_client.generate_presigned_url(
+                    bucket_name=ref["bucket"],
+                    object_name=ref["path"],
+                )
+                for ref in document_refs
+            ]
             if not chat_history:
                 raise ValueError("No chat history found for the given chat and project ID")
             

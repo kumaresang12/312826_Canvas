@@ -3,6 +3,8 @@
 import io
 import logging
 
+import boto3
+from botocore.config import Config as BotoConfig
 from minio import Minio
 from minio.error import S3Error
 
@@ -27,15 +29,23 @@ class MinioClient:
         """Initialize the MinIO client."""
         # Strip scheme and trailing slashes — MinIO SDK expects bare host:port
         clean_endpoint = endpoint.strip()
+        scheme = "https" if secure else "http"
+        bare_host = clean_endpoint
         for prefix in ("https://", "http://"):
-            if clean_endpoint.lower().startswith(prefix):
-                clean_endpoint = clean_endpoint[len(prefix) :]
+            if bare_host.lower().startswith(prefix):
+                scheme = prefix.rstrip(":/")
+                bare_host = bare_host[len(prefix) :]
                 break
-        clean_endpoint = clean_endpoint.rstrip("/")
+        bare_host = bare_host.rstrip("/")
 
-        logger.info("Initializing MinIO client")
+        # Store credentials & endpoint for boto3 presigned-URL generation
+        self._access_key = access_key
+        self._secret_key = secret_key
+        self.endpoint_url = f"{scheme}://{bare_host}"
+
+        logger.info("Initializing MinIO client with endpoint: %s", self.endpoint_url)
         self.client = Minio(
-            clean_endpoint,
+            bare_host,
             access_key=access_key,
             secret_key=secret_key,
             secure=secure,
@@ -141,3 +151,40 @@ class MinioClient:
                     response.close()
                 finally:
                     response.release_conn()
+
+    def generate_presigned_url(
+        self, bucket_name: str, object_name: str, expires_in: int = 3600
+    ) -> str:
+        """Generate a presigned URL for the specified object using boto3.
+        """
+        try:
+            s3 = boto3.client(
+                "s3",
+                endpoint_url=self.endpoint_url,
+                aws_access_key_id=self._access_key,
+                aws_secret_access_key=self._secret_key,
+                config=BotoConfig(signature_version="s3v4"),
+                region_name="us-east-1",
+            )
+
+            url = s3.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": bucket_name, "Key": object_name},
+                ExpiresIn=expires_in,
+            )
+
+            logger.info(
+                "Generated presigned URL for '%s/%s' (expires in %d seconds).",
+                bucket_name,
+                object_name,
+                expires_in,
+            )
+            return url
+        except Exception as e:
+            logger.error(
+                "Error generating presigned URL for '%s/%s': %s",
+                bucket_name,
+                object_name,
+                e,
+            )
+            raise
