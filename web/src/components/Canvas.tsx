@@ -1,15 +1,6 @@
-import { EllipseLoader, IconButton } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useState } from 'react';
-import {
-  MdAccountTree,
-  MdDescription,
-  MdDownload,
-  MdFullscreen,
-  MdFullscreenExit,
-  MdPersonAdd,
-  MdShare,
-  MdVisibility,
-} from 'react-icons/md';
+import { EllipseLoader } from '@reinvention-ai/canvas-core';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { MdAdd, MdClose } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
@@ -41,7 +32,16 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type CanvasTab = 'journey-canvas' | 'preview';
+type DocTab = { id: string; title: string };
+type ViewTab = 'journey-canvas' | 'preview';
+
+const TOPBAR_ACTIONS = [
+  { key: 'save', src: '/images/journey-save.svg', ariaLabel: 'Save' },
+  { key: 'users', src: '/images/journey-users.svg', ariaLabel: 'Users' },
+  { key: 'share', src: '/images/journey-share.svg', ariaLabel: 'Share' },
+  { key: 'download', src: '/images/journey-download.svg', ariaLabel: 'Download' },
+  { key: 'rocket', src: '/images/journey-rocket.svg', ariaLabel: 'Fullscreen' },
+] as const;
 
 const Canvas: React.FC<CanvasProps> = ({
   isLoading = false,
@@ -51,19 +51,28 @@ const Canvas: React.FC<CanvasProps> = ({
   onFullscreenToggle,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const [activeTab, setActiveTab] = useState<CanvasTab>('journey-canvas');
+  const defaultTitle = sessionTitle || 'Reinvent Strategy - Citibank Account';
+  const [docTabs, setDocTabs] = useState<DocTab[]>(() => [{ id: 'default', title: defaultTitle }]);
+  const [activeDocTabId, setActiveDocTabId] = useState<string>('default');
+  const [viewTab, setViewTab] = useState<ViewTab>('journey-canvas');
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
+  const lastSyncedTitleRef = useRef(defaultTitle);
   const { document: journeyDocument } = useStrategyFlowStore();
 
-  // Reset journeyRunStarted when document changes to a new journey
-  useEffect(() => {
-    if (journeyDocument === null) {
-      setJourneyRunStarted(false);
-    }
-  }, [journeyDocument]);
-
-  // Preview tab enabled only when journey_run_started is received (not on journey_created/document load)
   const isPreviewEnabled = journeyRunStarted;
+
+  // Keep the first/default tab title in sync with session title when it's the only tab (only when title actually changes)
+  useEffect(() => {
+    if (lastSyncedTitleRef.current === defaultTitle) return;
+    lastSyncedTitleRef.current = defaultTitle;
+    setDocTabs((prev) => {
+      if (prev.length === 1 && prev[0].id === 'default') {
+        return [{ id: 'default', title: defaultTitle }];
+      }
+      return prev;
+    });
+  }, [defaultTitle]);
+
   const { projectId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
@@ -97,17 +106,13 @@ const Canvas: React.FC<CanvasProps> = ({
       ).detail;
       if (!meta?.event) return;
 
-      // Enable Preview tab when journey run has started
       if (meta.event === 'journey_run_started') {
         setJourneyRunStarted(true);
       }
 
       // Load journey document when journey_created or journey_updated
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
-        // Reset journey run state when a new journey is created
-        if (meta.event === 'journey_created') {
-          setJourneyRunStarted(false);
-        }
+        if (meta.event === 'journey_created') setJourneyRunStarted(false);
         const journeyId = meta.journey_id ?? meta.journeyId;
         const effectiveProjectId = meta.project_id ?? meta.projectId ?? session?.projectId;
 
@@ -133,6 +138,28 @@ const Canvas: React.FC<CanvasProps> = ({
     onFullscreenToggle?.(newFullscreenState);
   };
 
+  const handleNewDocTab = () => {
+    const id = `tab-${Date.now()}`;
+    setDocTabs((prev) => [...prev, { id, title: 'New Tab' }]);
+    setActiveDocTabId(id);
+  };
+
+  const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
+    e.stopPropagation();
+    setDocTabs((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((t) => t.id !== tabId);
+      if (activeDocTabId === tabId) {
+        const idx = prev.findIndex((t) => t.id === tabId);
+        const newActive = next[Math.max(0, idx - 1)]?.id ?? next[0]?.id;
+        setActiveDocTabId(newActive);
+      }
+      return next;
+    });
+  };
+
+  const handleSelectDocTab = (tabId: string) => setActiveDocTabId(tabId);
+
   const handleShare = useCallback(() => {
     const next = new URLSearchParams(searchParams);
     const panelQuery = serializePanelState();
@@ -153,82 +180,138 @@ const Canvas: React.FC<CanvasProps> = ({
 
   return (
     <main className={`app-canvas ${isFullscreen ? 'app-canvas--fullscreen' : ''}`}>
-      {/* Top bar */}
+      {/* Top bar: Chrome-style doc tabs + new tab, then actions */}
       <div className="app-canvas__topbar">
         <div className="app-canvas__topbar-left">
-          <MdDescription className="app-canvas__document-icon" aria-hidden="true" />
-          <span className="app-canvas__topbar-title">
-            {sessionTitle || 'Reinvent Strategy - Citibank Account'}
-          </span>
-        </div>
-        <div className="app-canvas__topbar-right">
-          <IconButton
-            icon={MdShare}
-            aria-label="Share"
-            size="sm"
-            variant="default"
-            shape="rounded"
-            className="app-canvas__action-icon"
-            onClick={handleShare}
-          />
-          <IconButton
-            icon={MdPersonAdd}
-            aria-label="Add user"
-            size="sm"
-            variant="default"
-            shape="rounded"
-            className="app-canvas__action-icon"
-          />
-          <IconButton
-            icon={MdDownload}
-            aria-label="Download"
-            size="sm"
-            variant="default"
-            shape="rounded"
-            className="app-canvas__action-icon"
-          />
-          <IconButton
-            icon={isFullscreen ? MdFullscreenExit : MdFullscreen}
-            aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
-            size="sm"
-            variant="default"
-            shape="rounded"
-            className="app-canvas__action-icon"
-            onClick={handleFullscreenToggle}
-          />
+          <div className="app-canvas__tab-bar">
+            <div className="app-canvas__doc-tabs" role="tablist" aria-label="Document tabs">
+              {docTabs.map((tab) => (
+                <div
+                  key={tab.id}
+                  role="tab"
+                  aria-selected={activeDocTabId === tab.id}
+                  aria-label={`Document: ${tab.title}`}
+                  title={tab.title}
+                  tabIndex={0}
+                  className={`app-canvas__doc-tab app-canvas__doc-tab--selectable ${activeDocTabId === tab.id ? 'app-canvas__doc-tab--active' : ''}`}
+                  onClick={() => handleSelectDocTab(tab.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleSelectDocTab(tab.id);
+                    }
+                  }}
+                >
+                  <span className="app-canvas__doc-tab-title">{tab.title}</span>
+                  <button
+                    type="button"
+                    className="app-canvas__doc-tab-close"
+                    aria-label={`Close ${tab.title}`}
+                    onClick={(e) => handleCloseDocTab(e, tab.id)}
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <MdClose aria-hidden />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              className="app-canvas__doc-tab-new"
+              aria-label="New tab"
+              title="New tab"
+              onClick={handleNewDocTab}
+            >
+              <MdAdd aria-hidden />
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Main content area: tab toggle (top left) + journey canvas or preview */}
+      {/* Main content area: view toggle (Preview | Journey) | action icons */}
       <div className="app-canvas__content">
-        <div className="app-canvas__content-tabs" role="tablist" aria-label="Canvas view">
-          <button
-            type="button"
-            role="tab"
-            className={`app-canvas__content-tab ${activeTab === 'preview' ? 'app-canvas__content-tab--active' : ''} ${!isPreviewEnabled ? 'app-canvas__content-tab--disabled' : ''}`}
-            onClick={() => isPreviewEnabled && setActiveTab('preview')}
-            aria-selected={activeTab === 'preview'}
-            aria-disabled={!isPreviewEnabled}
-            aria-label="Preview"
-            title={
-              !isPreviewEnabled
-                ? 'Preview will be available once the journey run starts'
-                : 'Preview'
-            }
-          >
-            <MdVisibility className="app-canvas__content-tab-icon" aria-hidden />
-          </button>
-          <button
-            type="button"
-            role="tab"
-            className={`app-canvas__content-tab ${activeTab === 'journey-canvas' ? 'app-canvas__content-tab--active' : ''}`}
-            onClick={() => setActiveTab('journey-canvas')}
-            aria-selected={activeTab === 'journey-canvas'}
-            aria-label="Journey"
-          >
-            <MdAccountTree className="app-canvas__content-tab-icon" aria-hidden />
-            <span className="app-canvas__content-tab-label">Journey</span>
-          </button>
+        <div className="app-canvas__content-actions">
+          <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+            <span
+              className={`app-canvas__view-toggle-label ${viewTab === 'preview' ? 'app-canvas__view-toggle-label--active' : ''} ${!isPreviewEnabled ? 'app-canvas__view-toggle-label--disabled' : ''}`}
+              onClick={() => isPreviewEnabled && setViewTab('preview')}
+              onKeyDown={(e) => {
+                if ((e.key === 'Enter' || e.key === ' ') && isPreviewEnabled) {
+                  e.preventDefault();
+                  setViewTab('preview');
+                }
+              }}
+              role="button"
+              tabIndex={isPreviewEnabled ? 0 : -1}
+              aria-pressed={viewTab === 'preview'}
+              aria-disabled={!isPreviewEnabled}
+              title={!isPreviewEnabled ? 'Preview available when journey run starts' : 'Preview'}
+            >
+              Preview
+            </span>
+            <button
+              type="button"
+              className="app-canvas__view-toggle-switch"
+              role="switch"
+              aria-checked={viewTab === 'journey-canvas'}
+              aria-label="Toggle between Preview and Journey"
+              title="Toggle view"
+              onClick={() =>
+                setViewTab((prev) => (prev === 'journey-canvas' ? 'preview' : 'journey-canvas'))
+              }
+              disabled={!isPreviewEnabled}
+            >
+              <span className="app-canvas__view-toggle-track">
+                <span
+                  className="app-canvas__view-toggle-thumb"
+                  style={{
+                    transform: viewTab === 'preview' ? 'translateX(0)' : 'translateX(100%)',
+                  }}
+                />
+              </span>
+            </button>
+            <span
+              className={`app-canvas__view-toggle-label ${viewTab === 'journey-canvas' ? 'app-canvas__view-toggle-label--active' : ''}`}
+              onClick={() => setViewTab('journey-canvas')}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setViewTab('journey-canvas');
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              aria-pressed={viewTab === 'journey-canvas'}
+              title="Journey"
+            >
+              Journey
+            </span>
+          </div>
+          <span className="app-canvas__content-actions-separator" aria-hidden>
+            |
+          </span>
+          <div className="app-canvas__content-actions-right">
+            {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
+              <button
+                key={key}
+                type="button"
+                className="app-canvas__action-icon"
+                aria-label={
+                  key === 'rocket' ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen') : ariaLabel
+                }
+                title={ariaLabel}
+                onClick={
+                  key === 'share'
+                    ? handleShare
+                    : key === 'rocket'
+                      ? handleFullscreenToggle
+                      : undefined
+                }
+              >
+                <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
+              </button>
+            ))}
+          </div>
         </div>
         {error ? (
           <div className="app-canvas__content-body app-canvas__content-body--error">
@@ -238,7 +321,7 @@ const Canvas: React.FC<CanvasProps> = ({
           <div className="app-canvas__content-body">
             <div
               className="app-canvas__flow-and-detail"
-              style={{ display: activeTab === 'journey-canvas' ? 'flex' : 'none' }}
+              style={{ display: viewTab === 'journey-canvas' ? 'flex' : 'none' }}
             >
               <div className="app-canvas__journey-flow-wrapper">
                 <JourneyFlowView />
@@ -262,7 +345,7 @@ const Canvas: React.FC<CanvasProps> = ({
             </div>
             <div
               className="app-canvas__preview"
-              style={{ display: activeTab === 'preview' ? 'flex' : 'none' }}
+              style={{ display: viewTab === 'preview' ? 'flex' : 'none' }}
             >
               <Preview document={journeyDocument} />
             </div>

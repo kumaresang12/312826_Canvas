@@ -1,11 +1,17 @@
-import { ChatTextArea, EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
+import {
+  ChatTextArea,
+  EllipseLoader,
+  Toast,
+  Typography,
+  type DropdownOption,
+} from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import { useCreateProject } from '../api/session-api';
 
-import ReinventBg from '/images/reinvent-bg.png';
+import HomeBg from '/images/home-bg.svg';
 import Stars from '/images/stars.svg';
 
 // Tailwind 'md' breakpoint
@@ -63,11 +69,25 @@ const slides: Slide[] = [
   },
 ];
 
+const AGENT_OPTIONS: DropdownOption[] = [
+  { id: 'default', label: 'Agent', value: 'default' },
+  { id: 'strategy', label: 'Strategy', value: 'strategy' },
+  { id: 'delivery', label: 'Delivery', value: 'delivery' },
+];
+
+const MODEL_OPTIONS: DropdownOption[] = [
+  { id: 'default', label: 'Model', value: 'default' },
+  { id: 'gpt-4', label: 'GPT-4', value: 'gpt-4' },
+  { id: 'claude', label: 'Claude', value: 'claude' },
+];
+
 const HomePage: React.FC = () => {
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
+  const [selectedAgent, setSelectedAgent] = useState('default');
+  const [selectedModel, setSelectedModel] = useState('default');
   const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
@@ -94,12 +114,8 @@ const HomePage: React.FC = () => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
-      // Create project via API
-      const response = await createProject();
-
-      // Only navigate after project_id is received
-      // Store message in navigation state (not URL)
-      navigate(`/playground/${response.project_id}`, {
+      const { project_id } = await createProject();
+      navigate(`/playground/${project_id}`, {
         state: { initialMessage: trimmedValue },
       });
     } catch (error) {
@@ -122,11 +138,8 @@ const HomePage: React.FC = () => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
-      // Create session via API
-      const response = await createProject();
-
-      // Navigate to playground with project_id (no message for feature card clicks)
-      navigate(`/playground/${response.project_id}`);
+      const { project_id } = await createProject();
+      navigate(`/playground/${project_id}`);
     } catch (error) {
       console.error('Failed to create session:', error);
       setIsFullscreenLoading(false);
@@ -187,10 +200,10 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-bg-canvas flex flex-col">
+    <div className="relative h-full w-full overflow-hidden bg-bg-default flex flex-col">
       {isFullscreenLoading && (
         <div
-          className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-canvas/40 backdrop-blur-sm"
+          className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
           aria-busy="true"
           role="status"
           aria-label="Creating session..."
@@ -205,17 +218,17 @@ const HomePage: React.FC = () => {
         className="pointer-events-none select-none absolute -top-spacing-xxl left-1/2 w-full max-w-5xl -translate-x-1/2 z-0 opacity-90"
         aria-hidden="true"
       >
-        <img src={ReinventBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
+        <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-spacing-md sm:pt-spacing-lg md:pt-spacing-xl pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
+      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[180px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
         <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
           <Typography
             variant="hero"
             as="h1"
             className="mb-spacing-sm sm:mb-spacing-md ml-0 pl-0 font-light"
           >
-            <span className="text-text-tertiary tracking-hero">Reinvent </span>
+            <span className="text-[#1D163D] tracking-hero">Reinvent </span>
             <span className="bg-accent-teal bg-clip-text text-transparent tracking-hero">
               {current.title}
             </span>
@@ -228,60 +241,71 @@ const HomePage: React.FC = () => {
           </Typography>
         </header>
 
-        {/* Desktop Cards Grid */}
-        <section className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-spacing-md lg:gap-spacing-lg mb-spacing-md sm:mb-spacing-lg">
-          {current.features.map((f, i) => (
-            <FeatureCard
-              key={`grid-${current.key}-${i}`}
-              {...f}
-              onClick={() => handleFeatureCardClick(f)}
-            />
-          ))}
-        </section>
-
-        {/* Mobile Carousel */}
-        <section
-          ref={trackRef}
-          className="md:hidden w-full flex gap-spacing-sm sm:gap-spacing-md overflow-x-auto px-spacing-sm sm:px-spacing-md snap-x snap-mandatory scroll-smooth mb-spacing-md sm:mb-spacing-lg
-                       [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        {/* Carousel: one sheet per slide, with dots at bottom showing number of sheets */}
+        <div
+          className="flex flex-col mb-spacing-lg sm:mb-spacing-xl"
           aria-label="Features carousel"
-          onScroll={updateActiveSlideOnScroll}
         >
-          {slides.map((s, i) => (
-            <div
-              key={`slide-${s.key}`}
-              ref={setItemRef(i)}
-              className="snap-center shrink-0 basis-11/12 sm:basis-5/6"
-            >
-              <div className="grid grid-cols-1 gap-spacing-sm sm:gap-spacing-md">
-                {s.features.map((f, j) => (
-                  <FeatureCard
-                    key={`m-${s.key}-${j}`}
-                    {...f}
-                    onClick={() => handleFeatureCardClick(f)}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
-        </section>
+          {/* Desktop: single sheet (current slide) as grid */}
+          <section
+            className="hidden md:grid grid-cols-1 lg:grid-cols-3 gap-spacing-md lg:gap-spacing-lg"
+            aria-roledescription="carousel"
+            aria-label={`Slide ${active + 1} of ${slides.length}`}
+          >
+            {current.features.map((f, i) => (
+              <FeatureCard
+                key={`grid-${current.key}-${i}`}
+                {...f}
+                onClick={() => handleFeatureCardClick(f)}
+              />
+            ))}
+          </section>
 
-        {/* Pagination Dots */}
-        <div className="flex items-center justify-center gap-spacing-xs sm:gap-spacing-sm mb-spacing-lg sm:mb-spacing-xl">
-          {slides.map((_, i) => (
-            <PaginationDot
-              key={`dot-${i}`}
-              active={i === active}
-              onClick={() => goToSlide(i)}
-              label={`Go to ${slides[i].title}`}
-            />
-          ))}
+          {/* Mobile: horizontal scroll carousel */}
+          <section
+            ref={trackRef}
+            className="md:hidden w-full flex gap-spacing-sm sm:gap-spacing-md overflow-x-auto px-spacing-sm sm:px-spacing-md snap-x snap-mandatory scroll-smooth
+                         [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            aria-roledescription="carousel"
+            onScroll={updateActiveSlideOnScroll}
+          >
+            {slides.map((s, i) => (
+              <div
+                key={`slide-${s.key}`}
+                ref={setItemRef(i)}
+                className="snap-center shrink-0 basis-11/12 sm:basis-5/6"
+              >
+                <div className="grid grid-cols-1 gap-spacing-sm sm:gap-spacing-md">
+                  {s.features.map((f, j) => (
+                    <FeatureCard
+                      key={`m-${s.key}-${j}`}
+                      {...f}
+                      onClick={() => handleFeatureCardClick(f)}
+                    />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </section>
+
+          {/* Pagination dots: show number of carousel sheets (one dot per slide) */}
+          <div className="flex items-center justify-center gap-spacing-xs sm:gap-spacing-sm mt-spacing-md sm:mt-spacing-lg">
+            {slides.map((_, i) => (
+              <PaginationDot
+                key={`dot-${i}`}
+                active={i === active}
+                onClick={() => goToSlide(i)}
+                label={`Go to slide ${i + 1}, ${slides[i].title}`}
+              />
+            ))}
+          </div>
         </div>
       </div>
 
       {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-4xl px-spacing-md sm:px-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+      <div className="relative z-10 mx-auto w-full max-w-4xl pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
         <ChatTextArea
+          stackedLayout
           value={inputValue}
           onChange={(newValue) => {
             setInputValue(newValue);
@@ -294,11 +318,26 @@ const HomePage: React.FC = () => {
           disabled={isFullscreenLoading}
           textareaRef={textareaRef}
           placeholder="Ask anything"
+          disableAuxiliaryControls
           leftButtons={[
             {
               icon: LuPlus,
               ariaLabel: 'Add',
               onClick: handleAddButtonClick,
+            },
+          ]}
+          leftDropdowns={[
+            {
+              label: 'Agent',
+              value: selectedAgent,
+              options: AGENT_OPTIONS,
+              onChange: (value) => setSelectedAgent(value),
+            },
+            {
+              label: 'Model',
+              value: selectedModel,
+              options: MODEL_OPTIONS,
+              onChange: (value) => setSelectedModel(value),
             },
           ]}
           rightButtons={[
@@ -327,7 +366,7 @@ const HomePage: React.FC = () => {
       <footer className="relative z-10 py-spacing-sm px-spacing-lg">
         <div className="mx-auto w-full flex justify-end">
           <Typography variant="helper" className="text-text-caption">
-            © 2025 Accenture. All rights reserved.
+            © 2026 Accenture. All rights reserved.
           </Typography>
         </div>
       </footer>
@@ -354,33 +393,37 @@ interface FeatureCardProps {
 
 const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onClick }) => {
   return (
-    <button
-      onClick={onClick}
-      className="relative rounded-2xl border border-accent-teal focus:outline-none focus:ring-2 focus:ring-accent-teal-pale focus:ring-offset-2 w-full transition-all hover:shadow-md"
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && onClick) {
-          e.preventDefault();
-          onClick();
-        }
-      }}
-    >
-      <div className="rounded-2xl bg-bg-canvas px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
-        <div className="flex items-start gap-spacing-sm sm:gap-spacing-md">
-          <img
-            src={Stars}
-            alt=""
-            className="w-spacing-md h-spacing-md sm:w-spacing-lg sm:h-spacing-lg object-contain flex-shrink-0 mt-spacing-xs"
-          />
-          <Typography variant="body-lg" className="text-text-tertiary text-left">
-            {text}
-            <span className="text-text-primary font-semibold">{highlight}</span>
-            {suffix}
-          </Typography>
+    <div className="home-feature-card-wrapper rounded-xl p-spacing-sm">
+      <button
+        onClick={onClick}
+        className="relative h-full rounded-lg border border-accent-teal w-full transition-all hover:shadow-md bg-bg-white"
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if ((e.key === 'Enter' || e.key === ' ') && onClick) {
+            e.preventDefault();
+            onClick();
+          }
+        }}
+      >
+        <div className="rounded-xl bg-bg-white px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
+          <div className="flex items-start gap-spacing-sm sm:gap-spacing-md">
+            <img
+              src={Stars}
+              alt=""
+              className="svg-icon object-contain flex-shrink-0 mt-spacing-xs"
+              width={20}
+              height={20}
+            />
+            <Typography variant="body-lg" className="text-text-tertiary text-left">
+              {text}
+              <span className="text-text-primary font-semibold">{highlight}</span>
+              {suffix}
+            </Typography>
+          </div>
         </div>
-      </div>
-    </button>
+      </button>
+    </div>
   );
 };
 
@@ -395,14 +438,11 @@ function PaginationDot({
 }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       aria-label={label}
       aria-current={active ? 'true' : undefined}
-      className={
-        active
-          ? 'h-spacing-sm w-spacing-lg rounded-full bg-accent-teal transition-all duration-300 ease-out'
-          : 'h-spacing-sm w-spacing-sm rounded-full bg-pagination-inactive transition-all duration-300 ease-out'
-      }
+      className="home-pagination-dot rounded-[888px] transition-all duration-300 ease-out"
     />
   );
 }

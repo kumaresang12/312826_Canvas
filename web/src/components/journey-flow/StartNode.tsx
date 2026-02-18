@@ -13,11 +13,18 @@ const StartNode: React.FC<NodeProps> = () => {
         <img
           src={JOURNEY_START_ICON}
           alt="Start"
-          className="journey-flow-journey-node__icon"
+          className="journey-flow-journey-node__icon svg-icon"
+          width={20}
+          height={20}
         />
       </div>
       <div className="journey-flow-journey-node__label">Start</div>
-      <Handle type="source" position={Position.Right} id="right" className="journey-flow-step-handle" />
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="right"
+        className="journey-flow-step-handle"
+      />
     </div>
   );
 };

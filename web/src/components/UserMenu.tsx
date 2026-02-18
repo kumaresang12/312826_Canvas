@@ -72,7 +72,13 @@ const UserMenu: React.FC<UserMenuProps> = ({
       <div className="px-[var(--spacing-md)] py-[var(--spacing-md)] border-b border-b-[color:var(--color-border-light)]">
         <div className="flex items-center gap-[var(--spacing-sm)]">
           <div className="w-[var(--size-user-menu-avatar)] h-[var(--size-user-menu-avatar)] rounded-full bg-[var(--color-bg-muted)] relative overflow-hidden flex-shrink-0">
-            <img src={AVATAR_IMAGE} alt="User" className="w-full h-full object-cover" />
+            <img
+              src={AVATAR_IMAGE}
+              alt="User"
+              className="svg-icon object-cover"
+              width={20}
+              height={20}
+            />
             <div className="absolute bottom-0 right-0 w-[var(--size-user-menu-status)] h-[var(--size-user-menu-status)] bg-[var(--color-success)] border border-[color:var(--color-bg-default)] rounded-full" />
           </div>
           <div className="flex-1 min-w-0">

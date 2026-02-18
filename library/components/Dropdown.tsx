@@ -22,6 +22,8 @@ export interface DropdownProps {
   onChange: (value: string, option: DropdownOption) => void;
   className?: string;
   id?: string;
+  /** Compact pill-style trigger for use in chat input; default 'md' */
+  size?: 'sm' | 'md';
 }
 
 interface FlattenedOption {
@@ -165,6 +167,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
   onChange,
   className = '',
   id,
+  size = 'md',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
@@ -578,16 +581,10 @@ export const Dropdown: React.FC<DropdownProps> = ({
         onClick={handleTriggerClick}
         className={`
           w-full
-          h-[2.5rem] sm:h-[2.75rem] md:h-[3rem]
-          px-spacing-md
-          py-spacing-sm
-          bg-[var(--color-bg-white)]
-          border border-border-default
-          rounded-lg
-          text-body-md
-          text-text-primary
+          ${size === 'sm' ? 'h-8 px-3 py-1.5 rounded-[18px] bg-bg-hover text-body-sm gap-1.5' : 'h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm rounded-lg bg-[var(--color-bg-white)] border border-border-default text-body-md gap-spacing-sm'}
+          ${size === 'md' ? 'border border-border-default' : 'border border-transparent'}
+          ${size === 'sm' ? 'text-text-secondary' : 'text-text-primary'}
           flex items-center justify-between
-          gap-spacing-sm
           transition-colors duration-150
           focus:outline-none focus:ring-2 focus:ring-border-focus focus:ring-offset-2
           ${disabled ? 'opacity-60 cursor-not-allowed bg-bg-muted' : 'cursor-pointer hover:border-border-focus'}
@@ -595,11 +592,15 @@ export const Dropdown: React.FC<DropdownProps> = ({
         `}
       >
         <span
-          className={`flex-1 truncate text-left ${!selectedOption ? 'text-text-tertiary' : ''}`}
+          className={`flex-1 truncate text-left ${
+            size === 'sm' ? 'text-text-secondary' : !selectedOption ? 'text-text-tertiary' : ''
+          }`}
         >
           {displayText}
         </span>
-        <span className="flex-shrink-0 text-text-tertiary">
+        <span
+          className={`flex-shrink-0 ${size === 'sm' ? 'text-text-secondary' : 'text-text-tertiary'}`}
+        >
           <svg
             className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-180' : ''}`}
             fill="none"
