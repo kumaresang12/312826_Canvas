@@ -1,0 +1,75 @@
+/**
+ * Playground header (logo, actions)
+ */
+.app-header {
+  grid-column: 1 / -1;
+  grid-row: 1;
+  height: var(--size-header-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--spacing-xl);
+  background: #fcfcfc;
+  z-index: 10;
+}
+
+.app-header__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-header__logo {
+  display: flex;
+  align-items: center;
+  position: relative;
+}
+
+.app-header__logo-text {
+  font-size: 16.849px;
+  color: var(--color-text-primary);
+  letter-spacing: -0.5055px;
+  line-height: 0;
+  font-family: 'Graphik', sans-serif;
+
+  &--bold {
+    font-weight: 500;
+    line-height: normal;
+  }
+
+  &--light {
+    font-weight: 300;
+    line-height: normal;
+  }
+}
+
+.app-header__right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.app-header__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border-light);
+  background: var(--color-bg-default);
+  color: var(--color-icon-default);
+  cursor: pointer;
+  border-radius: var(--radius-full);
+  transition: background-color 0.2s;
+  font-size: 20px;
+
+  &:hover {
+    background: var(--color-bg-hover);
+  }
+
+  > * {
+    width: 1em;
+    height: 1em;
+    color: inherit;
+  }
+}

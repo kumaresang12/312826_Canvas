@@ -25,6 +25,13 @@ const SHOW_STEP_MENU = false;
 /** Set to true to show the add-step-below button when a step node is selected. */
 const SHOW_ADD_STEP_BELOW = false;
 
+const LABEL_BELOW_MAX_LENGTH = 40;
+
+function truncateLabelBelow(title: string): string {
+  if (title.length <= LABEL_BELOW_MAX_LENGTH) return title;
+  return `${title.slice(0, LABEL_BELOW_MAX_LENGTH)}...`;
+}
+
 /**
  * Step node for horizontal linear flow: icon in center, label below, green border,
  * first node D-shape, green checkmark at top-right. Handles left (target) / right (source).
@@ -72,7 +79,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   return (
     <div
-      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}`}
+      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}`}
       ref={menuRef}
     >
       <Handle
@@ -108,9 +115,18 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
           </button>
         )}
-        <img src={JOURNEY_STEPS_ICON} alt="" className="journey-flow-step-node__icon svg-icon" width={20} height={20} aria-hidden />
+        <img
+          src={JOURNEY_STEPS_ICON}
+          alt=""
+          className="journey-flow-step-node__icon svg-icon"
+          width={20}
+          height={20}
+          aria-hidden
+        />
       </div>
-      <div className="journey-flow-step-node__label-below">{getStepDisplayTitle(data)}</div>
+      <div className="journey-flow-step-node__label-below">
+        {truncateLabelBelow(getStepDisplayTitle(data))}
+      </div>
       {menuOpen && SHOW_STEP_MENU && (
         <div
           className="journey-flow-step-node__dropdown nodrag"

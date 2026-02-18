@@ -1,0 +1,312 @@
+/**
+ * Canvas overrides (topbar, content-actions, view-toggle, preview)
+ */
+
+/* Canvas Styles */
+.app-canvas {
+  grid-column: 2;
+  grid-row: 2;
+  background: var(--color-bg-default) !important;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md) !important;
+  margin: var(--spacing-sm) var(--spacing-xs) var(--spacing-sm) var(--spacing-sm) !important;
+  box-shadow: var(--shadow-sm);
+  transition: margin var(--transition-slow) ease;
+
+  &--fullscreen {
+    margin: var(--spacing-sm) var(--spacing-sm) !important;
+    border-radius: var(--radius-md) !important;
+  }
+}
+
+.app-canvas__topbar {
+  min-height: 48px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 0;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-bg-muted);
+  flex-shrink: 0;
+}
+
+.app-canvas__topbar-left {
+  display: flex;
+  align-items: flex-end;
+  flex: 1;
+  min-width: 0;
+}
+
+.app-canvas__topbar-left .app-canvas__tab-bar {
+  padding-left: var(--spacing-sm);
+}
+
+.app-canvas__topbar-right {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-right: 24px;
+}
+
+.app-canvas__action-icon {
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: var(--radius-sm);
+  transition: background 0.2s, color 0.2s;
+
+  &:hover {
+    background: var(--color-bg-hover-light);
+    color: var(--color-text-primary);
+  }
+
+  .app-canvas__action-icon-img {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+    display: block;
+  }
+}
+
+.app-canvas__content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  max-width: none;
+  margin: 0;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Content bar: view toggle (Preview | Journey) | action icons – aligned right */
+.app-canvas__content-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--spacing-md);
+  padding: 4px 16px;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-bg-default);
+}
+
+.app-canvas__content-actions-separator {
+  color: var(--color-border-default);
+  font-size: var(--font-size-helper);
+  line-height: 1;
+  user-select: none;
+}
+
+.app-canvas__content-actions-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+/* View toggle: Preview | [switch] | Journey (top right) */
+.app-canvas__view-toggle {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.app-canvas__view-toggle-label {
+  font-size: var(--font-size-helper);
+  font-weight: var(--font-weight-helper);
+  color: var(--color-text-tertiary);
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.15s;
+  padding: 2px 0;
+}
+
+.app-canvas__view-toggle-label:hover:not(.app-canvas__view-toggle-label--disabled) {
+  color: var(--color-text-secondary);
+}
+
+.app-canvas__view-toggle-label--active {
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+.app-canvas__view-toggle-label--disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.app-canvas__view-toggle-switch {
+  /* Use design tokens for dimensions */
+  --view-toggle-track-width: var(--spacing-xl); /* 32px */
+  --view-toggle-track-height: 0.625rem; /* 10px – theme-friendly rem */
+  --view-toggle-thumb-size: var(--spacing-md); /* 16px */
+  --view-toggle-thumb-offset: 0.125rem; /* 2px – left offset */
+
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.app-canvas__view-toggle-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
+}
+
+.app-canvas__view-toggle-track {
+  position: relative;
+  width: var(--view-toggle-track-width);
+  height: var(--view-toggle-track-height);
+  border-radius: var(--radius-full);
+  background: var(--color-bg-muted);
+  border: 1px solid var(--color-border-default);
+  transition: background 0.15s;
+}
+
+.app-canvas__view-toggle-switch:hover:not(:disabled) .app-canvas__view-toggle-track {
+  background: var(--color-bg-hover-light);
+}
+
+.app-canvas__view-toggle-thumb {
+  position: absolute;
+  top: -4px;
+  left: var(--view-toggle-thumb-offset);
+  width: var(--view-toggle-thumb-size);
+  height: var(--view-toggle-thumb-size);
+  border-radius: var(--radius-full);
+  background: var(--color-brand-teal);
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.2s ease;
+  pointer-events: none;
+}
+
+.app-canvas__view-toggle-switch:hover:not(:disabled) .app-canvas__view-toggle-thumb {
+  background: var(--color-brand-teal-hover);
+}
+
+/* Segmented toggle: top left – [Eye] Preview | [Flow icon] Journey */
+.app-canvas__content-tabs {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: stretch;
+  padding: 12px 16px 0;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-bg-default);
+}
+
+.app-canvas__content-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-muted);
+  border: 1px solid var(--color-border-default);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.app-canvas__content-tab:first-child {
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+}
+
+.app-canvas__content-tab:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.app-canvas__content-tab:hover {
+  background: var(--color-bg-hover-light);
+  color: var(--color-text-primary);
+}
+
+.app-canvas__content-tab--active {
+  background: var(--color-bg-default);
+  color: var(--color-text-primary);
+  border-color: var(--color-border-default);
+  box-shadow: var(--shadow-sm);
+}
+
+.app-canvas__content-tab--active:first-child {
+  border-right: 1px solid var(--color-border-default);
+}
+
+.app-canvas__content-tab--disabled {
+  color: var(--color-text-tertiary);
+  cursor: not-allowed;
+  opacity: 0.7;
+
+  &:hover {
+    background: var(--color-bg-muted);
+    color: var(--color-text-tertiary);
+  }
+}
+
+.app-canvas__content-tab-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.app-canvas__content-tab-label {
+  white-space: nowrap;
+}
+
+/* Content body (journey canvas, preview, or error): fills below tabs */
+.app-canvas__content-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-canvas__content-body--error {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.app-canvas__preview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  background: var(--color-bg-muted);
+}
+
+.app-canvas__preview-placeholder {
+  font-size: 16px;
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+/* When strategy flow is shown, use full height and allow bottom panel */
+.app-canvas__flow-and-detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  align-items: stretch;
+  position: relative;
+}
