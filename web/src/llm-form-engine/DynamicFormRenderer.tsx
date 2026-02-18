@@ -42,7 +42,6 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 }) => {
   const { state } = useLLMForm();
   const { getInstanceValues, setFieldValue } = useMetadataFormStore();
-  const [generatePptLoading, setGeneratePptLoading] = useState(false);
 
   // Find the form matching this formId (check both activeForm and forms array)
   const form =
@@ -163,33 +162,34 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
         const selectedValue = formState[field.id];
         const isGeneratePPT = field.id === 'GeneratePPT';
 
-        const handleClick = async (opt: { value: string; label: string }) => {
-          if (isGeneratePPT && opt.value === 'yes') {
-            if (!projectId || !chatSessionId || !onAppendPPTArtifact || generatePptLoading) return;
-            setGeneratePptLoading(true);
+        const handleSelect = (optionValue: string) => {
+          setFieldValue(instanceId, field.id, optionValue);
+        };
+
+        const handleGeneratePPTClick = async (optionValue: string) => {
+          handleSelect(optionValue);
+          if (optionValue !== 'yes' || !projectId || !chatSessionId || !onAppendPPTArtifact) return;
+          window.dispatchEvent(new CustomEvent('assistant-thinking-start'));
+          try {
             const token = getAccessToken();
-            try {
-              const url = `${API_BASE_URL}/v1/tools/generate-ppt?project_id=${encodeURIComponent(projectId)}&chat_id=${encodeURIComponent(chatSessionId)}`;
-              const response = await fetch(url, {
-                method: 'POST',
-                headers: token ? { Authorization: `Bearer ${token}` } : {},
-              });
-              const data = (await response.json()) as {
-                presigned_url?: string;
-                presignedUrl?: string;
-              };
-              const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
-              if (presignedUrl) {
-                onAppendPPTArtifact(presignedUrl);
-              }
-            } catch {
-              onGeneratePPTFailed?.();
-            } finally {
-              setGeneratePptLoading(false);
+            const url = `${API_BASE_URL}/v1/tools/generate-ppt?project_id=${encodeURIComponent(projectId)}&chat_id=${encodeURIComponent(chatSessionId)}`;
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: token ? { Authorization: `Bearer ${token}` } : {},
+            });
+            const data = (await response.json()) as {
+              presigned_url?: string;
+              presignedUrl?: string;
+            };
+            const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+            window.dispatchEvent(new CustomEvent('assistant-thinking-stop'));
+            if (presignedUrl) {
+              onAppendPPTArtifact(presignedUrl);
             }
-            return;
+          } catch {
+            window.dispatchEvent(new CustomEvent('assistant-thinking-stop'));
+            onGeneratePPTFailed?.();
           }
-          setFieldValue(instanceId, field.id, opt.value);
         };
 
         return (
@@ -201,15 +201,14 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             <div className="button-group">
               {options.map((opt) => {
                 const isActive = selectedValue === opt.value;
-                const isPptYes = isGeneratePPT && opt.value === 'yes';
-                const isDisabled = isPptYes && generatePptLoading;
                 return (
                   <button
                     type="button"
                     key={opt.value}
                     className={`button-group__option ${isActive ? 'active' : ''}`}
-                    onClick={() => handleClick(opt)}
-                    disabled={isDisabled}
+                    onClick={() =>
+                      isGeneratePPT ? handleGeneratePPTClick(opt.value) : handleSelect(opt.value)
+                    }
                   >
                     <div className="button-group__title">{opt.label}</div>
                   </button>

@@ -495,12 +495,11 @@ export const useSession = (): UseSessionReturn => {
         const currentMessage = prev.messages[messageIndex];
         const updatedMessages = [...prev.messages];
 
-        // Get cleaned text from detector buffer (metadata already stripped by detector)
-        // CRITICAL: Do NOT trim - preserve exact formatting from backend
-        const buffer = streamingBufferRef.current;
-        // Remove metadata tags incrementally (handles streamed metadata across chunks)
-        // Detector already owns real parsing — UI must only remove visible tags
-        const cleanBuffer = buffer.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, '');
+        // Get full buffer: detector has complete stream with metadata blocks removed;
+        // streamingBufferRef may miss text from chunks that contained metadata
+        const rawBuffer = metadataDetectorRef.current?.buffer ?? streamingBufferRef.current;
+        // Strip entire metadata blocks (do NOT just remove tags — that would leave raw JSON)
+        const cleanText = rawBuffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim();
 
         // Check if metadata was detected by detector
         const hasMetadata = (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
@@ -510,12 +509,11 @@ export const useSession = (): UseSessionReturn => {
 
         // Only try to parse JSON if there's actual content (not just metadata)
         // AND if it looks like JSON (starts with [ or {)
-        const trimmedBuffer = cleanBuffer.trim();
-        const looksLikeJSON = trimmedBuffer.startsWith('[') || trimmedBuffer.startsWith('{');
+        const looksLikeJSON = cleanText.startsWith('[') || cleanText.startsWith('{');
 
-        if (cleanBuffer.length > 0 && looksLikeJSON) {
+        if (cleanText.length > 0 && looksLikeJSON) {
           // Process final response: decode and parse JSON
-          const parseResult = processStreamedJSON(cleanBuffer);
+          const parseResult = processStreamedJSON(cleanText);
 
           if (parseResult.success && parseResult.data) {
             // Check if it's a steps array
@@ -541,13 +539,9 @@ export const useSession = (): UseSessionReturn => {
               };
             } else {
               // Not steps format - store as regular content (without metadata tags)
+              // DO NOT blank content when hasMetadata - preserve text before metadata
               const existingContent = currentMessage.content || '';
-              let finalContent = existingContent;
-
-              // Only use cleanBuffer if typing didn't already build content
-              if (!existingContent || existingContent.trim().length === 0) {
-                finalContent = cleanBuffer;
-              }
+              const finalContent = existingContent.trim().length > 0 ? existingContent : cleanText;
 
               updatedMessages[messageIndex] = {
                 ...currentMessage,
@@ -562,13 +556,9 @@ export const useSession = (): UseSessionReturn => {
           } else {
             // Parsing failed - show raw buffer (decoded, without metadata)
             // Don't log warning for non-JSON content that we tried to parse
+            // DO NOT blank content when hasMetadata - preserve text before metadata
             const existingContent = currentMessage.content || '';
-            let finalContent = existingContent;
-
-            // Only use cleanBuffer if typing didn't already build content
-            if (!existingContent || existingContent.trim().length === 0) {
-              finalContent = cleanBuffer;
-            }
+            const finalContent = existingContent.trim().length > 0 ? existingContent : cleanText;
 
             updatedMessages[messageIndex] = {
               ...currentMessage,
@@ -582,7 +572,9 @@ export const useSession = (): UseSessionReturn => {
           }
         } else {
           // Buffer is empty, only contains metadata, or is plain text (not JSON)
-          const finalContent = currentMessage.content || cleanBuffer;
+          // DO NOT blank content when hasMetadata - preserve text before metadata
+          const existingContent = currentMessage.content || '';
+          const finalContent = existingContent.trim().length > 0 ? existingContent : cleanText;
 
           updatedMessages[messageIndex] = {
             ...currentMessage,
@@ -833,28 +825,43 @@ export const useSession = (): UseSessionReturn => {
           detectorResult.detectedMetadata.length > 0 &&
           streamingMessageIdRef.current
         ) {
-          detectorResult.detectedMetadata.forEach((meta) => {
-            /**
-             * 🚨 CRITICAL:
-             * Flush pending text BEFORE inserting metadata
-             * This preserves stream order exactly
-             */
-            if (typingQueueRef.current.length > 0) {
-              const remainingText = typingQueueRef.current.join('');
-              typingQueueRef.current = [];
+          // 🔥 CRITICAL: Flush pending text before metadata
+          if (typingQueueRef.current.length > 0) {
+            const remainingText = typingQueueRef.current.join('');
+            typingQueueRef.current = [];
 
+            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+
+            if (lastPart && lastPart.type === 'text') {
+              lastPart.value += remainingText;
+            } else {
+              streamingPartsRef.current.push({
+                type: 'text',
+                value: remainingText,
+              });
+            }
+          }
+
+          // 🔥 CRITICAL: Add text before <metadata> from this chunk (preserves stream order)
+          // This text was in the same chunk as metadata so it was never pushed to typing queue
+          const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
+          if (metaIdx > 0) {
+            const beforeMeta = chunk.slice(0, metaIdx);
+            if (beforeMeta.trim().length > 0) {
               const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-
               if (lastPart && lastPart.type === 'text') {
-                lastPart.value += remainingText;
+                lastPart.value += beforeMeta;
               } else {
                 streamingPartsRef.current.push({
                   type: 'text',
-                  value: remainingText,
+                  value: beforeMeta,
                 });
               }
+              streamingBufferRef.current += beforeMeta;
             }
+          }
 
+          detectorResult.detectedMetadata.forEach((meta) => {
             /**
              * Now insert metadata part
              */
@@ -875,6 +882,17 @@ export const useSession = (): UseSessionReturn => {
               })
             );
           });
+
+          // Push text after </metadata> if complete block in same chunk (for next render)
+          const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
+          if (metaEndIdx >= 0) {
+            const afterMeta = chunk.slice(metaEndIdx + '</metadata>'.length);
+            if (afterMeta.trim().length > 0) {
+              typingQueueRef.current.push(afterMeta);
+              streamingBufferRef.current += afterMeta;
+              processTypingQueue();
+            }
+          }
 
           // trigger rerender
           setSession((prev) => {

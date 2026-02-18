@@ -1667,15 +1667,20 @@
 
 .pptArtifactCard {
   display: flex;
+  align-items: center;
   gap: 12px;
   padding: 12px;
   border-radius: 10px;
   background: #f3f4f6;
-  cursor: pointer;
   max-width: 320px;
 
   .pptArtifactCard__icon {
     flex-shrink: 0;
+  }
+
+  .pptArtifactCard__text {
+    flex: 1;
+    min-width: 0;
   }
 
   .fileName {
@@ -1685,6 +1690,24 @@
   .fileMeta {
     font-size: 11px;
     color: var(--color-text-tertiary, #74777a);
+  }
+
+  .pptArtifactCard__download {
+    flex-shrink: 0;
+    padding: 6px;
+    border: none;
+    background: transparent;
+    border-radius: 6px;
+    color: var(--color-text-secondary, #2b3a55);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    &:hover {
+      background: rgba(0, 0, 0, 0.06);
+      color: var(--color-text-primary, #1d163d);
+    }
   }
 }
 

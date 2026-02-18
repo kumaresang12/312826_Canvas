@@ -71,6 +71,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
     null
   );
+  const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -86,6 +87,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
     isStreamingProp || messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
+
+  // Global thinking loader when Generate PPT (or other tools) is running
+  useEffect(() => {
+    const start = () => setIsThinkingFromTools(true);
+    const stop = () => setIsThinkingFromTools(false);
+    window.addEventListener('assistant-thinking-start', start);
+    window.addEventListener('assistant-thinking-stop', stop);
+    return () => {
+      window.removeEventListener('assistant-thinking-start', start);
+      window.removeEventListener('assistant-thinking-stop', stop);
+    };
+  }, []);
 
   // Auto-scroll logic
   useEffect(() => {
@@ -310,34 +323,65 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return lower.toUpperCase();
   };
 
+  const handleDownloadPPT = useCallback(async (url: string, fileName: string) => {
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName.endsWith('.pptx')
+        ? fileName
+        : `${fileName || 'Generated Presentation'}.pptx`;
+      a.click();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }, []);
+
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
     // PPT artifact message (direct tool invocation result)
     if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
+      const pptFileName = message.fileName || 'Generated Presentation.pptx';
       return (
         <div
           key={message.id}
           className="app-chat__message app-chat__message--assistant"
           role="article"
         >
-          <div
-            className="pptArtifactCard"
-            onClick={() => window.open(message.url!, '_blank', 'noopener,noreferrer')}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                window.open(message.url!, '_blank', 'noopener,noreferrer');
-              }
-            }}
-            role="button"
-            tabIndex={0}
-            aria-label={`Open ${message.fileName || 'Generated Presentation'}`}
-          >
+          <div className="pptArtifactCard">
             <img src={fileIcon} alt="" className="pptArtifactCard__icon" width={24} height={24} />
-            <div>
-              <div className="fileName">{message.fileName || 'Generated Presentation.pptx'}</div>
+            <div className="pptArtifactCard__text">
+              <div className="fileName">{pptFileName}</div>
               <div className="fileMeta">PowerPoint</div>
             </div>
+            <button
+              type="button"
+              className="pptArtifactCard__download"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDownloadPPT(message.url!, pptFileName);
+              }}
+              aria-label={`Download ${pptFileName}`}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+            </button>
           </div>
         </div>
       );
@@ -468,7 +512,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
         >
-          {/* Render parts in stream order */}
+          {/* Fallback: render message.content first if first part is metadata (text was lost) */}
+          {message.content &&
+            message.content.trim().length > 0 &&
+            message.parts[0]?.type === 'metadata' && (
+              <div className="app-chat__message-content">
+                <MarkdownRenderer content={message.content} />
+              </div>
+            )}
+          {/* Render parts in stream order (text first, metadata below) */}
           {message.parts.map((part, index) => {
             const key =
               part.type === 'metadata'
@@ -693,8 +745,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         ) : messages.length > 0 ? (
           <>
             {messages.map(renderMessage)}
-            {/* Thinking loader - shown when streaming */}
-            {isStreaming && (
+            {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
+            {(isStreaming || isThinkingFromTools) && (
               <div
                 className="app-chat__thinking-loader"
                 aria-live="polite"
