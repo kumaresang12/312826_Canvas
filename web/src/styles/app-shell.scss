@@ -2268,3 +2268,216 @@
 }
 
 
+/* Canvas Styles */
+.app-canvas {
+  grid-column: 2;
+  grid-row: 2;
+  background: var(--color-bg-default) !important;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-radius: var(--radius-md) !important;
+  margin: var(--spacing-sm) var(--spacing-xs) var(--spacing-sm) var(--spacing-sm) !important;
+  box-shadow: var(--shadow-sm);
+  transition: margin var(--transition-slow) ease;
+
+  &--fullscreen {
+    margin: var(--spacing-sm) var(--spacing-sm) !important;
+    border-radius: var(--radius-md) !important;
+  }
+}
+
+.app-canvas__topbar {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 24px;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-canvas-header-bg);
+}
+
+.app-canvas__topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-canvas__document-icon {
+  color: var(--color-text-secondary);
+  flex-shrink: 0;
+  font-size: 18px;
+
+  > * {
+    width: 1em;
+    height: 1em;
+    color: inherit;
+  }
+}
+
+.app-canvas__topbar-title {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--color-text-primary);
+  letter-spacing: -0.12px;
+  line-height: 20px;
+  font-family: 'Graphik', sans-serif;
+}
+
+.app-canvas__topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.app-canvas__action-icon {
+  width: 18px;
+  height: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: 0;
+  transition: all 0.2s;
+  font-size: 18px;
+
+  &:hover {
+    background: transparent;
+    color: var(--color-text-primary);
+  }
+
+  > * {
+    width: 1em;
+    height: 1em;
+    color: inherit;
+  }
+}
+
+.app-canvas__content {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
+  max-width: none;
+  margin: 0;
+  overflow: hidden;
+  min-height: 0;
+}
+
+/* Segmented toggle: top left – [Eye] Preview | [Flow icon] Journey */
+.app-canvas__content-tabs {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: stretch;
+  padding: 12px 16px 0;
+  border-bottom: 1px solid var(--color-border-default);
+  background: var(--color-bg-default);
+}
+
+.app-canvas__content-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  background: var(--color-bg-muted);
+  border: 1px solid var(--color-border-default);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.app-canvas__content-tab:first-child {
+  border-right: none;
+  border-radius: 8px 0 0 8px;
+}
+
+.app-canvas__content-tab:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.app-canvas__content-tab:hover {
+  background: var(--color-bg-hover-light);
+  color: var(--color-text-primary);
+}
+
+.app-canvas__content-tab--active {
+  background: var(--color-bg-default);
+  color: var(--color-text-primary);
+  border-color: var(--color-border-default);
+  box-shadow: var(--shadow-sm);
+}
+
+.app-canvas__content-tab--active:first-child {
+  border-right: 1px solid var(--color-border-default);
+}
+
+.app-canvas__content-tab--disabled {
+  color: var(--color-text-tertiary);
+  cursor: not-allowed;
+  opacity: 0.7;
+
+  &:hover {
+    background: var(--color-bg-muted);
+    color: var(--color-text-tertiary);
+  }
+}
+
+.app-canvas__content-tab-icon {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  color: inherit;
+}
+
+.app-canvas__content-tab-label {
+  white-space: nowrap;
+}
+
+/* Content body (journey canvas, preview, or error): fills below tabs */
+.app-canvas__content-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.app-canvas__content-body--error {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.app-canvas__preview {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+  background: var(--color-bg-muted);
+}
+
+.app-canvas__preview-placeholder {
+  font-size: 16px;
+  color: var(--color-text-secondary);
+  margin: 0;
+}
+
+/* When strategy flow is shown, use full height and allow bottom panel */
+.app-canvas__flow-and-detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  width: 100%;
+  align-items: stretch;
+  position: relative;
+}

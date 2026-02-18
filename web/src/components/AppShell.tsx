@@ -194,28 +194,30 @@ const AppShellInner: React.FC = () => {
       <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
         <Header isFixed={false} />
         {!isCanvasFullscreen && <Sidebar />}
-        <Canvas
-          isLoading={isLoading}
-          error={error}
-          onRetry={retry}
-          sessionTitle={sessionTitle}
-          onFullscreenToggle={handleFullscreenToggle}
-          canvasState={session?.canvasState}
-        />
-        {!isCanvasFullscreen && (
-          <RightPanel
-            chatProps={{
-              messages,
-              isLoading,
-              isStreaming,
-              onSendMessage: sendMessage,
-              onCloseChat: handleCloseChat,
-              onMetadataSubmit: handleMetadataSubmit,
-              projectId: session?.projectId,
-              chatSessionId: session?.sessionId,
-            }}
+        <div className="app-shell__main">
+          <Canvas
+            isLoading={isLoading}
+            error={error}
+            onRetry={retry}
+            sessionTitle={sessionTitle}
+            onFullscreenToggle={handleFullscreenToggle}
+            canvasState={session?.canvasState}
           />
-        )}
+          {!isCanvasFullscreen && (
+            <RightPanel
+              chatProps={{
+                messages,
+                isLoading,
+                isStreaming,
+                onSendMessage: sendMessage,
+                onCloseChat: handleCloseChat,
+                onMetadataSubmit: handleMetadataSubmit,
+                projectId: session?.projectId,
+                chatSessionId: session?.sessionId,
+              }}
+            />
+          )}
+        </div>
       </div>
     </RightPanelProvider>
   );

@@ -11,9 +11,9 @@ import DropdownDemo from '../pages/DropdownDemo';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
+import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import NotFoundPage from '../pages/NotFoundPage';
-import JourneyPage from '../pages/JourneyPage';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
@@ -70,7 +70,7 @@ export const routes: RouteObject[] = [
     },
   },
   {
-    path: `${ROUTE_PATHS.PLAYGROUND}/:chatSessionId`,
+    path: `${ROUTE_PATHS.PLAYGROUND}/:projectId`,
     element: (
       <ProtectedRoute>
         <JourneyPage />
