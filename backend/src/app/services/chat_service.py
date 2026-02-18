@@ -5,7 +5,7 @@ import uuid
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
-
+import re
 import httpx
 from psycopg.rows import dict_row
 from sqlmodel import Session, desc, select
@@ -642,6 +642,7 @@ async def stream_and_log_chat_completion(
 
     logger.info("Streaming chat completion from IH: %s", url)
 
+
     # Accumulate responses separately
     chatResponse = ""
     raw_journeyJson = ""
@@ -653,6 +654,12 @@ async def stream_and_log_chat_completion(
     journey_offset_marker = "<!-- "
     journey_created_event_received = False
 
+    # For journey title extraction
+    metadata_buffer = ""
+    in_metadata = False
+    journey_title = None
+    journey_run_completed_flag=False
+
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
             async with client.stream(
@@ -662,9 +669,39 @@ async def stream_and_log_chat_completion(
 
                 async for line in response.aiter_lines():
                     if line.startswith("data: "):
-                        # Extract JSON after "data: " prefix
                         data_str = line[6:]
+                        # Parse the JSON
+                        try:
+                            event_data = json.loads(data_str)
+                        except Exception:
+                            continue
 
+                        # Only process if this is a chunk with content
+                        delta = None
+                        if "choices" in event_data and event_data["choices"]:
+                            delta = event_data["choices"][0].get("delta", {})
+                        content = delta.get("content") if delta else None
+
+                        if content:
+                            # Start buffering if <metadata> appears
+                            if "<metadata>" in content:
+                                in_metadata = True
+                                metadata_buffer = ""  # reset buffer
+
+                            if in_metadata:
+                                metadata_buffer += content
+
+                            # Stop buffering and extract if </metadata> appears
+                            if "</metadata>" in content and in_metadata:
+                                in_metadata = False
+                                # Now extract ConversationTitle
+                                match = re.search(r'name="ConversationTitle"[^>]*value="([^"]+?)"', metadata_buffer, re.DOTALL)
+                                if match:
+                                    journey_title = match.group(1)
+                                    update_chat_session_title(str(chat_id), journey_title)
+                                    logger.info(f"Extracted and updated journey title: {journey_title}")
+                                metadata_buffer = ""
+                        
                         if data_str == "[DONE]":
                             yield "data: [DONE]\n\n"
                             break
@@ -677,13 +714,12 @@ async def stream_and_log_chat_completion(
                                 f"[IH STREAM EVENT] type={event_type} data={data_str}"
                             )
                             if event_type == "journey_run_started":
-                                # Yield the event to frontend immediately
                                 stream_start_event = {"type": "stream_start"}
                                 yield f"data: {json.dumps(stream_start_event)}\n\n"
                                 content = event_data.get("message")
                                 stream_content_event = {
                                     "type": "content",
-                                    "content": f"{content}\n\n",
+                                    "content": f"{content}.\n\nPlease switch to the Preview tab to review the output of each step. \n\n",
                                 }
                                 yield f"data: {json.dumps(stream_content_event)}\n\n"
 
@@ -696,8 +732,22 @@ async def stream_and_log_chat_completion(
                                 }
                                 yield f"data: {json.dumps(journey_run_started_event)}\n\n"
                                 continue
+                            
+                            if journey_run_completed_flag:
+                                if event_type == "content":
+                                    content = event_data.get("content")
+                                    stream_content_event = {
+                                        "type": "content",
+                                        "content": f"{content}\n\n",
+                                    }
+                                    yield f"data: {json.dumps(stream_content_event)}\n\n"
+                                    stream_content_end = {"type": "stream_end"}
+                                    yield f"data: {json.dumps(stream_content_end)}\n\n"
+                                    yield "data: [DONE]\n\n"
+                                    continue
 
                             if event_type == "journey_run_completed":
+                                journey_run_completed_flag = True
                                 content = event_data.get("message")
                                 stream_content_event = {
                                     "type": "content",
@@ -713,10 +763,6 @@ async def stream_and_log_chat_completion(
                                     },
                                 }
                                 yield f"data: {json.dumps(journey_run_completed_event)}\n\n"
-
-                                stream_content_end = {"type": "stream_end"}
-                                yield f"data: {json.dumps(stream_content_end)}\n\n"
-                                yield "data: [DONE]\n\n"
                                 continue
 
                             # Check for step completion events and save visualization
@@ -1015,6 +1061,25 @@ async def stream_and_log_chat_completion(
     except httpx.HTTPError as e:
         logger.error("Error streaming from Integration Hub: %s", e)
         raise
+                        
+def update_chat_session_title(chat_id: str, title: str):
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor() as cur:
+            cur.execute(
+                "UPDATE chat_session SET title = %s WHERE chat_id = %s",
+                (title, chat_id)
+            )
+        conn.commit()
+    except Exception as e:
+        logger.error("Failed to update chat_session title: %s", e, exc_info=True)
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+    
 
 
 async def handleIHResponse(
@@ -1059,8 +1124,6 @@ async def handleIHResponse(
     if chatResponse:
         remaining_content = chatResponse
 
-        # Find and remove ```json...``` blocks
-        import re
 
         # Pattern to match ```json...``` blocks
         pattern = r"```json\s*.*?\s*```"
@@ -1093,7 +1156,6 @@ async def handleIHResponse(
     # Process journeyJson - extract and save journey only if journey_created event was received
     if journey_created_event_received and journeyJson:
         # Extract JSON content between ```json and ```
-        import re
 
         json_pattern = r"```json\s*(.+?)\s*```"
         json_match = re.search(json_pattern, journeyJson, re.DOTALL)

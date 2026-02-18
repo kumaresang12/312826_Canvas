@@ -8,7 +8,7 @@ import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */
   step?: StrategyFlowStep | null;
-  onExploreMarketplace?: () => void;
+  _onExploreMarketplace?: () => void;
 }
 
 type AgentTab = 'profile' | 'configure';
@@ -242,8 +242,7 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
 const AgentDetailsHeader: FC<{
   onClose: () => void;
   onUse: () => void;
-  onExplore?: () => void;
-}> = ({ onClose, onUse, onExplore }) => (
+}> = ({ onClose, onUse }) => (
   <div className="border-b border-border-muted px-spacing-md py-spacing-md sm:px-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-spacing-sm">
@@ -260,15 +259,7 @@ const AgentDetailsHeader: FC<{
         </div>
       </div>
       <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center">
-        <Button
-          variant="outlined"
-          size="sm"
-          className="w-full sm:w-auto"
-          onClick={onExplore}
-          disabled={!onExplore}
-        >
-          Explore Agents
-        </Button>
+        {/* Explore action moved to StepsList header */}
         <Button
           variant="primary"
           size="sm"
@@ -460,11 +451,10 @@ const AgentDetails: FC<{
   activeTab: AgentTab;
   onClose: () => void;
   onTabChange: (tab: AgentTab) => void;
-  onExplore?: () => void;
   onUse: () => void;
-}> = ({ model, activeTab, onClose, onTabChange, onExplore, onUse }) => (
+}> = ({ model, activeTab, onClose, onTabChange, onUse }) => (
   <div className="rounded-md border border-border-default bg-bg-elevated shadow-sm">
-    <AgentDetailsHeader onClose={onClose} onUse={onUse} onExplore={onExplore} />
+    <AgentDetailsHeader onClose={onClose} onUse={onUse} />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
       <AgentSummaryCard model={model} />
       <div className="mt-spacing-md">
@@ -487,7 +477,7 @@ const AgentDetails: FC<{
   </div>
 );
 
-const StepAgent: FC<StepAgentProps> = ({ step, onExploreMarketplace }) => {
+const StepAgent: FC<StepAgentProps> = ({ step, _onExploreMarketplace }) => {
   const agent = step?.agent;
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTab>('profile');
@@ -517,7 +507,6 @@ const StepAgent: FC<StepAgentProps> = ({ step, onExploreMarketplace }) => {
         activeTab={activeTab}
         onClose={() => setIsDetailOpen(false)}
         onTabChange={setActiveTab}
-        onExplore={onExploreMarketplace}
         onUse={() => {
           if (stepId) {
             setSelectedStepIds((prev) => ({ ...prev, [stepId]: true }));

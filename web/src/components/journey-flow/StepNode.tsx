@@ -2,8 +2,9 @@ import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdChevronRight, MdMoreVert } from 'react-icons/md';
 
-import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
+import { useRightPanel } from '../../contexts/RightPanelContext';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
+import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
 
 const JOURNEY_STEPS_ICON = '/images/journey-steps.svg';
 
@@ -32,6 +33,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
   const isFirst = data.isFirst === true;
   const [menuOpen, setMenuOpen] = useState(false);
+  const { openStepConfig } = useRightPanel();
   const menuRef = useRef<HTMLDivElement>(null);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
@@ -84,7 +86,13 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
         className={`journey-flow-step-node__outer-wrap${selected ? ' journey-flow-step-node__outer-wrap--selected' : ''}`}
         aria-hidden
       />
-      <div className="journey-flow-step-node__box">
+      <div
+        className="journey-flow-step-node__box"
+        onClick={() => {
+          // Open StepsList in the canvas/accordion area for this step
+          openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
+        }}
+      >
         {selected && SHOW_STEP_MENU && (
           <button
             type="button"
@@ -102,9 +110,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
         )}
         <img src={JOURNEY_STEPS_ICON} alt="" className="journey-flow-step-node__icon svg-icon" width={20} height={20} aria-hidden />
       </div>
-      <div className="journey-flow-step-node__label-below">
-        {getStepDisplayTitle(data)}
-      </div>
+      <div className="journey-flow-step-node__label-below">{getStepDisplayTitle(data)}</div>
       {menuOpen && SHOW_STEP_MENU && (
         <div
           className="journey-flow-step-node__dropdown nodrag"

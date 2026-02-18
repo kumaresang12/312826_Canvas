@@ -108,7 +108,7 @@ async def upload_document(
 
         # Log the document upload as a user message in conversation history
         filename = file.filename or "unnamed"
-        document_path = build_object_path(tenant_id, str(project_id), str(chat_id), filename)
+        document_path = build_object_path(settings.em_tenant_id, str(project_id), str(chat_id), filename)
         upload_message = f"Uploaded document: {filename}"
         log_conversation_message(
             chat_id=chat_id,

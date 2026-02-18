@@ -58,7 +58,7 @@ class Settings(BaseSettings):
 
     # MinIO settings
     minio_endpoint: str = Field(
-        default="localhost:9000", description="MinIO server endpoint"
+        default="", description="MinIO server endpoint"
     )
     minio_access_key: str = Field(default="", description="MinIO access key")
     minio_secret_key: str = Field(default="", description="MinIO secret key")
@@ -74,6 +74,18 @@ class Settings(BaseSettings):
     # Enterprise Memory settings
     em_api_url: str = Field(default="", description="Enterprise Memory API URL")
     em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
+
+    # Tools settings
+    tools_region: str = Field(default="", description="Tools region")
+    tools_service_url: str = Field(default="", description="Tools service URL")
+    tools_name: str = Field(default="", description="Tools name to invoke in MCP")
+    tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
+    tools_classification_context: str = Field(default="", description="Classification context to pass in MCP execution context for tools")
+    tool_temperature: float = Field(default="", description="Temperature setting for tools")
+    tool_max_tokens: int = Field(default="", description="Max tokens setting for tools")
+    tool_synthesis_model: str = Field(default="", description="Model to use for synthesis in tools")
+    tool_extract_model: str = Field(default="", description="Model to use for information extraction in tools")
+    tool_fallback_model: str = Field(default="", description="Fallback model to use in tools if primary models fail")
 
     class Config:
         env_file = ".env"
