@@ -1,6 +1,8 @@
 import { EllipseLoader } from '@reinvention-ai/canvas-core';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { API_BASE_URL } from '../api/session-api';
+import { getAccessToken } from '../auth/authUtils';
 import type { ChatMessage } from '../hooks/useSession';
 import chevronDownIcon from '../icons/chevron-down.svg';
 import copyIcon from '../icons/copy.svg';
@@ -27,7 +29,12 @@ interface ChatPanelProps {
   isStreaming?: boolean;
   onSendMessage?: (content: string) => Promise<void>;
   onCloseChat?: () => void;
-  onMetadataSubmit?: (messageId: string) => void; // Callback when metadata form is submitted
+  onMetadataSubmit?: (messageId: string) => void;
+  projectId?: string;
+  chatSessionId?: string;
+  onAddFileUploadMessages?: (files: File[]) => void;
+  onStartUploadStream?: () => void;
+  processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
 }
 
 /**
@@ -48,6 +55,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onSendMessage,
   onCloseChat,
   onMetadataSubmit,
+  projectId,
+  chatSessionId,
+  onAddFileUploadMessages,
+  onStartUploadStream,
+  processSSEMessage,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -58,7 +70,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
   const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastScrollTopRef = useRef(0);
-  const [inputValue, setInputValue] = useState('');
+  const [inputText, setInputText] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -142,19 +155,77 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      // Handle file upload
-      // TODO: Implement file upload logic (e.g., upload to server, attach to message, etc.)
-      // You can integrate this with your API endpoint for file uploads
-      // File details: name, type, size available for use
-    }
-    // Reset input to allow selecting the same file again
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    setSelectedFiles((prev) => [...prev, ...files]);
     if (fileInputRef.current) {
       fileInputRef.current.value = '';
     }
   };
+
+  const handleRemoveFile = (index: number) => {
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const uploadSingleFile = useCallback(
+    async (file: File) => {
+      if (!projectId || !chatSessionId || !processSSEMessage) {
+        throw new Error('Upload unavailable: missing project, chat session, or SSE handler');
+      }
+      const formData = new FormData();
+      formData.append('file', file);
+      const token = getAccessToken();
+      const url = `${API_BASE_URL}/v1/artifact/upload/${projectId}/${chatSessionId}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        body: formData,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+      if (!res.body) return;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim() || !line.startsWith('data: ')) continue;
+          if (line.trim() === 'data: [DONE]') return;
+          try {
+            const jsonStr = line.slice(6);
+            const data = JSON.parse(jsonStr) as import('../hooks/useSSE').SSEMessage;
+            processSSEMessage(data);
+          } catch {
+            // skip parse errors
+          }
+        }
+      }
+    },
+    [projectId, chatSessionId, processSSEMessage]
+  );
+
+  const startFileUploadFlow = useCallback(async () => {
+    if (!projectId || !chatSessionId || !onAddFileUploadMessages || !onStartUploadStream) return;
+    const filesToUpload = [...selectedFiles];
+    onAddFileUploadMessages(filesToUpload);
+    setSelectedFiles([]);
+    setInputText('');
+    onStartUploadStream();
+    for (const file of filesToUpload) {
+      await uploadSingleFile(file);
+    }
+  }, [
+    projectId,
+    chatSessionId,
+    selectedFiles,
+    onAddFileUploadMessages,
+    onStartUploadStream,
+    uploadSingleFile,
+  ]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -162,28 +233,30 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       textareaRef.current.style.height = 'auto';
       textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
     }
-  }, [inputValue]);
+  }, [inputText]);
 
-  const handleSendMessage = async () => {
-    const trimmedValue = inputValue.trim();
-    if (!trimmedValue || isLoading || isStreaming || !onSendMessage) {
+  const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
+
+  const handleSend = async () => {
+    if (!canSend || isLoading || isStreaming) return;
+
+    // CORE: File flow takes precedence; text + files NOT supported
+    if (selectedFiles.length > 0) {
+      await startFileUploadFlow();
       return;
     }
 
-    setInputValue('');
-    try {
-      await onSendMessage(trimmedValue);
-    } catch (error) {
-      console.error('Failed to send message:', error);
-      // Restore input value on error
-      setInputValue(trimmedValue);
+    if (inputText.trim().length > 0 && onSendMessage) {
+      await onSendMessage(inputText.trim());
+      setInputText('');
+      return;
     }
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
-      handleSendMessage();
+      handleSend();
     }
   };
 
@@ -213,12 +286,52 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return true;
   };
 
+  const getFileTypeLabel = (extOrMime: string) => {
+    if (!extOrMime) return 'File';
+    const lower = extOrMime.toLowerCase();
+    if (lower === 'pdf') return 'PDF';
+    if (['xlsx', 'xls'].includes(lower)) return 'Excel';
+    if (lower === 'csv') return 'CSV';
+    return lower.toUpperCase();
+  };
+
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
     if (message.role === 'user') {
       return (
         <div key={message.id} className={`app-chat__message app-chat__message--${message.role}`}>
-          <p className="app-chat__message-text">{message.content}</p>
+          {message.fileUploads && message.fileUploads.length > 0 ? (
+            <div className="fileBubbles">
+              {message.fileUploads.map((f, i) => (
+                <div className="fileBubble" key={`${f.fileName}-${i}`}>
+                  <span className="fileBubble__icon" aria-hidden="true">
+                    📎
+                  </span>
+                  <div className="fileBubble__meta">
+                    <span className="fileBubble__name">{f.fileName}</span>
+                    {f.uploading ? (
+                      <span className="fileBubble__status">Capturing...</span>
+                    ) : f.objectPath ? (
+                      <a
+                        href={`${API_BASE_URL}/v1/artifact/download/${encodeURIComponent(f.objectPath)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="fileBubble__link"
+                      >
+                        {getFileTypeLabel(f.fileName.split('.').pop() || '')} • clickable
+                      </a>
+                    ) : (
+                      <span className="fileBubble__type">
+                        {getFileTypeLabel(f.fileName.split('.').pop() || '')}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            message.content && <p className="app-chat__message-text">{message.content}</p>
+          )}
         </div>
       );
     }
@@ -553,19 +666,44 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         <div className="chatTextareaContainer">
           <input
             ref={fileInputRef}
+            id="chatFileUpload"
             type="file"
+            multiple
+            hidden
             className="app-chat__file-input"
-            onChange={handleFileChange}
+            onChange={handleFileSelect}
             accept="*/*"
             aria-label="File upload"
             disabled={isLoading || isStreaming}
           />
+          {selectedFiles.length > 0 && (
+            <div className="filePreviewContainer">
+              {selectedFiles.map((file, i) => (
+                <div className="filePreviewCard" key={`${file.name}-${i}`}>
+                  <span aria-hidden="true">📎</span>
+                  <div>
+                    <div className="fileName">{file.name}</div>
+                    <div className="fileType">{file.type || 'File'}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="filePreviewCard__remove"
+                    onClick={() => handleRemoveFile(i)}
+                    aria-label={`Remove ${file.name}`}
+                    disabled={isLoading || isStreaming}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <textarea
             ref={textareaRef}
             className="chatTextarea"
             placeholder="Type here"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
             onKeyDown={handleInputKeyDown}
             disabled={isLoading || isStreaming}
             rows={1}
@@ -597,10 +735,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               </button>
               <button
                 type="button"
-                className="bubbleIcon sendBubble"
+                className={`bubbleIcon sendBubble sendBtn ${canSend ? 'active' : ''}`}
                 aria-label="Send"
-                onClick={handleSendMessage}
-                disabled={isLoading || isStreaming || !inputValue.trim()}
+                onClick={handleSend}
+                disabled={isLoading || isStreaming || !canSend}
               >
                 <img src={sendIcon} alt="" width="10" height="14" />
               </button>

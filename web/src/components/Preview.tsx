@@ -1,5 +1,6 @@
 import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FaArrowLeft, FaArrowRight } from 'react-icons/fa';
 import { MdCheck } from 'react-icons/md';
 
 import type { AgentPreviewResponse } from '../api/session-api';
@@ -74,13 +75,20 @@ interface StepperStepItem {
   id: string;
   label: string;
   isCompleted: boolean;
+  isStarted?: boolean;
   stepIndex: number;
   /** Step UUID for API/cache - from completion event or document step.id */
   stepUuid: string | null;
 }
 
-const START_STEP_NAME = 'Start';
-const CHECKMARK_SIZE = 16;
+const CHECKMARK_SIZE = 14;
+const STEP_WIDTH_PX = 240;
+/** Horizontal padding per step in px; must match CSS var(--spacing-sm). */
+const STEP_PADDING_X_PX = 8;
+/** Scroll by multiple steps per click to balance speed and context. */
+const SCROLL_STEPS_PER_CLICK = 2;
+const STEP_CONTENT_WIDTH_PX = STEP_WIDTH_PX - 2 * STEP_PADDING_X_PX;
+const MAX_VISIBLE_STEPS_WITHOUT_ARROWS = 4;
 
 const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const steps = doc?.steps ?? [];
@@ -88,6 +96,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const getAgentPreview = useGetAgentPreview();
 
   const [completedSteps, setCompletedSteps] = useState<string[]>([]);
+  const [startedSteps, setStartedSteps] = useState<string[]>([]);
   const [stepUuidByStepKey, setStepUuidByStepKey] = useState<Record<string, string>>({});
   const [currentStepId, setCurrentStepId] = useState<string | null>(null);
   const [selectedStepIndex, setSelectedStepIndex] = useState<number>(-1);
@@ -103,6 +112,13 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const attemptedFetchRef = useRef<Set<string>>(new Set());
   const failedFetchCount = useRef<Record<string, number>>({});
   const userHasSelectedRef = useRef(false);
+  const stepperScrollRef = useRef<HTMLDivElement>(null);
+
+  /** True when stepper content overflows (responsive: arrows needed on small screens) */
+  const [stepperOverflowed, setStepperOverflowed] = useState(false);
+  /** Scroll state for enabling/disabling left/right arrows */
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
 
   const hasSteps = useMemo(() => doc != null && (steps?.length ?? 0) > 0, [doc, steps?.length]);
 
@@ -114,43 +130,32 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
     failedFetchCount.current = {};
     userHasSelectedRef.current = false;
     setCompletedSteps([]);
+    setStartedSteps([]);
     setStepUuidByStepKey({});
     setCurrentStepId(null);
     setSelectedStepIndex(-1);
     setPreviewHtml(null);
     previewStepIdRef.current = null;
     setPreviewError(null);
+    setStepperOverflowed(false);
+    setCanScrollLeft(false);
+    setCanScrollRight(false);
   }, [doc]);
 
-  /* -------------------- Start step init -------------------- */
-
-  useEffect(() => {
-    if (hasSteps) {
-      setCompletedSteps((prev) =>
-        prev.includes(START_STEP_NAME) ? prev : [START_STEP_NAME, ...prev]
-      );
-    }
-  }, [hasSteps]);
-
-  /* -------------------- Listen for step completion via llm-system-event -------------------- */
+  /* -------------------- Listen for step events via llm-system-event -------------------- */
 
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<LLMSystemEventDetail>).detail;
-      if (!detail?.event?.endsWith('_completed')) return;
+      if (!detail?.event) return;
 
-      // Match common step completion formats from backend:
-      //   "step1_completed", "step_1_completed", "Step: 1_completed", "STEP 1_COMPLETED", etc.
-      const match = detail.event.match(/step\s*[:_]?\s*(\d+)_completed/i);
-      if (!match) {
-        console.warn('LLM system event did not match expected step completion format', {
-          event: detail.event,
-        });
-        return;
-      }
+      // Match step events: "step1_started", "step_1_in_progress", "Step: 1_completed", etc.
+      const match = detail.event.match(/step\s*[:_]?\s*(\d+)_(started|in_progress|completed)/i);
+      if (!match) return;
 
       const stepNumber = parseInt(match[1], 10);
       const stepKey = `step-${stepNumber}`;
+      const eventType = match[2].toLowerCase();
 
       const stepUuid =
         detail.step_UUID ??
@@ -158,12 +163,19 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         detail.step_uuid ??
         (isUuid(detail.step_id) ? detail.step_id : null) ??
         null;
+
       setCurrentStepId(stepUuid);
       if (stepUuid && isUuid(stepUuid)) {
         setStepUuidByStepKey((prev) => ({ ...prev, [stepKey]: stepUuid }));
       }
 
-      setCompletedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
+      // Track started steps (any event means started)
+      setStartedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
+
+      // Track completed steps (only on completion)
+      if (eventType === 'completed') {
+        setCompletedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
+      }
     };
 
     window.addEventListener(LLM_SYSTEM_EVENT, handler);
@@ -175,42 +187,69 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const stepperItems: StepperStepItem[] = useMemo(() => {
     if (!hasSteps) return [];
 
-    return [
-      {
-        id: 'start',
-        label: START_STEP_NAME,
-        isCompleted: completedSteps.includes(START_STEP_NAME),
-        stepIndex: 0,
-        stepUuid: null,
-      },
-      ...steps.map((step, idx) => {
-        const stepKey = `step-${idx + 1}`;
-        const stepUuid =
-          stepUuidByStepKey[stepKey] ?? (step as { stepUuid?: string }).stepUuid ?? step.id;
-        return {
-          id: step.id,
-          label: step.title,
-          isCompleted: completedSteps.includes(stepKey),
-          stepIndex: idx + 1,
-          stepUuid,
-        };
-      }),
-    ];
-  }, [hasSteps, steps, completedSteps, stepUuidByStepKey]);
+    return steps.map((step, idx) => {
+      const stepKey = `step-${idx + 1}`;
+      const stepUuid =
+        stepUuidByStepKey[stepKey] ?? (step as { stepUuid?: string }).stepUuid ?? step.id;
+      return {
+        id: step.id,
+        label: step.title,
+        isCompleted: completedSteps.includes(stepKey),
+        isStarted: startedSteps.includes(stepKey),
+        stepIndex: idx,
+        stepUuid,
+      };
+    });
+  }, [hasSteps, steps, completedSteps, startedSteps, stepUuidByStepKey]);
 
   const lastCompletedStepIndex = useMemo(() => {
     return stepperItems.reduce((last, item, index) => (item.isCompleted ? index : last), -1);
   }, [stepperItems]);
 
-  // Calculate green line percentage for progress indicator
-  const greenLinePercentage = useMemo(() => {
-    if (lastCompletedStepIndex < 0 || stepperItems.length === 0) return 0;
-    if (lastCompletedStepIndex === stepperItems.length - 1) return 100;
+  const showStepperArrows =
+    stepperItems.length > MAX_VISIBLE_STEPS_WITHOUT_ARROWS || stepperOverflowed;
 
-    // Line extends to center of last completed step
-    const centerOfLastCompleted = (lastCompletedStepIndex + 0.5) / stepperItems.length;
-    return centerOfLastCompleted * 100;
-  }, [lastCompletedStepIndex, stepperItems.length]);
+  const updateScrollState = useCallback(() => {
+    const el = stepperScrollRef.current;
+    if (!el) return;
+    const { scrollLeft, scrollWidth, clientWidth } = el;
+    setCanScrollLeft(scrollLeft > 0);
+    setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 1);
+  }, []);
+
+  useEffect(() => {
+    const el = stepperScrollRef.current;
+    if (!el || !hasSteps) return;
+
+    const checkOverflow = () => {
+      const overflowed = el.scrollWidth > el.clientWidth;
+      setStepperOverflowed(overflowed);
+      const { scrollLeft, scrollWidth, clientWidth } = el;
+      setCanScrollLeft(scrollLeft > 0);
+      setCanScrollRight(scrollLeft < scrollWidth - clientWidth - 1);
+    };
+
+    checkOverflow();
+    const ro = new ResizeObserver(checkOverflow);
+    ro.observe(el);
+    el.addEventListener('scroll', updateScrollState);
+
+    return () => {
+      ro.disconnect();
+      el.removeEventListener('scroll', updateScrollState);
+    };
+  }, [hasSteps, stepperItems.length, updateScrollState]);
+
+  const scrollStepper = useCallback(
+    (direction: 'left' | 'right') => {
+      const el = stepperScrollRef.current;
+      if (!el) return;
+      const amount = STEP_WIDTH_PX * SCROLL_STEPS_PER_CLICK;
+      el.scrollBy({ left: direction === 'left' ? -amount : amount, behavior: 'smooth' });
+      requestAnimationFrame(() => updateScrollState());
+    },
+    [updateScrollState]
+  );
 
   /* -------------------- Auto select latest -------------------- */
 
@@ -320,12 +359,6 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       setSelectedStepIndex(index);
       setPreviewError(null);
 
-      if (item.id === 'start') {
-        previewStepIdRef.current = null;
-        setPreviewHtml(null);
-        return;
-      }
-
       const stepUuid = item.stepUuid ?? item.id;
       const cached = visualizationCache.current[stepUuid];
 
@@ -343,9 +376,6 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
 
   /* -------------------- Render -------------------- */
 
-  const isStartStepSelected =
-    selectedStepIndex >= 0 && stepperItems[selectedStepIndex]?.id === 'start';
-
   // Resolve displayed HTML for the *selected* step: prefer cache, then previewHtml if it's for this step
   const selectedItem = selectedStepIndex >= 0 ? stepperItems[selectedStepIndex] : undefined;
   const selectedStepUuid = selectedItem?.stepUuid ?? selectedItem?.id;
@@ -356,20 +386,6 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       : null;
 
   const renderContent = () => {
-    // Start step: always show journey started message (no loader, no error)
-    if (isStartStepSelected) {
-      return (
-        <div className="preview__journey-started">
-          <Typography variant="h3" as="h2" className="preview__journey-started-title">
-            Your journey has started
-          </Typography>
-          <Typography variant="body-md" as="p" className="preview__journey-started-message">
-            Select a step above to view its visualization as agents analyze your strategy.
-          </Typography>
-        </div>
-      );
-    }
-
     // Error: show failure message (prioritized over loader so failed fetches are visible)
     if (previewError) {
       return (
@@ -407,12 +423,10 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       );
     }
 
-    // Empty / analyzing
+    // Empty / analyzing: show loader until step execution and visualization updates
     return (
       <div className="preview__empty-state">
-        <Typography variant="body-md" as="p">
-          AI Agents Are Analyzing Your Strategy
-        </Typography>
+        <EllipseLoader size={64} speed={2} />
       </div>
     );
   };
@@ -420,34 +434,91 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   return (
     <div className="preview">
       {hasSteps && (
-        <div className="preview__stepper-scroll">
-          <div
-            className="preview__stepper"
-            style={
-              {
-                minWidth: `${stepperItems.length * 250}px`,
-                '--green-line-percentage': `${greenLinePercentage}%`,
-              } as React.CSSProperties
-            }
-          >
-            {stepperItems.map((item, index) => (
+        <div
+          className={`preview__stepper-wrapper ${showStepperArrows ? 'preview__stepper-wrapper--with-arrows' : ''}`}
+        >
+          {showStepperArrows && (
+            <button
+              type="button"
+              className="preview__stepper-arrow preview__stepper-arrow--left"
+              onClick={() => scrollStepper('left')}
+              disabled={!canScrollLeft}
+              aria-label="Scroll steps left"
+            >
+              <FaArrowLeft size={16} aria-hidden />
+            </button>
+          )}
+          <div ref={stepperScrollRef} className="preview__stepper-scroll">
+            <div
+              className="preview__stepper"
+              style={{ minWidth: `${stepperItems.length * STEP_WIDTH_PX}px` }}
+            >
+              {stepperItems.map((item, index) => {
+                const isCompleted = item.isCompleted;
+                const isStarted = item.isStarted ?? false;
+                const isInProgress = isStarted && !isCompleted;
+                const isFuture = !isStarted;
+                const isActive = selectedStepIndex === index;
+                // Green line logic - commented out, all lines stay gray for now
+                // const nextStep = stepperItems[index + 1];
+                // const hasGreenLine = isCompleted && nextStep && nextStep.isStarted;
+                return (
+                  <div
+                    key={`${item.id}-${index}`}
+                    className={`preview__step ${
+                      isCompleted ? 'preview__step--completed preview__step--clickable' : ''
+                    } ${isInProgress ? 'preview__step--in-progress' : ''} ${
+                      isFuture ? 'preview__step--future' : ''
+                    } ${isActive ? 'preview__step--active' : ''}`} // comment out green line for now: ${hasGreenLine ? 'preview__step--green-line' : ''}
+                    role={isCompleted ? 'button' : undefined}
+                    tabIndex={isCompleted ? 0 : -1}
+                    onClick={() => handleStepClick(item, index)}
+                    onKeyDown={(e) => {
+                      if (!isCompleted) return;
+                      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+                        e.preventDefault();
+                        handleStepClick(item, index);
+                      }
+                    }}
+                  >
+                    <div className="preview__circle">
+                      {isCompleted && <MdCheck size={CHECKMARK_SIZE} />}
+                    </div>
+                    <Typography variant="caption" as="span" className="preview__label">
+                      {item.label}
+                    </Typography>
+                  </div>
+                );
+              })}
+            </div>
+            {/* Active step underline: same width as stepper, aligned with wrapper bottom border */}
+            {selectedStepIndex >= 0 && (
               <div
-                key={`${item.id}-${index}`}
-                className={`preview__step ${
-                  item.isCompleted ? 'preview__step--completed preview__step--clickable' : ''
-                } ${selectedStepIndex === index ? 'preview__step--active' : ''}`}
-                onClick={() => handleStepClick(item, index)}
+                className="preview__stepper-active-bar"
+                style={{ minWidth: stepperItems.length * STEP_WIDTH_PX }}
+                aria-hidden
               >
-                <div className="preview__circle">
-                  <MdCheck size={CHECKMARK_SIZE} />
-                </div>
-
-                <Typography variant="caption" as="span" className="preview__label">
-                  {item.label}
-                </Typography>
+                <div
+                  className="preview__stepper-active-bar__fill"
+                  style={{
+                    width: STEP_CONTENT_WIDTH_PX,
+                    left: selectedStepIndex * STEP_WIDTH_PX + STEP_PADDING_X_PX,
+                  }}
+                />
               </div>
-            ))}
+            )}
           </div>
+          {showStepperArrows && (
+            <button
+              type="button"
+              className="preview__stepper-arrow preview__stepper-arrow--right"
+              onClick={() => scrollStepper('right')}
+              disabled={!canScrollRight}
+              aria-label="Scroll steps right"
+            >
+              <FaArrowRight size={16} aria-hidden />
+            </button>
+          )}
         </div>
       )}
 

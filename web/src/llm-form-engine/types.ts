@@ -15,6 +15,8 @@ export type FieldType =
   | 'multi-select'
   | 'file-upload'
   | 'checkbox-group'
+  | 'hidden'
+  | 'button-group'
   | 'unsupported';
 
 export interface FormField {
@@ -23,7 +25,13 @@ export interface FormField {
   label: string;
   placeholder?: string;
   required?: boolean;
-  options?: Array<{ value: string; label: string }> | string[];
+  options?: Array<{ value: string; label: string; description?: string }> | string[];
+  value?: string;
+  buttons?: Array<{
+    value: string;
+    label: string;
+    description?: string;
+  }>;
 }
 
 export interface FormCTA {
@@ -36,6 +44,8 @@ export interface FormMetadata {
   instanceId?: string; // Unique instance ID to scope form state per metadata block
   fields: FormField[];
   cta: FormCTA;
+  /** Raw metadata block text (between <metadata> and </metadata>) for UI-only use e.g. HIDDEN tiles */
+  rawText?: string;
 }
 
 export interface ParsedMetadata {

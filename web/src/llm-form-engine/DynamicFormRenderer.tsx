@@ -109,6 +109,15 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     [setFieldValue, instanceId]
   );
 
+  // Set values for hidden fields (no UI); run once when form/instanceId is available
+  useEffect(() => {
+    form.fields.forEach((f) => {
+      if (f.type === 'hidden') {
+        setFieldValue(instanceId, f.id, f.value ?? '');
+      }
+    });
+  }, [form.fields, instanceId, setFieldValue]);
+
   const renderField = (field: FormField) => {
     // Handle unsupported field types - render only label
     if (field.type === 'unsupported') {
@@ -118,6 +127,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
         </div>
       );
     }
+
+    // Coerce required to boolean (can be string "true" from XML/JSON)
+    const isRequired = field.required === true || String(field.required) === 'true';
 
     // Get value from global store
     const fieldValue =
@@ -129,6 +141,40 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
         : '');
 
     switch (field.type) {
+      case 'hidden':
+        return null;
+
+      case 'button-group': {
+        const options = (field.options || []).map((opt) =>
+          typeof opt === 'string' ? { value: opt, label: opt } : opt
+        );
+        const selectedValue = formState[field.id];
+
+        return (
+          <fieldset key={field.id} className="mock-form-client__fieldset">
+            <legend className="mock-form-client__legend">
+              {field.label}
+              {isRequired && <span className="mock-form-client__required"> *</span>}
+            </legend>
+            <div className="button-group">
+              {options.map((opt) => {
+                const isActive = selectedValue === opt.value;
+                return (
+                  <button
+                    type="button"
+                    key={opt.value}
+                    className={`button-group__option ${isActive ? 'active' : ''}`}
+                    onClick={() => setFieldValue(instanceId, field.id, opt.value)}
+                  >
+                    <div className="button-group__title">{opt.label}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        );
+      }
+
       case 'input':
       case 'number':
       case 'email':
@@ -138,7 +184,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           <div key={field.id} className="mock-form-client__field">
             <label htmlFor={field.id} className="mock-form-client__label">
               {field.label}
-              {field.required && <span className="mock-form-client__required"> *</span>}
+              {isRequired && <span className="mock-form-client__required"> *</span>}
             </label>
             <input
               id={field.id}
@@ -160,7 +206,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
               onChange={(e) => handleInputChange(field.id, e.target.value)}
               placeholder={field.placeholder || ''}
               aria-label={field.label}
-              required={field.required}
+              required={isRequired}
               aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             />
           </div>
@@ -174,7 +220,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           <div key={field.id} className="mock-form-client__field">
             <label htmlFor={field.id} className="mock-form-client__label">
               {field.label}
-              {field.required && <span className="mock-form-client__required"> *</span>}
+              {isRequired && <span className="mock-form-client__required"> *</span>}
             </label>
             <select
               id={field.id}
@@ -184,7 +230,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
               value={typeof fieldValue === 'string' ? fieldValue : ''}
               onChange={(e) => handleSelectChange(field.id, e.target.value)}
               aria-label={field.label}
-              required={field.required}
+              required={isRequired}
               aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             >
               <option value="">Select an option...</option>
@@ -247,7 +293,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             <div key={field.id} className="mock-form-client__field">
               <label htmlFor={field.id} className="mock-form-client__label">
                 {field.label}
-                {field.required && <span className="mock-form-client__required"> *</span>}
+                {isRequired && <span className="mock-form-client__required"> *</span>}
               </label>
               <div
                 className={`upload-card ${shouldShowErrorBorder(field.id) ? 'upload-card--error' : ''}`}
@@ -277,7 +323,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                 multiple
                 onChange={handleFileSelect}
                 aria-label={field.label}
-                required={field.required}
+                required={isRequired}
               />
               {selectedFiles.length > 0 && (
                 <div className="upload-files">
@@ -318,7 +364,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           <fieldset key={field.id} className="mock-form-client__fieldset">
             <legend className="mock-form-client__legend">
               {field.label}
-              {field.required && <span className="mock-form-client__required"> *</span>}
+              {isRequired && <span className="mock-form-client__required"> *</span>}
             </legend>
             <div className="mock-form-client__checkbox-group">
               {multiSelectOptions.map((option) => {
@@ -354,7 +400,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           <fieldset key={field.id} className="mock-form-client__fieldset">
             <legend className="mock-form-client__legend">
               {field.label}
-              {field.required && <span className="mock-form-client__required"> *</span>}
+              {isRequired && <span className="mock-form-client__required"> *</span>}
             </legend>
             <div className="mock-form-client__checkbox-group">
               {checkboxOptions.map((option) => {
@@ -386,7 +432,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           <div key={field.id} className="mock-form-client__field">
             <label htmlFor={field.id} className="mock-form-client__label">
               {field.label}
-              {field.required && <span className="mock-form-client__required"> *</span>}
+              {isRequired && <span className="mock-form-client__required"> *</span>}
             </label>
             <textarea
               id={field.id}
@@ -398,7 +444,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
               placeholder={field.placeholder || ''}
               aria-label={field.label}
               rows={4}
-              required={field.required}
+              required={isRequired}
               aria-invalid={shouldShowErrorBorder(field.id) ? 'true' : 'false'}
             />
           </div>
@@ -419,5 +465,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   // Render fields in order they appear in metadata
   // NO CTA - removed per-block CTA, using global CTA instead
 
-  return <div className="mock-form-client">{form.fields.map(renderField)}</div>;
+  return (
+    <>
+      <div className="mock-form-client">{form.fields.map(renderField)}</div>
+    </>
+  );
 };
