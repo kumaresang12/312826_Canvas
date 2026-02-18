@@ -2,36 +2,53 @@ import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useGetChatSessionById } from '../api/session-api';
+import {
+  useCreateChatSession,
+  useGetChatSession,
+  type GetChatSessionResponse,
+} from '../api/session-api';
 import AppShell from '../components/AppShell';
 
 /**
  * Strategy Page (Playground)
  *
- * Renders the AppShell layout. Playground is keyed by chat_session_id only (no project_id in URL or state).
- * On mount: validate session via GET /v1/chat-sessions/:id, then set state and show chat.
- * Initial message from Home is sent once via location state.
+ * Main application page that renders the AppShell layout.
+ * Handles chat session initialization with proper loading states.
+ *
+ * Flow:
+ * 1. Show fullscreen loader immediately on mount
+ * 2. Fetch chat session (GET /v1/projects/{project_id}/chat-session)
+ * 3. Check if chat_id exists
+ *    - If exists: hide loader, initialize chat, send initial message
+ *    - If null/empty: call PUT /v1/projects/{project_id}/chat-session, receive chat_id, then initialize
+ * 4. First chatbot message must be the user's input from Home page (only once, not on refresh)
  */
 const JourneyPage: React.FC = () => {
-  const { chatSessionId: chatSessionIdParam } = useParams<{ chatSessionId: string }>();
+  const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const getChatSessionById = useGetChatSessionById();
+  const getChatSession = useGetChatSession();
+  const createChatSession = useCreateChatSession();
 
+  // State management
   const [chatSessionId, setChatSessionId] = useState<string | null>(null);
   const [isPageLoading, setIsPageLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
   const [initialMessage, setInitialMessage] = useState<string | null>(null);
 
+  // Ref to track if initial message has been consumed (prevents re-trigger on refresh)
   const initialMessageConsumedRef = useRef(false);
   const hasInitializedRef = useRef(false);
-  const currentRouteKeyRef = useRef<string | null>(null);
+  const currentProjectIdRef = useRef<string | null>(null);
 
+  // Refs to store latest values to avoid stale closures in useEffect
   const locationStateRef = useRef(location.state);
   const initialMessageRef = useRef(initialMessage);
-  const getChatSessionByIdRef = useRef(getChatSessionById);
+  const getChatSessionRef = useRef(getChatSession);
+  const createChatSessionRef = useRef(createChatSession);
   const navigateRef = useRef(navigate);
 
+  // Update refs when values change
   useEffect(() => {
     locationStateRef.current = location.state;
   }, [location.state]);
@@ -41,13 +58,18 @@ const JourneyPage: React.FC = () => {
   }, [initialMessage]);
 
   useEffect(() => {
-    getChatSessionByIdRef.current = getChatSessionById;
-  }, [getChatSessionById]);
+    getChatSessionRef.current = getChatSession;
+  }, [getChatSession]);
+
+  useEffect(() => {
+    createChatSessionRef.current = createChatSession;
+  }, [createChatSession]);
 
   useEffect(() => {
     navigateRef.current = navigate;
   }, [navigate]);
 
+  // Extract initial message from navigation state (only on first mount, not on refresh)
   useEffect(() => {
     const stateMessage = (locationStateRef.current as { initialMessage?: string } | null)
       ?.initialMessage;
@@ -57,17 +79,19 @@ const JourneyPage: React.FC = () => {
     }
   }, [location.state]);
 
-  // Initialize playground by chatSessionId; resolve projectId from state or API
+  // Initialize playground on mount
   useEffect(() => {
-    if (!chatSessionIdParam) {
+    if (!projectId) {
       return;
     }
 
-    if (currentRouteKeyRef.current !== chatSessionIdParam) {
+    // Reset initialization flag when projectId changes (handles navigation to different project)
+    if (currentProjectIdRef.current !== projectId) {
       hasInitializedRef.current = false;
-      currentRouteKeyRef.current = chatSessionIdParam;
+      currentProjectIdRef.current = projectId;
     }
 
+    // Guard: prevent duplicate initialization for the same project
     if (hasInitializedRef.current) {
       return;
     }
@@ -77,50 +101,97 @@ const JourneyPage: React.FC = () => {
       setError(null);
       hasInitializedRef.current = true;
 
-      const currentInitialMessage =
-        initialMessageRef.current ||
-        ((locationStateRef.current as { initialMessage?: string } | null)?.initialMessage ??
-          undefined);
-
-      const stateSessionId = (locationStateRef.current as { sessionId?: string } | null)?.sessionId;
-      // Only skip API validation when we already have a validated session from state (same session id).
-      // Having an initialMessage does not imply the session was validated; always validate via API otherwise.
-      if (stateSessionId === chatSessionIdParam) {
-        setChatSessionId(chatSessionIdParam);
-        navigateRef.current(`/playground/${chatSessionIdParam}`, {
-          replace: true,
-          state: {
-            sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-          },
-        });
-        setIsPageLoading(false);
-        return;
-      }
+      // STEP 1: Fetch chat session
+      let chatSessionResponse: GetChatSessionResponse | null = null;
 
       try {
-        await getChatSessionByIdRef.current(chatSessionIdParam);
-        setChatSessionId(chatSessionIdParam);
-        navigateRef.current(`/playground/${chatSessionIdParam}`, {
-          replace: true,
-          state: {
-            sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-          },
-        });
-        setIsPageLoading(false);
+        // Use ref to get latest function
+        chatSessionResponse = await getChatSessionRef.current(projectId);
+
+        // Check if chat session was found and has data with chat_id
+        if (chatSessionResponse?.found && chatSessionResponse?.data?.chat_id) {
+          // Chat session exists - initialize chat and send initial message
+          setChatSessionId(chatSessionResponse.data.chat_id);
+
+          // Get initial message from refs (always reads latest values)
+          const currentInitialMessage =
+            initialMessageRef.current ||
+            ((locationStateRef.current as { initialMessage?: string } | null)?.initialMessage ??
+              undefined);
+
+          // Store session ID and initial message in navigation state (not URL)
+          // Use ref to get latest navigate function
+          navigateRef.current(`/playground/${projectId}`, {
+            replace: true,
+            state: {
+              sessionId: chatSessionResponse.data.chat_id,
+              initialMessage: currentInitialMessage,
+            },
+          });
+
+          // Hide loader after chat is initialized
+          setIsPageLoading(false);
+          return;
+        }
+
+        // If found is false or data is null, chat session doesn't exist
+        // This is expected - proceed to STEP 2 to create chat session
+        if (!chatSessionResponse?.found || !chatSessionResponse?.data) {
+          // Chat session doesn't exist - proceed to create it
+          // (No error, this is expected behavior)
+        }
       } catch (err) {
-        console.error('Failed to load chat session by id:', err);
+        // Real error - hide loader and show error
+        console.error('Failed to load chat session:', err);
         setError(
           err instanceof Error ? err : new Error('Unable to load chat session. Please try again.')
         );
         setIsPageLoading(false);
-        hasInitializedRef.current = false;
+        hasInitializedRef.current = false; // Allow retry on error
+        return;
+      }
+
+      // STEP 2: Create chat session (loader remains ON)
+      try {
+        // Call PUT to create chat session with empty payload
+        // Use ref to get latest function
+        const sessionResponse = await createChatSessionRef.current(projectId);
+
+        // STEP 3: Initialize chat with chat_id
+        setChatSessionId(sessionResponse.chat_id);
+
+        // Get initial message from refs (always reads latest values)
+        const currentInitialMessage =
+          initialMessageRef.current ||
+          ((locationStateRef.current as { initialMessage?: string } | null)?.initialMessage ??
+            undefined);
+
+        // Store session ID and initial message in navigation state (not URL)
+        // Use ref to get latest navigate function
+        navigateRef.current(`/playground/${projectId}`, {
+          replace: true,
+          state: {
+            sessionId: sessionResponse.chat_id,
+            initialMessage: currentInitialMessage,
+          },
+        });
+
+        // Hide loader after chat is initialized
+        setIsPageLoading(false);
+      } catch (sessionError) {
+        console.error('Failed to create chat session:', sessionError);
+        setError(
+          sessionError instanceof Error
+            ? sessionError
+            : new Error('Unable to create chat session. Try again.')
+        );
+        setIsPageLoading(false);
+        hasInitializedRef.current = false; // Allow retry on error
       }
     };
 
     initializePlayground();
-  }, [chatSessionIdParam]);
+  }, [projectId]); // Only depend on projectId - other values accessed via refs
 
   // Show fullscreen loader until chat session is ready
   if (isPageLoading || !chatSessionId) {
