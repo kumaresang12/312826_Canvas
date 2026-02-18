@@ -168,7 +168,7 @@ class MinioClient:
             )
 
             url = s3.generate_presigned_url(
-                "get_object",
+                ClientMethod="get_object",
                 Params={"Bucket": bucket_name, "Key": object_name},
                 ExpiresIn=expires_in,
             )
