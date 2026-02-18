@@ -103,6 +103,7 @@ const AppShellInner: React.FC = () => {
     startUploadStream,
     processSSEMessage,
     clearUploadStreaming,
+    failUploadStream,
     appendPPTArtifactMessage,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
@@ -223,6 +224,7 @@ const AppShellInner: React.FC = () => {
                 onStartUploadStream: startUploadStream,
                 processSSEMessage,
                 clearUploadStreaming,
+                onFailUploadStream: failUploadStream,
                 onAppendPPTArtifact: appendPPTArtifactMessage,
               }}
             />

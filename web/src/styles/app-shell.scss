@@ -2238,9 +2238,9 @@
   scrollbar-color: rgba(0,0,0,0.25) transparent;
 }
 
-/* 5️⃣ Prevent scroll jump during streaming */
+/* 5️⃣ Do not use contain: strict – it can trap scroll; chat container must own scroll */
 .app-chat__messages {
-  contain: strict;
+  contain: none;
 }
 
 /* 6️⃣ Make drag scroll smoother */
@@ -2271,11 +2271,33 @@
   display: block;
 }
 
-/* Form container must stretch */
-.mock-form-client {
+/* Form container must stretch and must NOT trap scroll – wheel bubbles to .app-chat__messages */
+.app-chat .mock-form-client {
   width: 100%;
   max-width: 100%;
   flex: 1 1 auto;
+  overflow: visible;
+  max-height: none;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+
+  * {
+    pointer-events: auto;
+  }
+}
+
+/* Metadata form block (wraps DynamicFormRenderer) – same scroll pass-through */
+.app-chat__message-form {
+  overflow: visible;
+  max-height: none;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+
+  * {
+    pointer-events: auto;
+  }
 }
 
 /* CRITICAL: remove inline-block shrink behavior */

@@ -37,6 +37,7 @@ interface ChatPanelProps {
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
   clearUploadStreaming?: () => void;
+  onFailUploadStream?: () => void;
   onAppendPPTArtifact?: (presignedUrl: string) => void;
 }
 
@@ -64,6 +65,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
+  onFailUploadStream,
   onAppendPPTArtifact,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
@@ -163,6 +165,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
   }, []);
 
+  // Allow wheel to bubble to chat container so metadata form does not block scroll (trackpad/mouse)
+  useEffect(() => {
+    const el = messagesContainerRef.current ?? document.querySelector('.app-chat__messages');
+    const allowScroll = () => {};
+    el?.addEventListener('wheel', allowScroll, { passive: true });
+    return () => el?.removeEventListener('wheel', allowScroll);
+  }, []);
+
   const handleRefreshChat = () => {
     // Refresh chat logic - can be wired to reset/refresh session if needed
     // TODO: Implement refresh logic if needed
@@ -242,6 +252,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       }
     } catch (error) {
       console.error('File upload failed', error);
+      onFailUploadStream?.();
     } finally {
       clearUploadStreaming?.();
     }
@@ -253,6 +264,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     onStartUploadStream,
     uploadSingleFile,
     clearUploadStreaming,
+    onFailUploadStream,
   ]);
 
   // Auto-resize textarea
@@ -326,6 +338,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const handleDownloadPPT = useCallback(async (url: string, fileName: string) => {
     try {
       const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const contentType = res.headers.get('Content-Type') ?? '';
+      const isPpt =
+        contentType.includes('application/vnd.openxmlformats') ||
+        contentType.includes('application/octet-stream');
+      if (!isPpt) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
       const a = document.createElement('a');

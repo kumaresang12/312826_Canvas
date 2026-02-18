@@ -86,6 +86,7 @@ interface UseSessionReturn {
   startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
+  failUploadStream: () => void;
   appendPPTArtifactMessage: (presignedUrl: string) => void;
 }
 
@@ -493,7 +494,9 @@ export const useSession = (): UseSessionReturn => {
         // streamingBufferRef may miss text from chunks that contained metadata
         const rawBuffer = metadataDetectorRef.current?.buffer ?? streamingBufferRef.current;
         // Strip entire metadata blocks (do NOT just remove tags — that would leave raw JSON)
-        const cleanText = rawBuffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '').trim();
+        // Keep untrimmed for final content to preserve markdown (leading/trailing newlines, code blocks)
+        const strippedText = rawBuffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
+        const trimmedForJson = strippedText.trim();
 
         // Check if metadata was detected by detector
         const hasMetadata = (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
@@ -502,12 +505,12 @@ export const useSession = (): UseSessionReturn => {
         const finalParts = [...streamingPartsRef.current];
 
         // Only try to parse JSON if there's actual content (not just metadata)
-        // AND if it looks like JSON (starts with [ or {)
-        const looksLikeJSON = cleanText.startsWith('[') || cleanText.startsWith('{');
+        // AND if it looks like JSON (starts with [ or {) — use trimmed only for detection/parsing
+        const looksLikeJSON = trimmedForJson.startsWith('[') || trimmedForJson.startsWith('{');
 
-        if (cleanText.length > 0 && looksLikeJSON) {
-          // Process final response: decode and parse JSON
-          const parseResult = processStreamedJSON(cleanText);
+        if (trimmedForJson.length > 0 && looksLikeJSON) {
+          // Process final response: decode and parse JSON (trimmed is safe for JSON)
+          const parseResult = processStreamedJSON(trimmedForJson);
 
           if (parseResult.success && parseResult.data) {
             // Check if it's a steps array
@@ -533,9 +536,10 @@ export const useSession = (): UseSessionReturn => {
               };
             } else {
               // Not steps format - store as regular content (without metadata tags)
-              // DO NOT blank content when hasMetadata - preserve text before metadata
+              // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
               const existingContent = currentMessage.content || '';
-              const finalContent = existingContent.trim().length > 0 ? existingContent : cleanText;
+              const finalContent =
+                existingContent.trim().length > 0 ? existingContent : strippedText;
 
               updatedMessages[messageIndex] = {
                 ...currentMessage,
@@ -550,9 +554,9 @@ export const useSession = (): UseSessionReturn => {
           } else {
             // Parsing failed - show raw buffer (decoded, without metadata)
             // Don't log warning for non-JSON content that we tried to parse
-            // DO NOT blank content when hasMetadata - preserve text before metadata
+            // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
             const existingContent = currentMessage.content || '';
-            const finalContent = existingContent.trim().length > 0 ? existingContent : cleanText;
+            const finalContent = existingContent.trim().length > 0 ? existingContent : strippedText;
 
             updatedMessages[messageIndex] = {
               ...currentMessage,
@@ -566,9 +570,9 @@ export const useSession = (): UseSessionReturn => {
           }
         } else {
           // Buffer is empty, only contains metadata, or is plain text (not JSON)
-          // DO NOT blank content when hasMetadata - preserve text before metadata
+          // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
           const existingContent = currentMessage.content || '';
-          const finalContent = existingContent.trim().length > 0 ? existingContent : cleanText;
+          const finalContent = existingContent.trim().length > 0 ? existingContent : strippedText;
 
           updatedMessages[messageIndex] = {
             ...currentMessage,
@@ -1082,6 +1086,26 @@ export const useSession = (): UseSessionReturn => {
     setIsUploadStreaming(false);
   }, []);
 
+  const failUploadStream = useCallback(() => {
+    const messageId = streamingMessageIdRef.current;
+    streamingMessageIdRef.current = null;
+    setIsUploadStreaming(false);
+    if (!messageId) return;
+    setSession((prev) => {
+      if (!prev) return prev;
+      const idx = prev.messages.findIndex((m) => m.id === messageId);
+      if (idx === -1) return prev;
+      const updated = [...prev.messages];
+      updated[idx] = {
+        ...updated[idx],
+        isStreaming: false,
+        isFinal: true,
+        content: updated[idx].content?.trim() ? updated[idx].content : 'File upload failed.',
+      };
+      return { ...prev, messages: updated };
+    });
+  }, []);
+
   const appendPPTArtifactMessage = useCallback((presignedUrl: string) => {
     const pptMessage: ChatMessage = {
       id: `artifact-ppt-${Date.now()}`,
@@ -1303,6 +1327,7 @@ export const useSession = (): UseSessionReturn => {
     startUploadStream,
     processSSEMessage,
     clearUploadStreaming,
+    failUploadStream,
     appendPPTArtifactMessage,
   };
 };

@@ -183,9 +183,18 @@
   font-family: var(--font-family-primary);
 }
 
-/* Form wrapper in chat message */
+/* Form wrapper in chat message – must NOT block scroll; wheel bubbles to .app-chat__messages */
 .app-chat__message-form-wrapper {
   width: 100%;
+  overflow: visible;
+  max-height: none;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+
+  * {
+    pointer-events: auto;
+  }
 }
 
 
