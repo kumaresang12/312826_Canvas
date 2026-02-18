@@ -22,7 +22,7 @@ import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 import ErrorState from './ErrorState';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
 import Preview from './Preview';
-import StepConfigurationAccordion from './StepConfigurationAccordion';
+import StepsList from './StepsList';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -68,7 +68,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const { session } = useSession();
-  const { openStepConfig, serializePanelState } = useRightPanel();
+  const { openStepConfig, serializePanelState, activeStepId } = useRightPanel();
 
   const _handleAddStep = useCallback(() => {
     openStepConfig({
@@ -242,7 +242,13 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <div className="app-canvas__journey-flow-wrapper">
                 <JourneyFlowView />
-                {journeyDocument !== null && <StepConfigurationAccordion />}
+                {journeyDocument !== null && activeStepId && (
+                  <div
+                    className={`relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col h-[45vh]`}
+                  >
+                    <StepsList />
+                  </div>
+                )}
               </div>
               {isLoading && (
                 <div
