@@ -73,7 +73,7 @@ class ToolsService:
                 if artifact_refs and len(artifact_refs) > 0:
                     ppt_url = artifact_refs[0]
 
-            return {"presigned_url": ppt_url, "tools_response": tools_response} if ppt_url else {"message": "PPT generation initiated, but no URL returned from tools service"}
+            return {"presigned_url": ppt_url, "message": "PPT generation successful", "tools_response": tools_response} if ppt_url else {"message": "PPT generation initiated, but no URL returned from tools service"}
 
         except HTTPException:
             raise
