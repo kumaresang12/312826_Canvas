@@ -111,7 +111,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           },
           body: JSON.stringify({
             message: userMessage,
-            chat_session_id: chatSessionId,
           }),
           signal: controller.signal,
         });

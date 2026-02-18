@@ -56,9 +56,11 @@ class ConversationMessage(BaseModel):
     chat_id: UUID
     project_id: UUID | None = None
     tenant_id: str
+    user_id: str
     role: str
     content: str
     type: str
+    system_event: dict | None = None
     model_used: str | None = None
     token_count: int | None = None
     created_at: datetime
