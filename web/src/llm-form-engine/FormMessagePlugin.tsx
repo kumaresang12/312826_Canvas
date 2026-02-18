@@ -21,6 +21,10 @@ interface FormMessagePluginProps {
   renderedPostContent?: React.ReactNode; // Pre-rendered post-metadata content
   onFormResponse?: (responseText: string) => void; // Callback for form response
   onMetadataSubmit?: (messageId: string) => void; // Callback when metadata form is submitted
+  projectId?: string;
+  chatSessionId?: string;
+  onAppendPPTArtifact?: (presignedUrl: string) => void;
+  onGeneratePPTFailed?: () => void;
 }
 
 /**
@@ -36,6 +40,10 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   renderedPostContent,
   onFormResponse,
   onMetadataSubmit,
+  projectId,
+  chatSessionId,
+  onAppendPPTArtifact,
+  onGeneratePPTFailed,
 }) => {
   // All hooks must be called at the top level, before any conditional returns
   const { state, getFormsForMessage, getMetadataBlockCount } = useLLMForm();
@@ -144,6 +152,10 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
               }}
               validationErrors={validationErrors[formToRender.instanceId || formId]}
               isSubmitted={isSubmitted}
+              projectId={projectId}
+              chatSessionId={chatSessionId}
+              onAppendPPTArtifact={onAppendPPTArtifact}
+              onGeneratePPTFailed={onGeneratePPTFailed}
             />
           </div>
         );

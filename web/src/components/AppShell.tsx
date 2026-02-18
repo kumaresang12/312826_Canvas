@@ -102,6 +102,8 @@ const AppShellInner: React.FC = () => {
     addFileUploadMessages,
     startUploadStream,
     processSSEMessage,
+    clearUploadStreaming,
+    appendPPTArtifactMessage,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -219,6 +221,8 @@ const AppShellInner: React.FC = () => {
               onAddFileUploadMessages: addFileUploadMessages,
               onStartUploadStream: startUploadStream,
               processSSEMessage,
+              clearUploadStreaming,
+              onAppendPPTArtifact: appendPPTArtifactMessage,
             }}
           />
         )}

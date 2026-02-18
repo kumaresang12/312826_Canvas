@@ -22,6 +22,8 @@ interface RightPanelProps {
     onAddFileUploadMessages?: (files: File[]) => void;
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
+    clearUploadStreaming?: () => void;
+    onAppendPPTArtifact?: (presignedUrl: string) => void;
   };
 }
 
@@ -60,6 +62,8 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAddFileUploadMessages={chatProps.onAddFileUploadMessages}
             onStartUploadStream={chatProps.onStartUploadStream}
             processSSEMessage={chatProps.processSSEMessage}
+            clearUploadStreaming={chatProps.clearUploadStreaming}
+            onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
           />
         );
 

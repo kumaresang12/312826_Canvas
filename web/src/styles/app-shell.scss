@@ -1545,7 +1545,8 @@
   margin-bottom: 8px;
 }
 
-.fileCard {
+.fileCard,
+.filePreviewCard {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1582,7 +1583,8 @@
   margin-left: auto;
 }
 
-.fileCard__remove {
+.fileCard__remove,
+.filePreviewCard__remove {
   margin-left: auto;
   padding: 0;
   width: 22px;
@@ -1613,46 +1615,6 @@
   &:disabled {
     opacity: 0.5;
     cursor: not-allowed;
-  }
-}
-
-.filePreviewCard {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  background: var(--color-bg-muted, #f2f3f5);
-  border-radius: 8px;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: var(--color-text-primary, #1d163d);
-
-  .filePreviewCard__remove {
-    margin-left: auto;
-    padding: 0;
-    width: 22px;
-    height: 22px;
-    border: none;
-    border-radius: 50%;
-    background: var(--color-bg-hover, #e5e7eb);
-    color: var(--color-text-secondary, #64748b);
-    font-size: 18px;
-    line-height: 1;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    transition: background 0.15s ease, color 0.15s ease;
-
-    &:hover:not(:disabled) {
-      background: var(--color-error, #dc2626);
-      color: #fff;
-    }
-
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
   }
 }
 
@@ -1700,6 +1662,29 @@
 
   &:hover {
     text-decoration: underline;
+  }
+}
+
+.pptArtifactCard {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f3f4f6;
+  cursor: pointer;
+  max-width: 320px;
+
+  .pptArtifactCard__icon {
+    flex-shrink: 0;
+  }
+
+  .fileName {
+    font-weight: 500;
+  }
+
+  .fileMeta {
+    font-size: 11px;
+    color: var(--color-text-tertiary, #74777a);
   }
 }
 

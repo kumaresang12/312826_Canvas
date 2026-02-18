@@ -1,4 +1,4 @@
-import { EllipseLoader } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
@@ -6,6 +6,7 @@ import { getAccessToken } from '../auth/authUtils';
 import type { ChatMessage } from '../hooks/useSession';
 import chevronDownIcon from '../icons/chevron-down.svg';
 import copyIcon from '../icons/copy.svg';
+import fileIcon from '../icons/file.svg';
 import loaderIcon from '../icons/loader.svg';
 import microphoneIcon from '../icons/microphone.svg';
 import plusIcon from '../icons/plus.svg';
@@ -35,6 +36,8 @@ interface ChatPanelProps {
   onAddFileUploadMessages?: (files: File[]) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
+  clearUploadStreaming?: () => void;
+  onAppendPPTArtifact?: (presignedUrl: string) => void;
 }
 
 /**
@@ -60,9 +63,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAddFileUploadMessages,
   onStartUploadStream,
   processSSEMessage,
+  clearUploadStreaming,
+  onAppendPPTArtifact,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
+  const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
+    null
+  );
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -215,8 +223,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setSelectedFiles([]);
     setInputText('');
     onStartUploadStream();
-    for (const file of filesToUpload) {
-      await uploadSingleFile(file);
+    try {
+      for (const file of filesToUpload) {
+        await uploadSingleFile(file);
+      }
+    } catch (error) {
+      console.error('File upload failed', error);
+    } finally {
+      clearUploadStreaming?.();
     }
   }, [
     projectId,
@@ -225,6 +239,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     onAddFileUploadMessages,
     onStartUploadStream,
     uploadSingleFile,
+    clearUploadStreaming,
   ]);
 
   // Auto-resize textarea
@@ -297,6 +312,37 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
+    // PPT artifact message (direct tool invocation result)
+    if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
+      return (
+        <div
+          key={message.id}
+          className="app-chat__message app-chat__message--assistant"
+          role="article"
+        >
+          <div
+            className="pptArtifactCard"
+            onClick={() => window.open(message.url!, '_blank', 'noopener,noreferrer')}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                window.open(message.url!, '_blank', 'noopener,noreferrer');
+              }
+            }}
+            role="button"
+            tabIndex={0}
+            aria-label={`Open ${message.fileName || 'Generated Presentation'}`}
+          >
+            <img src={fileIcon} alt="" className="pptArtifactCard__icon" width={24} height={24} />
+            <div>
+              <div className="fileName">{message.fileName || 'Generated Presentation.pptx'}</div>
+              <div className="fileMeta">PowerPoint</div>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     if (message.role === 'user') {
       return (
         <div key={message.id} className={`app-chat__message app-chat__message--${message.role}`}>
@@ -395,9 +441,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
           }}
           onMetadataSubmit={(messageId) => {
-            // Mark metadata as submitted for this message
             onMetadataSubmit?.(messageId);
           }}
+          projectId={projectId}
+          chatSessionId={chatSessionId}
+          onAppendPPTArtifact={onAppendPPTArtifact}
+          onGeneratePPTFailed={() =>
+            setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+          }
         >
           {stepsContent}
         </FormMessagePlugin>
@@ -449,6 +500,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                         }
                       }
                     }}
+                    projectId={projectId}
+                    chatSessionId={chatSessionId}
+                    onAppendPPTArtifact={onAppendPPTArtifact}
+                    onGeneratePPTFailed={() =>
+                      setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+                    }
                   />
                 </div>
               );
@@ -585,9 +642,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
         }}
         onMetadataSubmit={(messageId) => {
-          // Mark metadata as submitted for this message
           onMetadataSubmit?.(messageId);
         }}
+        projectId={projectId}
+        chatSessionId={chatSessionId}
+        onAppendPPTArtifact={onAppendPPTArtifact}
+        onGeneratePPTFailed={() =>
+          setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+        }
       >
         {messageContent}
       </FormMessagePlugin>
@@ -746,6 +808,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           </div>
         </div>
       </div>
+      {pptErrorToast && (
+        <Toast
+          title={pptErrorToast.title}
+          message={pptErrorToast.message}
+          variant="error"
+          onClose={() => setPptErrorToast(null)}
+        />
+      )}
     </aside>
   );
 };

@@ -7,6 +7,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { API_BASE_URL } from '../api/session-api';
+import { getAccessToken } from '../auth/authUtils';
+
 import { validateRequiredFields, type ValidationErrors } from './formValidation';
 import { useLLMForm } from './LLMFormContext';
 import type { FormField } from './types';
@@ -17,6 +20,10 @@ interface DynamicFormRendererProps {
   onFormSubmit?: (responseText: string) => void;
   validationErrors?: ValidationErrors; // Optional validation errors from parent
   isSubmitted?: boolean; // Whether form has been submitted (triggers error border display)
+  projectId?: string;
+  chatSessionId?: string;
+  onAppendPPTArtifact?: (presignedUrl: string) => void;
+  onGeneratePPTFailed?: () => void;
 }
 
 /**
@@ -28,9 +35,14 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   onFormSubmit: _onFormSubmit,
   validationErrors: externalErrors,
   isSubmitted = false,
+  projectId,
+  chatSessionId,
+  onAppendPPTArtifact,
+  onGeneratePPTFailed,
 }) => {
   const { state } = useLLMForm();
   const { getInstanceValues, setFieldValue } = useMetadataFormStore();
+  const [generatePptLoading, setGeneratePptLoading] = useState(false);
 
   // Find the form matching this formId (check both activeForm and forms array)
   const form =
@@ -149,6 +161,36 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           typeof opt === 'string' ? { value: opt, label: opt } : opt
         );
         const selectedValue = formState[field.id];
+        const isGeneratePPT = field.id === 'GeneratePPT';
+
+        const handleClick = async (opt: { value: string; label: string }) => {
+          if (isGeneratePPT && opt.value === 'yes') {
+            if (!projectId || !chatSessionId || !onAppendPPTArtifact || generatePptLoading) return;
+            setGeneratePptLoading(true);
+            const token = getAccessToken();
+            try {
+              const url = `${API_BASE_URL}/v1/tools/generate-ppt?project_id=${encodeURIComponent(projectId)}&chat_id=${encodeURIComponent(chatSessionId)}`;
+              const response = await fetch(url, {
+                method: 'POST',
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+              });
+              const data = (await response.json()) as {
+                presigned_url?: string;
+                presignedUrl?: string;
+              };
+              const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+              if (presignedUrl) {
+                onAppendPPTArtifact(presignedUrl);
+              }
+            } catch {
+              onGeneratePPTFailed?.();
+            } finally {
+              setGeneratePptLoading(false);
+            }
+            return;
+          }
+          setFieldValue(instanceId, field.id, opt.value);
+        };
 
         return (
           <fieldset key={field.id} className="mock-form-client__fieldset">
@@ -159,12 +201,15 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             <div className="button-group">
               {options.map((opt) => {
                 const isActive = selectedValue === opt.value;
+                const isPptYes = isGeneratePPT && opt.value === 'yes';
+                const isDisabled = isPptYes && generatePptLoading;
                 return (
                   <button
                     type="button"
                     key={opt.value}
                     className={`button-group__option ${isActive ? 'active' : ''}`}
-                    onClick={() => setFieldValue(instanceId, field.id, opt.value)}
+                    onClick={() => handleClick(opt)}
+                    disabled={isDisabled}
                   >
                     <div className="button-group__title">{opt.label}</div>
                   </button>

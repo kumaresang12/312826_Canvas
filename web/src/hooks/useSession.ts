@@ -50,6 +50,11 @@ export interface ChatMessage {
   content: string; // Kept for backward compatibility, but parts is the source of truth
   parts?: MessagePart[]; // Sequential parts preserving stream order (text + metadata)
   fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
+  /** Artifact message (PPT): direct tool invocation result */
+  type?: 'artifact';
+  artifactType?: 'ppt';
+  url?: string;
+  fileName?: string;
   timestamp: Date;
   isStreaming?: boolean; // Indicates if message is currently being streamed
   preMetadataText?: string; // DEPRECATED: Use parts instead
@@ -80,6 +85,8 @@ interface UseSessionReturn {
   addFileUploadMessages: (files: File[]) => void;
   startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;
+  clearUploadStreaming: () => void;
+  appendPPTArtifactMessage: (presignedUrl: string) => void;
 }
 
 /**
@@ -708,7 +715,10 @@ export const useSession = (): UseSessionReturn => {
         for (let i = prev.messages.length - 1; i >= 0; i--) {
           const msg = prev.messages[i];
           if (msg.role !== 'user' || !msg.fileUploads?.length) continue;
-          const idx = msg.fileUploads.findIndex((f) => f.fileName === payload.fileName);
+          // Match first still-uploading file with this name (handles duplicate filenames in one message)
+          const idx = msg.fileUploads.findIndex(
+            (f) => f.fileName === payload.fileName && f.uploading
+          );
           if (idx === -1) continue;
           const updated = [...prev.messages];
           const uploads = [...msg.fileUploads];
@@ -718,7 +728,9 @@ export const useSession = (): UseSessionReturn => {
             objectPath: payload.objectPath,
           };
           updated[i] = { ...msg, fileUploads: uploads };
-          return { ...prev, messages: updated };
+          const updatedSession = { ...prev, messages: updated };
+          storeSessionData(updatedSession.sessionId, updatedSession);
+          return updatedSession;
         }
         return prev;
       });
@@ -1047,10 +1059,35 @@ export const useSession = (): UseSessionReturn => {
   // Expose handleSSEMessage for upload response SSE (ChatPanel feeds events from upload POST response)
   const processSSEMessage = useCallback(
     (event: SSEMessage) => {
-      handleSSEMessage(event);
+      const normalizedEvent: SSEMessage =
+        (event as { type: string }).type === 'strem_end' ? { ...event, type: 'stream_end' } : event;
+      handleSSEMessage(normalizedEvent);
     },
     [handleSSEMessage]
   );
+
+  const clearUploadStreaming = useCallback(() => {
+    setIsUploadStreaming(false);
+  }, []);
+
+  const appendPPTArtifactMessage = useCallback((presignedUrl: string) => {
+    const pptMessage: ChatMessage = {
+      id: `artifact-ppt-${Date.now()}`,
+      role: 'assistant',
+      type: 'artifact',
+      artifactType: 'ppt',
+      url: presignedUrl,
+      fileName: 'Generated Presentation.pptx',
+      content: '',
+      timestamp: new Date(),
+    };
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, messages: [...prev.messages, pptMessage] };
+      storeSessionData(updated.sessionId, updated);
+      return updated;
+    });
+  }, []);
 
   // Cleanup streaming on unmount or when sessionId actually changes (not just session object reference)
   const previousSessionIdRef = useRef<string | null>(null);
@@ -1251,5 +1288,7 @@ export const useSession = (): UseSessionReturn => {
     addFileUploadMessages,
     startUploadStream,
     processSSEMessage,
+    clearUploadStreaming,
+    appendPPTArtifactMessage,
   };
 };
