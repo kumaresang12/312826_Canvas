@@ -28,6 +28,18 @@ Tailwind Utilities (used in components)
 3. **Semantic naming** - Colors are named by intent, not appearance
 4. **Single source of truth** - Update colors in one place (tokens.scss)
 
+### Static assets (SVGs, images)
+
+SVGs and other static assets cannot use CSS variables. When editing them, use the **canonical hex values** from `tokens.scss` so they stay consistent with the design system:
+
+| Token | Hex | Use in assets |
+|-------|-----|----------------|
+| `--color-brand-teal` | `#46afb8` | Primary teal (icons, strokes, fills) |
+| `--color-brand-teal-hover` | `#38a3a5` | Hover/darker teal |
+| `--color-brand-teal-pale` | `#9fdce1` | Light teal (backgrounds, gradients) |
+
+Update both `packages/canvas/library/styles/tokens.scss` and any SVG/asset files if the brand color changes.
+
 ## Token Structure
 
 ### Brand Colors

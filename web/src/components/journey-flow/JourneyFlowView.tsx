@@ -320,7 +320,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
       >
         <div className="journey-flow-empty__content">
           <div className="journey-flow-empty__icon" aria-hidden>
-            <img src={JOURNEY_HEXAGON_ICON} alt="" width={40} height={40} />
+            <img src={JOURNEY_HEXAGON_ICON} alt="" className="svg-icon" width={20} height={20} />
           </div>
           <h2 className="journey-flow-empty__title">Start your reinvention journey</h2>
           <p className="journey-flow-empty__subtitle">Leverage intelligence, signals, and agents to drive change</p>

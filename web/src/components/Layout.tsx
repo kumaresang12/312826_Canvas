@@ -67,8 +67,14 @@ const Layout: React.FC = () => {
 
   return (
     <div className="h-screen flex bg-bg-canvas">
-      {/* Sidebar */}
-      <div className="fixed top-[var(--size-header-height)] left-0 h-[calc(100vh-var(--size-header-height))] overflow-visible">
+      {/* Sidebar - expanded: full height; collapsed: below header */}
+      <div
+        className={`fixed left-0 overflow-visible ${
+          isSidebarCollapsed
+            ? 'top-[var(--size-header-height)] h-[calc(100vh-var(--size-header-height))]'
+            : 'top-0 h-screen'
+        }`}
+      >
         <Sidebar
           onToggle={handleSidebarToggle}
           onUserMenuToggle={handleUserMenuToggle}
@@ -82,8 +88,8 @@ const Layout: React.FC = () => {
           isSidebarCollapsed ? 'ml-[5.625rem]' : 'ml-[16.25rem]'
         }`}
       >
-        {/* Navigation Bar */}
-        <Header />
+        {/* Navigation Bar - show logo only when sidebar is collapsed (sidebar shows logo when expanded) */}
+        <Header showLogo={isSidebarCollapsed} />
 
         {/* Main Content Area */}
         <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-[var(--size-header-height)]">

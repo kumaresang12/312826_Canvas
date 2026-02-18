@@ -2,6 +2,8 @@ import { IconButton, TextArea } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef } from 'react';
 import type { IconType } from 'react-icons';
 
+import { Dropdown, type DropdownOption } from './Dropdown';
+
 export interface ChatTextAreaButton {
   icon: IconType;
   ariaLabel: string;
@@ -29,6 +31,17 @@ export interface ChatTextAreaProps {
   buttonVariant?: 'default' | 'filled' | 'outlined' | 'ghost' | 'minimal';
   buttonClassName?: string;
   expandedButtonsLayout?: 'row' | 'column';
+  /** When true, always show stacked layout: placeholder/textarea first, controls on second line inside the box */
+  stackedLayout?: boolean;
+  /** When true, left/right buttons and dropdowns are disabled (visible but not clickable); send and textarea stay enabled */
+  disableAuxiliaryControls?: boolean;
+  /** Pill-style dropdowns shown after left buttons (e.g. Agent, Model) */
+  leftDropdowns?: Array<{
+    label: string;
+    value: string;
+    options: DropdownOption[];
+    onChange: (value: string, option: DropdownOption) => void;
+  }>;
 }
 
 const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
@@ -51,12 +64,17 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       submitButton,
       buttonSize = 'md',
       buttonVariant = 'outlined',
-      buttonClassName = '!h-8 !w-8 sm:!h-9 sm:!w-9 !border-border-light !text-text-caption hover:!border-accent-teal hover:!text-accent-teal',
+      buttonClassName = 'inline-flex items-center justify-center transition-all duration-200 outline-none focus:ring-2 focus:ring-offset-2 focus:!ring-border-focus rounded-full !h-8 !w-8 !min-h-8 !min-w-8 !bg-transparent border !border-border-light !text-text-secondary hover:!border-accent-teal hover:!text-accent-teal hover:!bg-transparent active:!bg-transparent [&_svg]:stroke-[var(--color-text-secondary)] [&_svg]:stroke-[1.25px]',
       expandedButtonsLayout = 'row',
+      stackedLayout = false,
+      disableAuxiliaryControls = false,
+      leftDropdowns = [],
     },
     ref
   ) => {
-    const isExpanded = value.trim() && (value.includes('\n') || value.length > expandThreshold);
+    const auxiliaryDisabled = disabled || disableAuxiliaryControls;
+    const isExpanded =
+      stackedLayout || (value.trim() && (value.includes('\n') || value.length > expandThreshold));
 
     const containerRef = React.useRef<HTMLDivElement>(null);
     const effectiveRef = (ref as React.RefObject<HTMLDivElement>) || containerRef;
@@ -109,14 +127,16 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
     return (
       <div
         ref={effectiveRef}
-        className={`border border-border-light transition-[var(--transition-base)] ${
-          isExpanded ? 'rounded-2xl' : 'rounded-full'
+        className={`border transition-[var(--transition-base)] ${
+          isExpanded
+            ? 'rounded-2xl w-[600px] max-w-full border border-border-default bg-[var(--color-bg-white)]'
+            : 'rounded-full border-border-light'
         } ${containerClassName}`}
       >
         <div
-          className={`bg-bg-elevated transition-[var(--transition-base)] ${
+          className={`transition-[var(--transition-base)] ${
             isExpanded ? expandedContainerClassName : collapsedContainerClassName
-          }`}
+          } ${isExpanded ? 'bg-[var(--color-bg-white)]' : 'bg-bg-elevated'}`}
         >
           {isExpanded ? (
             <>
@@ -146,7 +166,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   expandedButtonsLayout === 'column' ? 'flex-col gap-spacing-md' : 'gap-spacing-md'
                 }`}
               >
-                {/* Left Buttons */}
+                {/* Left Buttons + Dropdowns */}
                 <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
                   {leftButtons.map((btn, i) => (
                     <IconButton
@@ -158,7 +178,19 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       variant={buttonVariant}
                       shape="circle"
                       className={btn.className || buttonClassName}
-                      disabled={disabled}
+                      disabled={auxiliaryDisabled}
+                    />
+                  ))}
+                  {leftDropdowns.map((dd, i) => (
+                    <Dropdown
+                      key={`left-dd-${i}`}
+                      size="sm"
+                      options={dd.options}
+                      value={dd.value}
+                      placeholder={dd.label}
+                      onChange={dd.onChange}
+                      disabled={auxiliaryDisabled}
+                      className="w-auto min-w-[90px]"
                     />
                   ))}
                 </div>
@@ -175,7 +207,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       variant={buttonVariant}
                       shape="circle"
                       className={btn.className || buttonClassName}
-                      disabled={disabled}
+                      disabled={auxiliaryDisabled}
                     />
                   ))}
 
@@ -197,7 +229,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
           ) : (
             /* Single Row Layout */
             <div className="flex items-center gap-spacing-md sm:gap-spacing-lg">
-              {/* Left Buttons */}
+              {/* Left Buttons + Dropdowns */}
               <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
                 {leftButtons.map((btn, i) => (
                   <IconButton
@@ -209,7 +241,19 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     variant={buttonVariant}
                     shape="circle"
                     className={btn.className || buttonClassName}
-                    disabled={disabled}
+                    disabled={auxiliaryDisabled}
+                  />
+                ))}
+                {leftDropdowns.map((dd, i) => (
+                  <Dropdown
+                    key={`left-dd-${i}`}
+                    size="sm"
+                    options={dd.options}
+                    value={dd.value}
+                    placeholder={dd.label}
+                    onChange={dd.onChange}
+                    disabled={auxiliaryDisabled}
+                    className="w-auto min-w-[90px]"
                   />
                 ))}
               </div>
@@ -246,7 +290,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     variant={buttonVariant}
                     shape="circle"
                     className={btn.className || buttonClassName}
-                    disabled={disabled}
+                    disabled={auxiliaryDisabled}
                   />
                 ))}
 

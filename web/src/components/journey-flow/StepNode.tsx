@@ -108,7 +108,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
           </button>
         )}
-        <img src={JOURNEY_STEPS_ICON} alt="" className="journey-flow-step-node__icon" aria-hidden />
+        <img src={JOURNEY_STEPS_ICON} alt="" className="journey-flow-step-node__icon svg-icon" width={20} height={20} aria-hidden />
       </div>
       <div className="journey-flow-step-node__label-below">{getStepDisplayTitle(data)}</div>
       {menuOpen && SHOW_STEP_MENU && (

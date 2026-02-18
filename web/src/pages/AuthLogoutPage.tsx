@@ -19,7 +19,9 @@ export const AuthLogoutPage: React.FC = () => {
             <div className="mb-6 flex justify-center">
               <div className="flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
                 <svg
-                  className="h-8 w-8 text-green-600"
+                  className="svg-icon text-green-600"
+                  width={20}
+                  height={20}
                   fill="none"
                   stroke="currentColor"
                   viewBox="0 0 24 24"

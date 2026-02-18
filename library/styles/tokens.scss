@@ -1,6 +1,9 @@
 :root {
   /* ======================================================
      BASE / BRAND COLORS
+     Single source of truth for teal/gold. Use these tokens
+     (e.g. var(--color-brand-teal), var(--color-brand-teal-pale))
+     in styles and themes; avoid hardcoding #46afb8, #9fdce1.
      ====================================================== */
 
   --color-white: #ffffff;
@@ -43,7 +46,7 @@
      ====================================================== */
 
   --color-text-primary: #1d163d;
-  --color-text-secondary: #74777a;
+  --color-text-secondary: #74777A;
   --color-text-tertiary: #9ca3af;
   --color-text-caption: var(--color-text-secondary);
   --color-text-accent: var(--color-accent-teal);
@@ -68,8 +71,8 @@
   --color-bg-panel: #f3f4f4;
   --color-bg-white: #ffffff;
 
-  --color-bg-canvas: var(--color-white);
-  --color-bg-elevated: var(--color-white);
+  --color-bg-canvas: var(--color-bg-default); /* #FCFCFC */
+  --color-bg-elevated: var(--color-bg-default); /* #FCFCFC */
   --color-bg-overlay: rgba(0, 0, 0, 0.5);
 
   --color-canvas-header-bg: var(--color-bg-default);
@@ -267,6 +270,10 @@
   --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.1);
   --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-dropdown: 0 4px 12px rgba(0, 0, 0, 0.12);
+
+  /* Feature card drop-shadow (teal tint) */
+  --color-shadow-feature-card: rgba(159, 190, 193, 0.09);
+  --filter-feature-card: drop-shadow(0 4.275px 26.718px var(--color-shadow-feature-card));
 
   /* Convenience color tokens used by components that previously inlined literals.
      These preserve current visuals while allowing styles to reference tokens only. */

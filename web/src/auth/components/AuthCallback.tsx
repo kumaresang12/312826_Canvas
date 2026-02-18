@@ -145,7 +145,9 @@ export const AuthCallback: React.FC = () => {
         <div className="text-center">
           <div className="mb-4 inline-block rounded-full bg-red-100 p-3">
             <svg
-              className="h-12 w-12 text-red-600"
+              className="svg-icon text-red-600"
+              width={20}
+              height={20}
               fill="none"
               viewBox="0 0 24 24"
               stroke="currentColor"
