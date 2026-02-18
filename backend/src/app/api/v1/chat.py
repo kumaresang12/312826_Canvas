@@ -20,6 +20,7 @@ from app.services.chat_service import (
     get_chat_sessions_for_user,
     get_chat_session_by_id,
     get_conversation_history,
+    list_chat_sessions_for_user,
     log_conversation_message,
     stream_and_log_chat_completion,
     update_chat_session,
@@ -82,6 +83,7 @@ async def create_chat_session_handler(
             project_id=row["project_id"],
             tenant_id=row["tenant_id"],
             user_id=row["user_id"],
+            title=row.get("title"),
             status=row["status"],
             memory_id=row["memory_id"],
             created_at=row["created_at"],
@@ -165,6 +167,7 @@ async def update_chat_session_handler(
             project_id=row["project_id"],
             tenant_id=row["tenant_id"],
             user_id=row["user_id"],
+            title=row.get("title"),
             status=row["status"],
             memory_id=row["memory_id"],
             created_at=row["created_at"],
@@ -347,6 +350,50 @@ async def get_chat_session_by_id_handler(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Chat session retrieval failed: {exc!s}",
+        ) from exc
+
+
+@router.get(
+    "/chat-sessions",
+    response_model=list[ChatSessionResponse],
+    status_code=status.HTTP_200_OK,
+)
+async def list_chat_sessions_handler(
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Return chat sessions for the authenticated tenant and user."""
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+
+        logger.info(
+            "Listing chat sessions for tenant=%s, user=%s", tenant_id, user_id
+        )
+
+        rows = list_chat_sessions_for_user(tenant_id=tenant_id, user_id=user_id)
+
+        return [
+            ChatSessionResponse(
+                chat_id=row["chat_id"],
+                project_id=row["project_id"],
+                tenant_id=row["tenant_id"],
+                user_id=row["user_id"],
+                title=row.get("title"),
+                status=row["status"],
+                memory_id=row["memory_id"],
+                created_at=row["created_at"],
+                last_activity_at=row["last_activity_at"],
+            )
+            for row in rows
+        ]
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        logger.error("Failed to list chat sessions: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Chat sessions list failed: {exc!s}",
         ) from exc
 
 

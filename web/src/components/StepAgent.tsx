@@ -8,6 +8,7 @@ import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */
   step?: StrategyFlowStep | null;
+  _onExploreMarketplace?: () => void;
 }
 
 type AgentTab = 'profile' | 'configure';
@@ -238,7 +239,10 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
   );
 };
 
-const AgentDetailsHeader: FC<{ onClose: () => void; onUse: () => void }> = ({ onClose, onUse }) => (
+const AgentDetailsHeader: FC<{
+  onClose: () => void;
+  onUse: () => void;
+}> = ({ onClose, onUse }) => (
   <div className="border-b border-border-muted px-spacing-md py-spacing-md sm:px-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-spacing-sm">
@@ -255,9 +259,7 @@ const AgentDetailsHeader: FC<{ onClose: () => void; onUse: () => void }> = ({ on
         </div>
       </div>
       <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center">
-        <Button variant="outlined" size="sm" className="w-full sm:w-auto" disabled>
-          Explore Agentspace
-        </Button>
+        {/* Explore action moved to StepsList header */}
         <Button
           variant="primary"
           size="sm"
@@ -475,7 +477,7 @@ const AgentDetails: FC<{
   </div>
 );
 
-const StepAgent: FC<StepAgentProps> = ({ step }) => {
+const StepAgent: FC<StepAgentProps> = ({ step, _onExploreMarketplace }) => {
   const agent = step?.agent;
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTab>('profile');

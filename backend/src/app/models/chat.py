@@ -13,6 +13,7 @@ class ChatSessionResponse(BaseModel):
     project_id: UUID | None = None
     tenant_id: str
     user_id: str
+    title: str | None = None
     status: str
     memory_id: UUID | None = None
     created_at: datetime

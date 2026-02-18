@@ -53,7 +53,8 @@
   --color-icon-primary: #1a2842;
 
   /* Filter to tint img/svg to icon color (use when color cannot be applied directly) */
-  --filter-icon-default: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) hue-rotate(180deg);
+  --filter-icon-default: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%)
+    hue-rotate(180deg);
 
   /* ======================================================
      BACKGROUND COLORS
@@ -138,10 +139,15 @@
   --font-size-subheading: 0.95rem;
   --font-size-body-lg: 0.875rem;
   --font-size-body-md: 0.875rem;
-  --font-size-body-sm: 0.75rem;
+  /* Larger body text variant for specific layouts */
+  --font-size-body-md-large: 1rem;
+  --font-size-body-sm: 14px;
   --font-size-caption: 0.875rem;
   --font-size-caption-sm: 0.6875rem;
   --font-size-helper: 0.75rem;
+
+  --font-size-sidebar-section: 0.625rem;
+  --font-size-sidebar-item: 0.8125rem;
 
   --font-line-height-hero: 5.1rem;
   --font-line-height-h1: 2.653125rem;
