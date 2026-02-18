@@ -83,8 +83,10 @@ interface StepperStepItem {
 
 const CHECKMARK_SIZE = 14;
 const STEP_WIDTH_PX = 240;
-/** Horizontal padding per step (matches CSS var(--spacing-sm) = 0.5rem = 8px) */
+/** Horizontal padding per step in px; must match CSS var(--spacing-sm). */
 const STEP_PADDING_X_PX = 8;
+/** Scroll by multiple steps per click to balance speed and context. */
+const SCROLL_STEPS_PER_CLICK = 2;
 const STEP_CONTENT_WIDTH_PX = STEP_WIDTH_PX - 2 * STEP_PADDING_X_PX;
 const MAX_VISIBLE_STEPS_WITHOUT_ARROWS = 4;
 
@@ -242,7 +244,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
     (direction: 'left' | 'right') => {
       const el = stepperScrollRef.current;
       if (!el) return;
-      const amount = STEP_WIDTH_PX * 2;
+      const amount = STEP_WIDTH_PX * SCROLL_STEPS_PER_CLICK;
       el.scrollBy({ left: direction === 'left' ? -amount : amount, behavior: 'smooth' });
       requestAnimationFrame(() => updateScrollState());
     },
@@ -467,8 +469,17 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
                       isCompleted ? 'preview__step--completed preview__step--clickable' : ''
                     } ${isInProgress ? 'preview__step--in-progress' : ''} ${
                       isFuture ? 'preview__step--future' : ''
-                    } ${isActive ? 'preview__step--active' : ''}`} // comment out greeen line for now: ${hasGreenLine ? 'preview__step--green-line' : ''}
+                    } ${isActive ? 'preview__step--active' : ''}`} // comment out green line for now: ${hasGreenLine ? 'preview__step--green-line' : ''}
+                    role={isCompleted ? 'button' : undefined}
+                    tabIndex={isCompleted ? 0 : -1}
                     onClick={() => handleStepClick(item, index)}
+                    onKeyDown={(e) => {
+                      if (!isCompleted) return;
+                      if (e.key === 'Enter' || e.key === ' ' || e.key === 'Spacebar') {
+                        e.preventDefault();
+                        handleStepClick(item, index);
+                      }
+                    }}
                   >
                     <div className="preview__circle">
                       {isCompleted && <MdCheck size={CHECKMARK_SIZE} />}

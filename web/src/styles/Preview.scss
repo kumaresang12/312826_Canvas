@@ -1,5 +1,7 @@
 $circle-size: 24px;
 $arrow-size: 24px;
+/** Gap between arrow button and stepper content when arrows are shown */
+$arrow-button-spacing: 12px;
 
 .preview {
   display: flex;
@@ -34,8 +36,8 @@ $arrow-size: 24px;
 /* With arrows: make room for absolutely positioned arrow buttons */
 .preview__stepper-wrapper--with-arrows {
   align-items: flex-start;
-  padding-left: calc(#{$arrow-size} + 12px);
-  padding-right: calc(#{$arrow-size} + 12px);
+  padding-left: calc(#{$arrow-size} + #{$arrow-button-spacing});
+  padding-right: calc(#{$arrow-size} + #{$arrow-button-spacing});
 }
 
 .preview__stepper-wrapper:not(.preview__stepper-wrapper--with-arrows) {
@@ -71,7 +73,7 @@ $arrow-size: 24px;
   margin-right: 0;
 }
 
-/* Arrow buttons: positioned absolutely on the border, centered on connector line */
+/* Arrow buttons: positioned absolutely on the border, vertically centered in stepper */
 /* Enabled: Figma teal #3AB8B1 circle, white #FFFFFF arrow. Disabled: light gray #E0E0E0 circle, grey arrow. */
 .preview__stepper-arrow {
   position: absolute;
@@ -90,18 +92,18 @@ $arrow-size: 24px;
   transition: background var(--transition-fast), color var(--transition-fast),
     border-color var(--transition-fast), box-shadow var(--transition-fast),
     transform var(--transition-fast);
-  /* Center arrow on connector line: wrapper padding-top + stepper-scroll padding-top + circle-size/2 - arrow-size/2 */
-  top: calc(var(--spacing-md) + var(--spacing-sm) + #{$circle-size} / 2 - #{$arrow-size} / 2);
+  top: 50%;
+  transform: translateY(-50%);
 
   &:hover:not(:disabled) {
     background: var(--color-brand-teal-hover); /* Darker teal on hover */
     color: var(--color-white);
     box-shadow: var(--shadow-md);
-    transform: scale(1.05);
+    transform: translateY(-50%) scale(1.05);
   }
 
   &:active:not(:disabled) {
-    transform: scale(0.95);
+    transform: translateY(-50%) scale(0.95);
   }
 }
 
@@ -262,6 +264,10 @@ $connector-baseline: calc(#{$circle-size} / 2);
   font-weight: var(--font-weight-h3);
 }
 
+.preview__step--clickable {
+  cursor: pointer;
+}
+
 /* ============================= */
 /* Active Step Underline */
 /* ============================= */
@@ -338,4 +344,15 @@ $connector-baseline: calc(#{$circle-size} / 2);
 .preview__error h4 {
   color: var(--color-error, #c41e3a);
   margin-bottom: var(--spacing-sm);
+}
+
+.preview__error-detail {
+  color: var(--color-fg-subtle, var(--color-text-secondary));
+  margin-top: var(--spacing-xs);
+  margin-bottom: var(--spacing-xs);
+}
+
+.preview__error-hint {
+  color: var(--color-fg-muted, var(--color-text-tertiary));
+  margin-top: var(--spacing-xs);
 }
