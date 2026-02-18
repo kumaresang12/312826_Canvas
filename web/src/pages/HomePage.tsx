@@ -203,7 +203,7 @@ const HomePage: React.FC = () => {
     <div className="relative h-full w-full overflow-hidden bg-bg-default flex flex-col">
       {isFullscreenLoading && (
         <div
-          className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default/40 backdrop-blur-sm"
+          className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
           aria-busy="true"
           role="status"
           aria-label="Creating session..."
