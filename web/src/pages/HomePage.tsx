@@ -9,7 +9,7 @@ import React, { useState } from 'react';
 import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
-import { useCreateProject } from '../api/session-api';
+import { useCreateChatSession } from '../api/session-api';
 
 import HomeBg from '/images/home-bg.svg';
 import Stars from '/images/stars.svg';
@@ -93,7 +93,7 @@ const HomePage: React.FC = () => {
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const navigate = useNavigate();
-  const createProject = useCreateProject();
+  const createChatSession = useCreateChatSession();
 
   const handleAddButtonClick = (): void => {
     // TODO: Implement add button click handling.
@@ -114,8 +114,10 @@ const HomePage: React.FC = () => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
-      const { project_id } = await createProject();
-      navigate(`/playground/${project_id}`, {
+      // Create chat session (chat session id for URL; project_id kept in state for APIs)
+      const response = await createChatSession();
+
+      navigate(`/playground/${response.chat_id}`, {
         state: { initialMessage: trimmedValue },
       });
     } catch (error) {
@@ -138,8 +140,8 @@ const HomePage: React.FC = () => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
-      const { project_id } = await createProject();
-      navigate(`/playground/${project_id}`);
+      const response = await createChatSession();
+      navigate(`/playground/${response.chat_id}`);
     } catch (error) {
       console.error('Failed to create session:', error);
       setIsFullscreenLoading(false);

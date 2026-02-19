@@ -49,7 +49,12 @@ async def upload_document(
     ``<tenant_id>/<project_id>/<chat_id>/<filename.extension>``
     """
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Missing user_id in access token",
+            )
         logger.info(
             "Upload request: tenant=%s, project=%s, chat=%s, file=%s",
             tenant_id,
@@ -114,6 +119,7 @@ async def upload_document(
             chat_id=chat_id,
             project_id=project_id,
             tenant_id=tenant_id,
+            user_id=user_id,
             message=upload_message,
             raw_message=upload_message,
             role="User",
@@ -128,6 +134,7 @@ async def upload_document(
                 filename=file.filename or "unnamed",
                 content_type=content_type,
                 tenant_id=settings.em_tenant_id,
+                user_id=user_id,
                 project_id=str(project_id),
                 chat_id=str(chat_id),
             ),

@@ -1,20 +1,17 @@
-import contextlib
 import json
 import logging
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime, timedelta, timezone
 from uuid import UUID
 import re
 import httpx
-from psycopg.rows import dict_row
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, JourneyDraft
-from app.db.postgres import get_connection
+from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant
 from app.models.chat import IntegrationHubResponse
 from app.services.journey_service import create_journey
 from app.services.visualization_service import VisualizationService
@@ -22,86 +19,47 @@ from app.services.visualization_service import VisualizationService
 logger = logging.getLogger(__name__)
 
 
-def mock_integration_hub_call(
-    _tenant_id: str,
-    _user_id: str,
-    _context: str,
-    _journey_id: str,
-    _access_token: str,
-) -> IntegrationHubResponse:
-    """Mock function to simulate Integration Hub API call.
-
-    This function simulates a POST request to:
-    integrationHub/v1/afal/chat/sessions
-
-    Args:
-        _tenant_id: Tenant identifier (unused in mock)
-        _user_id: User identifier (unused in mock)
-        _context: Chat context (unused in mock)
-        _journey_id: Journey identifier (unused in mock)
-        _access_token: JWT access token for authentication (unused in mock)
-
-    Returns:
-        IntegrationHubResponse with generated session_id, status, and expiration
-
-    Note:
-        This is a mock implementation. Replace with actual HTTP request
-        when Integration Hub endpoint is configured.
-    """
-    # Generate a mock session_id
-    session_id = str(uuid.uuid4())
-
-    # Mock response
-    return IntegrationHubResponse(
-        session_id=session_id,
-        status="active",
-        expires_at=datetime.now(UTC) + timedelta(hours=24),
-    )
-
-
 def create_chat_session(
-    project_id: str,
     tenant_id: str,
     user_id: str,
     status: str = "Active",
     memory_id: str | None = None,
+    project_id: str | None = None,
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
     Inserts:
-      chat_id (uuid), project_id (uuid), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+      chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
     """
-    chat_id = str(uuid.uuid4())
-    title = ""
-    conn = None
+    # Ensure tenant exists, create if necessary
+    if not tenant_exists(tenant_id):
+        create_tenant(tenant_id=tenant_id, name=tenant_id)
+    
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                INSERT INTO chat_session (
-                    chat_id, project_id, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, now(), now())
-                RETURNING
-                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
-                """,
-                (chat_id, project_id, tenant_id, user_id, title, status, memory_id),
+        with Session(engine) as session:
+            # Create new chat session
+            chat_session = ChatSession(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                title="",
+                status=status,
+                memory_id=UUID(memory_id) if memory_id else None,
+                project_id=UUID(project_id) if project_id else None,
+                created_at=datetime.now(timezone.utc),
+                last_activity_at=datetime.now(timezone.utc),
             )
-            row = cur.fetchone()
-        conn.commit()
-
-        if not row:
-            raise DatabaseError(message="Failed to insert chat_session")
-
-        return ChatSession.model_validate(row).model_dump()
-
-    except DatabaseError:
-        raise
+            
+            session.add(chat_session)
+            session.commit()
+            session.refresh(chat_session)
+            
+            return chat_session.model_dump(mode="json")
 
     except Exception as e:
         logger.error(
-            "Error creating chat_session for project %s: %s",
-            project_id,
+            "Error creating chat_session for tenant %s and user %s: %s",
+            tenant_id,
+            user_id,
             e,
             exc_info=True,
         )
@@ -109,140 +67,77 @@ def create_chat_session(
             message="Failed to create chat_session", details=str(e)
         ) from e
 
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
-
-def upsert_chat_session(
-    project_id: str,
-    tenant_id: str,
-    user_id: str,
-    status: str,
-    memory_id: str | None,
+def update_chat_session(
+    chat_id: str,
+    project_id: str | None = None,
+    memory_id: str | None = None,
+    status: str | None = None,
 ) -> dict:
-    """Update or create a chat_session for a project_id/user_id combination.
+    """Update an existing chat_session with specified fields.
 
-    If a chat_session exists, update status, memory_id, and last_activity_at.
-    Otherwise, create a new chat_session using the same insertion logic.
+    Only updates fields that are provided (not None). If no fields are provided,
+    still updates last_activity_at to mark session as active.
+
+    Args:
+        chat_id: UUID of the chat session to update
+        project_id: Optional project UUID to set
+        memory_id: Optional memory UUID to set
+        status: Optional status to set
+
+    Returns:
+        The updated chat_session as dict
+
+    Raises:
+        DatabaseError: If update fails or chat_session not found
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT chat_id::text
-                FROM chat_session
-                WHERE project_id = %s AND user_id = %s
-                LIMIT 1
-                """,
-                (project_id, user_id),
+        with Session(engine) as session:
+            # Query for the chat session
+            statement = select(ChatSession).where(
+                ChatSession.chat_id == UUID(chat_id)
             )
-            row = cur.fetchone()
-
-            if row:
-                cur.execute(
-                    """
-                    UPDATE chat_session
-                    SET status = %s,
-                        memory_id = %s,
-                        last_activity_at = now()
-                    WHERE project_id = %s AND user_id = %s
-                    RETURNING
-                        chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
-                    """,
-                    (status, memory_id, project_id, user_id),
+            result = session.exec(statement)
+            chat_session = result.first()
+            
+            if not chat_session:
+                raise DatabaseError(
+                    message="Chat session not found",
+                    details=f"chat_id={chat_id}",
                 )
-                updated = cur.fetchone()
-                conn.commit()
-                if not updated:
-                    raise DatabaseError(message="Failed to update chat_session")
-
-                return ChatSession.model_validate(updated).model_dump()
-
-        return create_chat_session(
-            project_id=project_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            status=status,
-            memory_id=memory_id,
-        )
+            
+            # Update fields if provided
+            if status is not None:
+                chat_session.status = status
+            
+            if memory_id is not None:
+                chat_session.memory_id = UUID(memory_id)
+            
+            if project_id is not None:
+                chat_session.project_id = UUID(project_id)
+            
+            # Always update last_activity_at
+            chat_session.last_activity_at = datetime.now(timezone.utc)
+            
+            session.add(chat_session)
+            session.commit()
+            session.refresh(chat_session)
+            
+            return chat_session.model_dump(mode="json")
 
     except DatabaseError:
         raise
 
     except Exception as e:
         logger.error(
-            "Error upserting chat_session for project %s and user %s: %s",
-            project_id,
-            user_id,
+            "Error updating chat_session %s: %s",
+            chat_id,
             e,
             exc_info=True,
         )
         raise DatabaseError(
-            message="Failed to upsert chat_session", details=str(e)
+            message="Failed to update chat_session", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
-
-
-def get_chat_session(project_id: str, user_id: str) -> dict | None:
-    """Retrieve a chat_session by project_id and user_id.
-
-    There must be only one chat_session entity for a given project_id and user_id combination.
-
-    Args:
-        project_id: UUID of the project
-        user_id: User identifier
-
-    Returns:
-        Dictionary with chat_session data, or None if not found
-
-    Raises:
-        DatabaseError: If query fails
-    """
-    conn = None
-    try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
-                FROM chat_session
-                WHERE project_id = %s AND user_id = %s
-                LIMIT 1
-                """,
-                (project_id, user_id),
-            )
-            row = cur.fetchone()
-
-        if not row:
-            return None
-
-        return ChatSession.model_validate(row).model_dump()
-
-    except Exception as e:
-        logger.error(
-            "Error retrieving chat_session for project %s and user %s: %s",
-            project_id,
-            user_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to retrieve chat_session", details=str(e)
-        ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
@@ -255,23 +150,22 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
     Returns:
         List of chat_session rows as dictionaries
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    chat_id::text, project_id::text, tenant_id, user_id, title, status, memory_id, created_at, last_activity_at
-                FROM chat_session
-                WHERE tenant_id = %s AND user_id = %s
-                ORDER BY last_activity_at DESC NULLS LAST, created_at DESC
-                """,
-                (tenant_id, user_id),
+        with Session(engine) as session:
+            # Query for chat sessions
+            statement = (
+                select(ChatSession)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .order_by(
+                    desc(ChatSession.last_activity_at),
+                    desc(ChatSession.created_at)
+                )
             )
-            rows = cur.fetchall() or []
-
-        return [ChatSession.model_validate(row).model_dump() for row in rows]
+            result = session.exec(statement)
+            chat_sessions = result.all()
+            
+            return [cs.model_dump(mode="json") for cs in chat_sessions]
 
     except Exception as e:
         logger.error(
@@ -285,84 +179,49 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
             message="Failed to list chat sessions", details=str(e)
         ) from e
 
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
-
-
-async def stream_chat_completion(message: str) -> AsyncGenerator[str, None]:
-    """Stream chat completions from Integration Hub.
+def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
+    """Retrieve a single chat_session by chat_id, tenant_id, and user_id.
 
     Args:
-        message: User message to send to Integration Hub
+        chat_id: Chat session identifier
+        tenant_id: Tenant identifier
+        user_id: User identifier
 
-    Yields:
-        Formatted SSE events with type and content fields only
+    Returns:
+        Chat_session dictionary if found, None otherwise
 
     Raises:
-        httpx.HTTPError: If the request to Integration Hub fails
+        DatabaseError: If query fails
     """
-    # Build the request payload
-    payload = {
-        "messages": [{"role": "user", "content": message}],
-        "stream": True,
-    }
-
-    headers = {
-        "accept": "application/json",
-        "tenant-id": settings.ih_tenant_id,
-        "Content-Type": "application/json",
-    }
-
-    # Construct URL properly, removing trailing slash from base URL if present
-    base_url = settings.ih_url.rstrip("/")
-    url = f"{base_url}/v1/chat/completions/stream"
-
-    logger.info("Streaming chat completion from IH: %s", url)
-
     try:
-        async with httpx.AsyncClient(timeout=300.0) as client:
-            async with client.stream(
-                "POST", url, json=payload, headers=headers
-            ) as response:
-                response.raise_for_status()
+        with Session(engine) as session:
+            # Query for specific chat session
+            statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == UUID(chat_id))
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            result = session.exec(statement)
+            chat_session = result.first()
+            
+            if not chat_session:
+                return None
+            
+            return chat_session.model_dump(mode="json")
 
-                async for line in response.aiter_lines():
-                    if line.startswith("data: "):
-                        data_str = line[6:]
-
-                        if data_str == "[DONE]":
-                            yield "data: [DONE]\n\n"
-                            break
-
-                        try:
-                            event_data = json.loads(data_str)
-                            event_type = event_data.get("type")
-                            logger.info(
-                                "[IH STREAM EVENT] type=%s data=%s",
-                                event_type,
-                                data_str,
-                            )
-                            if event_type is None:
-                                # Filter to only include type and content (legacy behavior)
-                                filtered_event = {"type": event_data.get("type")}
-                                if "content" in event_data:
-                                    filtered_event["content"] = event_data["content"]
-                                yield f"data: {json.dumps(filtered_event)}\n\n"
-                            else:
-                                # Yield all journey events as soon as they arrive
-                                yield f"data: {json.dumps(event_data)}\n\n"
-                                # Stop streaming if journey_run_completed is received
-                                if event_type == "journey_run_completed":
-                                    break
-                        except json.JSONDecodeError as e:
-                            logger.warning("Failed to parse stream event: %s", e)
-                            continue
-
-    except httpx.HTTPError as e:
-        logger.error("Error streaming from Integration Hub: %s", e)
-        raise
+    except Exception as e:
+        logger.error(
+            "Error retrieving chat_session %s for tenant %s and user %s: %s",
+            chat_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve chat_session", details=str(e)
+        ) from e
 
 
 def _estimate_token_count(text: str) -> int:
@@ -475,98 +334,189 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
     }
 
 
-def modify_and_save_journey(workflow_json: str, project_id: UUID) -> UUID:
+def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID | None) -> UUID:
     """
     Parse and persist a journey from workflow JSON.
 
     Transforms the incoming workflow format (with agent matches) to the target
     journey format (with structured steps) before persisting.
+    
+    Args:
+        workflow_json: JSON string containing the workflow data
+        chat_id: UUID of the chat session to link the journey to
+        project_id: UUID of the project (optional, can be None)
+    
+    Returns:
+        The created journey_id
     """
     try:
         workflow_data = json.loads(workflow_json) if workflow_json else {}
     except json.JSONDecodeError as e:
-        logger.error("Invalid workflow JSON for project %s: %s", project_id, e)
+        logger.error("Invalid workflow JSON for chat %s: %s", chat_id, e)
         raise DatabaseError(message="Invalid workflow JSON", details=str(e)) from e
 
     # Transform workflow data from incoming format to target format
     modified_flow = _transform_workflow_to_target_format(workflow_data)
 
     try:
-        journey = create_journey(canvas_id=project_id, flow_json=modified_flow)
+        journey_dict = create_journey(
+            chat_id=str(chat_id),
+            flow_json=modified_flow,
+            project_id=str(project_id) if project_id else None,
+        )
+        return UUID(journey_dict["journey_id"])
     except Exception as e:
         logger.error(
-            "Failed to create journey for project %s: %s",
-            project_id,
+            "Failed to create journey for chat %s: %s",
+            chat_id,
             e,
             exc_info=True,
         )
         raise
 
-    return journey.journey_id
 
+def format_conversation_context(
+    message: str,
+    chat_id: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> list[dict]:
+    """Build Integration Hub message context from stored conversation history.
 
-def format_conversation_context(message: str, chat_id: UUID, project_id: UUID) -> str:
-    """
-    Format a new request with prior conversation history for Integration Hub.
+    Retrieves full chat history for the provided chat session and tenant, keeps only
+    supported roles (``user`` and ``assistant``), and maps each record to the payload
+    shape expected by Integration Hub: ``{"role": ..., "content": ...}``.
+    For each historical record, ``raw_content`` is preferred when available,
+    otherwise ``content`` is used.
 
-    - Starts with the new message.
-    - Appends previous messages (type "chatMessage") from oldest to newest.
-    - Skips the current message from history.
-    - Omits history if no prior messages exist.
+    The current user message is appended only when it is not already the final
+    user entry in history, preventing duplicate consecutive user prompts.
 
     Args:
-        message: New user message.
+        message: Current user prompt to include in context.
         chat_id: Chat session UUID.
-        project_id: Project UUID.
+        tenant_id: Tenant identifier.
+        user_id: User identifier from auth context (JWT).
 
     Returns:
-        Formatted string including new request and conversation history.
+        Ordered list of message dictionaries with ``role`` and ``content`` keys.
     """
-    # Start with the new user message
-    formatted_content = f"New Request: {message}"
-
     # Retrieve conversation history
+    history = get_conversation_history_with_raw_content(
+        str(chat_id),
+        tenant_id,
+        user_id=user_id,
+    )
+    
+    # Build messages array with full conversation history, normalizing role
+    messages = []
+    for msg in history:
+        role = msg["role"].lower()
+        if role not in ("user", "assistant"):
+            continue  # skip invalid roles
+        messages.append({
+            "role": role,
+            "content": msg["raw_content"] or msg["content"]
+        })
+
+    # Add the current user message only if it's not already the last message in history
+    if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
+        messages.append({
+            "role": "user",
+            "content": message
+        })
+    
+    return messages
+
+
+def update_user_message_with_ih_payload(
+    user_message_id: str,
+    payload: dict,
+) -> None:
+    """Update a user's conversation_history record with the IH payload in system_event.
+    
+    Args:
+        user_message_id: UUID of the user's message to update
+        payload: Integration Hub request payload to store
+    """
     try:
-        history = get_conversation_history(str(chat_id), str(project_id))
-
-        # Only include previous messages (skip the most recent one)
-        if len(history) > 1:
-            # Exclude the last message which is the current user message
-            previous_messages = history[:-1]
-
-            # Filter for chatMessage type only
-            chat_messages = [
-                msg
-                for msg in previous_messages
-                # if msg.get("type") == "chat_message"
-            ]
-
-            # Append conversation history if there are any previous chat messages
-            if chat_messages:
-                formatted_content += "\nConversation history:"
-                for msg in chat_messages:
-                    role = msg.get("role", "Unknown")
-                    content = msg.get("raw_content", "")
-                    formatted_content += f"\n{role}: {content}"
-
+        with Session(engine) as session:
+            statement = select(ConversationHistory).where(
+                ConversationHistory.message_id == UUID(user_message_id)
+            )
+            result = session.exec(statement)
+            conversation_record = result.first()
+            
+            if conversation_record:
+                conversation_record.system_event = payload
+                session.add(conversation_record)
+                session.commit()
+                logger.info(
+                    "Updated user message %s with IH payload in system_event",
+                    user_message_id,
+                )
+            else:
+                logger.warning(
+                    "User message %s not found for IH payload update",
+                    user_message_id,
+                )
     except Exception as e:
-        logger.warning(
-            "Failed to retrieve conversation history for chat %s: %s",
-            chat_id,
+        logger.error(
+            "Failed to update user message with IH payload: %s",
             e,
+            exc_info=True,
         )
 
-    return formatted_content
+
+def update_journey_message_with_system_event(
+    journey_message_id: str,
+    system_event: dict,
+) -> None:
+    """Update a journey message's conversation_history record with system_event data.
+    
+    Args:
+        journey_message_id: UUID of the journey message to update
+        system_event: System event data containing journey creation details
+    """
+    try:
+        with Session(engine) as session:
+            statement = select(ConversationHistory).where(
+                ConversationHistory.message_id == UUID(journey_message_id)
+            )
+            result = session.exec(statement)
+            conversation_record = result.first()
+            
+            if conversation_record:
+                conversation_record.system_event = system_event
+                session.add(conversation_record)
+                session.commit()
+                logger.info(
+                    "Updated journey message %s with system_event data",
+                    journey_message_id,
+                )
+            else:
+                logger.warning(
+                    "Journey message %s not found for system_event update",
+                    journey_message_id,
+                )
+    except Exception as e:
+        logger.error(
+            "Failed to update journey message with system_event: %s",
+            e,
+            exc_info=True,
+        )
 
 
 async def stream_and_log_chat_completion(
     message: str,
     chat_id: UUID,
-    project_id: UUID,
+    project_id: UUID | None,
     tenant_id: str,
+    user_id: str,
     documents: list[dict] | None = None,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
+    user_message_id: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -580,11 +530,13 @@ async def stream_and_log_chat_completion(
     Args:
         message: User message to send to Integration Hub
         chat_id: UUID of the chat session
-        project_id: UUID of the project
+        project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
+        user_id: User identifier from auth context (JWT)
         documents: Optional list of document references (e.g. ingestion IDs) to include in the payload for document-aware completions.
         minio_bucket_name: Optional name of the MinIO bucket where documents are stored.
         document_path: Optional path to the document within the MinIO bucket.
+        user_message_id: Optional message_id of the user's message to update with IH payload
 
     Yields:
         Formatted SSE events for frontend consumption
@@ -593,31 +545,14 @@ async def stream_and_log_chat_completion(
         httpx.HTTPError: If the request to Integration Hub fails
     """
 
+    
     # If documents are provided but no message, use a default prompt
     if documents and not message.strip():
         message = "Here is the document for reference."
 
-    # Retrieve conversation history
-    history = get_conversation_history(str(chat_id), str(project_id))
-
-    # Build messages array with full conversation history, normalizing role
-    messages = []
-    for msg in history:
-        role = msg["role"].lower()
-        if role not in ("user", "assistant"):
-            continue  # skip invalid roles
-        messages.append(
-            {"role": role, "content": msg.get("raw_content") or msg["content"]}
-        )
-
-    # Add the current user message only if it's not already the last message in history
-    if (
-        not messages
-        or messages[-1]["role"] != "user"
-        or messages[-1]["content"] != message
-    ):
-        messages.append({"role": "user", "content": message})
-
+    # Build messages array using format_conversation_context
+    messages = format_conversation_context(message, chat_id, tenant_id, user_id)
+    
     # Build the request payload
     payload = {
         "messages": messages,
@@ -629,6 +564,10 @@ async def stream_and_log_chat_completion(
         payload["documents"] = documents
 
     logger.info("\n\nPayload: %s\n\n", payload)
+
+    # Update the user's conversation_history record with the IH payload in system_event
+    if user_message_id:
+        update_user_message_with_ih_payload(user_message_id, payload)
 
     headers = {
         "accept": "application/json",
@@ -676,9 +615,9 @@ async def stream_and_log_chat_completion(
                         except Exception:
                             continue
 
-                        # Only process if this is a chunk with content
+                        # Only process if this is a chat completion chunk with content
                         delta = None
-                        if "choices" in event_data and event_data["choices"]:
+                        if event_data.get("object") == "chat.completion.chunk" and event_data.get("choices"):
                             delta = event_data["choices"][0].get("delta", {})
                         content = delta.get("content") if delta else None
 
@@ -779,6 +718,7 @@ async def stream_and_log_chat_completion(
                                         chat_id=chat_id,
                                         project_id=project_id,
                                         tenant_id=tenant_id,
+                                        user_id=user_id,
                                         message=html_output,
                                         raw_message=json.dumps(event_data),
                                         role="Assistant",
@@ -973,20 +913,21 @@ async def stream_and_log_chat_completion(
                             # Handle stream_end event
                             if event_type == "stream_end":
                                 # Process accumulated responses before yielding stream_end
-                                journey_id = await handleIHResponse(
+                                journey_id, journey_message_id = await handleIHResponse(
                                     chatResponse=chatResponse,
                                     journeyJson=journeyJson,
                                     raw_journeyJson=raw_journeyJson,
                                     chat_id=chat_id,
                                     project_id=project_id,
                                     tenant_id=tenant_id,
+                                    user_id=user_id,
                                     model_used=model_used,
                                     journey_created_event_received=journey_created_event_received,
                                     minio_bucket_name=minio_bucket_name,
                                     document_path=document_path,
                                 )
 
-                                # If journey was created, yield system_generated event
+                                # If journey was created, yield system_generated event and update journey message
                                 if journey_id:
                                     system_event = {
                                         "type": "system_generated",
@@ -996,6 +937,14 @@ async def stream_and_log_chat_completion(
                                             "message": "Journey created successfully and event sent to browser",
                                         },
                                     }
+                                    
+                                    # Update the journey message with system_event data
+                                    if journey_message_id:
+                                        update_journey_message_with_system_event(
+                                            journey_message_id,
+                                            system_event,
+                                        )
+                                    
                                     yield f"data: {json.dumps(system_event)}\n\n"
                                     logger.info(
                                         "Yielded journey_created system event: journey_id=%s",
@@ -1006,8 +955,8 @@ async def stream_and_log_chat_completion(
                                 yield f"data: {json.dumps({'type': 'stream_end'})}\n\n"
                                 continue
 
-                            # Check for finish_reason "stop" - triggers skip of next 2 events
-                            if "choices" in event_data and event_data["choices"]:
+                            # Process chat completion chunks with content and journey mode markers
+                            if event_data.get("object") == "chat.completion.chunk" and event_data.get("choices"):
                                 delta = event_data["choices"][0].get("delta", {})
                                 finish_reason = event_data["choices"][0].get(
                                     "finish_reason"
@@ -1063,23 +1012,43 @@ async def stream_and_log_chat_completion(
         raise
                         
 def update_chat_session_title(chat_id: str, title: str):
-    conn = None
-    try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute(
-                "UPDATE chat_session SET title = %s WHERE chat_id = %s",
-                (title, chat_id)
-            )
-        conn.commit()
-    except Exception as e:
-        logger.error("Failed to update chat_session title: %s", e, exc_info=True)
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
-
+    """Update the title of a chat session.
     
+    Args:
+        chat_id: UUID of the chat session
+        title: New title to set
+    """
+    try:
+        with Session(engine) as session:
+            # Query for the chat session
+            statement = select(ChatSession).where(
+                ChatSession.chat_id == UUID(chat_id)
+            )
+            result = session.exec(statement)
+            chat_session = result.first()
+            
+            if chat_session:
+                chat_session.title = title
+                session.add(chat_session)
+                session.commit()
+                
+                logger.info(
+                    "Updated chat_session title: chat_id=%s, title=%s",
+                    chat_id,
+                    title,
+                )
+            else:
+                logger.warning(
+                    "Chat session not found for title update: chat_id=%s",
+                    chat_id,
+                )
+    except Exception as e:
+        logger.error(
+            "Failed to update chat_session title for %s: %s",
+            chat_id,
+            e,
+            exc_info=True,
+        )
 
 
 async def handleIHResponse(
@@ -1087,13 +1056,14 @@ async def handleIHResponse(
     journeyJson: str,
     raw_journeyJson: str,
     chat_id: UUID,
-    project_id: UUID,
+    project_id: UUID | None,
     tenant_id: str,
+    user_id: str,
     model_used: str | None,
     journey_created_event_received: bool = False,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
-) -> UUID | None:
+) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
     This function processes the chat response and journey JSON,
@@ -1103,12 +1073,13 @@ async def handleIHResponse(
         chatResponse: Accumulated chat message content
         journeyJson: Accumulated journey JSON content (including markers)
         chat_id: UUID of the chat session
-        project_id: UUID of the project
+        project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
+        user_id: User identifier from auth context (JWT)
         model_used: Model used for the response
 
     Returns:
-        journey_id if a journey was created, None otherwise
+        Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
     """
     logger.info(
         "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d, journey_created_event_received=%s",
@@ -1119,6 +1090,7 @@ async def handleIHResponse(
     )
 
     journey_id = None
+    journey_message_id = None
 
     # Process chatResponse - trim out ```json...``` blocks
     if chatResponse:
@@ -1138,6 +1110,7 @@ async def handleIHResponse(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
+                user_id=user_id,
                 message=remaining_content,
                 raw_message=raw_journeyJson,
                 role="Assistant",
@@ -1163,12 +1136,13 @@ async def handleIHResponse(
         if json_match:
             extracted_json = json_match.group(1).strip()
 
-            # Log the journey JSON to conversation history
+            # Log the journey JSON to conversation history and capture message_id
             token_count = _estimate_token_count(extracted_json)
-            log_conversation_message(
+            journey_message_id = log_conversation_message(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
+                user_id=user_id,
                 message=extracted_json,
                 raw_message=raw_journeyJson,
                 role="Assistant",
@@ -1179,14 +1153,15 @@ async def handleIHResponse(
                 document_path=document_path,
             )
             logger.info(
-                "Logged journey JSON: chat_id=%s, length=%d",
+                "Logged journey JSON: chat_id=%s, message_id=%s, length=%d",
                 chat_id,
+                journey_message_id,
                 len(extracted_json),
             )
 
             # Modify and save journey
             try:
-                journey_id = modify_and_save_journey(extracted_json, project_id)
+                journey_id = modify_and_save_journey(extracted_json, chat_id, project_id)
                 logger.info(
                     "Journey created: journey_id=%s, chat_id=%s",
                     journey_id,
@@ -1199,7 +1174,7 @@ async def handleIHResponse(
                     exc_info=True,
                 )
 
-    return journey_id
+    return journey_id, journey_message_id
 
 
 def tenant_exists(tenant_id: str) -> bool:
@@ -1214,15 +1189,11 @@ def tenant_exists(tenant_id: str) -> bool:
     Raises:
         DatabaseError: If query fails
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute(
-                "SELECT 1 FROM tenant WHERE tenant_id = %s LIMIT 1",
-                (tenant_id,),
-            )
-            return cur.fetchone() is not None
+        with Session(engine) as session:
+            statement = select(Tenant).where(Tenant.tenant_id == tenant_id)
+            result = session.exec(statement)
+            return result.first() is not None
 
     except Exception as e:
         logger.error(
@@ -1234,11 +1205,6 @@ def tenant_exists(tenant_id: str) -> bool:
         raise DatabaseError(
             message="Failed to check tenant existence", details=str(e)
         ) from e
-
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
 
 def create_tenant(
@@ -1254,25 +1220,22 @@ def create_tenant(
     Raises:
         DatabaseError: If insert fails
     """
-    conn = None
-    name = name or tenant_id
     try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO tenant (tenant_id, name, region)
-                VALUES (%s, %s, %s)
-                """,
-                (tenant_id, name, region),
+        with Session(engine) as session:
+            tenant = Tenant(
+                tenant_id=tenant_id,
+                name=name,
+                region=region,
             )
-        conn.commit()
-        logger.info(
-            "Created tenant: tenant_id=%s, name=%s, region=%s",
-            tenant_id,
-            name,
-            region,
-        )
+            session.add(tenant)
+            session.commit()
+            
+            logger.info(
+                "Created tenant: tenant_id=%s, name=%s, region=%s",
+                tenant_id,
+                name,
+                region,
+            )
 
     except Exception as e:
         logger.error(
@@ -1283,16 +1246,12 @@ def create_tenant(
         )
         raise DatabaseError(message="Failed to create tenant", details=str(e)) from e
 
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
-
 
 def log_conversation_message(
     chat_id: UUID,
-    project_id: UUID,
+    project_id: UUID | None,
     tenant_id: str,
+    user_id: str,
     message: str,
     raw_message: str,
     role: str,
@@ -1308,8 +1267,9 @@ def log_conversation_message(
 
     Args:
         chat_id: UUID of the chat session
-        project_id: UUID of the project
+        project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
+        user_id: User identifier from auth context (JWT)
         message: Message content
         role: Role of the message sender (e.g., "User", "Assistant")
         message_type: Type of message ("chat_message" or "journey_json")
@@ -1324,43 +1284,44 @@ def log_conversation_message(
     """
     # Ensure tenant exists, create if necessary
     if not tenant_exists(tenant_id):
-        create_tenant(tenant_id)
+        create_tenant(tenant_id=tenant_id, name=tenant_id)
 
-    message_id = str(uuid.uuid4())
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor() as cur:
-            cur.execute(
-                """
-                INSERT INTO conversation_history (
-                    message_id, chat_id, project_id, tenant_id, role, content, raw_content, type, model_used, token_count, minio_bucket_name, document_path, created_at
-                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, now())
-                """,
-                (
-                    message_id,
-                    str(chat_id),
-                    str(project_id),
-                    tenant_id,
-                    role,
-                    message,
-                    raw_message,
-                    message_type,
-                    model_used,
-                    token_count,
-                    minio_bucket_name,
-                    document_path,
-                ),
+        with Session(engine) as session:
+            if not user_id:
+                raise DatabaseError(
+                    message="User ID is required to log conversation history",
+                    details=f"chat_id={chat_id}"
+                )
+            
+            conversation_message = ConversationHistory(
+                chat_id=chat_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                role=role,
+                content=message,
+                raw_content=raw_message,
+                type=message_type,
+                model_used=model_used,
+                token_count=token_count,
+                minio_bucket_name=minio_bucket_name,
+                document_path=document_path,
+                created_at=datetime.now(timezone.utc),
             )
-        conn.commit()
-        logger.info(
-            "Logged message to conversation_history: message_id=%s, chat_id=%s, project_id=%s, type=%s",
-            message_id,
-            chat_id,
-            project_id,
-            message_type,
-        )
-        return message_id
+            
+            session.add(conversation_message)
+            session.commit()
+            session.refresh(conversation_message)
+            
+            logger.info(
+                "Logged message to conversation_history: message_id=%s, chat_id=%s, project_id=%s, type=%s",
+                conversation_message.message_id,
+                chat_id,
+                project_id,
+                message_type,
+            )
+            return str(conversation_message.message_id)
 
     except Exception as e:
         logger.error(
@@ -1373,54 +1334,52 @@ def log_conversation_message(
             message="Failed to log conversation message", details=str(e)
         ) from e
 
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
 
-
-def get_conversation_history(chat_id: str, project_id: str) -> list[dict]:
-    """Retrieve conversation history for a given chat session and project.
+def get_conversation_history(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+) -> list[dict]:
+    """Retrieve conversation history for a given chat session (without raw_content).
 
     Args:
         chat_id: UUID of the chat session
-        project_id: UUID of the project
+        tenant_id: Tenant identifier
+        user_id: Optional user identifier for ownership scoping
 
     Returns:
-        List of conversation messages ordered by created_at
+        List of conversation messages ordered by created_at (raw_content excluded)
 
     Raises:
         DatabaseError: If query fails
     """
-    conn = None
     try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    message_id::text, chat_id::text, project_id::text, tenant_id,
-                    role, content, raw_content, type, model_used, token_count,
-                    minio_bucket_name, document_path, created_at
-                FROM conversation_history
-                WHERE chat_id = %s AND project_id = %s
-                ORDER BY created_at ASC
-                """,
-                (chat_id, project_id),
+        with Session(engine) as session:
+            statement = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.user_id == user_id)
+                .order_by(getattr(ConversationHistory, "created_at"))
             )
-            rows = cur.fetchall()
 
-        messages = []
-        for row in rows:
-            messages.append(ConversationHistory.model_validate(row).model_dump())
-
-        return messages
+            result = session.exec(statement)
+            messages = result.all()
+            
+            # Convert to dict and exclude raw_content
+            return [
+                {
+                    **msg.model_dump(mode="json"),
+                    "raw_content": None
+                }
+                for msg in messages
+            ]
 
     except Exception as e:
         logger.error(
-            "Error retrieving conversation history for chat %s and project %s: %s",
+            "Error retrieving conversation history for chat %s and tenant %s: %s",
             chat_id,
-            project_id,
+            tenant_id,
             e,
             exc_info=True,
         )
@@ -1428,7 +1387,47 @@ def get_conversation_history(chat_id: str, project_id: str) -> list[dict]:
             message="Failed to retrieve conversation history", details=str(e)
         ) from e
 
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
+
+def get_conversation_history_with_raw_content(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> list[dict]:
+    """Retrieve conversation history for a given chat session (with raw_content).
+
+    Args:
+        chat_id: UUID of the chat session
+        tenant_id: Tenant identifier
+        user_id: User identifier from auth context (JWT)
+
+    Returns:
+        List of conversation messages ordered by created_at (including raw_content)
+
+    Raises:
+        DatabaseError: If query fails
+    """
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == UUID(chat_id))
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.user_id == user_id)
+                .order_by(getattr(ConversationHistory, "created_at"))
+            )
+            result = session.exec(statement)
+            messages = result.all()
+            
+            return [msg.model_dump(mode="json") for msg in messages]
+
+    except Exception as e:
+        logger.error(
+            "Error retrieving conversation history with raw content for chat %s and tenant %s: %s",
+            chat_id,
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve conversation history with raw content", details=str(e)
+        ) from e

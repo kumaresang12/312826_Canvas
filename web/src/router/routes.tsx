@@ -70,7 +70,7 @@ export const routes: RouteObject[] = [
     },
   },
   {
-    path: `${ROUTE_PATHS.PLAYGROUND}/:projectId`,
+    path: `${ROUTE_PATHS.PLAYGROUND}/:chatSessionId`,
     element: (
       <ProtectedRoute>
         <JourneyPage />

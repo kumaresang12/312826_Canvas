@@ -65,6 +65,101 @@ export function useCreateProject() {
   };
 }
 
+export interface CreateChatSessionResponse {
+  chat_id: string;
+}
+
+export interface ChatSessionResponse {
+  chat_id: string;
+  project_id: string | null;
+  tenant_id: string;
+  user_id: string;
+  status: string;
+  memory_id: string | null;
+  created_at: string;
+  last_activity_at: string;
+}
+
+/**
+ * Create a chat session (project + chat session in one call).
+ * Use this for "Ask Anything" so the projects API is not called directly.
+ * POST /v1/chat-sessions
+ */
+export function useCreateChatSession() {
+  const { user } = useAuth();
+
+  return async (): Promise<CreateChatSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({}),
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: CreateChatSessionResponse = await response.json();
+    return data;
+  };
+}
+
+/**
+ * Get chat session by id (validates session exists). Returns full chat session details.
+ * GET /v1/chat-sessions/{chat_session_id}
+ */
+export function useGetChatSessionById() {
+  const { user } = useAuth();
+
+  return async (chatSessionId: string): Promise<ChatSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(
+      `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`,
+      {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      }
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ChatSessionResponse = await response.json();
+    return data;
+  };
+}
+
 export interface GetProjectResponse {
   project_id: string;
   chat_session_id: string | null;
@@ -127,7 +222,7 @@ export function useGetProject() {
 }
 
 // ============================================================================
-// CHAT SESSION API
+// CHAT SESSION API (no project_id in paths or responses)
 // ============================================================================
 
 export interface ChatSessionData {
@@ -206,12 +301,12 @@ export function useGetChatSession() {
   };
 }
 
-export interface CreateChatSessionRequest {
+export interface UpdateProjectChatSessionRequest {
   status: string;
   memory_id: string;
 }
 
-export interface CreateChatSessionResponse {
+export interface UpdateProjectChatSessionResponse {
   chat_id: string;
 }
 
@@ -219,10 +314,10 @@ export interface CreateChatSessionResponse {
  * Create or update chat session for a project
  * PUT /v1/projects/{project_id}/chat-session
  */
-export function useCreateChatSession() {
+export function useUpdateProjectChatSession() {
   const { user } = useAuth();
 
-  return async (projectId: string): Promise<CreateChatSessionResponse> => {
+  return async (projectId: string): Promise<UpdateProjectChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error('User not authenticated');
@@ -249,7 +344,7 @@ export function useCreateChatSession() {
       throw new Error(errorMessage);
     }
 
-    const data: CreateChatSessionResponse = await response.json();
+    const data: UpdateProjectChatSessionResponse = await response.json();
     return data;
   };
 }

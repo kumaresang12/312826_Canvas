@@ -42,8 +42,11 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string
 
       if (strategyFlow) {
         if (lastEmittedMessageIdRef.current === msg.id) break;
-        lastEmittedMessageIdRef.current = msg.id;
-        loadStrategyFlowFromChat(strategyFlow);
+        const parsed = parseAndValidateStrategyFlow(strategyFlow);
+        if (parsed) {
+          lastEmittedMessageIdRef.current = msg.id;
+          loadStrategyFlowFromChat(parsed);
+        }
         break;
       }
 
@@ -131,7 +134,7 @@ const AppShellInner: React.FC = () => {
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {
           loadStrategyFlowFromChat(parsed);
-          console.log(
+          console.info(
             '[triggerJourneyEvent] Loaded journey into canvas. journeyId:',
             normalized.journeyId
           );

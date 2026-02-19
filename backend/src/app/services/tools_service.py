@@ -128,8 +128,8 @@ class ToolsService:
                     "params":{
                         "tenant_id": settings.tools_tenant_id,
                         "file_name": "",
-                        "temperature": settings.tool_temperature,
-                        "max_tokens": settings.tool_max_tokens,
+                        "temperature": float(settings.tool_temperature),
+                        "max_tokens": int(settings.tool_max_tokens),
                         "synthesis_model": settings.tool_synthesis_model,
                         "extract_model": settings.tool_extract_model,
                         "fallback_model": settings.tool_fallback_model,  

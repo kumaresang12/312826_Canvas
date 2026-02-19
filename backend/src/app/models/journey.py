@@ -22,7 +22,10 @@ class JourneyCreateResponse(JourneyResponse):
 
 
 class JourneyCreateRequest(BaseModel):
-    flow_json: dict[str, Any] | None = None
+    """Request body for creating a journey."""
+    chat_id: str
+    flow_json: dict | None = None
+
 
 class JourneyDraftResponse(BaseModel):
     draft_id: UUID
