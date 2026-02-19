@@ -70,15 +70,15 @@ const slides: Slide[] = [
 ];
 
 const AGENT_OPTIONS: DropdownOption[] = [
-  { id: 'default', label: 'Agent', value: 'default' },
-  { id: 'strategy', label: 'Strategy', value: 'strategy' },
-  { id: 'delivery', label: 'Delivery', value: 'delivery' },
+  { id: 'Agent', label: 'Agent', value: 'Agent' },
+  { id: 'Plan', label: 'Plan', value: 'Plan' },
+  { id: 'Ask', label: 'Ask', value: 'Ask' },
 ];
 
 const MODEL_OPTIONS: DropdownOption[] = [
-  { id: 'default', label: 'Model', value: 'default' },
-  { id: 'gpt-4', label: 'GPT-4', value: 'gpt-4' },
-  { id: 'claude', label: 'Claude', value: 'claude' },
+  { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', value: 'Claude Sonnet 4' },
+  { id: 'gpt-4', label: 'GPT-4', value: 'GPT-4', disabled: true },
+  { id: 'gemini-3-flash', label: 'Gemini 3 Flash', value: 'Gemini 3 Flash', disabled: true },
 ];
 
 const HomePage: React.FC = () => {
@@ -86,8 +86,8 @@ const HomePage: React.FC = () => {
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
-  const [selectedAgent, setSelectedAgent] = useState('default');
-  const [selectedModel, setSelectedModel] = useState('default');
+  const [selectedAgent, setSelectedAgent] = useState('Agent');
+  const [selectedModel, setSelectedModel] = useState('Claude Sonnet 4');
   const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
@@ -320,7 +320,7 @@ const HomePage: React.FC = () => {
           disabled={isFullscreenLoading}
           textareaRef={textareaRef}
           placeholder="Ask anything"
-          disableAuxiliaryControls
+          disableAuxiliaryControls={false}
           leftButtons={[
             {
               icon: LuPlus,

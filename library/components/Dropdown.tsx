@@ -24,6 +24,8 @@ export interface DropdownProps {
   id?: string;
   /** Compact pill-style trigger for use in chat input; default 'md' */
   size?: 'sm' | 'md';
+  /** Direction to render dropdown: 'below' (default) or 'above' */
+  dropdownDirection?: 'above' | 'below';
 }
 
 interface FlattenedOption {
@@ -168,13 +170,15 @@ export const Dropdown: React.FC<DropdownProps> = ({
   className = '',
   id,
   size = 'md',
+  dropdownDirection = 'below',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
   const [highlightedIndex, setHighlightedIndex] = useState<number | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
   const [dropdownPosition, setDropdownPosition] = useState<{
-    top: number;
+    top?: number;
+    bottom?: number;
     left: number;
     width: number;
   } | null>(null);
@@ -271,13 +275,22 @@ export const Dropdown: React.FC<DropdownProps> = ({
     if (isOpen && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
       // For fixed positioning, use viewport coordinates only (no scroll offsets)
-      setDropdownPosition({
-        top: rect.bottom + 4,
-        left: rect.left,
-        width: rect.width,
-      });
+      if (dropdownDirection === 'above') {
+        const viewportHeight = window.innerHeight;
+        setDropdownPosition({
+          bottom: viewportHeight - rect.top + 4,
+          left: rect.left,
+          width: rect.width,
+        });
+      } else {
+        setDropdownPosition({
+          top: rect.bottom + 4,
+          left: rect.left,
+          width: rect.width,
+        });
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, dropdownDirection]);
 
   // Auto-expand parents of selected option on mount
   useEffect(() => {
@@ -453,11 +466,15 @@ export const Dropdown: React.FC<DropdownProps> = ({
       <div
         ref={dropdownRef}
         id={id ? `${id}-listbox` : undefined}
-        className="fixed bg-[var(--color-bg-white)] border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown"
+        className="fixed bg-[var(--color-bg-white)] border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown text-left"
         style={{
-          top: `${dropdownPosition.top}px`,
+          ...(dropdownPosition.top !== undefined ? { top: `${dropdownPosition.top}px` } : {}),
+          ...(dropdownPosition.bottom !== undefined
+            ? { bottom: `${dropdownPosition.bottom}px` }
+            : {}),
           left: `${dropdownPosition.left}px`,
-          width: `${dropdownPosition.width}px`,
+          minWidth: `${dropdownPosition.width}px`,
+          maxWidth: '400px',
           maxHeight: '320px',
         }}
         role="listbox"
@@ -512,8 +529,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
                   aria-selected={isSelected}
                   aria-disabled={option.disabled}
                   className={`
-                    flex items-center gap-spacing-sm px-spacing-md py-spacing-sm
-                    text-body-md text-text-primary
+                    flex items-center justify-start gap-spacing-sm px-spacing-md py-spacing-sm
+                    text-body-md text-text-primary text-left
                     transition-colors duration-150
                     cursor-pointer
                     ${option.disabled ? 'opacity-50 cursor-not-allowed' : ''}
@@ -544,9 +561,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
                       <ChevronIcon isExpanded={isExpanded} />
                     </span>
                   )}
-                  {!hasChildren && <span className="flex-shrink-0 w-4" />}
                   <span
-                    className={`flex-1 truncate ${isSelected && isLeaf ? 'font-medium' : ''}`}
+                    className={`flex-1 truncate text-left ${isSelected && isLeaf ? 'font-medium' : ''}`}
                     title={option.label}
                   >
                     {option.label}

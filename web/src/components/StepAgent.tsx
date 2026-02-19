@@ -23,7 +23,7 @@ type ConfigureItem = {
 };
 type AgentViewModel = {
   name: string;
-  description: string;
+  description?: string;
   badge: string;
   ratingDisplay: number;
   about: string;
@@ -170,7 +170,7 @@ const AgentRating: FC<{ value: number }> = ({ value }) => (
 );
 
 const AgentIcon: FC = () => (
-  <div className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-md border border-border-default bg-bg-muted text-text-secondary sm:h-spacing-xxl sm:w-spacing-xxl">
+  <div className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-md border border-border-default bg-bg-default text-text-secondary sm:h-spacing-xxl sm:w-spacing-xxl">
     <HiOutlineChartBar className="h-spacing-lg w-spacing-lg" aria-hidden="true" />
   </div>
 );
@@ -189,7 +189,7 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
 
   return (
     <div
-      className={`relative rounded-md border bg-bg-elevated px-spacing-md py-spacing-md shadow-sm sm:px-spacing-md ${
+      className={`relative rounded-md border bg-bg-muted px-spacing-md py-spacing-md shadow-sm sm:px-spacing-md ${
         isSelected ? 'border-border-focus' : 'border-border-default'
       }`}
       role="button"
@@ -206,35 +206,60 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
           />
         </div>
       )}
-      <div className="flex flex-col gap-spacing-md sm:flex-row sm:items-start">
-        <AgentIcon />
-        <div className="min-w-0 w-full flex-1 text-left">
-          <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-start sm:justify-between sm:gap-spacing-md">
-            <div className="min-w-0 text-left">
-              <p className="text-body-md font-semibold text-text-primary">{model.name}</p>
-              <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
-                {model.description}
-              </p>
+      {model.description ? (
+        <div className="flex flex-col gap-spacing-md sm:flex-row sm:items-start">
+          <AgentIcon />
+          <div className="min-w-0 w-full flex-1 text-left">
+            <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-start sm:justify-between sm:gap-spacing-md">
+              <div className="min-w-0 text-left">
+                <p className="text-body-md font-normal text-text-primary">{model.name}</p>
+                <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
+                  {model.description}
+                </p>
+              </div>
+              <div className="flex h-spacing-xl w-spacing-xl items-center justify-center self-center rounded-md border border-border-default bg-bg-default text-text-secondary sm:h-spacing-xxl sm:w-spacing-xxl">
+                <IconButton
+                  icon={IoEyeOutline}
+                  aria-label="Open details"
+                  size="sm"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpen();
+                  }}
+                  className="flex h-spacing-md w-spacing-md items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+                />
+              </div>
             </div>
-            <div className="flex h-spacing-xl w-spacing-xl items-center justify-center self-center rounded-md border border-border-default bg-bg-muted text-text-secondary sm:h-spacing-xxl sm:w-spacing-xxl">
-              <IconButton
-                icon={IoEyeOutline}
-                aria-label="Open details"
-                size="sm"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  onOpen();
-                }}
-                className="flex h-spacing-md w-spacing-md items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
-              />
+            <div className="mt-spacing-md flex flex-wrap items-center gap-spacing-sm">
+              <AgentChip label={model.badge} />
+              <AgentRating value={model.ratingDisplay} />
             </div>
-          </div>
-          <div className="mt-spacing-md flex flex-wrap items-center gap-spacing-sm">
-            <AgentChip label={model.badge} />
-            <AgentRating value={model.ratingDisplay} />
           </div>
         </div>
-      </div>
+      ) : (
+        <div className="flex items-center gap-spacing-md">
+          <AgentIcon />
+          <div className="min-w-0 flex-1">
+            <p className="text-body-md font-normal text-text-primary">{model.name}</p>
+            <div className="mt-spacing-xs flex flex-wrap items-center gap-spacing-sm">
+              <AgentChip label={model.badge} />
+              <AgentRating value={model.ratingDisplay} />
+            </div>
+          </div>
+          <div className="flex h-spacing-xl w-spacing-xl items-center justify-center flex-shrink-0 rounded-md border border-border-default bg-bg-default text-text-secondary">
+            <IconButton
+              icon={IoEyeOutline}
+              aria-label="Open details"
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                onOpen();
+              }}
+              className="flex h-spacing-md w-spacing-md items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
@@ -279,7 +304,7 @@ const AgentSummaryCard: FC<{ model: AgentViewModel }> = ({ model }) => (
       <div className="flex items-start gap-spacing-sm">
         <AgentIcon />
         <div className="min-w-0">
-          <p className="text-body-md font-semibold text-text-primary">{model.name}</p>
+          <p className="text-body-md font-normal text-text-primary">{model.name}</p>
           <div className="mt-spacing-xs flex flex-wrap items-center gap-spacing-sm">
             <AgentChip label={model.badge} />
             <AgentRating value={model.ratingDisplay} />
@@ -477,6 +502,82 @@ const AgentDetails: FC<{
   </div>
 );
 
+const SIMILAR_AGENTS: AgentViewModel[] = [
+  {
+    name: 'Disposition Recommendation Agent',
+    // description:
+    //   'Analyzes data disposition patterns and recommends optimal outcomes based on historical performance and market trends.',
+    badge: 'Strategy',
+    ratingDisplay: 4.9,
+    about: 'Recommends optimal market disposition strategies based on comprehensive analysis.',
+    capabilities: ['Disposition Analysis', 'Outcome Prediction'],
+    useCases: ['Strategic disposition planning', 'Market exit analysis'],
+    performanceStats: [
+      { label: 'Accuracy', value: '92%' },
+      { label: 'Speed', value: '3s' },
+      { label: 'Reliability', value: '99%' },
+    ],
+    integrations: ['Salesforce', 'HubSpot'],
+    price: '$24',
+    configureInputs: [
+      {
+        title: 'Industry',
+        description: 'Target industry or sector',
+        options: ['FinTech', 'Healthcare', 'Retail'],
+      },
+    ],
+    configureOutputs: [
+      {
+        title: 'Recommendations',
+        description: 'Disposition strategy recommendations',
+        options: ['Conservative', 'Aggressive'],
+      },
+    ],
+  },
+  {
+    name: 'Rationalization Advisor Agent',
+    // description:
+    //   'Provides strategic business rationalization recommendations to optimize operations and maximize resource efficiency.',
+    badge: 'Strategy',
+    ratingDisplay: 4.9,
+    about: 'Strategic advisor for business rationalization and operational optimization.',
+    capabilities: ['Process Optimization', 'Cost Analysis'],
+    useCases: ['Business optimization', 'Resource allocation'],
+    performanceStats: [
+      { label: 'Accuracy', value: '95%' },
+      { label: 'Speed', value: '2s' },
+      { label: 'Reliability', value: '99.2%' },
+    ],
+    integrations: ['SAP', 'Oracle'],
+    price: '$31',
+    configureInputs: [
+      {
+        title: 'Business Area',
+        description: 'Area to rationalize',
+        options: ['Operations', 'Finance', 'HR'],
+      },
+    ],
+    configureOutputs: [
+      {
+        title: 'Optimization Strategy',
+        description: 'Business optimization strategies',
+        options: ['Cost Reduction', 'Efficiency Improvement'],
+      },
+    ],
+  },
+];
+
+const SimilarAgents: FC = () => (
+  <div className="mt-spacing-lg">
+    <p className="mb-spacing-md text-body-md text-text-secondary">Similar Agents</p>
+    <div className="grid gap-spacing-md grid-cols-1 sm:grid-cols-2">
+      {SIMILAR_AGENTS.map((agent) => (
+        <AgentCard key={agent.name} model={agent} onOpen={() => {}} isSelected={false} />
+      ))}
+    </div>
+  </div>
+);
+
 const StepAgent: FC<StepAgentProps> = ({ step, _onExploreMarketplace }) => {
   const agent = step?.agent;
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -517,7 +618,12 @@ const StepAgent: FC<StepAgentProps> = ({ step, _onExploreMarketplace }) => {
     );
   }
 
-  return <AgentCard model={model} onOpen={() => setIsDetailOpen(true)} isSelected={isSelected} />;
+  return (
+    <div className="space-y-spacing-md">
+      <AgentCard model={model} onOpen={() => setIsDetailOpen(true)} isSelected={isSelected} />
+      <SimilarAgents />
+    </div>
+  );
 };
 
 export default StepAgent;

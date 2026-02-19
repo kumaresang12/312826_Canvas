@@ -21,7 +21,7 @@ const StepTabs: FC<StepTabsProps> = ({
     { id: 'overview', label: 'Overview' },
     { id: 'agent', label: 'Agent' },
     { id: 'users', label: 'Users' },
-    { id: 'history', label: 'Execution History' },
+    { id: 'history', label: 'History' },
   ];
 
   if (orientation === 'vertical') {
@@ -34,7 +34,7 @@ const StepTabs: FC<StepTabsProps> = ({
             className={`relative flex items-center justify-between w-[220px] px-3 py-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)] ${
               activeTab === tab.id
                 ? '!bg-[var(--color-bg-muted)] !text-black font-semibold z-10'
-                : 'text-[var(--color-text-secondary)] font-medium'
+                : 'text-[var(--color-text-secondary)] font-normal'
             }`}
             aria-pressed={activeTab === tab.id}
           >
@@ -66,7 +66,7 @@ const StepTabs: FC<StepTabsProps> = ({
             className={`relative py-3 px-0 bg-transparent border-0 border-b-2 cursor-pointer text-sm outline-none -mb-px whitespace-nowrap transition-colors duration-200 ${
               activeTab === tab.id
                 ? '!bg-[var(--color-bg-muted)] !border-b-sky-500 !text-black font-semibold z-10'
-                : 'border-b-transparent text-[var(--color-text-secondary)] font-medium'
+                : 'border-b-transparent text-[var(--color-text-secondary)] font-normal'
             }`}
           >
             {tab.label}
