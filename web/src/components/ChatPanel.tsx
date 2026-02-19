@@ -5,6 +5,7 @@ import {
   type DropdownOption,
 } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { LuArrowUp } from 'react-icons/lu';
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
@@ -15,7 +16,7 @@ import loaderIcon from '../icons/loader.svg';
 import microphoneIcon from '../icons/microphone.svg';
 import plusIcon from '../icons/plus.svg';
 import refreshIcon from '../icons/refresh.svg';
-import sendIcon from '../icons/send.svg';
+// import sendIcon from '../icons/send.svg';
 import shareIcon from '../icons/share.svg';
 import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
 import thumbsDownIcon from '../icons/thumbs-down.svg';
@@ -29,11 +30,19 @@ import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
 
 // Icon wrapper components to use images as icons
+const iconComponentCache = new Map<string, import('react-icons').IconType>();
+
 const IconWrapper = (src: string) => {
+  const cached = iconComponentCache.get(src);
+  if (cached) {
+    return cached;
+  }
   const Component = () => (
     <img src={src} alt="" width="18" height="18" style={{ display: 'block' }} />
   );
-  return Component as unknown as import('react-icons').IconType;
+  const typedComponent = Component as unknown as import('react-icons').IconType;
+  iconComponentCache.set(src, typedComponent);
+  return typedComponent;
 };
 
 interface ChatPanelProps {
@@ -60,9 +69,10 @@ const AGENT_OPTIONS: DropdownOption[] = [
 ];
 
 const MODEL_OPTIONS: DropdownOption[] = [
-  { id: 'claude', label: 'Claude', value: 'Claude' },
-  { id: 'gpt-4', label: 'GPT 4', value: 'GPT 4', disabled: true },
-  { id: 'gemini', label: 'Gemini', value: 'Gemini', disabled: true },
+  { id: 'auto', label: 'Auto', value: 'Auto' },
+  { id: 'claude-3-5-sonnet', label: 'Claude 3.5 Sonnet', value: 'claude-3-5-sonnet' },
+  { id: 'gpt-4', label: 'GPT 4', value: 'gpt-4' },
+  { id: 'gemini', label: 'Gemini', value: 'gemini' },
 ];
 
 /**
@@ -107,7 +117,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [selectedAgent, setSelectedAgent] = useState('Agent');
-  const [selectedModel, setSelectedModel] = useState('Claude');
+  const [selectedModel, setSelectedModel] = useState('Auto');
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -806,7 +816,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             },
           ]}
           submitButton={{
-            icon: IconWrapper(sendIcon),
+            icon: LuArrowUp,
             ariaLabel: 'Send',
           }}
           leftDropdowns={[

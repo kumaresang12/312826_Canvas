@@ -466,7 +466,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
       <div
         ref={dropdownRef}
         id={id ? `${id}-listbox` : undefined}
-        className="fixed bg-[var(--color-bg-white)] border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown"
+        className="fixed bg-[var(--color-bg-white)] border border-border-default rounded-lg shadow-dropdown overflow-hidden z-dropdown text-left"
         style={{
           ...(dropdownPosition.top !== undefined ? { top: `${dropdownPosition.top}px` } : {}),
           ...(dropdownPosition.bottom !== undefined
@@ -474,6 +474,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
             : {}),
           left: `${dropdownPosition.left}px`,
           minWidth: `${dropdownPosition.width}px`,
+          maxWidth: '400px',
           maxHeight: '320px',
         }}
         role="listbox"
@@ -528,8 +529,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
                   aria-selected={isSelected}
                   aria-disabled={option.disabled}
                   className={`
-                    flex items-center gap-spacing-sm px-spacing-md py-spacing-sm
-                    text-body-md text-text-primary
+                    flex items-center justify-start gap-spacing-sm px-spacing-md py-spacing-sm
+                    text-body-md text-text-primary text-left
                     transition-colors duration-150
                     cursor-pointer
                     ${option.disabled ? 'opacity-50 cursor-not-allowed' : ''}
@@ -560,9 +561,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
                       <ChevronIcon isExpanded={isExpanded} />
                     </span>
                   )}
-                  {!hasChildren && <span className="flex-shrink-0 w-4" />}
                   <span
-                    className={`flex-1 truncate ${isSelected && isLeaf ? 'font-medium' : ''}`}
+                    className={`flex-1 truncate text-left ${isSelected && isLeaf ? 'font-medium' : ''}`}
                     title={option.label}
                   >
                     {option.label}

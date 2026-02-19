@@ -304,7 +304,7 @@ const AgentSummaryCard: FC<{ model: AgentViewModel }> = ({ model }) => (
       <div className="flex items-start gap-spacing-sm">
         <AgentIcon />
         <div className="min-w-0">
-          <p className="text-body-md font-semibold text-text-primary">{model.name}</p>
+          <p className="text-body-md font-normal text-text-primary">{model.name}</p>
           <div className="mt-spacing-xs flex flex-wrap items-center gap-spacing-sm">
             <AgentChip label={model.badge} />
             <AgentRating value={model.ratingDisplay} />
