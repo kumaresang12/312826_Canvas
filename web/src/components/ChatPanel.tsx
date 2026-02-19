@@ -77,10 +77,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
-  const [_isUserScrolling, setIsUserScrolling] = useState(false);
-  const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
-  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastScrollTopRef = useRef(0);
+
   const [inputText, setInputText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -102,76 +99,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
   }, []);
 
-  // Auto-scroll logic
   useEffect(() => {
-    if (!messagesContainerRef.current || !messagesEndRef.current) {
-      return;
-    }
-
     const container = messagesContainerRef.current;
-    const scrollHeight = container.scrollHeight;
-    const scrollTop = container.scrollTop;
-    const clientHeight = container.clientHeight;
-    const isNearBottom = scrollHeight - scrollTop - clientHeight < 100; // 100px threshold
+    if (!container) return;
 
-    // Auto-scroll if user is near bottom or shouldAutoScroll is true
-    if (shouldAutoScroll || isNearBottom) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      setShouldAutoScroll(true);
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    const userIsNearBottom = distanceFromBottom < 80;
+
+    // Auto-scroll ONLY when assistant streaming and user is already near bottom
+    if (isStreaming && userIsNearBottom) {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: 'smooth',
+      });
     }
-  }, [messages, shouldAutoScroll, isStreaming]);
-
-  // Handle scroll events to detect user scrolling
-  const handleScroll = () => {
-    if (!messagesContainerRef.current) {
-      return;
-    }
-
-    const container = messagesContainerRef.current;
-    const scrollTop = container.scrollTop;
-    const scrollHeight = container.scrollHeight;
-    const clientHeight = container.clientHeight;
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
-
-    // Clear existing timeout
-    if (scrollTimeoutRef.current) {
-      clearTimeout(scrollTimeoutRef.current);
-    }
-
-    // If user scrolled up, pause auto-scroll
-    if (scrollTop < lastScrollTopRef.current && !isAtBottom) {
-      setIsUserScrolling(true);
-      setShouldAutoScroll(false);
-    } else if (isAtBottom) {
-      // User scrolled back to bottom - resume auto-scroll
-      setIsUserScrolling(false);
-      setShouldAutoScroll(true);
-    }
-
-    lastScrollTopRef.current = scrollTop;
-
-    // Reset user scrolling flag after a delay
-    scrollTimeoutRef.current = setTimeout(() => {
-      setIsUserScrolling(false);
-    }, 150);
-  };
-
-  // Cleanup scroll timeout
-  useEffect(() => {
-    return () => {
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  // Allow wheel to bubble to chat container so metadata form does not block scroll (trackpad/mouse)
-  useEffect(() => {
-    const el = messagesContainerRef.current ?? document.querySelector('.app-chat__messages');
-    const allowScroll = () => {};
-    el?.addEventListener('wheel', allowScroll, { passive: true });
-    return () => el?.removeEventListener('wheel', allowScroll);
-  }, []);
+  }, [messages, isStreaming]);
 
   const handleRefreshChat = () => {
     // Refresh chat logic - can be wired to reset/refresh session if needed
@@ -761,7 +705,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       </div>
 
       {/* Message area */}
-      <div className="app-chat__messages" ref={messagesContainerRef} onScroll={handleScroll}>
+      <div className="app-chat__messages" ref={messagesContainerRef}>
         {isLoading && messages.length === 0 ? (
           <div className="app-chat__messages-loading">
             <EllipseLoader size={102} speed={2} />

@@ -18,7 +18,8 @@
   min-height: 400px;
   background: var(--color-bg-canvas);
   position: relative;
-  overflow: hidden; /* clip to viewport; pan/scroll via React Flow when flow exceeds width */
+  overflow: hidden;
+  /* clip to viewport; pan/scroll via React Flow when flow exceeds width */
   min-height: 0;
 }
 
@@ -89,6 +90,7 @@
 .journey-flow-react-flow .react-flow__edges {
   z-index: 1;
 }
+
 .journey-flow-react-flow .react-flow__nodes {
   z-index: 2;
 }
@@ -113,7 +115,8 @@ $journey-flow-title-dark: var(--color-text-primary);
 /* Step node – square with semicircle on top */
 $journey-flow-step-border: 1px solid var(--color-border-default);
 $journey-flow-step-bg: var(--color-bg-muted);
-$journey-flow-step-top-radius: 50px; /* large radius so top is fully rounded (semicircle) */
+$journey-flow-step-top-radius: 50px;
+/* large radius so top is fully rounded (semicircle) */
 $journey-flow-step-icon-dark: var(--color-icon-default);
 $journey-flow-step-label-color: var(--color-text-primary);
 
@@ -236,7 +239,16 @@ $journey-flow-step-label-color: var(--color-text-primary);
 .journey-flow-step-node__outer-wrap--selected {
   box-shadow: var(--shadow-card);
   border-radius: var(--radius-md);
-  border: 1px solid var(--color-success);
+  fill: #FFF;
+  stroke-width: 1px;
+  stroke: #DFE7E8;
+  filter: drop-shadow(0 4px 21px rgba(0, 0, 0, 0.10));
+}
+
+/* Selected step: box border uses brand teal (parent has --selected so box is a sibling of outer-wrap) */
+.journey-flow-step-node--selected .journey-flow-step-node__box {
+  border-width: 1.829px;
+  border-color: var(--color-brand-teal);
 }
 
 /* The actual step shape (square with rounded top) – white gap between border and background, label below */
@@ -263,7 +275,8 @@ $journey-flow-step-label-color: var(--color-text-primary);
   height: 20px;
   object-fit: contain;
   flex-shrink: 0;
-  filter: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) hue-rotate(180deg); /* matches --color-icon-default */
+  filter: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) hue-rotate(180deg);
+  /* matches --color-icon-default */
 }
 
 .journey-flow-step-node__checkmark {
@@ -554,13 +567,14 @@ $journey-flow-step-label-color: var(--color-text-primary);
     inset var(--shadow-sm);
 }
 
-/* Finish node: same white gap and light grey for consistency */
+/* Finish node: only the box is rotated 180° */
 .journey-flow-journey-node--finish .journey-flow-journey-node__box {
   padding: 5px;
   background: var(--color-bg-muted);
   box-shadow:
     inset 0 0 0 5px var(--color-white),
     inset var(--shadow-sm);
+  transform: rotate(180deg);
 }
 
 .journey-flow-journey-node__icon {
