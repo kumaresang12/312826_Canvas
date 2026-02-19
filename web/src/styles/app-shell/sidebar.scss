@@ -1,0 +1,78 @@
+/**
+ * Playground sidebar (nav, avatar)
+ */
+.app-sidebar {
+  grid-column: 1;
+  grid-row: 2;
+  width: 64px;
+  border-right: 1px solid var(--color-border-light);
+  background: #fcfcfc;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-shell .sidebar-container {
+  background: #fcfcfc !important;
+}
+
+.app-sidebar__content {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 0;
+}
+
+.app-sidebar__nav {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0;
+  flex: 1;
+  padding-top: 16px;
+}
+
+.app-sidebar__item {
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  border-radius: 0;
+  transition: all 0.2s;
+  font-size: 22px;
+
+  &:hover {
+    background: transparent;
+    color: var(--color-text-primary);
+  }
+
+  &--active {
+    background: transparent;
+    color: var(--color-text-primary);
+  }
+
+  > * {
+    width: 1em;
+    height: 1em;
+    color: inherit;
+  }
+}
+
+.app-sidebar__footer {
+  padding: 16px 0;
+  display: flex;
+  justify-content: center;
+  border-top: none;
+}
+
+.app-sidebar__avatar {
+  width: 42.996px;
+  height: 42.996px;
+  background: var(--color-avatar-bg);
+  border-radius: 50%;
+  border: none;
+}
