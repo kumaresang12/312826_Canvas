@@ -1,6 +1,7 @@
 import { IconButton, TextArea } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef } from 'react';
 import type { IconType } from 'react-icons';
+import { MdAttachFile } from 'react-icons/md';
 
 import { Dropdown, type DropdownOption } from './Dropdown';
 
@@ -41,7 +42,15 @@ export interface ChatTextAreaProps {
     value: string;
     options: DropdownOption[];
     onChange: (value: string, option: DropdownOption) => void;
+    /** When true, truncates the dropdown to show only the selected value without the label */
+    truncate?: boolean;
+    /** Direction to render dropdown: 'below' (default) or 'above' */
+    dropdownDirection?: 'above' | 'below';
   }>;
+  /** Selected files for upload */
+  selectedFiles?: File[];
+  /** Callback to remove a file from the selected files */
+  onRemoveFile?: (index: number) => void;
 }
 
 const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
@@ -55,8 +64,8 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       placeholder = 'Ask anything',
       textareaRef,
       containerClassName = '',
-      expandedContainerClassName = 'rounded-2xl px-spacing-lg sm:px-spacing-xl py-spacing-md',
-      collapsedContainerClassName = 'rounded-full px-spacing-lg sm:px-spacing-xl py-3',
+      expandedContainerClassName = 'rounded-xl px-spacing-md py-spacing-md',
+      collapsedContainerClassName = 'rounded-full px-spacing-md py-3',
       textareaClassName = 'text-body-md leading-[1.5]',
       expandThreshold = 60,
       leftButtons = [],
@@ -69,6 +78,8 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       stackedLayout = false,
       disableAuxiliaryControls = false,
       leftDropdowns = [],
+      selectedFiles = [],
+      onRemoveFile,
     },
     ref
   ) => {
@@ -129,7 +140,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
         ref={effectiveRef}
         className={`border transition-[var(--transition-base)] ${
           isExpanded
-            ? 'rounded-2xl w-[600px] max-w-full border border-border-default bg-[var(--color-bg-white)]'
+            ? 'rounded-xl w-[600px] max-w-full border border-border-default bg-[var(--color-bg-white)]'
             : 'rounded-full border-border-light'
         } ${containerClassName}`}
       >
@@ -140,6 +151,39 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
         >
           {isExpanded ? (
             <>
+              {/* File Preview */}
+              {selectedFiles.length > 0 && (
+                <div className="flex flex-wrap gap-spacing-md mb-spacing-md">
+                  {selectedFiles.map((file, i) => (
+                    <div
+                      key={`${file.name}-${i}`}
+                      className="relative inline-flex items-center gap-spacing-sm px-spacing-md py-spacing-sm bg-bg-elevated border border-border-default rounded-xl"
+                    >
+                      <span className="text-lg">
+                        <MdAttachFile />
+                      </span>
+                      <div className="flex flex-col min-w-0">
+                        <div className="text-body-sm font-medium truncate max-w-[180px]">
+                          {file.name}
+                        </div>
+                        <div className="text-body-sm text-text-tertiary">
+                          {file.type?.toUpperCase().split('/').pop() || 'File'}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="absolute -top-2 -right-2 flex items-center justify-center w-5 h-5 bg-text-primary text-white rounded-full hover:bg-text-secondary transition-colors"
+                        onClick={() => onRemoveFile?.(i)}
+                        disabled={disabled}
+                        aria-label={`Remove ${file.name}`}
+                      >
+                        <span className="text-xs leading-none">×</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {/* Text Area Row */}
               <div className="w-full">
                 <TextArea
@@ -167,7 +211,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                 }`}
               >
                 {/* Left Buttons + Dropdowns */}
-                <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
+                <div className="flex items-center gap-spacing-sm">
                   {leftButtons.map((btn, i) => (
                     <IconButton
                       key={`left-btn-${i}`}
@@ -187,16 +231,17 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       size="sm"
                       options={dd.options}
                       value={dd.value}
-                      placeholder={dd.label}
+                      placeholder={dd.truncate ? '' : dd.label}
                       onChange={dd.onChange}
                       disabled={auxiliaryDisabled}
-                      className="w-auto min-w-[90px]"
+                      className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
+                      dropdownDirection={dd.dropdownDirection}
                     />
                   ))}
                 </div>
 
                 {/* Right Buttons & Submit */}
-                <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
+                <div className="flex items-center gap-spacing-sm">
                   {rightButtons.map((btn, i) => (
                     <IconButton
                       key={`right-btn-${i}`}
@@ -250,10 +295,11 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     size="sm"
                     options={dd.options}
                     value={dd.value}
-                    placeholder={dd.label}
+                    placeholder={dd.truncate ? '' : dd.label}
                     onChange={dd.onChange}
                     disabled={auxiliaryDisabled}
-                    className="w-auto min-w-[90px]"
+                    className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
+                    dropdownDirection={dd.dropdownDirection}
                   />
                 ))}
               </div>

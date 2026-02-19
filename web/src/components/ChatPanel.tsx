@@ -1,10 +1,9 @@
-import { EllipseLoader } from '@reinvention-ai/canvas-core';
+import { ChatTextArea, EllipseLoader, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import type { ChatMessage } from '../hooks/useSession';
-import chevronDownIcon from '../icons/chevron-down.svg';
 import copyIcon from '../icons/copy.svg';
 import loaderIcon from '../icons/loader.svg';
 import microphoneIcon from '../icons/microphone.svg';
@@ -23,6 +22,14 @@ import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
 
+// Icon wrapper components to use images as icons
+const IconWrapper = (src: string) => {
+  const Component = () => (
+    <img src={src} alt="" width="18" height="18" style={{ display: 'block' }} />
+  );
+  return Component as unknown as import('react-icons').IconType;
+};
+
 interface ChatPanelProps {
   messages: ChatMessage[];
   isLoading?: boolean;
@@ -36,6 +43,18 @@ interface ChatPanelProps {
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
 }
+
+const AGENT_OPTIONS: DropdownOption[] = [
+  { id: 'Agent', label: 'Agent', value: 'Agent' },
+  { id: 'Plan', label: 'Plan', value: 'Plan' },
+  { id: 'Ask', label: 'Ask', value: 'Ask' },
+];
+
+const MODEL_OPTIONS: DropdownOption[] = [
+  { id: 'claude', label: 'Claude', value: 'Claude' },
+  { id: 'gpt-4', label: 'GPT 4', value: 'GPT 4', disabled: true },
+  { id: 'gemini', label: 'Gemini', value: 'Gemini', disabled: true },
+];
 
 /**
  * Chat Panel Component
@@ -74,6 +93,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const [selectedAgent, setSelectedAgent] = useState('Agent');
+  const [selectedModel, setSelectedModel] = useState('Claude');
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -663,88 +684,61 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       {/* Input area */}
       <div className="app-chat__input-wrapper">
-        <div className="chatTextareaContainer">
-          <input
-            ref={fileInputRef}
-            id="chatFileUpload"
-            type="file"
-            multiple
-            hidden
-            className="app-chat__file-input"
-            onChange={handleFileSelect}
-            accept="*/*"
-            aria-label="File upload"
-            disabled={isLoading || isStreaming}
-          />
-          {selectedFiles.length > 0 && (
-            <div className="filePreviewContainer">
-              {selectedFiles.map((file, i) => (
-                <div className="filePreviewCard" key={`${file.name}-${i}`}>
-                  <span aria-hidden="true">📎</span>
-                  <div>
-                    <div className="fileName">{file.name}</div>
-                    <div className="fileType">{file.type || 'File'}</div>
-                  </div>
-                  <button
-                    type="button"
-                    className="filePreviewCard__remove"
-                    onClick={() => handleRemoveFile(i)}
-                    aria-label={`Remove ${file.name}`}
-                    disabled={isLoading || isStreaming}
-                  >
-                    ×
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          <textarea
-            ref={textareaRef}
-            className="chatTextarea"
-            placeholder="Type here"
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            onKeyDown={handleInputKeyDown}
-            disabled={isLoading || isStreaming}
-            rows={1}
-          />
-          <div className="chatUtilityRow">
-            <div className="leftUtilities">
-              <button
-                type="button"
-                className="bubbleIcon"
-                aria-label="Attach file"
-                onClick={handleFileUploadClick}
-                disabled={isLoading || isStreaming}
-              >
-                <img src={plusIcon} alt="" width="18" height="18" />
-              </button>
-              <div className="modelBubble">
-                <span className="modelBubble__text">Model</span>
-                <img src={chevronDownIcon} alt="" width="18" height="18" />
-              </div>
-            </div>
-            <div className="rightUtilities">
-              <button
-                type="button"
-                className="bubbleIcon"
-                aria-label="Voice input"
-                disabled={isLoading || isStreaming}
-              >
-                <img src={microphoneIcon} alt="" width="18" height="18" />
-              </button>
-              <button
-                type="button"
-                className={`bubbleIcon sendBubble sendBtn ${canSend ? 'active' : ''}`}
-                aria-label="Send"
-                onClick={handleSend}
-                disabled={isLoading || isStreaming || !canSend}
-              >
-                <img src={sendIcon} alt="" width="10" height="14" />
-              </button>
-            </div>
-          </div>
-        </div>
+        <input
+          ref={fileInputRef}
+          id="chatFileUpload"
+          type="file"
+          multiple
+          hidden
+          className="app-chat__file-input"
+          onChange={handleFileSelect}
+          accept="*/*"
+          aria-label="File upload"
+          disabled={isLoading || isStreaming}
+        />
+        <ChatTextArea
+          stackedLayout
+          value={inputText}
+          onChange={setInputText}
+          onKeyDown={handleInputKeyDown}
+          onSubmit={handleSend}
+          disabled={isLoading || isStreaming}
+          placeholder="Type here"
+          textareaRef={textareaRef}
+          selectedFiles={selectedFiles}
+          onRemoveFile={handleRemoveFile}
+          rightButtons={[
+            {
+              icon: IconWrapper(plusIcon),
+              ariaLabel: 'Attach file',
+              onClick: handleFileUploadClick,
+            },
+            {
+              icon: IconWrapper(microphoneIcon),
+              ariaLabel: 'Voice input',
+            },
+          ]}
+          submitButton={{
+            icon: IconWrapper(sendIcon),
+            ariaLabel: 'Send',
+          }}
+          leftDropdowns={[
+            {
+              label: 'Agent',
+              value: selectedAgent,
+              options: AGENT_OPTIONS,
+              onChange: (value) => setSelectedAgent(value),
+              dropdownDirection: 'above',
+            },
+            {
+              label: 'Model',
+              value: selectedModel,
+              options: MODEL_OPTIONS,
+              onChange: (value) => setSelectedModel(value),
+              dropdownDirection: 'above',
+            },
+          ]}
+        />
       </div>
     </aside>
   );
