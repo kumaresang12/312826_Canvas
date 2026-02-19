@@ -129,11 +129,7 @@ const JourneyPage: React.FC = () => {
   if (isPageLoading || !chatSessionId) {
     return (
       <div
-        className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center"
-        style={{
-          backgroundColor: 'rgba(255, 255, 255, 0.4)',
-          backdropFilter: 'blur(4px)',
-        }}
+        className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center bg-bg-default"
         aria-busy="true"
         role="status"
         aria-label="Loading playground..."

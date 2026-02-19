@@ -28,3 +28,109 @@
     -moz-osx-font-smoothing: grayscale;
   }
 }
+
+/* Login page: outer border layers — use token with 30% opacity */
+.login-card-outer,
+.login-card-outer-inner {
+  border-radius: var(--radius-glass-lg);
+  border: 1.94px solid color-mix(in srgb, var(--color-login-card-border) 30%, transparent);
+}
+
+.login-card-outer-inner{
+  border-radius: var(--radius-glass-sm);
+}
+
+/* Inner card: full opacity, border from token */
+.login-card-content {
+  width: 447px;
+  border-color: var(--color-login-card-border) !important;
+}
+
+/* Login page AI-DRIVEN button */
+.login-ai-driven-btn {
+  border-radius: var(--radius-2xl) !important;
+  background: var(--color-brand-teal) !important;
+}
+.login-ai-driven-btn:hover {
+  background: var(--color-brand-teal-hover) !important;
+}
+
+/* Login page submit button */
+.login-submit-btn {
+  border-radius: var(--radius-md) !important;
+  background: var(--color-brand-teal) !important;
+}
+.login-submit-btn:hover {
+  background: var(--color-brand-teal-hover) !important;
+}
+.login-submit-btn:disabled {
+  cursor: not-allowed;
+}
+
+/* Login page hero badge wrap (AI-DRIVEN + stars) */
+.login-hero-badge-wrap {
+  padding-left: var(--spacing-2xs);
+}
+
+/* Login page hero title (Reinvention) */
+.login-hero-title {
+  font-size: var(--font-size-hero);
+  font-family: var(--font-family-primary);
+  font-weight: var(--font-weight-hero);
+}
+
+/* Login page hero subtitle (Reinvent Smarter with AI) */
+.login-hero-subtitle {
+  font-size: var(--font-size-h2);
+  padding-left: var(--spacing-2xs);
+}
+
+/* Position overrides (spacing tokens) */
+.-top-2 {
+  top: calc(-1 * var(--spacing-md));
+}
+.-right-8 {
+  right: calc(-1 * var(--spacing-xl));
+}
+
+/* Standard size for all SVG icons */
+.svg-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Sidebar nav: icons at 28×28px */
+.sidebar-container .svg-icon {
+  width: 28px;
+  height: 28px;
+}
+
+/* Sidebar nav item: fixed size when collapsed so hover/active/focus don’t shift layout */
+.sidebar-container[data-collapsed='true'] .sidebar-nav-item {
+  width: 38px;
+  height: 38px;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.sidebar-container[data-collapsed='true'] .sidebar-nav-item:hover {
+  background-color: var(--color-bg-muted);
+}
+
+/* Home page: feature card outer wrapper */
+.home-feature-card-wrapper {
+  background: var(--color-bg-white);
+  filter: var(--filter-feature-card);
+}
+
+/* Home page: pagination dot (carousel) */
+.home-pagination-dot {
+  height: var(--spacing-sm);
+  width: var(--spacing-sm);
+  background: var(--color-bg-accordion);
+}
+.home-pagination-dot[aria-current='true'] {
+  width: var(--spacing-lg);
+  background: var(--color-brand-teal);
+}

@@ -1,0 +1,160 @@
+"""Service for handling tool-related operations."""
+
+import json
+import logging
+import uuid
+
+from langchain_mcp_adapters.client import MultiServerMCPClient
+
+from fastapi import HTTPException, status
+
+from app.core.config import settings
+from app.services.chat_service import get_conversation_history
+from app.utils.minio_client import MinioClient
+
+
+logger = logging.getLogger(__name__)
+
+def _get_minio_client() -> MinioClient:
+    """Create a MinIO client from application settings."""
+    return MinioClient(
+        endpoint=settings.minio_endpoint,
+        access_key=settings.minio_access_key,
+        secret_key=settings.minio_secret_key,
+        secure=settings.minio_secure,
+    )
+
+class ToolsService:
+    """Service for handling tool-related operations."""
+
+    def __init__(self):
+        self.minio_client = _get_minio_client()
+
+    async def generate_ppt(self, project_id: str, chat_id: str) -> dict:
+        """Generate a PowerPoint presentation from a conversation."""
+
+        try:
+            # Fetch full conversation history from the database
+            history = get_conversation_history(chat_id, project_id)
+
+            # Build chat history (role + content pairs for the MCP tool)
+            chat_history = [
+                {"role": msg["role"], "content": msg["content"]}
+                for msg in history
+            ]
+
+            # Extract document_path and minio_bucket_name for messages that have an associated document
+            document_refs = [
+                {
+                    "bucket": msg.get("minio_bucket_name") or settings.minio_bucket_name,
+                    "path": msg["document_path"],
+                }
+                for msg in history
+                if msg.get("document_path")
+            ]
+
+            # Generate presigned URLs so the tools service can fetch the documents
+            document_urls = [
+                self.minio_client.generate_presigned_url(
+                    bucket_name=ref["bucket"],
+                    object_name=ref["path"],
+                )
+                for ref in document_refs
+            ]
+            if not chat_history:
+                raise ValueError("No chat history found for the given chat and project ID")
+            
+            tools_response = await self.invoke_tools_mcp(chat_history, document_urls)
+            
+            # Extract PPT URL from tool response
+            ppt_url = None
+            if isinstance(tools_response, dict):
+                artifact_refs = tools_response.get("artifact_refs", [])
+                if artifact_refs and len(artifact_refs) > 0:
+                    ppt_url = artifact_refs[0]
+
+            return {"presigned_url": ppt_url, "message": "PPT generation successful", "tools_response": tools_response} if ppt_url else {"message": "PPT generation initiated, but no URL returned from tools service"}
+
+        except HTTPException:
+            raise
+        except ValueError as e:
+            logger.warning(f"Validation failed: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=str(e),
+            ) from e
+        except Exception as e:
+            logger.error(f"Error generating PPT: {e}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to generate PPT",
+            ) from e
+
+
+    async def invoke_tools_mcp(self, chat_history: list[dict], document_urls: list[str]) -> dict:
+        """Invoke the MCP tool with chat history and document URLs."""
+        mcp_client = MultiServerMCPClient({
+            "reinvention-ai-tools": {
+                "transport": "streamable_http",
+                "url": settings.tools_service_url,
+            }
+        })
+        try:
+            tools = await mcp_client.get_tools(server_name="reinvention-ai-tools")
+
+            # Verifying the target tool exists in the MCP server's tool registry
+            target_tool = next(
+                (t for t in tools if t.name == settings.tools_name), None
+            )
+            if target_tool is None:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Tool '{settings.tools_name}' not found in MCP server",
+                )
+
+            # Generate trace/idempotency keys as required in the MCP execution context
+            trace_id = f"trace-canvas-ppt-{uuid.uuid4()}"
+            idempotency_key = f"canvas-ppt-{uuid.uuid4()}"
+            
+            # Build ExecutionContext
+            execution_context = {
+                "ctx":{
+                    "tenant_id": settings.tools_tenant_id,
+                    "region": settings.tools_region,
+                    "classification_context": settings.tools_classification_context,
+                    "idempotency_key": idempotency_key,
+                    "trace_id": trace_id,
+                    "auth_claims": {},
+                    "params":{
+                        "tenant_id": settings.tools_tenant_id,
+                        "file_name": "",
+                        "temperature": settings.tool_temperature,
+                        "max_tokens": settings.tool_max_tokens,
+                        "synthesis_model": settings.tool_synthesis_model,
+                        "extract_model": settings.tool_extract_model,
+                        "fallback_model": settings.tool_fallback_model,  
+                        "document_urls": document_urls,
+                        "chat_history": chat_history,
+                        "agent_outputs": []                     
+                    }
+                }
+            }
+
+            result = await target_tool.ainvoke(execution_context)
+
+            # Parse result – MCP tools may return a JSON string or dict
+            if isinstance(result, str):
+                try:
+                    return json.loads(result)
+                except json.JSONDecodeError:
+                    return {"raw_response": result}
+            return result if isinstance(result, dict) else {"raw_response": str(result)}
+
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error("Error invoking MCP tool: %s", e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to invoke PPT generation tool",
+            ) from e

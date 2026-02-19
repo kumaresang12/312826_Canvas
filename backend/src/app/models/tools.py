@@ -1,0 +1,9 @@
+from pydantic import BaseModel
+from typing import Any, Optional
+
+
+class GeneratePPTResponse(BaseModel):
+    """Response model for PPT generation."""
+    presigned_url: Optional[str] = None
+    message: Optional[str] = None
+    tools_response: Optional[Any] = None

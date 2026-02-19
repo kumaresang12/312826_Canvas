@@ -102,9 +102,6 @@ const AppShellInner: React.FC = () => {
     sendMessage,
     isStreaming,
     handleMetadataSubmit,
-    addFileUploadMessages,
-    startUploadStream,
-    processSSEMessage,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -200,31 +197,30 @@ const AppShellInner: React.FC = () => {
       <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
         <Header isFixed={false} />
         {!isCanvasFullscreen && <Sidebar />}
-        <Canvas
-          isLoading={isLoading}
-          error={error}
-          onRetry={retry}
-          sessionTitle={sessionTitle}
-          onFullscreenToggle={handleFullscreenToggle}
-          canvasState={session?.canvasState}
-        />
-        {!isCanvasFullscreen && (
-          <RightPanel
-            chatProps={{
-              messages,
-              isLoading,
-              isStreaming,
-              onSendMessage: sendMessage,
-              onCloseChat: handleCloseChat,
-              onMetadataSubmit: handleMetadataSubmit,
-              projectId: session?.projectId,
-              chatSessionId: session?.sessionId,
-              onAddFileUploadMessages: addFileUploadMessages,
-              onStartUploadStream: startUploadStream,
-              processSSEMessage,
-            }}
+        <div className="app-shell__main">
+          <Canvas
+            isLoading={isLoading}
+            error={error}
+            onRetry={retry}
+            sessionTitle={sessionTitle}
+            onFullscreenToggle={handleFullscreenToggle}
+            canvasState={session?.canvasState}
           />
-        )}
+          {!isCanvasFullscreen && (
+            <RightPanel
+              chatProps={{
+                messages,
+                isLoading,
+                isStreaming,
+                onSendMessage: sendMessage,
+                onCloseChat: handleCloseChat,
+                onMetadataSubmit: handleMetadataSubmit,
+                projectId: session?.projectId,
+                chatSessionId: session?.sessionId,
+              }}
+            />
+          )}
+        </div>
       </div>
     </RightPanelProvider>
   );

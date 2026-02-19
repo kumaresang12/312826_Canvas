@@ -105,6 +105,8 @@ export const useSession = (): UseSessionReturn => {
   const abortControllerRef = useRef<AbortController | null>(null);
   const previousLocationRef = useRef<string>('');
   const lastLoadedSessionIdRef = useRef<string | null>(null);
+  const sessionRef = useRef<SessionData | null>(null);
+  const statusRef = useRef<SessionStatus>('idle');
   const lastErrorStatusRef = useRef<number | null>(null);
   const streamingMessageIdRef = useRef<string | null>(null);
   const initialMessageTriggeredRef = useRef(false);
@@ -135,6 +137,10 @@ export const useSession = (): UseSessionReturn => {
     undefined;
   const initialMessage =
     locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
+
+  // Keep refs in sync so callbacks can read latest without being in dependency arrays (avoids effect loops)
+  sessionRef.current = session;
+  statusRef.current = status;
 
   // Network status monitoring
   useEffect(() => {
@@ -264,13 +270,16 @@ export const useSession = (): UseSessionReturn => {
   // Resume existing session
   const resumeSession = useCallback(
     async (sessionIdParam: string) => {
+      const currentSession = sessionRef.current;
+      const currentStatus = statusRef.current;
+
       // If session already exists and is ready with messages, don't reset it
       // This prevents infinite loops and preserves user's messages
       if (
-        session?.sessionId === sessionIdParam &&
-        status === 'ready' &&
-        session.messages &&
-        session.messages.length > 0
+        currentSession?.sessionId === sessionIdParam &&
+        currentStatus === 'ready' &&
+        currentSession.messages &&
+        currentSession.messages.length > 0
       ) {
         return;
       }
@@ -324,17 +333,13 @@ export const useSession = (): UseSessionReturn => {
         //   throw error;
         // }
 
-        // Get current initialMessage from location state to ensure we have the latest value
-        // This is important because initialMessage might not be in the closure when resumeSession is called
-        const currentInitialMessage =
-          initialMessage ||
-          ((location.state as { initialMessage?: string } | null)?.initialMessage ?? undefined);
+        // Use initialMessage from closure (stable via deps); avoids depending on location object
+        const currentInitialMessage = initialMessage;
 
-        // Check if session already exists and has messages - if so, preserve them
-        // This prevents overwriting the user's initial message when resumeSession is called multiple times
+        // Check if session already exists and has messages - if so, preserve them (use ref for latest)
         const existingMessages =
-          session?.sessionId === sessionIdParam && session?.messages?.length > 0
-            ? session.messages
+          currentSession?.sessionId === sessionIdParam && currentSession?.messages?.length > 0
+            ? currentSession.messages
             : [];
 
         // Build messages array
@@ -362,7 +367,7 @@ export const useSession = (): UseSessionReturn => {
           journeyId,
           projectId,
           messages,
-          canvasState: session?.canvasState || null,
+          canvasState: currentSession?.canvasState || null,
         };
 
         setSession(resumedSession);
@@ -414,18 +419,7 @@ export const useSession = (): UseSessionReturn => {
         }
       }
     },
-    [
-      journeyId,
-      projectId,
-      cancelRequest,
-      initializeSession,
-      isOnline,
-      navigate,
-      initialMessage,
-      location,
-      session,
-      status,
-    ]
+    [journeyId, projectId, cancelRequest, initializeSession, isOnline, navigate, initialMessage]
   );
 
   // Debounced persistence function for streaming updates
@@ -1165,15 +1159,17 @@ export const useSession = (): UseSessionReturn => {
     }
   }, [location.state]);
 
+  // Stable location key so effect only re-runs when path/search actually change (avoids object reference churn)
+  const locationKey = location.pathname + location.search;
+
   // Auto-initialize or resume on mount and route changes
   useEffect(() => {
     // Cancel any in-flight requests when route params change
-    const currentLocation = location.pathname + location.search;
-    const locationChanged = previousLocationRef.current !== currentLocation;
+    const locationChanged = previousLocationRef.current !== locationKey;
 
     if (locationChanged) {
       cancelRequest();
-      previousLocationRef.current = currentLocation;
+      previousLocationRef.current = locationKey;
       // Reset trigger flag and loaded session ID on location change
       initialMessageTriggeredRef.current = false;
       lastLoadedSessionIdRef.current = null;
@@ -1217,7 +1213,7 @@ export const useSession = (): UseSessionReturn => {
     journeyId,
     projectId,
     initialMessage,
-    location,
+    locationKey,
     initializeSession,
     resumeSession,
     cancelRequest,
