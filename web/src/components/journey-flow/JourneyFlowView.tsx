@@ -12,8 +12,8 @@ import {
 } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useRightPanel } from '../../contexts/RightPanelContext';
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
+import { useRightPanel } from '../../contexts/RightPanelContext';
 import {
   addStepAtEnd,
   copyStep,
@@ -323,7 +323,9 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
             <img src={JOURNEY_HEXAGON_ICON} alt="" className="svg-icon" width={20} height={20} />
           </div>
           <h2 className="journey-flow-empty__title">Start your reinvention journey</h2>
-          <p className="journey-flow-empty__subtitle">Leverage intelligence, signals, and agents to drive change</p>
+          <p className="journey-flow-empty__subtitle">
+            Leverage intelligence, signals, and agents to drive change
+          </p>
         </div>
       </div>
     );

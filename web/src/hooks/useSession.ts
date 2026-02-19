@@ -50,6 +50,11 @@ export interface ChatMessage {
   content: string; // Kept for backward compatibility, but parts is the source of truth
   parts?: MessagePart[]; // Sequential parts preserving stream order (text + metadata)
   fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
+  /** Artifact message (PPT): direct tool invocation result */
+  type?: 'artifact';
+  artifactType?: 'ppt';
+  url?: string;
+  fileName?: string;
   timestamp: Date;
   isStreaming?: boolean; // Indicates if message is currently being streamed
   preMetadataText?: string; // DEPRECATED: Use parts instead
@@ -80,6 +85,9 @@ interface UseSessionReturn {
   addFileUploadMessages: (files: File[]) => void;
   startUploadStream: () => void;
   processSSEMessage: (event: SSEMessage) => void;
+  clearUploadStreaming: () => void;
+  failUploadStream: () => void;
+  appendPPTArtifactMessage: (presignedUrl: string) => void;
 }
 
 /**
@@ -482,12 +490,13 @@ export const useSession = (): UseSessionReturn => {
         const currentMessage = prev.messages[messageIndex];
         const updatedMessages = [...prev.messages];
 
-        // Get cleaned text from detector buffer (metadata already stripped by detector)
-        // CRITICAL: Do NOT trim - preserve exact formatting from backend
-        const buffer = streamingBufferRef.current;
-        // Remove metadata tags incrementally (handles streamed metadata across chunks)
-        // Detector already owns real parsing — UI must only remove visible tags
-        const cleanBuffer = buffer.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, '');
+        // Get full buffer: detector has complete stream with metadata blocks removed;
+        // streamingBufferRef may miss text from chunks that contained metadata
+        const rawBuffer = metadataDetectorRef.current?.buffer ?? streamingBufferRef.current;
+        // Strip entire metadata blocks (do NOT just remove tags — that would leave raw JSON)
+        // Keep untrimmed for final content to preserve markdown (leading/trailing newlines, code blocks)
+        const strippedText = rawBuffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
+        const trimmedForJson = strippedText.trim();
 
         // Check if metadata was detected by detector
         const hasMetadata = (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
@@ -496,13 +505,12 @@ export const useSession = (): UseSessionReturn => {
         const finalParts = [...streamingPartsRef.current];
 
         // Only try to parse JSON if there's actual content (not just metadata)
-        // AND if it looks like JSON (starts with [ or {)
-        const trimmedBuffer = cleanBuffer.trim();
-        const looksLikeJSON = trimmedBuffer.startsWith('[') || trimmedBuffer.startsWith('{');
+        // AND if it looks like JSON (starts with [ or {) — use trimmed only for detection/parsing
+        const looksLikeJSON = trimmedForJson.startsWith('[') || trimmedForJson.startsWith('{');
 
-        if (cleanBuffer.length > 0 && looksLikeJSON) {
-          // Process final response: decode and parse JSON
-          const parseResult = processStreamedJSON(cleanBuffer);
+        if (trimmedForJson.length > 0 && looksLikeJSON) {
+          // Process final response: decode and parse JSON (trimmed is safe for JSON)
+          const parseResult = processStreamedJSON(trimmedForJson);
 
           if (parseResult.success && parseResult.data) {
             // Check if it's a steps array
@@ -528,13 +536,10 @@ export const useSession = (): UseSessionReturn => {
               };
             } else {
               // Not steps format - store as regular content (without metadata tags)
+              // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
               const existingContent = currentMessage.content || '';
-              let finalContent = existingContent;
-
-              // Only use cleanBuffer if typing didn't already build content
-              if (!existingContent || existingContent.trim().length === 0) {
-                finalContent = cleanBuffer;
-              }
+              const finalContent =
+                existingContent.trim().length > 0 ? existingContent : strippedText;
 
               updatedMessages[messageIndex] = {
                 ...currentMessage,
@@ -549,13 +554,9 @@ export const useSession = (): UseSessionReturn => {
           } else {
             // Parsing failed - show raw buffer (decoded, without metadata)
             // Don't log warning for non-JSON content that we tried to parse
+            // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
             const existingContent = currentMessage.content || '';
-            let finalContent = existingContent;
-
-            // Only use cleanBuffer if typing didn't already build content
-            if (!existingContent || existingContent.trim().length === 0) {
-              finalContent = cleanBuffer;
-            }
+            const finalContent = existingContent.trim().length > 0 ? existingContent : strippedText;
 
             updatedMessages[messageIndex] = {
               ...currentMessage,
@@ -569,7 +570,9 @@ export const useSession = (): UseSessionReturn => {
           }
         } else {
           // Buffer is empty, only contains metadata, or is plain text (not JSON)
-          const finalContent = currentMessage.content || cleanBuffer;
+          // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
+          const existingContent = currentMessage.content || '';
+          const finalContent = existingContent.trim().length > 0 ? existingContent : strippedText;
 
           updatedMessages[messageIndex] = {
             ...currentMessage,
@@ -702,7 +705,10 @@ export const useSession = (): UseSessionReturn => {
         for (let i = prev.messages.length - 1; i >= 0; i--) {
           const msg = prev.messages[i];
           if (msg.role !== 'user' || !msg.fileUploads?.length) continue;
-          const idx = msg.fileUploads.findIndex((f) => f.fileName === payload.fileName);
+          // Match first still-uploading file with this name (handles duplicate filenames in one message)
+          const idx = msg.fileUploads.findIndex(
+            (f) => f.fileName === payload.fileName && f.uploading
+          );
           if (idx === -1) continue;
           const updated = [...prev.messages];
           const uploads = [...msg.fileUploads];
@@ -712,7 +718,9 @@ export const useSession = (): UseSessionReturn => {
             objectPath: payload.objectPath,
           };
           updated[i] = { ...msg, fileUploads: uploads };
-          return { ...prev, messages: updated };
+          const updatedSession = { ...prev, messages: updated };
+          storeSessionData(updatedSession.sessionId, updatedSession);
+          return updatedSession;
         }
         return prev;
       });
@@ -815,28 +823,43 @@ export const useSession = (): UseSessionReturn => {
           detectorResult.detectedMetadata.length > 0 &&
           streamingMessageIdRef.current
         ) {
-          detectorResult.detectedMetadata.forEach((meta) => {
-            /**
-             * 🚨 CRITICAL:
-             * Flush pending text BEFORE inserting metadata
-             * This preserves stream order exactly
-             */
-            if (typingQueueRef.current.length > 0) {
-              const remainingText = typingQueueRef.current.join('');
-              typingQueueRef.current = [];
+          // 🔥 CRITICAL: Flush pending text before metadata
+          if (typingQueueRef.current.length > 0) {
+            const remainingText = typingQueueRef.current.join('');
+            typingQueueRef.current = [];
 
+            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+
+            if (lastPart && lastPart.type === 'text') {
+              lastPart.value += remainingText;
+            } else {
+              streamingPartsRef.current.push({
+                type: 'text',
+                value: remainingText,
+              });
+            }
+          }
+
+          // 🔥 CRITICAL: Add text before <metadata> from this chunk (preserves stream order)
+          // This text was in the same chunk as metadata so it was never pushed to typing queue
+          const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
+          if (metaIdx > 0) {
+            const beforeMeta = chunk.slice(0, metaIdx);
+            if (beforeMeta.trim().length > 0) {
               const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-
               if (lastPart && lastPart.type === 'text') {
-                lastPart.value += remainingText;
+                lastPart.value += beforeMeta;
               } else {
                 streamingPartsRef.current.push({
                   type: 'text',
-                  value: remainingText,
+                  value: beforeMeta,
                 });
               }
+              streamingBufferRef.current += beforeMeta;
             }
+          }
 
+          detectorResult.detectedMetadata.forEach((meta) => {
             /**
              * Now insert metadata part
              */
@@ -857,6 +880,17 @@ export const useSession = (): UseSessionReturn => {
               })
             );
           });
+
+          // Push text after </metadata> if complete block in same chunk (for next render)
+          const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
+          if (metaEndIdx >= 0) {
+            const afterMeta = chunk.slice(metaEndIdx + '</metadata>'.length);
+            if (afterMeta.trim().length > 0) {
+              typingQueueRef.current.push(afterMeta);
+              streamingBufferRef.current += afterMeta;
+              processTypingQueue();
+            }
+          }
 
           // trigger rerender
           setSession((prev) => {
@@ -1041,10 +1075,55 @@ export const useSession = (): UseSessionReturn => {
   // Expose handleSSEMessage for upload response SSE (ChatPanel feeds events from upload POST response)
   const processSSEMessage = useCallback(
     (event: SSEMessage) => {
-      handleSSEMessage(event);
+      const normalizedEvent: SSEMessage =
+        (event as { type: string }).type === 'strem_end' ? { ...event, type: 'stream_end' } : event;
+      handleSSEMessage(normalizedEvent);
     },
     [handleSSEMessage]
   );
+
+  const clearUploadStreaming = useCallback(() => {
+    setIsUploadStreaming(false);
+  }, []);
+
+  const failUploadStream = useCallback(() => {
+    const messageId = streamingMessageIdRef.current;
+    streamingMessageIdRef.current = null;
+    setIsUploadStreaming(false);
+    if (!messageId) return;
+    setSession((prev) => {
+      if (!prev) return prev;
+      const idx = prev.messages.findIndex((m) => m.id === messageId);
+      if (idx === -1) return prev;
+      const updated = [...prev.messages];
+      updated[idx] = {
+        ...updated[idx],
+        isStreaming: false,
+        isFinal: true,
+        content: updated[idx].content?.trim() ? updated[idx].content : 'File upload failed.',
+      };
+      return { ...prev, messages: updated };
+    });
+  }, []);
+
+  const appendPPTArtifactMessage = useCallback((presignedUrl: string) => {
+    const pptMessage: ChatMessage = {
+      id: `artifact-ppt-${Date.now()}`,
+      role: 'assistant',
+      type: 'artifact',
+      artifactType: 'ppt',
+      url: presignedUrl,
+      fileName: 'Generated Presentation.pptx',
+      content: '',
+      timestamp: new Date(),
+    };
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, messages: [...prev.messages, pptMessage] };
+      storeSessionData(updated.sessionId, updated);
+      return updated;
+    });
+  }, []);
 
   // Cleanup streaming on unmount or when sessionId actually changes (not just session object reference)
   const previousSessionIdRef = useRef<string | null>(null);
@@ -1247,5 +1326,8 @@ export const useSession = (): UseSessionReturn => {
     addFileUploadMessages,
     startUploadStream,
     processSSEMessage,
+    clearUploadStreaming,
+    failUploadStream,
+    appendPPTArtifactMessage,
   };
 };

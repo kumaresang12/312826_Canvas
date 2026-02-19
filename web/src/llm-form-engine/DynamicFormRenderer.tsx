@@ -7,6 +7,9 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { API_BASE_URL } from '../api/session-api';
+import { getAccessToken } from '../auth/authUtils';
+
 import { validateRequiredFields, type ValidationErrors } from './formValidation';
 import { useLLMForm } from './LLMFormContext';
 import type { FormField } from './types';
@@ -17,6 +20,10 @@ interface DynamicFormRendererProps {
   onFormSubmit?: (responseText: string) => void;
   validationErrors?: ValidationErrors; // Optional validation errors from parent
   isSubmitted?: boolean; // Whether form has been submitted (triggers error border display)
+  projectId?: string;
+  chatSessionId?: string;
+  onAppendPPTArtifact?: (presignedUrl: string) => void;
+  onGeneratePPTFailed?: () => void;
 }
 
 /**
@@ -28,6 +35,10 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   onFormSubmit: _onFormSubmit,
   validationErrors: externalErrors,
   isSubmitted = false,
+  projectId,
+  chatSessionId,
+  onAppendPPTArtifact,
+  onGeneratePPTFailed,
 }) => {
   const { state } = useLLMForm();
   const { getInstanceValues, setFieldValue } = useMetadataFormStore();
@@ -149,6 +160,47 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           typeof opt === 'string' ? { value: opt, label: opt } : opt
         );
         const selectedValue = formState[field.id];
+        const isGeneratePPT = field.id === 'GeneratePPT';
+
+        const handleSelect = (optionValue: string) => {
+          setFieldValue(instanceId, field.id, optionValue);
+        };
+
+        const handleGeneratePPTClick = async (optionValue: string) => {
+          handleSelect(optionValue);
+          if (optionValue !== 'yes' || !projectId || !chatSessionId || !onAppendPPTArtifact) return;
+          const token = getAccessToken();
+          if (!token) {
+            onGeneratePPTFailed?.();
+            return;
+          }
+          window.dispatchEvent(new CustomEvent('assistant-thinking-start'));
+          try {
+            const url = `${API_BASE_URL}/v1/tools/generate-ppt?project_id=${encodeURIComponent(projectId)}&chat_id=${encodeURIComponent(chatSessionId)}`;
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!response.ok) {
+              onGeneratePPTFailed?.();
+              return;
+            }
+            const data = (await response.json()) as {
+              presigned_url?: string;
+              presignedUrl?: string;
+            };
+            const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+            if (presignedUrl) {
+              onAppendPPTArtifact(presignedUrl);
+            } else {
+              onGeneratePPTFailed?.();
+            }
+          } catch {
+            onGeneratePPTFailed?.();
+          } finally {
+            window.dispatchEvent(new CustomEvent('assistant-thinking-stop'));
+          }
+        };
 
         return (
           <fieldset key={field.id} className="mock-form-client__fieldset">
@@ -164,7 +216,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                     type="button"
                     key={opt.value}
                     className={`button-group__option ${isActive ? 'active' : ''}`}
-                    onClick={() => setFieldValue(instanceId, field.id, opt.value)}
+                    onClick={() =>
+                      isGeneratePPT ? handleGeneratePPTClick(opt.value) : handleSelect(opt.value)
+                    }
                   >
                     <div className="button-group__title">{opt.label}</div>
                   </button>
@@ -462,34 +516,8 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     }
   };
 
-  // Extract HIDDEN field values from raw metadata for informational tiles only (no form state)
-  const hiddenTileValues = useMemo(() => {
-    const rawText = form.rawText ?? '';
-    if (!rawText || !/type="HIDDEN"/i.test(rawText)) return [];
-    const values: string[] = [];
-    const fieldRegex = /<field\s+([^>]+?)\s*\/?>/gi;
-    let m;
-    while ((m = fieldRegex.exec(rawText)) !== null) {
-      const attrs = m[1];
-      if (/type="HIDDEN"/i.test(attrs)) {
-        const valueMatch = /value="([^"]*)"/.exec(attrs);
-        if (valueMatch && valueMatch[1]) values.push(valueMatch[1]);
-      }
-    }
-    return values;
-  }, [form.rawText]);
-
-  // Render fields in order they appear in metadata
-  // NO CTA - removed per-block CTA, using global CTA instead
-
   return (
     <>
-      {hiddenTileValues.length > 0 &&
-        hiddenTileValues.map((value, i) => (
-          <div key={`hidden-${i}`} className="metadata-hidden-tile">
-            <span className="metadata-hidden-tile__text">{value}</span>
-          </div>
-        ))}
       <div className="mock-form-client">{form.fields.map(renderField)}</div>
     </>
   );

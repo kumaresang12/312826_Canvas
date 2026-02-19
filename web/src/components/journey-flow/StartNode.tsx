@@ -19,7 +19,12 @@ const StartNode: React.FC<NodeProps> = () => {
         />
       </div>
       <div className="journey-flow-journey-node__label">Start</div>
-      <Handle type="source" position={Position.Right} id="right" className="journey-flow-step-handle" />
+      <Handle
+        type="source"
+        position={Position.Right}
+        id="right"
+        className="journey-flow-step-handle"
+      />
     </div>
   );
 };

@@ -1,10 +1,16 @@
-import { ChatTextArea, EllipseLoader, type DropdownOption } from '@reinvention-ai/canvas-core';
+import {
+  ChatTextArea,
+  EllipseLoader,
+  Toast,
+  type DropdownOption,
+} from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import type { ChatMessage } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
+import fileIcon from '../icons/file.svg';
 import loaderIcon from '../icons/loader.svg';
 import microphoneIcon from '../icons/microphone.svg';
 import plusIcon from '../icons/plus.svg';
@@ -42,6 +48,9 @@ interface ChatPanelProps {
   onAddFileUploadMessages?: (files: File[]) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
+  clearUploadStreaming?: () => void;
+  onFailUploadStream?: () => void;
+  onAppendPPTArtifact?: (presignedUrl: string) => void;
 }
 
 const AGENT_OPTIONS: DropdownOption[] = [
@@ -79,16 +88,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAddFileUploadMessages,
   onStartUploadStream,
   processSSEMessage,
+  clearUploadStreaming,
+  onFailUploadStream,
+  onAppendPPTArtifact,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
+  const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
+    null
+  );
+  const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
-  const [_isUserScrolling, setIsUserScrolling] = useState(false);
-  const [shouldAutoScroll, setShouldAutoScroll] = useState(true);
-  const scrollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastScrollTopRef = useRef(0);
+
   const [inputText, setInputText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -100,68 +113,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isStreaming =
     isStreamingProp || messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
 
-  // Auto-scroll logic
+  // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
-    if (!messagesContainerRef.current || !messagesEndRef.current) {
-      return;
-    }
-
-    const container = messagesContainerRef.current;
-    const scrollHeight = container.scrollHeight;
-    const scrollTop = container.scrollTop;
-    const clientHeight = container.clientHeight;
-    const isNearBottom = scrollHeight - scrollTop - clientHeight < 100; // 100px threshold
-
-    // Auto-scroll if user is near bottom or shouldAutoScroll is true
-    if (shouldAutoScroll || isNearBottom) {
-      messagesEndRef.current.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      setShouldAutoScroll(true);
-    }
-  }, [messages, shouldAutoScroll, isStreaming]);
-
-  // Handle scroll events to detect user scrolling
-  const handleScroll = () => {
-    if (!messagesContainerRef.current) {
-      return;
-    }
-
-    const container = messagesContainerRef.current;
-    const scrollTop = container.scrollTop;
-    const scrollHeight = container.scrollHeight;
-    const clientHeight = container.clientHeight;
-    const isAtBottom = scrollHeight - scrollTop - clientHeight < 50;
-
-    // Clear existing timeout
-    if (scrollTimeoutRef.current) {
-      clearTimeout(scrollTimeoutRef.current);
-    }
-
-    // If user scrolled up, pause auto-scroll
-    if (scrollTop < lastScrollTopRef.current && !isAtBottom) {
-      setIsUserScrolling(true);
-      setShouldAutoScroll(false);
-    } else if (isAtBottom) {
-      // User scrolled back to bottom - resume auto-scroll
-      setIsUserScrolling(false);
-      setShouldAutoScroll(true);
-    }
-
-    lastScrollTopRef.current = scrollTop;
-
-    // Reset user scrolling flag after a delay
-    scrollTimeoutRef.current = setTimeout(() => {
-      setIsUserScrolling(false);
-    }, 150);
-  };
-
-  // Cleanup scroll timeout
-  useEffect(() => {
+    const start = () => setIsThinkingFromTools(true);
+    const stop = () => setIsThinkingFromTools(false);
+    window.addEventListener('assistant-thinking-start', start);
+    window.addEventListener('assistant-thinking-stop', stop);
     return () => {
-      if (scrollTimeoutRef.current) {
-        clearTimeout(scrollTimeoutRef.current);
-      }
+      window.removeEventListener('assistant-thinking-start', start);
+      window.removeEventListener('assistant-thinking-stop', stop);
     };
   }, []);
+
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const distanceFromBottom =
+      container.scrollHeight - container.scrollTop - container.clientHeight;
+
+    const userIsNearBottom = distanceFromBottom < 80;
+
+    // Auto-scroll ONLY when assistant streaming and user is already near bottom
+    if (isStreaming && userIsNearBottom) {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: 'smooth',
+      });
+    }
+  }, [messages, isStreaming]);
 
   const handleRefreshChat = () => {
     // Refresh chat logic - can be wired to reset/refresh session if needed
@@ -236,8 +216,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setSelectedFiles([]);
     setInputText('');
     onStartUploadStream();
-    for (const file of filesToUpload) {
-      await uploadSingleFile(file);
+    try {
+      for (const file of filesToUpload) {
+        await uploadSingleFile(file);
+      }
+    } catch (error) {
+      console.error('File upload failed', error);
+      onFailUploadStream?.();
+    } finally {
+      clearUploadStreaming?.();
     }
   }, [
     projectId,
@@ -246,6 +233,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     onAddFileUploadMessages,
     onStartUploadStream,
     uploadSingleFile,
+    clearUploadStreaming,
+    onFailUploadStream,
   ]);
 
   // Auto-resize textarea
@@ -316,8 +305,82 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return lower.toUpperCase();
   };
 
+  const handleDownloadPPT = useCallback(async (url: string, fileName: string) => {
+    try {
+      const res = await fetch(url, { mode: 'cors' });
+      if (!res.ok) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const contentType = res.headers.get('Content-Type') ?? '';
+      const isPpt =
+        contentType.includes('application/vnd.openxmlformats') ||
+        contentType.includes('application/octet-stream');
+      if (!isPpt) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = fileName.endsWith('.pptx')
+        ? fileName
+        : `${fileName || 'Generated Presentation'}.pptx`;
+      a.click();
+      URL.revokeObjectURL(blobUrl);
+    } catch {
+      window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  }, []);
+
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
+    // PPT artifact message (direct tool invocation result)
+    if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
+      const pptFileName = message.fileName || 'Generated Presentation.pptx';
+      return (
+        <div
+          key={message.id}
+          className="app-chat__message app-chat__message--assistant"
+          role="article"
+        >
+          <div className="pptArtifactCard">
+            <img src={fileIcon} alt="" className="pptArtifactCard__icon" width={24} height={24} />
+            <div className="pptArtifactCard__text">
+              <div className="fileName">{pptFileName}</div>
+              <div className="fileMeta">PowerPoint</div>
+            </div>
+            <button
+              type="button"
+              className="pptArtifactCard__download"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDownloadPPT(message.url!, pptFileName);
+              }}
+              aria-label={`Download ${pptFileName}`}
+            >
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden
+              >
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+            </button>
+          </div>
+        </div>
+      );
+    }
+
     if (message.role === 'user') {
       return (
         <div key={message.id} className={`app-chat__message app-chat__message--${message.role}`}>
@@ -416,9 +479,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
           }}
           onMetadataSubmit={(messageId) => {
-            // Mark metadata as submitted for this message
             onMetadataSubmit?.(messageId);
           }}
+          projectId={projectId}
+          chatSessionId={chatSessionId}
+          onAppendPPTArtifact={onAppendPPTArtifact}
+          onGeneratePPTFailed={() =>
+            setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+          }
         >
           {stepsContent}
         </FormMessagePlugin>
@@ -438,7 +506,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
         >
-          {/* Render parts in stream order */}
+          {/* Fallback: render message.content first if first part is metadata (text was lost) */}
+          {message.content &&
+            message.content.trim().length > 0 &&
+            message.parts[0]?.type === 'metadata' && (
+              <div className="app-chat__message-content">
+                <MarkdownRenderer content={message.content} />
+              </div>
+            )}
+          {/* Render parts in stream order (text first, metadata below) */}
           {message.parts.map((part, index) => {
             const key =
               part.type === 'metadata'
@@ -470,6 +546,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                         }
                       }
                     }}
+                    projectId={projectId}
+                    chatSessionId={chatSessionId}
+                    onAppendPPTArtifact={onAppendPPTArtifact}
+                    onGeneratePPTFailed={() =>
+                      setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+                    }
                   />
                 </div>
               );
@@ -606,9 +688,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
         }}
         onMetadataSubmit={(messageId) => {
-          // Mark metadata as submitted for this message
           onMetadataSubmit?.(messageId);
         }}
+        projectId={projectId}
+        chatSessionId={chatSessionId}
+        onAppendPPTArtifact={onAppendPPTArtifact}
+        onGeneratePPTFailed={() =>
+          setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+        }
       >
         {messageContent}
       </FormMessagePlugin>
@@ -644,7 +731,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       </div>
 
       {/* Message area */}
-      <div className="app-chat__messages" ref={messagesContainerRef} onScroll={handleScroll}>
+      <div className="app-chat__messages" ref={messagesContainerRef}>
         {isLoading && messages.length === 0 ? (
           <div className="app-chat__messages-loading">
             <EllipseLoader size={102} speed={2} />
@@ -652,8 +739,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         ) : messages.length > 0 ? (
           <>
             {messages.map(renderMessage)}
-            {/* Thinking loader - shown when streaming */}
-            {isStreaming && (
+            {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
+            {(isStreaming || isThinkingFromTools) && (
               <div
                 className="app-chat__thinking-loader"
                 aria-live="polite"
@@ -740,6 +827,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           ]}
         />
       </div>
+      {pptErrorToast && (
+        <Toast
+          title={pptErrorToast.title}
+          message={pptErrorToast.message}
+          variant="error"
+          onClose={() => setPptErrorToast(null)}
+        />
+      )}
     </aside>
   );
 };
