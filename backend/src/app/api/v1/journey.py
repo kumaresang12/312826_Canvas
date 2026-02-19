@@ -7,15 +7,26 @@ from app.models.journey import JourneyCreateRequest
 
 from app.api.exceptions import NotFoundError, DatabaseError
 from app.core.security import extract_tenant_and_user
+from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
     create_journey,
-    get_journey,
-    get_journey_draft,
+    get_journey_for_user,
+    get_journey_draft_for_user,
 )
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
 router = APIRouter()
+
+
+def _require_tenant_and_user(
+    credentials: HTTPAuthorizationCredentials,
+) -> tuple[str, str]:
+    """Extract tenant/user and ensure both are present."""
+    tenant_id, user_id = extract_tenant_and_user(credentials)
+    if tenant_id is None or user_id is None:
+        raise ValueError("Token is missing required tenant_id or user_id")
+    return tenant_id, user_id
 
 
 
@@ -30,7 +41,21 @@ async def api_create_journey(
     Returns the created Journey entity.
     """
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        # Verify the chat session belongs to the authenticated tenant/user
+        chat_session = get_chat_session_by_id(str(request.chat_id), tenant_id, user_id)
+        if not chat_session:
+            logger.warning(
+                "Unauthorized journey creation attempt or chat not found: chat_id=%s, user=%s, tenant=%s",
+                request.chat_id,
+                user_id,
+                tenant_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
         
         # Create journey with the provided chat_id and flow_json
         journey = create_journey(
@@ -47,6 +72,16 @@ async def api_create_journey(
         )
         
         return journey
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
 
     except DatabaseError as e:
         logger.error("Database error creating journey: %s", e.details, exc_info=True)
@@ -73,9 +108,13 @@ async def api_get_journey(
     Returns the Journey entity.
     """
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         
-        journey = get_journey(str(journey_id))
+        journey = get_journey_for_user(
+            journey_id=str(journey_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
         
         logger.info(
             "Retrieved journey: journey_id=%s, user=%s, tenant=%s",
@@ -85,6 +124,13 @@ async def api_get_journey(
         )
         
         return journey
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
 
     except NotFoundError as e:
         raise HTTPException(
@@ -117,9 +163,13 @@ async def api_get_journey_draft(
     Returns the JourneyDraft entity.
     """
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         
-        draft = get_journey_draft(str(journey_id))
+        draft = get_journey_draft_for_user(
+            journey_id=str(journey_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
         
         logger.info(
             "Retrieved journey draft: journey_id=%s, user=%s, tenant=%s",
@@ -129,6 +179,13 @@ async def api_get_journey_draft(
         )
         
         return draft
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
 
     except NotFoundError as e:
         raise HTTPException(

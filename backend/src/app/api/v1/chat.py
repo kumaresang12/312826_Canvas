@@ -17,7 +17,6 @@ from app.models.chat import (
     ConversationMessage,
 )
 from app.services.chat_service import (
-    get_chat_sessions_for_user,
     get_chat_session_by_id,
     get_conversation_history,
     list_chat_sessions_for_user,
@@ -142,11 +141,25 @@ async def update_chat_session_handler(
             user_id,
         )
 
-        # Validate that at least one field is provided for update
-        if payload.project_id is None and payload.memory_id is None and payload.status is None:
+        # Validate that at least one field has a non-None value for update
+        if all(value is None for value in (payload.project_id, payload.memory_id, payload.status)):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="No fields provided for update. At least one field (project_id, memory_id, or status) must be provided.",
+            )
+
+        # Verify ownership before update to prevent unauthorized modification
+        existing_chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not existing_chat_session:
+            logger.warning(
+                "Unauthorized update attempt or chat not found: chat_id=%s, tenant=%s, user=%s",
+                chat_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
             )
 
         # Update DB chat_session row with provided fields
@@ -390,6 +403,7 @@ async def stream_chat_handler(
             chat_id=chat_id,
             project_id=project_id,
             tenant_id=tenant_id,
+            user_id=user_id,
             message=payload.message,
             raw_message=payload.message,
             role="User",
@@ -403,6 +417,7 @@ async def stream_chat_handler(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
+                user_id=user_id,
                 user_message_id=user_message_id,
             ),
             media_type="text/event-stream",
@@ -450,14 +465,34 @@ async def get_chat_history_handler(
     """
     try:
         # Extract and validate access token
-        tenant_id, _ = _require_tenant_and_user(credentials)
+        tenant_id, user_id = _require_tenant_and_user(credentials)
         logger.info(
-            "Retrieving conversation history for chat_session=%s",
+            "Retrieving conversation history for chat_session=%s, tenant=%s, user=%s",
             chat_id,
+            tenant_id,
+            user_id,
         )
 
+        # Verify ownership before fetching history
+        chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not chat_session:
+            logger.warning(
+                "Unauthorized history access attempt or chat not found: chat_id=%s, tenant=%s, user=%s",
+                chat_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
+
         # Retrieve conversation history from DB
-        messages_data = get_conversation_history(str(chat_id), str(tenant_id))
+        messages_data = get_conversation_history(
+            str(chat_id),
+            str(tenant_id),
+            user_id=user_id,
+        )
         logger.info(
             "Retrieved %d messages for chat_session=%s",
             len(messages_data),

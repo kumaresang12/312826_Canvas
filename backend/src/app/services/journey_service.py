@@ -118,33 +118,71 @@ def create_journey(
         ) from e
 
 
-def get_journey(journey_id: str) -> dict:
-    """Retrieve a Journey by ID.
-    
+def get_journey_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Retrieve a Journey by ID scoped to tenant/user ownership.
+
+    Validates access by checking that the journey is linked (via JourneyChatSession)
+    to a chat session owned by the requesting tenant/user.
+
     Args:
         journey_id: UUID of the journey
-    
+        tenant_id: Tenant identifier from auth context
+        user_id: User identifier from auth context
+
     Returns:
         Journey entity as dict
-    
+
     Raises:
-        NotFoundError: If journey not found
+        NotFoundError: If journey does not exist or requester has no access
         DatabaseError: If query fails
     """
     try:
         with Session(engine) as session:
-            statement = select(Journey).where(
-                Journey.journey_id == UUID(journey_id)
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
             )
+            link_result = session.exec(link_statement)
+            journey_link = link_result.first()
+
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            chat_statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == journey_link.chat_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            chat_result = session.exec(chat_statement)
+            chat_session = chat_result.first()
+
+            if not chat_session:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            statement = select(Journey).where(Journey.journey_id == journey_uuid)
             result = session.exec(statement)
             journey = result.first()
-            
+
             if not journey:
                 raise NotFoundError(
                     message=f"Journey {journey_id} not found",
-                    resource="journey"
+                    resource="journey",
                 )
-            
+
             return journey.model_dump(mode="json")
 
     except NotFoundError:
@@ -152,8 +190,10 @@ def get_journey(journey_id: str) -> dict:
 
     except Exception as e:
         logger.error(
-            "Error fetching journey %s: %s",
+            "Error fetching journey %s (tenant=%s, user=%s): %s",
             journey_id,
+            tenant_id,
+            user_id,
             e,
             exc_info=True,
         )
@@ -162,35 +202,76 @@ def get_journey(journey_id: str) -> dict:
         ) from e
 
 
-def get_journey_draft(journey_id: str) -> dict:
-    """Retrieve the current draft for a journey.
-    
+def get_journey_draft_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Retrieve the current draft for a journey scoped to tenant/user ownership.
+
+    Validates access by checking that the journey is linked (via JourneyChatSession)
+    to a chat session owned by the requesting tenant/user.
+
     Args:
         journey_id: UUID of the journey
-    
+        tenant_id: Tenant identifier from auth context
+        user_id: User identifier from auth context
+
     Returns:
         JourneyDraft entity as dict
-    
+
     Raises:
-        NotFoundError: If draft not found
+        NotFoundError: If journey draft does not exist or requester has no access
         DatabaseError: If query fails
     """
     try:
         with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+            )
+            link_result = session.exec(link_statement)
+            journey_link = link_result.first()
+
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            chat_statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == journey_link.chat_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            chat_result = session.exec(chat_statement)
+            chat_session = chat_result.first()
+
+            if not chat_session:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
             statement = (
                 select(JourneyDraft)
-                .where(JourneyDraft.journey_id == UUID(journey_id))
+                .where(JourneyDraft.journey_id == journey_uuid)
                 .order_by(desc(getattr(JourneyDraft, "updated_at")))
             )
+
             result = session.exec(statement)
             draft = result.first()
-            
+
             if not draft:
                 raise NotFoundError(
                     message=f"Draft for journey {journey_id} not found",
-                    resource="journey_draft"
+                    resource="journey_draft",
                 )
-            
+
             return draft.model_dump(mode="json")
 
     except NotFoundError:
@@ -198,8 +279,10 @@ def get_journey_draft(journey_id: str) -> dict:
 
     except Exception as e:
         logger.error(
-            "Error fetching draft for journey %s: %s",
+            "Error fetching draft for journey %s (tenant=%s, user=%s): %s",
             journey_id,
+            tenant_id,
+            user_id,
             e,
             exc_info=True,
         )

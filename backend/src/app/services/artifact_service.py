@@ -85,6 +85,7 @@ class ArtifactService:
         filename: str,
         content_type: str,
         tenant_id: str,
+        user_id: str,
         project_id: str,
         chat_id: str,
     ) -> AsyncGenerator[str, None]:
@@ -180,6 +181,7 @@ class ArtifactService:
             chat_id=UUID(chat_id),
             project_id=UUID(project_id),
             tenant_id=tenant_id,
+            user_id=user_id,
             documents=documents,
             minio_bucket_name=self.bucket_name,
             document_path=object_path,

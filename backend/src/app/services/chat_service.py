@@ -33,7 +33,7 @@ def create_chat_session(
     """
     # Ensure tenant exists, create if necessary
     if not tenant_exists(tenant_id):
-        create_tenant(tenant_id)
+        create_tenant(tenant_id=tenant_id, name=tenant_id)
     
     try:
         with Session(engine) as session:
@@ -138,50 +138,6 @@ def update_chat_session(
         raise DatabaseError(
             message="Failed to update chat_session", details=str(e)
         ) from e
-
-
-def get_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
-    """Retrieve all chat_sessions for a given tenant and user.
-
-    Args:
-        tenant_id: Tenant identifier
-        user_id: User identifier
-
-    Returns:
-        List of chat_session dictionaries, or empty list if none found
-
-    Raises:
-        DatabaseError: If query fails
-    """
-    try:
-        with Session(engine) as session:
-            # Query for chat sessions
-            statement = (
-                select(ChatSession)
-                .where(ChatSession.tenant_id == tenant_id)
-                .where(ChatSession.user_id == user_id)
-                .order_by(
-                    desc(ChatSession.last_activity_at),
-                    desc(ChatSession.created_at)
-                )
-            )
-            result = session.exec(statement)
-            chat_sessions = result.all()
-            
-            return [cs.model_dump(mode="json") for cs in chat_sessions]
-
-    except Exception as e:
-        logger.error(
-            "Error retrieving chat_sessions for tenant %s and user %s: %s",
-            tenant_id,
-            user_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to retrieve chat_sessions", details=str(e)
-        ) from e
-
 
 
 def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
@@ -419,24 +375,38 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID 
         raise
 
 
-def format_conversation_context(message: str, chat_id: UUID, tenant_id: str) -> list[dict]:
-    """
-    Build messages array with full conversation history for Integration Hub.
+def format_conversation_context(
+    message: str,
+    chat_id: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> list[dict]:
+    """Build Integration Hub message context from stored conversation history.
 
-    Retrieves conversation history, normalizes roles to 'user' or 'assistant',
-    and appends the current user message if not already present.
+    Retrieves full chat history for the provided chat session and tenant, keeps only
+    supported roles (``user`` and ``assistant``), and maps each record to the payload
+    shape expected by Integration Hub: ``{"role": ..., "content": ...}``.
+    For each historical record, ``raw_content`` is preferred when available,
+    otherwise ``content`` is used.
+
+    The current user message is appended only when it is not already the final
+    user entry in history, preventing duplicate consecutive user prompts.
 
     Args:
-        message: New user message.
+        message: Current user prompt to include in context.
         chat_id: Chat session UUID.
         tenant_id: Tenant identifier.
-
+        user_id: User identifier from auth context (JWT).
 
     Returns:
-        List of message dictionaries with 'role' and 'content' keys.
+        Ordered list of message dictionaries with ``role`` and ``content`` keys.
     """
     # Retrieve conversation history
-    history = get_conversation_history_with_raw_content(str(chat_id), tenant_id)
+    history = get_conversation_history_with_raw_content(
+        str(chat_id),
+        tenant_id,
+        user_id=user_id,
+    )
     
     # Build messages array with full conversation history, normalizing role
     messages = []
@@ -542,6 +512,7 @@ async def stream_and_log_chat_completion(
     chat_id: UUID,
     project_id: UUID | None,
     tenant_id: str,
+    user_id: str,
     documents: list[dict] | None = None,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
@@ -561,6 +532,7 @@ async def stream_and_log_chat_completion(
         chat_id: UUID of the chat session
         project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
+        user_id: User identifier from auth context (JWT)
         documents: Optional list of document references (e.g. ingestion IDs) to include in the payload for document-aware completions.
         minio_bucket_name: Optional name of the MinIO bucket where documents are stored.
         document_path: Optional path to the document within the MinIO bucket.
@@ -579,7 +551,7 @@ async def stream_and_log_chat_completion(
         message = "Here is the document for reference."
 
     # Build messages array using format_conversation_context
-    messages = format_conversation_context(message, chat_id, tenant_id)
+    messages = format_conversation_context(message, chat_id, tenant_id, user_id)
     
     # Build the request payload
     payload = {
@@ -746,6 +718,7 @@ async def stream_and_log_chat_completion(
                                         chat_id=chat_id,
                                         project_id=project_id,
                                         tenant_id=tenant_id,
+                                        user_id=user_id,
                                         message=html_output,
                                         raw_message=json.dumps(event_data),
                                         role="Assistant",
@@ -947,6 +920,7 @@ async def stream_and_log_chat_completion(
                                     chat_id=chat_id,
                                     project_id=project_id,
                                     tenant_id=tenant_id,
+                                    user_id=user_id,
                                     model_used=model_used,
                                     journey_created_event_received=journey_created_event_received,
                                     minio_bucket_name=minio_bucket_name,
@@ -1084,6 +1058,7 @@ async def handleIHResponse(
     chat_id: UUID,
     project_id: UUID | None,
     tenant_id: str,
+    user_id: str,
     model_used: str | None,
     journey_created_event_received: bool = False,
     minio_bucket_name: str | None = None,
@@ -1100,6 +1075,7 @@ async def handleIHResponse(
         chat_id: UUID of the chat session
         project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
+        user_id: User identifier from auth context (JWT)
         model_used: Model used for the response
 
     Returns:
@@ -1134,6 +1110,7 @@ async def handleIHResponse(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
+                user_id=user_id,
                 message=remaining_content,
                 raw_message=raw_journeyJson,
                 role="Assistant",
@@ -1165,6 +1142,7 @@ async def handleIHResponse(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
+                user_id=user_id,
                 message=extracted_json,
                 raw_message=raw_journeyJson,
                 role="Assistant",
@@ -1273,6 +1251,7 @@ def log_conversation_message(
     chat_id: UUID,
     project_id: UUID | None,
     tenant_id: str,
+    user_id: str,
     message: str,
     raw_message: str,
     role: str,
@@ -1290,6 +1269,7 @@ def log_conversation_message(
         chat_id: UUID of the chat session
         project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
+        user_id: User identifier from auth context (JWT)
         message: Message content
         role: Role of the message sender (e.g., "User", "Assistant")
         message_type: Type of message ("chat_message" or "journey_json")
@@ -1304,18 +1284,13 @@ def log_conversation_message(
     """
     # Ensure tenant exists, create if necessary
     if not tenant_exists(tenant_id):
-        create_tenant(tenant_id)
+        create_tenant(tenant_id=tenant_id, name=tenant_id)
 
     try:
         with Session(engine) as session:
-            # Fetch the chat session to get user_id
-            chat_statement = select(ChatSession).where(ChatSession.chat_id == chat_id)
-            chat_result = session.exec(chat_statement)
-            chat_session = chat_result.first()
-            
-            if not chat_session:
+            if not user_id:
                 raise DatabaseError(
-                    message="Chat session not found",
+                    message="User ID is required to log conversation history",
                     details=f"chat_id={chat_id}"
                 )
             
@@ -1323,7 +1298,7 @@ def log_conversation_message(
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,
-                user_id=chat_session.user_id,
+                user_id=user_id,
                 role=role,
                 content=message,
                 raw_content=raw_message,
@@ -1360,12 +1335,17 @@ def log_conversation_message(
         ) from e
 
 
-def get_conversation_history(chat_id: str, tenant_id: str) -> list[dict]:
+def get_conversation_history(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+) -> list[dict]:
     """Retrieve conversation history for a given chat session (without raw_content).
 
     Args:
         chat_id: UUID of the chat session
         tenant_id: Tenant identifier
+        user_id: Optional user identifier for ownership scoping
 
     Returns:
         List of conversation messages ordered by created_at (raw_content excluded)
@@ -1379,8 +1359,10 @@ def get_conversation_history(chat_id: str, tenant_id: str) -> list[dict]:
                 select(ConversationHistory)
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.user_id == user_id)
                 .order_by(getattr(ConversationHistory, "created_at"))
             )
+
             result = session.exec(statement)
             messages = result.all()
             
@@ -1395,10 +1377,10 @@ def get_conversation_history(chat_id: str, tenant_id: str) -> list[dict]:
 
     except Exception as e:
         logger.error(
-            "Error retrieving conversation history for chat %s: %s and tenant %s",
+            "Error retrieving conversation history for chat %s and tenant %s: %s",
             chat_id,
-            e,
             tenant_id,
+            e,
             exc_info=True,
         )
         raise DatabaseError(
@@ -1406,12 +1388,17 @@ def get_conversation_history(chat_id: str, tenant_id: str) -> list[dict]:
         ) from e
 
 
-def get_conversation_history_with_raw_content(chat_id: str, tenant_id: str) -> list[dict]:
+def get_conversation_history_with_raw_content(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> list[dict]:
     """Retrieve conversation history for a given chat session (with raw_content).
 
     Args:
         chat_id: UUID of the chat session
         tenant_id: Tenant identifier
+        user_id: User identifier from auth context (JWT)
 
     Returns:
         List of conversation messages ordered by created_at (including raw_content)
@@ -1425,6 +1412,7 @@ def get_conversation_history_with_raw_content(chat_id: str, tenant_id: str) -> l
                 select(ConversationHistory)
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.user_id == user_id)
                 .order_by(getattr(ConversationHistory, "created_at"))
             )
             result = session.exec(statement)
