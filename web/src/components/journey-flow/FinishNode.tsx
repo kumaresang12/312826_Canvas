@@ -9,7 +9,12 @@ const JOURNEY_STOP_ICON = '/images/journey-stop.svg';
 const FinishNode: React.FC<NodeProps> = () => {
   return (
     <div className="journey-flow-journey-node journey-flow-journey-node--finish">
-      <Handle type="target" position={Position.Left} id="left" className="journey-flow-step-handle" />
+      <Handle
+        type="target"
+        position={Position.Left}
+        id="left"
+        className="journey-flow-step-handle"
+      />
       <div className="journey-flow-journey-node__box">
         <img
           src={JOURNEY_STOP_ICON}

@@ -7,8 +7,6 @@ export interface SSEMessage {
     | 'stream_start'
     | 'content'
     | 'stream_end'
-    | 'stream_end'
-    | 'strem_end'
     | 'error'
     | 'system_generated'
     | 'upload_complete';
@@ -233,8 +231,10 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                     continue;
                   }
 
-                  // Handle stream_end
-                  if (data.type === 'stream_end' || data.type === 'strem_end') {
+                  // Handle stream_end (normalize backend typo "strem_end" at runtime)
+                  const rawType = (data as { type: string }).type;
+                  const endType = rawType === 'strem_end' ? 'stream_end' : rawType;
+                  if (endType === 'stream_end') {
                     setIsStreaming(false);
                     onComplete?.();
                     reader.cancel();
