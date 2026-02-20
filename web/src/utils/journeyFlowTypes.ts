@@ -322,6 +322,32 @@ export function getEmptyStrategyFlowDocument(): StrategyFlowDocument {
   };
 }
 
+/**
+ * Returns an initializing journey document (shows Start node only, awaiting steps).
+ * Use when a form with ConversationTitle is detected to show journey has started.
+ */
+export function getInitializingJourneyDocument(title?: string): StrategyFlowDocument {
+  return {
+    $schema: 'workflow-definition',
+    version: '1',
+    workflow: { id: 'workflow-initializing', title: title || 'Journey Initializing...' },
+    phases: [],
+    steps: [],
+    edges: [],
+    execution: { status: 'initializing' },
+  };
+}
+
+/**
+ * Check if a journey document is in initializing state (shows Start node only).
+ */
+export function isJourneyInitializing(doc: StrategyFlowDocument | null): boolean {
+  if (!doc) return false;
+  const isInitializing =
+    doc.execution?.status === 'initializing' || doc.workflow?.id === 'workflow-initializing';
+  return isInitializing;
+}
+
 // ---------------------------------------------------------------------------
 // Normalize (steps-only or partial doc → full document with empty phases, edges from mapStepId)
 // ---------------------------------------------------------------------------
@@ -345,11 +371,11 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
   if (edges.length === 0 && steps.length > 0) {
     edges = steps
       .filter((s) => s?.mapStepId && stepIds.has(s.mapStepId))
-      .map((s) => ({
-        id: `e-${s.mapStepId}-${s.id}`,
-        source: s.mapStepId!,
-        target: s.id,
-      }));
+      .flatMap((s) => {
+        const src = s.mapStepId;
+        if (src == null) return [];
+        return [{ id: `e-${src}-${s.id}`, source: src, target: s.id }];
+      });
   }
 
   // Ensure every step has title and description for display (fallback from Step Name, Description, etc.)

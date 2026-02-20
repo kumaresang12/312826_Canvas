@@ -4,7 +4,8 @@ import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'reac
 
 import { useAuth } from '../auth/hooks/useAuth';
 
-const AVATAR_IMAGE = '/images/avatar.svg';
+const AVATAR_IMAGE = '/images/user_avatar.svg';
+const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
 
 interface UserMenuProps {
   position: { x: number; y: number };
@@ -64,22 +65,41 @@ const UserMenu: React.FC<UserMenuProps> = ({
   return (
     <div
       ref={menuRef}
-      className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-width)] shadow-dropdown border border-[color:var(--color-border-light)]"
+      className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[228px] h-[220px] shadow-dropdown border border-[color:var(--color-border-light)]"
       style={{ left: position.x, top: position.y }}
       role="menu"
       aria-label="User menu"
     >
       <div className="px-[var(--spacing-md)] py-[var(--spacing-md)] border-b border-b-[color:var(--color-border-light)]">
         <div className="flex items-center gap-[var(--spacing-sm)]">
-          <div className="w-[var(--size-user-menu-avatar)] h-[var(--size-user-menu-avatar)] rounded-full bg-[var(--color-bg-muted)] relative overflow-hidden flex-shrink-0">
-            <img
-              src={AVATAR_IMAGE}
-              alt="User"
-              className="svg-icon object-cover"
-              width={20}
-              height={20}
+          <div className="relative flex items-center justify-center p-0 w-[50px] h-[50px] rounded-[42px] flex-shrink-0">
+            <div
+              className="p-[4px] rounded-full border border-transparent box-border"
+              style={{
+                backgroundImage:
+                  'linear-gradient(#fff, #fff), linear-gradient(180deg, rgba(183, 168, 249, 1), rgba(255, 210, 212, 1))',
+                backgroundOrigin: 'padding-box, border-box',
+                backgroundClip: 'padding-box, border-box',
+              }}
+            >
+              <div className="w-[42px] h-[42px] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
+                <img
+                  src={AVATAR_IMAGE}
+                  alt="User"
+                  className="absolute inset-0 w-full h-full object-cover rounded-full block"
+                />
+                <img
+                  src={ELLIPSE_BORDER_IMAGE}
+                  alt=""
+                  aria-hidden
+                  className="absolute inset-0 w-full h-full object-contain rounded-full pointer-events-none"
+                />
+              </div>
+            </div>
+            <div
+              className="absolute right-0 w-[var(--size-user-menu-status)] h-[var(--size-user-menu-status)] bg-[var(--color-success)] border border-[color:var(--color-bg-default)] rounded-full z-10"
+              style={{ top: '8px', transform: 'translate(25%, 0)' }}
             />
-            <div className="absolute bottom-0 right-0 w-[var(--size-user-menu-status)] h-[var(--size-user-menu-status)] bg-[var(--color-success)] border border-[color:var(--color-bg-default)] rounded-full" />
           </div>
           <div className="flex-1 min-w-0">
             <Typography

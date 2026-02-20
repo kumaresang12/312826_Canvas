@@ -409,15 +409,18 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
         }}
       >
         <div className="rounded-xl bg-bg-white px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
-          <div className="flex items-start gap-spacing-sm sm:gap-spacing-md">
+          <div className="flex items-start gap-[var(--spacing-md)]">
             <img
               src={Stars}
               alt=""
-              className="svg-icon object-contain flex-shrink-0 mt-spacing-xs"
-              width={20}
-              height={20}
+              className="object-contain flex-shrink-0 mt-spacing-xs w-8 h-8"
+              width={32}
+              height={32}
             />
-            <Typography variant="body-lg" className="text-text-tertiary text-left">
+            <Typography
+              variant="body-lg"
+              className="text-left min-w-0 w-[var(--size-feature-card-text-width)] max-w-[var(--size-feature-card-text-width)]"
+            >
               {text}
               <span className="text-text-primary font-semibold">{highlight}</span>
               {suffix}
