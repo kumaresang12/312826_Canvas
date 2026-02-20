@@ -1,3 +1,4 @@
+import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 
 import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
@@ -26,19 +27,29 @@ const StepTabs: FC<StepTabsProps> = ({
 
   if (orientation === 'vertical') {
     return (
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => onTabChange(tab.id)}
-            className={`relative flex items-center justify-between w-[220px] px-3 py-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)] ${
+            className={`relative flex items-center justify-between w-[220px] pl-4 pr-3 py-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)] ${
               activeTab === tab.id
                 ? '!bg-[var(--color-bg-muted)] !text-black font-semibold z-10'
                 : 'text-[var(--color-text-secondary)] font-normal'
             }`}
             aria-pressed={activeTab === tab.id}
           >
-            <span className="truncate">{tab.label}</span>
+            {activeTab === tab.id ? (
+              <Typography
+                variant="body-md"
+                as="h3"
+                className="truncate text-text-primary font-[var(--font-weight-h3)]"
+              >
+                {tab.label}
+              </Typography>
+            ) : (
+              <span className="truncate">{tab.label}</span>
+            )}
             {activeTab === tab.id && (
               <img
                 src={arrowNarrowRightIcon}
@@ -69,7 +80,17 @@ const StepTabs: FC<StepTabsProps> = ({
                 : 'border-b-transparent text-[var(--color-text-secondary)] font-normal'
             }`}
           >
-            {tab.label}
+            {activeTab === tab.id ? (
+              <Typography
+                variant="body-md"
+                as="h3"
+                className="text-text-primary font-[var(--font-weight-h3)]"
+              >
+                {tab.label}
+              </Typography>
+            ) : (
+              tab.label
+            )}
           </button>
         ))}
       </div>

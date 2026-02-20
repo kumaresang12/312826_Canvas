@@ -321,13 +321,6 @@ const HomePage: React.FC = () => {
           textareaRef={textareaRef}
           placeholder="Ask anything"
           disableAuxiliaryControls={false}
-          leftButtons={[
-            {
-              icon: LuPlus,
-              ariaLabel: 'Add',
-              onClick: handleAddButtonClick,
-            },
-          ]}
           leftDropdowns={[
             {
               label: 'Agent',
@@ -343,6 +336,11 @@ const HomePage: React.FC = () => {
             },
           ]}
           rightButtons={[
+            {
+              icon: LuPlus,
+              ariaLabel: 'Add',
+              onClick: handleAddButtonClick,
+            },
             {
               icon: LuMic,
               ariaLabel: 'Voice',

@@ -196,7 +196,7 @@ const StepsList: FC<StepsListProps> = ({
             <Typography
               variant="body-md"
               as="h3"
-              className="text-base !font-bold text-text-primary tracking-[-0.16px] leading-[16px]"
+              className="text-text-primary font-[var(--font-weight-h3)]"
             >
               {overviewFormData?.stepName?.trim()
                 ? overviewFormData.stepName
@@ -207,17 +207,6 @@ const StepsList: FC<StepsListProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {activeTab === 'agent' && (
-              <button
-                type="button"
-                onClick={() => setShowAgentMarketplace(true)}
-                className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
-                style={{ fontFamily: 'Graphik' }}
-              >
-                Explore Agents
-              </button>
-            )}
-
             <button
               type="button"
               onClick={handleSave}

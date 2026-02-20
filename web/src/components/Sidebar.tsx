@@ -52,12 +52,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
     { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
-    { id: 'Actions', label: 'Actions', iconSrc: '/images/clipboard.svg' },
-    { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
-    { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
-    { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
-    { id: 'Agent Store', label: 'Agent Store', iconSrc: '/images/grid.svg' },
-    { id: 'Start Chat', label: 'Start Chat', iconSrc: '/images/message-plus.svg' },
+    // { id: 'Actions', label: 'Actions', iconSrc: '/images/clipboard.svg' },
+    // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
+    // { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
+    // { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
+    { id: 'Agent Marketplace', label: 'Agent Marketplace', iconSrc: '/images/grid.svg' },
+    // { id: 'Start Chat', label: 'Start Chat', iconSrc: '/images/message-plus.svg' },
   ];
 
   const handleToggle = () => {
