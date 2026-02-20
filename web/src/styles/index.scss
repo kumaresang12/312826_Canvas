@@ -99,11 +99,7 @@
   height: 20px;
 }
 
-/* Sidebar nav: icons at 28×28px */
-.sidebar-container .svg-icon {
-  width: 28px;
-  height: 28px;
-}
+
 
 /* Sidebar nav item: fixed size when collapsed so hover/active/focus don’t shift layout */
 .sidebar-container[data-collapsed='true'] .sidebar-nav-item {
@@ -120,6 +116,9 @@
 
 /* Home page: feature card outer wrapper */
 .home-feature-card-wrapper {
+  --size-feature-card-text-width: 196px;
+  min-width: 324px;
+  min-height: 144px;
   background: var(--color-bg-white);
   filter: var(--filter-feature-card);
 }

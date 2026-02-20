@@ -7,7 +7,10 @@
 
 import React from 'react';
 
+import { useConversationTitle } from '../contexts/ConversationTitleContext';
+import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import type { ChatMessage } from '../hooks/useSession';
+import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import { DynamicFormRenderer } from './DynamicFormRenderer';
 import { GlobalMetadataSubmit } from './GlobalMetadataSubmit';
@@ -25,6 +28,8 @@ interface FormMessagePluginProps {
   chatSessionId?: string;
   onAppendPPTArtifact?: (presignedUrl: string) => void;
   onGeneratePPTFailed?: () => void;
+  /** Session-level handler for ConversationTitle; when provided, avoids per-message overwrites. */
+  onConversationTitleDetected?: (title: string) => void;
 }
 
 /**
@@ -44,9 +49,12 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   chatSessionId,
   onAppendPPTArtifact,
   onGeneratePPTFailed,
+  onConversationTitleDetected: onConversationTitleDetectedFromParent,
 }) => {
   // All hooks must be called at the top level, before any conditional returns
   const { state, getFormsForMessage, getMetadataBlockCount } = useLLMForm();
+  const { setConversationTitle } = useConversationTitle();
+  const { setDocument } = useStrategyFlowStore();
   const [showGlobalCTA, setShowGlobalCTA] = React.useState(false);
   const [validationErrors, setValidationErrors] = React.useState<
     Record<string, Record<string, string>>
@@ -93,6 +101,18 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
 
   // Deduplicate forms before rendering
   const uniqueForms = removeDuplicatesByInstanceId(formsToRender);
+
+  // Session-level handler takes precedence (passed from ChatPanel); otherwise per-message fallback.
+  const conversationTitleDetectedRef = React.useRef(false);
+  const handleConversationTitleDetected = React.useMemo(() => {
+    if (onConversationTitleDetectedFromParent) return onConversationTitleDetectedFromParent;
+    return (title: string) => {
+      if (conversationTitleDetectedRef.current) return;
+      conversationTitleDetectedRef.current = true;
+      setConversationTitle(title);
+      setDocument(getInitializingJourneyDocument(title));
+    };
+  }, [onConversationTitleDetectedFromParent, setConversationTitle, setDocument]);
 
   // Metadata must come ONLY from event system (stream handler dispatches events)
   // Text parsing fallback removed - metadata is extracted at stream layer
@@ -152,6 +172,7 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
               }}
               validationErrors={validationErrors[formToRender.instanceId || formId]}
               isSubmitted={isSubmitted}
+              onConversationTitleDetected={handleConversationTitleDetected}
               projectId={projectId}
               chatSessionId={chatSessionId}
               onAppendPPTArtifact={onAppendPPTArtifact}

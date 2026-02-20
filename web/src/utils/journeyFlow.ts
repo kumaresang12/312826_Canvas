@@ -4,30 +4,33 @@
  */
 
 export type {
-  StrategyFlowDocument,
-  StrategyFlowPhase,
-  StrategyFlowStep,
-  StrategyFlowEdge,
-  StrategyFlowExecution,
+  InsertStepPayload,
   PhaseLayout,
   StepLayout,
-  InsertStepPayload,
-  ValidationResult,
+  StrategyFlowDocument,
+  StrategyFlowEdge,
+  StrategyFlowExecution,
+  StrategyFlowPhase,
+  StrategyFlowStep,
   ValidationError,
+  ValidationResult,
 } from './journeyFlowTypes';
 
 export {
-  validateStrategyFlow,
   assertValidStrategyFlow,
+  getEmptyStrategyFlowDocument,
+  getInitializingJourneyDocument,
+  isJourneyInitializing,
   parseAndValidateStrategyFlow,
+  validateStrategyFlow,
 } from './journeyFlowTypes';
 
 export {
-  insertStepAt,
-  removeStep,
-  reorderSteps,
-  moveStepTo,
   duplicateStep,
   generateStepId,
+  insertStepAt,
+  moveStepTo,
+  removeStep,
+  reorderSteps,
 } from './journeyFlowCrud';
-export type { RemoveStepOptions, DuplicateStepOptions } from './journeyFlowCrud';
+export type { DuplicateStepOptions, RemoveStepOptions } from './journeyFlowCrud';

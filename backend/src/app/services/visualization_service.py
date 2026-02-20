@@ -3,7 +3,7 @@ from typing import Optional
 from uuid import UUID
 from sqlmodel import Session, select
 from sqlalchemy import desc
-from app.db.models import Visualization, ConversationHistory
+from app.db.models import Visualization
 
 
 class VisualizationService:

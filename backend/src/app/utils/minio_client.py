@@ -2,6 +2,7 @@
 
 import io
 import logging
+from typing import BinaryIO, cast
 
 import boto3
 from botocore.config import Config as BotoConfig
@@ -11,13 +12,16 @@ from minio.error import S3Error
 logger = logging.getLogger(__name__)
 
 
-def build_object_path(tenant_id: str, project_id: str, chat_id: str, filename: str) -> str:
+def build_object_path(tenant_id: str, project_id: str | None, chat_id: str, filename: str) -> str:
     """Build the canonical MinIO object path for an artifact.
 
-    Returns a path of the form ``<tenant_id>/<project_id>/<chat_id>/<filename>``.
+    Returns a path of the form ``<tenant_id>/<project_id>/<chat_id>/<filename>`` when
+    `project_id` is provided, otherwise ``<tenant_id>/<chat_id>/<filename>``.
     All call-sites should use this helper so the layout is defined in one place.
     """
-    return f"{tenant_id}/{project_id}/{chat_id}/{filename}"
+    if project_id:
+        return f"{tenant_id}/{project_id}/{chat_id}/{filename}"
+    return f"{tenant_id}/{chat_id}/{filename}"
 
 
 class MinioClient:
@@ -105,7 +109,7 @@ class MinioClient:
             self.client.put_object(
                 bucket_name,
                 object_name,
-                file_obj,
+                cast(BinaryIO, file_obj),
                 length=length,
                 content_type=content_type,
             )
@@ -179,7 +183,7 @@ class MinioClient:
                 object_name,
                 expires_in,
             )
-            return url
+            return str(url)
         except Exception as e:
             logger.error(
                 "Error generating presigned URL for '%s/%s': %s",

@@ -9,6 +9,8 @@ import { LuArrowUp } from 'react-icons/lu';
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
+import { useConversationTitle } from '../contexts/ConversationTitleContext';
+import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import type { ChatMessage } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
 import fileIcon from '../icons/file.svg';
@@ -25,6 +27,7 @@ import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
+import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
@@ -104,6 +107,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
+  const { setConversationTitle } = useConversationTitle();
+  const { setDocument } = useStrategyFlowStore();
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
     null
   );
@@ -122,6 +127,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
     isStreamingProp || messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
+
+  // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
+  const conversationTitleDetectedRef = useRef(false);
+  useEffect(() => {
+    conversationTitleDetectedRef.current = false;
+  }, [chatSessionId]);
+
+  // Handle ConversationTitle detection - set title and initialize journey flow document
+  const handleConversationTitleDetected = useCallback(
+    (title: string) => {
+      if (conversationTitleDetectedRef.current) return;
+      conversationTitleDetectedRef.current = true;
+
+      setConversationTitle(title);
+      setDocument(getInitializingJourneyDocument(title));
+    },
+    [setConversationTitle, setDocument]
+  );
 
   // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
@@ -366,7 +389,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               className="pptArtifactCard__download"
               onClick={(e) => {
                 e.stopPropagation();
-                handleDownloadPPT(message.url!, pptFileName);
+                handleDownloadPPT(message.url ?? '', pptFileName);
               }}
               aria-label={`Download ${pptFileName}`}
             >
@@ -477,6 +500,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           renderedPostContent={
             postMetadataText ? <MarkdownRenderer content={postMetadataText} /> : undefined
           }
+          onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
@@ -512,6 +536,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       const messageContent = (
         <div
+          key={message.id}
           className={`app-chat__message app-chat__message--${message.role} ${
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
@@ -556,6 +581,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                         }
                       }
                     }}
+                    onConversationTitleDetected={handleConversationTitleDetected}
                     projectId={projectId}
                     chatSessionId={chatSessionId}
                     onAppendPPTArtifact={onAppendPPTArtifact}
@@ -686,6 +712,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             <MarkdownRenderer content={postMetadataText} />
           ) : undefined
         }
+        onConversationTitleDetected={handleConversationTitleDetected}
         onFormResponse={async (responseText) => {
           // Send form response directly to API as a user message
           // Don't display in input box, just send it
@@ -719,7 +746,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     <aside className="app-chat">
       {/* Chat header */}
       <div className="app-chat__header">
-        <div className="app-chat__header-title">{headerTitle}</div>
+        <div className="app-chat__header-left">
+          <span className="app-chat__header-title">{headerTitle}</span>
+          <button
+            type="button"
+            className="app-chat__header-icon-btn"
+            aria-label="New chat"
+            title="New chat"
+            onClick={() => {}}
+          >
+            <img src={plusIcon} alt="" width="18" height="18" />
+          </button>
+        </div>
         <div className="app-chat__header-actions">
           <button
             type="button"

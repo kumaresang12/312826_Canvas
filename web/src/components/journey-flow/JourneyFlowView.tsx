@@ -63,7 +63,35 @@ function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
       }, 100);
       return () => clearTimeout(id);
     }
+    return undefined;
   }, [nodeCount, fitView]);
+  return null;
+}
+
+const STEP_CONFIG_VIEW_ZOOM = 0.7;
+
+/** When step config is opened, fit view at 70% zoom so the flow stays visible and not overlapped by the panel. */
+function FitViewWhenStepConfigOpened() {
+  const { fitView } = useReactFlow();
+  const { activeStepId } = useRightPanel();
+  const prevActiveRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (activeStepId && activeStepId !== prevActiveRef.current) {
+      prevActiveRef.current = activeStepId;
+      const id = setTimeout(() => {
+        fitView({
+          padding: 0.2,
+          maxZoom: STEP_CONFIG_VIEW_ZOOM,
+          minZoom: 0.25,
+          duration: 300,
+        });
+      }, 150);
+      return () => clearTimeout(id);
+    }
+    if (!activeStepId) {
+      prevActiveRef.current = undefined;
+    }
+  }, [activeStepId, fitView]);
   return null;
 }
 
@@ -76,8 +104,9 @@ export interface StrategyFlowViewProps {
 }
 
 const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
-  const { openStepConfig } = useRightPanel();
+  const { openStepConfig, activeStepId } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
+  const prevActiveStepIdRef = useRef<string | undefined>(undefined);
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
   const [nodes, setNodes] = useState<Node[]>([]);
@@ -209,6 +238,15 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     handleAddStepBelow,
     handleAddStepAtEnd,
   ]);
+
+  // When step config is closed, clear node selection so the step node is no longer visually selected
+  useEffect(() => {
+    const prev = prevActiveStepIdRef.current;
+    prevActiveStepIdRef.current = activeStepId;
+    if (prev !== undefined && activeStepId === undefined) {
+      setNodes((prevNodes) => prevNodes.map((n) => ({ ...n, selected: false })));
+    }
+  }, [activeStepId]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((prev) => applyNodeChanges(changes, prev));
@@ -377,6 +415,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         className="journey-flow-react-flow"
       >
         <FitViewAfterLoad nodeCount={nodes.length} />
+        <FitViewWhenStepConfigOpened />
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />
         <Controls showInteractive={false} />
       </ReactFlow>

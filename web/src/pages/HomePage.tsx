@@ -76,7 +76,8 @@ const AGENT_OPTIONS: DropdownOption[] = [
 ];
 
 const MODEL_OPTIONS: DropdownOption[] = [
-  { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', value: 'Claude Sonnet 4' },
+  { id: 'auto', label: 'Auto', value: 'Auto' },
+  { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', value: 'Claude Sonnet 4', disabled: true },
   { id: 'gpt-4', label: 'GPT-4', value: 'GPT-4', disabled: true },
   { id: 'gemini-3-flash', label: 'Gemini 3 Flash', value: 'Gemini 3 Flash', disabled: true },
 ];
@@ -87,7 +88,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
   const [selectedAgent, setSelectedAgent] = useState('Agent');
-  const [selectedModel, setSelectedModel] = useState('Claude Sonnet 4');
+  const [selectedModel, setSelectedModel] = useState('Auto');
   const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
@@ -321,13 +322,7 @@ const HomePage: React.FC = () => {
           textareaRef={textareaRef}
           placeholder="Ask anything"
           disableAuxiliaryControls={false}
-          leftButtons={[
-            {
-              icon: LuPlus,
-              ariaLabel: 'Add',
-              onClick: handleAddButtonClick,
-            },
-          ]}
+          leftButtons={[]}
           leftDropdowns={[
             {
               label: 'Agent',
@@ -343,6 +338,11 @@ const HomePage: React.FC = () => {
             },
           ]}
           rightButtons={[
+            {
+              icon: LuPlus,
+              ariaLabel: 'Add',
+              onClick: handleAddButtonClick,
+            },
             {
               icon: LuMic,
               ariaLabel: 'Voice',
@@ -409,15 +409,18 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
         }}
       >
         <div className="rounded-xl bg-bg-white px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
-          <div className="flex items-start gap-spacing-sm sm:gap-spacing-md">
+          <div className="flex items-start gap-[var(--spacing-md)]">
             <img
               src={Stars}
               alt=""
-              className="svg-icon object-contain flex-shrink-0 mt-spacing-xs"
-              width={20}
-              height={20}
+              className="object-contain flex-shrink-0 mt-spacing-xs w-8 h-8"
+              width={32}
+              height={32}
             />
-            <Typography variant="body-lg" className="text-text-tertiary text-left">
+            <Typography
+              variant="body-lg"
+              className="text-left min-w-0 w-[var(--size-feature-card-text-width)] max-w-[var(--size-feature-card-text-width)]"
+            >
               {text}
               <span className="text-text-primary font-semibold">{highlight}</span>
               {suffix}
