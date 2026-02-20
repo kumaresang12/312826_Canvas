@@ -20,6 +20,7 @@ interface DynamicFormRendererProps {
   onFormSubmit?: (responseText: string) => void;
   validationErrors?: ValidationErrors; // Optional validation errors from parent
   isSubmitted?: boolean; // Whether form has been submitted (triggers error border display)
+  onConversationTitleDetected?: (title: string) => void; // Callback when ConversationTitle field is detected with its value
   projectId?: string;
   chatSessionId?: string;
   onAppendPPTArtifact?: (presignedUrl: string) => void;
@@ -35,6 +36,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   onFormSubmit: _onFormSubmit,
   validationErrors: externalErrors,
   isSubmitted = false,
+  onConversationTitleDetected,
   projectId,
   chatSessionId,
   onAppendPPTArtifact,
@@ -53,9 +55,42 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     return null;
   }
 
+  // From metadata: pick the field with name ConversationTitle (id from <field name="ConversationTitle" ...>) and use its value for doc tab title
+  const conversationTitleField = useMemo(() => {
+    const field = form.fields.find((f) => f.id === 'ConversationTitle');
+    return field || null;
+  }, [form.fields]);
+
+  // Track if we've already notified about ConversationTitle
+  const hasNotifiedRef = useRef(false);
+
   // Get instance ID for form state scoping
   const instanceId = form.instanceId || formId;
   const formState = getInstanceValues(instanceId);
+
+  // Extract title value: prefer store (user/stream-set value), then form schema (e.g. HIDDEN field value from stream).
+  // Store is only populated for hidden fields by the init effect; stream may send ConversationTitle with value in schema.
+  const titleValue = conversationTitleField
+    ? ((formState[conversationTitleField.id] as string | undefined) ??
+      (conversationTitleField.value as string | undefined))
+    : undefined;
+  const titleValueStr =
+    typeof titleValue === 'string' && titleValue.trim().length > 0 ? titleValue.trim() : null;
+
+  // When form schema has ConversationTitle with a value (e.g. from stream), ensure it's in the store so it persists and is used everywhere.
+  useEffect(() => {
+    if (!conversationTitleField?.value?.trim() || !instanceId) return;
+    setFieldValue(instanceId, conversationTitleField.id, conversationTitleField.value.trim());
+  }, [conversationTitleField?.id, conversationTitleField?.value, instanceId, setFieldValue]);
+
+  // Notify parent when ConversationTitle value is available (once)
+  useEffect(() => {
+    if (!conversationTitleField || !onConversationTitleDetected || titleValueStr === null) return;
+    if (hasNotifiedRef.current) return;
+
+    hasNotifiedRef.current = true;
+    onConversationTitleDetected(titleValueStr);
+  }, [conversationTitleField, titleValueStr, onConversationTitleDetected]);
 
   // Compute validation errors for this form instance
   const computedErrors = useMemo(() => {

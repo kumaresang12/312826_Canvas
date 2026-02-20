@@ -114,44 +114,13 @@
   gap: 18px;
 }
 
-/* View toggle: Preview | [switch] | Journey (top right) */
+/* View toggle: oval pill with eye (Preview) | teal thumb with icon (Journey/Preview) */
 .app-canvas__view-toggle {
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm);
 }
 
-.app-canvas__view-toggle-label {
-  font-size: var(--font-size-helper);
-  font-weight: var(--font-weight-helper);
-  color: var(--color-text-tertiary);
-  cursor: pointer;
-  user-select: none;
-  transition: color 0.15s;
-  padding: 2px 0;
-}
-
-.app-canvas__view-toggle-label:hover:not(.app-canvas__view-toggle-label--disabled) {
-  color: var(--color-text-secondary);
-}
-
-.app-canvas__view-toggle-label--active {
-  color: var(--color-text-primary);
-  font-weight: 600;
-}
-
-.app-canvas__view-toggle-label--disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.app-canvas__view-toggle-switch {
-  /* Use design tokens for dimensions */
-  --view-toggle-track-width: var(--spacing-xl); /* 32px */
-  --view-toggle-track-height: 0.625rem; /* 10px – theme-friendly rem */
-  --view-toggle-thumb-size: var(--spacing-md); /* 16px */
-  --view-toggle-thumb-offset: 0.125rem; /* 2px – left offset */
-
+.app-canvas__view-toggle-pill {
   display: flex;
   align-items: center;
   padding: 0;
@@ -161,40 +130,102 @@
   flex-shrink: 0;
 }
 
-.app-canvas__view-toggle-switch:disabled {
+.app-canvas__view-toggle-pill:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.app-canvas__view-toggle-pill:disabled {
   cursor: not-allowed;
   opacity: 0.7;
 }
 
+.app-canvas__view-toggle-pill:disabled:hover .app-canvas__view-toggle-track {
+  background: var(--color-bg-muted);
+}
+
 .app-canvas__view-toggle-track {
+  --view-toggle-track-width: 56px;
+  --view-toggle-track-height: 28px;
+  --view-toggle-thumb-size: 24px;
+
   position: relative;
   width: var(--view-toggle-track-width);
   height: var(--view-toggle-track-height);
-  border-radius: var(--radius-full);
+  border-radius: 999px;
   background: var(--color-bg-muted);
   border: 1px solid var(--color-border-default);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px;
   transition: background 0.15s;
 }
 
-.app-canvas__view-toggle-switch:hover:not(:disabled) .app-canvas__view-toggle-track {
+.app-canvas__view-toggle-pill:hover .app-canvas__view-toggle-track {
   background: var(--color-bg-hover-light);
 }
 
 .app-canvas__view-toggle-thumb {
   position: absolute;
-  top: -4px;
-  left: var(--view-toggle-thumb-offset);
+  left: 2px;
+  top: 50%;
+  transform: translateY(-50%);
   width: var(--view-toggle-thumb-size);
   height: var(--view-toggle-thumb-size);
-  border-radius: var(--radius-full);
+  border-radius: 50%;
   background: var(--color-brand-teal);
   box-shadow: var(--shadow-sm);
-  transition: transform 0.2s ease;
+  transition: transform 0.25s ease;
   pointer-events: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1;
 }
 
-.app-canvas__view-toggle-switch:hover:not(:disabled) .app-canvas__view-toggle-thumb {
-  background: var(--color-brand-teal-hover);
+.app-canvas__view-toggle-thumb-icon {
+  width: 14px;
+  height: 14px;
+  color: white;
+  flex-shrink: 0;
+}
+
+.app-canvas__view-toggle-thumb img.app-canvas__view-toggle-thumb-icon {
+  filter: brightness(0) invert(1);
+}
+
+.app-canvas__view-toggle-zone {
+  width: 50%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-text-tertiary);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-canvas__view-toggle-zone svg {
+  width: 14px;
+  height: 14px;
+}
+
+.app-canvas__view-toggle-zone img {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+
+.app-canvas__view-toggle-zone--left {
+  justify-content: center;
+  padding-right: 4px;
+}
+
+.app-canvas__view-toggle-zone--right {
+  justify-content: center;
+  padding-left: 4px;
 }
 
 /* Segmented toggle: top left – [Eye] Preview | [Flow icon] Journey */

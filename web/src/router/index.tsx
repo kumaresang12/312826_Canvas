@@ -1,5 +1,5 @@
 import React from 'react';
-import { createBrowserRouter, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-router-dom';
 
 import Layout from '../components/Layout';
 
@@ -19,7 +19,16 @@ const shouldBypassLayout = (route: { handle?: RouteHandle }): boolean => {
  * Routes with handle.bypassLayout = true use their own layout (e.g., AppShell)
  * instead of the standard Layout wrapper
  */
-const routesWithLayout = routes.filter((route) => route.path !== '*' && !shouldBypassLayout(route));
+const routesWithLayout = routes
+  .filter((route) => route.path !== '*' && !shouldBypassLayout(route))
+  .map((route) => {
+    // Root path '/' must be an index route when nested under parent path '/'
+    if (route.path === '/') {
+      const { path: _path, ...rest } = route;
+      return { index: true as const, ...rest };
+    }
+    return route;
+  }) as RouteObject[];
 const routesWithoutLayout = routes.filter(
   (route) => route.path !== '*' && shouldBypassLayout(route)
 );

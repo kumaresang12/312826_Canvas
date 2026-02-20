@@ -44,7 +44,7 @@ export const routes: RouteObject[] = [
     path: ROUTE_PATHS.HOME,
     element: (
       <ProtectedRoute>
-        <Layout />
+        <Layout app />
       </ProtectedRoute>
     ),
     children: [

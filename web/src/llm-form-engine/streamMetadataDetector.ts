@@ -5,7 +5,7 @@
  * Handles chunked metadata, partial tags, and multiple blocks.
  */
 
-import { extractAllMetadataBlocks } from './formMetadataParser';
+import { extractAllMetadataBlocks, parseFormMetadata } from './formMetadataParser';
 import type { FormMetadata } from './types';
 
 export interface MetadataDetectionState {
@@ -28,8 +28,9 @@ export function createMetadataDetector(): MetadataDetectionState {
 /**
  * Process a stream chunk and detect metadata blocks
  * Returns detected metadata blocks
- * Note: cleanContent is not computed here to avoid O(n²) complexity on long streams
- * Callers should compute it on-demand if needed
+ * Supports:
+ * 1. <metadata>...</metadata> blocks
+ * 2. Standalone <field .../> (e.g. ConversationTitle) without wrapper - so /stream can send raw fields
  */
 export function processStreamChunk(
   chunk: string,
@@ -42,6 +43,7 @@ export function processStreamChunk(
 
   const detectedMetadata: FormMetadata[] = [];
 
+  // 1) Process wrapped <metadata>...</metadata> blocks
   while (true) {
     const start = detector.buffer.indexOf('<metadata>');
     const end = detector.buffer.indexOf('</metadata>');
@@ -72,6 +74,33 @@ export function processStreamChunk(
           detector.detectedBlocks.push(metaWithRaw);
         }
       });
+    }
+  }
+
+  // 2) Process standalone <field .../> (no <metadata> wrapper) so stream can send e.g. ConversationTitle directly
+  while (detector.buffer.indexOf('<metadata>') === -1) {
+    const hasCompleteField =
+      detector.buffer.includes('<field') &&
+      (detector.buffer.includes('/>') || detector.buffer.includes('</field>'));
+    if (!hasCompleteField) break;
+
+    const parsed = parseFormMetadata(detector.buffer);
+    if (
+      !parsed.success ||
+      !parsed.metadata ||
+      !parsed.metadata.fields ||
+      parsed.metadata.fields.length === 0
+    ) {
+      break;
+    }
+
+    const metaWithRaw: FormMetadata = { ...parsed.metadata, rawText: parsed.rawText };
+    detectedMetadata.push(metaWithRaw);
+    detector.detectedBlocks.push(metaWithRaw);
+    if (parsed.rawText) {
+      detector.buffer = detector.buffer.replace(parsed.rawText, '');
+    } else {
+      break;
     }
   }
 

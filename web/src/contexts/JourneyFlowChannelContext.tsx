@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useEffect } from 'react';
 
+import strategyFlowJson from '../data/journey-flow.json';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   normalizeStrategyFlowDocument,
@@ -8,8 +9,6 @@ import {
 } from '../utils/journeyFlowTypes';
 
 import { useStrategyFlowStore } from './JourneyFlowStoreContext';
-
-import strategyFlowJson from '../data/journey-flow.json';
 
 /** Validated journey-flow.json (normalized: phases [], edges from mapStepId) as default. */
 const defaultStrategyFlowDoc = parseAndValidateStrategyFlow(
@@ -34,13 +33,11 @@ export interface StrategyFlowChannelContextValue {
   loadStrategyFlowFromChat: (doc: StrategyFlowDocument) => void;
 }
 
-const StrategyFlowChannelContext = createContext<
-  StrategyFlowChannelContextValue | undefined
->(undefined);
+const StrategyFlowChannelContext = createContext<StrategyFlowChannelContextValue | undefined>(
+  undefined
+);
 
-export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
-  children,
-}) => {
+export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { setDocument } = useStrategyFlowStore();
 
   const loadStrategyFlowFromChat = useCallback(
@@ -60,9 +57,7 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
   useEffect(() => {
     const defaultDoc =
       defaultStrategyFlowDoc ??
-      parseAndValidateStrategyFlow(
-        normalizeStrategyFlowDocument(strategyFlowJson as unknown)
-      );
+      parseAndValidateStrategyFlow(normalizeStrategyFlowDocument(strategyFlowJson as unknown));
     if (defaultDoc) {
       window.STRATEGY_FLOW_JSON = defaultDoc as StrategyFlowDocument;
     }
@@ -70,18 +65,9 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
       const toLoad =
         doc ??
         defaultStrategyFlowDoc ??
-        parseAndValidateStrategyFlow(
-          normalizeStrategyFlowDocument(strategyFlowJson as unknown)
-        );
+        parseAndValidateStrategyFlow(normalizeStrategyFlowDocument(strategyFlowJson as unknown));
       if (toLoad) {
         setDocument(toLoad as StrategyFlowDocument);
-        console.log(
-          '[loadStrategyFlowToCanvas] Loaded:',
-          toLoad.steps?.length ?? 0,
-          'steps,',
-          toLoad.phases?.length ?? 0,
-          'phases'
-        );
       } else {
         console.warn(
           '[loadStrategyFlowToCanvas] No document to load. journey-flow.json may be invalid (check phases, steps, edges).'
@@ -104,9 +90,7 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
 export function useStrategyFlowChannel(): StrategyFlowChannelContextValue {
   const context = useContext(StrategyFlowChannelContext);
   if (context === undefined) {
-    throw new Error(
-      'useStrategyFlowChannel must be used within a StrategyFlowChannelProvider'
-    );
+    throw new Error('useStrategyFlowChannel must be used within a StrategyFlowChannelProvider');
   }
   return context;
 }

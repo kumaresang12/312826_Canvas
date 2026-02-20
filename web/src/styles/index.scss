@@ -120,6 +120,9 @@
 
 /* Home page: feature card outer wrapper */
 .home-feature-card-wrapper {
+  --size-feature-card-text-width: 196px;
+  min-width: 324px;
+  min-height: 144px;
   background: var(--color-bg-white);
   filter: var(--filter-feature-card);
 }

@@ -7,6 +7,7 @@ from fastapi import (
     APIRouter,
     Depends,
     File,
+    Query,
     HTTPException,
     UploadFile,
     status,
@@ -28,13 +29,13 @@ security = HTTPBearer()
 
 
 @router.post(
-    "/upload/{project_id}/{chat_id}",
+    "/upload",
     status_code=status.HTTP_200_OK,
     summary="Upload a single document and stream IH response",
 )
 async def upload_document(
-    project_id: UUID,
-    chat_id: UUID,
+    chat_id: UUID = Query(..., description="Chat ID (UUID)"),
+    project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
     file: UploadFile = File(..., description="The document file to upload"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -65,6 +66,8 @@ async def upload_document(
 
         artifact_service = ArtifactService()
 
+        # `chat_id` and `project_id` are validated by FastAPI as UUIDs when provided.
+
         # StreamingResponse executes the generator lazily; by that time Starlette
         # will have closed the UploadFile's underlying temp-file handle.
         content_type = file.content_type or "application/octet-stream"
@@ -77,7 +80,7 @@ async def upload_document(
                 ),
             )
 
-        artifact_service.validate_chat_session_exists(str(chat_id), str(project_id))
+        artifact_service.validate_chat_session_exists(str(chat_id), str(project_id) if project_id else None)
 
         # Enforce a maximum upload size to prevent memory exhaustion.
         # The file is read in chunks so we can bail out early without
@@ -113,11 +116,16 @@ async def upload_document(
 
         # Log the document upload as a user message in conversation history
         filename = file.filename or "unnamed"
-        document_path = build_object_path(settings.em_tenant_id, str(project_id), str(chat_id), filename)
+        document_path = build_object_path(
+            settings.em_tenant_id,
+            str(project_id) if project_id else None,
+            str(chat_id),
+            filename,
+        )
         upload_message = f"Uploaded document: {filename}"
         log_conversation_message(
             chat_id=chat_id,
-            project_id=project_id,
+            project_id=project_id if project_id else None,
             tenant_id=tenant_id,
             user_id=user_id,
             message=upload_message,
@@ -129,15 +137,15 @@ async def upload_document(
         )
 
         return StreamingResponse(
-            artifact_service.upload_document(
-                file_content=file_content,
-                filename=file.filename or "unnamed",
-                content_type=content_type,
-                tenant_id=settings.em_tenant_id,
-                user_id=user_id,
-                project_id=str(project_id),
-                chat_id=str(chat_id),
-            ),
+                artifact_service.upload_document(
+                    file_content=file_content,
+                    filename=file.filename or "unnamed",
+                    content_type=content_type,
+                    tenant_id=settings.em_tenant_id,
+                    user_id=user_id,
+                    project_id=str(project_id) if project_id else None,
+                    chat_id=str(chat_id),
+                ),
             media_type="text/event-stream",
         )
 

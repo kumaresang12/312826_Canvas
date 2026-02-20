@@ -2,7 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
+import { useAuth } from '../auth/hooks/useAuth';
 import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
+import { ConversationTitleProvider } from '../contexts/ConversationTitleContext';
 import {
   StrategyFlowChannelProvider,
   useStrategyFlowChannel,
@@ -12,12 +14,16 @@ import { RightPanelProvider } from '../contexts/RightPanelContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
-import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
+import {
+  normalizeStrategyFlowDocument,
+  parseAndValidateStrategyFlow,
+} from '../utils/journeyFlowTypes';
 
 import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
+import UserMenu from './UserMenu';
 
 /**
  * Emits strategy flow from chat messages to the canvas channel.
@@ -42,11 +48,11 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string
 
       if (strategyFlow) {
         if (lastEmittedMessageIdRef.current === msg.id) break;
-        const parsed = parseAndValidateStrategyFlow(strategyFlow);
-        if (parsed) {
-          lastEmittedMessageIdRef.current = msg.id;
-          loadStrategyFlowFromChat(parsed);
-        }
+        lastEmittedMessageIdRef.current = msg.id;
+        // Normalize first so valid partial docs (e.g. missing phases/edges) are accepted;
+        // channel then validates internally.
+        const normalized = normalizeStrategyFlowDocument(strategyFlow);
+        loadStrategyFlowFromChat(normalized);
         break;
       }
 
@@ -91,6 +97,10 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string
  */
 const AppShellInner: React.FC = () => {
   const location = useLocation();
+  const { logout } = useAuth();
+  const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
+  const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
+  const userMenuRef = useRef<HTMLDivElement>(null);
   const {
     session,
     status,
@@ -102,12 +112,6 @@ const AppShellInner: React.FC = () => {
     sendMessage,
     isStreaming,
     handleMetadataSubmit,
-    addFileUploadMessages,
-    startUploadStream,
-    processSSEMessage,
-    clearUploadStreaming,
-    failUploadStream,
-    appendPPTArtifactMessage,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -185,30 +189,57 @@ const AppShellInner: React.FC = () => {
     setIsCanvasFullscreen(true);
   };
 
-  // Get messages from session
-  const messages = session?.messages || [];
-
-  // Get session title
-  const getSessionTitle = () => {
-    if (session?.journeyId) {
-      return `Reinvent Strategy - ${session.journeyId}`;
-    }
-    return 'Reinvent Strategy - Citibank Account';
+  const handleUserMenuToggle = (_event: React.MouseEvent, position: { x: number; y: number }) => {
+    setUserMenuPosition(position);
+    setIsUserMenuOpen((prev) => !prev);
   };
 
-  const sessionTitle = getSessionTitle();
+  const handleCloseUserMenu = () => {
+    setIsUserMenuOpen(false);
+  };
+
+  const handleLogout = () => {
+    setIsUserMenuOpen(false);
+    logout();
+  };
+
+  const handleSettings = () => {
+    setIsUserMenuOpen(false);
+    console.info('Navigate to settings');
+  };
+
+  const handleHelpSupport = () => {
+    setIsUserMenuOpen(false);
+    console.info('Navigate to help & support');
+  };
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
+        setIsUserMenuOpen(false);
+      }
+    };
+    if (isUserMenuOpen) document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isUserMenuOpen]);
+
+  // Get messages from session
+  const messages = session?.messages || [];
 
   return (
     <RightPanelProvider>
       <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
         <Header isFixed={false} />
-        {!isCanvasFullscreen && <Sidebar />}
+        {!isCanvasFullscreen && (
+          <div className="h-[calc(92vh)] mr-spacing-md">
+            <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
+          </div>
+        )}
         <div className="app-shell__main">
           <Canvas
             isLoading={isLoading}
             error={error}
             onRetry={retry}
-            sessionTitle={sessionTitle}
             onFullscreenToggle={handleFullscreenToggle}
             canvasState={session?.canvasState}
           />
@@ -223,30 +254,41 @@ const AppShellInner: React.FC = () => {
                 onMetadataSubmit: handleMetadataSubmit,
                 projectId: session?.projectId,
                 chatSessionId: session?.sessionId,
-                onAddFileUploadMessages: addFileUploadMessages,
-                onStartUploadStream: startUploadStream,
-                processSSEMessage,
-                clearUploadStreaming,
-                onFailUploadStream: failUploadStream,
-                onAppendPPTArtifact: appendPPTArtifactMessage,
               }}
             />
           )}
         </div>
       </div>
+      {isUserMenuOpen && (
+        <div ref={userMenuRef}>
+          <UserMenu
+            position={userMenuPosition}
+            onClose={handleCloseUserMenu}
+            onLogout={handleLogout}
+            onSettings={handleSettings}
+            onHelpSupport={handleHelpSupport}
+          />
+        </div>
+      )}
     </RightPanelProvider>
   );
 };
 
 /**
- * App shell with strategy flow store (single source of truth) and channel (chat → store).
+ * App shell with unified journey flow context.
+ * Journey flow actions (e.g. initialize flow) are handled directly by consumers
+ * via useStrategyFlowStore.
  */
-const AppShell: React.FC = () => (
-  <StrategyFlowStoreProvider>
-    <StrategyFlowChannelProvider>
-      <AppShellInner />
-    </StrategyFlowChannelProvider>
-  </StrategyFlowStoreProvider>
-);
+const AppShell: React.FC = () => {
+  return (
+    <StrategyFlowStoreProvider>
+      <StrategyFlowChannelProvider>
+        <ConversationTitleProvider>
+          <AppShellInner />
+        </ConversationTitleProvider>
+      </StrategyFlowChannelProvider>
+    </StrategyFlowStoreProvider>
+  );
+};
 
 export default AppShell;

@@ -1,16 +1,15 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 // Using static mock projects for sidebar to avoid runtime API errors
 import { useAuth } from '../auth/hooks/useAuth';
 import folderCheckIcon from '../icons/folder-check.svg';
-import { ROUTE_PATHS } from '../router/routes';
 
 const AVATAR_IMAGE = '/images/user_avatar.svg';
 const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
-const SIDEBAR_LOGO = '/images/reinventLogo.svg';
+const _SIDEBAR_LOGO = '/images/reinventLogo.svg';
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
@@ -52,12 +51,12 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const menuItems = [
     { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
     { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
-    // { id: 'Actions', label: 'Actions', iconSrc: '/images/clipboard.svg' },
+    { id: 'Worklist', label: 'Worklist', iconSrc: '/images/clipboard.svg' },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
     // { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
     // { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
-    { id: 'Agent Marketplace', label: 'Agent Marketplace', iconSrc: '/images/grid.svg' },
-    // { id: 'Start Chat', label: 'Start Chat', iconSrc: '/images/message-plus.svg' },
+    { id: 'Marketplace', label: 'Marketplace', iconSrc: '/images/grid.svg' },
+    { id: 'Collection', label: 'Collection', iconSrc: '/images/menu-collection.svg' },
   ];
 
   const handleToggle = () => {
@@ -150,8 +149,8 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
         transition-all duration-[var(--transition-slow)] ease-in-out
         ${
           isCollapsed
-            ? 'w-[var(--size-sidebar-collapsed)] border-none bg-transparent'
-            : 'w-[var(--size-sidebar-expanded)] bg-[var(--color-bg-white)] border-r border-[var(--color-border-light)]'
+            ? 'w-[var(--size-sidebar-collapsed)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-lg'
+            : 'w-[var(--size-sidebar-expanded)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-lg'
         }
       `}
     >
@@ -162,32 +161,13 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           ${
             isCollapsed
               ? 'w-[62px] py-[var(--spacing-md)] mx-[var(--spacing-md)] my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
-              : 'px-[var(--spacing-md)]'
+              : 'pt-[var(--spacing-sm)] px-[var(--spacing-md)]'
           }
         `}
       >
-        {!isCollapsed && (
-          <div className="flex-shrink-0 bg-[var(--color-bg-white)] pt-[var(--spacing-md)] pb-[var(--spacing-sm)] mt-0 mb-0">
-            <Link
-              to={ROUTE_PATHS.HOME}
-              className="flex items-center gap-[var(--spacing-sm)] text-[var(--color-text-primary)]"
-              aria-label="Reinvention.AI home"
-            >
-              <img
-                src={SIDEBAR_LOGO}
-                alt=""
-                className="h-[var(--size-header-logo)] w-auto"
-                aria-hidden
-              />
-              <span className="text-[var(--font-size-h3)] font-normal text-[var(--color-text-primary)]">
-                <span className="font-semibold">RE</span>INVENTION.AI
-              </span>
-            </Link>
-          </div>
-        )}
         <div
           className={`
-            flex-1 flex flex-col gap-[var(--spacing-2xs)] w-full min-h-0 overflow-y-auto overflow-x-hidden pt-[16px]
+            flex-1 flex flex-col w-full min-h-0 overflow-y-auto overflow-x-hidden p-[var(--spacing-sm)]
             [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent]
             [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent
             [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full
@@ -204,7 +184,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               className={`
                 sidebar-nav-item flex items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)] cursor-pointer
                 transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
-                ${isCollapsed ? 'justify-center p-0 self-center' : 'px-0 py-[4px]'}
+                ${isCollapsed ? 'justify-center p-0 self-center' : 'py-[calc(var(--spacing-sm)+var(--spacing-xs))] px-[var(--spacing-sm)]'}
                 ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-[var(--color-bg-muted)]'}
               `}
               onClick={() => setActiveItem(item.id)}
@@ -238,7 +218,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               <span
                 className={`
                   text-[14px] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
-                  ${activeItem === item.id ? 'font-normal text-[var(--color-black)]' : 'font-normal text-[var(--color-text-secondary)]'}
+                  ${activeItem === item.id ? 'font-medium text-[var(--color-black)]' : 'font-normal text-[var(--color-text-secondary)]'}
                   ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
                 `}
               >
@@ -249,7 +229,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
 
           {!isCollapsed && (
             <>
-              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
                   className="flex items-center px-[var(--spacing-sm)] text-[var(--font-size-sidebar-section)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
@@ -280,7 +260,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   </svg>
                 </button>
                 {isProjectsOpen && (
-                  <div className="mt-[var(--spacing-xs)] pl-[var(--spacing-sm)]">
+                  <div className="mt-[var(--spacing-xs)]">
                     {projects.length > 0 ? (
                       <div className="flex flex-col gap-[var(--spacing-2xs)]">
                         {projects.map((project) => (
@@ -292,8 +272,8 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                               src={folderCheckIcon}
                               alt=""
                               className="flex-shrink-0"
-                              width={16}
-                              height={16}
+                              width={14}
+                              height={14}
                             />
                             <span className="font-normal truncate block text-[12px] pl-[8px]">
                               {project.project_name}
@@ -311,7 +291,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               </div>
 
               {/* Recent Chats Accordion */}
-              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
                   className="flex items-center px-[var(--spacing-sm)] text-[var(--font-size-sidebar-section)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
@@ -418,29 +398,37 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 ${isCollapsed ? 'justify-center p-0 w-[50px] h-[50px] rounded-[42px]' : 'w-full'}
               `}
             >
-              <div
-                className="p-[4px] rounded-full flex-shrink-0 border border-transparent box-border"
-                style={{
-                  backgroundImage:
-                    'linear-gradient(#fff, #fff), linear-gradient(180deg, rgba(183, 168, 249, 1), rgba(255, 210, 212, 1))',
-                  backgroundOrigin: 'padding-box, border-box',
-                  backgroundClip: 'padding-box, border-box',
-                }}
-              >
-                <div className="w-[calc(var(--size-sidebar-avatar)+5px)] h-[calc(var(--size-sidebar-avatar)+5px)] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
-                  <img
-                    src={AVATAR_IMAGE}
-                    alt="User"
-                    className="absolute inset-0 w-full h-full object-cover rounded-full block"
-                  />
-                  <img
-                    src={ELLIPSE_BORDER_IMAGE}
-                    alt=""
-                    aria-hidden
-                    className="absolute inset-0 w-full h-full object-contain rounded-full pointer-events-none"
-                  />
-                  <div className="absolute bottom-0 right-0 w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full" />
+              <div className={`relative flex-shrink-0 ${isCollapsed ? 'w-[50px] h-[50px]' : ''}`}>
+                <div
+                  className="relative w-[42px] h-[42px] rounded-full border border-transparent box-border"
+                  style={{
+                    backgroundImage:
+                      'linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255)), linear-gradient(rgb(183, 168, 249), rgb(255, 210, 212))',
+                    backgroundOrigin: 'padding-box, border-box',
+                    backgroundClip: 'padding-box, border-box',
+                  }}
+                >
+                  <div
+                    className="absolute rounded-full bg-[var(--color-bg-muted)] flex items-center justify-center overflow-hidden"
+                    style={{ width: '35px', height: '35px', top: '2px', right: '2px' }}
+                  >
+                    <img
+                      src={AVATAR_IMAGE}
+                      alt="User"
+                      className="absolute inset-0 w-full h-full object-cover rounded-full block"
+                    />
+                    <img
+                      src={ELLIPSE_BORDER_IMAGE}
+                      alt=""
+                      aria-hidden
+                      className="absolute inset-0 w-full h-full object-contain rounded-full pointer-events-none"
+                    />
+                  </div>
                 </div>
+                <div
+                  className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
+                  style={{ top: '7px', right: isCollapsed ? '8px' : 0 }}
+                />
               </div>
               <div
                 className={`

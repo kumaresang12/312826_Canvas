@@ -63,7 +63,35 @@ function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
       }, 100);
       return () => clearTimeout(id);
     }
+    return undefined;
   }, [nodeCount, fitView]);
+  return null;
+}
+
+const STEP_CONFIG_VIEW_ZOOM = 0.7;
+
+/** When step config is opened, fit view at 70% zoom so the flow stays visible and not overlapped by the panel. */
+function FitViewWhenStepConfigOpened() {
+  const { fitView } = useReactFlow();
+  const { activeStepId } = useRightPanel();
+  const prevActiveRef = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (activeStepId && activeStepId !== prevActiveRef.current) {
+      prevActiveRef.current = activeStepId;
+      const id = setTimeout(() => {
+        fitView({
+          padding: 0.2,
+          maxZoom: STEP_CONFIG_VIEW_ZOOM,
+          minZoom: 0.25,
+          duration: 300,
+        });
+      }, 150);
+      return () => clearTimeout(id);
+    }
+    if (!activeStepId) {
+      prevActiveRef.current = undefined;
+    }
+  }, [activeStepId, fitView]);
   return null;
 }
 
@@ -377,6 +405,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         className="journey-flow-react-flow"
       >
         <FitViewAfterLoad nodeCount={nodes.length} />
+        <FitViewWhenStepConfigOpened />
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />
         <Controls showInteractive={false} />
       </ReactFlow>
