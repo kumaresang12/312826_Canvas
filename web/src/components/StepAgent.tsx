@@ -230,13 +230,9 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
                   </Typography>
                 </div>
                 <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
-                  <Typography
-                    variant="body-sm"
-                    as="span"
-                    className="text-indigo-950 text-xs font-medium font-['Graphik'] leading-6"
-                  >
+                  <div className="justify-start text-indigo-950 text-xs font-medium font-['Graphik'] leading-6">
                     {model.price}
-                  </Typography>
+                  </div>
                   <Typography
                     variant="body-sm"
                     as="span"
@@ -327,7 +323,10 @@ const AgentDetailsHeader: FC<{
   </div>
 );
 
-const AgentSummaryCard: FC<{ model: AgentViewModel }> = ({ model }) => (
+const AgentSummaryCard: FC<{ model: AgentViewModel; onMapAgent?: () => void }> = ({
+  model,
+  onMapAgent,
+}) => (
   <div className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between sm:gap-spacing-md">
       <div className="flex items-start gap-spacing-sm">
@@ -351,27 +350,25 @@ const AgentSummaryCard: FC<{ model: AgentViewModel }> = ({ model }) => (
             Genwizard
           </Typography>
         </div>
-        {model.price && (
-          <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
-            <Typography
-              variant="body-sm"
-              as="span"
-              className="text-indigo-950 text-xs font-medium font-['Graphik'] leading-6"
-            >
-              {model.price}
-            </Typography>
-            <Typography
-              variant="body-sm"
-              as="span"
-              className="text-zinc-500 text-[10px] font-normal font-['Graphik'] leading-5"
-            >
-              Per Month
-            </Typography>
+        <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
+          <div className="justify-start text-indigo-950 text-xs font-medium font-['Graphik'] leading-6">
+            {model.price}
           </div>
-        )}
-        <div className="inline-flex h-10 items-center rounded bg-[#35aab4] px-4 text-white text-sm font-['Graphik'] leading-5">
-          Map Agent
+          <Typography
+            variant="body-sm"
+            as="span"
+            className="text-zinc-500 text-[10px] font-normal font-['Graphik'] leading-5"
+          >
+            Per Month
+          </Typography>
         </div>
+        <button
+          type="button"
+          onClick={onMapAgent}
+          className="inline-flex h-10 items-center justify-start rounded bg-[#35aab4] px-4 text-white text-xs font-medium font-['Graphik'] transition hover:opacity-90"
+        >
+          Map Agent
+        </button>
       </div>
     </div>
   </div>
@@ -537,7 +534,7 @@ const AgentDetails: FC<{
   <div className="rounded-md border border-border-default bg-bg-elevated shadow-sm">
     <AgentDetailsHeader onClose={onClose} onUse={onUse} />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
-      <AgentSummaryCard model={model} />
+      <AgentSummaryCard model={model} onMapAgent={onUse} />
       <div className="mt-spacing-md">
         <AgentTabs activeTab={activeTab} onChange={onTabChange} />
         {activeTab === 'profile' ? (

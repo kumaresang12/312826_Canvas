@@ -1,4 +1,3 @@
-import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -193,17 +192,13 @@ const StepsList: FC<StepsListProps> = ({
         <div className="flex items-center justify-between gap-2 pt-2">
           <div className="flex items-center gap-2">
             <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-            <Typography
-              variant="body-md"
-              as="h3"
-              className="text-text-primary font-[var(--font-weight-h3)]"
-            >
+            <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-4">
               {overviewFormData?.stepName?.trim()
                 ? overviewFormData.stepName
                 : step
                   ? getStepDisplayTitle(step)
                   : ''}
-            </Typography>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">

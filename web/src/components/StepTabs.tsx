@@ -1,4 +1,3 @@
-import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 
 import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
@@ -27,26 +26,25 @@ const StepTabs: FC<StepTabsProps> = ({
 
   if (orientation === 'vertical') {
     return (
-      <div className="flex flex-col">
+      <div className="flex flex-col relative">
+        {activeTab && (
+          <div className="absolute w-96 h-[920px] origin-top-left rotate-180 bg-white border border-zinc-200 pointer-events-none -z-10" />
+        )}
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => onTabChange(tab.id)}
             className={`relative flex items-center justify-between w-[220px] pl-4 pr-3 py-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)] ${
               activeTab === tab.id
-                ? '!bg-[var(--color-bg-muted)] !text-black font-semibold z-10'
+                ? '!bg-[var(--color-bg-muted)] z-10'
                 : 'text-[var(--color-text-secondary)] font-normal'
             }`}
             aria-pressed={activeTab === tab.id}
           >
             {activeTab === tab.id ? (
-              <Typography
-                variant="body-md"
-                as="h3"
-                className="truncate text-text-primary font-[var(--font-weight-h3)]"
-              >
+              <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-6">
                 {tab.label}
-              </Typography>
+              </div>
             ) : (
               <span className="truncate">{tab.label}</span>
             )}
@@ -76,18 +74,14 @@ const StepTabs: FC<StepTabsProps> = ({
             aria-pressed={activeTab === tab.id}
             className={`relative py-3 px-0 bg-transparent border-0 border-b-2 cursor-pointer text-sm outline-none -mb-px whitespace-nowrap transition-colors duration-200 ${
               activeTab === tab.id
-                ? '!bg-[var(--color-bg-muted)] !border-b-sky-500 !text-black font-semibold z-10'
+                ? '!bg-[var(--color-bg-muted)] !border-b-sky-500 z-10'
                 : 'border-b-transparent text-[var(--color-text-secondary)] font-normal'
             }`}
           >
             {activeTab === tab.id ? (
-              <Typography
-                variant="body-md"
-                as="h3"
-                className="text-text-primary font-[var(--font-weight-h3)]"
-              >
+              <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-6">
                 {tab.label}
-              </Typography>
+              </div>
             ) : (
               tab.label
             )}
