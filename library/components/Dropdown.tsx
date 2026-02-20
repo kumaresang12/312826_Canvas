@@ -603,7 +603,7 @@ export const Dropdown: React.FC<DropdownProps> = ({
           flex items-center justify-between
           transition-colors duration-150
           focus:outline-none focus:ring-2 focus:ring-border-focus focus:ring-offset-2
-          ${disabled ? 'opacity-60 cursor-not-allowed bg-bg-muted' : 'cursor-pointer hover:border-border-focus'}
+          ${disabled ? 'opacity-60 cursor-not-allowed bg-bg-muted' : `cursor-pointer ${!isOpen ? 'hover:border-border-focus' : ''}`}
           ${isOpen ? 'border-border-focus ring-2 ring-border-focus ring-offset-0' : ''}
         `}
       >

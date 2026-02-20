@@ -49,7 +49,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const sidebarRef = useRef<HTMLDivElement>(null);
 
   const menuItems = [
-    { id: 'AI Starters', label: 'AI Starters', iconSrc: '/images/star.svg' },
+    { id: 'New Chat', label: 'New Chat', iconSrc: '/images/star.svg' },
     { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
     { id: 'Worklist', label: 'Worklist', iconSrc: '/images/clipboard.svg' },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
@@ -143,14 +143,14 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       data-testid="sidebar-container"
       data-collapsed={isCollapsed}
       className={`
-        sidebar-container group overflow-visible h-full min-h-0
+        sidebar-container group overflow-visible h-[90vh] min-h-0
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
         col-[1] row-[2] self-stretch
         transition-all duration-[var(--transition-slow)] ease-in-out
         ${
           isCollapsed
-            ? 'w-[var(--size-sidebar-collapsed)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-lg'
-            : 'w-[var(--size-sidebar-expanded)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-lg'
+            ? 'w-[64px] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
+            : 'w-[var(--size-sidebar-expanded)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
         }
       `}
     >
@@ -160,7 +160,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
           ${
             isCollapsed
-              ? 'w-[62px] py-[var(--spacing-md)] mx-[var(--spacing-md)] my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              ? 'w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
               : 'pt-[var(--spacing-sm)] px-[var(--spacing-md)]'
           }
         `}

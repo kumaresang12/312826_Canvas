@@ -99,11 +99,7 @@
   height: 20px;
 }
 
-/* Sidebar nav: icons at 28×28px */
-.sidebar-container .svg-icon {
-  width: 28px;
-  height: 28px;
-}
+
 
 /* Sidebar nav item: fixed size when collapsed so hover/active/focus don’t shift layout */
 .sidebar-container[data-collapsed='true'] .sidebar-nav-item {
