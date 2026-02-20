@@ -1,21 +1,23 @@
 """Service for handling artifact-related operations."""
 
 import asyncio
-import contextlib
 import json
 import logging
 import tempfile
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
 from functools import partial
-from typing import BinaryIO
+import io
+from typing import Any, cast
 from uuid import UUID
 
 import httpx
 from fastapi import HTTPException, status
 
 from app.core.config import settings
-from app.db.postgres import get_connection
+from sqlmodel import Session, select
+from app.db.engine import engine
+from app.db.models import ChatSession
 from app.services.chat_service import stream_and_log_chat_completion
 from app.utils.minio_client import MinioClient, build_object_path
 
@@ -51,33 +53,49 @@ class ArtifactService:
         self.bucket_name = settings.minio_bucket_name
 
     @staticmethod
-    def validate_chat_session_exists(chat_id: str, project_id: str) -> None:
-        """Verify a chat_session record exists for the given chat_id and project_id.
+    def validate_chat_session_exists(chat_id: str, project_id: str | None = None) -> None:
+        """Verify a chat_session record exists for the given chat_id.
 
-        Raises:
-            HTTPException(404): If no matching chat session is found.
+        If `project_id` is provided, validate the chat session exists for that
+        project as well. Raises HTTPException(404) if no matching chat session is
+        found.
         """
-        conn = None
         try:
-            conn = get_connection()
-            with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT 1 FROM chat_session WHERE chat_id = %s AND project_id = %s LIMIT 1",
-                    (chat_id, project_id),
-                )
-                if cur.fetchone() is None:
-                    raise HTTPException(
-                        status_code=status.HTTP_404_NOT_FOUND,
-                        detail=(
+            with Session(engine) as session:
+                stmt = select(ChatSession).where(ChatSession.chat_id == UUID(chat_id))
+                if project_id:
+                    try:
+                        proj_uuid = UUID(project_id)
+                    except Exception:
+                        proj_uuid = None
+                    if proj_uuid:
+                        stmt = stmt.where(ChatSession.project_id == proj_uuid)
+
+                result = session.exec(stmt).first()
+                if result is None:
+                    if project_id:
+                        detail = (
                             f"No chat session found for chat_id='{chat_id}' "
                             f"and project_id='{project_id}'. "
                             "Cannot upload artifacts to a non-existing chat session."
-                        ),
+                        )
+                    else:
+                        detail = (
+                            f"No chat session found for chat_id='{chat_id}'. "
+                            "Cannot upload artifacts to a non-existing chat session."
+                        )
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail=detail,
                     )
-        finally:
-            if conn is not None:
-                with contextlib.suppress(Exception):
-                    conn.close()
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error("Error validating chat session existence: %s", e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to validate chat session.",
+            ) from e
 
     async def upload_document(
         self,
@@ -86,7 +104,7 @@ class ArtifactService:
         content_type: str,
         tenant_id: str,
         user_id: str,
-        project_id: str,
+        project_id: str | None,
         chat_id: str,
     ) -> AsyncGenerator[str, None]:
         """Upload a document to MinIO and Enterprise Memory, then stream IH response.
@@ -179,7 +197,7 @@ class ArtifactService:
         async for event in stream_and_log_chat_completion(
             message="",
             chat_id=UUID(chat_id),
-            project_id=UUID(project_id),
+            project_id=UUID(project_id) if project_id else None,
             tenant_id=tenant_id,
             user_id=user_id,
             documents=documents,
@@ -198,18 +216,21 @@ class ArtifactService:
         - {"ingestions": [{"ingestion_id": "..."}]}
         """
         if "ingestion_id" in em_response:
-            return em_response["ingestion_id"]
+            val = em_response["ingestion_id"]
+            return val if isinstance(val, str) else None
         if isinstance(em_response.get("data"), dict):
-            return em_response["data"].get("ingestion_id")
+            val = em_response["data"].get("ingestion_id")
+            return val if isinstance(val, str) else None
         ingestions = em_response.get("ingestions", [])
         if len(ingestions) > 0 and isinstance(ingestions[0], dict):
-            return ingestions[0].get("ingestion_id")
+            val = ingestions[0].get("ingestion_id")
+            return val if isinstance(val, str) else None
         return None
 
     async def _send_to_enterprise_memory(
         self,
         tenant_id: str,
-        file_obj: BinaryIO,
+        file_obj: io.IOBase,
         filename: str,
         content_type: str,
         language: str = "en",
@@ -258,11 +279,11 @@ class ArtifactService:
     async def _call_enterprise_memory(
         self,
         tenant_id: str,
-        file_obj: BinaryIO,
+        file_obj: io.IOBase,
         filename: str,
         content_type: str,
         language: str = "en",
-    ) -> dict:
+    ) -> dict[str, Any]:
         """Upload the file to the Enterprise Memory for processing.
 
         ``file_obj`` is a seekable binary file-like object (e.g.
@@ -278,9 +299,7 @@ class ArtifactService:
             "x-productCaller": "canvas-backend",
             # "x-transactionId": "07b5ec60-cc6f-4062-bdd9-857ac93306fd", # TODO: Generate and pass a unique transaction ID for better traceability in logs across systems, Currently Optional since EM can also accept requests without it
         }
-        files = {
-            "files": (filename, file_obj, content_type),
-        }
+        files = cast(Any, {"files": (filename, file_obj, content_type)})
 
         logger.info(
             "Calling Enterprise Memory: POST %s | tenant=%s, language=%s, file=%s",
@@ -291,10 +310,10 @@ class ArtifactService:
         )
 
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post(url, files=files, headers=headers)
+            response = await client.post(url, files=cast(Any, files), headers=headers)
 
         response.raise_for_status()
-        response_data = response.json()
+        response_data = cast(dict[str, Any], response.json())
 
         logger.info(
             "Enterprise Memory responded with status=%d for %s",

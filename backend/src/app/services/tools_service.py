@@ -30,12 +30,16 @@ class ToolsService:
     def __init__(self):
         self.minio_client = _get_minio_client()
 
-    async def generate_ppt(self, project_id: str, chat_id: str) -> dict:
-        """Generate a PowerPoint presentation from a conversation."""
+    async def generate_ppt(self, project_id: str | None, chat_id: str, tenant_id: str) -> dict:
+        """Generate a PowerPoint presentation from a conversation.
+
+        `project_id` is optional; conversation history is retrieved using
+        `tenant_id`.
+        """
 
         try:
             # Fetch full conversation history from the database
-            history = get_conversation_history(chat_id, project_id)
+            history = get_conversation_history(chat_id, tenant_id)
 
             # Build chat history (role + content pairs for the MCP tool)
             chat_history = [
@@ -61,8 +65,9 @@ class ToolsService:
                 )
                 for ref in document_refs
             ]
+            logger.info(f"Document URLs for MCP tool: {document_urls}")
             if not chat_history:
-                raise ValueError("No chat history found for the given chat and project ID")
+                raise ValueError("No chat history found for the given chat ID")
             
             tools_response = await self.invoke_tools_mcp(chat_history, document_urls)
             
@@ -139,7 +144,7 @@ class ToolsService:
                     }
                 }
             }
-
+            logger.info(f"Invoking MCP tool with execution context: {execution_context}")
             result = await target_tool.ainvoke(execution_context)
 
             # Parse result – MCP tools may return a JSON string or dict

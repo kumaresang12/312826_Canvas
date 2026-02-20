@@ -23,8 +23,8 @@ security = HTTPBearer()
 
 @router.post("/generate-ppt", status_code=status.HTTP_200_OK, response_model=GeneratePPTResponse, summary="Generate PPT from conversation")
 async def generate_ppt(
-    project_id: UUID,
     chat_id: UUID,
+    project_id: UUID | None = None,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Generate a PowerPoint presentation from a conversation."""
@@ -37,13 +37,13 @@ async def generate_ppt(
             chat_id,
         )
 
-        # Used for validating ChatSession existence and fetching conversation history
+        # Validate that the chat session exists (project_id is optional)
         artifact_service = ArtifactService()
-
-        artifact_service.validate_chat_session_exists(str(chat_id), str(project_id))
+        # Validate by chat_id only so project_id is not required
+        artifact_service.validate_chat_session_exists(str(chat_id))
 
         tools_service = ToolsService()
-        ppt_response = await tools_service.generate_ppt(str(project_id), str(chat_id))
+        ppt_response = await tools_service.generate_ppt(str(project_id) if project_id else None, str(chat_id), tenant_id)
         return ppt_response
 
     except ValueError as e:

@@ -9,7 +9,6 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
-    ChatSessionGetResponse,
     ChatSessionResponse,
     ChatSessionUpdateRequest,
     ChatStreamRequest,

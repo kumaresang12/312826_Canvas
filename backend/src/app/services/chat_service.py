@@ -2,7 +2,7 @@ import json
 import logging
 import uuid
 from collections.abc import AsyncGenerator
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import UUID
 import re
 import httpx
@@ -12,7 +12,6 @@ from app.api.exceptions import DatabaseError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant
-from app.models.chat import IntegrationHubResponse
 from app.services.journey_service import create_journey
 from app.services.visualization_service import VisualizationService
 
@@ -958,9 +957,6 @@ async def stream_and_log_chat_completion(
                             # Process chat completion chunks with content and journey mode markers
                             if event_data.get("object") == "chat.completion.chunk" and event_data.get("choices"):
                                 delta = event_data["choices"][0].get("delta", {})
-                                finish_reason = event_data["choices"][0].get(
-                                    "finish_reason"
-                                )
 
                                 # Extract content from delta
                                 content = delta.get("content")
@@ -1355,15 +1351,19 @@ def get_conversation_history(
     """
     try:
         with Session(engine) as session:
-            statement = (
+            stmt = (
                 select(ConversationHistory)
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
-                .where(ConversationHistory.user_id == user_id)
-                .order_by(getattr(ConversationHistory, "created_at"))
             )
 
-            result = session.exec(statement)
+            # Only filter by user_id when it's explicitly provided.
+            if user_id is not None:
+                stmt = stmt.where(ConversationHistory.user_id == user_id)
+
+            stmt = stmt.order_by(getattr(ConversationHistory, "created_at"))
+
+            result = session.exec(stmt)
             messages = result.all()
             
             # Convert to dict and exclude raw_content

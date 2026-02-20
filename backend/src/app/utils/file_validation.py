@@ -7,6 +7,7 @@ actual binary signature of the uploaded file.
 from __future__ import annotations
 
 import logging
+from typing import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +37,7 @@ _ZIP_SIGNATURE = b"PK\x03\x04"
 # Mapping from declared MIME type to a validator function.
 # Each validator receives the raw file bytes and returns True if the content
 # matches the expected format.
-_MIME_VALIDATORS: dict[str, callable] = {}
+_MIME_VALIDATORS: dict[str, Callable[[bytes], bool]] = {}
 
 
 def _is_pdf(data: bytes) -> bool:
