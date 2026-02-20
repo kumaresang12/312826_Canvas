@@ -8,11 +8,18 @@ interface HeaderProps {
   className?: string;
   /** When false, logo is hidden (e.g. when sidebar is expanded and shows its own logo). */
   showLogo?: boolean;
+  /** When false, right-side action icons (search, theme, notifications) are hidden (e.g. on login screen). */
+  showRightActions?: boolean;
 }
 
-const Header: React.FC<HeaderProps> = ({ isFixed = true, className, showLogo = true }) => {
+const Header: React.FC<HeaderProps> = ({
+  isFixed = true,
+  className,
+  showLogo = true,
+  showRightActions = true,
+}) => {
   const baseClassName = isFixed
-    ? 'fixed top-0 left-0 right-0 z-50 bg-bg- w-full'
+    ? 'fixed top-0 left-0 right-0 z-50 bg-bg-default w-full'
     : 'app-header w-full';
   const mergedClassName = [baseClassName, className].filter(Boolean).join(' ');
 
@@ -36,75 +43,77 @@ const Header: React.FC<HeaderProps> = ({ isFixed = true, className, showLogo = t
           <div className="flex-1" aria-hidden />
         )}
 
-        <div className="flex items-center gap-[var(--spacing-md)]">
-          <button type="button" aria-label="Search" className={actionButtonClassName}>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="svg-icon"
-              width={20}
-              height={20}
-              aria-hidden="true"
-            >
-              <circle
-                cx="11"
-                cy="11"
-                r="7"
-                stroke="currentColor"
-                strokeWidth="var(--size-header-icon-stroke)"
-              />
-              <path
-                d="M20 20L16.65 16.65"
-                stroke="currentColor"
-                strokeWidth="var(--size-header-icon-stroke)"
-                strokeLinecap="round"
-              />
-            </svg>
-          </button>
-          <button type="button" aria-label="Toggle dark mode" className={actionButtonClassName}>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="svg-icon"
-              width={20}
-              height={20}
-              aria-hidden="true"
-            >
-              <path
-                d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"
-                stroke="currentColor"
-                strokeWidth="var(--size-header-icon-stroke)"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <button type="button" aria-label="Notifications" className={actionButtonClassName}>
-            <svg
-              viewBox="0 0 24 24"
-              fill="none"
-              className="svg-icon"
-              width={20}
-              height={20}
-              aria-hidden="true"
-            >
-              <path
-                d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"
-                stroke="currentColor"
-                strokeWidth="var(--size-header-icon-stroke)"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              <path
-                d="M13.73 21a2 2 0 0 1-3.46 0"
-                stroke="currentColor"
-                strokeWidth="var(--size-header-icon-stroke)"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-        </div>
+        {showRightActions && (
+          <div className="flex items-center gap-[var(--spacing-md)]">
+            <button type="button" aria-label="Search" className={actionButtonClassName}>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                className="svg-icon"
+                width={20}
+                height={20}
+                aria-hidden="true"
+              >
+                <circle
+                  cx="11"
+                  cy="11"
+                  r="7"
+                  stroke="currentColor"
+                  strokeWidth="var(--size-header-icon-stroke)"
+                />
+                <path
+                  d="M20 20L16.65 16.65"
+                  stroke="currentColor"
+                  strokeWidth="var(--size-header-icon-stroke)"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </button>
+            <button type="button" aria-label="Toggle dark mode" className={actionButtonClassName}>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                className="svg-icon"
+                width={20}
+                height={20}
+                aria-hidden="true"
+              >
+                <path
+                  d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"
+                  stroke="currentColor"
+                  strokeWidth="var(--size-header-icon-stroke)"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+            <button type="button" aria-label="Notifications" className={actionButtonClassName}>
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                className="svg-icon"
+                width={20}
+                height={20}
+                aria-hidden="true"
+              >
+                <path
+                  d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 7h18s-3 0-3-7"
+                  stroke="currentColor"
+                  strokeWidth="var(--size-header-icon-stroke)"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M13.73 21a2 2 0 0 1-3.46 0"
+                  stroke="currentColor"
+                  strokeWidth="var(--size-header-icon-stroke)"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        )}
       </div>
     </nav>
   );

@@ -1,22 +1,50 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
+import { ROUTE_PATHS } from '../router/routes';
 
 import Header from './Header';
 import Sidebar from './Sidebar';
 import UserMenu from './UserMenu';
 
+const isPublicRoute = (pathname: string): boolean =>
+  pathname === ROUTE_PATHS.LOGIN ||
+  pathname === ROUTE_PATHS.AUTH_CALLBACK ||
+  pathname === ROUTE_PATHS.LOGOUT ||
+  pathname === ROUTE_PATHS.UNAUTHORIZED;
+
+interface LayoutProps {
+  app?: boolean;
+}
+
 /**
- * Main Layout Component
- * Provides navigation and layout structure for all pages
+ * Single Layout: Header with conditional right actions (hidden on public routes),
+ * and either public content or app layout (sidebar + content).
  */
-const Layout: React.FC = () => {
+const Layout: React.FC<LayoutProps> = ({ app = false }) => {
+  const { pathname } = useLocation();
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { logout } = useAuth();
+
+  // Public routes: Header (logo only, no right icons) + main content
+  if (!app && isPublicRoute(pathname)) {
+    return (
+      <div className="min-h-screen flex flex-col bg-bg-default">
+        <Header isFixed showLogo showRightActions={false} />
+        <main className="flex-1 w-full pt-[var(--size-header-height)]">
+          <Outlet />
+        </main>
+      </div>
+    );
+  }
+
+  if (!app) {
+    return <Outlet />;
+  }
 
   const handleSidebarToggle = (collapsed: boolean) => {
     setIsSidebarCollapsed(collapsed);
@@ -34,13 +62,11 @@ const Layout: React.FC = () => {
 
   const handleSettings = () => {
     setIsUserMenuOpen(false);
-    // TODO: Navigate to settings page
     console.info('Navigate to settings');
   };
 
   const handleHelpSupport = () => {
     setIsUserMenuOpen(false);
-    // TODO: Navigate to help & support page
     console.info('Navigate to help & support');
   };
 
@@ -48,33 +74,19 @@ const Layout: React.FC = () => {
     setIsUserMenuOpen(false);
   };
 
-  // Close menu when clicking outside
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
         setIsUserMenuOpen(false);
       }
     };
-
-    if (isUserMenuOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
-
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
-    };
+    if (isUserMenuOpen) document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isUserMenuOpen]);
 
   return (
     <div className="h-screen flex bg-bg-canvas">
-      {/* Sidebar - expanded: full height; collapsed: below header */}
-      <div
-        className={`fixed left-0 overflow-visible ${
-          isSidebarCollapsed
-            ? 'top-[var(--size-header-height)] h-[calc(100vh-var(--size-header-height))]'
-            : 'top-0 h-screen'
-        }`}
-      >
+      <div className="fixed left-0 overflow-visible top-[var(--size-header-height)] h-[calc(92vh)]">
         <Sidebar
           onToggle={handleSidebarToggle}
           onUserMenuToggle={handleUserMenuToggle}
@@ -82,22 +94,17 @@ const Layout: React.FC = () => {
         />
       </div>
 
-      {/* Main Content Area */}
       <div
         className={`flex-1 flex flex-col transition-all duration-300 ${
           isSidebarCollapsed ? 'ml-[5.625rem]' : 'ml-[16.25rem]'
         }`}
       >
-        {/* Navigation Bar - show logo only when sidebar is collapsed (sidebar shows logo when expanded) */}
-        <Header showLogo={isSidebarCollapsed} />
-
-        {/* Main Content Area */}
+        <Header showLogo showRightActions />
         <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>
 
-      {/* User Menu Dropdown */}
       {isUserMenuOpen && (
         <div ref={userMenuRef}>
           <UserMenu
