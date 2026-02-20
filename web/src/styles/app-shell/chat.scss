@@ -35,7 +35,7 @@
 }
 
 .app-chat__header {
-  height: 48px;
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
