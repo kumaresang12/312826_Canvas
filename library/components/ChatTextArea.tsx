@@ -73,7 +73,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       submitButton,
       buttonSize = 'md',
       buttonVariant = 'outlined',
-      buttonClassName = 'inline-flex items-center justify-center transition-all duration-200 outline-none focus:ring-2 focus:ring-offset-2 focus:!ring-border-focus rounded-full !h-8 !w-8 !min-h-8 !min-w-8 !bg-transparent border !border-border-light !text-text-secondary hover:!border-accent-teal hover:!text-accent-teal hover:!bg-transparent active:!bg-transparent [&_svg]:stroke-[var(--color-text-secondary)] [&_svg]:stroke-[1.25px]',
+      buttonClassName = 'inline-flex items-center justify-center transition-all duration-200 outline-none focus:ring-2  rounded-full !h-8 !w-8 !min-h-8 !min-w-8 !bg-transparent border !border-border-light !text-text-secondary hover:!border-accent-teal hover:!text-accent-teal hover:!bg-transparent active:!bg-transparent [&_svg]:stroke-[var(--color-text-secondary)] [&_svg]:stroke-[1.25px]',
       expandedButtonsLayout = 'row',
       stackedLayout = false,
       disableAuxiliaryControls = false,

@@ -104,8 +104,9 @@ export interface StrategyFlowViewProps {
 }
 
 const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
-  const { openStepConfig } = useRightPanel();
+  const { openStepConfig, activeStepId } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
+  const prevActiveStepIdRef = useRef<string | undefined>(undefined);
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
   const [nodes, setNodes] = useState<Node[]>([]);
@@ -237,6 +238,15 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     handleAddStepBelow,
     handleAddStepAtEnd,
   ]);
+
+  // When step config is closed, clear node selection so the step node is no longer visually selected
+  useEffect(() => {
+    const prev = prevActiveStepIdRef.current;
+    prevActiveStepIdRef.current = activeStepId;
+    if (prev !== undefined && activeStepId === undefined) {
+      setNodes((prevNodes) => prevNodes.map((n) => ({ ...n, selected: false })));
+    }
+  }, [activeStepId]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
     setNodes((prev) => applyNodeChanges(changes, prev));

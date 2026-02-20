@@ -76,7 +76,8 @@ const AGENT_OPTIONS: DropdownOption[] = [
 ];
 
 const MODEL_OPTIONS: DropdownOption[] = [
-  { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', value: 'Claude Sonnet 4' },
+  { id: 'auto', label: 'Auto', value: 'Auto' },
+  { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', value: 'Claude Sonnet 4', disabled: true },
   { id: 'gpt-4', label: 'GPT-4', value: 'GPT-4', disabled: true },
   { id: 'gemini-3-flash', label: 'Gemini 3 Flash', value: 'Gemini 3 Flash', disabled: true },
 ];
@@ -87,7 +88,7 @@ const HomePage: React.FC = () => {
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
   const [selectedAgent, setSelectedAgent] = useState('Agent');
-  const [selectedModel, setSelectedModel] = useState('Claude Sonnet 4');
+  const [selectedModel, setSelectedModel] = useState('Auto');
   const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
@@ -321,6 +322,7 @@ const HomePage: React.FC = () => {
           textareaRef={textareaRef}
           placeholder="Ask anything"
           disableAuxiliaryControls={false}
+          leftButtons={[]}
           leftDropdowns={[
             {
               label: 'Agent',
