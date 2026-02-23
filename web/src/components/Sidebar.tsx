@@ -56,7 +56,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     // { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
     // { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
     { id: 'Marketplace', label: 'Marketplace', iconSrc: '/images/grid.svg' },
-    { id: 'Favorites', label: 'Favorites', iconSrc: '/images/menu-collection.svg' },
+    { id: 'Collection', label: 'Collection', iconSrc: '/images/menu-collection.svg' },
   ];
 
   const handleToggle = () => {
