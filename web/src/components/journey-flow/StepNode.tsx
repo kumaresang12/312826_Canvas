@@ -1,6 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdCheck, MdChevronRight, MdError, MdMoreVert } from 'react-icons/md';
+import { MdAdd, MdCheck, MdChevronRight, MdMoreVert, MdPriorityHigh } from 'react-icons/md';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
@@ -104,8 +104,8 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
         }}
       >
-        {/* Top-right badges: green tick for completed, orange exclamation for last step */}
-        {isCompleted && !isLastStep && (
+        {/* Top-right badges: green tick for completed, orange exclamation for last step (current focus) when not completed */}
+        {isCompleted && (
           <div
             className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
             aria-hidden
@@ -113,12 +113,12 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <MdCheck size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {isLastStep && (
+        {isLastStep && !isCompleted && (
           <div
             className="journey-flow-step-node__badge journey-flow-step-node__badge--last"
             aria-hidden
           >
-            <MdError size={BADGE_ICON_SIZE} />
+            <MdPriorityHigh size={BADGE_ICON_SIZE} />
           </div>
         )}
         {selected && SHOW_STEP_MENU && (

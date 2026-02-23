@@ -55,7 +55,7 @@ const edgeTypes: EdgeTypes = {
 function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
   const { fitView } = useReactFlow();
   const prevCountRef = useRef(nodeCount);
-  useEffect((): (() => void) => {
+  useEffect(() => {
     if (nodeCount !== prevCountRef.current) {
       prevCountRef.current = nodeCount;
       const id = setTimeout(() => {
@@ -64,7 +64,6 @@ function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
       }, 100);
       return () => clearTimeout(id);
     }
-    return () => {};
   }, [nodeCount, fitView]);
   return null;
 }
@@ -76,7 +75,7 @@ function FitViewWhenStepConfigOpened() {
   const { fitView } = useReactFlow();
   const { activeStepId } = useRightPanel();
   const prevActiveRef = useRef<string | undefined>(undefined);
-  useEffect((): (() => void) => {
+  useEffect(() => {
     if (activeStepId && activeStepId !== prevActiveRef.current) {
       prevActiveRef.current = activeStepId;
       const id = setTimeout(() => {
@@ -92,7 +91,6 @@ function FitViewWhenStepConfigOpened() {
     if (!activeStepId) {
       prevActiveRef.current = undefined;
     }
-    return () => {};
   }, [activeStepId, fitView]);
   return null;
 }

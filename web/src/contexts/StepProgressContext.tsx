@@ -1,11 +1,9 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-const LLM_SYSTEM_EVENT = 'llm-system-event';
+import { isUuid } from '../utils/journeyFlowTypes';
 
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isUuid = (s: string | undefined | null) =>
-  typeof s === 'string' && s.length > 0 && UUID_REGEX.test(s);
+const LLM_SYSTEM_EVENT = 'llm-system-event';
 
 type LLMSystemEventDetail = {
   event?: string;

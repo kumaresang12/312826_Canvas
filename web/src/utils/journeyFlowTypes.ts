@@ -70,6 +70,13 @@ export interface StrategyFlowStep {
   [key: string]: unknown;
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Returns true if the value is a non-empty string that matches a UUID (e.g. step id). */
+export function isUuid(s: string | undefined | null): boolean {
+  return typeof s === 'string' && s.length > 0 && UUID_REGEX.test(s);
+}
+
 /**
  * Resolve the display name for a step from any common key (title, Step Name, step_name, name, stepName).
  * Use this when mapping API/backend steps or rendering so the canvas always shows a label.

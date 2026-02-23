@@ -7,6 +7,7 @@ import type { AgentPreviewResponse } from '../api/session-api';
 import { useGetAgentPreview } from '../api/session-api';
 import { useStepProgress } from '../contexts/StepProgressContext';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
+import { isUuid } from '../utils/journeyFlowTypes';
 
 /** Extract HTML from visualization API response (data or raw_output). */
 function getHtmlFromPreviewResponse(
@@ -52,10 +53,6 @@ function getHtmlFromPreviewResponse(
 
   return null;
 }
-
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const isUuid = (s: string | undefined | null) =>
-  typeof s === 'string' && s.length > 0 && UUID_REGEX.test(s);
 
 export interface PreviewProps {
   document: StrategyFlowDocument | null;
