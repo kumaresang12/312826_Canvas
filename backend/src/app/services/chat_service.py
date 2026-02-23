@@ -826,7 +826,7 @@ async def stream_and_log_chat_completion(
                                     "phaseTitle": None,
                                     "phaseDescription": None,
                                     "stepNo": f"{current_step}",
-                                    "step_id": step_full_name,
+                                    "step_id": f"Step {current_step}",
                                     "stepName": step_name,
                                     "stepDescription": None,
                                     "stepPre-Requisite": None,
