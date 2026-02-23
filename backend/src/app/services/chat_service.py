@@ -11,7 +11,7 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import DatabaseError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant
+from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant, JourneyChatSession
 from app.services.journey_service import create_journey
 from app.services.visualization_service import VisualizationService
 
@@ -374,6 +374,137 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID 
         raise
 
 
+def get_journey_for_chat(chat_id: UUID) -> tuple[UUID | None, dict | None]:
+    """Return (journey_id, flow) for a journey linked to the given chat, or (None, None).
+
+    This performs a read-only lookup and will not create any new journey.
+    """
+    try:
+        with Session(engine) as session:
+            stmt = select(JourneyChatSession).where(JourneyChatSession.chat_id == UUID(str(chat_id)))
+            res = session.exec(stmt)
+            link = res.first()
+
+            if not link:
+                return None, None
+
+            jid = getattr(link, "journey_id", None)
+            if not jid:
+                return None, None
+
+            draft_stmt = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == jid)
+                .order_by(desc(JourneyDraft.updated_at))
+            )
+            draft = session.exec(draft_stmt).first()
+            flow = draft.flow_json if draft and draft.flow_json else {"steps": []}
+            try:
+                return UUID(str(jid)), flow
+            except Exception:
+                return None, flow
+    except Exception:
+        logger.debug("Could not lookup journey for chat %s", chat_id, exc_info=True)
+        return None, None
+
+
+def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, step_obj: dict, create_if_missing: bool = True, insert_index: int | None = None) -> None:
+    """Append a step to a journey draft with optional creation when missing.
+
+    If create_if_missing is False and no draft exists, the function will log and return.
+    """
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_id)
+                .order_by(desc(JourneyDraft.updated_at))
+            )
+            result = session.exec(statement)
+            draft = result.first()
+            # ensure the incoming step has an updated_at timestamp
+            now_ts = datetime.now(timezone.utc).isoformat()
+            if step_obj is None:
+                step_obj = {}
+            step_obj.setdefault("updated_at", now_ts)
+
+            if draft:
+                flow = draft.flow_json or {}
+                steps = list(flow.get("steps", []) or [])
+
+                # Normalize insert_index
+                if insert_index is not None:
+                    try:
+                        target_idx = max(0, int(insert_index) - 1)
+                    except Exception:
+                        target_idx = None
+                else:
+                    target_idx = None
+
+                # Try to find existing step with matching numeric stepIndex/order
+                matched = None
+                if target_idx is not None:
+                    for es in steps:
+                        try:
+                            es_index = es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order")
+                            if es_index is not None and int(es_index) == int(insert_index):
+                                matched = es
+                                break
+                        except Exception:
+                            continue
+
+                if matched:
+                    # Preserve internal id if present
+                    preserved_id = matched.get("id")
+                    merged = {**matched, **step_obj}
+                    if preserved_id:
+                        merged["id"] = preserved_id
+                    merged.setdefault("updated_at", now_ts)
+                    # Replace matched step
+                    for i, es in enumerate(steps):
+                        if es is matched:
+                            steps[i] = merged
+                            break
+                else:
+                    # Insert at target position if provided, otherwise append
+                    if target_idx is None or target_idx >= len(steps):
+                        steps.append(step_obj)
+                    else:
+                        steps.insert(target_idx, step_obj)
+
+                # Create a new dict for flow to ensure change detection
+                flow_out = dict(flow)
+                flow_out["steps"] = steps
+                draft.flow_json = flow_out
+                draft.updated_at = datetime.now(timezone.utc)
+                session.add(draft)
+                session.commit()
+                return
+
+            if not create_if_missing:
+                logger.warning(
+                    "No existing draft for journey %s and create_if_missing=False; skipping append",
+                    journey_id,
+                )
+                return
+
+            new_draft = JourneyDraft(
+                journey_id=journey_id,
+                project_id=project_id,
+                flow_json={"steps": [step_obj]},
+                flow_metadata={},
+                version=1,
+                status="ACTIVE",
+                is_auto_save=True,
+                updated_at=datetime.now(timezone.utc),
+            )
+            session.add(new_draft)
+            session.commit()
+    except Exception as e:
+        logger.error("Failed to append step to journey draft (ex): %s", e, exc_info=True)
+        raise
+
+
 def format_conversation_context(
     message: str,
     chat_id: UUID,
@@ -597,6 +728,9 @@ async def stream_and_log_chat_completion(
     in_metadata = False
     journey_title = None
     journey_run_completed_flag=False
+    # Journey-building incremental state (for journey_building_context events)
+    journey_building_journey_id: UUID | None = None
+    journey_building_flow: dict | None = None
 
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
@@ -670,6 +804,171 @@ async def stream_and_log_chat_completion(
                                 }
                                 yield f"data: {json.dumps(journey_run_started_event)}\n\n"
                                 continue
+
+                            # Handle incremental journey building events
+                            if event_type == "journey_building_context":
+                                try:
+                                    current_step = int(event_data.get("current_step", 0))
+                                except Exception:
+                                    logger.warning("Invalid current_step in journey_building_context: %s", event_data.get("current_step"))
+                                    continue
+
+                                step_name = event_data.get("step_name") or ""
+                                step_full_name = event_data.get("step_full_name") or f"Step: {current_step}"
+
+                                # Build step object compatible with our flow_json format
+                                step_obj = {
+                                    "id": str(uuid.uuid4()),
+                                    "phaseId": None,
+                                    "parentStepId": None,
+                                    "order": current_step,
+                                    "stepIndex": current_step,
+                                    "phaseTitle": None,
+                                    "phaseDescription": None,
+                                    "stepNo": f"{current_step}",
+                                    "step_id": step_full_name,
+                                    "stepName": step_name,
+                                    "stepDescription": None,
+                                    "stepPre-Requisite": None,
+                                    "count": None,
+                                    "status": "",
+                                    "stepType": "independent",
+                                    "layout": {"rowIndex": current_step},
+                                    "agent": {"name": "", "model": model_used or "", "type": ""},
+                                    "users": [],
+                                    "documents": [],
+                                }
+
+                                # If it's the first step, create a new Journey (and initial draft)
+                                # BUT: avoid creating duplicate journeys for the same chat. If a
+                                # journey already exists for this chat, update its draft instead
+                                # of creating a new journey.
+                                if current_step == 1:
+                                    try:
+                                        found_jid, found_flow = get_journey_for_chat(chat_id)
+                                        if found_jid:
+                                            # Update existing journey draft at step 1 (index 0)
+                                            append_step_to_journey_draft_ex(
+                                                journey_id=found_jid,
+                                                project_id=project_id,
+                                                step_obj=step_obj,
+                                                create_if_missing=True,
+                                                insert_index=1,
+                                            )
+                                            journey_building_journey_id = found_jid
+                                            journey_building_flow = found_flow or {"steps": []}
+                                            # Keep in-memory flow in sync (best-effort)
+                                            steps = journey_building_flow.setdefault("steps", [])
+                                            if len(steps) >= 1:
+                                                steps[0] = step_obj
+                                            else:
+                                                steps.insert(0, step_obj)
+
+                                            updated_event = {
+                                                "type": "system_generated",
+                                                "metadata": {
+                                                    "event": "journey_created",
+                                                    "journey_id": str(journey_building_journey_id),
+                                                    "current_step": current_step,
+                                                    "step": step_obj,
+                                                    "flow": journey_building_flow,
+                                                },
+                                            }
+                                            yield f"data: {json.dumps(updated_event)}\n\n"
+                                        else:
+                                            # No existing journey; create as before
+                                            created = create_journey(
+                                                chat_id=str(chat_id),
+                                                flow_json={"steps": [step_obj]},
+                                                project_id=str(project_id) if project_id else None,
+                                            )
+                                            journey_building_journey_id = UUID(created["journey_id"])
+                                            journey_building_flow = {"steps": [step_obj]}
+
+                                            created_event = {
+                                                "type": "system_generated",
+                                                "metadata": {
+                                                    "event": "journey_created",
+                                                    "journey_id": str(journey_building_journey_id),
+                                                    "current_step": current_step,
+                                                    "step": step_obj,
+                                                    "flow": journey_building_flow,
+                                                },
+                                            }
+                                            yield f"data: {json.dumps(created_event)}\n\n"
+                                    except Exception as e:
+                                        logger.error("Failed to create/update journey for incremental build: %s", e, exc_info=True)
+                                else:
+                                    # Append to existing draft if available. Do NOT create
+                                    # a new draft for out-of-order steps; instead try to
+                                    # find an existing journey linked to this chat and
+                                    # append to that draft. If none exists, skip.
+                                    if journey_building_journey_id:
+                                        try:
+                                            append_step_to_journey_draft_ex(
+                                                journey_id=journey_building_journey_id,
+                                                project_id=project_id,
+                                                step_obj=step_obj,
+                                                create_if_missing=False,
+                                                insert_index=current_step,
+                                            )
+                                            # keep in-memory flow updated
+                                            if journey_building_flow is None:
+                                                journey_building_flow = {"steps": [step_obj]}
+                                            else:
+                                                journey_building_flow.setdefault("steps", []).append(step_obj)
+
+                                            appended_event = {
+                                                "type": "system_generated",
+                                                "metadata": {
+                                                    "event": "journey_created",
+                                                    "journey_id": str(journey_building_journey_id),
+                                                    "current_step": current_step,
+                                                    "step": step_obj,
+                                                    "flow": journey_building_flow,
+                                                },
+                                            }
+                                            yield f"data: {json.dumps(appended_event)}\n\n"
+                                        except Exception as e:
+                                            logger.error("Failed to append step to journey draft: %s", e, exc_info=True)
+                                    else:
+                                        try:
+                                            found_jid, found_flow = get_journey_for_chat(chat_id)
+                                            if found_jid:
+                                                journey_building_journey_id = found_jid
+                                                journey_building_flow = found_flow or {"steps": []}
+                                                try:
+                                                    append_step_to_journey_draft_ex(
+                                                        journey_id=journey_building_journey_id,
+                                                        project_id=project_id,
+                                                        step_obj=step_obj,
+                                                        create_if_missing=False,
+                                                        insert_index=current_step,
+                                                    )
+                                                    journey_building_flow.setdefault("steps", []).append(step_obj)
+                                                    appended_event = {
+                                                        "type": "system_generated",
+                                                        "metadata": {
+                                                            "event": "journey_created",
+                                                            "journey_id": str(journey_building_journey_id),
+                                                            "current_step": current_step,
+                                                            "step": step_obj,
+                                                            "flow": journey_building_flow,
+                                                        },
+                                                    }
+                                                    yield f"data: {json.dumps(appended_event)}\n\n"
+                                                except Exception as e:
+                                                    logger.error("Failed to append step to found journey draft: %s", e, exc_info=True)
+                                            else:
+                                                logger.warning(
+                                                    "Received journey_building_context for step %s but no existing draft found for chat %s; skipping creation per policy",
+                                                    current_step,
+                                                    chat_id,
+                                                )
+                                        except Exception as e:
+                                            logger.error("Error looking up journey for chat %s: %s", chat_id, e, exc_info=True)
+
+                                    continue
                             
                             if journey_run_completed_flag:
                                 if event_type == "content":
