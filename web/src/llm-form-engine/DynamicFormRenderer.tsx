@@ -17,14 +17,21 @@ import { useMetadataFormStore } from './useMetadataFormStore';
 
 interface DynamicFormRendererProps {
   formId: string;
+  messageId?: string;
   onFormSubmit?: (responseText: string) => void;
+    /** For Generate PPT Yes: add user message to chat without calling stream API */
+    onAddUserMessageOnly?: (text: string) => void;
   validationErrors?: ValidationErrors; // Optional validation errors from parent
   isSubmitted?: boolean; // Whether form has been submitted (triggers error border display)
   onConversationTitleDetected?: (title: string) => void; // Callback when ConversationTitle field is detected with its value
   projectId?: string;
   chatSessionId?: string;
-  onAppendPPTArtifact?: (presignedUrl: string) => void;
+  onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onGeneratePPTFailed?: () => void;
+  /** Tool lock: activate when GeneratePPT field renders */
+  onActivateGeneratePPTLock?: (messageId: string) => void;
+  /** Tool lock: release when GeneratePPT button is clicked */
+  onReleaseToolLock?: () => void;
 }
 
 /**
@@ -33,7 +40,9 @@ interface DynamicFormRendererProps {
  */
 export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   formId,
+  messageId,
   onFormSubmit: _onFormSubmit,
+  onAddUserMessageOnly,
   validationErrors: externalErrors,
   isSubmitted = false,
   onConversationTitleDetected,
@@ -41,6 +50,8 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
   chatSessionId,
   onAppendPPTArtifact,
   onGeneratePPTFailed,
+  onActivateGeneratePPTLock,
+  onReleaseToolLock,
 }) => {
   const { state } = useLLMForm();
   const { getInstanceValues, setFieldValue } = useMetadataFormStore();
@@ -63,6 +74,20 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
   // Track if we've already notified about ConversationTitle
   const hasNotifiedRef = useRef(false);
+  // Tool lock: activate when GeneratePPT field renders (ONCE per form mount)
+  const hasActivatedToolLockRef = useRef(false);
+  const hasGeneratePPTField = form.fields.some((f) => f.id === 'GeneratePPT');
+  useEffect(() => {
+    if (
+      hasGeneratePPTField &&
+      messageId &&
+      onActivateGeneratePPTLock &&
+      !hasActivatedToolLockRef.current
+    ) {
+      hasActivatedToolLockRef.current = true;
+      onActivateGeneratePPTLock(messageId);
+    }
+  }, [hasGeneratePPTField, messageId, onActivateGeneratePPTLock]);
 
   // Get instance ID for form state scoping
   const instanceId = form.instanceId || formId;
@@ -203,7 +228,15 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
         const handleGeneratePPTClick = async (optionValue: string) => {
           handleSelect(optionValue);
-          if (optionValue !== 'yes' || !projectId || !chatSessionId || !onAppendPPTArtifact) return;
+          if (optionValue !== 'yes' || !chatSessionId || !onAppendPPTArtifact) return;
+
+          // 1) First: display as user message in chat (no stream API for this generate-ppt flow)
+          onAddUserMessageOnly?.('Yes, Generate PPT');
+
+          // 2) Immediately release tool lock
+          onReleaseToolLock?.();
+
+          // 3) Then: trigger tools API directly (no stream)
           const token = getAccessToken();
           if (!token) {
             onGeneratePPTFailed?.();
@@ -211,7 +244,10 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           }
           window.dispatchEvent(new CustomEvent('assistant-thinking-start'));
           try {
-            const url = `${API_BASE_URL}/v1/tools/generate-ppt?project_id=${encodeURIComponent(projectId)}&chat_id=${encodeURIComponent(chatSessionId)}`;
+            const params = new URLSearchParams();
+            params.set('chat_id', chatSessionId);
+            if (projectId) params.set('project_id', projectId);
+            const url = `${API_BASE_URL}/v1/tools/generate-ppt?${params.toString()}`;
             const response = await fetch(url, {
               method: 'POST',
               headers: { Authorization: `Bearer ${token}` },
@@ -223,10 +259,13 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             const data = (await response.json()) as {
               presigned_url?: string;
               presignedUrl?: string;
+              key?: string;
+              tools_response?: { key?: string };
             };
             const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+            const key = data?.key ?? data?.tools_response?.key;
             if (presignedUrl) {
-              onAppendPPTArtifact(presignedUrl);
+              onAppendPPTArtifact(presignedUrl, key);
             } else {
               onGeneratePPTFailed?.();
             }
