@@ -65,17 +65,28 @@ class VisualizationService:
             "journey_id": getattr(visualization, "journey_id", None)
         }
 
-    def get_visualization_output_by_step_id(self, step_id: UUID) -> Optional[str]:
+    def get_all_visualizations_by_step_id(self, step_id: UUID):
         """
-        Retrieve only the visualization output string for a given step_id.
+        Retrieve all visualizations for a given step_id, ordered by created_at descending.
+        This returns both HTML and Markdown visualizations if they exist.
 
         Args:
-            step_id (UUID): The step ID to fetch the visualization output for.
+            step_id (UUID): The step ID to fetch visualizations for.
 
         Returns:
-            Optional[str]: The visualization output string, or None if not found.
+            List of visualization records with step_id and journey_id, or empty list if not found.
         """
-        result = self.get_latest_visualization_by_step_id(step_id)
-        if result and result["visualization"] and hasattr(result["visualization"], "data"):
-            return result["visualization"].data.get("visualization_output", None)
-        return None
+        statement = select(Visualization).where(Visualization.step_id == step_id).order_by(desc(getattr(Visualization, "created_at")))
+        result = self.db.exec(statement)
+        visualizations = result.all()
+        if not visualizations:
+            return []
+        return [
+            {
+                "visualization": viz,
+                "step_id": getattr(viz, "step_id", None),
+                "journey_id": getattr(viz, "journey_id", None)
+            }
+            for viz in visualizations
+        ]
+

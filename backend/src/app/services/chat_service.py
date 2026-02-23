@@ -253,6 +253,44 @@ def determine_message_type(task_name: str | None) -> str:
     return "chat_message"
 
 
+def _extract_visualization_content(visualization_output: str) -> dict:
+    """Extract HTML and Markdown content from visualization output.
+    
+    Parses the visualization_output JSON string to extract html_content and md_content.
+    
+    Args:
+        visualization_output: JSON string containing visualization data with html_content and md_content
+        
+    Returns:
+        Dictionary with keys:
+            - html_output: Extracted HTML content or None
+            - md_output: Extracted Markdown content or None
+            
+    Example:
+        The visualization_output contains:
+        {"html_content": "...", "md_content": "..."}
+    """
+    html_output = None
+    md_output = None
+    
+    try:
+        if isinstance(visualization_output, str):
+            viz_data = json.loads(visualization_output)
+            if isinstance(viz_data, dict):
+                html_output = viz_data.get("html_content")
+                md_output = viz_data.get("md_content")
+    except (json.JSONDecodeError, TypeError) as e:
+        logger.warning(
+            "Failed to extract visualization content: %s. Using raw output as-is.",
+            e
+        )
+    
+    return {
+        "html_output": html_output,
+        "md_output": md_output
+    }
+
+
 def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
     """Transform workflow data from incoming format to target format.
 
@@ -710,15 +748,14 @@ async def stream_and_log_chat_completion(
                                 and event_type.endswith("_completed")
                                 and "output" in event_data
                             ):
-                                html_output = event_data["output"]
-                                if html_output and isinstance(html_output, str):
-                                    # Log as conversation message
+                                visualization_output = event_data["output"]
+                                if visualization_output and isinstance(visualization_output, str):
                                     message_id = log_conversation_message(
                                         chat_id=chat_id,
                                         project_id=project_id,
                                         tenant_id=tenant_id,
                                         user_id=user_id,
-                                        message=html_output,
+                                        message=visualization_output,
                                         raw_message=json.dumps(event_data),
                                         role="Assistant",
                                         message_type="visualization",
@@ -726,6 +763,16 @@ async def stream_and_log_chat_completion(
                                         minio_bucket_name=minio_bucket_name,
                                         document_path=document_path,
                                     )
+                                    
+                                    # Extract html_output and md_output from visualization_output
+                                    extracted_content = _extract_visualization_content(visualization_output)
+                                    html_output = extracted_content["html_output"]
+                                    md_output = extracted_content["md_output"]
+                                    
+                                    logger.info(
+                                        f"[VIS DEBUG] Extracted content - has_html={html_output is not None}, has_md={md_output is not None}"
+                                    )
+                                    
                                     # Save visualization
                                     journey = None
                                     flow_json = None
@@ -864,23 +911,38 @@ async def stream_and_log_chat_completion(
                                             )
 
                                             if uuid_step is not None:
-                                                vis_service.store_visual_output(
-                                                    message_id=message_uuid,
-                                                    visualization_type="html",
-                                                    visualization_output=html_output,
-                                                    raw_output=event_data,
-                                                    step_id=uuid_step,
-                                                    journey_id=journey_id_val,
-                                                )
+                                                if html_output:
+                                                    vis_service.store_visual_output(
+                                                        message_id=message_uuid,
+                                                        visualization_type="html",
+                                                        visualization_output=html_output,
+                                                        raw_output=event_data,
+                                                        step_id=uuid_step,
+                                                        journey_id=journey_id_val,
+                                                    )
+                                                    logger.info(
+                                                        f"[VIS DEBUG] Saved HTML visualization | message_id={message_uuid}, "
+                                                        f"step_uuid={uuid_step}, journey_id={journey_id_val}"
+                                                    )
+                                                
+                                                if md_output:
+                                                    vis_service.store_visual_output(
+                                                        message_id=message_uuid,
+                                                        visualization_type="markdown",
+                                                        visualization_output=md_output,
+                                                        raw_output=event_data,
+                                                        step_id=uuid_step,
+                                                        journey_id=journey_id_val,
+                                                    )
+                                                    logger.info(
+                                                        f"[VIS DEBUG] Saved Markdown visualization | message_id={message_uuid}, "
+                                                        f"step_uuid={uuid_step}, journey_id={journey_id_val}"
+                                                    )
                                             else:
                                                 logger.warning(
                                                     f"[VIS DEBUG] Visualization not saved: step_id is None (event_data={event_data})"
                                                 )
 
-                                            logger.info(
-                                                f"[VIS DEBUG] Saved visualization | message_id={message_id}, "
-                                                f"step_uuid={step_uuid}, journey_id={journey_id_val}"
-                                            )
                                         visualization_event = {
                                             "type": "system_generated",
                                             "metadata": {
