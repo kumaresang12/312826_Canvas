@@ -24,7 +24,8 @@ interface RightPanelProps {
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
     clearUploadStreaming?: () => void;
     onFailUploadStream?: () => void;
-    onAppendPPTArtifact?: (presignedUrl: string) => void;
+    onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
+    onAddUserMessageOnly?: (content: string) => void;
   };
 }
 
@@ -66,6 +67,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             clearUploadStreaming={chatProps.clearUploadStreaming}
             onFailUploadStream={chatProps.onFailUploadStream}
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
+            onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
           />
         );
 

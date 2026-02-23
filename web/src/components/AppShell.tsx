@@ -112,6 +112,13 @@ const AppShellInner: React.FC = () => {
     sendMessage,
     isStreaming,
     handleMetadataSubmit,
+    addFileUploadMessages,
+    startUploadStream,
+    processSSEMessage,
+    clearUploadStreaming,
+    failUploadStream,
+    appendPPTArtifactMessage,
+    addUserMessageOnly,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -242,6 +249,8 @@ const AppShellInner: React.FC = () => {
             onRetry={retry}
             onFullscreenToggle={handleFullscreenToggle}
             canvasState={session?.canvasState}
+            sessionJourneyId={session?.journeyId}
+            sessionProjectId={session?.projectId}
           />
           {!isCanvasFullscreen && (
             <RightPanel
@@ -254,6 +263,13 @@ const AppShellInner: React.FC = () => {
                 onMetadataSubmit: handleMetadataSubmit,
                 projectId: session?.projectId,
                 chatSessionId: session?.sessionId,
+                onAddFileUploadMessages: addFileUploadMessages,
+                onStartUploadStream: startUploadStream,
+                processSSEMessage,
+                clearUploadStreaming,
+                onFailUploadStream: failUploadStream,
+                onAppendPPTArtifact: appendPPTArtifactMessage,
+                onAddUserMessageOnly: addUserMessageOnly,
               }}
             />
           )}

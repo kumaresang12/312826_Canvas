@@ -87,7 +87,9 @@ interface UseSessionReturn {
   processSSEMessage: (event: SSEMessage) => void;
   clearUploadStreaming: () => void;
   failUploadStream: () => void;
-  appendPPTArtifactMessage: (presignedUrl: string) => void;
+  appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
+  /** Add a user message to chat without calling stream (e.g. for Generate PPT Yes flow) */
+  addUserMessageOnly: (content: string) => void;
 }
 
 /**
@@ -118,6 +120,7 @@ export const useSession = (): UseSessionReturn => {
   const lastErrorStatusRef = useRef<number | null>(null);
   const streamingMessageIdRef = useRef<string | null>(null);
   const initialMessageTriggeredRef = useRef(false);
+   const lastTriggeredSessionIdRef = useRef<string | null>(null);
   const streamingBufferRef = useRef<string>(''); // Accumulate streamed content (for backward compatibility)
   const streamingContentRef = useRef<string>(''); // Track progressive content for reliable appending
   const streamingPartsRef = useRef<MessagePart[]>([]); // Sequential parts preserving stream order
@@ -1117,20 +1120,49 @@ export const useSession = (): UseSessionReturn => {
     });
   }, []);
 
-  const appendPPTArtifactMessage = useCallback((presignedUrl: string) => {
+  const appendPPTArtifactMessage = useCallback((presignedUrl: string, key?: string) => {
+    const fileName = key
+      ? key.split('/').pop()!
+      : (() => {
+          try {
+            const pathname = new URL(presignedUrl).pathname;
+            const lastSegment = pathname.split('/').pop()?.split('?')[0];
+            return lastSegment && lastSegment.endsWith('.pptx')
+              ? lastSegment
+              : 'Generated Presentation.pptx';
+          } catch {
+            return 'Generated Presentation.pptx';
+          }
+        })();
     const pptMessage: ChatMessage = {
       id: `artifact-ppt-${Date.now()}`,
       role: 'assistant',
       type: 'artifact',
       artifactType: 'ppt',
       url: presignedUrl,
-      fileName: 'Generated Presentation.pptx',
+      fileName,
       content: '',
       timestamp: new Date(),
     };
     setSession((prev) => {
       if (!prev) return prev;
       const updated = { ...prev, messages: [...prev.messages, pptMessage] };
+      storeSessionData(updated.sessionId, updated);
+      return updated;
+    });
+  }, []);
+
+  const addUserMessageOnly = useCallback((content: string) => {
+    if (!content.trim()) return;
+    const userMessage: ChatMessage = {
+      id: `user-${Date.now()}`,
+      role: 'user',
+      content: content.trim(),
+      timestamp: new Date(),
+    };
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, messages: [...prev.messages, userMessage] };
       storeSessionData(updated.sessionId, updated);
       return updated;
     });
@@ -1200,43 +1232,35 @@ export const useSession = (): UseSessionReturn => {
 
   // Auto-trigger chatbot with initial message (only once, not on refresh)
   useEffect(() => {
-    // Only trigger if:
-    // - Session is ready
-    // - Initial message exists
-    // - Hasn't been triggered yet
-    // - Message is not already in chat history (prevents re-trigger on refresh)
+   
     if (
-      status === 'ready' &&
-      session?.sessionId &&
-      initialMessage &&
-      !initialMessageTriggeredRef.current
+     status !== 'ready' ||
+      !session?.sessionId ||
+      !initialMessage ||
+      initialMessageTriggeredRef.current
     ) {
-      // Check if message is already in chat history (page refresh scenario)
-      const messageExists = session.messages.some(
-        (msg) => msg.role === 'user' && msg.content === initialMessage
-      );
+      return;
+    }
+ // Already triggered for this session (e.g. effect ran twice with different session objects)
+ if (lastTriggeredSessionIdRef.current === session.sessionId) {
+  return;
+    }
+      // Claim immediately so a second run of this effect (same or next commit) cannot also send
+    initialMessageTriggeredRef.current = true;
+    lastTriggeredSessionIdRef.current = session.sessionId;
 
-      if (!messageExists) {
-        // Trigger chatbot with initial message
-        initialMessageTriggeredRef.current = true;
-        sendMessageWithStream(initialMessage).catch((err) => {
-          console.error('Failed to send initial message:', err);
-          initialMessageTriggeredRef.current = false; // Allow retry on error
-        });
-      } else {
-        // Message already exists, mark as triggered to prevent re-sending
-        initialMessageTriggeredRef.current = true;
-      }
+    const messageExists = session.messages.some(
+      (msg) => msg.role === 'user' && msg.content === initialMessage
+    );
+
+    if (!messageExists) {
+      sendMessageWithStream(initialMessage).catch((err) => {
+        console.error('Failed to send initial message:', err);
+        initialMessageTriggeredRef.current = false;
+        lastTriggeredSessionIdRef.current = null; // Allow retry on error
+      });
     }
   }, [status, session, initialMessage, sendMessageWithStream]);
-
-  // Reset trigger flag when location changes (new navigation from HomePage)
-  useEffect(() => {
-    const stateMessage = (location.state as { initialMessage?: string } | null)?.initialMessage;
-    if (stateMessage) {
-      initialMessageTriggeredRef.current = false;
-    }
-  }, [location.state]);
 
   // Stable location key so effect only re-runs when path/search actually change (avoids object reference churn)
   const locationKey = location.pathname + location.search;
@@ -1249,8 +1273,9 @@ export const useSession = (): UseSessionReturn => {
     if (locationChanged) {
       cancelRequest();
       previousLocationRef.current = locationKey;
-      // Reset trigger flag and loaded session ID on location change
+      // Reset trigger flags and loaded session ID on location change  (allows initial message for new session)
       initialMessageTriggeredRef.current = false;
+      lastTriggeredSessionIdRef.current = null;
       lastLoadedSessionIdRef.current = null;
     }
 
@@ -1340,5 +1365,6 @@ export const useSession = (): UseSessionReturn => {
     clearUploadStreaming,
     failUploadStream,
     appendPPTArtifactMessage,
+    addUserMessageOnly,
   };
 };
