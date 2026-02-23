@@ -26,19 +26,28 @@ const StepTabs: FC<StepTabsProps> = ({
 
   if (orientation === 'vertical') {
     return (
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col relative">
+        {activeTab && (
+          <div className="absolute w-96 h-[920px] origin-top-left rotate-180 bg-white border border-zinc-200 pointer-events-none -z-10" />
+        )}
         {tabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => onTabChange(tab.id)}
-            className={`relative flex items-center justify-between w-[220px] px-3 py-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)] ${
+            className={`relative flex items-center justify-between w-[220px] pl-4 pr-3 py-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)] ${
               activeTab === tab.id
-                ? '!bg-[var(--color-bg-muted)] !text-black font-semibold z-10'
+                ? '!bg-[var(--color-bg-muted)] z-10'
                 : 'text-[var(--color-text-secondary)] font-normal'
             }`}
             aria-pressed={activeTab === tab.id}
           >
-            <span className="truncate">{tab.label}</span>
+            {activeTab === tab.id ? (
+              <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-6">
+                {tab.label}
+              </div>
+            ) : (
+              <span className="truncate">{tab.label}</span>
+            )}
             {activeTab === tab.id && (
               <img
                 src={arrowNarrowRightIcon}
@@ -65,11 +74,17 @@ const StepTabs: FC<StepTabsProps> = ({
             aria-pressed={activeTab === tab.id}
             className={`relative py-3 px-0 bg-transparent border-0 border-b-2 cursor-pointer text-sm outline-none -mb-px whitespace-nowrap transition-colors duration-200 ${
               activeTab === tab.id
-                ? '!bg-[var(--color-bg-muted)] !border-b-sky-500 !text-black font-semibold z-10'
+                ? '!bg-[var(--color-bg-muted)] !border-b-sky-500 z-10'
                 : 'border-b-transparent text-[var(--color-text-secondary)] font-normal'
             }`}
           >
-            {tab.label}
+            {activeTab === tab.id ? (
+              <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-6">
+                {tab.label}
+              </div>
+            ) : (
+              tab.label
+            )}
           </button>
         ))}
       </div>

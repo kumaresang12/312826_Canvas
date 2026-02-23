@@ -1,4 +1,3 @@
-import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
@@ -193,31 +192,16 @@ const StepsList: FC<StepsListProps> = ({
         <div className="flex items-center justify-between gap-2 pt-2">
           <div className="flex items-center gap-2">
             <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-            <Typography
-              variant="body-md"
-              as="h3"
-              className="text-base !font-bold text-text-primary tracking-[-0.16px] leading-[16px]"
-            >
+            <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-4">
               {overviewFormData?.stepName?.trim()
                 ? overviewFormData.stepName
                 : step
                   ? getStepDisplayTitle(step)
                   : ''}
-            </Typography>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
-            {activeTab === 'agent' && (
-              <button
-                type="button"
-                onClick={() => setShowAgentMarketplace(true)}
-                className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
-                style={{ fontFamily: 'Graphik' }}
-              >
-                Explore Agents
-              </button>
-            )}
-
             <button
               type="button"
               onClick={handleSave}
