@@ -11,6 +11,7 @@ import {
 } from '../contexts/JourneyFlowChannelContext';
 import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
 import { RightPanelProvider } from '../contexts/RightPanelContext';
+import { StepProgressProvider } from '../contexts/StepProgressContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
@@ -300,7 +301,9 @@ const AppShell: React.FC = () => {
     <StrategyFlowStoreProvider>
       <StrategyFlowChannelProvider>
         <ConversationTitleProvider>
-          <AppShellInner />
+          <StepProgressProvider>
+            <AppShellInner />
+          </StepProgressProvider>
         </ConversationTitleProvider>
       </StrategyFlowChannelProvider>
     </StrategyFlowStoreProvider>

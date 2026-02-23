@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../../contexts/RightPanelContext';
+import { useStepProgress } from '../../contexts/StepProgressContext';
 import {
   addStepAtEnd,
   copyStep,
@@ -54,7 +55,7 @@ const edgeTypes: EdgeTypes = {
 function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
   const { fitView } = useReactFlow();
   const prevCountRef = useRef(nodeCount);
-  useEffect(() => {
+  useEffect((): (() => void) => {
     if (nodeCount !== prevCountRef.current) {
       prevCountRef.current = nodeCount;
       const id = setTimeout(() => {
@@ -63,7 +64,7 @@ function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
       }, 100);
       return () => clearTimeout(id);
     }
-    return undefined;
+    return () => {};
   }, [nodeCount, fitView]);
   return null;
 }
@@ -75,7 +76,7 @@ function FitViewWhenStepConfigOpened() {
   const { fitView } = useReactFlow();
   const { activeStepId } = useRightPanel();
   const prevActiveRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
+  useEffect((): (() => void) => {
     if (activeStepId && activeStepId !== prevActiveRef.current) {
       prevActiveRef.current = activeStepId;
       const id = setTimeout(() => {
@@ -91,6 +92,7 @@ function FitViewWhenStepConfigOpened() {
     if (!activeStepId) {
       prevActiveRef.current = undefined;
     }
+    return () => {};
   }, [activeStepId, fitView]);
   return null;
 }
@@ -106,12 +108,14 @@ export interface StrategyFlowViewProps {
 const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
   const { openStepConfig, activeStepId } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
+  const { completedSteps } = useStepProgress();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<ReturnType<typeof strategyFlowToReactFlow>['edges']>([]);
   const doc = storeDocument;
+  const completedStepKeys = React.useMemo(() => new Set(completedSteps), [completedSteps]);
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -208,7 +212,9 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
       setEdges([]);
       return;
     }
-    const { nodes: nextNodes, edges: nextEdges } = strategyFlowToReactFlow(doc);
+    const { nodes: nextNodes, edges: nextEdges } = strategyFlowToReactFlow(doc, {
+      completedStepKeys,
+    });
     const nodesWithHandlers = nextNodes.map((n) => {
       if (n.type === 'stepNode') {
         return {
@@ -232,6 +238,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     setEdges(nextEdges);
   }, [
     doc,
+    completedStepKeys,
     handleCopyStep,
     handleDuplicateStep,
     handleDeleteStep,

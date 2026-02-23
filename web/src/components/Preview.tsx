@@ -5,6 +5,7 @@ import { MdCheck } from 'react-icons/md';
 
 import type { AgentPreviewResponse } from '../api/session-api';
 import { useGetAgentPreview } from '../api/session-api';
+import { useStepProgress } from '../contexts/StepProgressContext';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 
 /** Extract HTML from visualization API response (data or raw_output). */
@@ -52,20 +53,9 @@ function getHtmlFromPreviewResponse(
   return null;
 }
 
-const LLM_SYSTEM_EVENT = 'llm-system-event';
-
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isUuid = (s: string | undefined | null) =>
   typeof s === 'string' && s.length > 0 && UUID_REGEX.test(s);
-
-type LLMSystemEventDetail = {
-  event?: string;
-  step_id?: string;
-  step_uuid?: string;
-  stepUuid?: string;
-  step_UUID?: string;
-  [key: string]: unknown;
-};
 
 export interface PreviewProps {
   document: StrategyFlowDocument | null;
@@ -92,13 +82,10 @@ const MAX_VISIBLE_STEPS_WITHOUT_ARROWS = 4;
 
 const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const steps = doc?.steps ?? [];
-
   const getAgentPreview = useGetAgentPreview();
+  const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId, resetProgress } =
+    useStepProgress();
 
-  const [completedSteps, setCompletedSteps] = useState<string[]>([]);
-  const [startedSteps, setStartedSteps] = useState<string[]>([]);
-  const [stepUuidByStepKey, setStepUuidByStepKey] = useState<Record<string, string>>({});
-  const [currentStepId, setCurrentStepId] = useState<string | null>(null);
   const [selectedStepIndex, setSelectedStepIndex] = useState<number>(-1);
 
   const [previewHtml, setPreviewHtml] = useState<string | null>(null);
@@ -129,10 +116,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
     attemptedFetchRef.current = new Set();
     failedFetchCount.current = {};
     userHasSelectedRef.current = false;
-    setCompletedSteps([]);
-    setStartedSteps([]);
-    setStepUuidByStepKey({});
-    setCurrentStepId(null);
+    resetProgress();
     setSelectedStepIndex(-1);
     setPreviewHtml(null);
     previewStepIdRef.current = null;
@@ -140,47 +124,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
     setStepperOverflowed(false);
     setCanScrollLeft(false);
     setCanScrollRight(false);
-  }, [doc]);
-
-  /* -------------------- Listen for step events via llm-system-event -------------------- */
-
-  useEffect(() => {
-    const handler = (e: Event) => {
-      const detail = (e as CustomEvent<LLMSystemEventDetail>).detail;
-      if (!detail?.event) return;
-
-      // Match step events: "step1_started", "step_1_in_progress", "Step: 1_completed", etc.
-      const match = detail.event.match(/step\s*[:_]?\s*(\d+)_(started|in_progress|completed)/i);
-      if (!match) return;
-
-      const stepNumber = parseInt(match[1], 10);
-      const stepKey = `step-${stepNumber}`;
-      const eventType = match[2].toLowerCase();
-
-      const stepUuid =
-        detail.step_UUID ??
-        detail.stepUuid ??
-        detail.step_uuid ??
-        (isUuid(detail.step_id) ? detail.step_id : null) ??
-        null;
-
-      setCurrentStepId(stepUuid);
-      if (stepUuid && isUuid(stepUuid)) {
-        setStepUuidByStepKey((prev) => ({ ...prev, [stepKey]: stepUuid }));
-      }
-
-      // Track started steps (any event means started)
-      setStartedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
-
-      // Track completed steps (only on completion)
-      if (eventType === 'completed') {
-        setCompletedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
-      }
-    };
-
-    window.addEventListener(LLM_SYSTEM_EVENT, handler);
-    return () => window.removeEventListener(LLM_SYSTEM_EVENT, handler);
-  }, []);
+  }, [doc, resetProgress]);
 
   /* -------------------- Stepper items -------------------- */
 

@@ -1,6 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdChevronRight, MdMoreVert } from 'react-icons/md';
+import { MdAdd, MdCheck, MdChevronRight, MdError, MdMoreVert } from 'react-icons/md';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
@@ -36,9 +36,13 @@ function truncateLabelBelow(title: string): string {
  * Step node for horizontal linear flow: icon in center, label below, green border,
  * first node D-shape, green checkmark at top-right. Handles left (target) / right (source).
  */
+const BADGE_ICON_SIZE = 14;
+
 const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
   const isFirst = data.isFirst === true;
+  const isCompleted = data.isCompleted === true;
+  const isLastStep = data.isLastStep === true;
   const [menuOpen, setMenuOpen] = useState(false);
   const { openStepConfig } = useRightPanel();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -100,6 +104,23 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
         }}
       >
+        {/* Top-right badges: green tick for completed, orange exclamation for last step */}
+        {isCompleted && !isLastStep && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
+            aria-hidden
+          >
+            <MdCheck size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {isLastStep && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--last"
+            aria-hidden
+          >
+            <MdError size={BADGE_ICON_SIZE} />
+          </div>
+        )}
         {selected && SHOW_STEP_MENU && (
           <button
             type="button"
@@ -142,7 +163,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               onClick={() => handleMenuAction(opt.key)}
             >
               <span>{opt.label}</span>
-              {opt.hasChevron && (
+              {'hasChevron' in opt && opt.hasChevron && (
                 <MdChevronRight className="journey-flow-step-node__dropdown-chevron" aria-hidden />
               )}
             </button>

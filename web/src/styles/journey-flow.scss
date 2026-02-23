@@ -291,6 +291,31 @@ $journey-flow-step-label-color: var(--color-text-primary);
   flex-shrink: 0;
 }
 
+/* Badge above top-right of step box: green tick (completed) or orange exclamation (last step) */
+.journey-flow-step-node__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-white);
+  z-index: 2;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.journey-flow-step-node__badge--completed {
+  background: var(--color-success);
+}
+
+.journey-flow-step-node__badge--last {
+  background: var(--color-warning, #f59e0b);
+}
+
 /* Label below the step box – outside the step shape */
 .journey-flow-step-node__label-below {
   font-size: 12px;
