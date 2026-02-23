@@ -814,7 +814,6 @@ async def stream_and_log_chat_completion(
                                     continue
 
                                 step_name = event_data.get("step_name") or ""
-                                step_full_name = event_data.get("step_full_name") or f"Step: {current_step}"
 
                                 # Build step object compatible with our flow_json format
                                 step_obj = {
@@ -839,10 +838,6 @@ async def stream_and_log_chat_completion(
                                     "documents": [],
                                 }
 
-                                # If it's the first step, create a new Journey (and initial draft)
-                                # BUT: avoid creating duplicate journeys for the same chat. If a
-                                # journey already exists for this chat, update its draft instead
-                                # of creating a new journey.
                                 if current_step == 1:
                                     try:
                                         found_jid, found_flow = get_journey_for_chat(chat_id)
@@ -899,10 +894,6 @@ async def stream_and_log_chat_completion(
                                     except Exception as e:
                                         logger.error("Failed to create/update journey for incremental build: %s", e, exc_info=True)
                                 else:
-                                    # Append to existing draft if available. Do NOT create
-                                    # a new draft for out-of-order steps; instead try to
-                                    # find an existing journey linked to this chat and
-                                    # append to that draft. If none exists, skip.
                                     if journey_building_journey_id:
                                         try:
                                             append_step_to_journey_draft_ex(
