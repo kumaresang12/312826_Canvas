@@ -48,6 +48,35 @@
   }
 }
 
+.header-gradient-bg {
+  background:
+    linear-gradient(90deg, #F5F8F8 0%, #f9f8f5 52%, #f5f6f5 100%),
+    linear-gradient(166.89deg, rgba(159, 220, 225, 0.14) 15.1%, rgba(239, 227, 203, 0.1) 60.97%);
+}
+
+/* Login page: page background and card visuals */
+.login-page {
+  background-color: #FBFDFC;
+  background-image:
+    radial-gradient(520px 340px at 72% 46%, rgba(217, 164, 57, 0.22) 0%, rgba(217, 164, 57, 0) 70%),
+    radial-gradient(560px 380px at 62% 40%, rgba(70, 175, 184, 0.2) 0%, rgba(70, 175, 184, 0) 70%),
+    linear-gradient(180deg, #FBFDFC 0%, #EFECE5 100%);
+  background-size: auto;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.login-page__row {
+  max-width: 1040px;
+  width: 100%;
+  gap: 120px;
+}
+
+.login-page__left {
+  max-width: 420px;
+  width: 100%;
+}
+
 /* Login page: outer border layers — use token with 30% opacity */
 .login-card-outer,
 .login-card-outer-inner {
@@ -61,39 +90,57 @@
 
 /* Login card wrapper: subtle border and soft box-shadow (from design) */
 .login-card-wrapper {
-  width: 561px;
-  height: 430px;
-  border: 1px solid rgba(223, 231, 232, 0.9);
-  border-radius: 20px;
-  box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
-  background: #ffffff;
+  width: 520px;
+  min-height: 320px;
+  border-radius: 16px;
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #FBFDFC 0%, #EFECE5 100%) padding-box,
+    linear-gradient(135deg, rgba(70, 175, 184, 0.75) 0%, rgba(217, 164, 57, 0.75) 100%) border-box;
+  box-shadow:
+    0 28px 70px rgba(70, 175, 184, 0.12),
+    0 12px 30px rgba(217, 164, 57, 0.09),
+    0 12px 20px rgba(0, 0, 0, 0.05);
 }
 
 /* Inner card content: padding only */
 .login-card-content {
   width: 100%;
-  align-content: center;
-  padding: 88px;
+  height: 100%;
+  padding: 32px 36px 28px;
+  background: transparent;
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.login-card-title {
+  margin: 0 0 28px;
+  font-size: 26px;
+  line-height: 1.35;
+  font-weight: 400;
+  color: #1f2f46;
 }
 
 /* Login page AI-DRIVEN button */
 .login-ai-driven-btn {
   border-radius: var(--radius-2xl) !important;
-  background: var(--color-brand-teal) !important;
+  background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%) !important;
+  color: #FBFDFC !important;
 }
 
 .login-ai-driven-btn:hover {
-  background: var(--color-brand-teal-hover) !important;
+  background: linear-gradient(90deg, #3E9EA6 0%, #C28F2C 100%) !important;
 }
 
 /* Login page submit button */
 .login-submit-btn {
   border-radius: var(--radius-md) !important;
-  background: var(--color-brand-teal) !important;
+  background: linear-gradient(90deg, #9FDCE1 0%, #E6D4A5 100%) !important;
+  color: #FBFDFC !important;
 }
 
 .login-submit-btn:hover {
-  background: var(--color-brand-teal-hover) !important;
+  background: linear-gradient(90deg, #92D1D6 0%, #DDC88F 100%) !important;
 }
 
 .login-submit-btn:disabled {
@@ -114,12 +161,31 @@
   font-weight: 200;
   line-height: 81.394px; /* 104.352% */
   letter-spacing: -3.12px;
+  background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
 }
 
 /* Login page hero subtitle (Reinvent Smarter with AI) */
 .login-hero-subtitle {
   font-size: var(--font-size-h2);
   padding-left: var(--spacing-2xs);
+  color: #5E6A6A;
+}
+
+.login-input {
+  background: #ffffff;
+  border-color: #e8e3d7;
+  border-radius: 10px;
+  padding: 12px 16px;
+  height: 44px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+}
+
+.login-input:focus {
+  border-color: #46AFB8;
+  box-shadow: 0 0 0 2px rgba(70, 175, 184, 0.16);
 }
 
 /* Position overrides (spacing tokens) */
@@ -153,13 +219,49 @@
   background-color: var(--color-bg-muted);
 }
 
+.sidebar-gradient-badge {
+  background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+}
+
 /* Home page: feature card outer wrapper */
 .home-feature-card-wrapper {
   --size-feature-card-text-width: 196px;
   min-width: 324px;
   min-height: 144px;
-  background: var(--color-bg-white);
+  background: transparent;
   filter: var(--filter-feature-card);
+}
+
+/* Home page: background wash */
+.home-page {
+  background-color: #FBFDFC;
+  background-image:
+    radial-gradient(520px 360px at 62% 32%, rgba(70, 175, 184, 0.2) 0%, rgba(70, 175, 184, 0) 72%),
+    radial-gradient(460px 320px at 72% 36%, rgba(217, 164, 57, 0.18) 0%, rgba(217, 164, 57, 0) 70%),
+    linear-gradient(180deg, #FBFDFC 0%, #EFECE5 100%);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+/* Home page: hero gradient text */
+.home-hero-gradient {
+  background: linear-gradient(90deg, #46AFB8 0%, #D9A439 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Home page: feature card gradient border */
+.home-feature-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(#FBFDFC, #FBFDFC) padding-box,
+    linear-gradient(90deg, rgba(70, 175, 184, 0.7) 0%, rgba(217, 164, 57, 0.7) 100%) border-box;
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow:
+    0 14px 40px rgba(70, 175, 184, 0.12),
+    0 8px 18px rgba(217, 164, 57, 0.08);
 }
 
 /* Home page: pagination dot (carousel) */

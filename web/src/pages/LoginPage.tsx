@@ -41,11 +41,11 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="relative flex h-screen w-full min-w-0 flex-col overflow-hidden bg-bg-default">
+    <div className="login-page relative flex h-screen w-full min-w-0 flex-col overflow-hidden">
       <div className="absolute inset-0" />
-      <div className="login-page__main relative z-10 flex flex-1 flex-col items-center justify-center">
-        <div className="login-page__row relative z-10 flex w-full flex-col items-center justify-center lg:flex-row lg:px-spacing-3xl">
-          <div className="login-page__left items-center lg:mr-[360px]">
+      <div className="login-page__main relative z-10 flex flex-1 flex-col items-center justify-center pb-spacing-2xl">
+        <div className="login-page__row relative z-10 flex w-full flex-col items-center justify-center lg:flex-row">
+          <div className="login-page__left items-center">
             <div className="flex w-full flex-col items-start justify-center text-center lg:w-1/2 lg:text-left">
               <div className="login-hero-badge-wrap relative inline-flex items-center">
                 <Button
@@ -56,7 +56,7 @@ const LoginPage: React.FC = () => {
                   AI-DRIVEN
                 </Button>
 
-                <div className="absolute -right-8 -top-2 text-primary">
+                <div className="absolute -right-4 -top-2 text-primary">
                   <img
                     src="/images/re-ai-stars.svg"
                     alt=""
@@ -75,16 +75,16 @@ const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="login-page__right login-card-wrapper flex w-full items-center justify-center py-spacing-xl lg:w-auto">
+          <div className="login-page__right login-card-wrapper flex w-full items-center justify-center py-spacing-lg lg:w-auto">
             <div className="login-card-content relative">
-              <div className="mb-spacing-3xl">
-                <Typography variant="h2" className="mb-spacing-sm font-light !text-text-primary">
+              <div className="mb-spacing-xl">
+                <Typography variant="h2" className="login-card-title">
                   Get Started with AI
                 </Typography>
               </div>
 
               <form
-                className="space-y-6"
+                className="space-y-5"
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSubmit();
@@ -101,8 +101,8 @@ const LoginPage: React.FC = () => {
                     }}
                     onBlur={() => setError(validateEmail(email))}
                     className={`
-                      w-full rounded-lg border px-spacing-md py-3
-                      text-sm sm:text-base md:text-body-md text-text-primary
+                      login-input w-full rounded-lg border px-spacing-md py-2.5
+                      text-base leading-snug text-text-primary
                       focus:outline-none focus:ring-1
                       ${
                         error
@@ -138,7 +138,10 @@ const LoginPage: React.FC = () => {
           </div>
         </div>
       </div>
-      <Typography variant="caption" className="absolute bottom-6 right-8">
+      <Typography
+        variant="caption"
+        className="fixed bottom-[10px] right-[14px] z-20 text-text-caption pointer-events-none"
+      >
         © 2026 Accenture. All rights reserved.
       </Typography>
     </div>

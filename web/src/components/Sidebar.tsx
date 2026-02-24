@@ -1,11 +1,12 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 // Using static mock projects for sidebar to avoid runtime API errors
 import { useAuth } from '../auth/hooks/useAuth';
 import folderCheckIcon from '../icons/folder-check.svg';
+import { ROUTE_PATHS } from '../router/routes';
 
 const AVATAR_IMAGE = '/images/user_avatar.svg';
 const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
@@ -32,7 +33,7 @@ const getCssVarPx = (name: string, fallback: number) => {
 
 const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMenuOpen }) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
-  const [activeItem, setActiveItem] = useState('AI Starters');
+  const [activeItem, setActiveItem] = useState('Dashboard');
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
@@ -46,10 +47,16 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const sidebarRef = useRef<HTMLDivElement>(null);
 
+  useEffect(() => {
+    if (pathname === ROUTE_PATHS.HOME) {
+      setActiveItem('Dashboard');
+    }
+  }, [pathname]);
+
   const menuItems = [
-    { id: 'New Chat', label: 'New Chat', iconSrc: '/images/star.svg' },
     { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
     { id: 'Worklist', label: 'Worklist', iconSrc: '/images/clipboard.svg' },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
@@ -143,7 +150,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       data-testid="sidebar-container"
       data-collapsed={isCollapsed}
       className={`
-        sidebar-container group overflow-visible h-[98%] min-h-0
+        sidebar-container group overflow-visible h-full min-h-0
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
         col-[1] row-[2] self-stretch
         transition-all duration-[var(--transition-slow)] ease-in-out
@@ -157,7 +164,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       {/* Main Content */}
       <div
         className={`
-          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-[98%]
+          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
           ${
             isCollapsed
               ? 'w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
@@ -173,6 +180,24 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
             [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full
           `}
         >
+          {pathname === ROUTE_PATHS.HOME && (
+            <div className="w-full flex justify-center pb-[var(--spacing-sm)] mb-[var(--spacing-sm)] border-b border-[var(--color-border-light)]">
+              <div
+                className="sidebar-gradient-badge flex items-center justify-center w-[34px] h-[34px] rounded-full"
+                aria-hidden="true"
+              >
+                <img
+                  src="/images/star.svg"
+                  alt=""
+                  className="svg-icon"
+                  width={20}
+                  height={20}
+                  style={{ filter: 'brightness(0) invert(1)' }}
+                />
+              </div>
+            </div>
+          )}
+
           {menuItems.map((item) => (
             <button
               key={item.id}
@@ -201,7 +226,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   transition-all duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
                   ${
                     activeItem === item.id
-                      ? 'rounded-full bg-[var(--color-accent-teal)] text-[var(--color-text-inverse)]'
+                      ? 'rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]'
                       : 'text-[var(--color-icon-default)]'
                   }
                 `}

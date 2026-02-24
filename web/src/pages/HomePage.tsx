@@ -19,13 +19,12 @@ import Stars from '/images/stars.svg';
 const BREAKPOINT_MD = 768;
 
 type Feature = { text: string; highlight: string; suffix: string };
-type Slide = { key: string; title: string; tagline: string; features: Feature[] };
+type Slide = { key: string; headline: string; features: Feature[] };
 
 const slides: Slide[] = [
   {
-    key: 'technology',
-    title: 'Technology',
-    tagline: "SEE WHAT'S NEXT. FIRST.",
+    key: 'whats-next',
+    headline: "WHAT'S NEXT.",
     features: [
       {
         text: 'Identify the ',
@@ -41,9 +40,8 @@ const slides: Slide[] = [
     ],
   },
   {
-    key: 'delivery',
-    title: 'Technology',
-    tagline: 'THE FUTURE OF WORK, REINVENTED.',
+    key: 'future-of-work',
+    headline: 'THE FUTURE OF WORK.',
     features: [
       { text: 'Design ', highlight: 'end-to-end solution architectures', suffix: ' in minutes' },
       { text: 'Build ', highlight: 'real applications, AI agents,', suffix: ' and workflows' },
@@ -51,9 +49,8 @@ const slides: Slide[] = [
     ],
   },
   {
-    key: 'execution',
-    title: 'Technology',
-    tagline: 'REINVENT CONTINUOUSLY. REINVENT EVERYWHERE.',
+    key: 'continuously-everywhere',
+    headline: 'CONTINUOUSLY. EVERYWHERE.',
     features: [
       {
         text: 'Find other clients ',
@@ -98,6 +95,10 @@ const HomePage: React.FC = () => {
 
   const handleVoiceButtonClick = (): void => {
     // TODO: Implement voice button click handling.
+  };
+
+  const handlePromptLibraryClick = (): void => {
+    // TODO: Navigate to Prompt Library when route is available.
   };
 
   const handleSubmit = async (): Promise<void> => {
@@ -200,7 +201,7 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-bg-default flex flex-col">
+    <div className="home-page relative h-full w-full overflow-hidden flex flex-col">
       {isFullscreenLoading && (
         <div
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
@@ -221,24 +222,34 @@ const HomePage: React.FC = () => {
         <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[180px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
-        <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
-          <Typography
-            variant="hero"
-            as="h1"
-            className="mb-spacing-sm sm:mb-spacing-md ml-0 pl-0 font-light"
-          >
-            <span className="text-[#1D163D] tracking-hero">Reinvent </span>
-            <span className="bg-accent-teal bg-clip-text text-transparent tracking-hero">
-              {current.title}
-            </span>
-          </Typography>
-          <Typography
-            variant="subheading"
-            className="ml-0 pl-0 text-text-caption uppercase tracking-subheading"
-          >
-            {current.tagline}
-          </Typography>
+      <div className="relative z-10 mx-auto max-w-5xl w-full px-0 pt-[180px] pb-0 flex-1 flex flex-col justify-center min-h-0">
+        <header className="text-left mb-spacing-md sm:mb-spacing-lg">
+          <div className="ml-0 pl-0 flex items-end justify-between gap-spacing-md">
+            <div className="flex items-end gap-[10px] sm:gap-[12px]">
+              <Typography variant="hero" as="h1" className="font-light leading-none">
+                <span className="home-hero-gradient tracking-hero">Reinvent</span>
+              </Typography>
+              <Typography
+                as="p"
+                variant="body-lg"
+                className="text-text-caption text-[18px] leading-[19px] font-normal pb-[7px] sm:pb-[8px] whitespace-nowrap"
+              >
+                {current.headline}
+              </Typography>
+            </div>
+
+            <button
+              type="button"
+              onClick={handlePromptLibraryClick}
+              aria-label="Open Prompt Library"
+              className="inline-flex items-center gap-spacing-xs text-[12px] sm:text-[13px] font-medium text-text-primary hover:text-accent-teal transition-colors pb-[8px]"
+            >
+              <span>Prompt Library</span>
+              <span aria-hidden="true" className="text-accent-teal">
+                -&gt;
+              </span>
+            </button>
+          </div>
         </header>
 
         {/* Carousel: one sheet per slide, with dots at bottom showing number of sheets */}
@@ -295,7 +306,7 @@ const HomePage: React.FC = () => {
                 key={`dot-${i}`}
                 active={i === active}
                 onClick={() => goToSlide(i)}
-                label={`Go to slide ${i + 1}, ${slides[i].title}`}
+                label={`Go to slide ${i + 1}, ${slides[i].headline}`}
               />
             ))}
           </div>
@@ -303,77 +314,77 @@ const HomePage: React.FC = () => {
       </div>
 
       {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
-        <ChatTextArea
-          stackedLayout
-          value={inputValue}
-          onChange={(newValue) => {
-            setInputValue(newValue);
-            // Clear error when user starts typing
-            if (errorMessage) {
-              setErrorMessage(null);
-            }
-          }}
-          onSubmit={handleSubmit}
-          disabled={isFullscreenLoading}
-          textareaRef={textareaRef}
-          placeholder="Ask anything"
-          disableAuxiliaryControls={false}
-          leftButtons={[]}
-          leftDropdowns={[
-            {
-              label: 'Agent',
-              value: selectedAgent,
-              options: AGENT_OPTIONS,
-              onChange: (value) => setSelectedAgent(value),
-            },
-            {
-              label: 'Model',
-              value: selectedModel,
-              render: ({ disabled }) => (
-                <BrainModelMenu
-                  value={selectedModel}
-                  onChange={setSelectedModel}
-                  intelligentDigitalBrain={intelligentDigitalBrain}
-                  onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
-                  reinventionBrain={reinventionBrain}
-                  onReinventionBrainChange={setReinventionBrain}
-                  disabled={disabled}
-                  className="w-auto"
-                  dropdownDirection="auto"
-                />
-              ),
-            },
-          ]}
-          rightButtons={[
-            {
-              icon: LuPlus,
-              ariaLabel: 'Add',
-              onClick: handleAddButtonClick,
-            },
-            {
-              icon: LuMic,
-              ariaLabel: 'Voice',
-              onClick: handleVoiceButtonClick,
-            },
-          ]}
-          submitButton={{
-            icon: LuArrowUp,
-            ariaLabel: 'Send',
-            // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
-          }}
-          expandThreshold={60}
-        />
-        {/* Inline error message */}
-        {errorMessage && (
-          <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
-            {errorMessage}
-          </p>
-        )}
+      <div className="relative z-10 mx-auto w-full px-0 pb-0 flex justify-center">
+        <div className="w-full max-w-2xl">
+          <ChatTextArea
+            stackedLayout
+            value={inputValue}
+            onChange={(newValue) => {
+              setInputValue(newValue);
+              if (errorMessage) {
+                setErrorMessage(null);
+              }
+            }}
+            onSubmit={handleSubmit}
+            disabled={isFullscreenLoading}
+            textareaRef={textareaRef}
+            placeholder="Ask anything"
+            disableAuxiliaryControls={false}
+            leftButtons={[]}
+            leftDropdowns={[
+              {
+                label: 'Agent',
+                value: selectedAgent,
+                options: AGENT_OPTIONS,
+                onChange: (value) => setSelectedAgent(value),
+              },
+              {
+                label: 'Model',
+                value: selectedModel,
+                render: ({ disabled }) => (
+                  <BrainModelMenu
+                    value={selectedModel}
+                    onChange={setSelectedModel}
+                    intelligentDigitalBrain={intelligentDigitalBrain}
+                    onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                    reinventionBrain={reinventionBrain}
+                    onReinventionBrainChange={setReinventionBrain}
+                    disabled={disabled}
+                    className="w-auto"
+                    dropdownDirection="auto"
+                  />
+                ),
+              },
+            ]}
+            rightButtons={[
+              {
+                icon: LuPlus,
+                ariaLabel: 'Add',
+                onClick: handleAddButtonClick,
+              },
+              {
+                icon: LuMic,
+                ariaLabel: 'Voice',
+                onClick: handleVoiceButtonClick,
+              },
+            ]}
+            submitButton={{
+              icon: LuArrowUp,
+              ariaLabel: 'Send',
+            }}
+            expandThreshold={60}
+          />
+
+          {errorMessage && (
+            <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
+              {errorMessage}
+            </p>
+          )}
+        </div>
       </div>
 
       {/* Footer */}
-      <footer className="relative z-10 py-spacing-sm px-spacing-lg">
+      <footer className="relative z-10 py-0 px-0">
         <div className="mx-auto w-full flex justify-end">
           <Typography variant="helper" className="text-text-caption">
             © 2026 Accenture. All rights reserved.
@@ -406,7 +417,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
     <div className="home-feature-card-wrapper rounded-xl p-spacing-sm">
       <button
         onClick={onClick}
-        className="relative h-full rounded-lg border border-accent-teal w-full transition-all hover:shadow-md bg-bg-white"
+        className="home-feature-card relative h-full rounded-lg w-full transition-all hover:shadow-md"
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {

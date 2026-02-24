@@ -24,6 +24,7 @@ interface LayoutProps {
  */
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
+  const isHomeRoute = pathname === ROUTE_PATHS.HOME;
   const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
@@ -88,14 +89,14 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-canvas">
       <Header showLogo showRightActions />
       <div className="flex-1 flex min-h-0 overflow-hidden pt-[var(--size-header-height)]">
-        <div className="flex-shrink-0 overflow-visible h-[98%]">
+        <div className="flex-shrink-0 overflow-visible h-full">
           <Sidebar
             onToggle={handleSidebarToggle}
             onUserMenuToggle={handleUserMenuToggle}
             isUserMenuOpen={isUserMenuOpen}
           />
         </div>
-        <main className="flex-1 min-h-0 overflow-hidden p-spacing-xl">
+        <main className={`flex-1 min-h-0 overflow-hidden ${isHomeRoute ? 'p-0' : 'p-spacing-xl'}`}>
           <Outlet />
         </main>
       </div>
