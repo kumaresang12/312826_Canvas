@@ -478,6 +478,10 @@ export interface VisualizationApiResponse {
   [key: string]: unknown;
 }
 
+interface VisualizationListApiResponse {
+  visualizations: VisualizationApiResponse[];
+}
+
 /**
  * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
  * Use when the stream emit contains step_uuid; response may include journey_id to load the full journey.
@@ -510,7 +514,21 @@ export function useGetVisualizationByStepId() {
       throw new Error(errorMessage);
     }
 
-    return (await response.json()) as VisualizationApiResponse;
+    const data = (await response.json()) as VisualizationApiResponse | VisualizationListApiResponse;
+
+    if ('visualizations' in data && Array.isArray(data.visualizations)) {
+      const htmlVisualization = data.visualizations.find(
+        (item) => item?.visualization_type === 'html'
+      );
+
+      if (!htmlVisualization) {
+        throw new Error('No html visualization found in response');
+      }
+
+      return htmlVisualization;
+    }
+
+    return data as VisualizationApiResponse;
   };
 }
 
