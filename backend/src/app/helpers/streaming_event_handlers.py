@@ -79,6 +79,7 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                     # Persist the incoming step into the existing journey draft
                     append_or_create = context.get("append_or_create_draft")
                     if callable(append_or_create):
+                        
                         try:
                             jid_uuid = UUID(str(existing_jid)) if existing_jid else None
                         except Exception:

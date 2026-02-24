@@ -1,5 +1,6 @@
 import re
 import uuid
+import json
 from typing import Tuple
 from uuid import UUID
 
@@ -58,7 +59,8 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         "users": [],
         "documents": [],
         # include raw agent_matches for later processing
-        "agent_matches": [],
+        # NOTE: stored as a JSON string containing a single object (first match)
+        "agent_matches": "",
         # phase details
         "phase": {"phaseNum": None, "phaseName": None},
     }
@@ -94,10 +96,19 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         # agent matches
         agent_matches = event_payload.get("agent_matches") or event_payload.get("agentMatches")
         if agent_matches and isinstance(agent_matches, list):
-            step["agent_matches"] = agent_matches
+            # store only the first match as a JSON string to simplify downstream handling
+            try:
+                first = agent_matches[0]
+                step["agent_matches"] = json.dumps(first, ensure_ascii=False)
+            except Exception:
+                step["agent_matches"] = ""
+
             # pick best match for `agent` field if available
-            first = agent_matches[0]
-            agent_meta = first.get("agentMetadata") or first.get("agentMetadata") or first.get("agent_metadata")
+            try:
+                agent_meta = first.get("agentMetadata") or first.get("agent_metadata") or first.get("agent_metadata")
+            except Exception:
+                agent_meta = None
+
             if isinstance(agent_meta, dict):
                 step["agent"]["name"] = agent_meta.get("agentName") or agent_meta.get("agent_name") or agent_meta.get("name") or ""
                 step["agent"]["type"] = agent_meta.get("agentType") or agent_meta.get("agent_type") or agent_meta.get("type") or ""

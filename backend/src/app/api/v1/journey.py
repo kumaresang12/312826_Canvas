@@ -155,6 +155,12 @@ async def api_get_journey_draft(
             tenant_id=tenant_id,
             user_id=user_id,
         )
+        # Debug: log draft keys and step count to help frontend rendering issues
+        try:
+            steps = draft.get("flow_json", {}).get("steps") if isinstance(draft, dict) else None
+            logger.debug("api_get_journey_draft: returning draft_id=%s steps_count=%s", draft.get("draft_id") if isinstance(draft, dict) else None, len(steps) if steps is not None else "N/A")
+        except Exception:
+            logger.exception("Failed to inspect draft for debug logging")
         
         return draft
 

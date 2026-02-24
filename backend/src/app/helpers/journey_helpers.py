@@ -122,7 +122,19 @@ def append_or_create_draft(
             if isinstance(obj, dict):
                 out = {}
                 for k, v in obj.items():
-                    out[k] = _sanitize_flow_data(v)
+                    # normalize agent_matches to a JSON string containing a single object
+                    if k == "agent_matches":
+                        try:
+                            if isinstance(v, list) and len(v) > 0:
+                                out[k] = json.dumps(_sanitize_flow_data(v[0]), ensure_ascii=False)
+                            elif isinstance(v, dict):
+                                out[k] = json.dumps(_sanitize_flow_data(v), ensure_ascii=False)
+                            else:
+                                out[k] = _sanitize_flow_data(v)
+                        except Exception:
+                            out[k] = ""
+                    else:
+                        out[k] = _sanitize_flow_data(v)
                 return out
             if isinstance(obj, list):
                 return [_sanitize_flow_data(x) for x in obj]
@@ -157,7 +169,6 @@ def append_or_create_draft(
                 _jid = UUID(str(journey_id))
             except Exception:
                 _jid = journey_id
-            logger.info("append_or_create_draft: normalized journey_id=%s (type=%s)", _jid, type(_jid))
 
             stmt = (
                 select(JourneyDraft)
@@ -166,13 +177,18 @@ def append_or_create_draft(
             )
             result = session.exec(stmt)
             draft = result.first()
-            logger.info("append_or_create_draft: found existing draft=%s", bool(draft))
 
+            # Debug incoming step index if provided
+            try:
+                incoming_idx = None
+                if step_obj is not None:
+                    incoming_idx = step_obj.get('stepIndex') or step_obj.get('order')
+            except Exception:
+                logger.exception("append_or_create_draft: failed to read incoming step index")
             now = datetime.now(timezone.utc)
 
             if draft:
                 flow = draft.flow_json or {}
-                logger.info("append_or_create_draft: raw flow type=%s", type(flow))
                 if isinstance(flow, str):
                     try:
                         flow = json.loads(flow)
@@ -180,8 +196,6 @@ def append_or_create_draft(
                         flow = {"steps": []}
 
                 steps = list(flow.get("steps", []) or [])
-                logger.info("append_or_create_draft: current steps_count=%s steps_ids=%s", len(steps), [s.get('stepIndex') or s.get('order') for s in steps])
-
                 # Determine target index (0-based) from 1-based insert_index
                 target_idx = None
                 if insert_index is not None:
@@ -214,17 +228,12 @@ def append_or_create_draft(
                         if es is matched:
                             steps[i] = merged
                             break
-                    logger.info("append_or_create_draft: matched existing step index=%s", matched.get('stepIndex') or matched.get('order'))
                 else:
                     # Insert at target position if provided, otherwise append
-                    logger.info("append_or_create_draft: target_idx=%s len(steps)=%s", target_idx, len(steps))
                     if target_idx is None or target_idx >= len(steps):
                         steps.append(step_obj)
-                        logger.info("append_or_create_draft: appended step at end; new_count=%s", len(steps))
                     else:
                         steps.insert(target_idx, step_obj)
-                        logger.info("append_or_create_draft: inserted step at pos=%s; new_count=%s", target_idx, len(steps))
-
                 flow_out = dict(flow)
                 flow_out["steps"] = steps
 
@@ -240,7 +249,6 @@ def append_or_create_draft(
                 )
                 session.add(new_draft)
                 session.commit()
-                logger.info("append_or_create_draft: committed new draft (updated existing) for journey_id=%s", _jid)
                 return
 
             # No existing draft: create a new draft with the supplied step
@@ -257,7 +265,6 @@ def append_or_create_draft(
             )
             session.add(new_draft)
             session.commit()
-            logger.info("append_or_create_draft: committed new draft (created new) for journey_id=%s", journey_id)
             return
     except Exception as e:
         logger.error("Failed to append/create draft for journey %s: %s", journey_id, e, exc_info=True)
