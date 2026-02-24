@@ -31,10 +31,10 @@ interface FormMessagePluginProps {
   onAddUserMessageOnly?: (content: string) => void;
   /** Session-level handler for ConversationTitle; when provided, avoids per-message overwrites. */
   onConversationTitleDetected?: (title: string) => void;
-   /** Tool lock: activate when GeneratePPT metadata renders */
-   onActivateGeneratePPTLock?: (messageId: string) => void;
-   /** Tool lock: release when GeneratePPT button is clicked */
-   onReleaseToolLock?: () => void;
+  /** Tool lock: activate when GeneratePPT metadata renders */
+  onActivateGeneratePPTLock?: (messageId: string) => void;
+  /** Tool lock: release when GeneratePPT button is clicked */
+  onReleaseToolLock?: () => void;
 }
 
 /**

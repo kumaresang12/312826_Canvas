@@ -465,7 +465,7 @@ export function useGetJourneyDetails() {
 // VISUALIZATION API (step_uuid → GET /v1/visualization/{step_id})
 // ============================================================================
 
-/** Response shape from GET /v1/visualization/{step_id} */
+/** Response shape from GET /v1/visualization/{step_id} - single visualization object */
 export interface VisualizationApiResponse {
   visualization_id: string;
   message_id?: string | null;
@@ -478,9 +478,24 @@ export interface VisualizationApiResponse {
   [key: string]: unknown;
 }
 
+/** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
+interface VisualizationListApiResponse {
+  visualizations: VisualizationApiResponse[];
+}
+
 /**
  * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
- * Use when the stream emit contains step_uuid; response may include journey_id to load the full journey.
+ *
+ * The backend endpoint returns a wrapper response containing the latest visualization
+ * for each type (html, markdown, etc.) for the given step_id.
+ * This hook extracts and returns only the HTML visualization from the list.
+ *
+ * Authorization: The step_id must belong to the authenticated user's tenant
+ * (enforced on the backend via ConversationHistory join).
+ *
+ * Use this when the stream emit contains step_uuid; the returned visualization
+ * may include journey_id to load the full journey context if needed.
+ *
  */
 export function useGetVisualizationByStepId() {
   const { user } = useAuth();
@@ -510,7 +525,24 @@ export function useGetVisualizationByStepId() {
       throw new Error(errorMessage);
     }
 
-    return (await response.json()) as VisualizationApiResponse;
+    const data = (await response.json()) as VisualizationApiResponse | VisualizationListApiResponse;
+
+    // Backend returns a wrapper with list of visualizations (one per type).
+    // Extract and return only the HTML visualization.
+    if ('visualizations' in data && Array.isArray(data.visualizations)) {
+      const htmlVisualization = data.visualizations.find(
+        (item) => item?.visualization_type === 'html'
+      );
+
+      if (!htmlVisualization) {
+        throw new Error('No html visualization found in response');
+      }
+
+      return htmlVisualization;
+    }
+
+    // Fallback for legacy single-object response (backward compatibility)
+    return data as VisualizationApiResponse;
   };
 }
 

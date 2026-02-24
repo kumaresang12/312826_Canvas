@@ -291,17 +291,76 @@ $journey-flow-step-label-color: var(--color-text-primary);
   flex-shrink: 0;
 }
 
+/* Badge above top-right of step box: green tick (completed) or orange (current step from Step: N_started) */
+.journey-flow-step-node__badge {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-full);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--color-white);
+  z-index: 2;
+  box-shadow: var(--shadow-sm);
+  flex-shrink: 0;
+}
+
+.journey-flow-step-node__badge--completed {
+  background: var(--color-success);
+}
+
+/* Orange badge for step that received Step: N_started (in progress) */
+.journey-flow-step-node__badge--last {
+  background: var(--color-warning, #f59e0b);
+}
+
+/* Wrapper for label + custom tooltip when truncated */
+.journey-flow-step-node__label-below-wrap {
+  position: relative;
+  padding: 8px 4px 0;
+  margin-top: 8px;
+}
+
 /* Label below the step box – outside the step shape */
 .journey-flow-step-node__label-below {
   font-size: 12px;
   font-weight: 500;
   color: $journey-flow-step-label-color;
   text-align: center;
-  padding: 8px 4px 0;
-  margin-top: 8px;
+  padding: 0;
+  margin: 0;
   line-height: 1.3;
   max-width: 100%;
   word-break: break-word;
+}
+
+/* Custom tooltip for truncated step labels – centered under step, clear of border */
+.journey-flow-step-node__label-tooltip {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%) translateY(0);
+  margin-top: 10px;
+  width: 240px;
+  min-width: 180px;
+  max-width: 280px;
+  padding: 8px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: var(--color-text-primary);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border-default);
+  border-radius: 6px;
+  box-shadow: var(--shadow-md);
+  white-space: normal;
+  word-wrap: break-word;
+  overflow-wrap: break-word;
+  z-index: 1000;
+  pointer-events: none;
 }
 
 /* Legacy content (kept for any non-linear usage) */

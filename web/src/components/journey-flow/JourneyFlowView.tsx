@@ -14,6 +14,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../../contexts/RightPanelContext';
+import { useStepProgress } from '../../contexts/StepProgressContext';
 import {
   addStepAtEnd,
   copyStep,
@@ -63,7 +64,6 @@ function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
       }, 100);
       return () => clearTimeout(id);
     }
-    return undefined;
   }, [nodeCount, fitView]);
   return null;
 }
@@ -106,12 +106,14 @@ export interface StrategyFlowViewProps {
 const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
   const { openStepConfig, activeStepId } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
+  const { completedSteps, currentStartedStepKey } = useStepProgress();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
   const [nodes, setNodes] = useState<Node[]>([]);
   const [edges, setEdges] = useState<ReturnType<typeof strategyFlowToReactFlow>['edges']>([]);
   const doc = storeDocument;
+  const completedStepKeys = React.useMemo(() => new Set(completedSteps), [completedSteps]);
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -208,7 +210,10 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
       setEdges([]);
       return;
     }
-    const { nodes: nextNodes, edges: nextEdges } = strategyFlowToReactFlow(doc);
+    const { nodes: nextNodes, edges: nextEdges } = strategyFlowToReactFlow(doc, {
+      completedStepKeys,
+      startedStepKey: currentStartedStepKey,
+    });
     const nodesWithHandlers = nextNodes.map((n) => {
       if (n.type === 'stepNode') {
         return {
@@ -232,6 +237,8 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     setEdges(nextEdges);
   }, [
     doc,
+    completedStepKeys,
+    currentStartedStepKey,
     handleCopyStep,
     handleDuplicateStep,
     handleDeleteStep,
