@@ -2,6 +2,7 @@ import json
 import logging
 import uuid
 from typing import Any, Dict, List, Tuple
+from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 
 logger = logging.getLogger(__name__)
@@ -65,17 +66,42 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
 
     # Use append_or_create_draft provided in context to persist/append step
     created_jid = None
-    # If we don't yet have a journey id, create the journey (persist) so drafts have non-null journey_id
+    # If we don't yet have a journey id, try to lookup an existing journey for this chat first
     if not state.get("journey_building_journey_id"):
         try:
-            jid, sys_event = persist_flow_json_and_emit_event(
-                chat_id=context.get("chat_id"),
-                project_id=context.get("project_id"),
-                flow_json={"steps": [step_obj]},
-            )
-            if jid:
-                created_jid = str(jid)
-                state["journey_building_journey_id"] = created_jid
+            get_journey_for_chat = context.get("get_journey_for_chat")
+            if callable(get_journey_for_chat):
+                existing_jid, existing_flow = get_journey_for_chat(context.get("chat_id"))
+                if existing_jid:
+                    # use existing journey id
+                    state["journey_building_journey_id"] = str(existing_jid)
+                    created_jid = str(existing_jid)
+                    # Persist the incoming step into the existing journey draft
+                    append_or_create = context.get("append_or_create_draft")
+                    if callable(append_or_create):
+                        try:
+                            jid_uuid = UUID(str(existing_jid)) if existing_jid else None
+                        except Exception:
+                            jid_uuid = existing_jid
+                        try:
+                            append_or_create(
+                                journey_id=jid_uuid,
+                                project_id=context.get("project_id"),
+                                step_obj=step_obj,
+                                insert_index=current_step,
+                            )
+                        except Exception as e:
+                            logger.error("Failed to append step to existing journey %s: %s", existing_jid, e, exc_info=True)
+            # If still no journey id, create a new one
+            if not state.get("journey_building_journey_id"):
+                jid, sys_event = persist_flow_json_and_emit_event(
+                    chat_id=context.get("chat_id"),
+                    project_id=context.get("project_id"),
+                    flow_json={"steps": [step_obj]},
+                )
+                if jid:
+                    created_jid = str(jid)
+                    state["journey_building_journey_id"] = created_jid
         except Exception as e:
             logger.error("persist_flow_json_and_emit_event failed while creating initial journey: %s", e, exc_info=True)
     else:
@@ -83,8 +109,15 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
         append_or_create = context.get("append_or_create_draft")
         if callable(append_or_create):
             try:
+                # ensure we pass a UUID object when possible
+                jid_val = state.get("journey_building_journey_id")
+                try:
+                    jid_uuid = UUID(str(jid_val)) if jid_val else None
+                except Exception:
+                    jid_uuid = jid_val
+
                 append_or_create(
-                    journey_id=state.get("journey_building_journey_id"),
+                    journey_id=jid_uuid,
                     project_id=context.get("project_id"),
                     step_obj=step_obj,
                     insert_index=current_step,
@@ -196,7 +229,6 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
 
     Returns a list of SSE event strings to yield and the updated state.
     """
-    logger.info(f"[IH STREAM EVENT] type={event_type} data={event_data}")
     # route
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":

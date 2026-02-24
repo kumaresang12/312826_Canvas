@@ -63,14 +63,6 @@ async def api_create_journey(
             flow_json=request.flow_json,
         )
         
-        logger.info(
-            "Created journey: journey_id=%s, chat_id=%s, user=%s, tenant=%s",
-            journey.get("journey_id"),
-            request.chat_id,
-            user_id,
-            tenant_id,
-        )
-        
         return journey
 
     except HTTPException:
@@ -114,13 +106,6 @@ async def api_get_journey(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
-        )
-        
-        logger.info(
-            "Retrieved journey: journey_id=%s, user=%s, tenant=%s",
-            journey_id,
-            user_id,
-            tenant_id,
         )
         
         return journey
@@ -169,13 +154,6 @@ async def api_get_journey_draft(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
-        )
-        
-        logger.info(
-            "Retrieved journey draft: journey_id=%s, user=%s, tenant=%s",
-            journey_id,
-            user_id,
-            tenant_id,
         )
         
         return draft

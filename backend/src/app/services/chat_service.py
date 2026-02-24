@@ -588,7 +588,7 @@ async def stream_and_log_chat_completion(
     if documents:
         payload["documents"] = documents
 
-    logger.info("\n\nPayload: %s\n\n", payload)
+    # logger.info("\n\nPayload: %s\n\n", payload)
 
     # Update the user's conversation_history record with the IH payload in system_event
     if user_message_id:
@@ -603,8 +603,6 @@ async def stream_and_log_chat_completion(
     # Construct URL properly, removing trailing slash from base URL if present
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
-
-    logger.info("Streaming chat completion from IH: %s", url)
 
     # Emit a stream start event immediately so frontend knows streaming began
     try:
@@ -711,7 +709,6 @@ async def stream_and_log_chat_completion(
                                 if match:
                                     journey_title = match.group(1)
                                     update_chat_session_title(str(chat_id), journey_title)
-                                    logger.info(f"Extracted and updated journey title: {journey_title}")
                                 metadata_buffer = ""
                         
                         if data_str == "[DONE]":
@@ -728,10 +725,6 @@ async def stream_and_log_chat_completion(
                         try:
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
-                            # Log every event type and its data
-                            logger.info(
-                                f"[IH STREAM EVENT] type={event_type} data={data_str}"
-                            )
                             # update dynamic context
                             _stream_context["model_used"] = model_used
                             # Give handlers first chance to handle the event
@@ -775,8 +768,6 @@ async def stream_and_log_chat_completion(
                                                         logger.exception("Failed to update conversation system event")
 
                                                 yield "data: " + json.dumps(system_event) + "\n\n"
-                                                logger.info("Yielded journey_created system event: journey_id=%s", journey_id)
-
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
                                         finally:
@@ -826,7 +817,6 @@ async def stream_and_log_chat_completion(
                         }
                         try:
                             yield "data: " + json.dumps(system_event) + "\n\n"
-                            logger.info("Yielded journey_created system event (post-stream): journey_id=%s", journey_id)
                         except Exception:
                             logger.exception("Failed to yield post-stream journey_created event")
 
@@ -868,11 +858,6 @@ def update_chat_session_title(chat_id: str, title: str):
                 session.add(chat_session)
                 session.commit()
                 
-                logger.info(
-                    "Updated chat_session title: chat_id=%s, title=%s",
-                    chat_id,
-                    title,
-                )
             else:
                 logger.warning(
                     "Chat session not found for title update: chat_id=%s",
@@ -917,14 +902,6 @@ async def handleIHResponse(
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
     """
-    logger.info(
-        "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d, journey_created_event_received=%s",
-        chat_id,
-        len(chatResponse),
-        len(journeyJson),
-        journey_created_event_received,
-    )
-
     journey_id = None
     journey_message_id = None
 
@@ -956,11 +933,6 @@ async def handleIHResponse(
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
             )
-            logger.info(
-                "Logged chat response: chat_id=%s, length=%d",
-                chat_id,
-                len(remaining_content),
-            )
 
     # Process journeyJson - extract and save journey only if journey_created event was received
     if journey_created_event_received and journeyJson:
@@ -988,21 +960,11 @@ async def handleIHResponse(
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
             )
-            logger.info(
-                "Logged journey JSON: chat_id=%s, message_id=%s, length=%d",
-                chat_id,
-                journey_message_id,
-                len(extracted_json),
-            )
 
             # Modify and save journey
             try:
                 journey_id = modify_and_save_journey(extracted_json, chat_id, project_id)
-                logger.info(
-                    "Journey created: journey_id=%s, chat_id=%s",
-                    journey_id,
-                    chat_id,
-                )
+                
             except Exception as e:
                 logger.error(
                     "Failed to create journey from JSON: %s",

@@ -32,7 +32,6 @@ def create_tenant(tenant_id: str, name: str | None = None, region: str | None = 
             )
             session.add(tenant)
             session.commit()
-            logger.info("Created tenant: tenant_id=%s, name=%s, region=%s", tenant_id, name, region)
     except Exception as e:
         logger.error("Error creating tenant %s: %s", tenant_id, e, exc_info=True)
         raise DatabaseError(message="Failed to create tenant", details=str(e)) from e
@@ -87,13 +86,6 @@ def log_conversation_message(
             session.commit()
             session.refresh(conversation_message)
 
-            logger.info(
-                "Logged message to conversation_history: message_id=%s, chat_id=%s, project_id=%s, type=%s",
-                conversation_message.message_id,
-                chat_id,
-                project_id,
-                message_type,
-            )
             return str(conversation_message.message_id)
 
     except Exception as e:
@@ -114,7 +106,6 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
                 conversation_record.system_event = payload
                 session.add(conversation_record)
                 session.commit()
-                logger.info("Updated conversation message %s with system_event", message_id)
             else:
                 logger.warning("Conversation message %s not found for system_event update", message_id)
     except Exception as e:

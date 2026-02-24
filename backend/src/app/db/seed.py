@@ -174,13 +174,6 @@ def seed_journey_draft(tenant_id: str = "eng-sandbox1") -> None:
             (DRAFT_ID, JOURNEY_ID, PROJECT_ID, json.dumps(FLOW_JSON)),
         )
         conn.commit()
-        logger.info(
-            "Seed journey draft: tenant=%s, project=%s, journey=%s, draft=%s",
-            tenant_id,
-            PROJECT_ID,
-            JOURNEY_ID,
-            DRAFT_ID,
-        )
     except Exception as e:
         if conn:
             conn.rollback()

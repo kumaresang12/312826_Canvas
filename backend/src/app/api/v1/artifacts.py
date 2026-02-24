@@ -56,13 +56,6 @@ async def upload_document(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Missing user_id in access token",
             )
-        logger.info(
-            "Upload request: tenant=%s, project=%s, chat=%s, file=%s",
-            tenant_id,
-            project_id,
-            chat_id,
-            file.filename,
-        )
 
         artifact_service = ArtifactService()
 
