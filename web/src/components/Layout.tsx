@@ -33,9 +33,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   // Public routes: Header (logo only, no right icons) + main content
   if (!app && isPublicRoute(pathname)) {
     return (
-      <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-default">
-        <Header isFixed showLogo showRightActions={false} />
-        <main className="flex-1 w-full min-h-0 overflow-hidden pt-[var(--size-header-height)]">
+      <div className="flex h-screen flex-col">
+        <Header showLogo showRightActions={false} />
+        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>
@@ -43,7 +43,14 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }
 
   if (!app) {
-    return <Outlet />;
+    return (
+      <div className="flex h-screen flex-col">
+        <Header showLogo showRightActions={false} />
+        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
+          <Outlet />
+        </main>
+      </div>
+    );
   }
 
   const handleSidebarToggle = (collapsed: boolean) => {

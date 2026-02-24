@@ -1,10 +1,11 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import folderCheckIcon from '../icons/folder-check.svg';
+import { ROUTE_PATHS } from '../router/routes';
 
 const AVATAR_IMAGE = '/images/user_avatar.svg';
 const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
@@ -45,6 +46,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
   const sidebarRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
 
   const menuItems = [
     { id: 'New Chat', label: 'New Chat', iconSrc: '/images/star.svg' },
@@ -75,12 +77,17 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     setActiveItem(itemId);
 
     if (itemId === 'Marketplace') {
-      // Instead of using addTab, navigate or emit event
-      window.dispatchEvent(
-        new CustomEvent('open-marketplace', {
-          detail: { tabId: `marketplace-${Date.now()}` },
-        })
-      );
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-marketplace', {
+            detail: { tabId: `marketplace-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/marketplace`, { replace: true });
+      }
     }
   };
 

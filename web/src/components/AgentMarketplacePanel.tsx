@@ -1,7 +1,14 @@
 import { Dropdown, IconButton, Input, type DropdownOption } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react';
 import { HiOutlineChartBar } from 'react-icons/hi';
-import { IoArrowBack, IoArrowForward, IoFilter, IoSearchOutline, IoStar } from 'react-icons/io5';
+import {
+  IoArrowBack,
+  IoArrowBackOutline,
+  IoArrowForward,
+  IoFilter,
+  IoSearchOutline,
+  IoStar,
+} from 'react-icons/io5';
 
 type MarketplaceAgent = {
   id: string;
@@ -529,7 +536,7 @@ const AgentMarketplaceCard: FC<{
   );
 };
 
-const AgentMarketplacePanel: FC<{ onBack: () => void }> = () => {
+const AgentMarketplacePanel: FC<{ onBack: () => void }> = ({ onBack }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
     MARKETPLACE_AGENTS[0]?.id ?? null
@@ -592,9 +599,18 @@ const AgentMarketplacePanel: FC<{ onBack: () => void }> = () => {
   return (
     <div className="h-full flex flex-col overflow-hidden bg-bg-default font-sans">
       <div className="border-b border-border-muted px-spacing-md py-spacing-sm bg-bg-default">
-        <div className="flex flex-col">
-          <p className="text-body-xl font-semibold text-text-primary">Marketplace</p>
-          <span className="text-body-sm text-text-secondary">Define next move</span>
+        <div className="flex items-center gap-spacing-sm mb-spacing-sm">
+          <IconButton
+            icon={IoArrowBackOutline}
+            aria-label="Back"
+            size="sm"
+            onClick={onBack}
+            className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+          />
+          <div className="flex flex-col">
+            <p className="text-body-xl font-semibold text-text-primary">Marketplace</p>
+            <span className="text-body-sm text-text-secondary">Define next move</span>
+          </div>
         </div>
       </div>
 
