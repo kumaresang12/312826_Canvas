@@ -1,6 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdChevronRight, MdMoreVert } from 'react-icons/md';
+import { MdAdd, MdCheck, MdChevronRight, MdMoreVert, MdPriorityHigh } from 'react-icons/md';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
@@ -36,12 +36,21 @@ function truncateLabelBelow(title: string): string {
  * Step node for horizontal linear flow: icon in center, label below, green border,
  * first node D-shape, green checkmark at top-right. Handles left (target) / right (source).
  */
+const BADGE_ICON_SIZE = 14;
+
 const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
   const isFirst = data.isFirst === true;
+  const isCompleted = data.isCompleted === true;
+  const isCurrentStep = data.isCurrentStep === true;
   const [menuOpen, setMenuOpen] = useState(false);
   const { openStepConfig } = useRightPanel();
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const fullTitle = getStepDisplayTitle(data);
+  const displayLabel = truncateLabelBelow(fullTitle);
+  const isTruncated = fullTitle.length > LABEL_BELOW_MAX_LENGTH;
+  const [labelHover, setLabelHover] = useState(false);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
@@ -100,6 +109,23 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
         }}
       >
+        {/* Top-right badges: green tick for completed, orange for step that received Step: N_started (current in progress) when not completed */}
+        {isCompleted && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
+            aria-hidden
+          >
+            <MdCheck size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {isCurrentStep && !isCompleted && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--last"
+            aria-hidden
+          >
+            <MdPriorityHigh size={BADGE_ICON_SIZE} />
+          </div>
+        )}
         {selected && SHOW_STEP_MENU && (
           <button
             type="button"
@@ -124,8 +150,17 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           aria-hidden
         />
       </div>
-      <div className="journey-flow-step-node__label-below">
-        {truncateLabelBelow(getStepDisplayTitle(data))}
+      <div
+        className="journey-flow-step-node__label-below-wrap"
+        onMouseEnter={() => isTruncated && setLabelHover(true)}
+        onMouseLeave={() => setLabelHover(false)}
+      >
+        <div className="journey-flow-step-node__label-below">{displayLabel}</div>
+        {isTruncated && labelHover && (
+          <div className="journey-flow-step-node__label-tooltip" role="tooltip">
+            {fullTitle}
+          </div>
+        )}
       </div>
       {menuOpen && SHOW_STEP_MENU && (
         <div
@@ -142,7 +177,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
               onClick={() => handleMenuAction(opt.key)}
             >
               <span>{opt.label}</span>
-              {opt.hasChevron && (
+              {'hasChevron' in opt && opt.hasChevron && (
                 <MdChevronRight className="journey-flow-step-node__dropdown-chevron" aria-hidden />
               )}
             </button>
