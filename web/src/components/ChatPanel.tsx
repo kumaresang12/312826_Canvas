@@ -1,4 +1,4 @@
-import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
@@ -24,10 +24,9 @@ import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
+import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
-
-
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -46,19 +45,6 @@ interface ChatPanelProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
 }
-
-const AGENT_OPTIONS: DropdownOption[] = [
-  { id: 'Agent', label: 'Agent', value: 'Agent' },
-  { id: 'Plan', label: 'Plan', value: 'Plan' },
-  { id: 'Ask', label: 'Ask', value: 'Ask' },
-];
-
-const MODEL_OPTIONS: DropdownOption[] = [
-  { id: 'auto', label: 'Auto', value: 'Auto' },
-  { id: 'claude-3-5-sonnet', label: 'Claude 3.5 Sonnet', value: 'claude-3-5-sonnet' },
-  { id: 'gpt-4', label: 'GPT 4', value: 'gpt-4' },
-  { id: 'gemini', label: 'Gemini', value: 'gemini' },
-];
 
 /**
  * Chat Panel Component
@@ -86,7 +72,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   clearUploadStreaming,
   onFailUploadStream,
   onAppendPPTArtifact,
-  onAddUserMessageOnly
+  onAddUserMessageOnly,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -110,8 +96,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
+  const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
+  const [reinventionBrain, setReinventionBrain] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -314,8 +301,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-     // Typing lock: block all keyboard input when GeneratePPT tool lock is active
-     if (activeToolLock?.toolName === 'generate_ppt') {
+    // Typing lock: block all keyboard input when GeneratePPT tool lock is active
+    if (activeToolLock?.toolName === 'generate_ppt') {
       e.preventDefault();
       return;
     }
@@ -400,11 +387,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderMessage = (message: ChatMessage) => {
     // PPT artifact message (direct tool invocation result)
     if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
+      const url = message.url;
       const msgWithKey = message as ChatMessage & { key?: string };
       const pptName = msgWithKey.key
-        ? String(msgWithKey.key).split('/').pop()!
+        ? (String(msgWithKey.key).split('/').pop() ?? 'Generated Presentation.pptx')
         : message.fileName || 'Generated Presentation.pptx';
-        const downloading = downloadingPptMessageId === message.id;
+      const downloading = downloadingPptMessageId === message.id;
       const downloadIcon = (
         <svg
           width="18"
@@ -428,7 +416,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           className="app-chat__message app-chat__message--assistant"
           role="article"
         >
-           <div className="pptCard">
+          <div className="pptCard">
             <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
             <div className="pptCard__text">
               <div className="pptTitle">{pptName}</div>
@@ -439,11 +427,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               className="{`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}"
               onClick={(e) => {
                 e.stopPropagation();
-                handleDownloadPPT(message.url!, pptName, message.id);
+                handleDownloadPPT(url, pptName, message.id);
               }}
               disabled={downloading}
             >
-              
               {downloading ? (
                 <div className="pptCard__download-loader">
                   <EllipseLoader size={18} />
@@ -883,7 +870,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       {/* Input area */}
       <div className="app-chat__input-wrapper">
-      <div
+        <div
           className={`chatTextareaContainer ${
             isToolLockActive ? 'chatTextareaContainer--locked' : ''
           }`}
@@ -934,6 +921,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
+              <BrainModelMenu
+                value={selectedModel}
+                onChange={setSelectedModel}
+                intelligentDigitalBrain={intelligentDigitalBrain}
+                onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                reinventionBrain={reinventionBrain}
+                onReinventionBrainChange={setReinventionBrain}
+                disabled={isLoading || isStreaming || isToolLockActive}
+                className="w-auto"
+                dropdownDirection="auto"
+              />
+            </div>
+            <div className="rightUtilities">
               <button
                 type="button"
                 className="bubbleIcon"
@@ -943,28 +943,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               >
                 <img src={plusIcon} alt="" width="18" height="18" />
               </button>
-              <Dropdown
-                size="sm"
-                options={AGENT_OPTIONS}
-                value={selectedAgent}
-                placeholder="Agent"
-                onChange={(value) => setSelectedAgent(value)}
-                dropdownDirection="above"
-                disabled={isLoading || isStreaming || isToolLockActive}
-                className="w-auto"
-              />
-              <Dropdown
-                size="sm"
-                options={MODEL_OPTIONS}
-                value={selectedModel}
-                placeholder="Model"
-                onChange={(value) => setSelectedModel(value)}
-                dropdownDirection="above"
-                disabled={isLoading || isStreaming || isToolLockActive}
-                className="w-auto"
-              />
-            </div>
-            <div className="rightUtilities">
               <button
                 type="button"
                 className="bubbleIcon"
@@ -994,7 +972,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           onClose={() => setPptErrorToast(null)}
         />
       )}
-       {toolLockToast && (
+      {toolLockToast && (
         <Toast
           title={toolLockToast.title}
           message={toolLockToast.message}

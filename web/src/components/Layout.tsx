@@ -24,7 +24,7 @@ interface LayoutProps {
  */
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
+  const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -33,9 +33,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   // Public routes: Header (logo only, no right icons) + main content
   if (!app && isPublicRoute(pathname)) {
     return (
-      <div className="min-h-screen flex flex-col bg-bg-default">
+      <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-default">
         <Header isFixed showLogo showRightActions={false} />
-        <main className="flex-1 w-full pt-[var(--size-header-height)]">
+        <main className="flex-1 w-full min-h-0 overflow-hidden pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>
@@ -85,22 +85,17 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }, [isUserMenuOpen]);
 
   return (
-    <div className="h-screen flex bg-bg-canvas">
-      <div className="fixed left-0 overflow-visible top-[var(--size-header-height)] h-[calc(92vh)]">
-        <Sidebar
-          onToggle={handleSidebarToggle}
-          onUserMenuToggle={handleUserMenuToggle}
-          isUserMenuOpen={isUserMenuOpen}
-        />
-      </div>
-
-      <div
-        className={`flex-1 flex flex-col transition-all duration-300 ${
-          isSidebarCollapsed ? 'ml-[5.625rem]' : 'ml-[16.25rem]'
-        }`}
-      >
-        <Header showLogo showRightActions />
-        <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-[var(--size-header-height)]">
+    <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-canvas">
+      <Header showLogo showRightActions />
+      <div className="flex-1 flex min-h-0 overflow-hidden pt-[var(--size-header-height)]">
+        <div className="flex-shrink-0 overflow-visible h-[98%]">
+          <Sidebar
+            onToggle={handleSidebarToggle}
+            onUserMenuToggle={handleUserMenuToggle}
+            isUserMenuOpen={isUserMenuOpen}
+          />
+        </div>
+        <main className="flex-1 min-h-0 overflow-hidden p-spacing-xl">
           <Outlet />
         </main>
       </div>

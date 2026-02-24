@@ -12,8 +12,8 @@ const CanvasPage: React.FC = () => {
   });
 
   return (
-    <div className="h-[calc(100vh-8rem)]">
-      <div className="bg-bg-canvas rounded-lg shadow-sm border border-border-default h-full">
+    <div className="h-full min-h-0 flex flex-col">
+      <div className="bg-bg-canvas rounded-lg shadow-sm border border-border-default flex-1 min-h-0">
         <div className="p-4 border-b">
           <h2 className="text-2xl font-semibold text-gray-900">Canvas Editor</h2>
           <p className="text-sm text-gray-500 mt-1">

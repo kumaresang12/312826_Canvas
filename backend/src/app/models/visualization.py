@@ -2,7 +2,7 @@ from __future__ import annotations
 from datetime import datetime
 from uuid import UUID
 from pydantic import BaseModel
-from typing import Optional, Dict
+from typing import Optional, Dict, List
 
 class VisualizationResponse(BaseModel):
     visualization_id: UUID
@@ -13,6 +13,10 @@ class VisualizationResponse(BaseModel):
     data: Dict
     raw_output: Dict
     created_at: datetime
+
+class VisualizationListResponse(BaseModel):
+    """Response model for list of visualizations (e.g., HTML and Markdown for same step)."""
+    visualizations: List[VisualizationResponse]
 
 class VisualizationCreateRequest(BaseModel):
     message_id: UUID

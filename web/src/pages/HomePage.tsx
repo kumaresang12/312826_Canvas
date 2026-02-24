@@ -10,6 +10,7 @@ import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import { useCreateChatSession } from '../api/session-api';
+import BrainModelMenu from '../components/BrainModelMenu';
 
 import HomeBg from '/images/home-bg.svg';
 import Stars from '/images/stars.svg';
@@ -75,13 +76,6 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Ask', label: 'Ask', value: 'Ask' },
 ];
 
-const MODEL_OPTIONS: DropdownOption[] = [
-  { id: 'auto', label: 'Auto', value: 'Auto' },
-  { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', value: 'Claude Sonnet 4', disabled: true },
-  { id: 'gpt-4', label: 'GPT-4', value: 'GPT-4', disabled: true },
-  { id: 'gemini-3-flash', label: 'Gemini 3 Flash', value: 'Gemini 3 Flash', disabled: true },
-];
-
 const HomePage: React.FC = () => {
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
@@ -89,6 +83,8 @@ const HomePage: React.FC = () => {
   const [inputValue, setInputValue] = useState('');
   const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
+  const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
+  const [reinventionBrain, setReinventionBrain] = useState(true);
   const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
@@ -333,8 +329,19 @@ const HomePage: React.FC = () => {
             {
               label: 'Model',
               value: selectedModel,
-              options: MODEL_OPTIONS,
-              onChange: (value) => setSelectedModel(value),
+              render: ({ disabled }) => (
+                <BrainModelMenu
+                  value={selectedModel}
+                  onChange={setSelectedModel}
+                  intelligentDigitalBrain={intelligentDigitalBrain}
+                  onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                  reinventionBrain={reinventionBrain}
+                  onReinventionBrainChange={setReinventionBrain}
+                  disabled={disabled}
+                  className="w-auto"
+                  dropdownDirection="auto"
+                />
+              ),
             },
           ]}
           rightButtons={[

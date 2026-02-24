@@ -120,7 +120,7 @@ export const useSession = (): UseSessionReturn => {
   const lastErrorStatusRef = useRef<number | null>(null);
   const streamingMessageIdRef = useRef<string | null>(null);
   const initialMessageTriggeredRef = useRef(false);
-   const lastTriggeredSessionIdRef = useRef<string | null>(null);
+  const lastTriggeredSessionIdRef = useRef<string | null>(null);
   const streamingBufferRef = useRef<string>(''); // Accumulate streamed content (for backward compatibility)
   const streamingContentRef = useRef<string>(''); // Track progressive content for reliable appending
   const streamingPartsRef = useRef<MessagePart[]>([]); // Sequential parts preserving stream order
@@ -1232,20 +1232,19 @@ export const useSession = (): UseSessionReturn => {
 
   // Auto-trigger chatbot with initial message (only once, not on refresh)
   useEffect(() => {
-   
     if (
-     status !== 'ready' ||
+      status !== 'ready' ||
       !session?.sessionId ||
       !initialMessage ||
       initialMessageTriggeredRef.current
     ) {
       return;
     }
- // Already triggered for this session (e.g. effect ran twice with different session objects)
- if (lastTriggeredSessionIdRef.current === session.sessionId) {
-  return;
+    // Already triggered for this session (e.g. effect ran twice with different session objects)
+    if (lastTriggeredSessionIdRef.current === session.sessionId) {
+      return;
     }
-      // Claim immediately so a second run of this effect (same or next commit) cannot also send
+    // Claim immediately so a second run of this effect (same or next commit) cannot also send
     initialMessageTriggeredRef.current = true;
     lastTriggeredSessionIdRef.current = session.sessionId;
 

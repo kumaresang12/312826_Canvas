@@ -253,6 +253,64 @@ def determine_message_type(task_name: str | None) -> str:
     return "chat_message"
 
 
+def _extract_visualization_content(visualization_output: str) -> dict:
+    """Extract HTML and Markdown content from visualization output.
+    
+    Parses the visualization_output JSON string to extract html_content and md_content.
+    If parsing fails or expected keys are missing, falls back to treating the entire
+    output as HTML content (for legacy payloads).
+    
+    Args:
+        visualization_output: JSON string containing visualization data with html_content and md_content,
+                             or raw HTML string for legacy payloads
+        
+    Returns:
+        Dictionary with keys:
+            - html_output: Extracted HTML content or raw output on parse failure
+            - md_output: Extracted Markdown content or None
+            
+    Example:
+        New format: {"html_content": "...", "md_content": "..."}
+        Legacy format (raw HTML): falls back to html_output = visualization_output
+    """
+    html_output = None
+    md_output = None
+    
+    try:
+        if isinstance(visualization_output, str):
+            viz_data = json.loads(visualization_output)
+            if isinstance(viz_data, dict):
+                html_output = viz_data.get("html_content")
+                md_output = viz_data.get("md_content")
+                
+                # If neither key exists, fall back to treating entire output as HTML
+                if html_output is None and md_output is None:
+                    logger.info(
+                        "No html_content or md_content found in parsed JSON; "
+                        "falling back to treating entire output as HTML (legacy payload)"
+                    )
+                    html_output = visualization_output
+            else:
+                # Parsed JSON but not a dict; treat entire output as HTML fallback
+                logger.info(
+                    "Parsed JSON is not a dict; falling back to treating entire output as HTML"
+                )
+                html_output = visualization_output
+    except (json.JSONDecodeError, TypeError) as e:
+        # JSON parse failed; fall back to treating entire output as HTML (legacy payload)
+        logger.info(
+            "Failed to parse visualization_output as JSON: %s. "
+            "Falling back to treating entire output as HTML (legacy payload).",
+            e
+        )
+        html_output = visualization_output
+    
+    return {
+        "html_output": html_output,
+        "md_output": md_output
+    }
+
+
 def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
     """Transform workflow data from incoming format to target format.
 
@@ -443,7 +501,7 @@ def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, s
 
                 # Try to find existing step with matching numeric stepIndex/order
                 matched = None
-                if target_idx is not None:
+                if target_idx is not None and insert_index is not None:
                     for es in steps:
                         try:
                             es_index = es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order")
@@ -1000,15 +1058,14 @@ async def stream_and_log_chat_completion(
                                 and event_type.endswith("_completed")
                                 and "output" in event_data
                             ):
-                                html_output = event_data["output"]
-                                if html_output and isinstance(html_output, str):
-                                    # Log as conversation message
+                                visualization_output = event_data["output"]
+                                if visualization_output and isinstance(visualization_output, str):
                                     message_id = log_conversation_message(
                                         chat_id=chat_id,
                                         project_id=project_id,
                                         tenant_id=tenant_id,
                                         user_id=user_id,
-                                        message=html_output,
+                                        message=visualization_output,
                                         raw_message=json.dumps(event_data),
                                         role="Assistant",
                                         message_type="visualization",
@@ -1016,11 +1073,22 @@ async def stream_and_log_chat_completion(
                                         minio_bucket_name=minio_bucket_name,
                                         document_path=document_path,
                                     )
+                                    
+                                    # Extract html_output and md_output from visualization_output
+                                    extracted_content = _extract_visualization_content(visualization_output)
+                                    html_output = extracted_content["html_output"]
+                                    md_output = extracted_content["md_output"]
+                                    
+                                    logger.info(
+                                        f"[VIS DEBUG] Extracted content - has_html={html_output is not None}, has_md={md_output is not None}"
+                                    )
+                                    
                                     # Save visualization
                                     journey = None
                                     flow_json = None
                                     step_uuid = None
                                     uuid_step = None
+                                    visualization_saved = False  # Track if at least one visualization was successfully stored
 
                                     try:
                                         journey_id_val = None
@@ -1154,23 +1222,46 @@ async def stream_and_log_chat_completion(
                                             )
 
                                             if uuid_step is not None:
-                                                vis_service.store_visual_output(
-                                                    message_id=message_uuid,
-                                                    visualization_type="html",
-                                                    visualization_output=html_output,
-                                                    raw_output=event_data,
-                                                    step_id=uuid_step,
-                                                    journey_id=journey_id_val,
-                                                )
+                                                if html_output:
+                                                    vis_service.store_visual_output(
+                                                        message_id=message_uuid,
+                                                        visualization_type="html",
+                                                        visualization_output=html_output,
+                                                        raw_output=event_data,
+                                                        step_id=uuid_step,
+                                                        journey_id=journey_id_val,
+                                                    )
+                                                    visualization_saved = True
+                                                    logger.info(
+                                                        f"[VIS DEBUG] Saved HTML visualization | message_id={message_uuid}, "
+                                                        f"step_uuid={uuid_step}, journey_id={journey_id_val}"
+                                                    )
+                                                
+                                                if md_output:
+                                                    vis_service.store_visual_output(
+                                                        message_id=message_uuid,
+                                                        visualization_type="markdown",
+                                                        visualization_output=md_output,
+                                                        raw_output=event_data,
+                                                        step_id=uuid_step,
+                                                        journey_id=journey_id_val,
+                                                    )
+                                                    visualization_saved = True
+                                                    logger.info(
+                                                        f"[VIS DEBUG] Saved Markdown visualization | message_id={message_uuid}, "
+                                                        f"step_uuid={uuid_step}, journey_id={journey_id_val}"
+                                                    )
+                                                
+                                                if not visualization_saved:
+                                                    logger.warning(
+                                                        f"[VIS DEBUG] Visualization not saved: no valid html_output or md_output extracted "
+                                                        f"(html_output={html_output is not None}, md_output={md_output is not None})"
+                                                    )
                                             else:
                                                 logger.warning(
                                                     f"[VIS DEBUG] Visualization not saved: step_id is None (event_data={event_data})"
                                                 )
 
-                                            logger.info(
-                                                f"[VIS DEBUG] Saved visualization | message_id={message_id}, "
-                                                f"step_uuid={step_uuid}, journey_id={journey_id_val}"
-                                            )
                                         visualization_event = {
                                             "type": "system_generated",
                                             "metadata": {
@@ -1178,9 +1269,15 @@ async def stream_and_log_chat_completion(
                                                 "step_id": str(uuid_step)
                                                 if uuid_step
                                                 else None,
-                                                "message": f"{event_type} visualization saved successfully"
-                                                if uuid_step
-                                                else f"{event_type} visualization received but not saved due to missing step_id",
+                                                "message": (
+                                                    f"{event_type} visualization saved successfully"
+                                                    if visualization_saved
+                                                    else (
+                                                        f"{event_type} visualization received but not saved: no valid html/markdown content extracted"
+                                                        if uuid_step
+                                                        else f"{event_type} visualization received but not saved due to missing step_id"
+                                                    )
+                                                ),
                                             },
                                         }
                                         yield f"data: {json.dumps(visualization_event)}\n\n"

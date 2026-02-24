@@ -19,8 +19,8 @@ interface DynamicFormRendererProps {
   formId: string;
   messageId?: string;
   onFormSubmit?: (responseText: string) => void;
-    /** For Generate PPT Yes: add user message to chat without calling stream API */
-    onAddUserMessageOnly?: (text: string) => void;
+  /** For Generate PPT Yes: add user message to chat without calling stream API */
+  onAddUserMessageOnly?: (text: string) => void;
   validationErrors?: ValidationErrors; // Optional validation errors from parent
   isSubmitted?: boolean; // Whether form has been submitted (triggers error border display)
   onConversationTitleDetected?: (title: string) => void; // Callback when ConversationTitle field is detected with its value

@@ -114,7 +114,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
               className="text-[var(--color-text-tertiary)] whitespace-nowrap truncate"
               as="p"
             >
-              Solution Architect
+              Client Account Lead
             </Typography>
           </div>
         </div>
