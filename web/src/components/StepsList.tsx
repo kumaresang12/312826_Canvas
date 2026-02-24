@@ -192,7 +192,7 @@ const StepsList: FC<StepsListProps> = ({
         <div className="flex items-center justify-between gap-2 pt-2">
           <div className="flex items-center gap-2">
             <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-            <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-4">
+            <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-4">
               {overviewFormData?.stepName?.trim()
                 ? overviewFormData.stepName
                 : step

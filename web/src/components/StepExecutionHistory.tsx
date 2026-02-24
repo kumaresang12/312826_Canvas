@@ -74,12 +74,10 @@ const StatusIndicator: FC<{ status: ExecutionStatus }> = ({ status }) => {
 
   return (
     <div className="flex items-center justify-start gap-2">
-      <span className="text-indigo-950 text-xs font-normal font-['Graphik'] leading-6">
+      <span className="text-indigo-950 text-xs font-normal font-['Inter'] leading-6">
         {getStatusIcon()}
       </span>
-      <span className="text-indigo-950 text-sm font-normal font-['Graphik'] leading-6">
-        {status}
-      </span>
+      <span className="text-indigo-950 text-sm font-normal font-['Inter'] leading-6">{status}</span>
     </div>
   );
 };
@@ -97,7 +95,7 @@ const TableHeader: FC<{ children: React.ReactNode }> = ({ children }) => {
 const TableCell: FC<{ children: React.ReactNode }> = ({ children }) => {
   return (
     <td className="py-3 px-4 align-middle">
-      <div className="justify-start text-indigo-950 text-sm font-normal font-['Graphik'] leading-6">
+      <div className="justify-start text-indigo-950 text-sm font-normal font-['Inter'] leading-6">
         {children}
       </div>
     </td>
@@ -113,7 +111,7 @@ const FixedTableCell: FC<{ children: React.ReactNode; width: number; height: num
   return (
     <td className="p-0" style={{ width: `${width}px`, height: `${height}px` }}>
       <div
-        className="flex items-center justify-start h-full px-4 text-indigo-950 text-sm font-normal font-['Graphik'] leading-6 whitespace-nowrap overflow-hidden"
+        className="flex items-center justify-start h-full px-4 text-indigo-950 text-sm font-normal font-['Inter'] leading-6 whitespace-nowrap overflow-hidden"
         style={{ width: `${width}px`, height: `${height}px` }}
       >
         {children}
@@ -156,7 +154,7 @@ const StepExecutionHistory: FC = () => {
                 {execution.started}
               </FixedTableCell>
               <td className="py-3 pl-4 pr-4">
-                <div className="justify-start text-indigo-950 text-sm font-normal font-['Graphik'] leading-6">
+                <div className="justify-start text-indigo-950 text-sm font-normal font-['Inter'] leading-6">
                   {execution.mode}
                 </div>
               </td>

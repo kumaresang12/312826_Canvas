@@ -87,7 +87,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   return (
     <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-canvas">
       <Header showLogo showRightActions />
-      <div className="flex-1 flex min-h-0 overflow-hidden">
+      <div className="flex-1 flex min-h-0 overflow-hidden pt-[var(--size-header-height)]">
         <div className="flex-shrink-0 overflow-visible h-[98%]">
           <Sidebar
             onToggle={handleSidebarToggle}

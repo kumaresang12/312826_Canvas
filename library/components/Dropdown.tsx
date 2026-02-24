@@ -24,8 +24,8 @@ export interface DropdownProps {
   id?: string;
   /** Compact pill-style trigger for use in chat input; default 'md' */
   size?: 'sm' | 'md';
-  /** Direction to render dropdown: 'below' (default) or 'above' */
-  dropdownDirection?: 'above' | 'below';
+  /** Direction to render dropdown: 'below', 'above', or 'auto' (choose based on viewport space) */
+  dropdownDirection?: 'above' | 'below' | 'auto';
 }
 
 interface FlattenedOption {
@@ -170,12 +170,13 @@ export const Dropdown: React.FC<DropdownProps> = ({
   className = '',
   id,
   size = 'md',
-  dropdownDirection = 'below',
+  dropdownDirection = 'auto',
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
   const [highlightedIndex, setHighlightedIndex] = useState<number | undefined>(undefined);
   const [searchQuery, setSearchQuery] = useState('');
+  const [_effectiveDirection, setEffectiveDirection] = useState<'above' | 'below'>('below');
   const [dropdownPosition, setDropdownPosition] = useState<{
     top?: number;
     bottom?: number;
@@ -270,21 +271,29 @@ export const Dropdown: React.FC<DropdownProps> = ({
     return flattenAll(filteredOptions);
   }, [visibleOptions, searchQuery, searchable, filteredOptions]);
 
-  // Calculate dropdown position
+  // Calculate dropdown position and auto direction when opening
+  const DROPDOWN_MAX_HEIGHT = 320;
+  const GAP = 4;
   useEffect(() => {
     if (isOpen && triggerRef.current) {
       const rect = triggerRef.current.getBoundingClientRect();
-      // For fixed positioning, use viewport coordinates only (no scroll offsets)
-      if (dropdownDirection === 'above') {
-        const viewportHeight = window.innerHeight;
+      const viewportHeight = window.innerHeight;
+      const spaceBelow = viewportHeight - rect.bottom - GAP;
+      const useAbove =
+        dropdownDirection === 'above' ||
+        (dropdownDirection === 'auto' && spaceBelow < DROPDOWN_MAX_HEIGHT);
+
+      if (useAbove) {
+        setEffectiveDirection('above');
         setDropdownPosition({
-          bottom: viewportHeight - rect.top + 4,
+          bottom: viewportHeight - rect.top + GAP,
           left: rect.left,
           width: rect.width,
         });
       } else {
+        setEffectiveDirection('below');
         setDropdownPosition({
-          top: rect.bottom + 4,
+          top: rect.bottom + GAP,
           left: rect.left,
           width: rect.width,
         });
