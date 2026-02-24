@@ -1,6 +1,6 @@
-import { EllipseLoader } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose } from 'react-icons/md';
+import { MdAdd, MdClose, MdDescription, MdOpenInFull, MdRefresh } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
@@ -16,6 +16,7 @@ import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 import ErrorState from './ErrorState';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
 import Preview from './Preview';
+import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
 
@@ -85,7 +86,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
   const { conversationTitle } = useConversationTitle();
 
-  const _handleContentPanelDrag = useCallback(
+  const handleContentPanelDrag = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
       dragStartRef.current = { panel: 'content', y: e.clientY, heightVh: contentPanelHeightVh };
@@ -453,7 +454,7 @@ const Canvas: React.FC<CanvasProps> = ({
                 {journeyDocument !== null && activeStepId && (
                   <>
                     {/* Content panel – same outer structure and drag as Step Configuration */}
-                    {/*<div
+                    <div
                       className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                       style={{
                         height: `${contentPanelHeightVh}vh`,
@@ -501,17 +502,12 @@ const Canvas: React.FC<CanvasProps> = ({
                           </div>
                         </div>
                         <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
-                          <div className="flex items-center gap-2 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-warning-light)] px-4 py-3 text-[var(--color-text-secondary)]">
-                            <span className="text-xl leading-none" aria-hidden>
-                              ⚠
-                            </span>
-                            <Typography variant="body-sm" as="span">
-                              No content has been generated yet
-                            </Typography>
+                          <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
+                            <PreviewMarkdown />
                           </div>
                         </div>
                       </div>
-                    </div>*/}
+                    </div>
                     {/* Step Configuration panel */}
                     <div
                       className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
