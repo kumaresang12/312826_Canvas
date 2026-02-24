@@ -1,4 +1,4 @@
-import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
@@ -24,6 +24,7 @@ import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
+import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
 
@@ -44,19 +45,6 @@ interface ChatPanelProps {
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
 }
-
-const AGENT_OPTIONS: DropdownOption[] = [
-  { id: 'Agent', label: 'Agent', value: 'Agent' },
-  { id: 'Plan', label: 'Plan', value: 'Plan' },
-  { id: 'Ask', label: 'Ask', value: 'Ask' },
-];
-
-const MODEL_OPTIONS: DropdownOption[] = [
-  { id: 'auto', label: 'Auto', value: 'Auto' },
-  { id: 'claude-3-5-sonnet', label: 'Claude 3.5 Sonnet', value: 'claude-3-5-sonnet' },
-  { id: 'gpt-4', label: 'GPT 4', value: 'gpt-4' },
-  { id: 'gemini', label: 'Gemini', value: 'gemini' },
-];
 
 /**
  * Chat Panel Component
@@ -108,8 +96,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
+  const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
+  const [reinventionBrain, setReinventionBrain] = useState(true);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -932,25 +921,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
-              <Dropdown
-                size="sm"
-                options={AGENT_OPTIONS}
-                value={selectedAgent}
-                placeholder="Agent"
-                onChange={(value) => setSelectedAgent(value)}
-                dropdownDirection="above"
-                disabled={isLoading || isStreaming || isToolLockActive}
-                className="w-auto"
-              />
-              <Dropdown
-                size="sm"
-                options={MODEL_OPTIONS}
+              <BrainModelMenu
                 value={selectedModel}
-                placeholder="Model"
-                onChange={(value) => setSelectedModel(value)}
-                dropdownDirection="above"
+                onChange={setSelectedModel}
+                intelligentDigitalBrain={intelligentDigitalBrain}
+                onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                reinventionBrain={reinventionBrain}
+                onReinventionBrainChange={setReinventionBrain}
                 disabled={isLoading || isStreaming || isToolLockActive}
                 className="w-auto"
+                dropdownDirection="auto"
               />
             </div>
             <div className="rightUtilities">

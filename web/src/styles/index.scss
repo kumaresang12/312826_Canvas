@@ -27,7 +27,7 @@
 
   html,
   body {
-    font-family: 'Graphik', var(--font-family-primary, system-ui), -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Inter', var(--font-family-primary, system-ui), -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     height: 100%;
@@ -59,11 +59,21 @@
   border-radius: var(--radius-glass-sm);
 }
 
-/* Inner card: full opacity, border from token */
+/* Login card wrapper: subtle border and soft box-shadow (from design) */
+.login-card-wrapper {
+  width: 561px;
+  height: 430px;
+  border: 1px solid rgba(223, 231, 232, 0.9);
+  border-radius: 20px;
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
+  background: #ffffff;
+}
+
+/* Inner card content: padding only */
 .login-card-content {
-  border: 2.24px solid #DFE7E8;
-  width: 547px;
-  height: 418px;
+  width: 100%;
+  align-content: center;
+  padding: 88px;
 }
 
 /* Login page AI-DRIVEN button */
@@ -97,9 +107,13 @@
 
 /* Login page hero title (Reinvention) */
 .login-hero-title {
-  font-size: var(--font-size-hero);
-  font-family: var(--font-family-primary);
-  font-weight: var(--font-weight-hero);
+  color: #46afb8;
+  font-family: Inter, var(--font-family-primary);
+  font-size: 78px;
+  font-style: normal;
+  font-weight: 200;
+  line-height: 81.394px; /* 104.352% */
+  letter-spacing: -3.12px;
 }
 
 /* Login page hero subtitle (Reinvent Smarter with AI) */

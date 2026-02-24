@@ -42,7 +42,7 @@ const StepTabs: FC<StepTabsProps> = ({
             aria-pressed={activeTab === tab.id}
           >
             {activeTab === tab.id ? (
-              <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-6">
+              <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-6">
                 {tab.label}
               </div>
             ) : (
@@ -79,7 +79,7 @@ const StepTabs: FC<StepTabsProps> = ({
             }`}
           >
             {activeTab === tab.id ? (
-              <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-6">
+              <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-6">
                 {tab.label}
               </div>
             ) : (

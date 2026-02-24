@@ -43,9 +43,9 @@ const LoginPage: React.FC = () => {
   return (
     <div className="relative flex h-screen w-full min-w-0 flex-col overflow-hidden bg-bg-default">
       <div className="absolute inset-0" />
-      <div className="relative z-10 flex flex-1 flex-col items-center justify-center">
-        <div className="relative z-10 flex w-full flex-col items-center justify-center gap-spacing-3xl lg:flex-row lg:p-spacing-3xl">
-          <div className="items-center">
+      <div className="login-page__main relative z-10 flex flex-1 flex-col items-center justify-center">
+        <div className="login-page__row relative z-10 flex w-full flex-col items-center justify-center lg:flex-row lg:px-spacing-3xl">
+          <div className="login-page__left items-center lg:mr-[360px]">
             <div className="flex w-full flex-col items-start justify-center text-center lg:w-1/2 lg:text-left">
               <div className="login-hero-badge-wrap relative inline-flex items-center">
                 <Button
@@ -68,20 +68,15 @@ const LoginPage: React.FC = () => {
                 </div>
               </div>
 
-              <Typography variant="hero" className="login-hero-title mb-spacing-md font-light">
-                Reinvention
-              </Typography>
-              <Typography
-                variant="h2"
-                className="login-hero-subtitle whitespace-nowrap font-light text-text-secondary"
-              >
+              <h1 className="login-hero-title">Reinvention</h1>
+              <p className="login-hero-subtitle whitespace-nowrap font-light text-text-secondary">
                 Reinvent Smarter with AI
-              </Typography>
+              </p>
             </div>
           </div>
 
-          <div className="flex w-full items-center justify-center py-spacing-xl lg:w-1/2">
-            <div className="login-card-content relative rounded-[20px] border-2 px-spacing-3xl py-spacing-3xl shadow-none">
+          <div className="login-page__right login-card-wrapper flex w-full items-center justify-center py-spacing-xl lg:w-auto">
+            <div className="login-card-content relative">
               <div className="mb-spacing-3xl">
                 <Typography variant="h2" className="mb-spacing-sm font-light !text-text-primary">
                   Get Started with AI
@@ -99,7 +94,7 @@ const LoginPage: React.FC = () => {
                   <input
                     type="email"
                     value={email}
-                    placeholder="Work Email"
+                    placeholder="Official Email"
                     onChange={(e) => {
                       setEmail(e.target.value);
                       if (error) setError(null);
