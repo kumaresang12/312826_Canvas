@@ -34,6 +34,10 @@ async def api_get_visualization(
     Get all visualizations for a given step_id.
     Returns both HTML and Markdown visualizations if they exist.
     
+    Authorization: Only returns visualizations that belong to the authenticated user's tenant.
+    Access is scoped by joining Visualization → ConversationHistory and validating
+    tenant_id and user_id match.
+    
     Args:
         step_id: The step UUID to fetch visualizations for
         credentials: Bearer token for authentication
@@ -41,6 +45,11 @@ async def api_get_visualization(
         
     Returns:
         VisualizationListResponse containing list of visualizations ordered by creation time
+        
+    Raises:
+        HTTPException 401: Invalid or expired token
+        HTTPException 403: User does not have access to this step
+        HTTPException 404: Visualizations not found for the given step_id
     """
     # Validate step_id format
     try:
@@ -50,15 +59,20 @@ async def api_get_visualization(
 
     # Validate and extract user/tenant from token
     try:
-        extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
     except Exception as e:
         logger.warning("Token validation failed: %s", e)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired token") from e
 
     try:
-        results = service.get_all_visualizations_by_step_id(step_uuid)
+        # Fetch visualizations scoped to the authenticated user's tenant
+        results = service.get_all_visualizations_by_step_id(
+            step_uuid, 
+            tenant_id=tenant_id, 
+            user_id=user_id
+        )
         if not results:
-            raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id")
+            raise HTTPException(status_code=404, detail="Visualizations not found for the given step_id or access denied")
         
         visualizations = []
         for result in results:
