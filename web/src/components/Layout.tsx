@@ -33,9 +33,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   // Public routes: Header (logo only, no right icons) + main content
   if (!app && isPublicRoute(pathname)) {
     return (
-      <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-default">
-        <Header isFixed showLogo showRightActions={false} />
-        <main className="flex-1 w-full min-h-0 overflow-hidden pt-[var(--size-header-height)]">
+      <div className="flex h-screen flex-col">
+        <Header showLogo showRightActions={false} />
+        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>
@@ -43,7 +43,14 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }
 
   if (!app) {
-    return <Outlet />;
+    return (
+      <div className="flex h-screen flex-col">
+        <Header showLogo showRightActions={false} />
+        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
+          <Outlet />
+        </main>
+      </div>
+    );
   }
 
   const handleSidebarToggle = (collapsed: boolean) => {
@@ -84,18 +91,30 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isUserMenuOpen]);
 
+  const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
+
   return (
     <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-canvas">
       <Header showLogo showRightActions />
-      <div className="flex-1 flex min-h-0 overflow-hidden pt-[var(--size-header-height)]">
-        <div className="flex-shrink-0 overflow-visible h-[98%]">
+      {/* Spacer so sidebar + main start below the fixed header */}
+
+      <div
+        className="flex-1 flex min-h-0 overflow-hidden pb-[80px] items-start"
+        style={{ height: 'calc(100% - var(--size-header-height))' }}
+      >
+        <div
+          className="flex-shrink-0 overflow-visible h-[98%] min-h-0"
+          style={{ height: 'calc(100vh - var(--size-header-height))' }}
+        >
           <Sidebar
             onToggle={handleSidebarToggle}
             onUserMenuToggle={handleUserMenuToggle}
             isUserMenuOpen={isUserMenuOpen}
           />
         </div>
-        <main className="flex-1 min-h-0 overflow-hidden p-spacing-xl">
+        <main
+          className={`flex-1 min-h-0 overflow-hidden py-spacing-xl pl-[32px] pr-[32px] self-stretch ${isMarketplace ? 'pt-0' : ''}`}
+        >
           <Outlet />
         </main>
       </div>

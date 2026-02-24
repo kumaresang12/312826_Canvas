@@ -200,7 +200,10 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-bg-default flex flex-col">
+    <div
+      className="relative w-full overflow-hidden bg-bg-default flex flex-col"
+      style={{ height: 'calc(100vh - var(--size-header-height))' }}
+    >
       {isFullscreenLoading && (
         <div
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
@@ -221,7 +224,7 @@ const HomePage: React.FC = () => {
         <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[180px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
+      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[80px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
         <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
           <Typography
             variant="hero"
@@ -300,70 +303,70 @@ const HomePage: React.FC = () => {
             ))}
           </div>
         </div>
-      </div>
 
-      {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
-        <ChatTextArea
-          stackedLayout
-          value={inputValue}
-          onChange={(newValue) => {
-            setInputValue(newValue);
-            // Clear error when user starts typing
-            if (errorMessage) {
-              setErrorMessage(null);
-            }
-          }}
-          onSubmit={handleSubmit}
-          disabled={isFullscreenLoading}
-          textareaRef={textareaRef}
-          placeholder="Ask anything"
-          disableAuxiliaryControls={false}
-          leftButtons={[]}
-          leftDropdowns={[
-            {
-              label: 'Agent',
-              value: selectedAgent,
-              options: AGENT_OPTIONS,
-              onChange: (value) => setSelectedAgent(value),
-            },
-            {
-              label: 'Model',
-              value: selectedModel,
-              render: ({ disabled }) => (
-                <BrainModelMenu
-                  value={selectedModel}
-                  onChange={setSelectedModel}
-                  intelligentDigitalBrain={intelligentDigitalBrain}
-                  onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
-                  reinventionBrain={reinventionBrain}
-                  onReinventionBrainChange={setReinventionBrain}
-                  disabled={disabled}
-                  className="w-auto"
-                  dropdownDirection="auto"
-                />
-              ),
-            },
-          ]}
-          rightButtons={[
-            {
-              icon: LuPlus,
-              ariaLabel: 'Add',
-              onClick: handleAddButtonClick,
-            },
-            {
-              icon: LuMic,
-              ariaLabel: 'Voice',
-              onClick: handleVoiceButtonClick,
-            },
-          ]}
-          submitButton={{
-            icon: LuArrowUp,
-            ariaLabel: 'Send',
-            // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
-          }}
-          expandThreshold={60}
-        />
+        {/* Chat Input – right after hero/carousel */}
+        <div className="relative z-10 mx-auto w-full max-w-4xl pt-[80px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+          <ChatTextArea
+            stackedLayout
+            value={inputValue}
+            onChange={(newValue) => {
+              setInputValue(newValue);
+              // Clear error when user starts typing
+              if (errorMessage) {
+                setErrorMessage(null);
+              }
+            }}
+            onSubmit={handleSubmit}
+            disabled={isFullscreenLoading}
+            textareaRef={textareaRef}
+            placeholder="Ask anything"
+            disableAuxiliaryControls={false}
+            leftButtons={[]}
+            leftDropdowns={[
+              {
+                label: 'Agent',
+                value: selectedAgent,
+                options: AGENT_OPTIONS,
+                onChange: (value) => setSelectedAgent(value),
+              },
+              {
+                label: 'Model',
+                value: selectedModel,
+                render: ({ disabled }) => (
+                  <BrainModelMenu
+                    value={selectedModel}
+                    onChange={setSelectedModel}
+                    intelligentDigitalBrain={intelligentDigitalBrain}
+                    onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                    reinventionBrain={reinventionBrain}
+                    onReinventionBrainChange={setReinventionBrain}
+                    disabled={disabled}
+                    className="w-auto"
+                    dropdownDirection="auto"
+                  />
+                ),
+              },
+            ]}
+            rightButtons={[
+              {
+                icon: LuPlus,
+                ariaLabel: 'Add',
+                onClick: handleAddButtonClick,
+              },
+              {
+                icon: LuMic,
+                ariaLabel: 'Voice',
+                onClick: handleVoiceButtonClick,
+              },
+            ]}
+            submitButton={{
+              icon: LuArrowUp,
+              ariaLabel: 'Send',
+              // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
+            }}
+            expandThreshold={60}
+          />
+        </div>
         {/* Inline error message */}
         {errorMessage && (
           <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">

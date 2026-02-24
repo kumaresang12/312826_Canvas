@@ -139,6 +139,16 @@
   --font-size-h1: 1.949375rem;
   --font-size-h2: 1.875rem;
   --font-size-h3: 1.125rem;
+  /* Section heading (e.g. Marketplace, Prompt Library) */
+  --font-size-heading-section: 32px;
+  --font-line-height-heading-section: 20px;
+  --font-letter-spacing-heading-section: -0.32px;
+  --font-weight-heading-section: 400;
+  /* Tag/chip label (e.g. Reinvention Examples next to section heading) */
+  --font-size-tag-label: 12px;
+  --font-line-height-tag-label: 16.278px;
+  --font-letter-spacing-tag-label: -0.24px;
+  --font-weight-tag-label: 400;
   --font-size-subheading: 0.95rem;
   --font-size-body-lg: 0.875rem;
   --font-size-body-md: 0.875rem;
