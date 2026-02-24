@@ -42,7 +42,7 @@ const slides: Slide[] = [
   },
   {
     key: 'delivery',
-    title: 'Delivery',
+    title: 'Technology',
     tagline: 'THE FUTURE OF WORK, REINVENTED.',
     features: [
       { text: 'Design ', highlight: 'end-to-end solution architectures', suffix: ' in minutes' },
@@ -52,7 +52,7 @@ const slides: Slide[] = [
   },
   {
     key: 'execution',
-    title: 'Execution',
+    title: 'Technology',
     tagline: 'REINVENT CONTINUOUSLY. REINVENT EVERYWHERE.',
     features: [
       {
@@ -157,6 +157,7 @@ const HomePage: React.FC = () => {
     const container = trackRef.current;
     if (!container) return;
     const cRect = container.getBoundingClientRect();
+    if (cRect.width <= 0) return;
     const cMid = cRect.left + cRect.width / 2;
     let closestIdx = 0;
     let closestDist = Number.POSITIVE_INFINITY;
@@ -302,7 +303,7 @@ const HomePage: React.FC = () => {
       </div>
 
       {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-4xl pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+      <div className="relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
         <ChatTextArea
           stackedLayout
           value={inputValue}

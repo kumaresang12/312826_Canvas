@@ -799,15 +799,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       <div className="app-chat__header">
         <div className="app-chat__header-left">
           <span className="app-chat__header-title">{headerTitle}</span>
-          <button
-            type="button"
-            className="app-chat__header-icon-btn"
-            aria-label="New chat"
-            title="New chat"
-            onClick={() => {}}
-          >
-            <img src={plusIcon} alt="" width="18" height="18" />
-          </button>
         </div>
         <div className="app-chat__header-actions">
           <button

@@ -48,7 +48,9 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const selectedLabel = MODEL_OPTIONS.find((o) => o.value === value)?.label ?? value;
+  const selectedLabel = value
+    ? (MODEL_OPTIONS.find((o) => o.value === value)?.label ?? value)
+    : 'Model';
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
@@ -152,6 +154,11 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
               const nextReinvention = !reinventionBrain;
               onReinventionBrainChange?.(nextReinvention);
               onIntelligentDigitalBrainChange?.(!nextReinvention);
+              if (nextReinvention) {
+                onChange('Auto');
+              } else {
+                onChange('');
+              }
             }}
           >
             <span className="brain-model-menu__switch-thumb" />
@@ -159,11 +166,11 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
         </div>
       </div>
 
-      {/* Options for Integration hub (Auto, Opus 4.6, etc.) - only Auto is enabled by default */}
+      {/* Options for Integration hub - greyed out when Intelligent Digital Brain is on */}
       <div className="brain-model-menu__list">
         {MODEL_OPTIONS.map((option) => {
-          const isSelected = value === option.value;
-          const isOptionDisabled = option.value !== 'Auto';
+          const isSelected = !intelligentDigitalBrain && value === option.value;
+          const isOptionDisabled = intelligentDigitalBrain || option.value !== 'Auto';
           return (
             <button
               key={option.id}
@@ -224,6 +231,11 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
               const nextIntelligent = !intelligentDigitalBrain;
               onIntelligentDigitalBrainChange?.(nextIntelligent);
               onReinventionBrainChange?.(!nextIntelligent);
+              if (nextIntelligent) {
+                onChange('');
+              } else {
+                onChange('Auto');
+              }
             }}
           >
             <span className="brain-model-menu__switch-thumb" />
