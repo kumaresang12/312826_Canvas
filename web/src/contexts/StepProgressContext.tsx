@@ -19,6 +19,8 @@ export interface StepProgressContextValue {
   startedSteps: string[];
   stepUuidByStepKey: Record<string, string>;
   currentStepId: string | null;
+  /** Step key (e.g. "step-1") that last received Step: N_started / in_progress – show orange badge on journey. */
+  currentStartedStepKey: string | null;
   /** Reset progress when document changes (e.g. new journey loaded). */
   resetProgress: () => void;
 }
@@ -30,12 +32,14 @@ export const StepProgressProvider: React.FC<{ children: ReactNode }> = ({ childr
   const [startedSteps, setStartedSteps] = useState<string[]>([]);
   const [stepUuidByStepKey, setStepUuidByStepKey] = useState<Record<string, string>>({});
   const [currentStepId, setCurrentStepId] = useState<string | null>(null);
+  const [currentStartedStepKey, setCurrentStartedStepKey] = useState<string | null>(null);
 
   const resetProgress = useCallback(() => {
     setCompletedSteps([]);
     setStartedSteps([]);
     setStepUuidByStepKey({});
     setCurrentStepId(null);
+    setCurrentStartedStepKey(null);
   }, []);
 
   useEffect(() => {
@@ -64,8 +68,12 @@ export const StepProgressProvider: React.FC<{ children: ReactNode }> = ({ childr
 
       setStartedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
 
+      if (eventType === 'started' || eventType === 'in_progress') {
+        setCurrentStartedStepKey(stepKey);
+      }
       if (eventType === 'completed') {
         setCompletedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
+        setCurrentStartedStepKey((prev) => (prev === stepKey ? null : prev));
       }
     };
 
@@ -78,6 +86,7 @@ export const StepProgressProvider: React.FC<{ children: ReactNode }> = ({ childr
     startedSteps,
     stepUuidByStepKey,
     currentStepId,
+    currentStartedStepKey,
     resetProgress,
   };
 

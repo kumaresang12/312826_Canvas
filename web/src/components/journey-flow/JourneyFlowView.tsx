@@ -106,7 +106,7 @@ export interface StrategyFlowViewProps {
 const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
   const { openStepConfig, activeStepId } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
-  const { completedSteps } = useStepProgress();
+  const { completedSteps, currentStartedStepKey } = useStepProgress();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
@@ -212,6 +212,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     }
     const { nodes: nextNodes, edges: nextEdges } = strategyFlowToReactFlow(doc, {
       completedStepKeys,
+      startedStepKey: currentStartedStepKey,
     });
     const nodesWithHandlers = nextNodes.map((n) => {
       if (n.type === 'stepNode') {
@@ -237,6 +238,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   }, [
     doc,
     completedStepKeys,
+    currentStartedStepKey,
     handleCopyStep,
     handleDuplicateStep,
     handleDeleteStep,

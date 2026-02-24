@@ -42,10 +42,15 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
-  const isLastStep = data.isLastStep === true;
+  const isCurrentStep = data.isCurrentStep === true;
   const [menuOpen, setMenuOpen] = useState(false);
   const { openStepConfig } = useRightPanel();
   const menuRef = useRef<HTMLDivElement>(null);
+
+  const fullTitle = getStepDisplayTitle(data);
+  const displayLabel = truncateLabelBelow(fullTitle);
+  const isTruncated = fullTitle.length > LABEL_BELOW_MAX_LENGTH;
+  const [labelHover, setLabelHover] = useState(false);
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
@@ -104,7 +109,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
         }}
       >
-        {/* Top-right badges: green tick for completed, orange exclamation for last step (current focus) when not completed */}
+        {/* Top-right badges: green tick for completed, orange for step that received Step: N_started (current in progress) when not completed */}
         {isCompleted && (
           <div
             className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
@@ -113,7 +118,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <MdCheck size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {isLastStep && !isCompleted && (
+        {isCurrentStep && !isCompleted && (
           <div
             className="journey-flow-step-node__badge journey-flow-step-node__badge--last"
             aria-hidden
@@ -145,8 +150,17 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           aria-hidden
         />
       </div>
-      <div className="journey-flow-step-node__label-below">
-        {truncateLabelBelow(getStepDisplayTitle(data))}
+      <div
+        className="journey-flow-step-node__label-below-wrap"
+        onMouseEnter={() => isTruncated && setLabelHover(true)}
+        onMouseLeave={() => setLabelHover(false)}
+      >
+        <div className="journey-flow-step-node__label-below">{displayLabel}</div>
+        {isTruncated && labelHover && (
+          <div className="journey-flow-step-node__label-tooltip" role="tooltip">
+            {fullTitle}
+          </div>
+        )}
       </div>
       {menuOpen && SHOW_STEP_MENU && (
         <div
