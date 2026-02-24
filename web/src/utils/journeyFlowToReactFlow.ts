@@ -203,7 +203,7 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
         linearIndex: index,
       },
       style: { width: LINEAR_STEP_WIDTH, height: LINEAR_STEP_HEIGHT },
-      draggable: true,
+      draggable: false,
     });
     slotIndex += 1;
   });

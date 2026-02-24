@@ -238,7 +238,7 @@ const AppShellInner: React.FC = () => {
       <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
         <Header isFixed={false} />
         {!isCanvasFullscreen && (
-          <div className="h-[calc(92vh)] mr-spacing-md">
+          <div className="h-[98%] min-h-0 mr-spacing-md flex flex-col">
             <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
           </div>
         )}

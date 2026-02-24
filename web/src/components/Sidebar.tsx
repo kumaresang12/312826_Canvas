@@ -143,13 +143,13 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       data-testid="sidebar-container"
       data-collapsed={isCollapsed}
       className={`
-        sidebar-container group overflow-visible h-[90vh] min-h-0
+        sidebar-container group overflow-visible h-[98%] min-h-0
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
         col-[1] row-[2] self-stretch
         transition-all duration-[var(--transition-slow)] ease-in-out
         ${
           isCollapsed
-            ? 'w-[64px] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
+            ? 'w-[var(--size-sidebar-collapsed)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
             : 'w-[var(--size-sidebar-expanded)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
         }
       `}
@@ -157,7 +157,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       {/* Main Content */}
       <div
         className={`
-          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
+          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-[98%]
           ${
             isCollapsed
               ? 'w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
@@ -300,7 +300,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   aria-expanded={isRecentChatsOpen}
                 >
                   <span className="font-normal text-[10px] text-[#74777A] leading-tight pr-[6px]">
-                    Recent Chats
+                    Recent Sessions
                   </span>
                   <svg
                     className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[18px] !h-[18px] relative top-[2px] ${
@@ -448,7 +448,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   className="text-[var(--color-text-tertiary)] whitespace-nowrap text-[var(--font-size-caption-sm)] leading-tight"
                   as="div"
                 >
-                  Solution Architect
+                  Client Account Lead
                 </Typography>
               </div>
             </div>

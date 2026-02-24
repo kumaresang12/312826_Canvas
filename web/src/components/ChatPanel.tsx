@@ -27,8 +27,6 @@ import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
 
-
-
 interface ChatPanelProps {
   messages: ChatMessage[];
   isLoading?: boolean;
@@ -86,7 +84,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   clearUploadStreaming,
   onFailUploadStream,
   onAppendPPTArtifact,
-  onAddUserMessageOnly
+  onAddUserMessageOnly,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -314,8 +312,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-     // Typing lock: block all keyboard input when GeneratePPT tool lock is active
-     if (activeToolLock?.toolName === 'generate_ppt') {
+    // Typing lock: block all keyboard input when GeneratePPT tool lock is active
+    if (activeToolLock?.toolName === 'generate_ppt') {
       e.preventDefault();
       return;
     }
@@ -400,11 +398,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderMessage = (message: ChatMessage) => {
     // PPT artifact message (direct tool invocation result)
     if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
+      const url = message.url;
       const msgWithKey = message as ChatMessage & { key?: string };
       const pptName = msgWithKey.key
-        ? String(msgWithKey.key).split('/').pop()!
+        ? (String(msgWithKey.key).split('/').pop() ?? 'Generated Presentation.pptx')
         : message.fileName || 'Generated Presentation.pptx';
-        const downloading = downloadingPptMessageId === message.id;
+      const downloading = downloadingPptMessageId === message.id;
       const downloadIcon = (
         <svg
           width="18"
@@ -428,7 +427,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           className="app-chat__message app-chat__message--assistant"
           role="article"
         >
-           <div className="pptCard">
+          <div className="pptCard">
             <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
             <div className="pptCard__text">
               <div className="pptTitle">{pptName}</div>
@@ -439,11 +438,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               className="{`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}"
               onClick={(e) => {
                 e.stopPropagation();
-                handleDownloadPPT(message.url!, pptName, message.id);
+                handleDownloadPPT(url, pptName, message.id);
               }}
               disabled={downloading}
             >
-              
               {downloading ? (
                 <div className="pptCard__download-loader">
                   <EllipseLoader size={18} />
@@ -883,7 +881,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       {/* Input area */}
       <div className="app-chat__input-wrapper">
-      <div
+        <div
           className={`chatTextareaContainer ${
             isToolLockActive ? 'chatTextareaContainer--locked' : ''
           }`}
@@ -934,15 +932,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
-              <button
-                type="button"
-                className="bubbleIcon"
-                aria-label="Attach file"
-                onClick={handleFileUploadClick}
-                disabled={isLoading || isStreaming || isToolLockActive}
-              >
-                <img src={plusIcon} alt="" width="18" height="18" />
-              </button>
               <Dropdown
                 size="sm"
                 options={AGENT_OPTIONS}
@@ -965,6 +954,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               />
             </div>
             <div className="rightUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Attach file"
+                onClick={handleFileUploadClick}
+                disabled={isLoading || isStreaming || isToolLockActive}
+              >
+                <img src={plusIcon} alt="" width="18" height="18" />
+              </button>
               <button
                 type="button"
                 className="bubbleIcon"
@@ -994,7 +992,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           onClose={() => setPptErrorToast(null)}
         />
       )}
-       {toolLockToast && (
+      {toolLockToast && (
         <Toast
           title={toolLockToast.title}
           message={toolLockToast.message}
