@@ -1,11 +1,5 @@
-import {
-  ChatTextArea,
-  EllipseLoader,
-  Toast,
-  type DropdownOption,
-} from '@reinvention-ai/canvas-core';
+import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { LuArrowUp } from 'react-icons/lu';
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
@@ -18,6 +12,7 @@ import loaderIcon from '../icons/loader.svg';
 import microphoneIcon from '../icons/microphone.svg';
 import plusIcon from '../icons/plus.svg';
 import refreshIcon from '../icons/refresh.svg';
+import sendIcon from '../icons/send.svg';
 // import sendIcon from '../icons/send.svg';
 import shareIcon from '../icons/share.svg';
 import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
@@ -31,22 +26,6 @@ import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
-
-// Icon wrapper components to use images as icons
-const iconComponentCache = new Map<string, import('react-icons').IconType>();
-
-const IconWrapper = (src: string) => {
-  const cached = iconComponentCache.get(src);
-  if (cached) {
-    return cached;
-  }
-  const Component = () => (
-    <img src={src} alt="" width="18" height="18" style={{ display: 'block' }} />
-  );
-  const typedComponent = Component as unknown as import('react-icons').IconType;
-  iconComponentCache.set(src, typedComponent);
-  return typedComponent;
-};
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -62,7 +41,8 @@ interface ChatPanelProps {
   processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
   clearUploadStreaming?: () => void;
   onFailUploadStream?: () => void;
-  onAppendPPTArtifact?: (presignedUrl: string) => void;
+  onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
+  onAddUserMessageOnly?: (content: string) => void;
 }
 
 const AGENT_OPTIONS: DropdownOption[] = [
@@ -104,6 +84,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   clearUploadStreaming,
   onFailUploadStream,
   onAppendPPTArtifact,
+  onAddUserMessageOnly,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -112,6 +93,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
     null
   );
+  const [toolLockToast, setToolLockToast] = useState<{ title: string; message: string } | null>(
+    null
+  );
+  const [activeToolLock, setActiveToolLock] = useState<{
+    messageId: string;
+    toolName: string;
+  } | null>(null);
+  const [downloadingPptMessageId, setDownloadingPptMessageId] = useState<string | null>(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -119,10 +108,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -162,17 +151,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const container = messagesContainerRef.current;
     if (!container) return;
 
-    const distanceFromBottom =
-      container.scrollHeight - container.scrollTop - container.clientHeight;
-
-    const userIsNearBottom = distanceFromBottom < 80;
-
-    // Auto-scroll ONLY when assistant streaming and user is already near bottom
-    if (isStreaming && userIsNearBottom) {
+    const scrollToBottom = () => {
       container.scrollTo({
         top: container.scrollHeight,
         behavior: 'smooth',
       });
+    };
+
+    // Always scroll on new messages
+    scrollToBottom();
+
+    // Also scroll when streaming (follow bottom during chunks)
+    if (isStreaming) {
+      const id = setInterval(scrollToBottom, 120);
+      return () => clearInterval(id);
     }
   }, [messages, isStreaming]);
 
@@ -203,13 +195,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const uploadSingleFile = useCallback(
     async (file: File) => {
-      if (!projectId || !chatSessionId || !processSSEMessage) {
-        throw new Error('Upload unavailable: missing project, chat session, or SSE handler');
+      if (!chatSessionId || !processSSEMessage) {
+        throw new Error('Upload unavailable: missing chat session or SSE handler');
       }
       const formData = new FormData();
       formData.append('file', file);
       const token = getAccessToken();
-      const url = `${API_BASE_URL}/v1/artifact/upload/${projectId}/${chatSessionId}`;
+      const params = new URLSearchParams();
+      params.set('chat_id', chatSessionId);
+      if (projectId) params.set('project_id', projectId);
+      const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: 'POST',
         body: formData,
@@ -243,7 +238,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   );
 
   const startFileUploadFlow = useCallback(async () => {
-    if (!projectId || !chatSessionId || !onAddFileUploadMessages || !onStartUploadStream) return;
+    if (!chatSessionId || !onAddFileUploadMessages || !onStartUploadStream) return;
     const filesToUpload = [...selectedFiles];
     onAddFileUploadMessages(filesToUpload);
     setSelectedFiles([]);
@@ -290,6 +285,26 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
 
     if (inputText.trim().length > 0 && onSendMessage) {
+      const trimmed = inputText.trim().toLowerCase();
+
+      // Tool lock: block typed trigger for GeneratePPT when lock is active
+      if (activeToolLock?.toolName === 'generate_ppt') {
+        const blockedPhrases = [
+          'yes',
+          'generate ppt',
+          'generate presentation',
+          'create ppt',
+          'download as pdf',
+        ];
+        const isToolIntent = blockedPhrases.some((p) => trimmed === p || trimmed.includes(p));
+        if (isToolIntent) {
+          setToolLockToast({
+            title: 'Use the action button',
+            message: "Please click 'Yes, Generate PPT' to continue.",
+          });
+          return;
+        }
+      }
       await onSendMessage(inputText.trim());
       setInputText('');
       return;
@@ -297,11 +312,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Typing lock: block all keyboard input when GeneratePPT tool lock is active
+    if (activeToolLock?.toolName === 'generate_ppt') {
+      e.preventDefault();
+      return;
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSend();
     }
   };
+  const isToolLockActive = activeToolLock?.toolName === 'generate_ppt';
 
   // Helper function to determine if reactions should be shown
   const shouldShowReactions = (message: ChatMessage): boolean => {
@@ -338,76 +359,95 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return lower.toUpperCase();
   };
 
-  const handleDownloadPPT = useCallback(async (url: string, fileName: string) => {
-    try {
-      const res = await fetch(url, { mode: 'cors' });
-      if (!res.ok) {
+  const handleDownloadPPT = useCallback(
+    async (url: string, fileName: string, messageId: string) => {
+      setDownloadingPptMessageId(messageId);
+      try {
+        const res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        const contentType = res.headers.get('Content-Type') ?? '';
+        const isPpt =
+          contentType.includes('application/vnd.openxmlformats') ||
+          contentType.includes('application/octet-stream');
+        if (!isPpt) {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fileName.endsWith('.pptx')
+          ? fileName
+          : `${fileName || 'Generated Presentation'}.pptx`;
+        a.click();
+        URL.revokeObjectURL(blobUrl);
+      } catch {
         window.open(url, '_blank', 'noopener,noreferrer');
-        return;
+      } finally {
+        setDownloadingPptMessageId(null);
       }
-      const contentType = res.headers.get('Content-Type') ?? '';
-      const isPpt =
-        contentType.includes('application/vnd.openxmlformats') ||
-        contentType.includes('application/octet-stream');
-      if (!isPpt) {
-        window.open(url, '_blank', 'noopener,noreferrer');
-        return;
-      }
-      const blob = await res.blob();
-      const blobUrl = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = blobUrl;
-      a.download = fileName.endsWith('.pptx')
-        ? fileName
-        : `${fileName || 'Generated Presentation'}.pptx`;
-      a.click();
-      URL.revokeObjectURL(blobUrl);
-    } catch {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
-  }, []);
+    },
+    []
+  );
 
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
     // PPT artifact message (direct tool invocation result)
     if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
-      const pptFileName = message.fileName || 'Generated Presentation.pptx';
+      const msgWithKey = message as ChatMessage & { key?: string };
+      const pptName = msgWithKey.key
+        ? String(msgWithKey.key).split('/').pop()!
+        : message.fileName || 'Generated Presentation.pptx';
+      const downloading = downloadingPptMessageId === message.id;
+      const downloadIcon = (
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden
+        >
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="7 10 12 15 17 10" />
+          <line x1="12" y1="15" x2="12" y2="3" />
+        </svg>
+      );
       return (
         <div
           key={message.id}
           className="app-chat__message app-chat__message--assistant"
           role="article"
         >
-          <div className="pptArtifactCard">
-            <img src={fileIcon} alt="" className="pptArtifactCard__icon" width={24} height={24} />
-            <div className="pptArtifactCard__text">
-              <div className="fileName">{pptFileName}</div>
-              <div className="fileMeta">PowerPoint</div>
+          <div className="pptCard">
+            <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
+            <div className="pptCard__text">
+              <div className="pptTitle">{pptName}</div>
+              <div className="pptSub">PPT</div>
             </div>
             <button
               type="button"
-              className="pptArtifactCard__download"
+              className="{`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}"
               onClick={(e) => {
                 e.stopPropagation();
-                handleDownloadPPT(message.url ?? '', pptFileName);
+                handleDownloadPPT(message.url!, pptName, message.id);
               }}
-              aria-label={`Download ${pptFileName}`}
+              disabled={downloading}
             >
-              <svg
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden
-              >
-                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                <polyline points="7 10 12 15 17 10" />
-                <line x1="12" y1="15" x2="12" y2="3" />
-              </svg>
+              {downloading ? (
+                <div className="pptCard__download-loader">
+                  <EllipseLoader size={18} />
+                </div>
+              ) : (
+                downloadIcon
+              )}
             </button>
           </div>
         </div>
@@ -421,9 +461,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             <div className="fileBubbles">
               {message.fileUploads.map((f, i) => (
                 <div className="fileBubble" key={`${f.fileName}-${i}`}>
-                  <span className="fileBubble__icon" aria-hidden="true">
-                    📎
-                  </span>
+                  <img
+                    className="fileBubble__icon"
+                    src={fileIcon}
+                    alt=""
+                    width={24}
+                    height={24}
+                    aria-hidden
+                  />
                   <div className="fileBubble__meta">
                     <span className="fileBubble__name">{f.fileName}</span>
                     {f.uploading ? (
@@ -521,6 +566,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           onGeneratePPTFailed={() =>
             setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
           }
+          onAddUserMessageOnly={onAddUserMessageOnly}
+          onActivateGeneratePPTLock={(msgId) =>
+            setActiveToolLock({ messageId: msgId, toolName: 'generate_ppt' })
+          }
+          onReleaseToolLock={() => setActiveToolLock(null)}
         >
           {stepsContent}
         </FormMessagePlugin>
@@ -572,6 +622,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 <div key={key} className="app-chat__message-form">
                   <DynamicFormRenderer
                     formId={formId}
+                    messageId={message.id}
                     onFormSubmit={async (responseText) => {
                       if (onSendMessage && responseText.trim()) {
                         try {
@@ -581,6 +632,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                         }
                       }
                     }}
+                    onAddUserMessageOnly={onAddUserMessageOnly}
                     onConversationTitleDetected={handleConversationTitleDetected}
                     projectId={projectId}
                     chatSessionId={chatSessionId}
@@ -588,6 +640,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     onGeneratePPTFailed={() =>
                       setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
                     }
+                    onActivateGeneratePPTLock={(msgId: string) =>
+                      setActiveToolLock({ messageId: msgId, toolName: 'generate_ppt' })
+                    }
+                    onReleaseToolLock={() => setActiveToolLock(null)}
                   />
                 </div>
               );
@@ -733,6 +789,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         onGeneratePPTFailed={() =>
           setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
         }
+        onAddUserMessageOnly={onAddUserMessageOnly}
+        onActivateGeneratePPTLock={(msgId) =>
+          setActiveToolLock({ messageId: msgId, toolName: 'generate_ppt' })
+        }
+        onReleaseToolLock={() => setActiveToolLock(null)}
       >
         {messageContent}
       </FormMessagePlugin>
@@ -819,61 +880,108 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       {/* Input area */}
       <div className="app-chat__input-wrapper">
-        <input
-          ref={fileInputRef}
-          id="chatFileUpload"
-          type="file"
-          multiple
-          hidden
-          className="app-chat__file-input"
-          onChange={handleFileSelect}
-          accept="*/*"
-          aria-label="File upload"
-          disabled={isLoading || isStreaming}
-        />
-        <ChatTextArea
-          stackedLayout
-          value={inputText}
-          onChange={setInputText}
-          onKeyDown={handleInputKeyDown}
-          onSubmit={handleSend}
-          disabled={isLoading || isStreaming}
-          placeholder="Type here"
-          textareaRef={textareaRef}
-          selectedFiles={selectedFiles}
-          onRemoveFile={handleRemoveFile}
-          rightButtons={[
-            {
-              icon: IconWrapper(plusIcon),
-              ariaLabel: 'Attach file',
-              onClick: handleFileUploadClick,
-            },
-            {
-              icon: IconWrapper(microphoneIcon),
-              ariaLabel: 'Voice input',
-            },
-          ]}
-          submitButton={{
-            icon: LuArrowUp,
-            ariaLabel: 'Send',
-          }}
-          leftDropdowns={[
-            {
-              label: 'Agent',
-              value: selectedAgent,
-              options: AGENT_OPTIONS,
-              onChange: (value) => setSelectedAgent(value),
-              dropdownDirection: 'above',
-            },
-            {
-              label: 'Model',
-              value: selectedModel,
-              options: MODEL_OPTIONS,
-              onChange: (value) => setSelectedModel(value),
-              dropdownDirection: 'above',
-            },
-          ]}
-        />
+        <div
+          className={`chatTextareaContainer ${
+            isToolLockActive ? 'chatTextareaContainer--locked' : ''
+          }`}
+        >
+          <input
+            ref={fileInputRef}
+            id="chatFileUpload"
+            type="file"
+            multiple
+            hidden
+            className="app-chat__file-input"
+            onChange={handleFileSelect}
+            accept="*/*"
+            aria-label="File upload"
+            disabled={isLoading || isStreaming || isToolLockActive}
+          />
+          {selectedFiles.length > 0 && (
+            <div className="filePreviewContainer">
+              {selectedFiles.map((file, i) => (
+                <div className="filePreviewCard" key={`${file.name}-${i}`}>
+                  <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
+                  <div>
+                    <div className="fileName">{file.name}</div>
+                    <div className="fileType">{file.type || 'File'}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="filePreviewCard__remove"
+                    onClick={() => handleRemoveFile(i)}
+                    aria-label={`Remove ${file.name}`}
+                    disabled={isLoading || isStreaming || isToolLockActive}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <textarea
+            ref={textareaRef}
+            className="chatTextarea"
+            placeholder="Type here"
+            value={inputText}
+            onChange={(e) => setInputText(e.target.value)}
+            onKeyDown={handleInputKeyDown}
+            disabled={isLoading || isStreaming || isToolLockActive}
+            rows={1}
+          />
+          <div className="chatUtilityRow">
+            <div className="leftUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Attach file"
+                onClick={handleFileUploadClick}
+                disabled={isLoading || isStreaming || isToolLockActive}
+              >
+                <img src={plusIcon} alt="" width="18" height="18" />
+              </button>
+              <Dropdown
+                size="sm"
+                options={AGENT_OPTIONS}
+                value={selectedAgent}
+                placeholder="Agent"
+                onChange={(value) => setSelectedAgent(value)}
+                dropdownDirection="above"
+                disabled={isLoading || isStreaming || isToolLockActive}
+                className="w-auto"
+              />
+              <Dropdown
+                size="sm"
+                options={MODEL_OPTIONS}
+                value={selectedModel}
+                placeholder="Model"
+                onChange={(value) => setSelectedModel(value)}
+                dropdownDirection="above"
+                disabled={isLoading || isStreaming || isToolLockActive}
+                className="w-auto"
+              />
+            </div>
+            <div className="rightUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Voice input"
+                disabled={isLoading || isStreaming || isToolLockActive}
+              >
+                <img src={microphoneIcon} alt="" width="18" height="18" />
+              </button>
+              <button
+                type="button"
+                className={`bubbleIcon sendBubble sendBtn ${canSend ? 'active' : ''}`}
+                aria-label="Send"
+                onClick={handleSend}
+                disabled={isLoading || isStreaming || isToolLockActive || !canSend}
+              >
+                <img src={sendIcon} alt="" width="10" height="14" />
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
       {pptErrorToast && (
         <Toast
@@ -881,6 +989,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           message={pptErrorToast.message}
           variant="error"
           onClose={() => setPptErrorToast(null)}
+        />
+      )}
+      {toolLockToast && (
+        <Toast
+          title={toolLockToast.title}
+          message={toolLockToast.message}
+          variant="info"
+          onClose={() => setToolLockToast(null)}
         />
       )}
     </aside>

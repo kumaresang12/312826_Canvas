@@ -1,8 +1,9 @@
-import { Button, IconButton } from '@reinvention-ai/canvas-core';
+import { Button, IconButton, Typography } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react';
 import { HiOutlineChartBar } from 'react-icons/hi';
 import { IoArrowBackOutline, IoCheckmarkCircle, IoEyeOutline, IoStar } from 'react-icons/io5';
 
+import cpuChipIcon from '../icons/cpu-chip-02.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
 interface StepAgentProps {
@@ -217,17 +218,41 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
                   {model.description}
                 </p>
               </div>
-              <div className="flex h-spacing-xl w-spacing-xl items-center justify-center self-center rounded-md border border-border-default bg-bg-default text-text-secondary sm:h-spacing-xxl sm:w-spacing-xxl">
-                <IconButton
-                  icon={IoEyeOutline}
-                  aria-label="Open details"
-                  size="sm"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onOpen();
-                  }}
-                  className="flex h-spacing-md w-spacing-md items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
-                />
+              <div className="flex items-center gap-spacing-sm sm:shrink-0">
+                <div className="flex h-10 w-24 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-2">
+                  <img src={cpuChipIcon} alt="" width="16" height="16" aria-hidden="true" />
+                  <Typography
+                    variant="body-sm"
+                    as="span"
+                    className="text-zinc-500 text-xs font-normal font-['Graphik'] leading-5"
+                  >
+                    Genwizard
+                  </Typography>
+                </div>
+                <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
+                  <div className="justify-start text-indigo-950 text-xs font-medium font-['Graphik'] leading-6">
+                    {model.price}
+                  </div>
+                  <Typography
+                    variant="body-sm"
+                    as="span"
+                    className="text-zinc-500 text-[10px] font-normal font-['Graphik'] leading-5"
+                  >
+                    Per Month
+                  </Typography>
+                </div>
+                <div className="flex h-spacing-xl w-spacing-xl items-center justify-center self-center rounded-md border border-border-default bg-bg-default text-text-secondary sm:h-spacing-xxl sm:w-spacing-xxl">
+                  <IconButton
+                    icon={IoEyeOutline}
+                    aria-label="Open details"
+                    size="sm"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onOpen();
+                    }}
+                    className="flex h-spacing-md w-spacing-md items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+                  />
+                </div>
               </div>
             </div>
             <div className="mt-spacing-md flex flex-wrap items-center gap-spacing-sm">
@@ -298,9 +323,12 @@ const AgentDetailsHeader: FC<{
   </div>
 );
 
-const AgentSummaryCard: FC<{ model: AgentViewModel }> = ({ model }) => (
+const AgentSummaryCard: FC<{ model: AgentViewModel; onMapAgent?: () => void }> = ({
+  model,
+  onMapAgent,
+}) => (
   <div className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md">
-    <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between sm:gap-spacing-md">
       <div className="flex items-start gap-spacing-sm">
         <AgentIcon />
         <div className="min-w-0">
@@ -311,12 +339,37 @@ const AgentSummaryCard: FC<{ model: AgentViewModel }> = ({ model }) => (
           </div>
         </div>
       </div>
-      {model.price && (
-        <div className="text-center rounded-md border border-border-default p-spacing-sm">
-          <p className="text-body-md font-semibold text-text-primary">{model.price}</p>
-          <p className="text-body-sm text-text-secondary">Per Month</p>
+      <div className="flex flex-wrap items-center gap-spacing-sm sm:shrink-0">
+        <div className="flex h-10 w-24 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-2">
+          <img src={cpuChipIcon} alt="" width="16" height="16" aria-hidden="true" />
+          <Typography
+            variant="body-sm"
+            as="span"
+            className="text-zinc-500 text-xs font-normal font-['Graphik'] leading-5"
+          >
+            Genwizard
+          </Typography>
         </div>
-      )}
+        <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
+          <div className="justify-start text-indigo-950 text-xs font-medium font-['Graphik'] leading-6">
+            {model.price}
+          </div>
+          <Typography
+            variant="body-sm"
+            as="span"
+            className="text-zinc-500 text-[10px] font-normal font-['Graphik'] leading-5"
+          >
+            Per Month
+          </Typography>
+        </div>
+        <button
+          type="button"
+          onClick={onMapAgent}
+          className="inline-flex h-10 items-center justify-start rounded bg-[#35aab4] px-4 text-white text-xs font-medium font-['Graphik'] transition hover:opacity-90"
+        >
+          Map Agent
+        </button>
+      </div>
     </div>
   </div>
 );
@@ -481,7 +534,7 @@ const AgentDetails: FC<{
   <div className="rounded-md border border-border-default bg-bg-elevated shadow-sm">
     <AgentDetailsHeader onClose={onClose} onUse={onUse} />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
-      <AgentSummaryCard model={model} />
+      <AgentSummaryCard model={model} onMapAgent={onUse} />
       <div className="mt-spacing-md">
         <AgentTabs activeTab={activeTab} onChange={onTabChange} />
         {activeTab === 'profile' ? (

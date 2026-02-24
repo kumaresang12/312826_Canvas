@@ -11,7 +11,6 @@ import { useConversationTitle } from '../contexts/ConversationTitleContext';
 import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
-import { useSession } from '../hooks/useSession';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import ErrorState from './ErrorState';
@@ -26,6 +25,9 @@ interface CanvasProps {
   sessionTitle?: string;
   onFullscreenToggle?: (isFullscreen: boolean) => void;
   canvasState?: unknown;
+  /** From session (avoids duplicate useSession() which caused stream to fire twice) */
+  sessionJourneyId?: string;
+  sessionProjectId?: string;
 }
 
 /**
@@ -60,6 +62,8 @@ const Canvas: React.FC<CanvasProps> = ({
   onRetry,
   sessionTitle,
   onFullscreenToggle,
+  sessionJourneyId,
+  sessionProjectId,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || 'New Tab';
@@ -145,15 +149,14 @@ const Canvas: React.FC<CanvasProps> = ({
   const { projectId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const { session } = useSession();
   const { openStepConfig, serializePanelState, activeStepId } = useRightPanel();
 
   const _handleAddStep = useCallback(() => {
     openStepConfig({
       phaseId: projectId || undefined,
-      journeyId: session?.journeyId ?? undefined,
+      journeyId: sessionJourneyId ?? undefined,
     });
-  }, [projectId, session?.journeyId, openStepConfig]);
+  }, [projectId, sessionJourneyId, openStepConfig]);
 
   const getJourneyDetails = useGetJourneyDetails();
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
@@ -183,7 +186,7 @@ const Canvas: React.FC<CanvasProps> = ({
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
         if (meta.event === 'journey_created') setJourneyRunStarted(false);
         const journeyId = meta.journey_id ?? meta.journeyId;
-        const effectiveProjectId = meta.project_id ?? meta.projectId ?? session?.projectId;
+        const effectiveProjectId = meta.project_id ?? meta.projectId ?? sessionProjectId;
 
         if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
           getJourneyDetails(journeyId, effectiveProjectId)
@@ -199,7 +202,7 @@ const Canvas: React.FC<CanvasProps> = ({
     };
     window.addEventListener('llm-system-event', handler);
     return () => window.removeEventListener('llm-system-event', handler);
-  }, [getJourneyDetails, loadStrategyFlowFromChat, session?.projectId]);
+  }, [getJourneyDetails, loadStrategyFlowFromChat, sessionProjectId]);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;

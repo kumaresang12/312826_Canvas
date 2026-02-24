@@ -65,6 +65,7 @@ export default {
           'var(--font-size-body-md)',
           {
             lineHeight: 'var(--font-line-height-body-md)',
+            letterSpacing: '-0.01em',
           },
         ],
         'body-sm': [

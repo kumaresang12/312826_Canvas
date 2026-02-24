@@ -26,10 +26,15 @@ interface FormMessagePluginProps {
   onMetadataSubmit?: (messageId: string) => void; // Callback when metadata form is submitted
   projectId?: string;
   chatSessionId?: string;
-  onAppendPPTArtifact?: (presignedUrl: string) => void;
+  onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onGeneratePPTFailed?: () => void;
+  onAddUserMessageOnly?: (content: string) => void;
   /** Session-level handler for ConversationTitle; when provided, avoids per-message overwrites. */
   onConversationTitleDetected?: (title: string) => void;
+  /** Tool lock: activate when GeneratePPT metadata renders */
+  onActivateGeneratePPTLock?: (messageId: string) => void;
+  /** Tool lock: release when GeneratePPT button is clicked */
+  onReleaseToolLock?: () => void;
 }
 
 /**
@@ -49,7 +54,10 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   chatSessionId,
   onAppendPPTArtifact,
   onGeneratePPTFailed,
+  onAddUserMessageOnly,
   onConversationTitleDetected: onConversationTitleDetectedFromParent,
+  onActivateGeneratePPTLock,
+  onReleaseToolLock,
 }) => {
   // All hooks must be called at the top level, before any conditional returns
   const { state, getFormsForMessage, getMetadataBlockCount } = useLLMForm();
@@ -165,11 +173,13 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
           <div key={formId} className="app-chat__message-form-wrapper">
             <DynamicFormRenderer
               formId={formId}
+              messageId={message.id}
               onFormSubmit={(responseText) => {
                 if (onFormResponse) {
                   onFormResponse(responseText);
                 }
               }}
+              onAddUserMessageOnly={onAddUserMessageOnly}
               validationErrors={validationErrors[formToRender.instanceId || formId]}
               isSubmitted={isSubmitted}
               onConversationTitleDetected={handleConversationTitleDetected}
@@ -177,6 +187,8 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
               chatSessionId={chatSessionId}
               onAppendPPTArtifact={onAppendPPTArtifact}
               onGeneratePPTFailed={onGeneratePPTFailed}
+              onActivateGeneratePPTLock={onActivateGeneratePPTLock}
+              onReleaseToolLock={onReleaseToolLock}
             />
           </div>
         );
