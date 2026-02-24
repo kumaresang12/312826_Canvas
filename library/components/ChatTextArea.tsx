@@ -64,7 +64,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       placeholder = 'Ask anything',
       textareaRef,
       containerClassName = '',
-      expandedContainerClassName = 'rounded-xl px-spacing-md py-spacing-md',
+      expandedContainerClassName = 'rounded-xl px-spacing-md py-spacing-md pb-[10px]',
       collapsedContainerClassName = 'rounded-full px-spacing-md py-3',
       textareaClassName = 'text-body-md leading-[1.5]',
       expandThreshold = 60,
