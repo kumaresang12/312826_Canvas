@@ -202,8 +202,10 @@
   --size-header-height: 4rem;
   --size-header-icon-stroke: 1.6;
 
-  --size-sidebar-collapsed: 64px;
+  /* rem so sidebar scales with system resolution/zoom */
+  --size-sidebar-collapsed: 4rem;
   --size-sidebar-expanded: 15.5rem;
+  --size-right-panel-width: 26.4375rem; /* ~423px at 16px base; scales with root */
   --size-sidebar-pill-radius: 2.5rem;
   --size-sidebar-item-collapsed: 1.75rem;
   --size-sidebar-icon-bg: 1.75rem;

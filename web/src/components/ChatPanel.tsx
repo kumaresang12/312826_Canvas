@@ -398,9 +398,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderMessage = (message: ChatMessage) => {
     // PPT artifact message (direct tool invocation result)
     if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
+      const url = message.url;
       const msgWithKey = message as ChatMessage & { key?: string };
       const pptName = msgWithKey.key
-        ? String(msgWithKey.key).split('/').pop()!
+        ? (String(msgWithKey.key).split('/').pop() ?? 'Generated Presentation.pptx')
         : message.fileName || 'Generated Presentation.pptx';
       const downloading = downloadingPptMessageId === message.id;
       const downloadIcon = (
@@ -437,7 +438,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               className="{`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}"
               onClick={(e) => {
                 e.stopPropagation();
-                handleDownloadPPT(message.url!, pptName, message.id);
+                handleDownloadPPT(url, pptName, message.id);
               }}
               disabled={downloading}
             >
@@ -931,15 +932,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
-              <button
-                type="button"
-                className="bubbleIcon"
-                aria-label="Attach file"
-                onClick={handleFileUploadClick}
-                disabled={isLoading || isStreaming || isToolLockActive}
-              >
-                <img src={plusIcon} alt="" width="18" height="18" />
-              </button>
               <Dropdown
                 size="sm"
                 options={AGENT_OPTIONS}
@@ -962,6 +954,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               />
             </div>
             <div className="rightUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Attach file"
+                onClick={handleFileUploadClick}
+                disabled={isLoading || isStreaming || isToolLockActive}
+              >
+                <img src={plusIcon} alt="" width="18" height="18" />
+              </button>
               <button
                 type="button"
                 className="bubbleIcon"
