@@ -1,15 +1,14 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
-// Using static mock projects for sidebar to avoid runtime API errors
 import { useAuth } from '../auth/hooks/useAuth';
 import folderCheckIcon from '../icons/folder-check.svg';
+import { ROUTE_PATHS } from '../router/routes';
 
 const AVATAR_IMAGE = '/images/user_avatar.svg';
 const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
-const _SIDEBAR_LOGO = '/images/reinventLogo.svg';
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
@@ -47,6 +46,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
   const sidebarRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
 
   const menuItems = [
     { id: 'New Chat', label: 'New Chat', iconSrc: '/images/star.svg' },
@@ -71,6 +71,24 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
 
   const handleRecentChatsToggle = () => {
     setIsRecentChatsOpen((prev) => !prev);
+  };
+
+  const handleMenuItemClick = (itemId: string) => {
+    setActiveItem(itemId);
+
+    if (itemId === 'Marketplace') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-marketplace', {
+            detail: { tabId: `marketplace-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/marketplace`, { replace: true });
+      }
+    }
   };
 
   useEffect(() => {
@@ -187,11 +205,11 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 ${isCollapsed ? 'justify-center p-0 self-center' : 'py-[calc(var(--spacing-sm)+var(--spacing-xs))] px-[var(--spacing-sm)]'}
                 ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-[var(--color-bg-muted)]'}
               `}
-              onClick={() => setActiveItem(item.id)}
+              onClick={() => handleMenuItemClick(item.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setActiveItem(item.id);
+                  handleMenuItemClick(item.id);
                 }
               }}
             >
