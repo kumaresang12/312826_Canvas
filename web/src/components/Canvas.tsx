@@ -16,6 +16,7 @@ import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 import ErrorState from './ErrorState';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
 import Preview from './Preview';
+import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
 
 interface CanvasProps {
@@ -73,6 +74,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
+  const [showProjectConfiguration, setShowProjectConfiguration] = useState(false);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const dragStartRef = useRef<
     | { panel: 'content'; y: number; heightVh: number }
@@ -203,6 +205,41 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener('llm-system-event', handler);
     return () => window.removeEventListener('llm-system-event', handler);
   }, [getJourneyDetails, loadStrategyFlowFromChat, sessionProjectId]);
+
+  // Handle project-configuration event
+  useEffect(() => {
+    // Listen for custom 'project-configuration' event
+    const handleProjectConfigurationEvent = (event: Event) => {
+      const customEvent = event as CustomEvent;
+      // Toggle visibility or set to true based on event detail
+      if (customEvent.detail?.action === 'toggle') {
+        setShowProjectConfiguration((prev) => !prev);
+      } else {
+        setShowProjectConfiguration(true);
+      }
+    };
+
+    window.addEventListener('project-configuration', handleProjectConfigurationEvent);
+
+    // Expose function to window for console access
+    const triggerProjectConfiguration = (action: 'show' | 'toggle' = 'show') => {
+      window.dispatchEvent(
+        new CustomEvent('project-configuration', {
+          detail: { action },
+        })
+      );
+    };
+
+    (
+      window as Window & { triggerProjectConfiguration?: typeof triggerProjectConfiguration }
+    ).triggerProjectConfiguration = triggerProjectConfiguration;
+
+    return () => {
+      window.removeEventListener('project-configuration', handleProjectConfigurationEvent);
+      delete (window as Window & { triggerProjectConfiguration?: unknown })
+        .triggerProjectConfiguration;
+    };
+  }, []);
 
   const handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
@@ -401,8 +438,18 @@ const Canvas: React.FC<CanvasProps> = ({
               className="app-canvas__flow-and-detail"
               style={{ display: viewTab === 'journey-canvas' ? 'flex' : 'none' }}
             >
-              <div className="app-canvas__journey-flow-wrapper">
+              <div className="app-canvas__journey-flow-wrapper relative">
                 <JourneyFlowView />
+                {/* Project Configuration section - shown when triggered */}
+                {showProjectConfiguration && (
+                  <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col pointer-events-none">
+                    <ProjectConfigurationTabs
+                      className="pointer-events-auto"
+                      activeStepId={activeStepId}
+                      onClose={() => setShowProjectConfiguration(false)}
+                    />
+                  </div>
+                )}
                 {journeyDocument !== null && activeStepId && (
                   <>
                     {/* Content panel – same outer structure and drag as Step Configuration */}
