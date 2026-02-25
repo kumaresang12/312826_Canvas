@@ -1,4 +1,4 @@
-import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
+import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
@@ -27,6 +27,12 @@ import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
+
+const AGENT_OPTIONS: DropdownOption[] = [
+  { id: 'Agent', label: 'Agent', value: 'Agent' },
+  { id: 'Plan', label: 'Plan', value: 'Plan' },
+  { id: 'Ask', label: 'Ask', value: 'Ask' },
+];
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -98,6 +104,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -933,6 +940,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
+              <Dropdown
+                options={AGENT_OPTIONS}
+                value={selectedAgent}
+                onChange={(value) => setSelectedAgent(value)}
+                disabled={isLoading || isStreaming || isToolLockActive}
+                size="sm"
+                dropdownDirection="auto"
+                className="w-auto"
+              />
               <BrainModelMenu
                 value={selectedModel}
                 onChange={setSelectedModel}

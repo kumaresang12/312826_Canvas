@@ -73,6 +73,8 @@ const Canvas: React.FC<CanvasProps> = ({
   const [activeDocTabId, setActiveDocTabId] = useState<string>('default');
   const [viewTab, setViewTab] = useState<ViewTab>('journey-canvas');
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
+  /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
+  const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
   const [_showProjectConfiguration, setShowProjectConfiguration] = useState(false);
@@ -85,6 +87,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const { document: journeyDocument } = useStrategyFlowStore();
   // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
   const { conversationTitle } = useConversationTitle();
+
+  /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
+  const isPreviewSelected = viewTab === 'preview' || (journeyRunStarted && contentPanelOnly);
 
   const handleContentPanelDrag = useCallback(
     (e: React.PointerEvent) => {
@@ -402,35 +407,37 @@ const Canvas: React.FC<CanvasProps> = ({
                   type="button"
                   className="app-canvas__view-toggle-pill"
                   role="switch"
-                  aria-checked={viewTab === 'journey-canvas'}
+                  aria-checked={!isPreviewSelected}
                   aria-label="Toggle between Preview and Journey"
                   title={
                     !journeyRunStarted
                       ? 'Preview available after journey run starts'
-                      : viewTab === 'journey-canvas'
-                        ? 'Journey (click for Preview)'
-                        : 'Preview (click for Journey)'
+                      : isPreviewSelected
+                        ? 'Preview (click for Journey)'
+                        : 'Journey (click for Preview)'
                   }
-                  onClick={() =>
-                    journeyRunStarted
-                      ? setViewTab((prev) =>
-                          prev === 'journey-canvas' ? 'preview' : 'journey-canvas'
-                        )
-                      : setViewTab('journey-canvas')
-                  }
+                  onClick={() => {
+                    if (!journeyRunStarted) return;
+                    if (isPreviewSelected) {
+                      setContentPanelOnly(false);
+                      setViewTab('journey-canvas');
+                    } else {
+                      setViewTab('journey-canvas');
+                      setContentPanelOnly(true);
+                    }
+                  }}
                   disabled={!journeyRunStarted}
                 >
                   <span className="app-canvas__view-toggle-track">
                     <span
                       className="app-canvas__view-toggle-thumb"
                       style={{
-                        transform:
-                          viewTab === 'preview'
-                            ? 'translateY(-50%) translateX(0)'
-                            : 'translateY(-50%) translateX(30px)',
+                        transform: isPreviewSelected
+                          ? 'translateY(-50%) translateX(0)'
+                          : 'translateY(-50%) translateX(30px)',
                       }}
                     >
-                      {viewTab === 'preview' ? (
+                      {isPreviewSelected ? (
                         <img
                           src={JOURNEY_PREVIEW_ICON}
                           alt=""
@@ -499,79 +506,87 @@ const Canvas: React.FC<CanvasProps> = ({
                     <JourneyFlowView />
                     {journeyDocument !== null && activeStepId && (
                       <>
-                        {/* Content panel – same outer structure and drag as Step Configuration */}
-                        <div
-                          className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                          style={{
-                            height: `${contentPanelHeightVh}vh`,
-                            minHeight: `${CONTENT_PANEL_HEIGHT_MIN_VH}vh`,
-                            maxHeight: `${CONTENT_PANEL_HEIGHT_MAX_VH}vh`,
-                          }}
-                        >
+                        {/* Content panel – only when user has toggled to Preview mode (not on step click) */}
+                        {contentPanelOnly && (
                           <div
-                            role="separator"
-                            aria-label="Resize content panel"
-                            tabIndex={0}
-                            onPointerDown={handleContentPanelDrag}
-                            className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                          />
-                          <div className="flex flex-col flex-1 min-h-0 pt-3">
-                            <div className="flex items-center justify-between shrink-0 px-4 py-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
-                              <div className="flex items-center gap-2">
-                                <MdDescription
-                                  className="w-5 h-5 shrink-0 text-[var(--color-text-secondary)]"
-                                  aria-hidden
-                                />
-                                <Typography
-                                  variant="body-md"
-                                  as="h3"
-                                  className="text-base font-bold text-[var(--color-text-primary)]"
-                                >
-                                  Content
-                                </Typography>
+                            className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                            style={{
+                              height: `${contentPanelHeightVh}vh`,
+                              minHeight: `${CONTENT_PANEL_HEIGHT_MIN_VH}vh`,
+                              maxHeight: `${CONTENT_PANEL_HEIGHT_MAX_VH}vh`,
+                            }}
+                          >
+                            <div
+                              role="separator"
+                              aria-label="Resize content panel"
+                              tabIndex={0}
+                              onPointerDown={handleContentPanelDrag}
+                              className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                            />
+                            <div className="flex flex-col flex-1 min-h-0 pt-3">
+                              <div className="flex items-center justify-between shrink-0 px-4 py-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
+                                <div className="flex items-center gap-2">
+                                  <MdDescription
+                                    className="w-5 h-5 shrink-0 text-[var(--color-text-secondary)]"
+                                    aria-hidden
+                                  />
+                                  <Typography
+                                    variant="body-md"
+                                    as="h3"
+                                    className="text-base font-bold text-[var(--color-text-primary)]"
+                                  >
+                                    Content
+                                  </Typography>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    aria-label="Refresh content"
+                                    className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+                                  >
+                                    <MdRefresh className="w-5 h-5" aria-hidden />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    aria-label="Expand content"
+                                    className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+                                  >
+                                    <MdOpenInFull className="w-5 h-5" aria-hidden />
+                                  </button>
+                                </div>
                               </div>
-                              <div className="flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  aria-label="Refresh content"
-                                  className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
-                                >
-                                  <MdRefresh className="w-5 h-5" aria-hidden />
-                                </button>
-                                <button
-                                  type="button"
-                                  aria-label="Expand content"
-                                  className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
-                                >
-                                  <MdOpenInFull className="w-5 h-5" aria-hidden />
-                                </button>
-                              </div>
-                            </div>
-                            <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
-                              <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
-                                <PreviewMarkdown />
+                              <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
+                                <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
+                                  <PreviewMarkdown />
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                        {/* Step Configuration panel */}
+                        )}
+                        {/* Step Configuration panel – always shown when a step is selected; collapsed to header when Preview mode */}
                         <div
                           className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                           style={{
-                            height: `${bottomPanelHeightVh}vh`,
-                            minHeight: `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                            maxHeight: `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                            height: contentPanelOnly ? undefined : `${bottomPanelHeightVh}vh`,
+                            minHeight: contentPanelOnly
+                              ? undefined
+                              : `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
+                            maxHeight: contentPanelOnly
+                              ? undefined
+                              : `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
                           }}
                         >
-                          <div
-                            role="separator"
-                            aria-label="Resize step configuration panel"
-                            tabIndex={0}
-                            onPointerDown={handleBottomPanelDrag}
-                            className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                          />
+                          {!contentPanelOnly && (
+                            <div
+                              role="separator"
+                              aria-label="Resize step configuration panel"
+                              tabIndex={0}
+                              onPointerDown={handleBottomPanelDrag}
+                              className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                            />
+                          )}
                           <div className="flex flex-col flex-1 min-h-0 pt-3">
-                            <StepsList />
+                            <StepsList collapsed={contentPanelOnly} />
                           </div>
                         </div>
                       </>
@@ -587,9 +602,12 @@ const Canvas: React.FC<CanvasProps> = ({
                     </div>
                   )}
                 </div>
+                {/* Full Preview.tsx only when not yet run; after run, preview = content panel only in canvas */}
                 <div
                   className="app-canvas__preview"
-                  style={{ display: viewTab === 'preview' ? 'flex' : 'none' }}
+                  style={{
+                    display: viewTab === 'preview' && !journeyRunStarted ? 'flex' : 'none',
+                  }}
                 >
                   <Preview document={journeyDocument} />
                 </div>
