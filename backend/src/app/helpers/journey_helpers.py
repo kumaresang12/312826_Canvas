@@ -653,6 +653,51 @@ def append_or_create_draft(
 
             # No existing draft: create a new draft with the supplied step
             new_flow = {"steps": [step_obj]} if step_obj is not None else (flow_json or {"steps": []})
+            # If there is no draft but a previous draft exists historically, prefer its meaningful stepName
+            if step_obj is not None:
+                try:
+                    # attempt to find any previous draft for this journey to recover meaningful names
+                    prev_stmt = (
+                        select(JourneyDraft)
+                        .where(JourneyDraft.journey_id == _jid)
+                        .order_by(desc(JourneyDraft.updated_at))
+                    )
+                    prev = session.exec(prev_stmt).first()
+                    if prev and getattr(prev, "flow_json", None):
+                        prev_flow = prev.flow_json
+                        if isinstance(prev_flow, str):
+                            try:
+                                prev_flow = json.loads(prev_flow)
+                            except Exception:
+                                prev_flow = {"steps": []}
+
+                        prev_steps = list(prev_flow.get("steps", []) or [])
+                        prev_map = {}
+                        for es in prev_steps:
+                            try:
+                                key = es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order")
+                                prev_map[int(key)] = es
+                            except Exception:
+                                continue
+
+                        try:
+                            incoming_key = step_obj.get("stepIndex") if step_obj.get("stepIndex") is not None else step_obj.get("order")
+                            if incoming_key is not None:
+                                ik = int(incoming_key)
+                                prev_entry = prev_map.get(ik)
+                                if prev_entry:
+                                    prev_name = prev_entry.get("stepName")
+                                    incoming_name = (step_obj.get("stepName") or "").strip()
+                                    if (_is_placeholder_name(incoming_name) and prev_name and not _is_placeholder_name(prev_name)):
+                                        step_obj["stepName"] = prev_name
+                                        if prev_entry.get("step_full_name") and not step_obj.get("step_full_name"):
+                                            step_obj["step_full_name"] = prev_entry.get("step_full_name")
+                                        if prev_entry.get("step_id") and not step_obj.get("step_id"):
+                                            step_obj["step_id"] = prev_entry.get("step_id")
+                        except Exception:
+                            pass
+                except Exception:
+                    logger.debug("No previous draft found or failed to recover previous step names", exc_info=True)
             try:
                 try:
                     new_flow_to_store = convert_flow_to_workflow_definition(new_flow)

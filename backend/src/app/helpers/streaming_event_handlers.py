@@ -235,6 +235,7 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
 def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     visualization_output = event_data.get("output")
+    logger.debug("handle_step_completed_visualization called for step_id=%s", event_data.get("step_id"))
     if visualization_output and isinstance(visualization_output, str):
         log_fn = context.get("log_conversation_message")
         save_vis = context.get("save_visualization_for_step")
@@ -256,21 +257,38 @@ def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict,
                 )
 
             # delegate saving to visualization helper if available
-            if callable(save_vis) and message_id:
+            # Attempt to save visualization even if message_id is missing; Visualization helper tolerates None
+            if callable(save_vis):
                 try:
-                    save_vis(message_id=message_id, project_id=context.get("project_id"), event_data=event_data)
-                    try:
-                        created_event = {
-                            "type": "system_generated",
-                            "metadata": {
-                                "event": f"Step {event_data.get('step_id')}_completed",
-                                "message_id": message_id,
-                                "step_id": event_data.get("step_id"),
-                            },
-                        }
-                        events.append(_make_sse(created_event))
-                    except Exception:
-                        logger.exception("Failed to create SSE for step visualization")
+                    logger.debug("Saving visualization: message_id=%s project_id=%s step=%s", message_id, context.get("project_id"), event_data.get("step_id"))
+                    # helper returns (saved_flag, uuid_step)
+                    # pass the active chat_id from context so the helper can find the correct draft
+                    saved_flag, uuid_step = save_vis(
+                        message_id=message_id,
+                        project_id=context.get("project_id"),
+                        event_data=event_data,
+                        chat_id=context.get("chat_id"),
+                    )
+                    logger.debug("save_visualization_for_step returned saved=%s uuid_step=%s", saved_flag, uuid_step)
+                    if saved_flag:
+                        try:
+                            # prefer explicit event type if present (e.g., "Step: 5_completed")
+                            event_name = event_data.get("type") or event_data.get("event") or f"{event_data.get('step_id')}_completed"
+                            created_event = {
+                                "type": "system_generated",
+                                "metadata": {
+                                    "event": event_name,
+                                    "message_id": str(message_id),
+                                    "step_uuid": str(uuid_step) if uuid_step is not None else None,
+                                    "step_id": event_data.get("step_id"),
+                                    "message": f"Step {event_data.get('step_id')} completed",
+                                },
+                            }
+                            events.append(_make_sse(created_event))
+                        except Exception:
+                            logger.exception("Failed to create SSE for step visualization")
+                    else:
+                        logger.debug("Visualization helper did not save output for message_id=%s", message_id)
                 except Exception:
                     logger.exception("Failed to save visualization for step")
         except Exception:
@@ -382,7 +400,8 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     if event_type and event_type.startswith("Step") and event_type.endswith("_started"):
         return handle_step_started(event_data, state, context)
 
-    if event_type and event_type.startswith("Step:") and event_type.endswith("_completed") and "output" in event_data:
+    # Accept both "Step: X_completed" and "Step X_completed" formats
+    if event_type and event_type.startswith("Step") and event_type.endswith("_completed") and "output" in event_data:
         return handle_step_completed_visualization(event_data, state, context)
 
     # handle raw chat.completion.chunk objects if present
