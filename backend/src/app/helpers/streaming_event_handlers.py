@@ -348,18 +348,29 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
         # Stop buffering and extract if </metadata> appears
         if "</metadata>" in content and state.get("in_metadata"):
             state["in_metadata"] = False
-            import re as _re
-            match = _re.search(r'name="ConversationTitle"[^>]*value="([^"]+?)"', state.get("metadata_buffer", ""), _re.DOTALL)
-            if match:
-                journey_title = match.group(1)
-                state["journey_title"] = journey_title
-                # attempt to update via context callback if provided
-                update_chat_title = context.get("update_chat_session_title")
-                if callable(update_chat_title):
-                    try:
-                        update_chat_title(str(context.get("chat_id")), journey_title)
-                    except Exception:
-                        logger.exception("Failed to update chat session title from metadata")
+            # Use a safe, linear-time parse to extract the ConversationTitle value
+            buf = state.get("metadata_buffer", "")
+            try:
+                key = 'name="ConversationTitle"'
+                kidx = buf.find(key)
+                if kidx != -1:
+                    # look for value="..." after the key
+                    vidx = buf.find('value="', kidx)
+                    if vidx != -1:
+                        start = vidx + len('value="')
+                        end = buf.find('"', start)
+                        if end != -1:
+                            journey_title = buf[start:end]
+                            state["journey_title"] = journey_title
+                            # attempt to update via context callback if provided
+                            update_chat_title = context.get("update_chat_session_title")
+                            if callable(update_chat_title):
+                                try:
+                                    update_chat_title(str(context.get("chat_id")), journey_title)
+                                except Exception:
+                                    logger.exception("Failed to update chat session title from metadata")
+            except Exception:
+                logger.exception("Failed to parse metadata buffer for ConversationTitle")
             state["metadata_buffer"] = ""
 
     # If this chunk is a marker for end of stream
