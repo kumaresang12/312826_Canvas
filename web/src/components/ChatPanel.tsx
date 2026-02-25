@@ -77,7 +77,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
   const { setConversationTitle } = useConversationTitle();
-  const { setDocument } = useStrategyFlowStore();
+  const { document: storeDocument, setDocument, updateDocument } = useStrategyFlowStore();
+  const storeDocumentRef = useRef(storeDocument);
+  storeDocumentRef.current = storeDocument;
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
     null
   );
@@ -112,16 +114,34 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     conversationTitleDetectedRef.current = false;
   }, [chatSessionId]);
 
-  // Handle ConversationTitle detection - set title and initialize journey flow document
+  // Handle ConversationTitle detection: set tab title; only replace canvas doc when we don't have data yet (retain until next emit)
   const handleConversationTitleDetected = useCallback(
     (title: string) => {
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
 
       setConversationTitle(title);
-      setDocument(getInitializingJourneyDocument(title));
+      const current = storeDocumentRef.current;
+      const hasCanvasData =
+        current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
+      if (hasCanvasData) {
+        updateDocument((prev) =>
+          prev
+            ? {
+                ...prev,
+                workflow: {
+                  ...prev.workflow,
+                  id: prev.workflow?.id ?? 'workflow',
+                  title,
+                },
+              }
+            : prev
+        );
+      } else {
+        setDocument(getInitializingJourneyDocument(title));
+      }
     },
-    [setConversationTitle, setDocument]
+    [setConversationTitle, setDocument, updateDocument]
   );
 
   // Global thinking loader when Generate PPT (or other tools) is running
@@ -155,6 +175,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const id = setInterval(scrollToBottom, 120);
       return () => clearInterval(id);
     }
+    return undefined;
   }, [messages, isStreaming]);
 
   const handleRefreshChat = () => {

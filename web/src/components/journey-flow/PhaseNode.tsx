@@ -1,14 +1,25 @@
 import type { NodeProps } from '@xyflow/react';
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 
 import type { PhaseNodeData } from '../../utils/journeyFlowToReactFlow';
 
+/** Convert phase accent color to a light background tint (hex + alpha). */
+function getPhaseBackgroundColor(hex: string | undefined): string {
+  if (!hex) return 'var(--color-bg-elevated)';
+  const h = hex.startsWith('#') ? hex.slice(1) : hex;
+  if (h.length === 6) return `${hex}28`; // ~15% opacity
+  return hex;
+}
+
 /**
  * Phase group node: container with colored dot and editable title (Figma style).
+ * Uses phase color for the header dot and a light tint for the whole column background.
  */
 const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
-  const data = dataProp as PhaseNodeData & { onPhaseTitleChange?: (phaseId: string, title: string) => void };
-  const color = data.color ?? '#6b7280';
+  const data = dataProp as PhaseNodeData & {
+    onPhaseTitleChange?: (phaseId: string, title: string) => void;
+  };
+  const backgroundColor = useMemo(() => getPhaseBackgroundColor(data.color), [data.color]);
   const phaseNum = data.phaseIndex ?? data.order ?? 0;
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState(data.title ?? '');
@@ -45,14 +56,9 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
   );
 
   return (
-    <div className="journey-flow-phase-node">
+    <div className="journey-flow-phase-node" style={{ backgroundColor }}>
       <div className="journey-flow-phase-node__header">
         <div className="journey-flow-phase-node__label-row">
-          <span
-            className="journey-flow-phase-node__dot"
-            style={{ backgroundColor: color }}
-            aria-hidden
-          />
           <span className="journey-flow-phase-node__label">Phase {phaseNum}</span>
         </div>
         {isEditing ? (
