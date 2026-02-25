@@ -1,6 +1,6 @@
 import { Dropdown, type DropdownOption, IconButton, Input } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { FiCheck, FiSearch } from 'react-icons/fi';
 import { IoFilter } from 'react-icons/io5';
 
@@ -62,6 +62,7 @@ const ProjectTeamMembers: FC<ProjectTeamMembersProps> = ({
   const [query, setQuery] = useState('');
   const [showAddUsers, setShowAddUsers] = useState(false);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
 
   // Initialize team members with the logged-in user as Owner
@@ -69,30 +70,16 @@ const ProjectTeamMembers: FC<ProjectTeamMembersProps> = ({
     if (initialTeamMembers && initialTeamMembers.length > 0) {
       return initialTeamMembers;
     }
-    
-    // Create mock team members matching the screenshots
+
+    // Only add the owner by default - users can add others via search
     const owner: TeamMember = {
       id: 'current-user',
-      name: currentUser?.name || 'Mathew Hager',
-      email: currentUser?.email || 'mathew.hager@example.com',
+      name: currentUser?.name || 'Bozai Ali',
+      email: currentUser?.email || 'bozai.ali@example.com',
       role: 'Owner',
     };
 
-    const reviewer: TeamMember = {
-      id: 'u1',
-      name: 'Christo Roven',
-      email: 'christo.roven@example.com',
-      role: 'Reviewer',
-    };
-
-    const editor: TeamMember = {
-      id: 'u2',
-      name: 'Roven Christo',
-      email: 'roven.christo@example.com',
-      role: 'Editor',
-    };
-
-    return [owner, reviewer, editor];
+    return [owner];
   });
 
   useEffect(() => {
@@ -104,13 +91,13 @@ const ProjectTeamMembers: FC<ProjectTeamMembersProps> = ({
   const filteredAvailableUsers = useMemo(() => {
     const term = query.trim().toLowerCase();
     const teamMemberIds = new Set(teamMembers.map((m) => m.id));
-    
+
     // Filter out users already in team
     const available = AVAILABLE_USERS.filter((u) => !teamMemberIds.has(u.id));
-    
+
     if (!term) return available;
-    return available.filter((user) => 
-      user.name.toLowerCase().includes(term) || user.email.toLowerCase().includes(term)
+    return available.filter(
+      (user) => user.name.toLowerCase().includes(term) || user.email.toLowerCase().includes(term)
     );
   }, [query, teamMembers]);
 
@@ -125,16 +112,17 @@ const ProjectTeamMembers: FC<ProjectTeamMembersProps> = ({
   };
 
   const handleAddSelectedUsers = () => {
-    const usersToAdd = AVAILABLE_USERS
-      .filter((u) => selectedUserIds.includes(u.id))
-      .map((u) => ({ ...u, role: 'Editor' as TeamMemberRole }));
-    
+    const usersToAdd = AVAILABLE_USERS.filter((u) => selectedUserIds.includes(u.id)).map((u) => ({
+      ...u,
+      role: 'Editor' as TeamMemberRole,
+    }));
+
     setTeamMembers((prev) => {
       const updated = [...prev, ...usersToAdd];
       onTeamMembersChange?.(updated);
       return updated;
     });
-    
+
     setSelectedUserIds([]);
     setQuery('');
     setShowAddUsers(false);
@@ -151,10 +139,35 @@ const ProjectTeamMembers: FC<ProjectTeamMembersProps> = ({
     setSelectedUserIds([]);
   };
 
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    if (!showAddUsers) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setShowAddUsers(false);
+      }
+    };
+
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setShowAddUsers(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showAddUsers]);
+
   return (
     <div className="flex flex-col gap-spacing-md">
       {/* Add Users Section */}
-      <div className="flex flex-col gap-spacing-sm">
+      <div ref={dropdownRef} className="relative flex flex-col gap-spacing-sm">
         <div className="flex items-end gap-spacing-sm">
           <div className="flex-1">
             <Input
@@ -192,8 +205,8 @@ const ProjectTeamMembers: FC<ProjectTeamMembersProps> = ({
 
         {/* Available Users to Add */}
         {showAddUsers && (
-          <div className="border border-border-default rounded-lg bg-bg-default p-spacing-sm">
-            <div className="flex flex-col gap-spacing-xs max-h-48 overflow-y-auto mb-spacing-sm">
+          <div className="absolute top-full left-0 right-0 z-50 mt-1 border border-border-default rounded-lg bg-bg-default shadow-lg overflow-hidden">
+            <div className="flex flex-col gap-spacing-xs max-h-64 overflow-y-auto p-spacing-sm">
               {filteredAvailableUsers.length === 0 ? (
                 <div className="py-spacing-md text-center text-body-sm text-text-secondary">
                   No users found
@@ -243,9 +256,9 @@ const ProjectTeamMembers: FC<ProjectTeamMembersProps> = ({
                 })
               )}
             </div>
-            
+
             {/* Action Buttons */}
-            <div className="flex justify-end gap-spacing-sm pt-spacing-xs border-t border-border-default">
+            <div className="flex justify-end gap-spacing-sm px-spacing-sm py-spacing-sm border-t border-border-default bg-bg-default">
               <button
                 type="button"
                 onClick={handleResetSearch}
