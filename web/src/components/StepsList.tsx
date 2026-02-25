@@ -247,16 +247,23 @@ const StepsList: FC<StepsListProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
-            {/* {activeTab === 'agent' && (
+            {activeTab === 'agent' && (
               <button
                 type="button"
-                onClick={() => setShowAgentMarketplace(true)}
+                onClick={() => {
+                  // Open marketplace in a new tab
+                  window.dispatchEvent(
+                    new CustomEvent('open-marketplace', {
+                      detail: { tabId: `marketplace-${Date.now()}` },
+                    })
+                  );
+                }}
                 className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
                 style={{ fontFamily: 'Graphik' }}
               >
                 Explore Agents
               </button>
-            )} */}
+            )}
 
             <button
               type="button"

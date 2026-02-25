@@ -1,6 +1,6 @@
-import { EllipseLoader } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose } from 'react-icons/md';
+import { MdAdd, MdClose, MdDescription, MdOpenInFull, MdRefresh } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
@@ -17,6 +17,7 @@ import AgentMarketplacePanel from './AgentMarketplacePanel';
 import ErrorState from './ErrorState';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
 import Preview from './Preview';
+import PreviewMarkdown from './PreviewMarkdown';
 import StepsList from './StepsList';
 
 interface CanvasProps {
@@ -85,7 +86,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
   const { conversationTitle } = useConversationTitle();
 
-  const _handleContentPanelDrag = useCallback(
+  const handleContentPanelDrag = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
       dragStartRef.current = { panel: 'content', y: e.clientY, heightVh: contentPanelHeightVh };
@@ -497,18 +498,83 @@ const Canvas: React.FC<CanvasProps> = ({
                   <div className="app-canvas__journey-flow-wrapper">
                     <JourneyFlowView />
                     {journeyDocument !== null && activeStepId && (
-                      <div>
+                      <>
+                        {/* Content panel – same outer structure and drag as Step Configuration */}
                         <div
-                          role="separator"
-                          aria-label="Resize step configuration panel"
-                          tabIndex={0}
-                          onPointerDown={handleBottomPanelDrag}
-                          className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                        />
-                        <div className="flex flex-col flex-1 min-h-0 pt-3">
-                          <StepsList />
+                          className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                          style={{
+                            height: `${contentPanelHeightVh}vh`,
+                            minHeight: `${CONTENT_PANEL_HEIGHT_MIN_VH}vh`,
+                            maxHeight: `${CONTENT_PANEL_HEIGHT_MAX_VH}vh`,
+                          }}
+                        >
+                          <div
+                            role="separator"
+                            aria-label="Resize content panel"
+                            tabIndex={0}
+                            onPointerDown={handleContentPanelDrag}
+                            className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                          />
+                          <div className="flex flex-col flex-1 min-h-0 pt-3">
+                            <div className="flex items-center justify-between shrink-0 px-4 py-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
+                              <div className="flex items-center gap-2">
+                                <MdDescription
+                                  className="w-5 h-5 shrink-0 text-[var(--color-text-secondary)]"
+                                  aria-hidden
+                                />
+                                <Typography
+                                  variant="body-md"
+                                  as="h3"
+                                  className="text-base font-bold text-[var(--color-text-primary)]"
+                                >
+                                  Content
+                                </Typography>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  aria-label="Refresh content"
+                                  className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+                                >
+                                  <MdRefresh className="w-5 h-5" aria-hidden />
+                                </button>
+                                <button
+                                  type="button"
+                                  aria-label="Expand content"
+                                  className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+                                >
+                                  <MdOpenInFull className="w-5 h-5" aria-hidden />
+                                </button>
+                              </div>
+                            </div>
+                            <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
+                              <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
+                                <PreviewMarkdown />
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                      </div>
+                        {/* Step Configuration panel */}
+                        <div
+                          className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                          style={{
+                            height: `${bottomPanelHeightVh}vh`,
+                            minHeight: `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
+                            maxHeight: `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                          }}
+                        >
+                          <div
+                            role="separator"
+                            aria-label="Resize step configuration panel"
+                            tabIndex={0}
+                            onPointerDown={handleBottomPanelDrag}
+                            className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                          />
+                          <div className="flex flex-col flex-1 min-h-0 pt-3">
+                            <StepsList />
+                          </div>
+                        </div>
+                      </>
                     )}
                   </div>
                   {isLoading && (
