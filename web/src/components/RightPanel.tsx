@@ -14,12 +14,14 @@ interface RightPanelProps {
     messages: ChatMessage[];
     isLoading?: boolean;
     isStreaming?: boolean;
+    activeStreams?: number;
     onSendMessage?: (content: string) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
     projectId?: string;
     chatSessionId?: string;
-    onAddFileUploadMessages?: (files: File[]) => void;
+    onAddFileUploadMessages?: (files: File[], content?: string, isInitialCombined?: boolean) => void;
+    startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
     clearUploadStreaming?: () => void;
@@ -56,12 +58,14 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
             isStreaming={chatProps.isStreaming}
+            activeStreams={chatProps.activeStreams}
             onSendMessage={chatProps.onSendMessage}
             onCloseChat={chatProps.onCloseChat}
             onMetadataSubmit={chatProps.onMetadataSubmit}
             projectId={chatProps.projectId}
             chatSessionId={chatProps.chatSessionId}
             onAddFileUploadMessages={chatProps.onAddFileUploadMessages}
+            startTextStreamOnly={chatProps.startTextStreamOnly}
             onStartUploadStream={chatProps.onStartUploadStream}
             processSSEMessage={chatProps.processSSEMessage}
             clearUploadStreaming={chatProps.clearUploadStreaming}

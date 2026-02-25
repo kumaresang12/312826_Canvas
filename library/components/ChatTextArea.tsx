@@ -51,6 +51,8 @@ export interface ChatTextAreaProps {
   selectedFiles?: File[];
   /** Callback to remove a file from the selected files */
   onRemoveFile?: (index: number) => void;
+  /** When true, submit is allowed with files only (text OR files). Default false = text required */
+  canSubmitWithFilesOnly?: boolean;
 }
 
 const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
@@ -80,6 +82,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       leftDropdowns = [],
       selectedFiles = [],
       onRemoveFile,
+      canSubmitWithFilesOnly = false,
     },
     ref
   ) => {
@@ -97,10 +100,13 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
     // Submit lock to prevent double submissions
     const isSubmittingRef = useRef(false);
 
+    const canSubmit =
+      value.trim() || (canSubmitWithFilesOnly && selectedFiles.length > 0);
+
     // Internal submit handler with guards
     const handleSubmitInternal = () => {
       if (disabled) return;
-      if (!value.trim()) return;
+      if (!canSubmit) return;
       if (isSubmittingRef.current) return;
 
       isSubmittingRef.current = true;
@@ -261,7 +267,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       icon={submitButton.icon}
                       aria-label={submitButton.ariaLabel}
                       onClick={submitButton.onClick || handleSubmitInternal}
-                      disabled={disabled || !value.trim()}
+                      disabled={disabled || !canSubmit}
                       size={buttonSize}
                       variant={buttonVariant}
                       shape="circle"
@@ -345,7 +351,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     icon={submitButton.icon}
                     aria-label={submitButton.ariaLabel}
                     onClick={submitButton.onClick ?? handleSubmitInternal}
-                    disabled={disabled || !value.trim()}
+                    disabled={disabled || !canSubmit}
                     size={buttonSize}
                     variant={buttonVariant}
                     shape="circle"

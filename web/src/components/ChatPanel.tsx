@@ -33,12 +33,18 @@ interface ChatPanelProps {
   messages: ChatMessage[];
   isLoading?: boolean;
   isStreaming?: boolean;
+  activeStreams?: number;
   onSendMessage?: (content: string) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
   projectId?: string;
   chatSessionId?: string;
-  onAddFileUploadMessages?: (files: File[]) => void;
+  onAddFileUploadMessages?: (
+    files: File[],
+    content?: string,
+    isInitialCombined?: boolean
+  ) => void;
+  startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
   clearUploadStreaming?: () => void;
@@ -75,12 +81,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   messages,
   isLoading = false,
   isStreaming: isStreamingProp = false,
+  activeStreams: activeStreamsProp = 0,
   onSendMessage,
   onCloseChat,
   onMetadataSubmit,
   projectId,
   chatSessionId,
   onAddFileUploadMessages,
+  startTextStreamOnly,
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
@@ -117,7 +125,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
-    isStreamingProp || messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
+    activeStreamsProp > 0 || isStreamingProp || messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
 
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
   const conversationTitleDetectedRef = useRef(false);
@@ -168,6 +176,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const id = setInterval(scrollToBottom, 120);
       return () => clearInterval(id);
     }
+    return undefined;
   }, [messages, isStreaming]);
 
   const handleRefreshChat = () => {
@@ -280,11 +289,44 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const handleSend = async () => {
     if (!canSend || isLoading || isStreaming) return;
 
-    // CORE: File flow takes precedence; text + files NOT supported
-    if (selectedFiles.length > 0) {
-      await startFileUploadFlow();
+    // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
+    if (selectedFiles.length > 0 && inputText.trim().length > 0) {
+      if (
+        onAddFileUploadMessages &&
+        startTextStreamOnly &&
+        onStartUploadStream
+      ) {
+        const filesToUpload = [...selectedFiles];
+        const content = inputText.trim();
+
+        onAddFileUploadMessages(filesToUpload, content, false);
+        setSelectedFiles([]);
+        setInputText('');
+        const runUploadAfterStream = () => {
+          onStartUploadStream();
+          (async () => {
+            try {
+              for (const file of filesToUpload) {
+                await uploadSingleFile(file);
+              }
+            } catch (error) {
+              console.error('File upload failed', error);
+              onFailUploadStream?.();
+            } finally {
+              clearUploadStreaming?.();
+            }
+          })();
+        };
+        startTextStreamOnly(content, runUploadAfterStream);
+      }
       return;
     }
+
+// File-only flow
+if (selectedFiles.length > 0) {
+  await startFileUploadFlow();
+  return;
+}
 
     if (inputText.trim().length > 0 && onSendMessage) {
       const trimmed = inputText.trim().toLowerCase();
@@ -458,11 +500,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
 
     if (message.role === 'user') {
+      const hasFileUploads = message.fileUploads && message.fileUploads.length > 0;
+      const hasContent = message.content && message.content.trim();
       return (
         <div key={message.id} className={`app-chat__message app-chat__message--${message.role}`}>
-          {message.fileUploads && message.fileUploads.length > 0 ? (
+          {hasContent && <p className="app-chat__message-text">{message.content}</p>}
+          {hasFileUploads && (
             <div className="fileBubbles">
-              {message.fileUploads.map((f, i) => (
+              {message.fileUploads!.map((f, i) => (
                 <div className="fileBubble" key={`${f.fileName}-${i}`}>
                   <img
                     className="fileBubble__icon"
@@ -494,8 +539,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 </div>
               ))}
             </div>
-          ) : (
-            message.content && <p className="app-chat__message-text">{message.content}</p>
           )}
         </div>
       );
@@ -852,7 +895,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <>
             {messages.map(renderMessage)}
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
-            {(isStreaming || isThinkingFromTools) && (
+            {(activeStreamsProp > 0 || isThinkingFromTools) && (
               <div
                 className="app-chat__thinking-loader"
                 aria-live="polite"
