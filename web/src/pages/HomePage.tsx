@@ -304,94 +304,95 @@ const HomePage: React.FC = () => {
           </div>
         </div>
 
-      {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
-        <ChatTextArea
-          stackedLayout
-          value={inputValue}
-          onChange={(newValue) => {
-            setInputValue(newValue);
-            // Clear error when user starts typing
-            if (errorMessage) {
-              setErrorMessage(null);
-            }
-          }}
-          onSubmit={handleSubmit}
-          disabled={isFullscreenLoading}
-          textareaRef={textareaRef}
-          placeholder="Ask anything"
-          disableAuxiliaryControls={false}
-          leftButtons={[]}
-          leftDropdowns={[
-            {
-              label: 'Agent',
-              value: selectedAgent,
-              options: AGENT_OPTIONS,
-              onChange: (value) => setSelectedAgent(value),
-            },
-            {
-              label: 'Model',
-              value: selectedModel,
-              render: ({ disabled }) => (
-                <BrainModelMenu
-                  value={selectedModel}
-                  onChange={setSelectedModel}
-                  intelligentDigitalBrain={intelligentDigitalBrain}
-                  onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
-                  reinventionBrain={reinventionBrain}
-                  onReinventionBrainChange={setReinventionBrain}
-                  disabled={disabled}
-                  className="w-auto"
-                  dropdownDirection="auto"
-                />
-              ),
-            },
-          ]}
-          rightButtons={[
-            {
-              icon: LuPlus,
-              ariaLabel: 'Add',
-              onClick: handleAddButtonClick,
-            },
-            {
-              icon: LuMic,
-              ariaLabel: 'Voice',
-              onClick: handleVoiceButtonClick,
-            },
-          ]}
-          submitButton={{
-            icon: LuArrowUp,
-            ariaLabel: 'Send',
-            // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
-          }}
-          expandThreshold={60}
-        />
-        {/* Inline error message */}
-        {errorMessage && (
-          <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
-            {errorMessage}
-          </p>
+        {/* Chat Input */}
+        <div className="relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+          <ChatTextArea
+            stackedLayout
+            value={inputValue}
+            onChange={(newValue) => {
+              setInputValue(newValue);
+              // Clear error when user starts typing
+              if (errorMessage) {
+                setErrorMessage(null);
+              }
+            }}
+            onSubmit={handleSubmit}
+            disabled={isFullscreenLoading}
+            textareaRef={textareaRef}
+            placeholder="Ask anything"
+            disableAuxiliaryControls={false}
+            leftButtons={[]}
+            leftDropdowns={[
+              {
+                label: 'Agent',
+                value: selectedAgent,
+                options: AGENT_OPTIONS,
+                onChange: (value) => setSelectedAgent(value),
+              },
+              {
+                label: 'Model',
+                value: selectedModel,
+                render: ({ disabled }) => (
+                  <BrainModelMenu
+                    value={selectedModel}
+                    onChange={setSelectedModel}
+                    intelligentDigitalBrain={intelligentDigitalBrain}
+                    onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                    reinventionBrain={reinventionBrain}
+                    onReinventionBrainChange={setReinventionBrain}
+                    disabled={disabled}
+                    className="w-auto"
+                    dropdownDirection="auto"
+                  />
+                ),
+              },
+            ]}
+            rightButtons={[
+              {
+                icon: LuPlus,
+                ariaLabel: 'Add',
+                onClick: handleAddButtonClick,
+              },
+              {
+                icon: LuMic,
+                ariaLabel: 'Voice',
+                onClick: handleVoiceButtonClick,
+              },
+            ]}
+            submitButton={{
+              icon: LuArrowUp,
+              ariaLabel: 'Send',
+              // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
+            }}
+            expandThreshold={60}
+          />
+          {/* Inline error message */}
+          {errorMessage && (
+            <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
+              {errorMessage}
+            </p>
+          )}
+        </div>
+
+        {/* Footer – fixed at viewport bottom right */}
+        <footer className="fixed bottom-0 right-0 z-10 py-spacing-sm px-spacing-lg">
+          <div className="flex justify-end">
+            <Typography variant="helper" className="text-text-caption">
+              © 2026 Accenture. All rights reserved.
+            </Typography>
+          </div>
+        </footer>
+
+        {/* Error Toast */}
+        {errorToast && (
+          <Toast
+            title={errorToast.title}
+            message={errorToast.message}
+            variant="error"
+            onClose={() => setErrorToast(null)}
+          />
         )}
       </div>
-
-      {/* Footer */}
-      <footer className="relative z-10 py-spacing-sm px-spacing-lg">
-        <div className="mx-auto w-full flex justify-end">
-          <Typography variant="helper" className="text-text-caption">
-            © 2026 Accenture. All rights reserved.
-          </Typography>
-        </div>
-      </footer>
-
-      {/* Error Toast */}
-      {errorToast && (
-        <Toast
-          title={errorToast.title}
-          message={errorToast.message}
-          variant="error"
-          onClose={() => setErrorToast(null)}
-        />
-      )}
     </div>
   );
 };

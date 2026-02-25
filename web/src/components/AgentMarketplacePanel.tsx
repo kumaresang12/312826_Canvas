@@ -625,7 +625,7 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
         </div>
       </div>
 
-      <div className="flex flex-1 overflow-hidden pt-[16px]">
+      <div className={`flex flex-1 pt-[16px] ${embedded ? 'overflow-hidden' : 'overflow-auto'}`}>
         {/* Left Panel - Agent List */}
         <div className="flex flex-col w-[380px] border-r border-border-muted bg-bg-muted/30">
           {/* Search and Filter Bar */}
@@ -700,7 +700,7 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
         </div>
 
         {/* Right Panel - Agent Details */}
-        <div className="flex-1 overflow-hidden">
+        <div className={`flex-1 ${embedded ? 'overflow-hidden' : 'overflow-auto'}`}>
           {selectedAgent && selectedDetails ? (
             <MarketplaceDetailsPanel
               agent={selectedAgent}
