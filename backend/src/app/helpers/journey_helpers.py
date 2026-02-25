@@ -1,5 +1,6 @@
 import logging
 import json
+import copy
 from uuid import UUID
 import uuid
 from datetime import datetime, timezone
@@ -145,13 +146,95 @@ def append_or_create_draft(
         if flow_json is not None:
             flow_json = _sanitize_flow_data(flow_json)
 
-        # If caller provided an explicit flow_json (legacy), just create a new draft
+        # helper to detect placeholder step names like "Step 1"
+        def _is_placeholder_name(n: str) -> bool:
+            if not n:
+                return True
+            try:
+                ns = str(n).strip()
+                if not ns:
+                    return True
+                # exact 'Step' patterns
+                if re.match(r'^Step\s*\d+\s*$', ns, flags=re.IGNORECASE):
+                    return True
+                return False
+            except Exception:
+                return False
+
+        # If caller provided an explicit flow_json (legacy), merge descriptions
+        # from the latest draft (if any) to avoid losing stepDescription values
         if step_obj is None and flow_json is not None:
             with Session(engine) as session:
+                # try to fetch latest existing draft for this journey
+                try:
+                    _jid = UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id
+                except Exception:
+                    _jid = journey_id
+
+                stmt = (
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == _jid)
+                    .order_by(desc(JourneyDraft.updated_at))
+                )
+                res = session.exec(stmt)
+                existing = res.first()
+
+                merged_flow = copy.deepcopy(flow_json)
+                try:
+                    prev_steps = []
+                    if existing and existing.flow_json:
+                        prev = existing.flow_json
+                        if isinstance(prev, str):
+                            try:
+                                prev = json.loads(prev)
+                            except Exception:
+                                prev = {"steps": []}
+                        prev_steps = list(prev.get("steps", []) or [])
+
+                    prev_map = {}
+                    for es in prev_steps:
+                        try:
+                            key = es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order")
+                            prev_map[int(key)] = es
+                        except Exception:
+                            continue
+
+                    new_steps = list(merged_flow.get("steps", []) or [])
+                    for ns in new_steps:
+                        try:
+                            key = ns.get("stepIndex") if ns.get("stepIndex") is not None else ns.get("order")
+                            if key is None:
+                                continue
+                            ik = int(key)
+                            # preserve non-empty stepDescription from previous
+                            if (not ns.get("stepDescription") or str(ns.get("stepDescription")).strip() == "") and prev_map.get(ik):
+                                prev_desc = prev_map[ik].get("stepDescription")
+                                if prev_desc and str(prev_desc).strip() != "":
+                                    ns["stepDescription"] = prev_desc
+                            # preserve meaningful stepName (avoid placeholder like "Step 1")
+                            try:
+                                incoming_name = (ns.get("stepName") or "").strip()
+                                prev_name = prev_map.get(ik, {}).get("stepName") if prev_map.get(ik) else None
+                                if (_is_placeholder_name(incoming_name) and prev_name and not _is_placeholder_name(prev_name)):
+                                    ns["stepName"] = prev_name
+                                    # also preserve full name/id if present
+                                    if prev_map[ik].get("step_full_name") and not ns.get("step_full_name"):
+                                        ns["step_full_name"] = prev_map[ik].get("step_full_name")
+                                    if prev_map[ik].get("step_id") and not ns.get("step_id"):
+                                        ns["step_id"] = prev_map[ik].get("step_id")
+                            except Exception:
+                                pass
+                        except Exception:
+                            continue
+
+                    merged_flow["steps"] = new_steps
+                except Exception:
+                    logger.debug("Failed to merge step descriptions from existing draft", exc_info=True)
+
                 new_draft = JourneyDraft(
                     journey_id=journey_id,
                     project_id=project_id,
-                    flow_json=flow_json,
+                    flow_json=merged_flow,
                     flow_metadata={},
                     version=1,
                     status="ACTIVE",
@@ -206,15 +289,67 @@ def append_or_create_draft(
 
                 # Try to match existing step by numeric stepIndex/order
                 matched = None
+                # Log existing steps for diagnostics
+                try:
+                    existing_steps_summary = [
+                        {"id": es.get("id"), "stepIndex": es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order"), "stepName": es.get("stepName")} for es in steps
+                    ]
+                    logger.debug(
+                        "append_or_create_draft incoming_idx=%s insert_index=%s existing_steps=%s",
+                        incoming_idx,
+                        insert_index,
+                        existing_steps_summary,
+                    )
+                except Exception:
+                    logger.debug("append_or_create_draft: failed to summarize existing steps", exc_info=True)
+
                 if step_obj is not None:
+                    try:
+                        incoming_numeric = int(step_obj.get("stepIndex", step_obj.get("order", -1)))
+                    except Exception:
+                        incoming_numeric = None
+
                     for es in steps:
                         try:
                             es_index = es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order")
-                            if es_index is not None and int(es_index) == int(step_obj.get("stepIndex", step_obj.get("order", -1))):
+                            if es_index is None:
+                                continue
+                            if incoming_numeric is not None and int(es_index) == int(incoming_numeric):
+                                # Safety: do not overwrite an existing step with an incoming step that lacks a stepName
+                                incoming_name = (step_obj.get("stepName") or "").strip()
+                                if not incoming_name:
+                                    logger.debug(
+                                        "Skipping merge for stepIndex=%s because incoming stepName is empty; will append/insert instead",
+                                        incoming_numeric,
+                                    )
+                                    matched = None
+                                    break
                                 matched = es
                                 break
                         except Exception:
                             continue
+
+                if matched:
+                    # Only merge/replace if incoming step has meaningful content.
+                    incoming_has_content = False
+                    try:
+                        if step_obj is not None:
+                            name = (step_obj.get("stepName") or "").strip()
+                            step_desc = (step_obj.get("stepDescription") or "").strip()
+                            am = step_obj.get("agent_matches")
+                            if name or step_desc or (am is not None and am != "" and am != [] and am != {}):
+                                incoming_has_content = True
+                    except Exception:
+                        incoming_has_content = True
+
+                    if not incoming_has_content:
+                        # Skip merging to avoid overwriting richer existing step with an empty payload
+                        logger.debug(
+                            "Skipping replacement of existing step id=%s stepIndex=%s because incoming step has no content",
+                            matched.get("id"),
+                            matched.get("stepIndex") if matched.get("stepIndex") is not None else matched.get("order"),
+                        )
+                        matched = None
 
                 if matched:
                     # Preserve internal id if present
@@ -234,8 +369,51 @@ def append_or_create_draft(
                         steps.append(step_obj)
                     else:
                         steps.insert(target_idx, step_obj)
-                flow_out = dict(flow)
-                flow_out["steps"] = steps
+                # Deepcopy flow to avoid accidental mutation of previous draft objects
+                flow_out = copy.deepcopy(flow)
+                # preserve non-empty stepDescription values from previous flow when possible
+                try:
+                    prev_steps = list(flow.get("steps", []) or [])
+                    prev_map = {}
+                    for es in prev_steps:
+                        try:
+                            key = es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order")
+                            prev_map[int(key)] = es
+                        except Exception:
+                            continue
+
+                    # ensure steps is a fresh list
+                    new_steps = []
+                    for ns in steps:
+                        try:
+                            key = ns.get("stepIndex") if ns.get("stepIndex") is not None else ns.get("order")
+                            if key is None:
+                                new_steps.append(ns)
+                                continue
+                            ik = int(key)
+                            if (not ns.get("stepDescription") or str(ns.get("stepDescription")).strip() == "") and prev_map.get(ik):
+                                prev_desc = prev_map[ik].get("stepDescription")
+                                if prev_desc and str(prev_desc).strip() != "":
+                                    ns["stepDescription"] = prev_desc
+                            # preserve meaningful stepName (avoid placeholder like "Step 1")
+                            try:
+                                incoming_name = (ns.get("stepName") or "").strip()
+                                prev_name = prev_map.get(ik, {}).get("stepName") if prev_map.get(ik) else None
+                                if (_is_placeholder_name(incoming_name) and prev_name and not _is_placeholder_name(prev_name)):
+                                    ns["stepName"] = prev_name
+                                    if prev_map[ik].get("step_full_name") and not ns.get("step_full_name"):
+                                        ns["step_full_name"] = prev_map[ik].get("step_full_name")
+                                    if prev_map[ik].get("step_id") and not ns.get("step_id"):
+                                        ns["step_id"] = prev_map[ik].get("step_id")
+                            except Exception:
+                                pass
+                        except Exception:
+                            pass
+                        new_steps.append(ns)
+
+                    flow_out["steps"] = new_steps
+                except Exception:
+                    flow_out["steps"] = steps
 
                 new_draft = JourneyDraft(
                     journey_id=UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id,
