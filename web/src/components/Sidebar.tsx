@@ -76,6 +76,13 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const handleMenuItemClick = (itemId: string) => {
     setActiveItem(itemId);
 
+    if (itemId === 'New Chat') {
+      if (location.pathname !== ROUTE_PATHS.HOME) {
+        navigate(ROUTE_PATHS.HOME, { replace: true });
+      }
+      return;
+    }
+
     if (itemId === 'Marketplace') {
       const isOnPlayground = location.pathname.includes('/playground/');
 
