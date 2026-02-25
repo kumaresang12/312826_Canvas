@@ -1,0 +1,70 @@
+.md-toc-title {
+  font-family: var(--font-family-primary);
+  font-weight: 400;
+  font-size: 11px;
+  line-height: 16px;
+  letter-spacing: -0.01em;
+  color: #74777a;
+  margin-bottom: 16px;
+}
+
+.md-preview-toc-arrow {
+  margin-left: 12px;
+  display: flex;
+  align-items: center;
+}
+
+.md-preview-toc-item {
+  font-family: var(--font-family-primary);
+  font-weight: 400;
+  font-size: 14px;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  color: #74777a;
+  margin-bottom: 8px;
+}
+
+.md-preview-toc-btn.active {
+  color: #000000;
+  font-weight: 500;
+  background-color: #f5f8f8;
+  padding: 4px;
+  border-radius: 2px;
+}
+
+.markdown-body {
+  font-family: 'Inter', var(--font-family-primary), sans-serif;
+  color: #74777a;
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    color: #000000; // black
+    font-size: 14px;
+  }
+
+  font-size: 14px;
+  //   font-weight: 500;
+}
+
+.md-preview-markdown {
+  overflow-x: auto;
+  padding-bottom: 200px;
+}
+
+.md-preview-markdown pre {
+  background: #f6f8fa;
+  padding: 16px;
+  border-radius: 6px;
+  overflow-x: auto;
+}
+
+.md-preview-markdown code {
+  background-color: rgba(27, 31, 35, 0.05);
+  padding: 0.2em 0.4em;
+  margin: 0;
+  font-size: 85%;
+  border-radius: 3px;
+}
