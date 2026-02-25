@@ -1,7 +1,7 @@
 name: Canvas Web Build and Deploy (Placeholder)
 
 on:
-  workflow_call:
+  workflow_dispatch:
 
 permissions:
   contents: read
