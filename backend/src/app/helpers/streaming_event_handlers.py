@@ -225,6 +225,34 @@ def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict,
     return events, state
 
 
+def handle_step_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Handle a Step:*_started event and forward a lightweight SSE to the frontend.
+
+    This will emit a `step_started` SSE event with the step identifier and any
+    message content so the UI can react to the start of a step.
+    """
+    events: List[str] = []
+    try:
+        # Prefer a human readable message field if present
+        content = event_data.get("message") or event_data.get("content") or ""
+        step_event = event_data.get("event") or event_data.get("type")
+
+        sse_payload = {
+            "type": "system_generated",
+            "metadata": {
+                "event": step_event,
+                "content": f"{event_data.get('step_id')} has started"
+            }
+        }
+
+        events.append(_make_sse(sse_payload))
+        # flag that UI may want to run post-processing (optional)
+        state["last_step_started"] = step_event
+    except Exception:
+        logger.exception("Error handling step started event")
+    return events, state
+
+
 def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Handle a workflow_step_generation_complete event from IH.
 
@@ -266,6 +294,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
         return handle_workflow_step_generation_complete(event_data, state, context)
     if event_type == "content":
         return handle_content_event(event_data, state, context)
+
+    if event_type and event_type.startswith("Step") and event_type.endswith("_started"):
+        return handle_step_started(event_data, state, context)
 
     if event_type and event_type.startswith("Step:") and event_type.endswith("_completed") and "output" in event_data:
         return handle_step_completed_visualization(event_data, state, context)
