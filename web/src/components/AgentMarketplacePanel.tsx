@@ -615,7 +615,7 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
           >
             <IoArrowBackOutline className="h-5 w-5" aria-hidden />
           </button>
-          <h1 className="heading-section">Market Place</h1>
+          <h1 className="heading-section">MarketPlace</h1>
           <span
             className="tag-label rounded-md bg-bg-muted px-spacing-sm py-spacing-xs"
             aria-hidden

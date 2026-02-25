@@ -35,7 +35,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     return (
       <div className="flex h-screen flex-col">
         <Header showLogo showRightActions={false} />
-        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
+        <main className="flex-1 overflow-hidden pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>
@@ -46,7 +46,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     return (
       <div className="flex h-screen flex-col">
         <Header showLogo showRightActions={false} />
-        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
+        <main className="flex-1 overflow-hidden pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>

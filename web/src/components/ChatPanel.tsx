@@ -77,7 +77,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
   const { setConversationTitle } = useConversationTitle();
-  const { setDocument } = useStrategyFlowStore();
+  const { document: flowDocument, setDocument } = useStrategyFlowStore();
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
     null
   );
@@ -119,9 +119,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       conversationTitleDetectedRef.current = true;
 
       setConversationTitle(title);
-      setDocument(getInitializingJourneyDocument(title));
+      if (!flowDocument || flowDocument.steps.length === 0) {
+        setDocument(getInitializingJourneyDocument(title));
+      }
     },
-    [setConversationTitle, setDocument]
+    [setConversationTitle, setDocument, flowDocument]
   );
 
   // Global thinking loader when Generate PPT (or other tools) is running

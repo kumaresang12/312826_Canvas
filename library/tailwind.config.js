@@ -87,6 +87,13 @@ export default {
             lineHeight: 'var(--font-line-height-helper)',
           },
         ],
+        'tag-label': [
+          'var(--font-size-tag-label)',
+          {
+            lineHeight: 'var(--font-line-height-tag-label)',
+            letterSpacing: 'var(--font-letter-spacing-tag-label)',
+          },
+        ],
       },
 
       /* =====================================================
