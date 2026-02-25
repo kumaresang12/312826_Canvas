@@ -3,6 +3,11 @@ name: Canvas Backend Build and Deploy
 on:
   workflow_call:
 
+permissions:
+  id-token: write
+  contents: read
+  actions: read
+
 jobs:
   placeholder:
     runs-on: ubuntu-latest
