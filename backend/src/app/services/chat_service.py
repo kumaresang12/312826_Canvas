@@ -382,6 +382,43 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID 
         )
         raise
 
+def _build_execution_payload_from_draft(chat_id: UUID, workflow_event: dict | None) -> dict:
+    """Build an EXECUTION_PAYLOAD containing a `matches` array gathered from the
+    latest journey draft's `agent_matches` fields. Falls back to the original
+    `workflow_event["matches"]` if no draft data is available.
+    """
+    matches = []
+    try:
+        jid, flow = get_journey_for_chat(chat_id)
+        if flow and isinstance(flow, dict):
+            steps = flow.get("steps") or []
+            for s in steps:
+                am = s.get("agent_matches")
+                if not am:
+                    continue
+                # agent_matches may already be a JSON string or a dict/list
+                if isinstance(am, str):
+                    try:
+                        parsed = json.loads(am)
+                    except Exception:
+                        # keep raw string if parsing fails
+                        parsed = am
+                else:
+                    parsed = am
+
+                matches.append(parsed)
+
+    except Exception:
+        logger.debug("Failed to build execution payload from draft", exc_info=True)
+
+    # Fallback to workflow_event.matches if we couldn't extract any
+    if not matches and workflow_event and isinstance(workflow_event, dict):
+        fe = workflow_event.get("matches")
+        if fe:
+            matches = fe
+
+    return {"matches": matches}
+
 
 def get_journey_for_chat(chat_id: UUID) -> tuple[UUID | None, dict | None]:
     """Return (journey_id, flow) for a journey linked to the given chat, or (None, None).
@@ -588,7 +625,7 @@ async def stream_and_log_chat_completion(
     if documents:
         payload["documents"] = documents
 
-    # logger.info("\n\nPayload: %s\n\n", payload)
+    logger.info("\n\nPayload: %s\n\n", payload)
 
     # Update the user's conversation_history record with the IH payload in system_event
     if user_message_id:
@@ -749,6 +786,7 @@ async def stream_and_log_chat_completion(
                                                 journey_created_event_received=_stream_state.get("journey_created_event_received", False),
                                                 minio_bucket_name=minio_bucket_name,
                                                 document_path=document_path,
+                                                workflow_event=_stream_state.get("workflow_step_generation_complete"),
                                             )
 
                                             if journey_id:
@@ -803,6 +841,7 @@ async def stream_and_log_chat_completion(
                         journey_created_event_received=_stream_state.get("journey_created_event_received", False),
                         minio_bucket_name=minio_bucket_name,
                         document_path=document_path,
+                        workflow_event=_stream_state.get("workflow_step_generation_complete"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -884,6 +923,7 @@ async def handleIHResponse(
     journey_created_event_received: bool = False,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
+    workflow_event: dict | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -909,7 +949,6 @@ async def handleIHResponse(
     if chatResponse:
         remaining_content = chatResponse
 
-
         # Pattern to match ```json...``` blocks
         pattern = r"```json\s*.*?\s*```"
         remaining_content = re.sub(
@@ -918,21 +957,43 @@ async def handleIHResponse(
 
         # Log remaining content if any
         if remaining_content:
-            token_count = _estimate_token_count(remaining_content)
-            log_conversation_message(
-                chat_id=chat_id,
-                project_id=project_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                message=remaining_content,
-                raw_message=raw_journeyJson,
-                role="Assistant",
-                message_type="chat_message",
-                model_used=model_used,
-                token_count=token_count,
-                minio_bucket_name=minio_bucket_name,
-                document_path=document_path,
-            )
+            try:
+                # If a workflow_event is present, append it as an EXECUTION_PAYLOAD block
+                content_to_log = remaining_content
+                if workflow_event and isinstance(workflow_event, dict):
+                    try:
+                        payload = _build_execution_payload_from_draft(chat_id, workflow_event)
+                        payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
+                        content_to_log = (
+                            f"{remaining_content}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+                        )
+                    except Exception:
+                        # fallback to original remaining_content if serialization fails
+                        content_to_log = remaining_content
+
+                token_count = _estimate_token_count(content_to_log)
+                msg_id = log_conversation_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    message=content_to_log,
+                    raw_message=raw_journeyJson,
+                    role="Assistant",
+                    message_type="chat_message",
+                    model_used=model_used,
+                    token_count=token_count,
+                    minio_bucket_name=minio_bucket_name,
+                    document_path=document_path,
+                )
+                # attach workflow event to this assistant message if available (system_event as well)
+                if workflow_event and msg_id:
+                    try:
+                        update_conversation_system_event(msg_id, {"workflow_step_generation_complete": workflow_event})
+                    except Exception:
+                        logger.exception("Failed to attach workflow_event to assistant message")
+            except Exception:
+                logger.exception("Failed to log assistant chatResponse")
 
     # Process journeyJson - extract and save journey only if journey_created event was received
     if journey_created_event_received and journeyJson:
@@ -945,21 +1006,42 @@ async def handleIHResponse(
             extracted_json = json_match.group(1).strip()
 
             # Log the journey JSON to conversation history and capture message_id
-            token_count = _estimate_token_count(extracted_json)
-            journey_message_id = log_conversation_message(
-                chat_id=chat_id,
-                project_id=project_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                message=extracted_json,
-                raw_message=raw_journeyJson,
-                role="Assistant",
-                message_type="journey_json",
-                model_used=model_used,
-                token_count=token_count,
-                minio_bucket_name=minio_bucket_name,
-                document_path=document_path,
-            )
+            try:
+                journey_content_to_log = extracted_json
+                if workflow_event and isinstance(workflow_event, dict):
+                    try:
+                        payload = _build_execution_payload_from_draft(chat_id, workflow_event)
+                        payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
+                        journey_content_to_log = (
+                            f"{extracted_json}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+                        )
+                    except Exception:
+                        journey_content_to_log = extracted_json
+
+                token_count = _estimate_token_count(journey_content_to_log)
+                journey_message_id = log_conversation_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    message=journey_content_to_log,
+                    raw_message=raw_journeyJson,
+                    role="Assistant",
+                    message_type="journey_json",
+                    model_used=model_used,
+                    token_count=token_count,
+                    minio_bucket_name=minio_bucket_name,
+                    document_path=document_path,
+                )
+
+                # attach workflow event to journey message if available
+                if workflow_event and journey_message_id:
+                    try:
+                        update_conversation_system_event(journey_message_id, {"workflow_step_generation_complete": workflow_event})
+                    except Exception:
+                        logger.exception("Failed to attach workflow_event to journey message")
+            except Exception:
+                logger.exception("Failed to log journey JSON message")
 
             # Modify and save journey
             try:

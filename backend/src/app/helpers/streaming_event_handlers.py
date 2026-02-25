@@ -225,6 +225,24 @@ def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict,
     return events, state
 
 
+def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Handle a workflow_step_generation_complete event from IH.
+
+    Stores the event payload in streaming state so it can be attached to
+    the assistant conversation record when the assistant response is persisted.
+    """
+    events: List[str] = []
+    try:
+        # Persist the event in-memory for later use by handleIHResponse
+        state["workflow_step_generation_complete"] = event_data
+        # Optionally emit a lightweight system event to the frontend
+        system_evt = {"type": "system_generated", "metadata": {"event": "workflow_step_generation_complete", "total_steps": event_data.get("total_steps")}}
+        events.append(_make_sse(system_evt))
+    except Exception:
+        logger.exception("Error handling workflow_step_generation_complete event")
+    return events, state
+
+
 def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Dispatch a single parsed event to the appropriate handler.
 
@@ -243,7 +261,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
 
     if event_type == "journey_run_completed":
         return handle_journey_run_completed(event_data, state, context)
-
+    
+    if event_type == "workflow_step_generation_complete":
+        return handle_workflow_step_generation_complete(event_data, state, context)
     if event_type == "content":
         return handle_content_event(event_data, state, context)
 
