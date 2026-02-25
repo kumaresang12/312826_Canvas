@@ -36,6 +36,7 @@ security = HTTPBearer()
 async def upload_document(
     chat_id: UUID = Query(..., description="Chat ID (UUID)"),
     project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
+    message: str | None = Query(None, description="Optional message to send with the upload"),
     file: UploadFile = File(..., description="The document file to upload"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -138,6 +139,7 @@ async def upload_document(
                     user_id=user_id,
                     project_id=str(project_id) if project_id else None,
                     chat_id=str(chat_id),
+                    message=message or "",
                 ),
             media_type="text/event-stream",
         )
