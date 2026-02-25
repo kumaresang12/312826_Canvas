@@ -304,8 +304,8 @@ const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Chat Input – right after hero/carousel */}
-        <div className="relative z-10 mx-auto w-full max-w-4xl pt-[80px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+        {/* Chat Input */}
+        <div className="relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
           <ChatTextArea
             stackedLayout
             value={inputValue}
@@ -366,33 +366,33 @@ const HomePage: React.FC = () => {
             }}
             expandThreshold={60}
           />
+          {/* Inline error message */}
+          {errorMessage && (
+            <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
+              {errorMessage}
+            </p>
+          )}
         </div>
-        {/* Inline error message */}
-        {errorMessage && (
-          <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
-            {errorMessage}
-          </p>
+
+        {/* Footer */}
+        <footer className="relative z-10 py-spacing-sm px-spacing-lg">
+          <div className="mx-auto w-full flex justify-end">
+            <Typography variant="helper" className="text-text-caption">
+              © 2026 Accenture. All rights reserved.
+            </Typography>
+          </div>
+        </footer>
+
+        {/* Error Toast */}
+        {errorToast && (
+          <Toast
+            title={errorToast.title}
+            message={errorToast.message}
+            variant="error"
+            onClose={() => setErrorToast(null)}
+          />
         )}
       </div>
-
-      {/* Footer */}
-      <footer className="relative z-10 py-spacing-sm px-spacing-lg">
-        <div className="mx-auto w-full flex justify-end">
-          <Typography variant="helper" className="text-text-caption">
-            © 2026 Accenture. All rights reserved.
-          </Typography>
-        </div>
-      </footer>
-
-      {/* Error Toast */}
-      {errorToast && (
-        <Toast
-          title={errorToast.title}
-          message={errorToast.message}
-          variant="error"
-          onClose={() => setErrorToast(null)}
-        />
-      )}
     </div>
   );
 };
