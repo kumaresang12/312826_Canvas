@@ -146,7 +146,7 @@ function getTopLevelStepsInOrder(doc: StrategyFlowDocument): StrategyFlowStep[] 
   sortedPhases.forEach((phase) => {
     const ordered = stepsByPhase.get(phase.id) ?? [];
     ordered.forEach(({ step }) => {
-      if (step.parentStepId === null) topLevelSteps.push(step);
+      if (step.parentStepId == null || step.parentStepId === '') topLevelSteps.push(step);
     });
   });
   topLevelSteps.sort((a, b) => a.order - b.order);
@@ -166,6 +166,8 @@ const DEFAULT_PHASE_COLORS = ['#4ab8b3', '#f59e0b', '#8b5cf6', '#ec4899'];
 /** Phase background for view layer (no React Flow node – so edges can sit between phase and steps). */
 export interface PhaseBackgroundItem {
   id: string;
+  /** Display name for phase (phaseName from phase object). */
+  phaseName?: string;
   title: string;
   order: number;
   phaseIndex: number;
@@ -203,7 +205,7 @@ function strategyFlowToReactFlowWithPhases(
   sortedPhases.forEach((phase, phaseIdx) => {
     const phaseSteps = (stepsByPhase.get(phase.id) ?? [])
       .filter(({ step }) => step.parentStepId == null || step.parentStepId === '')
-      .sort((a, b) => a.order - b.order);
+      .sort((a, b) => (a.step.order ?? 0) - (b.step.order ?? 0));
     const isFirst = phaseIdx === 0;
     const isLast = phaseIdx === sortedPhases.length - 1;
     let slots = phaseSteps.length;
@@ -219,6 +221,7 @@ function strategyFlowToReactFlowWithPhases(
     const color = phase.color ?? DEFAULT_PHASE_COLORS[phaseIdx % DEFAULT_PHASE_COLORS.length];
     return {
       id: phase.id,
+      phaseName: phase.phaseName ?? phase.title,
       title: phase.title,
       order: phase.order,
       phaseIndex: phase.phaseIndex ?? phase.order,

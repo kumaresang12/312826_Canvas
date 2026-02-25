@@ -11,7 +11,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  overflow: visible; /* do not clip so edges (inside flow) are not displaced */
+  overflow: visible;
+  /* do not clip so edges (inside flow) are not displaced */
 }
 
 .journey-flow-view {
@@ -20,8 +21,23 @@
   min-height: 400px;
   background: var(--color-bg-canvas);
   position: relative;
-  overflow: hidden; /* clip at view boundary; pan/scroll via React Flow */
+  overflow: hidden;
+  /* clip at view boundary; pan/scroll via React Flow */
   min-height: 0;
+}
+
+/* Phase backgrounds layer: behind the flow so edges are visible; same size as view */
+.journey-flow-phase-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.journey-flow-view .react-flow {
+  position: relative;
+  z-index: 1;
 }
 
 /* Empty state: journey loader with background graphic, icon, title, subtitle */
@@ -102,8 +118,7 @@
   /* Do not override position/width/height – library uses .react-flow__container for that */
 }
 
-/* Edges layer: rendered inside .react-flow__nodes (via patch) so same coordinate system; full size, below node elements */
-.journey-flow-react-flow .react-flow__nodes .react-flow__edges,
+/* Edges layer: sibling of .react-flow__nodes (step nodes only); same viewport, below nodes */
 .journey-flow-react-flow .react-flow__edges {
   position: absolute !important;
   top: 0 !important;
@@ -129,7 +144,12 @@
   overflow: visible !important;
 }
 
-/* Nodes container: same coordinate system; edges are first child (see patch), node elements above via z-index */
+/* Viewport portal (document title only; phase backgrounds moved to .journey-flow-phase-layer) */
+.journey-flow-react-flow .react-flow__viewport-portal {
+  z-index: 0 !important;
+}
+
+/* Nodes layer: step nodes, Start, Finish (no phases); above edges */
 .journey-flow-react-flow .react-flow__nodes {
   position: absolute !important;
   top: 0 !important;
@@ -139,10 +159,6 @@
   width: 100% !important;
   height: 100% !important;
   overflow: visible !important;
-  z-index: 2;
-}
-
-.journey-flow-react-flow .react-flow__nodes > .react-flow__node {
   z-index: 2;
 }
 
@@ -622,22 +638,43 @@ $journey-flow-step-label-color: var(--color-text-primary);
   padding: 0;
 }
 
-/* Right handle (source): vertical center of right edge – edge from right-center to next node left-center */
+/* Right handle (source): vertical center of right edge – edge from right-center to next node left-center.
+   Nudge down so edge aligns with visual center of step card (not drawn a bit up). */
 .journey-flow-react-flow .journey-flow-step-handle.react-flow__handle-right,
 .journey-flow-react-flow .journey-flow-step-handle.xyflow__handle-right {
   left: 100% !important;
   right: auto !important;
-  top: 50% !important;
+  top: calc(50% + 5px) !important;
   bottom: auto !important;
   transform: translate(-50%, -50%);
 }
 
-/* Left handle (target): vertical center of left edge */
+/* Left handle (target): vertical center of left edge; same nudge so edge lines up. */
 .journey-flow-react-flow .journey-flow-step-handle.react-flow__handle-left,
 .journey-flow-react-flow .journey-flow-step-handle.xyflow__handle-left {
   left: 0 !important;
   right: auto !important;
-  top: 50% !important;
+  top: calc(50% + 5px) !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%);
+}
+
+/* Start node: edge starts from right center (same logic as step nodes). */
+.journey-flow-react-flow .react-flow__node-startNode .journey-flow-step-handle.react-flow__handle-right,
+.journey-flow-react-flow .react-flow__node-startNode .journey-flow-step-handle.xyflow__handle-right {
+  left: 100% !important;
+  right: auto !important;
+  top: calc(50% + 5px) !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%);
+}
+
+/* Finish node: edge connects to left center (same logic as step nodes). */
+.journey-flow-react-flow .react-flow__node-finishNode .journey-flow-step-handle.react-flow__handle-left,
+.journey-flow-react-flow .react-flow__node-finishNode .journey-flow-step-handle.xyflow__handle-left {
+  left: 0 !important;
+  right: auto !important;
+  top: calc(50% + 5px) !important;
   bottom: auto !important;
   transform: translate(-50%, -50%);
 }
@@ -737,6 +774,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   box-shadow:
     inset 0 0 0 5px var(--color-white),
     inset var(--shadow-sm);
+  bottom: 7px;
 }
 
 /* Finish node: only the box is rotated 180° */
@@ -747,6 +785,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
     inset 0 0 0 5px var(--color-white),
     inset var(--shadow-sm);
   transform: rotate(180deg);
+  bottom: 7px;
 }
 
 .journey-flow-journey-node__icon {

@@ -22,9 +22,8 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
   const backgroundColor = useMemo(() => getPhaseBackgroundColor(data.color), [data.color]);
   const phaseNum = data.phaseIndex ?? data.order ?? 0;
   const [isEditing, setIsEditing] = useState(false);
-  const [editValue, setEditValue] = useState(data.title ?? '');
-
-  const displayTitle = data.title ?? '';
+  const displayTitle = data.phaseName ?? data.title ?? '';
+  const [editValue, setEditValue] = useState(displayTitle);
   const onPhaseTitleChange = data.onPhaseTitleChange;
 
   const startEditing = useCallback(() => {

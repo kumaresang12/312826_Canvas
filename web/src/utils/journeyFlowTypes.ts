@@ -15,6 +15,8 @@ export interface StepLayout {
 export interface StrategyFlowPhase {
   id: string;
   phaseIndex?: number;
+  /** Display name for the phase (e.g. from /drafts API). Shown in journey-flow-phase-node__title. */
+  phaseName?: string;
   title: string;
   description?: string;
   status?: string;
@@ -392,9 +394,12 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
       ? []
       : rawPhases.map((p, i) => ({
           id: p?.id ?? `phase-${i + 1}`,
-          title: typeof p?.title === 'string' ? p.title : `Phase ${i + 1}`,
+          title: typeof p?.title === 'string' ? p.title : 'Phase',
           order: typeof p?.order === 'number' ? p.order : i + 1,
           ...(p?.phaseIndex != null && { phaseIndex: p.phaseIndex }),
+          ...(typeof (p as StrategyFlowPhase)?.phaseName === 'string' && {
+            phaseName: (p as StrategyFlowPhase).phaseName,
+          }),
           ...(p?.description != null && { description: p.description }),
           ...(p?.color != null && { color: p.color }),
           ...(p?.layout != null && { layout: p.layout }),

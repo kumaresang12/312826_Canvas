@@ -5,6 +5,7 @@ import {
   Controls,
   ReactFlow,
   useReactFlow,
+  useViewport,
   ViewportPortal,
   type EdgeTypes,
   type Node,
@@ -12,6 +13,7 @@ import {
   type NodeTypes,
 } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 import { useConversationTitle } from '../../contexts/ConversationTitleContext';
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
@@ -68,6 +70,7 @@ function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
       }, 100);
       return () => clearTimeout(id);
     }
+    return undefined;
   }, [nodeCount, fitView]);
   return null;
 }
@@ -95,8 +98,67 @@ function FitViewWhenStepConfigOpened() {
     if (!activeStepId) {
       prevActiveRef.current = undefined;
     }
+    return undefined;
   }, [activeStepId, fitView]);
   return null;
+}
+
+/** Renders phase backgrounds into a layer behind the flow (so edges stay visible). Syncs with viewport transform. */
+function PhaseBackgroundsPortal({
+  phaseBackgrounds,
+  mountRef,
+}: {
+  phaseBackgrounds: PhaseBackgroundItem[];
+  mountRef: React.RefObject<HTMLDivElement | null>;
+}) {
+  const { x, y, zoom } = useViewport();
+  const mount = mountRef.current;
+  if (!mount || phaseBackgrounds.length === 0) return null;
+  const content = (
+    <div
+      className="journey-flow-phase-backgrounds"
+      aria-hidden
+      style={{
+        position: 'absolute',
+        left: 0,
+        top: 0,
+        width: '100%',
+        height: '100%',
+        transform: `translate(${x}px,${y}px) scale(${zoom})`,
+        transformOrigin: '0 0',
+        pointerEvents: 'none',
+        zIndex: 0,
+      }}
+    >
+      {phaseBackgrounds.map((p) => (
+        <div
+          key={p.id}
+          className="journey-flow-phase-background journey-flow-phase-node"
+          style={{
+            position: 'absolute',
+            left: p.x,
+            top: p.y,
+            width: p.width,
+            height: p.height,
+            backgroundColor: `${p.color}28`,
+            borderRadius: 'var(--radius-lg)',
+            pointerEvents: 'none',
+            display: 'flex',
+            flexDirection: 'column',
+          }}
+        >
+          <div className="journey-flow-phase-node__header">
+            <div className="journey-flow-phase-node__label-row">
+              <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
+            </div>
+            <span className="journey-flow-phase-node__title">{p.phaseName ?? p.title}</span>
+          </div>
+          <div className="journey-flow-phase-node__body" style={{ flex: 1, minHeight: 0 }} />
+        </div>
+      ))}
+    </div>
+  );
+  return createPortal(content, mount);
 }
 
 /**
@@ -120,6 +182,15 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   const [phaseBackgrounds, setPhaseBackgrounds] = useState<PhaseBackgroundItem[]>([]);
   const doc = storeDocument;
   const completedStepKeys = React.useMemo(() => new Set(completedSteps), [completedSteps]);
+  const phaseLayerRef = useRef<HTMLDivElement>(null);
+  const [phaseLayerReady, setPhaseLayerReady] = useState(false);
+  const setPhaseLayerRef = useCallback(
+    (el: HTMLDivElement | null) => {
+      (phaseLayerRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
+      if (el && !phaseLayerReady) setPhaseLayerReady(true);
+    },
+    [phaseLayerReady]
+  );
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -387,6 +458,10 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
 
   return (
     <div className="journey-flow-view">
+      {/* Phase backgrounds: rendered behind the flow so edges are visible (see PhaseBackgroundsPortal) */}
+      {phaseBackgrounds.length > 0 && (
+        <div ref={setPhaseLayerRef} className="journey-flow-phase-layer" aria-hidden />
+      )}
       {/* SVG defs: circle at source, arrow at target (thin edge, same line) */}
       <svg aria-hidden="true" className="journey-flow-edge-markers-defs">
         <defs>
@@ -454,40 +529,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
             </ViewportPortal>
           )}
         {phaseBackgrounds.length > 0 && (
-          <ViewportPortal>
-            <div className="journey-flow-phase-backgrounds" aria-hidden>
-              {phaseBackgrounds.map((p) => (
-                <div
-                  key={p.id}
-                  className="journey-flow-phase-background journey-flow-phase-node"
-                  style={{
-                    position: 'absolute',
-                    left: p.x,
-                    top: p.y,
-                    width: p.width,
-                    height: p.height,
-                    backgroundColor: `${p.color}28`,
-                    borderRadius: 'var(--radius-lg)',
-                    pointerEvents: 'none',
-                    zIndex: 0,
-                    display: 'flex',
-                    flexDirection: 'column',
-                  }}
-                >
-                  <div className="journey-flow-phase-node__header">
-                    <div className="journey-flow-phase-node__label-row">
-                      <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
-                    </div>
-                    <span className="journey-flow-phase-node__title">{p.title}</span>
-                  </div>
-                  <div
-                    className="journey-flow-phase-node__body"
-                    style={{ flex: 1, minHeight: 0 }}
-                  />
-                </div>
-              ))}
-            </div>
-          </ViewportPortal>
+          <PhaseBackgroundsPortal phaseBackgrounds={phaseBackgrounds} mountRef={phaseLayerRef} />
         )}
         <FitViewAfterLoad nodeCount={nodes.length} />
         <FitViewWhenStepConfigOpened />

@@ -1,4 +1,4 @@
-import '../../node_modules/github-markdown-css/github-markdown.css';
+import 'github-markdown-css/github-markdown.css';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeSanitize from 'rehype-sanitize';
