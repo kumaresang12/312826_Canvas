@@ -37,7 +37,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   disableScroll = false,
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
-  const [activeItem, setActiveItem] = useState('Dashboard');
+  const [activeItem, setActiveItem] = useState('NewChat');
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
@@ -57,11 +57,12 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   useEffect(() => {
     if (pathname === ROUTE_PATHS.HOME) {
-      setActiveItem('Dashboard');
+      setActiveItem('NewChat');
     }
   }, [pathname]);
 
   const menuItems = [
+    { id: 'NewChat', label: 'New chat', iconSrc: '/images/star.svg' },
     { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
     { id: 'Worklist', label: 'Worklist', iconSrc: '/images/clipboard.svg' },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
@@ -215,24 +216,6 @@ const Sidebar: React.FC<SidebarProps> = ({
             ${contentScrollClasses}
           `}
         >
-          {pathname === ROUTE_PATHS.HOME && (
-            <div className="w-full flex justify-center pb-[var(--spacing-sm)] mb-[var(--spacing-sm)] border-b border-[var(--color-border-light)]">
-              <div
-                className="sidebar-gradient-badge flex items-center justify-center w-[34px] h-[34px] rounded-full"
-                aria-hidden="true"
-              >
-                <img
-                  src="/images/star.svg"
-                  alt=""
-                  className="svg-icon"
-                  width={20}
-                  height={20}
-                  style={{ filter: 'brightness(0) invert(1)' }}
-                />
-              </div>
-            </div>
-          )}
-
           {menuItems.map((item) => (
             <button
               key={item.id}
