@@ -7,7 +7,9 @@ metadata:
     app.kubernetes.io/name: canvas-backend
     app.kubernetes.io/component: config
 data:
-  # Application configuration
+  # ==========================================================================
+  # Application configuration (static values)
+  # ==========================================================================
   APP_NAME: "canvas-backend"
   ENVIRONMENT: "prod"
   DEBUG: "false"
@@ -20,30 +22,55 @@ data:
   # Logging
   LOG_LEVEL: "INFO"
 
-  # Database (Postgres) - host/port are cluster-internal
+  # Database (Postgres) - static configuration
   DB_PORT: "5432"
   DB_SSLMODE: "require"
 
+  # ==========================================================================
   # Keycloak configuration (substituted from SSM during deployment)
+  # SSM paths:
+  #   - /riai/canvas/keycloak/url
+  #   - /riai/canvas/keycloak/realm
+  #   - /riai/canvas/keycloak/backend_client_id
+  # ==========================================================================
   KEYCLOAK_URL: "${KEYCLOAK_URL}"
   KEYCLOAK_REALM: "${KEYCLOAK_REALM}"
   KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID}"
   REDIRECT_URI: "${REDIRECT_URI}"
   POST_LOGOUT_REDIRECT_URI: "${POST_LOGOUT_REDIRECT_URI}"
 
-  # Integration Hub
+  # ==========================================================================
+  # Database host (substituted from SSM during deployment)
+  # SSM path: /riai/aurora/cluster_endpoint
+  # ==========================================================================
+  DB_HOST: "${DB_HOST}"
+  DB_NAME: "${DB_NAME}"
+
+  # ==========================================================================
+  # Integration Hub - SSM not available yet
+  # TODO: Add SSM parameters when integration-hub module is implemented
+  # ==========================================================================
   IH_URL: "${IH_URL}"
   IH_TENANT_ID: "${IH_TENANT_ID}"
 
-  # MinIO (Object Storage)
-  MINIO_ENDPOINT: "${MINIO_ENDPOINT}"
-  MINIO_BUCKET_NAME: "${MINIO_BUCKET_NAME}"
-
-  # Enterprise Memory
+  # ==========================================================================
+  # Enterprise Memory - SSM not available yet
+  # TODO: Add SSM parameters when enterprise-memory module is implemented
+  # ==========================================================================
   EM_API_URL: "${EM_API_URL}"
   EM_TENANT_ID: "${EM_TENANT_ID}"
 
-  # Tools settings
+  # ==========================================================================
+  # MinIO (Object Storage) - SSM not available yet
+  # TODO: Add SSM parameters when minio/s3 module is implemented in Infrastructure
+  # ==========================================================================
+  MINIO_ENDPOINT: "${MINIO_ENDPOINT}"
+  MINIO_BUCKET_NAME: "${MINIO_BUCKET_NAME}"
+
+  # ==========================================================================
+  # Tools settings - Application-specific, no infrastructure provisioning
+  # These values should be configured per environment
+  # ==========================================================================
   TOOLS_REGION: "${TOOLS_REGION}"
   TOOLS_SERVICE_URL: "${TOOLS_SERVICE_URL}"
   TOOLS_NAME: "${TOOLS_NAME}"
