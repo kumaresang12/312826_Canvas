@@ -8,7 +8,7 @@ import xIcon from '../icons/x.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
-import AgentMarketplacePanel from './AgentMarketplacePanel';
+import AgentMarketplaceGrid from './AgentMarketplaceGrid';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
@@ -224,8 +224,8 @@ const StepsList: FC<StepsListProps> = ({
 
   return (
     <div
-      className="flex flex-col h-full w-full bg-white"
-      style={{ height: `${stepsListHeightVh}vh` }}
+      className="flex flex-col h-full w-full bg-white flex-1"
+      // style={{ height: `${stepsListHeightVh}vh` }}
     >
       <div
         className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
@@ -250,14 +250,7 @@ const StepsList: FC<StepsListProps> = ({
             {activeTab === 'agent' && (
               <button
                 type="button"
-                onClick={() => {
-                  // Open marketplace in a new tab
-                  window.dispatchEvent(
-                    new CustomEvent('open-marketplace', {
-                      detail: { tabId: `marketplace-${Date.now()}` },
-                    })
-                  );
-                }}
+                onClick={() => setShowAgentMarketplace(true)}
                 className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
                 style={{ fontFamily: 'Graphik' }}
               >
@@ -302,7 +295,7 @@ const StepsList: FC<StepsListProps> = ({
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">
-                <AgentMarketplacePanel onBack={() => setShowAgentMarketplace(false)} embedded />
+                <AgentMarketplaceGrid onBack={() => setShowAgentMarketplace(false)} />
               </div>
             ) : (
               renderConfigContent()
