@@ -1,12 +1,10 @@
-name: Canvas Backend Build and Deploy
+name: Canvas Backend Build and Deploy (Placeholder)
 
 on:
   workflow_call:
 
 permissions:
-  id-token: write
   contents: read
-  actions: read
 
 jobs:
   placeholder:

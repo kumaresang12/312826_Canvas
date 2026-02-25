@@ -4,9 +4,7 @@ on:
   workflow_call:
 
 permissions:
-  id-token: write
   contents: read
-  actions: read
 
 jobs:
   placeholder:
