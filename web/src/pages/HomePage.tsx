@@ -23,8 +23,8 @@ type Slide = { key: string; title: string; tagline: string; features: Feature[] 
 
 const slides: Slide[] = [
   {
-    key: 'technology',
-    title: 'Technology',
+    key: 'strategy',
+    title: 'Strategy',
     tagline: "SEE WHAT'S NEXT. FIRST.",
     features: [
       {
