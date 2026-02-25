@@ -546,6 +546,69 @@ export function useGetVisualizationByStepId() {
   };
 }
 
+/**
+ * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
+ *
+ * The backend endpoint returns a wrapper response containing the latest visualization
+ * for each type (html, markdown, etc.) for the given step_id.
+ * This hook extracts and returns only the Markdown visualization from the list.
+ *
+ * Authorization: The step_id must belong to the authenticated user's tenant
+ * (enforced on the backend via ConversationHistory join).
+ *
+ * Use this when the stream emit contains step_uuid; the returned visualization
+ * may include journey_id to load the full journey context if needed.
+ *
+ */
+export function useGetMarkdownVisualizationByStepId() {
+  const { user } = useAuth();
+
+  return async (stepId: string): Promise<VisualizationApiResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data = (await response.json()) as VisualizationApiResponse | VisualizationListApiResponse;
+
+    // Backend returns a wrapper with list of visualizations (one per type).
+    // Extract and return only the Markdown visualization.
+    if ('visualizations' in data && Array.isArray(data.visualizations)) {
+      const markdownVisualization = data.visualizations.find(
+        (item) => item?.visualization_type === 'markdown'
+      );
+
+      if (!markdownVisualization) {
+        throw new Error('No markdown visualization found in response');
+      }
+
+      return markdownVisualization;
+    }
+
+    // Fallback for legacy single-object response (backward compatibility)
+    return data as VisualizationApiResponse;
+  };
+}
+
 // ============================================================================
 // LEGACY SESSION API (for backward compatibility)
 // ============================================================================
@@ -638,5 +701,21 @@ export function useGetAgentPreview() {
       throw new Error('stepId is required to fetch visualization');
     }
     return getVisualizationByStepId(stepId);
+  };
+}
+
+/**
+ * Get agent preview Markdown using the visualization endpoint GET /v1/visualization/{step_id}.
+ * Returns the full response with data.visualization_output or data.markdown for the Preview component.
+ */
+export function useGetAgentPreviewInMarkdown() {
+  const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
+
+  return async (stepId?: string): Promise<AgentPreviewResponse> => {
+    // console.log('useGetAgentPreviewInMarkdown called with stepId:', stepId);
+    if (!stepId) {
+      throw new Error('stepId is required to fetch visualization');
+    }
+    return getMarkdownVisualizationByStepId(stepId);
   };
 }
