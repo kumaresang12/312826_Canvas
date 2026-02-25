@@ -3,6 +3,7 @@
  * Uses color and layout tokens from library/styles/tokens.scss (loaded via index.scss).
  */
 
+/* Wrapper chain: ensure height flows so React Flow viewport gets a defined size; avoid overflow that could clip edges */
 .app-canvas__journey-flow-wrapper {
   flex: 1;
   width: 100%;
@@ -10,6 +11,8 @@
   display: flex;
   flex-direction: column;
   align-items: stretch;
+  overflow: visible;
+  /* do not clip so edges (inside flow) are not displaced */
 }
 
 .journey-flow-view {
@@ -19,8 +22,22 @@
   background: var(--color-bg-canvas);
   position: relative;
   overflow: hidden;
-  /* clip to viewport; pan/scroll via React Flow when flow exceeds width */
+  /* clip at view boundary; pan/scroll via React Flow */
   min-height: 0;
+}
+
+/* Phase backgrounds layer: behind the flow so edges are visible; same size as view */
+.journey-flow-phase-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.journey-flow-view .react-flow {
+  position: relative;
+  z-index: 1;
 }
 
 /* Empty state: journey loader with background graphic, icon, title, subtitle */
@@ -81,19 +98,70 @@
   pointer-events: none;
 }
 
+/* React Flow root: fill wrapper; establish positioning context; do not restrict inner layers */
 .journey-flow-react-flow {
+  position: relative;
   width: 100%;
   height: 100%;
+  min-height: 0;
+  overflow: visible;
 }
 
-/* Draw nodes above edges so connecting lines don’t overlap step cards (e.g. Step 5 A, 5 A-01) */
+/* Use library’s viewport positioning (.react-flow__container); only ensure it doesn’t clip edges */
+.journey-flow-react-flow .react-flow__renderer,
+.journey-flow-react-flow .react-flow__pane {
+  overflow: visible !important;
+}
+
+.journey-flow-react-flow .react-flow__viewport {
+  overflow: visible !important;
+  /* Do not override position/width/height – library uses .react-flow__container for that */
+}
+
+/* Edges layer: sibling of .react-flow__nodes (step nodes only); same viewport, below nodes */
 .journey-flow-react-flow .react-flow__edges {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: visible !important;
   z-index: 1;
+  pointer-events: none;
 }
 
+.journey-flow-react-flow .react-flow__edges .react-flow__edge {
+  pointer-events: visibleStroke;
+}
+
+/* Pin each edge SVG to (0,0) of the edges container so path coordinates match flow space */
+.journey-flow-react-flow .react-flow__edges svg {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  overflow: visible !important;
+}
+
+/* Viewport portal (document title only; phase backgrounds moved to .journey-flow-phase-layer) */
+.journey-flow-react-flow .react-flow__viewport-portal {
+  z-index: 0 !important;
+}
+
+/* Nodes layer: step nodes, Start, Finish (no phases); above edges */
 .journey-flow-react-flow .react-flow__nodes {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  overflow: visible !important;
   z-index: 2;
 }
+
 
 /* Start and Finish nodes: top offset so vertical center aligns with edge line (LINEAR_EDGE_Y = 45px; node height 70px → top 10px) */
 .journey-flow-react-flow .react-flow__node.react-flow__node-startNode,
@@ -139,6 +207,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
   gap: 6px;
   padding: 16px 18px;
   flex-shrink: 0;
+  background: #fff;
+  border: 1px solid #46afb8;
+  border-radius: 8px;
 }
 
 .journey-flow-phase-node__label-row {
@@ -147,23 +218,24 @@ $journey-flow-step-label-color: var(--color-text-primary);
   gap: 10px;
 }
 
-.journey-flow-phase-node__dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
 .journey-flow-phase-node__label {
-  font-size: 13px;
-  font-weight: 500;
-  color: $journey-flow-label-grey;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-phase-label);
+  font-style: normal;
+  font-weight: var(--font-weight-phase-label);
+  line-height: var(--font-line-height-phase-label);
+  letter-spacing: var(--font-letter-spacing-phase-label);
 }
 
 .journey-flow-phase-node__title {
-  font-size: 15px;
-  font-weight: 600;
-  color: $journey-flow-title-dark;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-phase-title);
+  font-style: normal;
+  font-weight: var(--font-weight-phase-title);
+  line-height: var(--font-line-height-phase-title);
+  letter-spacing: var(--font-letter-spacing-phase-title);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -172,9 +244,13 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-phase-node__title-input {
-  font-size: 15px;
-  font-weight: 600;
-  color: $journey-flow-title-dark;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-phase-title);
+  font-style: normal;
+  font-weight: var(--font-weight-phase-title);
+  line-height: var(--font-line-height-phase-title);
+  letter-spacing: var(--font-letter-spacing-phase-title);
   background: var(--color-bg-muted, #f3f4f6);
   border: 1px solid var(--color-border-default, #e5e7eb);
   border-radius: 6px;
@@ -195,9 +271,62 @@ $journey-flow-step-label-color: var(--color-text-primary);
   overflow: visible;
 }
 
-/* Ensure React Flow wrapper for phase nodes does not clip nested step levels */
-.journey-flow-react-flow .react-flow__node.journey-flow-phase-wrapper {
-  overflow: visible !important;
+/* Document title above phases (e.g. "Technology Reinvention") – left-aligned to canvas/flow */
+.journey-flow-document-title {
+  pointer-events: none;
+  text-align: left;
+}
+
+.journey-flow-document-title__heading {
+  margin: 0;
+  text-align: left;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-phase-title);
+  font-style: normal;
+  font-weight: var(--font-weight-phase-title);
+  line-height: var(--font-line-height-phase-title);
+  letter-spacing: var(--font-letter-spacing-phase-title);
+}
+
+.journey-flow-document-title__first-word {
+  display: inline-block;
+  position: relative;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-document-title-first);
+  font-style: normal;
+  font-weight: var(--font-weight-document-title-first);
+  line-height: var(--font-line-height-document-title-first);
+  letter-spacing: var(--font-letter-spacing-document-title-first);
+}
+
+.journey-flow-document-title__first-word::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  height: 2px;
+  background: linear-gradient(to right, var(--color-brand-teal), var(--color-gradient-end));
+}
+
+/* Phase backgrounds layer (rendered as React Flow child, not nodes): behind edges so edges visible between steps */
+.journey-flow-phase-backgrounds {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+/* Phase background box: min 405×540, can grow; border and opacity */
+.journey-flow-phase-background.journey-flow-phase-node {
+  min-width: 405px;
+  min-height: 540px;
+  border: 1px solid #dfeeef;
+  opacity: 0.5;
+  box-sizing: border-box;
 }
 
 /* Step node – wrapper only; the “step” shape is on __box so label can sit outside */
@@ -509,22 +638,43 @@ $journey-flow-step-label-color: var(--color-text-primary);
   padding: 0;
 }
 
-/* Right handle (source): vertical center of right edge – edge from right-center to next node left-center */
+/* Right handle (source): vertical center of right edge – edge from right-center to next node left-center.
+   Nudge down so edge aligns with visual center of step card (not drawn a bit up). */
 .journey-flow-react-flow .journey-flow-step-handle.react-flow__handle-right,
 .journey-flow-react-flow .journey-flow-step-handle.xyflow__handle-right {
   left: 100% !important;
   right: auto !important;
-  top: 50% !important;
+  top: calc(50% + 5px) !important;
   bottom: auto !important;
   transform: translate(-50%, -50%);
 }
 
-/* Left handle (target): vertical center of left edge */
+/* Left handle (target): vertical center of left edge; same nudge so edge lines up. */
 .journey-flow-react-flow .journey-flow-step-handle.react-flow__handle-left,
 .journey-flow-react-flow .journey-flow-step-handle.xyflow__handle-left {
   left: 0 !important;
   right: auto !important;
-  top: 50% !important;
+  top: calc(50% + 5px) !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%);
+}
+
+/* Start node: edge starts from right center (same logic as step nodes). */
+.journey-flow-react-flow .react-flow__node-startNode .journey-flow-step-handle.react-flow__handle-right,
+.journey-flow-react-flow .react-flow__node-startNode .journey-flow-step-handle.xyflow__handle-right {
+  left: 100% !important;
+  right: auto !important;
+  top: calc(50% + 5px) !important;
+  bottom: auto !important;
+  transform: translate(-50%, -50%);
+}
+
+/* Finish node: edge connects to left center (same logic as step nodes). */
+.journey-flow-react-flow .react-flow__node-finishNode .journey-flow-step-handle.react-flow__handle-left,
+.journey-flow-react-flow .react-flow__node-finishNode .journey-flow-step-handle.xyflow__handle-left {
+  left: 0 !important;
+  right: auto !important;
+  top: calc(50% + 5px) !important;
   bottom: auto !important;
   transform: translate(-50%, -50%);
 }
@@ -624,6 +774,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   box-shadow:
     inset 0 0 0 5px var(--color-white),
     inset var(--shadow-sm);
+  bottom: 7px;
 }
 
 /* Finish node: only the box is rotated 180° */
@@ -634,6 +785,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
     inset 0 0 0 5px var(--color-white),
     inset var(--shadow-sm);
   transform: rotate(180deg);
+  bottom: 7px;
 }
 
 .journey-flow-journey-node__icon {

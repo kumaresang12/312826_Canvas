@@ -26,6 +26,10 @@ export interface JourneyStepFromApi {
   title: string;
   Description?: string;
   order: number;
+  /** Phase display name on step (from backend streaming_helpers). Used when deriving phases from steps. */
+  phaseTitle?: string | null;
+  /** Phase details on step (phaseName from backend). */
+  phase?: { phaseNum?: number; phaseName?: string } | null;
   stepType?: 'independent' | 'prerequisite';
   'Pre-Requisite'?: string | null;
   mapStepId?: string | null;
@@ -38,11 +42,31 @@ export interface JourneyStepFromApi {
   [key: string]: unknown;
 }
 
+/** Phase item as returned by the journey/draft API (when flow_json is list shape). */
+export interface JourneyPhaseFromApi {
+  id: string;
+  /** Phase display name from /drafts API (camelCase). Shown in journey-flow-phase-node__title. */
+  phaseName?: string;
+  /** Phase display name from /drafts API (snake_case). */
+  phase_name?: string;
+  /** Phase title from /drafts API (camelCase). */
+  phaseTitle?: string;
+  /** Phase title from /drafts API (snake_case). */
+  phase_title?: string;
+  title?: string;
+  name?: string;
+  order?: number;
+  phaseIndex?: number;
+  description?: string;
+  color?: string;
+  [key: string]: unknown;
+}
+
 /** Journey details API response: list of steps + optional workflow/phases */
 export interface JourneyDetailsApiResponse {
   steps: JourneyStepFromApi[];
   workflow?: { id?: string; title?: string };
-  phases?: Array<{ id: string; title?: string; order?: number; phaseIndex?: number }>;
+  phases?: JourneyPhaseFromApi[];
 }
 
 /** Type guard: response is the list-from-API shape (not the full StrategyFlowDocument) */
@@ -59,6 +83,72 @@ export function isJourneyDetailsListResponse(data: unknown): data is JourneyDeta
  * Build StrategyFlowDocument from API list response.
  * Converts step_id → id, derives edges from mapStepId, and fills UI fields (Step No., Step Name, etc.).
  */
+/** Map API phase shape to StrategyFlowPhase. phaseName is shown in journey-flow-phase-node__title; title is fallback. */
+function apiPhaseToStrategyFlowPhase(p: JourneyPhaseFromApi, index: number): StrategyFlowPhase {
+  const order = p.order ?? index + 1;
+  const phaseIndex = p.phaseIndex ?? order;
+  const title = (p.phaseTitle ?? p.phase_title ?? p.title ?? p.name ?? 'Phase').trim() || 'Phase';
+  const phaseName = (p.phaseName ?? p.phase_name ?? title).trim() || title;
+  return {
+    id: p.id,
+    phaseName,
+    title,
+    description: p.description,
+    order,
+    phaseIndex,
+    layout: { columnIndex: order - 1 },
+    ...(p.color && { color: p.color }),
+  };
+}
+
+/**
+ * Build phases from API when present; otherwise derive from unique step phaseIds
+ * (preserving order of first occurrence) so steps are never orphaned.
+ */
+function buildPhasesFromApi(data: JourneyDetailsApiResponse): StrategyFlowPhase[] {
+  const { steps: apiSteps, phases: apiPhases } = data;
+
+  if (Array.isArray(apiPhases) && apiPhases.length > 0) {
+    return apiPhases
+      .map((p, i) => apiPhaseToStrategyFlowPhase(p, i))
+      .sort((a, b) => a.order - b.order);
+  }
+
+  // Derive phases from unique step phaseIds (order = first occurrence in steps).
+  // Phase display name comes from first step in each phase: phaseTitle or phase.phaseName (backend stores these).
+  const seen = new Set<string>();
+  const orderByFirstSeen: string[] = [];
+  const phaseIdToName = new Map<string, string>();
+  for (const s of apiSteps) {
+    const pid = s.phaseId ?? '';
+    if (!pid) continue;
+    if (!seen.has(pid)) {
+      seen.add(pid);
+      orderByFirstSeen.push(pid);
+    }
+    if (!phaseIdToName.has(pid)) {
+      const name =
+        (s.phaseTitle && String(s.phaseTitle).trim()) ||
+        (s.phase?.phaseName && String(s.phase.phaseName).trim()) ||
+        '';
+      if (name) phaseIdToName.set(pid, name);
+    }
+  }
+  return orderByFirstSeen.map((id, index) => {
+    const phaseIndex = index + 1;
+    const fallbackTitle = 'Phase';
+    const displayName = phaseIdToName.get(id)?.trim() || fallbackTitle;
+    return {
+      id,
+      phaseName: displayName,
+      title: displayName,
+      order: phaseIndex,
+      phaseIndex,
+      layout: { columnIndex: index },
+    };
+  });
+}
+
 export function journeyDetailsApiResponseToStrategyFlowDocument(
   data: JourneyDetailsApiResponse
 ): StrategyFlowDocument {
@@ -66,11 +156,12 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
 
   const stepIds = new Set(apiSteps.map((s) => s.step_id));
 
-  // No phases: phases array is always empty.
-  const phases: StrategyFlowPhase[] = [];
+  const phases = buildPhasesFromApi(data);
+  const defaultPhaseId = phases.length > 0 ? phases[0].id : '';
 
   const steps: StrategyFlowStep[] = apiSteps.map((s, index) => {
-    const phaseId = s.phaseId ?? '';
+    const phaseId =
+      s.phaseId && phases.some((p) => p.id === s.phaseId) ? s.phaseId : defaultPhaseId;
     const stepTitle = getStepDisplayTitle(s as Record<string, unknown>);
     const stepDesc = getStepDisplayDescription(s as Record<string, unknown>);
     const stepUuid = (s as { id?: string }).id;
