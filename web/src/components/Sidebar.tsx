@@ -3,19 +3,18 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
-// Using static mock projects for sidebar to avoid runtime API errors
 import { useAuth } from '../auth/hooks/useAuth';
 import folderCheckIcon from '../icons/folder-check.svg';
 import { ROUTE_PATHS } from '../router/routes';
 
 const AVATAR_IMAGE = '/images/user_avatar.svg';
 const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
-const _SIDEBAR_LOGO = '/images/reinventLogo.svg';
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
   onUserMenuToggle?: (event: React.MouseEvent, position: { x: number; y: number }) => void;
   isUserMenuOpen?: boolean;
+  disableScroll?: boolean;
 }
 
 const getCssVarPx = (name: string, fallback: number) => {
@@ -31,7 +30,12 @@ const getCssVarPx = (name: string, fallback: number) => {
   return Number.isNaN(parsed) ? fallback : parsed;
 };
 
-const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMenuOpen }) => {
+const Sidebar: React.FC<SidebarProps> = ({
+  onToggle,
+  onUserMenuToggle,
+  isUserMenuOpen,
+  disableScroll = false,
+}) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState('Dashboard');
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(false);
@@ -49,6 +53,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const sidebarRef = useRef<HTMLDivElement>(null);
+  const location = useLocation();
 
   useEffect(() => {
     if (pathname === ROUTE_PATHS.HOME) {
@@ -78,6 +83,31 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
 
   const handleRecentChatsToggle = () => {
     setIsRecentChatsOpen((prev) => !prev);
+  };
+
+  const handleMenuItemClick = (itemId: string) => {
+    setActiveItem(itemId);
+
+    if (itemId === 'New Chat') {
+      if (location.pathname !== ROUTE_PATHS.HOME) {
+        navigate(ROUTE_PATHS.HOME, { replace: true });
+      }
+      return;
+    }
+
+    if (itemId === 'Marketplace') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-marketplace', {
+            detail: { tabId: `marketplace-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/marketplace`, { replace: true });
+      }
+    }
   };
 
   useEffect(() => {
@@ -144,6 +174,13 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     }
   };
 
+  const collapsedScrollClasses = disableScroll
+    ? 'overflow-hidden'
+    : 'overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden';
+  const contentScrollClasses = disableScroll
+    ? 'overflow-hidden'
+    : 'overflow-y-auto overflow-x-hidden [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full';
+
   return (
     <div
       ref={sidebarRef}
@@ -167,17 +204,15 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
           ${
             isCollapsed
-              ? 'w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center ${collapsedScrollClasses}`
               : 'pt-[var(--spacing-sm)] px-[var(--spacing-md)]'
           }
         `}
       >
         <div
           className={`
-            flex-1 flex flex-col w-full min-h-0 overflow-y-auto overflow-x-hidden p-[var(--spacing-sm)]
-            [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent]
-            [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent
-            [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full
+            flex-1 flex flex-col w-full min-h-0 p-[var(--spacing-sm)]
+            ${contentScrollClasses}
           `}
         >
           {pathname === ROUTE_PATHS.HOME && (
@@ -212,11 +247,11 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 ${isCollapsed ? 'justify-center p-0 self-center' : 'py-[calc(var(--spacing-sm)+var(--spacing-xs))] px-[var(--spacing-sm)]'}
                 ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-[var(--color-bg-muted)]'}
               `}
-              onClick={() => setActiveItem(item.id)}
+              onClick={() => handleMenuItemClick(item.id)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  setActiveItem(item.id);
+                  handleMenuItemClick(item.id);
                 }
               }}
             >

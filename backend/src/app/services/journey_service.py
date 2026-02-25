@@ -94,13 +94,6 @@ def create_journey(
             session.commit()
             session.refresh(journey)
             
-            logger.info(
-                "Created journey: journey_id=%s, chat_id=%s, project_id=%s",
-                journey.journey_id,
-                chat_id,
-                final_project_id,
-            )
-            
             return journey.model_dump(mode="json")
 
     except DatabaseError:

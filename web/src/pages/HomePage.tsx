@@ -198,10 +198,19 @@ const HomePage: React.FC = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  React.useEffect(() => {
+    document.documentElement.classList.add('home-no-scroll');
+    document.body.classList.add('home-no-scroll');
+    return () => {
+      document.documentElement.classList.remove('home-no-scroll');
+      document.body.classList.remove('home-no-scroll');
+    };
+  }, []);
+
   const current = slides[active];
 
   return (
-    <div className="home-page relative h-full w-full overflow-hidden flex flex-col">
+    <div className="home-page relative w-full h-full min-h-0 overflow-hidden flex flex-col">
       {isFullscreenLoading && (
         <div
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
@@ -222,7 +231,7 @@ const HomePage: React.FC = () => {
         <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-5xl w-full px-0 pt-[180px] pb-0 flex-1 flex flex-col justify-center min-h-0">
+      <div className="relative z-10 mx-auto max-w-5xl w-full px-0 pt-[80px] pb-0 flex-1 flex flex-col justify-center min-h-0">
         <header className="text-left mb-spacing-md sm:mb-spacing-lg">
           <div className="ml-0 pl-0 flex items-end justify-between gap-spacing-md">
             <div className="flex items-end gap-[10px] sm:gap-[12px]">
@@ -311,96 +320,96 @@ const HomePage: React.FC = () => {
             ))}
           </div>
         </div>
-      </div>
 
-      {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full px-0 pb-0 flex justify-center">
-        <div className="w-full max-w-2xl">
-          <ChatTextArea
-            stackedLayout
-            value={inputValue}
-            onChange={(newValue) => {
-              setInputValue(newValue);
-              if (errorMessage) {
-                setErrorMessage(null);
-              }
-            }}
-            onSubmit={handleSubmit}
-            disabled={isFullscreenLoading}
-            textareaRef={textareaRef}
-            placeholder="Ask anything"
-            disableAuxiliaryControls={false}
-            leftButtons={[]}
-            leftDropdowns={[
-              {
-                label: 'Agent',
-                value: selectedAgent,
-                options: AGENT_OPTIONS,
-                onChange: (value) => setSelectedAgent(value),
-              },
-              {
-                label: 'Model',
-                value: selectedModel,
-                render: ({ disabled }) => (
-                  <BrainModelMenu
-                    value={selectedModel}
-                    onChange={setSelectedModel}
-                    intelligentDigitalBrain={intelligentDigitalBrain}
-                    onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
-                    reinventionBrain={reinventionBrain}
-                    onReinventionBrainChange={setReinventionBrain}
-                    disabled={disabled}
-                    className="w-auto"
-                    dropdownDirection="auto"
-                  />
-                ),
-              },
-            ]}
-            rightButtons={[
-              {
-                icon: LuPlus,
-                ariaLabel: 'Add',
-                onClick: handleAddButtonClick,
-              },
-              {
-                icon: LuMic,
-                ariaLabel: 'Voice',
-                onClick: handleVoiceButtonClick,
-              },
-            ]}
-            submitButton={{
-              icon: LuArrowUp,
-              ariaLabel: 'Send',
-            }}
-            expandThreshold={60}
+        {/* Chat Input */}
+        <div className="relative z-10 mx-auto w-full px-0 pb-0 flex justify-center">
+          <div className="w-full max-w-2xl">
+            <ChatTextArea
+              stackedLayout
+              value={inputValue}
+              onChange={(newValue) => {
+                setInputValue(newValue);
+                if (errorMessage) {
+                  setErrorMessage(null);
+                }
+              }}
+              onSubmit={handleSubmit}
+              disabled={isFullscreenLoading}
+              textareaRef={textareaRef}
+              placeholder="Ask anything"
+              disableAuxiliaryControls={false}
+              leftButtons={[]}
+              leftDropdowns={[
+                {
+                  label: 'Agent',
+                  value: selectedAgent,
+                  options: AGENT_OPTIONS,
+                  onChange: (value) => setSelectedAgent(value),
+                },
+                {
+                  label: 'Model',
+                  value: selectedModel,
+                  render: ({ disabled }) => (
+                    <BrainModelMenu
+                      value={selectedModel}
+                      onChange={setSelectedModel}
+                      intelligentDigitalBrain={intelligentDigitalBrain}
+                      onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                      reinventionBrain={reinventionBrain}
+                      onReinventionBrainChange={setReinventionBrain}
+                      disabled={disabled}
+                      className="w-auto"
+                      dropdownDirection="auto"
+                    />
+                  ),
+                },
+              ]}
+              rightButtons={[
+                {
+                  icon: LuPlus,
+                  ariaLabel: 'Add',
+                  onClick: handleAddButtonClick,
+                },
+                {
+                  icon: LuMic,
+                  ariaLabel: 'Voice',
+                  onClick: handleVoiceButtonClick,
+                },
+              ]}
+              submitButton={{
+                icon: LuArrowUp,
+                ariaLabel: 'Send',
+              }}
+              expandThreshold={60}
+            />
+
+            {errorMessage && (
+              <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
+                {errorMessage}
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Footer – fixed at viewport bottom right */}
+        <footer className="fixed bottom-0 right-0 z-10 py-0 px-0">
+          <div className="flex justify-end">
+            <Typography variant="helper" className="text-text-caption">
+              © 2026 Accenture. All rights reserved.
+            </Typography>
+          </div>
+        </footer>
+
+        {/* Error Toast */}
+        {errorToast && (
+          <Toast
+            title={errorToast.title}
+            message={errorToast.message}
+            variant="error"
+            onClose={() => setErrorToast(null)}
           />
-
-          {errorMessage && (
-            <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
-              {errorMessage}
-            </p>
-          )}
-        </div>
+        )}
       </div>
-
-      {/* Footer */}
-      <footer className="relative z-10 py-0 px-0">
-        <div className="mx-auto w-full flex justify-end">
-          <Typography variant="helper" className="text-text-caption">
-            © 2026 Accenture. All rights reserved.
-          </Typography>
-        </div>
-      </footer>
-
-      {/* Error Toast */}
-      {errorToast && (
-        <Toast
-          title={errorToast.title}
-          message={errorToast.message}
-          variant="error"
-          onClose={() => setErrorToast(null)}
-        />
-      )}
     </div>
   );
 };

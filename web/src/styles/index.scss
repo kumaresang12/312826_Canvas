@@ -31,6 +31,8 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     height: 100%;
+    width: 100%;
+    margin: 0;
     overflow: hidden;
   }
 
@@ -46,6 +48,17 @@
     overflow: hidden;
     min-height: 0;
   }
+}
+
+html.home-no-scroll,
+body.home-no-scroll {
+  overflow: hidden;
+}
+
+html.home-no-scroll::-webkit-scrollbar,
+body.home-no-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
 }
 
 .header-gradient-bg {
@@ -274,4 +287,28 @@
 .home-pagination-dot[aria-current='true'] {
   width: var(--spacing-lg);
   background: var(--color-brand-teal);
+}
+
+/* Section heading (Marketplace, etc.) – uses tokens */
+.heading-section {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-heading-section);
+  font-style: normal;
+  font-weight: var(--font-weight-heading-section);
+  line-height: var(--font-line-height-heading-section);
+  letter-spacing: var(--font-letter-spacing-heading-section);
+}
+
+/* Tag/chip label (e.g. Reinvention Examples) – uses tokens */
+.tag-label {
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-tag-label);
+  font-style: normal;
+  font-weight: var(--font-weight-tag-label);
+  line-height: var(--font-line-height-tag-label);
+  letter-spacing: var(--font-letter-spacing-tag-label);
+  border: 1px solid var(--color-text-secondary);
+  border-radius: 6px;
 }
