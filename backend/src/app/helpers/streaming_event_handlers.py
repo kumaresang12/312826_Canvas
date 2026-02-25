@@ -79,20 +79,35 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                     # Persist the incoming step into the existing journey draft
                     append_or_create = context.get("append_or_create_draft")
                     if callable(append_or_create):
+                        logger.debug("Appending step to existing journey %s: stepIndex=%s stepName=%s", existing_jid, current_step, step_name)
                         
                         try:
                             jid_uuid = UUID(str(existing_jid)) if existing_jid else None
                         except Exception:
                             jid_uuid = existing_jid
                         try:
-                            append_or_create(
+                            res = append_or_create(
                                 journey_id=jid_uuid,
                                 project_id=context.get("project_id"),
                                 step_obj=step_obj,
                                 insert_index=current_step,
                             )
+                            try:
+                                if isinstance(res, tuple) and res[1]:
+                                    events.append(_make_sse(res[1]))
+                                    try:
+                                        # mark that a journey_created event was received so downstream
+                                        # IH post-processing knows to persist journeyJson
+                                        state["journey_created_event_received"] = True
+                                    except Exception:
+                                        pass
+                            except Exception:
+                                logger.debug("No system event returned from append_or_create_draft or failed to emit it")
                         except Exception as e:
-                            logger.error("Failed to append step to existing journey %s: %s", existing_jid, e, exc_info=True)
+                            logger.exception("append_or_create_draft raised while appending to existing journey %s", existing_jid)
+                        else:
+                            logger.debug("append_or_create_draft completed for journey %s", existing_jid)
+                        
             # If still no journey id, create a new one
             if not state.get("journey_building_journey_id"):
                 jid, sys_event = persist_flow_json_and_emit_event(
@@ -100,9 +115,19 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                     project_id=context.get("project_id"),
                     flow_json={"steps": [step_obj]},
                 )
+                logger.debug("persist_flow_json_and_emit_event returned jid=%s", jid)
                 if jid:
                     created_jid = str(jid)
                     state["journey_building_journey_id"] = created_jid
+                    try:
+                        if sys_event:
+                            events.append(_make_sse(sys_event))
+                            try:
+                                state["journey_created_event_received"] = True
+                            except Exception:
+                                pass
+                    except Exception:
+                        logger.debug("Failed to append persist_flow_json_and_emit_event system event")
         except Exception as e:
             logger.error("persist_flow_json_and_emit_event failed while creating initial journey: %s", e, exc_info=True)
     else:
@@ -117,13 +142,25 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                 except Exception:
                     jid_uuid = jid_val
 
-                append_or_create(
-                    journey_id=jid_uuid,
-                    project_id=context.get("project_id"),
-                    step_obj=step_obj,
-                    insert_index=current_step,
-                )
-                created_jid = state.get("journey_building_journey_id")
+                try:
+                    res = append_or_create(
+                        journey_id=jid_uuid,
+                        project_id=context.get("project_id"),
+                        step_obj=step_obj,
+                        insert_index=current_step,
+                    )
+                    try:
+                        if isinstance(res, tuple) and res[1]:
+                            events.append(_make_sse(res[1]))
+                            try:
+                                state["journey_created_event_received"] = True
+                            except Exception:
+                                pass
+                    except Exception:
+                        logger.debug("No system event returned from append_or_create_draft or failed to emit it")
+                    created_jid = state.get("journey_building_journey_id")
+                except Exception as e:
+                    logger.error("append_or_create_draft failed: %s", e, exc_info=True)
             except Exception as e:
                 logger.error("append_or_create_draft failed: %s", e, exc_info=True)
 
@@ -154,6 +191,10 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
         },
     }
     events.append(_make_sse(created_event))
+    try:
+        state["journey_created_event_received"] = True
+    except Exception:
+        pass
 
     return events, state
 
@@ -218,6 +259,18 @@ def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict,
             if callable(save_vis) and message_id:
                 try:
                     save_vis(message_id=message_id, project_id=context.get("project_id"), event_data=event_data)
+                    try:
+                        created_event = {
+                            "type": "system_generated",
+                            "metadata": {
+                                "event": f"Step {event_data.get('step_id')}_completed",
+                                "message_id": message_id,
+                                "step_id": event_data.get("step_id"),
+                            },
+                        }
+                        events.append(_make_sse(created_event))
+                    except Exception:
+                        logger.exception("Failed to create SSE for step visualization")
                 except Exception:
                     logger.exception("Failed to save visualization for step")
         except Exception:
@@ -237,12 +290,43 @@ def handle_step_started(event_data: Dict[str, Any], state: Dict, context: Dict) 
         content = event_data.get("message") or event_data.get("content") or ""
         step_event = event_data.get("event") or event_data.get("type")
 
+        # Try to resolve a UUID for the step from in-memory journey_building_flow
+        step_uuid = None
+        try:
+            step_identifier = event_data.get("step_id") or event_data.get("stepName") or event_data.get("stepIndex")
+            flow = state.get("journey_building_flow") or {}
+            steps = flow.get("steps") if isinstance(flow, dict) else []
+            if isinstance(steps, list):
+                for s in steps:
+                    if not isinstance(s, dict):
+                        continue
+                    # match by known keys
+                    if step_identifier is not None:
+                        try:
+                            if str(s.get("step_id")) == str(step_identifier) or str(s.get("step_full_name")) == str(step_identifier) or str(s.get("stepName")) == str(step_identifier):
+                                step_uuid = s.get("id")
+                                break
+                        except Exception:
+                            pass
+                    # numeric match on stepIndex/order
+                    try:
+                        if step_identifier is not None:
+                            if int(step_identifier) == int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order")):
+                                step_uuid = s.get("id")
+                                break
+                    except Exception:
+                        pass
+        except Exception:
+            logger.debug("Failed to lookup step UUID for step_started event", exc_info=True)
+
         sse_payload = {
             "type": "system_generated",
             "metadata": {
                 "event": step_event,
-                "content": f"{event_data.get('step_id')} has started"
-            }
+                "content": f"{event_data.get('step_id')} has started",
+                "step_id": event_data.get("step_id"),
+                "step_uuid": step_uuid,
+            },
         }
 
         events.append(_make_sse(sse_payload))

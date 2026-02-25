@@ -718,8 +718,11 @@ async def stream_and_log_chat_completion(
                     if line.startswith("data: "):
                         data_str = line[6:]
                         # Parse the JSON
+                        # event stream logger
+                        
                         try:
                             event_data = json.loads(data_str)
+                            logger.info(f"\n\n[IH STREAM EVENT]: {event_data}")
                         except Exception:
                             continue
 
