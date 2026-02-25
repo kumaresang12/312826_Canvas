@@ -168,6 +168,23 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
         step_title = s.get("stepName") or s.get("step_full_name") or s.get("title")
         step_desc = s.get("stepDescription") or s.get("description") or ""
 
+        # Build a small `phase` object to attach to each step for downstream consumers
+        phase_info = None
+        try:
+            if phase_id and phases_map.get(phase_id):
+                phase_info = phases_map.get(phase_id)
+            else:
+                # fallback to any phase metadata present on the step itself
+                p = s.get("phase") or {}
+                phase_info = {"phaseIndex": None, "title": None}
+                try:
+                    phase_info["phaseIndex"] = int(p.get("phaseNum") or s.get("phaseNum") or (None))
+                except Exception:
+                    phase_info["phaseIndex"] = None
+                phase_info["title"] = p.get("phaseName") or s.get("phaseTitle") or None
+        except Exception:
+            phase_info = {"phaseIndex": None, "title": None}
+
         # normalize agent_matches to a JSON string (first match) to keep storage compact
         am_raw = s.get("agent_matches") or s.get("agentMatches")
         am_str = None
@@ -190,6 +207,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
         mapped = {
             "id": sid,
             "phaseId": phase_id,
+            "phase": {"phaseNum": (phase_info.get("phaseIndex") if phase_info else None), "phaseName": (phase_info.get("title") if phase_info else None)},
             "mapStepId": s.get("mapStepId"),
             "parentStepId": s.get("parentStepId"),
             "order": s.get("order") or (step_index if step_index is not None else 0),

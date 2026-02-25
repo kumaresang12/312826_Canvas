@@ -309,6 +309,10 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             "phaseId": None,
             "parentStepId": None,
             "order": step_num,
+            "phase":{
+                "phaseNum": None,
+                "phaseName": None,
+            },
             "stepIndex": step_num,
             "phaseTitle": None,
             "phaseDescription": None,
@@ -594,25 +598,47 @@ async def stream_and_log_chat_completion(
     if documents and not message.strip():
         message = "Here is the document for reference."
 
-    # Build messages array from raw conversation history to ensure prior
-    # assistant responses are preserved and sent to Integration Hub.
+    # Build messages array from conversation history with robust fallbacks.
+    messages = []
+
+    # 1) Prefer raw history (keeps assistant's raw responses intact)
     try:
         history_records = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=None)
-    except Exception:
-        # fallback to format_conversation_context if raw retrieval fails
-        messages = format_conversation_context(message, chat_id, tenant_id, user_id)
-    else:
-        messages = []
-        for msg in history_records:
-            role = (msg.get("role") or "").lower()
-            if role not in ("user", "assistant"):
-                continue
-            content = msg.get("raw_content") or msg.get("content") or ""
-            messages.append({"role": role, "content": content})
+        if history_records:
+            for msg in history_records:
+                role = (msg.get("role") or "").lower()
+                if role not in ("user", "assistant"):
+                    continue
+                content = msg.get("raw_content") or msg.get("content") or ""
+                messages.append({"role": role, "content": content})
+    except Exception as e:
+        logger.debug("get_conversation_history_with_raw_content failed: %s", e)
 
-        # Append current user message if it's not already the last user message
-        if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
-            messages.append({"role": "user", "content": message})
+    # 2) If no messages from raw history, try formatted helper which also appends current message
+    if not messages:
+        try:
+            messages = format_conversation_context(message, chat_id, tenant_id, user_id)
+        except Exception as e:
+            logger.debug("format_conversation_context failed: %s", e)
+            messages = []
+
+    # 3) As a further fallback, try the non-raw history fetch
+    if not messages:
+        try:
+            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=None)
+            if simple_history:
+                for msg in simple_history:
+                    role = (msg.get("role") or "").lower()
+                    if role not in ("user", "assistant"):
+                        continue
+                    content = msg.get("raw_content") or msg.get("content") or ""
+                    messages.append({"role": role, "content": content})
+        except Exception as e:
+            logger.debug("get_conversation_history failed: %s", e)
+
+    # Ensure we always include the current user message as the last entry
+    if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
+        messages.append({"role": "user", "content": message})
     
     # Build the request payload 
     payload = {
