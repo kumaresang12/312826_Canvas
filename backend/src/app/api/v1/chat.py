@@ -57,11 +57,6 @@ async def create_chat_session_handler(
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
-        logger.info(
-            "Creating chat session for tenant=%s, user=%s",
-            tenant_id,
-            user_id,
-        )
 
         # Create new DB chat_session row with project_id as NULL and default status
         row = create_chat_session(
@@ -69,10 +64,6 @@ async def create_chat_session_handler(
             user_id=user_id,
             status="Active",
             memory_id=None,
-        )
-        logger.info(
-            "Chat session created successfully: %s",
-            row.get("chat_id"),
         )
 
         # Return the created record as JSON
@@ -133,12 +124,6 @@ async def update_chat_session_handler(
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
-        logger.info(
-            "Updating chat session %s for tenant=%s, user=%s",
-            chat_id,
-            tenant_id,
-            user_id,
-        )
 
         # Validate that at least one field has a non-None value for update
         if all(value is None for value in (payload.project_id, payload.memory_id, payload.status)):
@@ -167,10 +152,6 @@ async def update_chat_session_handler(
             project_id=str(payload.project_id) if payload.project_id else None,
             memory_id=str(payload.memory_id) if payload.memory_id else None,
             status=payload.status,
-        )
-        logger.info(
-            "Chat session updated successfully: %s",
-            row.get("chat_id"),
         )
 
         # Return the updated record as JSON
@@ -215,10 +196,6 @@ async def list_chat_sessions_handler(
     """Return chat sessions for the authenticated tenant and user."""
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        logger.info(
-            "Listing chat sessions for tenant=%s, user=%s", tenant_id, user_id
-        )
 
         rows = list_chat_sessions_for_user(tenant_id=tenant_id, user_id=user_id)
 
@@ -278,12 +255,6 @@ async def get_chat_session_by_id_handler(
     try:
         # Extract user_id and tenant_id from access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
-        logger.info(
-            "Retrieving chat session %s for tenant=%s, user=%s",
-            chat_id,
-            tenant_id,
-            user_id,
-        )
 
         # Retrieve chat_session from DB for this specific ID, user, and tenant
         row = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
@@ -300,12 +271,6 @@ async def get_chat_session_by_id_handler(
                 detail="Chat session not found",
             )
 
-        logger.info(
-            "Retrieved chat session %s for tenant=%s, user=%s",
-            chat_id,
-            tenant_id,
-            user_id,
-        )
 
         # Return the chat session
         return ChatSessionResponse(
@@ -371,13 +336,6 @@ async def stream_chat_handler(
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
-        logger.info(
-            "Streaming chat for tenant=%s, user=%s, chat_id=%s, message=%s",
-            tenant_id,
-            user_id,
-            chat_id,
-            payload.message[:50],  # Log first 50 chars
-        )
 
         # Retrieve chat session to get project_id
         chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
@@ -465,12 +423,6 @@ async def get_chat_history_handler(
     try:
         # Extract and validate access token
         tenant_id, user_id = _require_tenant_and_user(credentials)
-        logger.info(
-            "Retrieving conversation history for chat_session=%s, tenant=%s, user=%s",
-            chat_id,
-            tenant_id,
-            user_id,
-        )
 
         # Verify ownership before fetching history
         chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
@@ -491,11 +443,6 @@ async def get_chat_history_handler(
             str(chat_id),
             str(tenant_id),
             user_id=user_id,
-        )
-        logger.info(
-            "Retrieved %d messages for chat_session=%s",
-            len(messages_data),
-            chat_id,
         )
 
         # Convert to ConversationMessage objects

@@ -65,7 +65,6 @@ class ToolsService:
                 )
                 for ref in document_refs
             ]
-            logger.info(f"Document URLs for MCP tool: {document_urls}")
             if not chat_history:
                 raise ValueError("No chat history found for the given chat ID")
             

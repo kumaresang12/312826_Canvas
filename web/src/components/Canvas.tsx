@@ -1,6 +1,6 @@
-import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
+import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose, MdDescription, MdOpenInFull, MdRefresh } from 'react-icons/md';
+import { MdAdd, MdClose } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
@@ -13,11 +13,10 @@ import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
+import AgentMarketplacePanel from './AgentMarketplacePanel';
 import ErrorState from './ErrorState';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
 import Preview from './Preview';
-import PreviewMarkdown from './PreviewMarkdown';
-import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
 
 interface CanvasProps {
@@ -40,7 +39,7 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type DocTab = { id: string; title: string };
+type DocTab = { id: string; title: string; isMarketplace?: boolean };
 type ViewTab = 'journey-canvas' | 'preview';
 
 const TOPBAR_ACTIONS = [
@@ -75,7 +74,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
-  const [showProjectConfiguration, setShowProjectConfiguration] = useState(false);
+  const [_showProjectConfiguration, setShowProjectConfiguration] = useState(false);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const dragStartRef = useRef<
     | { panel: 'content'; y: number; heightVh: number }
@@ -86,7 +85,7 @@ const Canvas: React.FC<CanvasProps> = ({
   // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
   const { conversationTitle } = useConversationTitle();
 
-  const handleContentPanelDrag = useCallback(
+  const _handleContentPanelDrag = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
       dragStartRef.current = { panel: 'content', y: e.clientY, heightVh: contentPanelHeightVh };
@@ -257,15 +256,21 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
     setDocTabs((prev) => {
-      if (prev.length <= 1) return prev;
-      const next = prev.filter((t) => t.id !== tabId);
-      if (activeDocTabId === tabId) {
-        const idx = prev.findIndex((t) => t.id === tabId);
-        const newActive = next[Math.max(0, idx - 1)]?.id ?? next[0]?.id;
-        setActiveDocTabId(newActive);
+      const filtered = prev.filter((tab) => tab.id !== tabId);
+      if (filtered.length === 0) {
+        return [{ id: 'default', title: defaultTitle }];
       }
-      return next;
+      return filtered;
     });
+
+    if (activeDocTabId === tabId) {
+      const remainingTabs = docTabs.filter((tab) => tab.id !== tabId);
+      if (remainingTabs.length > 0) {
+        setActiveDocTabId(remainingTabs[0].id);
+      } else {
+        setActiveDocTabId('default');
+      }
+    }
   };
 
   const handleSelectDocTab = (tabId: string) => setActiveDocTabId(tabId);
@@ -287,6 +292,39 @@ const Canvas: React.FC<CanvasProps> = ({
     const url = `${window.location.origin}${location.pathname}${next.toString() ? `?${next.toString()}` : ''}`;
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
+
+  const handleCloseMarketplace = () => {
+    const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
+    if (marketplaceTab) {
+      const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
+      setDocTabs(filtered.length === 0 ? [{ id: 'default', title: defaultTitle }] : filtered);
+      setActiveDocTabId(filtered.length > 0 ? filtered[0].id : 'default');
+    }
+  };
+
+  useEffect(() => {
+    const handleOpenMarketplace = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if marketplace tab already exists
+      const existingMarketplaceTab = docTabs.find((tab) => tab.isMarketplace);
+      if (existingMarketplaceTab) {
+        setActiveDocTabId(existingMarketplaceTab.id);
+        return;
+      }
+
+      // Create new marketplace tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Marketplace', isMarketplace: true }]);
+      setActiveDocTabId(tabId);
+    };
+
+    window.addEventListener('open-marketplace', handleOpenMarketplace);
+    return () => window.removeEventListener('open-marketplace', handleOpenMarketplace);
+  }, [docTabs]);
+
+  const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
+  const isMarketplaceActive = activeTab?.isMarketplace === true;
 
   return (
     <main className={`app-canvas ${isFullscreen ? 'app-canvas--fullscreen' : ''}`}>
@@ -318,15 +356,17 @@ const Canvas: React.FC<CanvasProps> = ({
                     }}
                   >
                     <span className="app-canvas__doc-tab-title">{tabDisplayTitle}</span>
-                    <button
-                      type="button"
-                      className="app-canvas__doc-tab-close"
-                      aria-label={`Close ${tabDisplayTitle}`}
-                      onClick={(e) => handleCloseDocTab(e, tab.id)}
-                      onMouseDown={(e) => e.stopPropagation()}
-                    >
-                      <MdClose aria-hidden />
-                    </button>
+                    {docTabs.length > 1 && (
+                      <button
+                        type="button"
+                        className="app-canvas__doc-tab-close"
+                        aria-label={`Close ${tabDisplayTitle}`}
+                        onClick={(e) => handleCloseDocTab(e, tab.id)}
+                        onMouseDown={(e) => e.stopPropagation()}
+                      >
+                        <MdClose aria-hidden />
+                      </button>
+                    )}
                   </div>
                 );
               })}
@@ -344,210 +384,152 @@ const Canvas: React.FC<CanvasProps> = ({
         </div>
       </div>
 
-      {/* Main content area: view toggle (Preview | Journey) | action icons */}
+      {/* Main content area */}
       <div className="app-canvas__content">
-        <div className="app-canvas__content-actions">
-          <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
-            <button
-              type="button"
-              className="app-canvas__view-toggle-pill"
-              role="switch"
-              aria-checked={viewTab === 'journey-canvas'}
-              aria-label="Toggle between Preview and Journey"
-              title={
-                !journeyRunStarted
-                  ? 'Preview available after journey run starts'
-                  : viewTab === 'journey-canvas'
-                    ? 'Journey (click for Preview)'
-                    : 'Preview (click for Journey)'
-              }
-              onClick={() =>
-                journeyRunStarted
-                  ? setViewTab((prev) => (prev === 'journey-canvas' ? 'preview' : 'journey-canvas'))
-                  : setViewTab('journey-canvas')
-              }
-              disabled={!journeyRunStarted}
-            >
-              <span className="app-canvas__view-toggle-track">
-                <span
-                  className="app-canvas__view-toggle-thumb"
-                  style={{
-                    transform:
-                      viewTab === 'preview'
-                        ? 'translateY(-50%) translateX(0)'
-                        : 'translateY(-50%) translateX(30px)',
-                  }}
-                >
-                  {viewTab === 'preview' ? (
-                    <img
-                      src={JOURNEY_PREVIEW_ICON}
-                      alt=""
-                      className="app-canvas__view-toggle-thumb-icon"
-                      aria-hidden
-                    />
-                  ) : (
-                    <img
-                      src={JOURNEY_ROUTE_ICON}
-                      alt=""
-                      className="app-canvas__view-toggle-thumb-icon"
-                      aria-hidden
-                    />
-                  )}
-                </span>
-                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
-                  <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
-                </span>
-                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right">
-                  <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
-                </span>
-              </span>
-            </button>
-          </div>
-          <span className="app-canvas__content-actions-separator" aria-hidden>
-            |
-          </span>
-          <div className="app-canvas__content-actions-right">
-            {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
-              <button
-                key={key}
-                type="button"
-                className="app-canvas__action-icon"
-                aria-label={
-                  key === 'rocket' ? (isFullscreen ? 'Exit fullscreen' : 'Fullscreen') : ariaLabel
-                }
-                title={ariaLabel}
-                onClick={
-                  key === 'share'
-                    ? handleShare
-                    : key === 'rocket'
-                      ? handleFullscreenToggle
-                      : undefined
-                }
-              >
-                <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
-              </button>
-            ))}
-          </div>
-        </div>
-        {error ? (
-          <div className="app-canvas__content-body app-canvas__content-body--error">
-            <ErrorState error={error} onRetry={onRetry || (() => {})} />
+        {isMarketplaceActive ? (
+          <div
+            className="w-full overflow-hidden -mt-spacing-xl"
+            style={{ height: 'calc(100vh - var(--size-header-height))' }}
+          >
+            <AgentMarketplacePanel onBack={handleCloseMarketplace} embedded />
           </div>
         ) : (
-          <div className="app-canvas__content-body">
-            <div
-              className="app-canvas__flow-and-detail"
-              style={{ display: viewTab === 'journey-canvas' ? 'flex' : 'none' }}
-            >
-              <div className="app-canvas__journey-flow-wrapper relative">
-                <JourneyFlowView />
-                {/* Project Configuration section - shown when triggered */}
-                {showProjectConfiguration && (
-                  <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col pointer-events-none">
-                    <ProjectConfigurationTabs
-                      className="pointer-events-auto"
-                      activeStepId={activeStepId}
-                      onClose={() => setShowProjectConfiguration(false)}
-                    />
-                  </div>
-                )}
-                {journeyDocument !== null && activeStepId && (
-                  <>
-                    {/* Content panel – same outer structure and drag as Step Configuration */}
-                    <div
-                      className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                      style={{
-                        height: `${contentPanelHeightVh}vh`,
-                        minHeight: `${CONTENT_PANEL_HEIGHT_MIN_VH}vh`,
-                        maxHeight: `${CONTENT_PANEL_HEIGHT_MAX_VH}vh`,
-                      }}
-                    >
-                      <div
-                        role="separator"
-                        aria-label="Resize content panel"
-                        tabIndex={0}
-                        onPointerDown={handleContentPanelDrag}
-                        className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                      />
-                      <div className="flex flex-col flex-1 min-h-0 pt-3">
-                        <div className="flex items-center justify-between shrink-0 px-4 py-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
-                          <div className="flex items-center gap-2">
-                            <MdDescription
-                              className="w-5 h-5 shrink-0 text-[var(--color-text-secondary)]"
-                              aria-hidden
-                            />
-                            <Typography
-                              variant="body-md"
-                              as="h3"
-                              className="text-base font-bold text-[var(--color-text-primary)]"
-                            >
-                              Content
-                            </Typography>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <button
-                              type="button"
-                              aria-label="Refresh content"
-                              className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
-                            >
-                              <MdRefresh className="w-5 h-5" aria-hidden />
-                            </button>
-                            <button
-                              type="button"
-                              aria-label="Expand content"
-                              className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
-                            >
-                              <MdOpenInFull className="w-5 h-5" aria-hidden />
-                            </button>
-                          </div>
-                        </div>
-                        <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
-                          <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
-                            <PreviewMarkdown />
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    {/* Step Configuration panel */}
-                    <div
-                      className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                      style={{
-                        height: `${bottomPanelHeightVh}vh`,
-                        minHeight: `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                        maxHeight: `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
-                      }}
-                    >
-                      <div
-                        role="separator"
-                        aria-label="Resize step configuration panel"
-                        tabIndex={0}
-                        onPointerDown={handleBottomPanelDrag}
-                        className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                      />
-                      <div className="flex flex-col flex-1 min-h-0 pt-3">
-                        <StepsList />
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-              {isLoading && (
-                <div
-                  className="app-canvas__content-loading-overlay"
-                  aria-busy="true"
-                  aria-label="Loading session"
+          <>
+            <div className="app-canvas__content-actions">
+              <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+                <button
+                  type="button"
+                  className="app-canvas__view-toggle-pill"
+                  role="switch"
+                  aria-checked={viewTab === 'journey-canvas'}
+                  aria-label="Toggle between Preview and Journey"
+                  title={
+                    !journeyRunStarted
+                      ? 'Preview available after journey run starts'
+                      : viewTab === 'journey-canvas'
+                        ? 'Journey (click for Preview)'
+                        : 'Preview (click for Journey)'
+                  }
+                  onClick={() =>
+                    journeyRunStarted
+                      ? setViewTab((prev) =>
+                          prev === 'journey-canvas' ? 'preview' : 'journey-canvas'
+                        )
+                      : setViewTab('journey-canvas')
+                  }
+                  disabled={!journeyRunStarted}
                 >
-                  <EllipseLoader size={102} speed={2} />
+                  <span className="app-canvas__view-toggle-track">
+                    <span
+                      className="app-canvas__view-toggle-thumb"
+                      style={{
+                        transform:
+                          viewTab === 'preview'
+                            ? 'translateY(-50%) translateX(0)'
+                            : 'translateY(-50%) translateX(30px)',
+                      }}
+                    >
+                      {viewTab === 'preview' ? (
+                        <img
+                          src={JOURNEY_PREVIEW_ICON}
+                          alt=""
+                          className="app-canvas__view-toggle-thumb-icon"
+                          aria-hidden
+                        />
+                      ) : (
+                        <img
+                          src={JOURNEY_ROUTE_ICON}
+                          alt=""
+                          className="app-canvas__view-toggle-thumb-icon"
+                          aria-hidden
+                        />
+                      )}
+                    </span>
+                    <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
+                      <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
+                    </span>
+                    <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right">
+                      <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
+                    </span>
+                  </span>
+                </button>
+              </div>
+              <span className="app-canvas__content-actions-separator" aria-hidden>
+                |
+              </span>
+              <div className="app-canvas__content-actions-right">
+                {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    className="app-canvas__action-icon"
+                    aria-label={
+                      key === 'rocket'
+                        ? isFullscreen
+                          ? 'Exit fullscreen'
+                          : 'Fullscreen'
+                        : ariaLabel
+                    }
+                    title={ariaLabel}
+                    onClick={
+                      key === 'share'
+                        ? handleShare
+                        : key === 'rocket'
+                          ? handleFullscreenToggle
+                          : undefined
+                    }
+                  >
+                    <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
+                  </button>
+                ))}
+              </div>
+            </div>
+            {error ? (
+              <div className="app-canvas__content-body app-canvas__content-body--error">
+                <ErrorState error={error} onRetry={onRetry || (() => {})} />
+              </div>
+            ) : (
+              <div className="app-canvas__content-body">
+                <div
+                  className="app-canvas__flow-and-detail"
+                  style={{ display: viewTab === 'journey-canvas' ? 'flex' : 'none' }}
+                >
+                  <div className="app-canvas__journey-flow-wrapper">
+                    <JourneyFlowView />
+                    {journeyDocument !== null && activeStepId && (
+                      <div>
+                        <div
+                          role="separator"
+                          aria-label="Resize step configuration panel"
+                          tabIndex={0}
+                          onPointerDown={handleBottomPanelDrag}
+                          className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                        />
+                        <div className="flex flex-col flex-1 min-h-0 pt-3">
+                          <StepsList />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                  {isLoading && (
+                    <div
+                      className="app-canvas__content-loading-overlay"
+                      aria-busy="true"
+                      aria-label="Loading session"
+                    >
+                      <EllipseLoader size={102} speed={2} />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-            <div
-              className="app-canvas__preview"
-              style={{ display: viewTab === 'preview' ? 'flex' : 'none' }}
-            >
-              <Preview document={journeyDocument} />
-            </div>
-          </div>
+                <div
+                  className="app-canvas__preview"
+                  style={{ display: viewTab === 'preview' ? 'flex' : 'none' }}
+                >
+                  <Preview document={journeyDocument} />
+                </div>
+              </div>
+            )}
+          </>
         )}
       </div>
     </main>

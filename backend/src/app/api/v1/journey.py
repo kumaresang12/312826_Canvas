@@ -63,14 +63,6 @@ async def api_create_journey(
             flow_json=request.flow_json,
         )
         
-        logger.info(
-            "Created journey: journey_id=%s, chat_id=%s, user=%s, tenant=%s",
-            journey.get("journey_id"),
-            request.chat_id,
-            user_id,
-            tenant_id,
-        )
-        
         return journey
 
     except HTTPException:
@@ -114,13 +106,6 @@ async def api_get_journey(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
-        )
-        
-        logger.info(
-            "Retrieved journey: journey_id=%s, user=%s, tenant=%s",
-            journey_id,
-            user_id,
-            tenant_id,
         )
         
         return journey
@@ -170,13 +155,12 @@ async def api_get_journey_draft(
             tenant_id=tenant_id,
             user_id=user_id,
         )
-        
-        logger.info(
-            "Retrieved journey draft: journey_id=%s, user=%s, tenant=%s",
-            journey_id,
-            user_id,
-            tenant_id,
-        )
+        # Debug: log draft keys and step count to help frontend rendering issues
+        try:
+            steps = draft.get("flow_json", {}).get("steps") if isinstance(draft, dict) else None
+            logger.debug("api_get_journey_draft: returning draft_id=%s steps_count=%s", draft.get("draft_id") if isinstance(draft, dict) else None, len(steps) if steps is not None else "N/A")
+        except Exception:
+            logger.exception("Failed to inspect draft for debug logging")
         
         return draft
 
@@ -206,85 +190,3 @@ async def api_get_journey_draft(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to get journey draft",
         ) from e
-
-# @router.put("/journeys/{journey_id}/draft", response_model=JourneyDraftResponse, tags=["Journey"])
-# async def api_update_journey_draft(
-#     journey_id: UUID,
-#     request: JourneyUpdateDraftRequest,
-#     credentials: HTTPAuthorizationCredentials = Depends(security),
-# ):
-#     """Update (Autosave) journey draft."""
-#     try:
-#         tenant_id, user_id = extract_tenant_and_user(credentials)
-#         journey = get_journey(str(journey_id))
-#         project = get_project(journey.canvas_id, str(user_id))
-#         if project.tenant_id != tenant_id:
-#              raise HTTPException(
-#                 status_code=status.HTTP_403_FORBIDDEN, detail="Access to journey denied"
-#             )
-#         return update_journey_draft(
-#             str(journey_id),
-#             request.flow_json,
-#             request.flow_metadata,
-#             str(user_id)
-#         )
-#     except NotFoundError as e:
-#         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-#     except HTTPException:
-#         raise
-#     except Exception as e:
-#         logger.error("Unexpected error in update journey draft: %s", e, exc_info=True)
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to update journey draft"
-#         ) from e
-
-# @router.post("/journeys/{journey_id}/versions", response_model=JourneyVersionResponse, tags=["Journey"])
-# async def api_create_journey_version(
-#     journey_id: UUID,
-#     credentials: HTTPAuthorizationCredentials = Depends(security),
-# ):
-#     """Publish current draft as a new version."""
-#     try:
-#         tenant_id, user_id = extract_tenant_and_user(credentials)
-#         journey = get_journey(str(journey_id))
-#         project = get_project(journey.canvas_id, str(user_id))
-#         if project.tenant_id != tenant_id:
-#              raise HTTPException(
-#                 status_code=status.HTTP_403_FORBIDDEN, detail="Access to journey denied"
-#             )
-#         return create_journey_version(str(journey_id), str(user_id))
-#     except NotFoundError as e:
-#         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-#     except HTTPException:
-#         raise
-#     except Exception as e:
-#         logger.error("Unexpected error in publish journey version: %s", e, exc_info=True)
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to publish version"
-#         ) from e
-
-# @router.post("/journeys/{journey_id}/versions/{version_number}/restore", response_model=JourneyDraftResponse, tags=["Journey"])
-# async def api_restore_journey_version(
-#     journey_id: UUID,
-#     version_number: int,
-#     credentials: HTTPAuthorizationCredentials = Depends(security),
-# ):
-#     """Restore a past version to the current draft."""
-#     try:
-#         tenant_id, user_id = extract_tenant_and_user(credentials)
-#         journey = get_journey(str(journey_id))
-#         project = get_project(journey.canvas_id, str(user_id))
-#         if project.tenant_id != tenant_id:
-#              raise HTTPException(
-#                 status_code=status.HTTP_403_FORBIDDEN, detail="Access to journey denied"
-#             )
-#         return restore_journey_version(str(journey_id), version_number, str(user_id))
-#     except NotFoundError as e:
-#         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)) from e
-#     except HTTPException:
-#         raise
-#     except Exception as e:
-#         logger.error("Unexpected error in restore journey version: %s", e, exc_info=True)
-#         raise HTTPException(
-#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail="Failed to restore version"
-#         ) from e

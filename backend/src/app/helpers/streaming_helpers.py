@@ -1,0 +1,125 @@
+import re
+import uuid
+import json
+from typing import Tuple
+from uuid import UUID
+
+from app.helpers.utils import parse_metadata_block
+
+
+def handle_metadata_chunk(content: str, in_metadata: bool, metadata_buffer: str) -> Tuple[bool, str, str | None]:
+    """Accumulate metadata chunks and extract ConversationTitle when closed.
+
+    Returns tuple (in_metadata, metadata_buffer, title_or_None).
+    """
+    title = None
+    if "<metadata>" in content and not in_metadata:
+        in_metadata = True
+        metadata_buffer = ""
+
+    if in_metadata:
+        metadata_buffer += content
+
+    if "</metadata>" in content and in_metadata:
+        in_metadata = False
+        parsed = parse_metadata_block(metadata_buffer)
+        if parsed and "ConversationTitle" in parsed:
+            title = parsed["ConversationTitle"]
+        metadata_buffer = ""
+
+    return in_metadata, metadata_buffer, title
+
+
+def build_step_obj(current_step: int, step_name: str, model_used: str | None, event_payload: dict | None = None) -> dict:
+    """Build a step object compatible with flow_json format.
+
+    If `event_payload` (IH journey_building_context) is provided, extract additional
+    details such as `step_full_name`, `step_description`, `phase_num`, `phase_name`,
+    and `agent_matches` into the returned step object.
+    """
+    step = {
+        "id": str(uuid.uuid4()),
+        "phaseId": None,
+        "parentStepId": None,
+        "order": current_step,
+        "stepIndex": current_step,
+        "phaseTitle": None,
+        "phaseDescription": None,
+        "stepNo": f"{current_step}",
+        "step_id": f"Step {current_step}",
+        "stepName": step_name,
+        "step_full_name": None,
+        "stepDescription": None,
+        "stepPre-Requisite": None,
+        "count": None,
+        "status": "",
+        "stepType": "independent",
+        "layout": {"rowIndex": current_step},
+        "agent": {"name": "", "model": model_used or "", "type": ""},
+        "users": [],
+        "documents": [],
+        # include raw agent_matches for later processing
+        # NOTE: stored as a JSON string containing a single object (first match)
+        "agent_matches": "",
+        # phase details
+        "phase": {"phaseNum": None, "phaseName": None},
+    }
+
+    if not event_payload:
+        return step
+
+    # extract fields safely
+    try:
+        if "step_full_name" in event_payload:
+            step["step_full_name"] = event_payload.get("step_full_name")
+        if "step_description" in event_payload:
+            step["stepDescription"] = event_payload.get("step_description")
+        # Backwards-compatible keys from IH example
+        if "step_full_name" not in event_payload and event_payload.get("step_full_name") is None:
+            # also try `stepFullName` or `step_fullname`
+            step["step_full_name"] = event_payload.get("stepFullName") or event_payload.get("step_fullname")
+
+        # phase information
+        phase_num = event_payload.get("phase_num") or event_payload.get("phaseNumber")
+        phase_name = event_payload.get("phase_name") or event_payload.get("phaseName")
+        if phase_num is not None:
+            step["phase"]["phaseNum"] = phase_num
+            # deterministic phaseId
+            try:
+                step["phaseId"] = f"phase-{int(phase_num)}"
+            except Exception:
+                step["phaseId"] = str(phase_num)
+        if phase_name:
+            step["phase"]["phaseName"] = phase_name
+            step["phaseTitle"] = phase_name
+
+        # agent matches
+        agent_matches = event_payload.get("agent_matches") or event_payload.get("agentMatches")
+        if agent_matches and isinstance(agent_matches, list):
+            # store only the first match as a JSON string to simplify downstream handling
+            try:
+                first = agent_matches[0]
+                step["agent_matches"] = json.dumps(first, ensure_ascii=False)
+            except Exception:
+                step["agent_matches"] = ""
+
+            # pick best match for `agent` field if available
+            try:
+                agent_meta = first.get("agentMetadata") or first.get("agent_metadata") or first.get("agent_metadata")
+            except Exception:
+                agent_meta = None
+
+            if isinstance(agent_meta, dict):
+                step["agent"]["name"] = agent_meta.get("agentName") or agent_meta.get("agent_name") or agent_meta.get("name") or ""
+                step["agent"]["type"] = agent_meta.get("agentType") or agent_meta.get("agent_type") or agent_meta.get("type") or ""
+                # provider or model hints
+                step["agent"]["model"] = agent_meta.get("litellmModelName") or agent_meta.get("model") or step["agent"]["model"]
+
+        # Titles/descriptions fallbacks
+        if not step.get("stepDescription"):
+            step["stepDescription"] = event_payload.get("step_description") or event_payload.get("description") or event_payload.get("stepDescription")
+    except Exception:
+        # be resilient — do not fail building step if payload shape is unexpected
+        pass
+
+    return step
