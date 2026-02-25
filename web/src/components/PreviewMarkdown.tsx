@@ -77,12 +77,8 @@ Authorization: Bearer <token>
 
 `;
 
-// const PreviewMarkdown: React.FC<PreviewStepInMarkdownProps> = ({ stepUuid }) => {
 const PreviewMarkdown: React.FC = () => {
   const [apiMarkdown, _setApiMarkdown] = useState<string | null>(dummyMarkdown);
-  //   const [apiMarkdown, setApiMarkdown] = useState<string | null>(
-  //     '# Application Inventory Overview\n\n**Total Applications:** 19 | **Total Annual Cost:** $11.4M | **Average Cost per App:** $599K\n\n| App ID | Application Name | Domain | Annual Cost (USD) |\n|--------|-----------------|--------|-------------------|\n| APP-001 | Case Mgmt Service | Customer Service | $315,514 |\n| APP-002 | Change Control Service | Engineering | $130,707 |\n| APP-003 | DevOps Service | Integration & Platform | $829,201 |\n| APP-004 | Knowledge Base Service | Customer Service | $620,555 |\n| APP-005 | AP/Invoice Service | Finance | $415,544 |\n| APP-006 | Contact Center Service | Customer Service | $779,963 |\n| APP-007 | iPaaS Service | Integration & Platform | $899,245 |\n| APP-008 | Plant Scheduling Service | Manufacturing | $280,078 |\n| APP-009 | ITSM Service | IT Ops | $81,701 |\n| APP-010 | Tax Service | Finance | $1,006,116 |\n\n*Note: Showing top 10 of 19 applications. Remaining apps (APP-011 through APP-019) total $5.0M in additional annual costs.*\n\n## Key Insights\n\n- **Highest Cost Application:** PAM Service (APP-012) at $3.1M annually in Security domain\n- **Cost Distribution:** Integration & Platform ($1.7M), Customer Service ($1.7M), Finance ($1.4M), Manufacturing ($615K)\n- **Domain Spread:** Applications span 7 domains with Customer Service and Engineering having multiple instances\n\n## Recommendations\n\n1. **Cost Optimization:** Review PAM Service ($3.1M) and Tax Service ($1.0M) for potential rationalization or renegotiation\n2. **Portfolio Consolidation:** Multiple Change Control and DevOps services suggest consolidation opportunities\n3. **Lifecycle Management:** Address 4 "Aging" and 1 "End-of-Life" applications to reduce technical debt'
-  //   );
   const [error, setError] = useState<string | null>(null);
   const [isFetchingPreview, setIsFetchingPreview] = useState(false);
   const [headings, setHeadings] = useState<Heading[]>([]);
