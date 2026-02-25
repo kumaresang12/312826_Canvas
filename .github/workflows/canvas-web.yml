@@ -1,4 +1,4 @@
-name: Canvas Web Build and Deploy
+name: Canvas Web Build and Deploy (Placeholder)
 
 on:
   workflow_call:
