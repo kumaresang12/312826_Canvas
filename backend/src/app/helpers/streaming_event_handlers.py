@@ -79,20 +79,35 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                     # Persist the incoming step into the existing journey draft
                     append_or_create = context.get("append_or_create_draft")
                     if callable(append_or_create):
+                        logger.debug("Appending step to existing journey %s: stepIndex=%s stepName=%s", existing_jid, current_step, step_name)
                         
                         try:
                             jid_uuid = UUID(str(existing_jid)) if existing_jid else None
                         except Exception:
                             jid_uuid = existing_jid
                         try:
-                            append_or_create(
+                            res = append_or_create(
                                 journey_id=jid_uuid,
                                 project_id=context.get("project_id"),
                                 step_obj=step_obj,
                                 insert_index=current_step,
                             )
+                            try:
+                                if isinstance(res, tuple) and res[1]:
+                                    events.append(_make_sse(res[1]))
+                                    try:
+                                        # mark that a journey_created event was received so downstream
+                                        # IH post-processing knows to persist journeyJson
+                                        state["journey_created_event_received"] = True
+                                    except Exception:
+                                        pass
+                            except Exception:
+                                logger.debug("No system event returned from append_or_create_draft or failed to emit it")
                         except Exception as e:
-                            logger.error("Failed to append step to existing journey %s: %s", existing_jid, e, exc_info=True)
+                            logger.exception("append_or_create_draft raised while appending to existing journey %s", existing_jid)
+                        else:
+                            logger.debug("append_or_create_draft completed for journey %s", existing_jid)
+                        
             # If still no journey id, create a new one
             if not state.get("journey_building_journey_id"):
                 jid, sys_event = persist_flow_json_and_emit_event(
@@ -100,9 +115,19 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                     project_id=context.get("project_id"),
                     flow_json={"steps": [step_obj]},
                 )
+                logger.debug("persist_flow_json_and_emit_event returned jid=%s", jid)
                 if jid:
                     created_jid = str(jid)
                     state["journey_building_journey_id"] = created_jid
+                    try:
+                        if sys_event:
+                            events.append(_make_sse(sys_event))
+                            try:
+                                state["journey_created_event_received"] = True
+                            except Exception:
+                                pass
+                    except Exception:
+                        logger.debug("Failed to append persist_flow_json_and_emit_event system event")
         except Exception as e:
             logger.error("persist_flow_json_and_emit_event failed while creating initial journey: %s", e, exc_info=True)
     else:
@@ -117,13 +142,25 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                 except Exception:
                     jid_uuid = jid_val
 
-                append_or_create(
-                    journey_id=jid_uuid,
-                    project_id=context.get("project_id"),
-                    step_obj=step_obj,
-                    insert_index=current_step,
-                )
-                created_jid = state.get("journey_building_journey_id")
+                try:
+                    res = append_or_create(
+                        journey_id=jid_uuid,
+                        project_id=context.get("project_id"),
+                        step_obj=step_obj,
+                        insert_index=current_step,
+                    )
+                    try:
+                        if isinstance(res, tuple) and res[1]:
+                            events.append(_make_sse(res[1]))
+                            try:
+                                state["journey_created_event_received"] = True
+                            except Exception:
+                                pass
+                    except Exception:
+                        logger.debug("No system event returned from append_or_create_draft or failed to emit it")
+                    created_jid = state.get("journey_building_journey_id")
+                except Exception as e:
+                    logger.error("append_or_create_draft failed: %s", e, exc_info=True)
             except Exception as e:
                 logger.error("append_or_create_draft failed: %s", e, exc_info=True)
 
@@ -154,6 +191,10 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
         },
     }
     events.append(_make_sse(created_event))
+    try:
+        state["journey_created_event_received"] = True
+    except Exception:
+        pass
 
     return events, state
 
@@ -194,6 +235,7 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
 def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     visualization_output = event_data.get("output")
+    logger.debug("handle_step_completed_visualization called for step_id=%s", event_data.get("step_id"))
     if visualization_output and isinstance(visualization_output, str):
         log_fn = context.get("log_conversation_message")
         save_vis = context.get("save_visualization_for_step")
@@ -215,9 +257,38 @@ def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict,
                 )
 
             # delegate saving to visualization helper if available
-            if callable(save_vis) and message_id:
+            # Attempt to save visualization even if message_id is missing; Visualization helper tolerates None
+            if callable(save_vis):
                 try:
-                    save_vis(message_id=message_id, project_id=context.get("project_id"), event_data=event_data)
+                    logger.debug("Saving visualization: message_id=%s project_id=%s step=%s", message_id, context.get("project_id"), event_data.get("step_id"))
+                    # helper returns (saved_flag, uuid_step)
+                    # pass the active chat_id from context so the helper can find the correct draft
+                    saved_flag, uuid_step = save_vis(
+                        message_id=message_id,
+                        project_id=context.get("project_id"),
+                        event_data=event_data,
+                        chat_id=context.get("chat_id"),
+                    )
+                    logger.debug("save_visualization_for_step returned saved=%s uuid_step=%s", saved_flag, uuid_step)
+                    if saved_flag:
+                        try:
+                            # prefer explicit event type if present (e.g., "Step: 5_completed")
+                            event_name = event_data.get("type") or event_data.get("event") or f"{event_data.get('step_id')}_completed"
+                            created_event = {
+                                "type": "system_generated",
+                                "metadata": {
+                                    "event": event_name,
+                                    "message_id": str(message_id),
+                                    "step_uuid": str(uuid_step) if uuid_step is not None else None,
+                                    "step_id": event_data.get("step_id"),
+                                    "message": f"Step {event_data.get('step_id')} completed",
+                                },
+                            }
+                            events.append(_make_sse(created_event))
+                        except Exception:
+                            logger.exception("Failed to create SSE for step visualization")
+                    else:
+                        logger.debug("Visualization helper did not save output for message_id=%s", message_id)
                 except Exception:
                     logger.exception("Failed to save visualization for step")
         except Exception:
@@ -237,12 +308,43 @@ def handle_step_started(event_data: Dict[str, Any], state: Dict, context: Dict) 
         content = event_data.get("message") or event_data.get("content") or ""
         step_event = event_data.get("event") or event_data.get("type")
 
+        # Try to resolve a UUID for the step from in-memory journey_building_flow
+        step_uuid = None
+        try:
+            step_identifier = event_data.get("step_id") or event_data.get("stepName") or event_data.get("stepIndex")
+            flow = state.get("journey_building_flow") or {}
+            steps = flow.get("steps") if isinstance(flow, dict) else []
+            if isinstance(steps, list):
+                for s in steps:
+                    if not isinstance(s, dict):
+                        continue
+                    # match by known keys
+                    if step_identifier is not None:
+                        try:
+                            if str(s.get("step_id")) == str(step_identifier) or str(s.get("step_full_name")) == str(step_identifier) or str(s.get("stepName")) == str(step_identifier):
+                                step_uuid = s.get("id")
+                                break
+                        except Exception:
+                            pass
+                    # numeric match on stepIndex/order
+                    try:
+                        if step_identifier is not None:
+                            if int(step_identifier) == int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order")):
+                                step_uuid = s.get("id")
+                                break
+                    except Exception:
+                        pass
+        except Exception:
+            logger.debug("Failed to lookup step UUID for step_started event", exc_info=True)
+
         sse_payload = {
             "type": "system_generated",
             "metadata": {
                 "event": step_event,
-                "content": f"{event_data.get('step_id')} has started"
-            }
+                "content": f"{event_data.get('step_id')} has started",
+                "step_id": event_data.get("step_id"),
+                "step_uuid": step_uuid,
+            },
         }
 
         events.append(_make_sse(sse_payload))
@@ -298,7 +400,8 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     if event_type and event_type.startswith("Step") and event_type.endswith("_started"):
         return handle_step_started(event_data, state, context)
 
-    if event_type and event_type.startswith("Step:") and event_type.endswith("_completed") and "output" in event_data:
+    # Accept both "Step: X_completed" and "Step X_completed" formats
+    if event_type and event_type.startswith("Step") and event_type.endswith("_completed") and "output" in event_data:
         return handle_step_completed_visualization(event_data, state, context)
 
     # handle raw chat.completion.chunk objects if present
@@ -348,18 +451,29 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
         # Stop buffering and extract if </metadata> appears
         if "</metadata>" in content and state.get("in_metadata"):
             state["in_metadata"] = False
-            import re as _re
-            match = _re.search(r'name="ConversationTitle"[^>]*value="([^"]+?)"', state.get("metadata_buffer", ""), _re.DOTALL)
-            if match:
-                journey_title = match.group(1)
-                state["journey_title"] = journey_title
-                # attempt to update via context callback if provided
-                update_chat_title = context.get("update_chat_session_title")
-                if callable(update_chat_title):
-                    try:
-                        update_chat_title(str(context.get("chat_id")), journey_title)
-                    except Exception:
-                        logger.exception("Failed to update chat session title from metadata")
+            # Use a safe, linear-time parse to extract the ConversationTitle value
+            buf = state.get("metadata_buffer", "")
+            try:
+                key = 'name="ConversationTitle"'
+                kidx = buf.find(key)
+                if kidx != -1:
+                    # look for value="..." after the key
+                    vidx = buf.find('value="', kidx)
+                    if vidx != -1:
+                        start = vidx + len('value="')
+                        end = buf.find('"', start)
+                        if end != -1:
+                            journey_title = buf[start:end]
+                            state["journey_title"] = journey_title
+                            # attempt to update via context callback if provided
+                            update_chat_title = context.get("update_chat_session_title")
+                            if callable(update_chat_title):
+                                try:
+                                    update_chat_title(str(context.get("chat_id")), journey_title)
+                                except Exception:
+                                    logger.exception("Failed to update chat session title from metadata")
+            except Exception:
+                logger.exception("Failed to parse metadata buffer for ConversationTitle")
             state["metadata_buffer"] = ""
 
     # If this chunk is a marker for end of stream

@@ -13,13 +13,8 @@ const SingleLineEdge: React.FC<EdgeProps> = ({
   style,
   data,
 }) => {
-  // Use fixed connectionLineY when provided so all edges sit on the same horizontal line
-  const dataWithLineY = data as { phaseColor?: string; connectionLineY?: number } | undefined;
-  const y =
-    dataWithLineY?.connectionLineY != null
-      ? dataWithLineY.connectionLineY
-      : (sourceY + targetY) / 2;
-  const path = `M ${sourceX},${y} L ${targetX},${y}`;
+  // Stick from right center of source to left center of target (use actual handle positions)
+  const path = `M ${sourceX},${sourceY} L ${targetX},${targetY}`;
 
   const strokeColor = style?.stroke ?? (data as { phaseColor?: string })?.phaseColor ?? '#a8c2cb';
   const markerCircle = 'url(#journey-flow-edge-dot)';

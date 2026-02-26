@@ -31,10 +31,23 @@ def persist_flow_json_and_emit_event(
         # Update existing journey by creating a new draft
         if existing_journey_id:
             with Session(engine) as session:
+                try:
+                    # convert incoming flow to workflow-definition shape before persisting
+                    try:
+                        flow_to_store = convert_flow_to_workflow_definition(flow_json)
+                    except Exception:
+                        flow_to_store = flow_json
+                    _dump = json.dumps(flow_to_store, ensure_ascii=False)
+                except Exception:
+                    try:
+                        _dump = str(flow_json)
+                    except Exception:
+                        _dump = "<unserializable>"
+                logger.debug("Persisting new draft for existing journey %s: %s", existing_journey_id, _dump)
                 new_draft = JourneyDraft(
                     journey_id=UUID(str(existing_journey_id)),
                     project_id=project_id,
-                    flow_json=flow_json,
+                    flow_json=flow_to_store,
                     flow_metadata={},
                     version=1,
                     status="ACTIVE",
@@ -55,9 +68,23 @@ def persist_flow_json_and_emit_event(
             return existing_journey_id, system_event
 
         # Create a new journey via the journey service
+        try:
+            # convert to workflow-definition for storage
+            try:
+                flow_to_store = convert_flow_to_workflow_definition(flow_json)
+            except Exception:
+                flow_to_store = flow_json
+            _dump = json.dumps(flow_to_store, ensure_ascii=False)
+        except Exception:
+            try:
+                _dump = str(flow_json)
+            except Exception:
+                _dump = "<unserializable>"
+        logger.debug("Creating new journey for chat %s with flow_json=%s", chat_id, _dump)
+
         journey_dict = create_journey(
             chat_id=str(chat_id),
-            flow_json=flow_json,
+            flow_json=flow_to_store,
             project_id=str(project_id) if project_id else None,
         )
 
@@ -87,6 +114,155 @@ def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: 
         project_id=str(project_id) if project_id else None,
     )
     return UUID(journey_dict["journey_id"])
+def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None = None, title: str | None = None) -> dict:
+    """Convert an existing `flow_json` into a workflow-definition schema.
+
+    The function groups steps into `phases` (using `phaseId` when present),
+    maps step fields to the requested shape, preserves edges if present, and
+    emits an `execution` block with basic progress placeholders.
+
+    Args:
+        flow_json: Existing flow_json with `steps` (and optionally `edges`/`flow_metadata`).
+        workflow_id: Optional id for the workflow (defaults to a deterministic id).
+        title: Optional workflow title.
+
+    Returns:
+        A dict following the requested workflow-definition structure.
+    """
+    if not flow_json:
+        flow_json = {"steps": []}
+
+    steps = list(flow_json.get("steps", []) or [])
+
+    # Build phases map from steps' phaseId or phase.phaseId or phaseTitle
+    phases_map: dict = {}
+    for s in steps:
+        pid = s.get("phaseId") or (s.get("phase") or {}).get("phaseId")
+        phase_num = None
+        try:
+            phase_num = int((s.get("phase") or {}).get("phaseNum") or s.get("phaseNum") or (None))
+        except Exception:
+            phase_num = None
+
+        if not pid:
+            # fallback to a synthetic phase id based on phase_num or 1
+            pid = f"phase-{phase_num if phase_num else 1}"
+
+        if pid not in phases_map:
+            phases_map[pid] = {
+                "id": pid,
+                "phaseIndex": phase_num if phase_num is not None else (len(phases_map) + 1),
+                "title": (s.get("phaseTitle") or (s.get("phase") or {}).get("phaseName") or f"Phase {len(phases_map)+1}"),
+                "order": (phase_num if phase_num is not None else (len(phases_map) + 1)),
+            }
+
+    # Create ordered phases list
+    phases = sorted(list(phases_map.values()), key=lambda x: x.get("order", 0))
+
+    # Map steps to target keys
+    mapped_steps = []
+    for s in sorted(steps, key=lambda x: x.get("order") or x.get("stepIndex") or 0):
+        sid = s.get("id") or f"step-{s.get('stepIndex') or s.get('order') or uuid.uuid4()}"
+        phase_id = s.get("phaseId") or (s.get("phase") or {}).get("phaseId") or (phases[0]["id"] if phases else None)
+        step_index = s.get("stepIndex") or s.get("order") or None
+        step_title = s.get("stepName") or s.get("step_full_name") or s.get("title")
+        step_desc = s.get("stepDescription") or s.get("description") or ""
+
+        # Build a small `phase` object to attach to each step for downstream consumers
+        phase_info = None
+        try:
+            if phase_id and phases_map.get(phase_id):
+                phase_info = phases_map.get(phase_id)
+            else:
+                # fallback to any phase metadata present on the step itself
+                p = s.get("phase") or {}
+                phase_info = {"phaseIndex": None, "title": None}
+                try:
+                    phase_info["phaseIndex"] = int(p.get("phaseNum") or s.get("phaseNum") or (None))
+                except Exception:
+                    phase_info["phaseIndex"] = None
+                phase_info["title"] = p.get("phaseName") or s.get("phaseTitle") or None
+        except Exception:
+            phase_info = {"phaseIndex": None, "title": None}
+
+        # normalize agent_matches to a JSON string (first match) to keep storage compact
+        am_raw = s.get("agent_matches") or s.get("agentMatches")
+        am_str = None
+        if am_raw is not None:
+            try:
+                if isinstance(am_raw, str):
+                    am_str = am_raw
+                elif isinstance(am_raw, list) and len(am_raw) > 0:
+                    am_str = json.dumps(am_raw[0], ensure_ascii=False)
+                elif isinstance(am_raw, dict):
+                    am_str = json.dumps(am_raw, ensure_ascii=False)
+                else:
+                    am_str = json.dumps(am_raw, ensure_ascii=False)
+            except Exception:
+                try:
+                    am_str = str(am_raw)
+                except Exception:
+                    am_str = None
+
+        mapped = {
+            "id": sid,
+            "phaseId": phase_id,
+            "phase": {"phaseNum": (phase_info.get("phaseIndex") if phase_info else None), "phaseName": (phase_info.get("title") if phase_info else None)},
+            "mapStepId": s.get("mapStepId"),
+            "parentStepId": s.get("parentStepId"),
+            "order": s.get("order") or (step_index if step_index is not None else 0),
+            "stepIndex": step_index,
+            "title": step_title,
+            "description": step_desc,
+            "Step No.": s.get("step_id") or f"Step: {step_index}" if step_index is not None else None,
+            "Step Name": step_title,
+            # avoid duplicate 'Description' key; keep canonical 'description' and display 'Step Name'
+            "Pre-Requisite": s.get("stepPre-Requisite") or s.get("Pre-Requisite") or None,
+            "count": s.get("count"),
+            "status": s.get("status") or "",
+            "stepType": s.get("stepType") or s.get("type") or "independent",
+            "layout": s.get("layout") or {"rowIndex": 0},
+            "agent": s.get("agent") or {"name": "", "model": ""},
+            "agent_matches": am_str,
+            "users": s.get("users") or [],
+            "documents": s.get("documents") or [],
+        }
+
+        mapped_steps.append(mapped)
+
+    # Basic execution block (placeholders). If step-level states are present, populate.
+    execution = {
+        "activePhaseId": phases[0]["id"] if phases else None,
+        "status": "paused",
+        "progress": {"success": 0, "warning": 0, "failed": 0, "percentage": 0, "timeElapsed": "00:00"},
+        "stepStates": {},
+    }
+
+    # If steps contain execution hints (e.g., step.get('execution') or step.get('state')), aggregate them
+    success = warning = failed = 0
+    for ms in mapped_steps:
+        st = ms.get("status") or ""
+        if st.lower() == "success":
+            success += 1
+        elif st.lower() == "warning":
+            warning += 1
+        elif st.lower() == "failed":
+            failed += 1
+
+    total = len(mapped_steps)
+    percentage = int((success / total) * 100) if total else 0
+    execution["progress"] = {"success": success, "warning": warning, "failed": failed, "percentage": percentage, "timeElapsed": "00:00"}
+
+    workflow_def = {
+        "$schema": "workflow-definition",
+        "version": "1",
+        "workflow": {"id": workflow_id or "workflow-" + str(uuid.uuid4()), "title": title or "Workflow"},
+        "phases": phases,
+        "steps": mapped_steps,
+        "execution": execution,
+    }
+
+    return workflow_def
 
 
 def append_or_create_draft(
@@ -143,6 +319,13 @@ def append_or_create_draft(
 
         if step_obj is not None:
             step_obj = _sanitize_flow_data(step_obj)
+            try:
+                # normalize and validate using Pydantic StepModel
+                from app.helpers.step_models import normalize_step_dict
+
+                step_obj = normalize_step_dict(step_obj)
+            except Exception:
+                pass
         if flow_json is not None:
             flow_json = _sanitize_flow_data(flow_json)
 
@@ -231,19 +414,43 @@ def append_or_create_draft(
                 except Exception:
                     logger.debug("Failed to merge step descriptions from existing draft", exc_info=True)
 
+                try:
+                    # convert merged flow into workflow-definition for consistent storage
+                    try:
+                        merged_to_store = convert_flow_to_workflow_definition(merged_flow)
+                    except Exception:
+                        merged_to_store = merged_flow
+                except Exception:
+                    merged_to_store = merged_flow
+
                 new_draft = JourneyDraft(
                     journey_id=journey_id,
                     project_id=project_id,
-                    flow_json=merged_flow,
+                    flow_json=merged_to_store,
                     flow_metadata={},
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
                     updated_at=datetime.now(timezone.utc),
                 )
+                try:
+                    _dump = json.dumps(merged_to_store, ensure_ascii=False)
+                except Exception:
+                    try:
+                        _dump = str(merged_to_store)
+                    except Exception:
+                        _dump = "<unserializable>"
+                logger.debug("Persisting merged flow draft for journey %s: %s", journey_id, _dump)
                 session.add(new_draft)
                 session.commit()
-            return
+            return UUID(str(journey_id)), {
+                "type": "system_generated",
+                "metadata": {
+                    "event": "journey_created",
+                    "journey_id": str(journey_id),
+                    "message": "Journey updated (merged flow) and event available",
+                },
+            }
 
         # If a single step_obj is supplied, merge into latest draft
         with Session(engine) as session:
@@ -415,35 +622,126 @@ def append_or_create_draft(
                 except Exception:
                     flow_out["steps"] = steps
 
+                try:
+                    try:
+                        flow_out_to_store = convert_flow_to_workflow_definition(flow_out)
+                    except Exception:
+                        flow_out_to_store = flow_out
+                except Exception:
+                    flow_out_to_store = flow_out
+
                 new_draft = JourneyDraft(
                     journey_id=UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id,
                     project_id=project_id,
-                    flow_json=flow_out,
+                    flow_json=flow_out_to_store,
                     flow_metadata={},
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
                     updated_at=now,
                 )
+                try:
+                    _dump = json.dumps(flow_out_to_store, ensure_ascii=False)
+                except Exception:
+                    try:
+                        _dump = str(flow_out_to_store)
+                    except Exception:
+                        _dump = "<unserializable>"
+                logger.debug("Persisting updated draft for journey %s: %s", journey_id, _dump)
                 session.add(new_draft)
                 session.commit()
-                return
+                return UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id, {
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": "journey_created",
+                        "journey_id": str(journey_id),
+                        "message": "Journey draft updated and event available",
+                    },
+                }
 
             # No existing draft: create a new draft with the supplied step
             new_flow = {"steps": [step_obj]} if step_obj is not None else (flow_json or {"steps": []})
+            # If there is no draft but a previous draft exists historically, prefer its meaningful stepName
+            if step_obj is not None:
+                try:
+                    # attempt to find any previous draft for this journey to recover meaningful names
+                    prev_stmt = (
+                        select(JourneyDraft)
+                        .where(JourneyDraft.journey_id == _jid)
+                        .order_by(desc(JourneyDraft.updated_at))
+                    )
+                    prev = session.exec(prev_stmt).first()
+                    if prev and getattr(prev, "flow_json", None):
+                        prev_flow = prev.flow_json
+                        if isinstance(prev_flow, str):
+                            try:
+                                prev_flow = json.loads(prev_flow)
+                            except Exception:
+                                prev_flow = {"steps": []}
+
+                        prev_steps = list(prev_flow.get("steps", []) or [])
+                        prev_map = {}
+                        for es in prev_steps:
+                            try:
+                                key = es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order")
+                                prev_map[int(key)] = es
+                            except Exception:
+                                continue
+
+                        try:
+                            incoming_key = step_obj.get("stepIndex") if step_obj.get("stepIndex") is not None else step_obj.get("order")
+                            if incoming_key is not None:
+                                ik = int(incoming_key)
+                                prev_entry = prev_map.get(ik)
+                                if prev_entry:
+                                    prev_name = prev_entry.get("stepName")
+                                    incoming_name = (step_obj.get("stepName") or "").strip()
+                                    if (_is_placeholder_name(incoming_name) and prev_name and not _is_placeholder_name(prev_name)):
+                                        step_obj["stepName"] = prev_name
+                                        if prev_entry.get("step_full_name") and not step_obj.get("step_full_name"):
+                                            step_obj["step_full_name"] = prev_entry.get("step_full_name")
+                                        if prev_entry.get("step_id") and not step_obj.get("step_id"):
+                                            step_obj["step_id"] = prev_entry.get("step_id")
+                        except Exception:
+                            pass
+                except Exception:
+                    logger.debug("No previous draft found or failed to recover previous step names", exc_info=True)
+            try:
+                try:
+                    new_flow_to_store = convert_flow_to_workflow_definition(new_flow)
+                except Exception:
+                    new_flow_to_store = new_flow
+            except Exception:
+                new_flow_to_store = new_flow
+
             new_draft = JourneyDraft(
                 journey_id=UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id,
                 project_id=project_id,
-                flow_json=new_flow,
+                flow_json=new_flow_to_store,
                 flow_metadata={},
                 version=1,
                 status="ACTIVE",
                 is_auto_save=True,
                 updated_at=now,
             )
-            session.add(new_draft)
-            session.commit()
-            return
+            try:
+                _dump = json.dumps(new_flow_to_store, ensure_ascii=False)
+            except Exception:
+                try:
+                    _dump = str(new_flow_to_store)
+                except Exception:
+                    _dump = "<unserializable>"
+                logger.debug("Persisting initial draft for journey %s: %s", journey_id, _dump)
+                session.add(new_draft)
+                session.commit()
+                return UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id, {
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": "journey_created",
+                        "journey_id": str(journey_id),
+                        "message": "Initial journey draft created and event available",
+                    },
+                }
     except Exception as e:
         logger.error("Failed to append/create draft for journey %s: %s", journey_id, e, exc_info=True)
         raise

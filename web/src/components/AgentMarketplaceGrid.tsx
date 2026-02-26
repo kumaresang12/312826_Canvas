@@ -1,0 +1,771 @@
+import { Button, IconButton, Input } from '@reinvention-ai/canvas-core';
+import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react';
+import { BsArrowsAngleExpand } from 'react-icons/bs';
+import { HiOutlineChartBar } from 'react-icons/hi';
+import { IoArrowBackOutline, IoEyeOutline, IoSearchOutline, IoStar } from 'react-icons/io5';
+import { MdFilterList } from 'react-icons/md';
+
+import GridIcon from '../icons/grid-01.svg';
+
+type MarketplaceTabId = 'all' | 'tenants' | 'mine';
+type MarketplaceAgent = {
+  id: string;
+  name: string;
+  description: string;
+  category: string;
+  rating: number;
+  isMine: boolean;
+  price?: string;
+};
+type MarketplaceDetailsTab = 'profile' | 'configure';
+type PerformanceStat = {
+  label: string;
+  value: string;
+};
+type ConfigureItem = {
+  title: string;
+  description: string;
+  options: string[];
+};
+type MarketplaceAgentDetails = {
+  about: string;
+  capabilities: string[];
+  useCases: string[];
+  performanceStats: PerformanceStat[];
+  integrations: string[];
+  configureInputs: ConfigureItem[];
+  configureOutputs: ConfigureItem[];
+};
+
+const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string; count: number }[] = [
+  { id: 'all', label: 'All Agents', count: 6 },
+  { id: 'tenants', label: 'By Tenant', count: 4 },
+  { id: 'mine', label: 'Recommended', count: 2 },
+];
+
+const MARKETPLACE_AGENTS: MarketplaceAgent[] = [
+  {
+    id: '1',
+    name: 'Global Leave & PTO Assistant',
+    description: 'Automate leave requests, PTO tracking',
+    category: 'HR',
+    rating: 4.9,
+    isMine: true,
+    price: '$23.00',
+  },
+  {
+    id: '2',
+    name: 'Workforce Analytics Copilot',
+    description: 'Automate leave requests, PTO tracking',
+    category: 'Sales',
+    rating: 4.9,
+    isMine: false,
+    price: 'FREE',
+  },
+  {
+    id: '3',
+    name: 'Internal Mobility Advisor',
+    description: 'Automate leave requests, PTO tracking',
+    category: 'Finance',
+    rating: 4.9,
+    isMine: false,
+    price: '$23.00',
+  },
+  {
+    id: '4',
+    name: 'Market Intelligence Agent',
+    description: 'Real-time market analysis and insights',
+    category: 'Strategy',
+    rating: 4.8,
+    isMine: false,
+    price: '$45.00',
+  },
+  {
+    id: '5',
+    name: 'Customer Success Manager',
+    description: 'Track customer health and engagement',
+    category: 'Sales',
+    rating: 4.7,
+    isMine: true,
+    price: '$35.00',
+  },
+  {
+    id: '6',
+    name: 'Budget Forecasting AI',
+    description: 'Predict budget needs and optimize spending',
+    category: 'Finance',
+    rating: 4.6,
+    isMine: false,
+    price: '$50.00',
+  },
+];
+
+const buildMarketplaceDetails = (agent: MarketplaceAgent): MarketplaceAgentDetails => ({
+  about: `${agent.name} continuously analyzes ${agent.category.toLowerCase()} signals and market data to surface actionable insights. It turns raw information into clear recommendations for faster decision-making.`,
+  capabilities: ['Market Analysis', 'Trend Detection'],
+  useCases: [
+    'Strategic market entry analysis',
+    'Competitor monitoring',
+    'Industry trend identification',
+  ],
+  performanceStats: [
+    { label: 'Accuracy', value: '94%' },
+    { label: 'Speed', value: '2s' },
+    { label: 'Reliability', value: '99.5%' },
+  ],
+  integrations: ['Bloomberg', 'Reuters', 'LinkedIn'],
+  configureInputs: [
+    {
+      title: 'Industry',
+      description: 'Target industry or sector',
+      options: ['FinTech', 'Healthcare', 'Retail'],
+    },
+    {
+      title: 'Market Region',
+      description: 'Geographic focus',
+      options: ['India', 'APAC', 'North America'],
+    },
+  ],
+  configureOutputs: [
+    {
+      title: 'Market Trends',
+      description: 'Emerging and declining trends',
+      options: ['AI-led automation growing 28% QoQ'],
+    },
+    {
+      title: 'Competitor Insights',
+      description: 'Key competitor moves',
+      options: ['Competitor X reduced pricing by 12%'],
+    },
+  ],
+});
+
+const MarketplaceChip: FC<{ label: string }> = ({ label }) => (
+  <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">
+    {label}
+  </span>
+);
+
+const MarketplaceRating: FC<{ value: number }> = ({ value }) => (
+  <span className="flex items-center gap-spacing-xs text-helper text-text-secondary">
+    <IoStar className="h-spacing-md w-spacing-md text-accent-gold" aria-hidden="true" />
+    {value.toFixed(1)}
+  </span>
+);
+
+const MarketplaceAgentIcon: FC = () => (
+  <div className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-md border border-border-default bg-bg-muted text-text-secondary">
+    <HiOutlineChartBar className="h-spacing-lg w-spacing-lg" aria-hidden="true" />
+  </div>
+);
+
+const MARKETPLACE_PROFILE_TAB_ID = 'marketplace-tab-profile';
+const MARKETPLACE_CONFIGURE_TAB_ID = 'marketplace-tab-configure';
+const MARKETPLACE_PROFILE_PANEL_ID = 'marketplace-panel-profile';
+const MARKETPLACE_CONFIGURE_PANEL_ID = 'marketplace-panel-configure';
+const MARKETPLACE_AGENT_DETAILS_PANEL_ID = 'marketplace-agent-details-panel';
+const MARKETPLACE_DETAILS_TITLE_ID = 'marketplace-details-title';
+
+const MarketplaceDetailsTabs: FC<{
+  activeTab: MarketplaceDetailsTab;
+  onChange: (tab: MarketplaceDetailsTab) => void;
+}> = ({ activeTab, onChange }) => (
+  <div
+    className="flex gap-spacing-md border-b border-border-muted"
+    role="tablist"
+    aria-label="Agent details tabs"
+  >
+    <button
+      type="button"
+      onClick={() => onChange('profile')}
+      id={MARKETPLACE_PROFILE_TAB_ID}
+      role="tab"
+      aria-selected={activeTab === 'profile'}
+      aria-controls={MARKETPLACE_PROFILE_PANEL_ID}
+      tabIndex={activeTab === 'profile' ? 0 : -1}
+      className={`pb-spacing-xs text-body-sm font-medium ${
+        activeTab === 'profile'
+          ? 'border-b border-border-focus text-text-primary'
+          : 'text-text-secondary'
+      }`}
+    >
+      Profile
+    </button>
+    <button
+      type="button"
+      onClick={() => onChange('configure')}
+      id={MARKETPLACE_CONFIGURE_TAB_ID}
+      role="tab"
+      aria-selected={activeTab === 'configure'}
+      aria-controls={MARKETPLACE_CONFIGURE_PANEL_ID}
+      tabIndex={activeTab === 'configure' ? 0 : -1}
+      className={`pb-spacing-xs text-body-sm font-medium ${
+        activeTab === 'configure'
+          ? 'border-b border-border-focus text-text-primary'
+          : 'text-text-secondary'
+      }`}
+    >
+      Configure
+    </button>
+  </div>
+);
+
+const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({ details }) => (
+  <div className="mt-spacing-md space-y-spacing-md text-left">
+    <div>
+      <p className="text-body-sm text-text-caption">About</p>
+      <p className="mt-spacing-xs text-body-sm text-text-primary">{details.about}</p>
+    </div>
+    <div>
+      <p className="text-body-sm text-text-caption">Capabilities</p>
+      <div className="mt-spacing-xs flex flex-wrap gap-spacing-sm">
+        {details.capabilities.map((capability) => (
+          <MarketplaceChip key={capability} label={capability} />
+        ))}
+      </div>
+    </div>
+    <div>
+      <p className="text-body-sm text-text-caption">Use Cases</p>
+      <ul className="mt-spacing-xs list-disc pl-spacing-md text-body-sm text-text-secondary">
+        {details.useCases.map((useCase) => (
+          <li key={useCase}>{useCase}</li>
+        ))}
+      </ul>
+    </div>
+    <div>
+      <p className="text-body-sm text-text-caption">Performance</p>
+      <div className="mt-spacing-xs grid gap-spacing-sm sm:grid-cols-3">
+        {details.performanceStats.map((stat) => (
+          <div
+            key={stat.label}
+            className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-sm text-center"
+          >
+            <p className="text-body-md font-medium text-text-primary">{stat.value}</p>
+            <p className="text-helper text-text-secondary">{stat.label}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+    <div>
+      <p className="text-body-sm text-text-caption">Integrations</p>
+      <div className="mt-spacing-xs flex flex-wrap gap-spacing-sm">
+        {details.integrations.map((integration) => (
+          <MarketplaceChip key={integration} label={integration} />
+        ))}
+      </div>
+    </div>
+  </div>
+);
+
+const MarketplaceConfigureTab: FC<{ details: MarketplaceAgentDetails }> = ({ details }) => {
+  const [activeSection, setActiveSection] = useState<'inputs' | 'outputs'>('inputs');
+  const items = activeSection === 'inputs' ? details.configureInputs : details.configureOutputs;
+
+  return (
+    <div className="mt-spacing-md space-y-spacing-md text-left">
+      <div className="inline-flex rounded-md border border-border-default bg-bg-elevated p-spacing-xs">
+        <button
+          type="button"
+          onClick={() => setActiveSection('inputs')}
+          className={`px-spacing-sm py-spacing-xs text-body-sm font-medium ${
+            activeSection === 'inputs'
+              ? 'rounded-sm bg-text-primary text-text-inverse'
+              : 'text-text-secondary'
+          }`}
+        >
+          Inputs
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveSection('outputs')}
+          className={`px-spacing-sm py-spacing-xs text-body-sm font-medium ${
+            activeSection === 'outputs'
+              ? 'rounded-sm bg-text-primary text-text-inverse'
+              : 'text-text-secondary'
+          }`}
+        >
+          Outputs
+        </button>
+      </div>
+      <div className="rounded-md border border-border-muted">
+        {items.map((item, index) => (
+          <div
+            key={`${item.title}-${index}`}
+            className={`flex flex-col gap-spacing-sm border-b border-border-muted px-spacing-md py-spacing-sm sm:flex-row sm:items-center sm:justify-between ${
+              index === items.length - 1 ? 'border-b-0' : ''
+            }`}
+          >
+            <div>
+              <p className="text-body-sm font-semibold text-text-primary">{item.title}</p>
+              <p className="text-helper text-text-secondary">{item.description}</p>
+            </div>
+            <div className="flex flex-wrap gap-spacing-sm">
+              {item.options.map((option, optionIndex) => (
+                <MarketplaceChip key={`${item.title}-${option}-${optionIndex}`} label={option} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+const MarketplaceDetailsPanel: FC<{
+  agent: MarketplaceAgent;
+  details: MarketplaceAgentDetails;
+  activeTab: MarketplaceDetailsTab;
+  onTabChange: (tab: MarketplaceDetailsTab) => void;
+  onClose?: () => void;
+}> = ({ agent, details, activeTab, onTabChange, onClose }) => (
+  <div id={MARKETPLACE_AGENT_DETAILS_PANEL_ID} className="flex h-full flex-col bg-bg-default">
+    {onClose && (
+      <div className="border-b border-border-muted px-spacing-md py-spacing-md">
+        <div className="flex items-start gap-spacing-sm">
+          <IconButton
+            icon={IoArrowBackOutline}
+            aria-label="Close details"
+            size="sm"
+            onClick={onClose}
+            className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+          />
+          <div>
+            <p
+              id={MARKETPLACE_DETAILS_TITLE_ID}
+              className="text-body-md font-semibold text-text-primary"
+            >
+              Agent Details
+            </p>
+            <p className="text-body-sm text-text-secondary">Define the next action</p>
+          </div>
+        </div>
+      </div>
+    )}
+    <div className="flex-1 overflow-y-auto px-spacing-md py-spacing-md">
+      <div className="flex items-start justify-between gap-spacing-md">
+        <div className="flex items-start gap-spacing-sm">
+          <MarketplaceAgentIcon />
+          <div className="min-w-0">
+            <p className="text-body-md font-semibold text-text-primary">{agent.name}</p>
+            <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
+              {agent.description}
+            </p>
+            <div className="mt-spacing-sm flex flex-wrap items-center gap-spacing-sm">
+              <MarketplaceChip label={agent.category} />
+              <MarketplaceRating value={agent.rating} />
+            </div>
+          </div>
+        </div>
+        <span className="rounded-md border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary whitespace-nowrap">
+          {agent.price || 'FREE'}
+        </span>
+      </div>
+      <div className="mt-spacing-md">
+        <MarketplaceDetailsTabs activeTab={activeTab} onChange={onTabChange} />
+        {activeTab === 'profile' ? (
+          <div
+            role="tabpanel"
+            id={MARKETPLACE_PROFILE_PANEL_ID}
+            aria-labelledby={MARKETPLACE_PROFILE_TAB_ID}
+          >
+            <MarketplaceProfileTab details={details} />
+          </div>
+        ) : (
+          <div
+            role="tabpanel"
+            id={MARKETPLACE_CONFIGURE_PANEL_ID}
+            aria-labelledby={MARKETPLACE_CONFIGURE_TAB_ID}
+          >
+            <MarketplaceConfigureTab details={details} />
+          </div>
+        )}
+      </div>
+      {onClose && (
+        <div className="mt-spacing-lg flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
+          <Button variant="outlined" size="sm" className="w-full sm:w-auto" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="primary" size="sm" className="w-full sm:w-auto !rounded-sm">
+            Use This Agent
+          </Button>
+        </div>
+      )}
+      <div className="mt-spacing-lg border-t border-border-muted pt-spacing-md">
+        <p className="text-body-sm text-text-caption">Similar Agents</p>
+        <div className="mt-spacing-sm rounded-md border border-border-default bg-bg-muted p-spacing-sm">
+          <div className="flex items-start justify-between gap-spacing-sm">
+            <div className="flex min-w-0 items-start gap-spacing-sm">
+              <div className="flex h-spacing-xl w-spacing-xl items-center justify-center rounded-md border border-border-default bg-bg-elevated text-text-secondary">
+                <HiOutlineChartBar className="h-spacing-md w-spacing-md" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-body-sm font-semibold text-text-primary">{agent.name}</p>
+                <p className="mt-spacing-xs truncate text-helper text-text-secondary">
+                  Turn insights into decisive actions...
+                </p>
+              </div>
+            </div>
+            <IconButton
+              icon={IoEyeOutline}
+              aria-label="Preview similar agent"
+              size="sm"
+              className="flex h-spacing-lg w-spacing-lg items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+            />
+          </div>
+          <div className="mt-spacing-sm flex items-center gap-spacing-sm">
+            <MarketplaceChip label={agent.category} />
+            <MarketplaceRating value={agent.rating} />
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+);
+
+const AgentMarketplaceCard: FC<{
+  agent: MarketplaceAgent;
+  onSelect?: (agent: MarketplaceAgent) => void;
+  isSelected?: boolean;
+}> = ({ agent, onSelect, isSelected = false }) => {
+  const handleSelect = () => {
+    if (onSelect) {
+      onSelect(agent);
+    }
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!onSelect) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      onSelect(agent);
+    }
+  };
+
+  return (
+    <div
+      className={`rounded-md border bg-bg-elevated p-spacing-md shadow-sm ${
+        isSelected ? 'border-border-focus' : 'border-border-default'
+      } ${onSelect ? 'cursor-pointer' : ''}`}
+      role={onSelect ? 'button' : undefined}
+      tabIndex={onSelect ? 0 : undefined}
+      aria-label={onSelect ? `Open ${agent.name} details` : undefined}
+      onClick={handleSelect}
+      onKeyDown={handleKeyDown}
+    >
+      <div className="flex items-start justify-between gap-spacing-sm">
+        <div className="flex min-w-0 items-start gap-spacing-sm">
+          <div className="flex h-spacing-xl w-spacing-xl items-center justify-center rounded-md border border-border-default bg-bg-muted text-text-secondary">
+            <HiOutlineChartBar className="h-spacing-md w-spacing-md" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-body-md font-semibold text-text-primary">{agent.name}</p>
+            <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
+              {agent.description}
+            </p>
+          </div>
+        </div>
+        <IconButton
+          icon={IoEyeOutline}
+          aria-label={`Preview ${agent.name}`}
+          size="sm"
+          onClick={(event) => {
+            event.stopPropagation();
+            handleSelect();
+          }}
+          className="flex h-spacing-lg w-spacing-lg items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+        />
+      </div>
+      <div className="mt-spacing-sm flex items-center gap-spacing-sm">
+        <MarketplaceChip label={agent.category} />
+        <MarketplaceRating value={agent.rating} />
+      </div>
+    </div>
+  );
+};
+
+interface AgentMarketplaceGridProps {
+  onBack: () => void;
+}
+
+const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack }) => {
+  const [activeTab, setActiveTab] = useState<MarketplaceTabId>('all');
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isExpanded, setIsExpanded] = useState(false);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
+    MARKETPLACE_AGENTS[0]?.id ?? null
+  );
+  const [activeDetailTab, setActiveDetailTab] = useState<MarketplaceDetailsTab>('profile');
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+
+  const filteredAgents = useMemo(() => {
+    let agents = MARKETPLACE_AGENTS;
+
+    // Filter by tab
+    if (activeTab === 'mine') {
+      agents = agents.filter((agent) => agent.isMine);
+    } else if (activeTab === 'tenants') {
+      agents = agents.filter((agent) => !agent.isMine);
+    }
+
+    // Filter by search query
+    if (normalizedQuery) {
+      agents = agents.filter((agent) => {
+        const searchValue = `${agent.name} ${agent.description} ${agent.category}`.toLowerCase();
+        return searchValue.includes(normalizedQuery);
+      });
+    }
+
+    return agents;
+  }, [activeTab, normalizedQuery]);
+
+  const selectedAgent = useMemo(
+    () => MARKETPLACE_AGENTS.find((agent) => agent.id === selectedAgentId) ?? null,
+    [selectedAgentId]
+  );
+  const selectedDetails = useMemo(
+    () => (selectedAgent ? buildMarketplaceDetails(selectedAgent) : null),
+    [selectedAgent]
+  );
+
+  useEffect(() => {
+    if (filteredAgents.length === 0) {
+      setSelectedAgentId(null);
+      setIsDetailsOpen(false);
+      return;
+    }
+    if (!selectedAgentId || !filteredAgents.some((agent) => agent.id === selectedAgentId)) {
+      setSelectedAgentId(filteredAgents[0].id);
+      setActiveDetailTab('profile');
+      setIsDetailsOpen(false);
+    }
+  }, [filteredAgents, selectedAgentId]);
+
+  const handleSelectAgent = (agent: MarketplaceAgent) => {
+    setSelectedAgentId(agent.id);
+    setActiveDetailTab('profile');
+    setIsDetailsOpen(true);
+  };
+  const handleCloseDetails = () => setIsDetailsOpen(false);
+
+  if (isExpanded) {
+    return (
+      <div className="fixed inset-0 z-50 flex flex-col bg-bg-default font-sans">
+        {/* Header */}
+        <div className="border-b border-border-muted bg-bg-elevated px-spacing-lg py-spacing-md">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-heading-lg font-semibold text-text-primary">Marketplace</h1>
+              <p className="mt-spacing-xs text-body-sm text-text-secondary">
+                Discover, deploy, and manage intelligent AI agents
+              </p>
+            </div>
+            <IconButton
+              icon={BsArrowsAngleExpand}
+              aria-label="Close marketplace"
+              size="md"
+              onClick={() => setIsExpanded(false)}
+              className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+            />
+          </div>
+
+          {/* Search Bar */}
+          <div className="mt-spacing-md flex items-center gap-spacing-sm">
+            <Input
+              type="text"
+              placeholder="Search"
+              value={searchQuery}
+              startIcon={<IoSearchOutline className="text-text-secondary" aria-hidden="true" />}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              className="w-full bg-transparent text-body-sm text-text-primary placeholder:text-text-secondary focus:outline-none"
+            />
+            <IconButton
+              icon={MdFilterList}
+              aria-label="Filter agents"
+              size="md"
+              className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg border border-border-default text-text-secondary transition hover:bg-bg-hover"
+            />
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div className="border-b border-border-muted bg-bg-elevated px-spacing-lg">
+          <div className="flex gap-spacing-lg">
+            {MARKETPLACE_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`pb-spacing-sm pt-spacing-xs text-body-sm font-medium ${
+                  activeTab === tab.id
+                    ? 'border-b-2 border-border-focus text-text-primary'
+                    : 'text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span className="ml-spacing-xs text-text-tertiary">
+                  {tab.count.toString().padStart(2, '0')}
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto bg-bg-default px-spacing-lg py-spacing-lg">
+          {filteredAgents.length === 0 ? (
+            <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+              No agents match your search.
+            </div>
+          ) : (
+            <div className="grid gap-spacing-md sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {filteredAgents.map((agent) => (
+                <AgentMarketplaceCard
+                  key={agent.id}
+                  agent={agent}
+                  onSelect={handleSelectAgent}
+                  isSelected={agent.id === selectedAgentId}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {isDetailsOpen && selectedAgent && selectedDetails && (
+          <div className="absolute inset-0 z-[60]">
+            <div className="absolute inset-0 bg-black/40" onClick={handleCloseDetails} />
+            <div
+              className="absolute right-0 top-0 h-full w-full max-w-md border-l border-border-muted bg-bg-default shadow-xl sm:max-w-lg"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby={MARKETPLACE_DETAILS_TITLE_ID}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <MarketplaceDetailsPanel
+                agent={selectedAgent}
+                details={selectedDetails}
+                activeTab={activeDetailTab}
+                onTabChange={setActiveDetailTab}
+                onClose={handleCloseDetails}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-bg-muted/70 font-sans">
+      <div className="flex items-center justify-between border-b border-border-muted px-spacing-md py-spacing-sm shrink-0">
+        <div className="flex items-center gap-spacing-sm">
+          <IconButton
+            icon={IoArrowBackOutline}
+            aria-label="Back to step configuration"
+            size="sm"
+            onClick={onBack}
+            className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+          />
+          <div className="flex flex-row gap-2">
+            <img src={GridIcon} alt="grid-icon" />
+            <p className="text-body-md text-text-primary">Marketplace</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-spacing-xs">
+          <IconButton
+            icon={IoSearchOutline}
+            aria-label="Search agents"
+            size="sm"
+            onClick={() => setIsSearchOpen((prev) => !prev)}
+            className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+          />
+          <IconButton
+            icon={BsArrowsAngleExpand}
+            aria-label="Expand marketplace"
+            size="sm"
+            onClick={() => setIsExpanded(true)}
+            className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+          />
+        </div>
+      </div>
+
+      {isSearchOpen && (
+        <div className="border-b border-border-muted px-spacing-md py-spacing-sm shrink-0">
+          <Input
+            type="text"
+            placeholder="Search agents"
+            value={searchQuery}
+            startIcon={<IoSearchOutline className="text-text-secondary" aria-hidden="true" />}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            className="w-full bg-transparent text-body-sm text-text-primary placeholder:text-text-secondary focus:outline-none"
+          />
+        </div>
+      )}
+
+      <div className="px-spacing-md pt-spacing-md shrink-0">
+        <div className="flex flex-wrap gap-spacing-md border-b border-border-muted">
+          {MARKETPLACE_TABS.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`pb-spacing-xs text-body-sm font-medium ${
+                activeTab === tab.id
+                  ? 'border-b-2 border-border-focus text-text-primary'
+                  : 'text-text-secondary'
+              }`}
+            >
+              <span>{tab.label}</span>
+              <span className="ml-spacing-xs rounded-full border border-border-default bg-bg-muted px-spacing-xs py-spacing-xs text-helper text-text-secondary">
+                {tab.count.toString().padStart(2, '0')}
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex-1 overflow-y-auto px-spacing-md py-spacing-md min-h-0">
+        {filteredAgents.length === 0 ? (
+          <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+            No agents match your search.
+          </div>
+        ) : (
+          <div className="grid gap-spacing-md sm:grid-cols-2 lg:grid-cols-3 pb-spacing-lg">
+            {filteredAgents.map((agent) => (
+              <AgentMarketplaceCard
+                key={agent.id}
+                agent={agent}
+                onSelect={handleSelectAgent}
+                isSelected={agent.id === selectedAgentId}
+              />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {isDetailsOpen && selectedAgent && selectedDetails && (
+        <div className="absolute inset-0 z-[60]">
+          <div className="absolute inset-0 bg-black/40" onClick={handleCloseDetails} />
+          <div
+            className="absolute right-0 top-0 h-full w-full max-w-md border-l border-border-muted bg-bg-default shadow-xl sm:max-w-lg"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={MARKETPLACE_DETAILS_TITLE_ID}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <MarketplaceDetailsPanel
+              agent={selectedAgent}
+              details={selectedDetails}
+              activeTab={activeDetailTab}
+              onTabChange={setActiveDetailTab}
+              onClose={handleCloseDetails}
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export default AgentMarketplaceGrid;
