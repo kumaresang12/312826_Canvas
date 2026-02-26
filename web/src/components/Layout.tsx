@@ -30,12 +30,13 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { logout } = useAuth();
 
-  // Public routes: Header (logo only, no right icons) + main content
+  // Public routes: Header (logo only, no right icons) + main content.
+  // overflow-y-auto so content (e.g. AuthLogoutPage with min-h-screen) can scroll.
   if (!app && isPublicRoute(pathname)) {
     return (
       <div className="flex h-screen flex-col">
         <Header showLogo showRightActions={false} />
-        <main className="flex-1 overflow-hidden pt-[var(--size-header-height)]">
+        <main className="flex-1 overflow-y-auto pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>

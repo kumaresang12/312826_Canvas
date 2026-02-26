@@ -32,11 +32,18 @@ const AVATAR_STYLES: Record<string, string> = {
   u5: 'bg-info-light border-info text-info-text',
 };
 
-// Role options for non-owners (excludes Owner - only logged-in user can be owner)
+// Role options for non-owners (excludes Owner for selection - only logged-in user can be owner)
 const ROLE_OPTIONS: DropdownOption[] = [
   { id: 'reviewer', label: 'Reviewer', value: 'Reviewer' },
   { id: 'editor', label: 'Editor', value: 'Editor' },
 ];
+
+// Owner role option for display in disabled dropdown
+const OWNER_ROLE_OPTION: DropdownOption = {
+  id: 'owner',
+  label: 'Owner',
+  value: 'Owner',
+};
 
 const getAvatarClasses = (userId: string) =>
   AVATAR_STYLES[userId] ?? 'bg-bg-muted border-border-default text-text-secondary';
@@ -309,19 +316,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                 <span className="text-body-md text-text-primary">{member.name}</span>
               </div>
               <div className="min-w-[140px]">
-                {isOwner ? (
-                  <div className="px-spacing-sm py-spacing-xs text-body-sm text-text-secondary font-medium">
-                    Owner
-                  </div>
-                ) : (
-                  <Dropdown
-                    options={ROLE_OPTIONS}
-                    value={member.role || 'Editor'}
-                    onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
-                    className="w-full"
-                    placeholder="Select role"
-                  />
-                )}
+                <Dropdown
+                  options={isOwner ? [OWNER_ROLE_OPTION] : ROLE_OPTIONS}
+                  value={member.role || 'Editor'}
+                  onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
+                  className="w-full"
+                  placeholder="Select role"
+                  disabled={isOwner}
+                />
               </div>
             </div>
           );
