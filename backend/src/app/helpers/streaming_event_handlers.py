@@ -375,29 +375,29 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
 def handle_save_project(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Handle project_init_response event from IH.
 
-    Emits a save_project system event only when project_init is true.
+    Emits a project_init_response system event only when project_init is true.
     """
     events: List[str] = []
     try:
         project_init = event_data.get("project_init")
         if project_init is not True:
-            state["save_project"] = False
+            state["project_init"] = False
             logger.info(
-                "Skipping save_project frontend event; project_init is not true (value=%s)",
+                "Skipping project_init_response frontend event; project_init is not true (value=%s)",
                 project_init,
             )
             return events, state
 
         # Mark in state that the project was saved; this can be used by handleIHResponse to trigger post-processing
-        state["save_project"] = True
+        state["project_init"] = True
         # Optionally emit a system event to the frontend acknowledging the save
         system_evt = {
             "type": "system_generated", 
-            "metadata": {"event": "save_project", "message": "User initiated project save"}
+            "metadata": {"event": "project_init_response", "message": "User initiated project save"}
         }
         events.append(_make_sse(system_evt))
     except Exception:
-        logger.exception("Error handling save_project event")
+        logger.exception("Error handling project_init_response event")
     return events, state
 
 

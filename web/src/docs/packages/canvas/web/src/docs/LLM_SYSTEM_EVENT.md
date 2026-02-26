@@ -55,7 +55,7 @@ interface SystemEventMetadata {
 
 ```typescript
 {
-  event: "save_project",
+  event: "project_init_response",
   message: "User initiated project save"
 }
 ```
@@ -209,21 +209,6 @@ import { toast } from 'react-toastify';
 useSystemEvent((metadata) => {
   if (metadata.message) {
     toast.success(metadata.message);
-  }
-});
-```
-
-### 5. Open Project Configuration on Save
-
-```typescript
-useSystemEvent((metadata) => {
-  if (metadata.event === 'save_project') {
-    console.info('💾 SAVE PROJECT EVENT MESSAGE:', metadata.message);
-    window.dispatchEvent(
-      new CustomEvent('project-configuration', {
-        detail: { action: 'show' },
-      })
-    );
   }
 });
 ```
