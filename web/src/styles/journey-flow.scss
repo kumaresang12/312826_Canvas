@@ -303,12 +303,15 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-document-title__first-word::after {
   content: '';
+  display: block;
   position: absolute;
   left: 0;
-  bottom: 0;
-  width: 100%;
+  bottom: -6px;
+  width: 61px;
   height: 2px;
-  background: linear-gradient(to right, var(--color-brand-teal), var(--color-gradient-end));
+  border-radius: 77px;
+  /* Literal values so underline is visible even if tokens aren’t in scope (e.g. React Flow container) */
+  background: linear-gradient(90deg, #46afb8 0%, #d9a439 100%);
 }
 
 /* Phase backgrounds layer (rendered as React Flow child, not nodes): behind edges so edges visible between steps */
