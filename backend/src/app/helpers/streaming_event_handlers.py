@@ -373,19 +373,21 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
     return events, state
 
 def handle_save_project(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
-    """Handle a save_project event from Integration Hub (IH).
+    """Handle project_init_response event from IH.
 
-    When IH emits a ``save_project`` event, this handler marks project-save intent in
-    streaming state and emits a ``system_generated`` SSE event with metadata:
-
-    - ``event``: ``save_project``
-    - ``message``: human-readable acknowledgement
-
-    Frontend stream handlers consume this metadata and dispatch custom browser events
-    used by canvas components (for example, opening Project Configuration UI).
+    Emits a save_project system event only when project_init is true.
     """
     events: List[str] = []
     try:
+        project_init = event_data.get("project_init")
+        if project_init is not True:
+            state["save_project"] = False
+            logger.info(
+                "Skipping save_project frontend event; project_init is not true (value=%s)",
+                project_init,
+            )
+            return events, state
+
         # Mark in state that the project was saved; this can be used by handleIHResponse to trigger post-processing
         state["save_project"] = True
         # Optionally emit a system event to the frontend acknowledging the save
@@ -409,7 +411,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
         from . import streaming_event_handlers  # local import safe
 
-    if event_type == "save_project":
+    if event_type == "project_init_response":
         return handle_save_project(event_data, state, context)
 
     if event_type == "journey_run_started":
