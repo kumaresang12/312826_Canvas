@@ -434,6 +434,34 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
         logger.exception("Error handling workflow_step_generation_complete event")
     return events, state
 
+def handle_save_project(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Handle project_init_response event from IH.
+
+    Emits a project_init_response system event only when project_init is true.
+    """
+    events: List[str] = []
+    try:
+        project_init = event_data.get("project_init")
+        if project_init is not True:
+            state["project_init"] = False
+            logger.info(
+                "Skipping project_init_response frontend event; project_init is not true (value=%s)",
+                project_init,
+            )
+            return events, state
+
+        # Mark in state that the project was saved; this can be used by handleIHResponse to trigger post-processing
+        state["project_init"] = True
+        # Optionally emit a system event to the frontend acknowledging the save
+        system_evt = {
+            "type": "system_generated", 
+            "metadata": {"event": "project_init_response", "message": "User initiated project save"}
+        }
+        events.append(_make_sse(system_evt))
+    except Exception:
+        logger.exception("Error handling project_init_response event")
+    return events, state
+
 
 def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Handle agentic_metadata events which include an execution_payload with matches.
@@ -654,6 +682,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
         from . import streaming_event_handlers  # local import safe
 
+    if event_type == "project_init_response":
+        return handle_save_project(event_data, state, context)
+
     if event_type == "journey_run_started":
         return handle_journey_run_started(event_data, state, context)
 
@@ -687,6 +718,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     
     if event_type == "workflow_step_generation_complete":
         return handle_workflow_step_generation_complete(event_data, state, context)
+    
     if event_type == "content":
         return handle_content_event(event_data, state, context)
 

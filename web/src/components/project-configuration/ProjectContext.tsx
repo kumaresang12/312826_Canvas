@@ -2,11 +2,28 @@ import type { FC } from 'react';
 
 import chevronDownIcon from '../../icons/chevron-down.svg';
 
-const ProjectContext: FC = () => {
-  // Mock data
-  const servicesInScope = 'Service 1, Service 2, Service 3, +2';
-  const client = 'Blue Wave';
-  const industry = 'Industry1, Industry 2, Industry 3, +5';
+export interface ProjectContextData {
+  servicesInScope: string;
+  client: string;
+  industry: string;
+}
+
+interface ProjectContextProps {
+  data?: ProjectContextData;
+  onChange?: (data: Partial<ProjectContextData>) => void;
+}
+
+const ProjectContext: FC<ProjectContextProps> = ({
+  data = {
+    servicesInScope: 'Service 1, Service 2, Service 3, +2',
+    client: 'Blue Wave',
+    industry: 'Industry1, Industry 2, Industry 3, +5',
+  },
+  onChange: _onChange,
+}) => {
+  const servicesInScope = data.servicesInScope;
+  const client = data.client;
+  const industry = data.industry;
 
   return (
     <div className="flex flex-col gap-6 w-full">

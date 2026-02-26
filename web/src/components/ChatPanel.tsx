@@ -44,11 +44,7 @@ interface ChatPanelProps {
   onMetadataSubmit?: (messageId: string) => void;
   projectId?: string;
   chatSessionId?: string;
-  onAddFileUploadMessages?: (
-    files: File[],
-    content?: string,
-    isInitialCombined?: boolean
-  ) => void;
+  onAddFileUploadMessages?: (files: File[], content?: string, isInitialCombined?: boolean) => void;
   startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
@@ -121,7 +117,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
-    activeStreamsProp > 0 || isStreamingProp || messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
+    activeStreamsProp > 0 ||
+    isStreamingProp ||
+    messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
 
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
   const conversationTitleDetectedRef = useRef(false);
@@ -305,11 +303,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
     // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
-      if (
-        onAddFileUploadMessages &&
-        startTextStreamOnly &&
-        onStartUploadStream
-      ) {
+      if (onAddFileUploadMessages && startTextStreamOnly && onStartUploadStream) {
         const filesToUpload = [...selectedFiles];
         const content = inputText.trim();
 
@@ -336,11 +330,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return;
     }
 
-// File-only flow
-if (selectedFiles.length > 0) {
-  await startFileUploadFlow();
-  return;
-}
+    // File-only flow
+    if (selectedFiles.length > 0) {
+      await startFileUploadFlow();
+      return;
+    }
 
     if (inputText.trim().length > 0 && onSendMessage) {
       const trimmed = inputText.trim().toLowerCase();
@@ -516,12 +510,13 @@ if (selectedFiles.length > 0) {
     if (message.role === 'user') {
       const hasFileUploads = message.fileUploads && message.fileUploads.length > 0;
       const hasContent = message.content && message.content.trim();
+      const fileUploads = message.fileUploads ?? [];
       return (
         <div key={message.id} className={`app-chat__message app-chat__message--${message.role}`}>
           {hasContent && <p className="app-chat__message-text">{message.content}</p>}
           {hasFileUploads && (
             <div className="fileBubbles">
-              {message.fileUploads!.map((f, i) => (
+              {fileUploads.map((f, i) => (
                 <div className="fileBubble" key={`${f.fileName}-${i}`}>
                   <img
                     className="fileBubble__icon"
