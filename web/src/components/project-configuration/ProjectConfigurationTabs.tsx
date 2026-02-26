@@ -1,14 +1,12 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { TeamMember } from '../TeamMembersManager';
-
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../../contexts/RightPanelContext';
-
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
+import type { TeamMember } from '../TeamMembersManager';
 
 import ProjectActivityLog from './ProjectActivityLog';
 import type { ProjectContextData } from './ProjectContext';
@@ -328,10 +326,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               />
             )}
             {activeTab === 'team-members' && (
-              <ProjectTeamMembers
-                teamMembers={teamMembers}
-                onTeamMembersChange={setTeamMembers}
-              />
+              <ProjectTeamMembers teamMembers={teamMembers} onTeamMembersChange={setTeamMembers} />
             )}
             {activeTab === 'properties' && (
               <ProjectProperties
