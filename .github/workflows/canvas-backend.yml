@@ -85,7 +85,7 @@ jobs:
 
       # Minimum code coverage percentage required for the build to pass
       # Tests will fail if coverage drops below this threshold
-      coverage-threshold: '-1'
+      coverage-threshold: '0'
 
       # ─────────────────────────────────────────────────────────────────────────
       # ECR / DOCKER BUILD CONFIGURATION
