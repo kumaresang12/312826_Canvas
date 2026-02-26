@@ -3,6 +3,7 @@ import uuid
 import json
 from typing import Tuple
 from uuid import UUID
+from app.helpers.step_models import normalize_step_dict
 
 from app.helpers.utils import parse_metadata_block
 
@@ -66,7 +67,11 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
     }
 
     if not event_payload:
-        return step
+        # normalize via Pydantic for consistent shape
+        try:
+            return normalize_step_dict(step)
+        except Exception:
+            return step
 
     # extract fields safely
     try:
@@ -122,4 +127,9 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         # be resilient — do not fail building step if payload shape is unexpected
         pass
 
-    return step
+    # Normalize through Pydantic to ensure consistent shape (agent_matches stringified etc.)
+    try:
+        return normalize_step_dict(step)
+    except Exception:
+        return step
+    
