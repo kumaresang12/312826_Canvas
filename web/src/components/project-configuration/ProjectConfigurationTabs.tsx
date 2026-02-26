@@ -1,4 +1,4 @@
-import type { ComponentType, FC } from 'react';
+import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
@@ -8,25 +8,27 @@ import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
 
 import ProjectActivityLog from './ProjectActivityLog';
+import type { ProjectContextData } from './ProjectContext';
 import ProjectContext from './ProjectContext';
+import type { ProjectGeneralErrors } from './ProjectGeneral';
 import ProjectGeneral from './ProjectGeneral';
+import type { ProjectPropertiesData } from './ProjectProperties';
 import ProjectProperties from './ProjectProperties';
 import ProjectTeamMembers from './ProjectTeamMembers';
 
 type TabId = 'general' | 'context' | 'team-members' | 'properties' | 'activity-log';
 
-interface Tab {
+interface TabDef {
   id: TabId;
   label: string;
-  component: ComponentType;
 }
 
-const TABS: Tab[] = [
-  { id: 'general', label: 'General', component: ProjectGeneral },
-  { id: 'context', label: 'Context', component: ProjectContext },
-  { id: 'team-members', label: 'Team members', component: ProjectTeamMembers },
-  { id: 'properties', label: 'Properties', component: ProjectProperties },
-  { id: 'activity-log', label: 'Activity log', component: ProjectActivityLog },
+const TABS: TabDef[] = [
+  { id: 'general', label: 'General' },
+  { id: 'context', label: 'Context' },
+  { id: 'team-members', label: 'Team members' },
+  { id: 'properties', label: 'Properties' },
+  { id: 'activity-log', label: 'Activity log' },
 ];
 
 interface ProjectConfigurationTabsProps {
@@ -46,60 +48,153 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const MAX_HEIGHT_PX = 380;
 
   const [heightPx, setHeightPx] = useState(DEFAULT_HEIGHT_PX);
-  const [isDragging, setIsDragging] = useState(false);
-  const dragStartRef = useRef<{ y: number; height: number; pointerId: number } | null>(null);
+  const dragStartRef = useRef<{ y: number; height: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
-  const ActiveComponent = TABS.find((tab) => tab.id === activeTab)?.component ?? ProjectGeneral;
+  // --- Centralized form state ---
+  const [projectName, setProjectName] = useState('BlueWheel');
+  const [description, setDescription] = useState(
+    'Digitize and automate the collect-to-cash process.Gain control, speed, and accuracy across the revenue cycle.'
+  );
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [contextData, setContextData] = useState<ProjectContextData>({
+    servicesInScope: 'Service 1, Service 2, Service 3, +2',
+    client: 'Blue Wave',
+    industry: 'Industry1, Industry 2, Industry 3, +5',
+  });
+  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [propertiesData, setPropertiesData] = useState<ProjectPropertiesData>({
+    models: 'Model 1, Model 2, +3',
+    agentSelectionPolicy: 'Policy 1',
+  });
+  const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
+
+  // --- Validation ---
+  const DATE_REGEX = /^\d{2}\/\d{2}\/\d{4}$/;
+
+  const validate = (): boolean => {
+    const errors: ProjectGeneralErrors = {};
+    if (!projectName.trim()) errors.projectName = 'Project name is required';
+    if (!description.trim()) errors.description = 'Description is required';
+    if (startDate && !DATE_REGEX.test(startDate)) errors.startDate = 'Use DD/MM/YYYY format';
+    if (endDate && !DATE_REGEX.test(endDate)) errors.endDate = 'Use DD/MM/YYYY format';
+    setGeneralErrors(errors);
+    if (Object.keys(errors).length > 0) {
+      setActiveTab('general');
+      return false;
+    }
+    return true;
+  };
+
+  const handleSaveClick = () => {
+    if (!validate()) return;
+    const formData = {
+      projectName: projectName.trim(),
+      description: description.trim(),
+      startDate: startDate || null,
+      endDate: endDate || null,
+      servicesInScope: contextData.servicesInScope,
+      client: contextData.client,
+      industry: contextData.industry,
+      teamMembers: selectedMemberIds,
+      models: propertiesData.models,
+      agentSelectionPolicy: propertiesData.agentSelectionPolicy,
+    };
+    console.info(JSON.stringify(formData, null, 2));
+    onSave?.();
+  };
+
   const { activeStepId } = useRightPanel();
   const { document: storeDocument } = useStrategyFlowStore();
   const activeStepUsers = storeDocument?.steps.find((s) => s.id === activeStepId)?.users ?? [];
 
+  // Custom scroll indicator (same as StepsList)
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
+  const INDICATOR_HEIGHT = 77;
+
+  const calculateScrollIndicator = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    const scrollableHeight = scrollHeight - clientHeight;
+
+    if (scrollableHeight <= 0) {
+      setScrollIndicatorTop(0);
+      return;
+    }
+
+    const scrollPercentage = scrollTop / scrollableHeight;
+    const availableHeight = clientHeight - INDICATOR_HEIGHT;
+    const top = scrollPercentage * availableHeight;
+
+    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
+  }, []);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      requestAnimationFrame(calculateScrollIndicator);
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    calculateScrollIndicator();
+
+    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
+    resizeObserver.observe(container);
+
+    return () => {
+      container.removeEventListener('scroll', handleScroll);
+      resizeObserver.disconnect();
+    };
+  }, [calculateScrollIndicator, activeTab]);
+
   const handleDragStart = useCallback(
     (e: React.PointerEvent) => {
-      if (!containerRef.current) return;
-      dragStartRef.current = {
-        y: e.clientY,
-        height: heightPx,
-        pointerId: e.pointerId,
-      };
-      setIsDragging(true);
-      containerRef.current.setPointerCapture(e.pointerId);
+      e.preventDefault();
+      dragStartRef.current = { y: e.clientY, height: heightPx };
     },
     [heightPx]
   );
 
-  const handleDragMove = useCallback(
-    (e: PointerEvent) => {
-      if (!dragStartRef.current || !isDragging) return;
-      const deltaY = e.clientY - dragStartRef.current.y;
-      const nextHeight = dragStartRef.current.height - deltaY;
-      const clampedHeight = Math.max(MIN_HEIGHT_PX, Math.min(MAX_HEIGHT_PX, nextHeight));
-      setHeightPx(clampedHeight);
-    },
-    [isDragging]
-  );
+  const handlePointerMove = useCallback((e: PointerEvent) => {
+    const start = dragStartRef.current;
+    if (start === null) return;
 
-  const handleDragEnd = useCallback(() => {
-    const pointerId = dragStartRef.current?.pointerId;
+    const deltaY = start.y - e.clientY;
+    const next = Math.min(MAX_HEIGHT_PX, Math.max(MIN_HEIGHT_PX, start.height + deltaY));
+    setHeightPx(next);
+  }, []);
+
+  const handlePointerUp = useCallback(() => {
     dragStartRef.current = null;
-    setIsDragging(false);
-    if (containerRef.current && pointerId !== undefined) {
-      containerRef.current.releasePointerCapture(pointerId);
+  }, []);
+
+  const KEYBOARD_STEP_PX = 10;
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHeightPx((h) => Math.min(MAX_HEIGHT_PX, h + KEYBOARD_STEP_PX));
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHeightPx((h) => Math.max(MIN_HEIGHT_PX, h - KEYBOARD_STEP_PX));
     }
   }, []);
 
   useEffect(() => {
-    if (!isDragging) return;
-    document.addEventListener('pointermove', handleDragMove);
-    document.addEventListener('pointerup', handleDragEnd);
-    document.addEventListener('pointercancel', handleDragEnd);
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerUp);
+    document.addEventListener('pointercancel', handlePointerUp);
     return () => {
-      document.removeEventListener('pointermove', handleDragMove);
-      document.removeEventListener('pointerup', handleDragEnd);
-      document.removeEventListener('pointercancel', handleDragEnd);
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('pointercancel', handlePointerUp);
     };
-  }, [isDragging, handleDragMove, handleDragEnd]);
+  }, [handlePointerMove, handlePointerUp]);
 
   return (
     <div
@@ -111,15 +206,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     >
       {/* Drag Handle */}
       <div
-        role="separator"
-        aria-label="Drag to move project configuration"
-        tabIndex={0}
+        className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
+        style={{ height: '1px' }}
         onPointerDown={handleDragStart}
-        className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)] transition-colors"
+        onKeyDown={handleKeyDown}
+        role="separator"
+        aria-label="Resize project configuration panel"
+        tabIndex={0}
       />
 
       {/* Header Section */}
-      <div className="flex justify-between items-center px-4 py-3 border-b border-zinc-200 flex-shrink-0">
+      <div className="flex justify-between items-center px-4 py-3 border-b border-[var(--color-border-default)] bg-white shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
         <div className="flex items-center gap-2 text-indigo-950 text-base font-medium font-['Graphik'] leading-4">
           <img src={saveIcon} alt="" aria-hidden className="w-5 h-5" />
           <span>Save as Project</span>
@@ -127,7 +224,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onSave}
+            onClick={handleSaveClick}
             className="w-14 h-8 rounded flex items-center justify-center cursor-pointer transition-colors bg-[#46AFB8] hover:brightness-95"
           >
             <div className="justify-start text-white text-xs font-medium font-['Graphik']">
@@ -187,18 +284,65 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         </div>
 
         {/* Right Side - Dynamic Content Area */}
-        <div
-          className={`flex-1 pt-3 pb-6 px-6 overflow-y-auto ${
-            isDragging
-              ? '[&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]'
-              : ''
-          }`}
-        >
-          {activeTab === 'team-members' ? (
-            <ProjectTeamMembers users={activeStepUsers} />
-          ) : (
-            activeTab && <ActiveComponent />
-          )}
+        <div className="flex-1 relative overflow-hidden">
+          <div
+            ref={scrollContainerRef}
+            className="h-full overflow-y-auto pt-3 pb-6 px-6 [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+          >
+            {activeTab === 'general' && (
+              <ProjectGeneral
+                projectName={projectName}
+                description={description}
+                startDate={startDate}
+                endDate={endDate}
+                errors={generalErrors}
+                onProjectNameChange={(v) => {
+                  setProjectName(v);
+                  setGeneralErrors((e) => ({ ...e, projectName: undefined }));
+                }}
+                onDescriptionChange={(v) => {
+                  setDescription(v);
+                  setGeneralErrors((e) => ({ ...e, description: undefined }));
+                }}
+                onStartDateChange={(v) => {
+                  setStartDate(v);
+                  setGeneralErrors((e) => ({ ...e, startDate: undefined }));
+                }}
+                onEndDateChange={(v) => {
+                  setEndDate(v);
+                  setGeneralErrors((e) => ({ ...e, endDate: undefined }));
+                }}
+              />
+            )}
+            {activeTab === 'context' && (
+              <ProjectContext
+                data={contextData}
+                onChange={(partial) => setContextData((prev) => ({ ...prev, ...partial }))}
+              />
+            )}
+            {activeTab === 'team-members' && (
+              <ProjectTeamMembers
+                users={activeStepUsers}
+                selectedMemberIds={selectedMemberIds}
+                onMemberSelectionChange={setSelectedMemberIds}
+              />
+            )}
+            {activeTab === 'properties' && (
+              <ProjectProperties
+                data={propertiesData}
+                onChange={(partial) => setPropertiesData((prev) => ({ ...prev, ...partial }))}
+              />
+            )}
+            {activeTab === 'activity-log' && <ProjectActivityLog />}
+          </div>
+          <div
+            className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"
+            style={{
+              top: `${scrollIndicatorTop}px`,
+              height: INDICATOR_HEIGHT,
+              transition: 'top 100ms',
+            }}
+          />
         </div>
       </div>
     </div>
