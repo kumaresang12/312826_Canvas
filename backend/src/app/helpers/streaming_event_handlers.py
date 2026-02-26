@@ -424,14 +424,14 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
     the assistant conversation record when the assistant response is persisted.
     """
     events: List[str] = []
-    # try:
+    try:
     #     # Persist the event in-memory for later use by handleIHResponse
-    #     state["workflow_step_generation_complete"] = event_data
-    #     # Optionally emit a lightweight system event to the frontend
-    #     system_evt = {"type": "system_generated", "metadata": {"event": "workflow_step_generation_complete", "total_steps": event_data.get("total_steps")}}
-    #     events.append(_make_sse(system_evt))
-    # except Exception:
-    #     logger.exception("Error handling workflow_step_generation_complete event")
+        state["workflow_step_generation_complete"] = event_data
+        # Optionally emit a lightweight system event to the frontend
+        system_evt = {"type": "system_generated", "metadata": {"event": "workflow_step_generation_complete", "total_steps": event_data.get("total_steps")}}
+        events.append(_make_sse(system_evt))
+    except Exception:
+        logger.exception("Error handling workflow_step_generation_complete event")
     return events, state
 
 
