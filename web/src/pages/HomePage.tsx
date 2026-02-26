@@ -23,8 +23,8 @@ type Slide = { key: string; title: string; tagline: string; features: Feature[] 
 
 const slides: Slide[] = [
   {
-    key: 'technology',
-    title: 'Technology',
+    key: 'strategy',
+    title: 'Strategy',
     tagline: "SEE WHAT'S NEXT. FIRST.",
     features: [
       {
@@ -42,7 +42,7 @@ const slides: Slide[] = [
   },
   {
     key: 'delivery',
-    title: 'Technology',
+    title: 'Delivery',
     tagline: 'THE FUTURE OF WORK, REINVENTED.',
     features: [
       { text: 'Design ', highlight: 'end-to-end solution architectures', suffix: ' in minutes' },
@@ -52,7 +52,7 @@ const slides: Slide[] = [
   },
   {
     key: 'execution',
-    title: 'Technology',
+    title: 'Execution',
     tagline: 'REINVENT CONTINUOUSLY. REINVENT EVERYWHERE.',
     features: [
       {

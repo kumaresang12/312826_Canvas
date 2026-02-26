@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useEffect } from 'react';
 
 import strategyFlowJson from '../data/journey-flow.json';
+import { mockJourneyDraftWithPhases } from '../data/mockJourneyDraftWithPhases';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   normalizeStrategyFlowDocument,
@@ -22,6 +23,8 @@ declare global {
     loadStrategyFlowToCanvas?: (doc?: StrategyFlowDocument) => void;
     /** Default strategy flow from journey-flow.json (for console: loadStrategyFlowToCanvas(STRATEGY_FLOW_JSON)). */
     STRATEGY_FLOW_JSON?: StrategyFlowDocument;
+    /** Dev-only: load mock draft with phases into canvas (use when chat panel emits are not available). */
+    loadMockJourneyDraft?: () => void;
   }
 }
 
@@ -74,9 +77,26 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
         );
       }
     };
+
+    if (import.meta.env.DEV) {
+      window.loadMockJourneyDraft = () => {
+        const normalized = normalizeStrategyFlowDocument(mockJourneyDraftWithPhases);
+        const validated = parseAndValidateStrategyFlow(normalized);
+        if (validated) {
+          setDocument(validated);
+          console.info(
+            '[loadMockJourneyDraft] Loaded mock draft with phases into canvas. Use when chat panel emits are not available.'
+          );
+        } else {
+          console.warn('[loadMockJourneyDraft] Mock document failed validation.');
+        }
+      };
+    }
+
     return () => {
       delete window.loadStrategyFlowToCanvas;
       delete window.STRATEGY_FLOW_JSON;
+      if (import.meta.env.DEV) delete window.loadMockJourneyDraft;
     };
   }, [setDocument]);
 
