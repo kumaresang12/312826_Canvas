@@ -30,7 +30,7 @@ spec:
     # - host: canvas.example.com  # Replace with your domain
     - http:
         paths:
-          - path: /canvas
+          - path: /riai/canvas-web(/|$)(.*)
             pathType: Prefix
             backend:
               service:
