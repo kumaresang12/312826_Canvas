@@ -1,6 +1,7 @@
 """Basic smoke tests to ensure the project is importable and functional."""
 
 import unittest
+from datetime import datetime
 
 
 class SmokeTest(unittest.TestCase):
@@ -10,8 +11,9 @@ class SmokeTest(unittest.TestCase):
         """Verify core model modules are importable."""
         from app.models.health import HealthResponse
 
-        resp = HealthResponse(status="ok")
+        resp = HealthResponse(status="ok", checked_at=datetime.now())
         self.assertEqual(resp.status, "ok")
+        self.assertIsInstance(resp.checked_at, datetime)
 
     def test_import_utils_ids(self):
         """Verify utility id generation works."""
@@ -23,10 +25,10 @@ class SmokeTest(unittest.TestCase):
 
     def test_import_utils_time(self):
         """Verify time utility is importable."""
-        from app.utils.time import utcnow
+        from app.utils.time import now_utc
 
-        now = utcnow()
-        self.assertIsNotNone(now)
+        now = now_utc()
+        self.assertIsInstance(now, datetime)
 
 
 if __name__ == "__main__":
