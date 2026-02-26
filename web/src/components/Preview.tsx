@@ -104,16 +104,49 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
+  // Track workflow ID to only reset when switching to a different journey
+  const prevWorkflowIdRef = useRef<string | undefined>(undefined);
+
   const hasSteps = useMemo(() => doc != null && (steps?.length ?? 0) > 0, [doc, steps?.length]);
 
   /* -------------------- Reset refs on document change -------------------- */
 
   useEffect(() => {
+    const currentWorkflowId = doc?.workflow?.id;
+
+    // Skip if doc is undefined (temporary during navigation)
+    if (!doc) {
+      console.log('[Preview] Document is undefined - skipping reset logic');
+      return;
+    }
+
+    const hasWorkflowChanged =
+      prevWorkflowIdRef.current !== undefined && prevWorkflowIdRef.current !== currentWorkflowId;
+
+    console.log(
+      '[Preview] Document changed - Previous workflow ID:',
+      prevWorkflowIdRef.current,
+      'Current:',
+      currentWorkflowId,
+      'Has changed:',
+      hasWorkflowChanged
+    );
+
     visualizationCache.current = {};
     attemptedFetchRef.current = new Set();
     failedFetchCount.current = {};
     userHasSelectedRef.current = false;
-    resetProgress();
+
+    // Only reset progress if switching to a different journey (not on first load)
+    if (hasWorkflowChanged && currentWorkflowId) {
+      console.log('[Preview] Workflow ID changed - resetting progress');
+      resetProgress();
+    } else {
+      console.log('[Preview] Same workflow or first load - preserving progress');
+    }
+
+    prevWorkflowIdRef.current = currentWorkflowId;
+
     setSelectedStepIndex(-1);
     setPreviewHtml(null);
     previewStepIdRef.current = null;

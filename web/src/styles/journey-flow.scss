@@ -390,6 +390,12 @@ $journey-flow-step-label-color: var(--color-text-primary);
   border-color: var(--color-brand-teal);
 }
 
+/* Completed step: inner box border with success green */
+.journey-flow-step-node--completed .journey-flow-step-node__box {
+  border-width: 1.829px;
+  border-color: var(--color-success);
+}
+
 /* The actual step shape (square with rounded top) – white gap between border and background, label below */
 .journey-flow-step-node__box {
   position: relative;
