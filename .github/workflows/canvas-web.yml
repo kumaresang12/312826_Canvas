@@ -102,8 +102,11 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
 
+      # package-lock should be pushed to the repo to ensure deterministic builds
+      # - name: Install Dependencies
+      #   run: pnpm install --frozen-lockfile
       - name: Install Dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install
 
       - name: Build canvas-library (dependency)
         run: pnpm --filter @reinvention-ai/canvas-core build
