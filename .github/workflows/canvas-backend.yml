@@ -170,32 +170,18 @@ jobs:
         DB_HOST=/riai/aurora/cluster_endpoint
         DB_NAME=/riai/aurora/database_name
         DB_USER=/riai/aurora/master_username
-        # ─────────────────────────────────────────────────────────────────────
-        # MINIO - SSM NOT AVAILABLE YET
-        # TODO: Add minio/s3 module to Infrastructure with SSM outputs
-        # ─────────────────────────────────────────────────────────────────────
-        # MINIO_ENDPOINT=/riai/minio/endpoint
-        # MINIO_BUCKET_NAME=/riai/minio/bucket_name
-        # MINIO_ACCESS_KEY=/riai/minio/access_key
-        # MINIO_SECRET_KEY=/riai/minio/secret_key
-        # ─────────────────────────────────────────────────────────────────────
-        # INTEGRATION HUB - SSM NOT AVAILABLE YET
-        # TODO: Add these when integration-hub module is implemented
-        # ─────────────────────────────────────────────────────────────────────
-        # IH_URL=/riai/integration-hub/url
-        # IH_TENANT_ID=/riai/integration-hub/tenant_id
-        # ─────────────────────────────────────────────────────────────────────
-        # ENTERPRISE MEMORY - SSM NOT AVAILABLE YET
-        # TODO: Add these when enterprise-memory module is implemented
-        # ─────────────────────────────────────────────────────────────────────
-        # EM_API_URL=/riai/enterprise-memory/url
-        # EM_TENANT_ID=/riai/enterprise-memory/tenant_id
-        # ─────────────────────────────────────────────────────────────────────
-        # TOOLS - Application-specific, may need dedicated SSM parameters
-        # TODO: Add tools SSM parameters if needed
-        # ─────────────────────────────────────────────────────────────────────
-        # TOOLS_REGION=/riai/tools/region
-        # TOOLS_SERVICE_URL=/riai/tools/service_url
+        MINIO_ENDPOINT=/riai/minio/console_endpoint
+        MINIO_BUCKET_NAME=/riai/minio/s3_bucket
+        MINIO_ACCESS_KEY=/riai/minio/access_key
+        MINIO_SECRET_KEY=/riai/minio/secret_key
+
+        IH_URL=/riai/integration-hub/external_url
+        IH_TENANT_ID=/riai/integration-hub/tenant_id
+        EM_API_URL=/riai/enterprise-memory/external_url
+        EM_TENANT_ID=/riai/enterprise-memory/tenant_id
+
+        TOOLS_REGION=/riai/tools/region
+        TOOLS_SERVICE_URL=/riai/tools/service_url
 
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)
