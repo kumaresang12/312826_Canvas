@@ -62,7 +62,9 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   // All hooks must be called at the top level, before any conditional returns
   const { state, getFormsForMessage, getMetadataBlockCount } = useLLMForm();
   const { setConversationTitle } = useConversationTitle();
-  const { document: flowDocument, setDocument } = useStrategyFlowStore();
+  const { document: storeDocument, setDocument, updateDocument } = useStrategyFlowStore();
+  const storeDocumentRef = React.useRef(storeDocument);
+  storeDocumentRef.current = storeDocument;
   const [showGlobalCTA, setShowGlobalCTA] = React.useState(false);
   const [validationErrors, setValidationErrors] = React.useState<
     Record<string, Record<string, string>>
@@ -110,7 +112,7 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   // Deduplicate forms before rendering
   const uniqueForms = removeDuplicatesByInstanceId(formsToRender);
 
-  // Session-level handler takes precedence (passed from ChatPanel); otherwise per-message fallback.
+  // Session-level handler takes precedence (passed from ChatPanel); otherwise per-message fallback with same retention.
   const conversationTitleDetectedRef = React.useRef(false);
   const handleConversationTitleDetected = React.useMemo(() => {
     if (onConversationTitleDetectedFromParent) return onConversationTitleDetectedFromParent;
@@ -118,12 +120,27 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
       setConversationTitle(title);
-      // Only set initializing document if we don't already have steps loaded
-      if (!flowDocument || flowDocument.steps.length === 0) {
+      const current = storeDocumentRef.current;
+      const hasCanvasData =
+        current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
+      if (hasCanvasData) {
+        updateDocument((prev) =>
+          prev
+            ? {
+                ...prev,
+                workflow: {
+                  ...prev.workflow,
+                  id: prev.workflow?.id ?? 'workflow',
+                  title,
+                },
+              }
+            : prev
+        );
+      } else {
         setDocument(getInitializingJourneyDocument(title));
       }
     };
-  }, [onConversationTitleDetectedFromParent, setConversationTitle, setDocument, flowDocument]);
+  }, [onConversationTitleDetectedFromParent, setConversationTitle, setDocument, updateDocument]);
 
   // Metadata must come ONLY from event system (stream handler dispatches events)
   // Text parsing fallback removed - metadata is extracted at stream layer
@@ -232,4 +249,3 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
     </React.Fragment>
   );
 };
- 

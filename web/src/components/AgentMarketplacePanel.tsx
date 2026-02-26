@@ -1,14 +1,17 @@
 import { Dropdown, IconButton, Input, type DropdownOption } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react';
-import { HiOutlineChartBar } from 'react-icons/hi';
 import {
   IoArrowBack,
   IoArrowBackOutline,
+  IoArrowDown,
   IoArrowForward,
+  IoArrowUp,
+  IoCheckmarkCircle,
   IoFilter,
   IoSearchOutline,
   IoStar,
 } from 'react-icons/io5';
+import { LuUsers } from 'react-icons/lu';
 
 type MarketplaceAgent = {
   id: string;
@@ -44,36 +47,36 @@ type MarketplaceAgentDetails = {
 const MARKETPLACE_AGENTS: MarketplaceAgent[] = [
   {
     id: 'market-intelligence',
-    name: 'Market Intelligence Agent',
-    description: 'Market Intelligence Agent ...',
-    category: 'Strategy',
+    name: 'Global Leave & PTO Assistant',
+    description: 'Automate leave requests, PTO tracking',
+    category: 'HR',
     rating: 4.9,
     price: '$23.00',
     isInstalled: true,
   },
   {
-    id: 'industry-trends',
-    name: 'Industry Trends Agent',
-    description: 'Intelligence Agent ...',
-    category: 'Strategy',
+    id: 'workforce-analytics',
+    name: 'Workforce Analytics Copilot',
+    description: 'Automate leave requests, PTO tracking',
+    category: 'Sales',
+    rating: 4.9,
+    price: 'FREE',
+    isInstalled: false,
+  },
+  {
+    id: 'internal-mobility',
+    name: 'Internal Mobility Advisor',
+    description: 'Automate leave requests, PTO tracking',
+    category: 'Finance',
     rating: 4.9,
     price: '$23.00',
     isInstalled: false,
   },
   {
-    id: 'business-signals',
-    name: 'Business Signals Agent',
-    description: 'Intelligence Agent ...',
-    category: 'Strategy',
-    rating: 4.8,
-    price: '$23.00',
-    isInstalled: false,
-  },
-  {
-    id: 'opportunity-discovery',
-    name: 'Opportunity Discovery Agent',
-    description: 'Intelligence Agent ...',
-    category: 'Strategy',
+    id: 'global-leave-pto',
+    name: 'Global Leave & PTO Assistant',
+    description: 'Automate leave requests, PTO tracking',
+    category: 'HR',
     rating: 4.9,
     price: '$23.00',
     isInstalled: false,
@@ -136,11 +139,11 @@ const MarketplaceRating: FC<{ value: number }> = ({ value }) => (
   </span>
 );
 
-const MarketplaceAgentIcon: FC = () => (
-  <div className="flex h-10 w-10 items-center justify-center rounded-md border border-border-default bg-bg-muted text-text-secondary">
-    <HiOutlineChartBar className="h-5 w-5" aria-hidden="true" />
-  </div>
-);
+// const MarketplaceAgentIcon: FC = () => (
+//   <div className="flex h-10 w-10 items-center justify-center rounded-md border border-border-default bg-bg-muted text-text-secondary">
+//     <HiOutlineChartBar className="h-5 w-5" aria-hidden="true" />
+//   </div>
+// );
 
 const MARKETPLACE_PROFILE_TAB_ID = 'marketplace-tab-profile';
 const MARKETPLACE_MODEL_TAB_ID = 'marketplace-tab-model';
@@ -200,21 +203,21 @@ const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({ detai
       name: 'Market Intelligence Agent',
       category: 'Strategy',
       rating: 4.9,
-      description: 'Market Intelligence Agent ...',
+      description: 'Market Intelligence Agent',
     },
     {
       id: 2,
       name: 'Industry Trends Agent',
       category: 'Strategy',
       rating: 4.8,
-      description: 'Intelligence Agent ...',
+      description: 'Intelligence Agent',
     },
     {
       id: 3,
       name: 'Business Signals Agent',
       category: 'Strategy',
       rating: 4.7,
-      description: 'Intelligence Agent ...',
+      description: 'Intelligence Agent',
     },
   ];
 
@@ -439,56 +442,197 @@ const MarketplaceDetailsPanel: FC<{
   activeTab: MarketplaceDetailsTab;
   onTabChange: (tab: MarketplaceDetailsTab) => void;
   onClose?: () => void;
-}> = ({ details, activeTab, onTabChange }) => (
-  <div id={MARKETPLACE_AGENT_DETAILS_PANEL_ID} className="flex h-full flex-col bg-bg-default">
-    <div className="flex-1 overflow-y-auto">
-      <div className="sticky top-0 z-10 bg-bg-default pl-0 pr-spacing-lg py-spacing-lg">
-        {/* <div className="flex items-start justify-between gap-spacing-md mb-spacing-lg">
-          <div className="flex items-start gap-spacing-md flex-1">
-            <MarketplaceAgentIcon />
-            <div className="min-w-0 flex-1">
-              <p className="text-body-lg font-semibold text-text-primary">{agent.name}</p>
-              <p className="mt-spacing-xs text-body-sm text-text-secondary">{agent.description}</p>
-              <div className="mt-spacing-sm flex flex-wrap items-center gap-spacing-sm">
-                <MarketplaceChip label={agent.category} />
-                <MarketplaceRating value={agent.rating} />
-              </div>
+  onInstall?: () => void;
+  onUninstall?: () => void;
+}> = ({ agent, details, activeTab, onTabChange, onInstall, onUninstall }) => {
+  const handleUninstall = () => {
+    if (onUninstall) {
+      onUninstall();
+    }
+  };
+
+  const handleInstall = () => {
+    if (onInstall) {
+      onInstall();
+    }
+  };
+
+  return (
+    <div id={MARKETPLACE_AGENT_DETAILS_PANEL_ID} className="flex h-full flex-col bg-bg-default">
+      <div className="flex-1 overflow-y-auto">
+        <div className="sticky top-0 z-10 bg-bg-default px-spacing-md py-spacing-lg">
+          {/* Top Section: Category, Installed Badge, Rating, Price */}
+          <div className="flex items-center justify-between mb-spacing-md">
+            <div className="flex items-center gap-spacing-sm">
+              <span
+                className="inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium"
+                style={{
+                  backgroundColor:
+                    agent.category === 'HR'
+                      ? '#E8F5F3'
+                      : agent.category === 'Sales'
+                        ? '#FFF4E6'
+                        : agent.category === 'Finance'
+                          ? '#F3E8FF'
+                          : '#E8F5F3',
+                  color:
+                    agent.category === 'HR'
+                      ? '#115E59'
+                      : agent.category === 'Sales'
+                        ? '#92400E'
+                        : agent.category === 'Finance'
+                          ? '#5B21B6'
+                          : '#115E59',
+                }}
+              >
+                {agent.category}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-spacing-md">
+              {agent.isInstalled && (
+                <div className="flex items-center gap-spacing-xs text-success">
+                  <IoCheckmarkCircle className="h-4 w-4" aria-hidden="true" />
+                  <span className="text-body-sm font-medium">Installed</span>
+                </div>
+              )}
+              <MarketplaceRating value={agent.rating} />
+              <span className="text-body-sm text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full">
+                {agent.price}
+              </span>
             </div>
           </div>
-          <span className="rounded-md border border-border-default bg-bg-muted px-spacing-md py-spacing-xs text-body-sm font-medium text-text-secondary">
-            {agent.price}
-          </span>
-        </div> */}
-        <MarketplaceDetailsTabs activeTab={activeTab} onChange={onTabChange} />
-      </div>
-      <div className="pl-0 pr-spacing-lg pb-spacing-lg">
-        {activeTab === 'profile' ? (
-          <div
-            role="tabpanel"
-            id={MARKETPLACE_PROFILE_PANEL_ID}
-            aria-labelledby={MARKETPLACE_PROFILE_TAB_ID}
-          >
-            <MarketplaceProfileTab details={details} />
+
+          {/* Agent Name and Description */}
+          <div className="mb-spacing-md">
+            <h2 className="text-h3 font-semibold text-text-primary mb-spacing-sm">{agent.name}</h2>
+            <p className="text-body-md text-text-secondary">{agent.description}</p>
           </div>
-        ) : (
-          <div
-            role="tabpanel"
-            id={MARKETPLACE_MODEL_PANEL_ID}
-            aria-labelledby={MARKETPLACE_MODEL_TAB_ID}
-          >
-            <MarketplaceModelTab details={details} />
+
+          {/* Usage Stats and Action Button */}
+          <div className="flex items-center justify-between border-b border-b-border-default pb-spacing-md">
+            <div className="flex items-center gap-spacing-md">
+              <div className="flex items-center gap-spacing-xs text-text-secondary">
+                <LuUsers className="h-4 w-4" aria-hidden="true" />
+                <span className="text-body-sm">18,240</span>
+              </div>
+              <span className="text-body-sm text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full">
+                Workday
+              </span>
+              <span className="text-body-sm text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full">
+                SAP
+              </span>
+            </div>
+
+            {agent.isInstalled ? (
+              <button
+                type="button"
+                onClick={handleUninstall}
+                className="flex items-center gap-spacing-xs rounded-md border border-border-default bg-white px-spacing-md py-spacing-sm text-body-sm font-medium text-text-primary hover:bg-bg-hover transition-colors"
+              >
+                Uninstall
+                <IoArrowDown className="h-4 w-4 text-accent-teal" aria-hidden="true" />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleInstall}
+                className="flex items-center gap-spacing-xs rounded-md bg-accent-teal px-spacing-md py-spacing-sm text-body-sm font-medium text-white hover:bg-accent-teal-hover transition-colors"
+              >
+                Install
+                <IoArrowUp className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
           </div>
-        )}
+
+          <div className="mt-spacing-lg">
+            <MarketplaceDetailsTabs activeTab={activeTab} onChange={onTabChange} />
+          </div>
+        </div>
+
+        <div className="px-spacing-md">
+          {activeTab === 'profile' ? (
+            <div
+              role="tabpanel"
+              id={MARKETPLACE_PROFILE_PANEL_ID}
+              aria-labelledby={MARKETPLACE_PROFILE_TAB_ID}
+            >
+              <MarketplaceProfileTab details={details} />
+            </div>
+          ) : (
+            <div
+              role="tabpanel"
+              id={MARKETPLACE_MODEL_PANEL_ID}
+              aria-labelledby={MARKETPLACE_MODEL_TAB_ID}
+            >
+              <MarketplaceModelTab details={details} />
+            </div>
+          )}
+        </div>
       </div>
     </div>
-  </div>
-);
+  );
+};
 
-const AgentMarketplaceCard: FC<{
+// const AgentMarketplaceCard: FC<{
+//   agent: MarketplaceAgent;
+//   onSelect?: (agent: MarketplaceAgent) => void;
+//   isSelected?: boolean;
+// }> = ({ agent, onSelect, isSelected = false }) => {
+//   const handleSelect = () => {
+//     if (onSelect) {
+//       onSelect(agent);
+//     }
+//   };
+
+//   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+//     if (!onSelect) return;
+//     if (event.key === 'Enter' || event.key === ' ') {
+//       event.preventDefault();
+//       onSelect(agent);
+//     }
+//   };
+
+//   return (
+//     <div
+//       className={`rounded-lg border bg-bg-elevated p-spacing-md transition-all ${
+//         isSelected ? 'border-border-focus bg-bg-muted' : 'border-border-default'
+//       } ${onSelect ? 'cursor-pointer hover:border-border-focus hover:shadow-sm' : ''}`}
+//       role={onSelect ? 'button' : undefined}
+//       tabIndex={onSelect ? 0 : undefined}
+//       aria-label={onSelect ? `Open ${agent.name} details` : undefined}
+//       onClick={handleSelect}
+//       onKeyDown={handleKeyDown}
+//     >
+//       <div className="flex items-start justify-between gap-spacing-sm mb-spacing-md">
+//         <div className="flex min-w-0 items-start gap-spacing-sm flex-1">
+//           <MarketplaceAgentIcon />
+//           <div className="min-w-0 flex-1">
+//             <p className="text-body-md font-semibold text-text-primary">{agent.name}</p>
+//             <p className="mt-spacing-xs text-body-sm text-text-secondary line-clamp-2">
+//               {agent.description}
+//             </p>
+//           </div>
+//         </div>
+//         <span className="rounded-md border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper font-medium text-text-secondary whitespace-nowrap">
+//           {agent.price}
+//         </span>
+//       </div>
+//       <div className="flex items-center gap-spacing-sm">
+//         <MarketplaceChip label={agent.category} />
+//         <MarketplaceRating value={agent.rating} />
+//       </div>
+//     </div>
+//   );
+// };
+
+const AgentMarketplaceCompactCard: FC<{
   agent: MarketplaceAgent;
   onSelect?: (agent: MarketplaceAgent) => void;
   isSelected?: boolean;
-}> = ({ agent, onSelect, isSelected = false }) => {
+  showInstallButton?: boolean;
+  onInstall?: () => void;
+}> = ({ agent, onSelect, isSelected = false, showInstallButton = false, onInstall }) => {
   const handleSelect = () => {
     if (onSelect) {
       onSelect(agent);
@@ -503,52 +647,112 @@ const AgentMarketplaceCard: FC<{
     }
   };
 
+  const handleInstallClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onInstall) {
+      onInstall();
+    }
+  };
+
   return (
     <div
-      className={`rounded-lg border bg-bg-elevated p-spacing-md transition-all ${
-        isSelected ? 'border-border-focus bg-bg-muted' : 'border-border-default'
-      } ${onSelect ? 'cursor-pointer hover:border-border-focus hover:shadow-sm' : ''}`}
+      className={`rounded-lg border bg-white p-spacing-md transition-all ${
+        isSelected ? 'border-accent-teal shadow-sm' : 'border-border-default'
+      } ${onSelect ? 'cursor-pointer hover:border-accent-teal hover:shadow-sm' : ''}`}
       role={onSelect ? 'button' : undefined}
       tabIndex={onSelect ? 0 : undefined}
       aria-label={onSelect ? `Open ${agent.name} details` : undefined}
       onClick={handleSelect}
       onKeyDown={handleKeyDown}
     >
-      <div className="flex items-start justify-between gap-spacing-sm mb-spacing-md">
-        <div className="flex min-w-0 items-start gap-spacing-sm flex-1">
-          <MarketplaceAgentIcon />
-          <div className="min-w-0 flex-1">
-            <p className="text-body-md font-semibold text-text-primary">{agent.name}</p>
-            <p className="mt-spacing-xs text-body-sm text-text-secondary line-clamp-2">
-              {agent.description}
-            </p>
-          </div>
-        </div>
-        <span className="rounded-md border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper font-medium text-text-secondary whitespace-nowrap">
-          {agent.price}
+      {/* Category Chip at top */}
+      <div className="mb-spacing-sm">
+        <span
+          className="inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium"
+          style={{
+            backgroundColor:
+              agent.category === 'HR'
+                ? '#E8F5F3'
+                : agent.category === 'Sales'
+                  ? '#FFF4E6'
+                  : agent.category === 'Finance'
+                    ? '#F3E8FF'
+                    : '#E8F5F3',
+            color:
+              agent.category === 'HR'
+                ? '#115E59'
+                : agent.category === 'Sales'
+                  ? '#92400E'
+                  : agent.category === 'Finance'
+                    ? '#5B21B6'
+                    : '#115E59',
+          }}
+        >
+          {agent.category}
         </span>
       </div>
-      <div className="flex items-center gap-spacing-sm">
-        <MarketplaceChip label={agent.category} />
-        <MarketplaceRating value={agent.rating} />
+
+      {/* Agent Name */}
+      <h4 className="text-body-md font-semibold text-text-primary mb-spacing-xs">{agent.name}</h4>
+
+      {/* Description */}
+      <p className="text-body-sm text-text-secondary line-clamp-2 mb-spacing-md">
+        {agent.description}
+      </p>
+
+      {/* Footer: Rating, Price, and Install Button */}
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-spacing-md">
+          <MarketplaceRating value={agent.rating} />
+          <span className="text-body-sm text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full">
+            {agent.price === 'FREE' ? 'FREE' : agent.price}
+          </span>
+        </div>
+
+        {showInstallButton && (
+          <button
+            type="button"
+            onClick={handleInstallClick}
+            className="flex items-center gap-spacing-xs text-body-sm font-medium text-accent-teal hover:text-accent-teal-hover transition-colors"
+          >
+            Install
+            <IoArrowUp className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   );
 };
 
-const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
-  onBack,
-  embedded = false,
-}) => {
+const AgentMarketplacePanel: FC<{
+  onBack: () => void;
+  embedded?: boolean;
+  showHeader?: boolean;
+  headerVariant?: 'full' | 'compact';
+}> = ({ onBack, embedded = false, showHeader = true, headerVariant = 'compact' }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
     MARKETPLACE_AGENTS[0]?.id ?? null
   );
   const [activeDetailTab, setActiveDetailTab] = useState<MarketplaceDetailsTab>('profile');
+  const [installedAgentIds, setInstalledAgentIds] = useState<Set<string>>(
+    new Set(MARKETPLACE_AGENTS.filter((agent) => agent.isInstalled).map((agent) => agent.id))
+  );
+
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
+  // Update agents with dynamic installation status
+  const agentsWithInstallStatus = useMemo(
+    () =>
+      MARKETPLACE_AGENTS.map((agent) => ({
+        ...agent,
+        isInstalled: installedAgentIds.has(agent.id),
+      })),
+    [installedAgentIds]
+  );
+
   const installedAgents = useMemo(() => {
-    let agents = MARKETPLACE_AGENTS.filter((agent) => agent.isInstalled);
+    let agents = agentsWithInstallStatus.filter((agent) => agent.isInstalled);
 
     if (normalizedQuery) {
       agents = agents.filter((agent) => {
@@ -558,10 +762,10 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
     }
 
     return agents;
-  }, [normalizedQuery]);
+  }, [normalizedQuery, agentsWithInstallStatus]);
 
   const recommendedAgents = useMemo(() => {
-    let agents = MARKETPLACE_AGENTS.filter((agent) => !agent.isInstalled);
+    let agents = agentsWithInstallStatus.filter((agent) => !agent.isInstalled);
 
     if (normalizedQuery) {
       agents = agents.filter((agent) => {
@@ -571,12 +775,13 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
     }
 
     return agents;
-  }, [normalizedQuery]);
+  }, [normalizedQuery, agentsWithInstallStatus]);
 
   const selectedAgent = useMemo(
-    () => MARKETPLACE_AGENTS.find((agent) => agent.id === selectedAgentId) ?? null,
-    [selectedAgentId]
+    () => agentsWithInstallStatus.find((agent) => agent.id === selectedAgentId) ?? null,
+    [selectedAgentId, agentsWithInstallStatus]
   );
+
   const selectedDetails = useMemo(
     () => (selectedAgent ? buildMarketplaceDetails(selectedAgent) : null),
     [selectedAgent]
@@ -599,33 +804,58 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
     setActiveDetailTab('profile');
   };
 
+  const handleInstall = (agentId: string) => {
+    setInstalledAgentIds((prev) => new Set(prev).add(agentId));
+  };
+
+  const handleUninstall = (agentId: string) => {
+    setInstalledAgentIds((prev) => {
+      const newSet = new Set(prev);
+      newSet.delete(agentId);
+      return newSet;
+    });
+  };
+
   return (
     <div
       className={`h-[98%] min-h-0 flex flex-col overflow-hidden bg-bg-default font-sans p-[32px] ${
         embedded ? '' : 'border border-[var(--color-border-light)] rounded-[12px]'
       }`}
     >
-      <div className="border-b-2 border-[var(--color-brand-teal)] bg-bg-default pl-0 pr-spacing-md pb-spacing-md pt-spacing-md">
-        <div className="flex items-center gap-spacing-md">
-          <button
-            type="button"
-            onClick={onBack}
-            aria-label="Back"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
-          >
-            <IoArrowBackOutline className="h-5 w-5" aria-hidden />
-          </button>
-          <h1 className="heading-section">Marketplace</h1>
-          <span
-            className="tag-label rounded-md bg-bg-muted px-spacing-sm py-spacing-xs"
-            aria-hidden
-          >
-            Reinvention Examples
-          </span>
+      {showHeader && headerVariant === 'full' && (
+        <div className="border-b-2 border-[var(--color-brand-teal)] bg-bg-default pl-0 pr-spacing-md pb-spacing-md pt-spacing-md">
+          <div className="flex items-center gap-spacing-md">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back"
+              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
+            >
+              <IoArrowBackOutline className="h-5 w-5" aria-hidden />
+            </button>
+            <h1 className="heading-section">Marketplace</h1>
+            <span
+              className="tag-label rounded-md bg-bg-muted px-spacing-sm py-spacing-xs"
+              aria-hidden
+            >
+              Reinvention Examples
+            </span>
+          </div>
         </div>
-      </div>
+      )}
 
-      <div className={`flex flex-1 pt-[16px] ${embedded ? 'overflow-hidden' : 'overflow-auto'}`}>
+      {showHeader && headerVariant === 'compact' && (
+        <div className="border-b border-border-muted bg-bg-default py-spacing-md">
+          <div className="flex flex-col">
+            <h1 className="text-body-xl font-semibold text-text-primary">Marketplace</h1>
+            <h2 className="text-body-sm text-text-secondary">Define next move</h2>
+          </div>
+        </div>
+      )}
+
+      <div
+        className={`flex flex-1 ${showHeader ? 'pt-[16px]' : ''} ${embedded ? 'overflow-hidden' : 'overflow-auto'}`}
+      >
         {/* Left Panel - Agent List */}
         <div className="flex flex-col w-[380px] border-r border-border-muted bg-bg-muted/30">
           {/* Search and Filter Bar */}
@@ -653,9 +883,7 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
           <div className="flex-1 overflow-y-auto">
             {/* Installed Agents Section */}
             <div className="pl-0 pr-spacing-md py-spacing-md">
-              <h3 className="text-body-sm font-semibold text-text-primary mb-spacing-sm">
-                Installed Agent
-              </h3>
+              <h3 className="text-body-sm text-text-primary mb-spacing-sm">Installed Agent</h3>
               <div className="space-y-spacing-sm">
                 {installedAgents.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
@@ -663,11 +891,12 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
                   </div>
                 ) : (
                   installedAgents.map((agent) => (
-                    <AgentMarketplaceCard
+                    <AgentMarketplaceCompactCard
                       key={agent.id}
                       agent={agent}
                       onSelect={handleSelectAgent}
                       isSelected={agent.id === selectedAgentId}
+                      showInstallButton={false}
                     />
                   ))
                 )}
@@ -676,9 +905,7 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
 
             {/* Recommended Agents Section */}
             <div className="pl-0 pr-spacing-md py-spacing-md border-t border-border-muted">
-              <h3 className="text-body-sm font-semibold text-text-primary mb-spacing-sm">
-                Recommended Agents
-              </h3>
+              <h3 className="text-body-sm text-text-primary mb-spacing-sm">Recommended Agents</h3>
               <div className="space-y-spacing-sm">
                 {recommendedAgents.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
@@ -686,11 +913,13 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
                   </div>
                 ) : (
                   recommendedAgents.map((agent) => (
-                    <AgentMarketplaceCard
+                    <AgentMarketplaceCompactCard
                       key={agent.id}
                       agent={agent}
                       onSelect={handleSelectAgent}
                       isSelected={agent.id === selectedAgentId}
+                      showInstallButton={true}
+                      onInstall={() => handleInstall(agent.id)}
                     />
                   ))
                 )}
@@ -707,6 +936,8 @@ const AgentMarketplacePanel: FC<{ onBack: () => void; embedded?: boolean }> = ({
               details={selectedDetails}
               activeTab={activeDetailTab}
               onTabChange={setActiveDetailTab}
+              onInstall={() => handleInstall(selectedAgent.id)}
+              onUninstall={() => handleUninstall(selectedAgent.id)}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-text-secondary">

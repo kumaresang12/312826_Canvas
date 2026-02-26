@@ -1,4 +1,4 @@
-import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
+import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
@@ -27,6 +27,12 @@ import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
+
+const AGENT_OPTIONS: DropdownOption[] = [
+  { id: 'Agent', label: 'Agent', value: 'Agent' },
+  { id: 'Plan', label: 'Plan', value: 'Plan' },
+  { id: 'Ask', label: 'Ask', value: 'Ask' },
+];
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -77,7 +83,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
   const { setConversationTitle } = useConversationTitle();
-  const { document: flowDocument, setDocument } = useStrategyFlowStore();
+  const { document: storeDocument, setDocument, updateDocument } = useStrategyFlowStore();
+  const storeDocumentRef = useRef(storeDocument);
+  storeDocumentRef.current = storeDocument;
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
     null
   );
@@ -96,6 +104,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -112,18 +121,34 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     conversationTitleDetectedRef.current = false;
   }, [chatSessionId]);
 
-  // Handle ConversationTitle detection - set title and initialize journey flow document
+  // Handle ConversationTitle detection: set tab title; only replace canvas doc when we don't have data yet (retain until next emit)
   const handleConversationTitleDetected = useCallback(
     (title: string) => {
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
 
       setConversationTitle(title);
-      if (!flowDocument || flowDocument.steps.length === 0) {
+      const current = storeDocumentRef.current;
+      const hasCanvasData =
+        current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
+      if (hasCanvasData) {
+        updateDocument((prev) =>
+          prev
+            ? {
+                ...prev,
+                workflow: {
+                  ...prev.workflow,
+                  id: prev.workflow?.id ?? 'workflow',
+                  title,
+                },
+              }
+            : prev
+        );
+      } else {
         setDocument(getInitializingJourneyDocument(title));
       }
     },
-    [setConversationTitle, setDocument, flowDocument]
+    [setConversationTitle, setDocument, updateDocument]
   );
 
   // Global thinking loader when Generate PPT (or other tools) is running
@@ -157,6 +182,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       const id = setInterval(scrollToBottom, 120);
       return () => clearInterval(id);
     }
+    return undefined;
   }, [messages, isStreaming]);
 
   const handleRefreshChat = () => {
@@ -914,6 +940,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
+              <Dropdown
+                options={AGENT_OPTIONS}
+                value={selectedAgent}
+                onChange={(value) => setSelectedAgent(value)}
+                disabled={isLoading || isStreaming || isToolLockActive}
+                size="sm"
+                dropdownDirection="auto"
+                className="w-auto"
+              />
               <BrainModelMenu
                 value={selectedModel}
                 onChange={setSelectedModel}

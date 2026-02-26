@@ -8,7 +8,7 @@ import xIcon from '../icons/x.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
-import AgentMarketplacePanel from './AgentMarketplacePanel';
+import AgentMarketplaceGrid from './AgentMarketplaceGrid';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
@@ -22,6 +22,8 @@ import StepUsers from './StepUsers';
 interface StepsListProps {
   selectedStepId?: string | null;
   onStepSelect?: (step: StrategyFlowStep) => void;
+  /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
+  collapsed?: boolean;
 }
 
 /**
@@ -33,6 +35,7 @@ interface StepsListProps {
 const StepsList: FC<StepsListProps> = ({
   selectedStepId: _selectedStepId,
   onStepSelect: _onStepSelect,
+  collapsed = false,
 }: StepsListProps) => {
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
@@ -222,49 +225,33 @@ const StepsList: FC<StepsListProps> = ({
     };
   }, [handlePointerMove, handlePointerUp]);
 
-  return (
-    <div
-      className="flex flex-col h-full w-full bg-white"
-      style={{ height: `${stepsListHeightVh}vh` }}
-    >
-      <div
-        className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
-        style={{ height: '1px' }}
-        onPointerDown={handleStepsListDragStart}
-        aria-label="Resize steps list"
-      />
-      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
-        <div className="flex items-center justify-between gap-2 pt-2">
-          <div className="flex items-center gap-2">
-            <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-            <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-4">
-              {overviewFormData?.stepName?.trim()
-                ? overviewFormData.stepName
-                : step
-                  ? getStepDisplayTitle(step)
-                  : ''}
-            </div>
+  const headerBlock = (
+    <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
+      <div className="flex items-center justify-between gap-2 pt-2">
+        <div className="flex items-center gap-2">
+          <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
+          <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-4">
+            {overviewFormData?.stepName?.trim()
+              ? overviewFormData.stepName
+              : step
+                ? getStepDisplayTitle(step)
+                : ''}
           </div>
+        </div>
 
-          <div className="flex items-center gap-2">
-            {activeTab === 'agent' && (
-              <button
-                type="button"
-                onClick={() => {
-                  // Open marketplace in a new tab
-                  window.dispatchEvent(
-                    new CustomEvent('open-marketplace', {
-                      detail: { tabId: `marketplace-${Date.now()}` },
-                    })
-                  );
-                }}
-                className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
-                style={{ fontFamily: 'Graphik' }}
-              >
-                Explore Agents
-              </button>
-            )}
+        <div className="flex items-center gap-2">
+          {activeTab === 'agent' && !collapsed && (
+            <button
+              type="button"
+              onClick={() => setShowAgentMarketplace(true)}
+              className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
+              style={{ fontFamily: 'Graphik' }}
+            >
+              Explore Agents
+            </button>
+          )}
 
+          {!collapsed && (
             <button
               type="button"
               onClick={handleSave}
@@ -272,21 +259,39 @@ const StepsList: FC<StepsListProps> = ({
             >
               Save
             </button>
+          )}
 
-            <button
-              type="button"
-              onClick={() => {
-                // Clear only the step selection so StepsList closes its detail view
-                setContentProps?.(undefined);
-              }}
-              aria-label="Close step list"
-              className="flex items-center justify-center w-8 h-8 rounded-[4px] border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
-            >
-              <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setContentProps?.(undefined);
+            }}
+            aria-label="Close step list"
+            className="flex items-center justify-center w-8 h-8 rounded-[4px] border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+          >
+            <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
+          </button>
         </div>
       </div>
+    </div>
+  );
+
+  if (collapsed) {
+    return <div className="flex flex-col h-full w-full bg-white flex-1">{headerBlock}</div>;
+  }
+
+  return (
+    <div
+      className="flex flex-col h-full w-full bg-white flex-1"
+      // style={{ height: `${stepsListHeightVh}vh` }}
+    >
+      <div
+        className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
+        style={{ height: '1px' }}
+        onPointerDown={handleStepsListDragStart}
+        aria-label="Resize steps list"
+      />
+      {headerBlock}
 
       <div className="flex-1 flex min-h-0">
         {/* Left vertical tabs */}
@@ -302,7 +307,7 @@ const StepsList: FC<StepsListProps> = ({
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">
-                <AgentMarketplacePanel onBack={() => setShowAgentMarketplace(false)} embedded />
+                <AgentMarketplaceGrid onBack={() => setShowAgentMarketplace(false)} />
               </div>
             ) : (
               renderConfigContent()

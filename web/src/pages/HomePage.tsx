@@ -23,9 +23,9 @@ type Slide = { key: string; title: string; tagline: string; features: Feature[] 
 
 const slides: Slide[] = [
   {
-    key: 'technology',
-    title: 'Technology',
-    tagline: "WHAT'S NEXT.",
+    key: 'strategy',
+    title: 'Strategy',
+    tagline: "SEE WHAT'S NEXT. FIRST.",
     features: [
       {
         text: 'Identify the ',
@@ -42,8 +42,8 @@ const slides: Slide[] = [
   },
   {
     key: 'delivery',
-    title: 'Technology',
-    tagline: 'The Future of Work',
+    title: 'Delivery',
+    tagline: 'THE FUTURE OF WORK, REINVENTED.',
     features: [
       { text: 'Design ', highlight: 'end-to-end solution architectures', suffix: ' in minutes' },
       { text: 'Build ', highlight: 'real applications, AI agents,', suffix: ' and workflows' },
@@ -52,8 +52,8 @@ const slides: Slide[] = [
   },
   {
     key: 'execution',
-    title: 'Technology',
-    tagline: 'Continuously. Everywhere.',
+    title: 'Execution',
+    tagline: 'REINVENT CONTINUOUSLY. REINVENT EVERYWHERE.',
     features: [
       {
         text: 'Find other clients ',
@@ -200,9 +200,7 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div
-      className="relative w-full overflow-hidden bg-bg-default flex flex-col min-h-0 h-full"
-    >
+    <div className="relative w-full overflow-hidden bg-bg-default flex flex-col min-h-0 h-full">
       {isFullscreenLoading && (
         <div
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
