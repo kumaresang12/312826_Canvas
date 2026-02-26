@@ -6,7 +6,6 @@ import {
   ReactFlow,
   useReactFlow,
   useViewport,
-  ViewportPortal,
   type EdgeTypes,
   type Node,
   type NodeChange,
@@ -57,21 +56,48 @@ const edgeTypes: EdgeTypes = {
   singleLine: SingleLineEdge as EdgeTypes['singleLine'],
 };
 
-/** Calls fitView after node list changes (e.g. after load) so Start/Finish and all steps are visible. */
-function FitViewAfterLoad({ nodeCount }: { nodeCount: number }) {
-  const { fitView } = useReactFlow();
+const INITIAL_VIEW_PADDING = 24;
+
+/** Calls fitView after node list changes (e.g. after load). When flow has phases, first render aligns the first phase to the left and vertically centered. */
+function FitViewAfterLoad({
+  nodeCount,
+  phaseCount,
+  firstPhaseHeight = 0,
+}: {
+  nodeCount: number;
+  phaseCount: number;
+  firstPhaseHeight?: number;
+}) {
+  const { fitView, setViewport } = useReactFlow();
   const prevCountRef = useRef(nodeCount);
+  const hasAlignedPhasesRef = useRef(false);
+
   useEffect(() => {
+    if (nodeCount === 0) return;
     if (nodeCount !== prevCountRef.current) {
       prevCountRef.current = nodeCount;
       const id = setTimeout(() => {
-        // minZoom: when flow is wider than canvas, don't shrink below this so user can pan (scroll) to see the rest
-        fitView({ padding: 0.2, maxZoom: 1, minZoom: 0.25, duration: 0 });
+        if (phaseCount > 0 && !hasAlignedPhasesRef.current) {
+          hasAlignedPhasesRef.current = true;
+          const container =
+            document.querySelector('.journey-flow-view') ?? document.documentElement;
+          const containerHeight = container.clientHeight ?? window.innerHeight;
+          const height = firstPhaseHeight > 0 ? firstPhaseHeight : 540;
+          const y = Math.max(INITIAL_VIEW_PADDING, containerHeight / 2 - height / 2);
+          setViewport({
+            x: INITIAL_VIEW_PADDING,
+            y,
+            zoom: 1,
+          });
+        } else {
+          if (phaseCount === 0) hasAlignedPhasesRef.current = false;
+          fitView({ padding: 0.2, maxZoom: 1, minZoom: 0.25, duration: 0 });
+        }
       }, 100);
       return () => clearTimeout(id);
     }
     return undefined;
-  }, [nodeCount, fitView]);
+  }, [nodeCount, phaseCount, firstPhaseHeight, fitView, setViewport]);
   return null;
 }
 
@@ -147,7 +173,7 @@ function PhaseBackgroundsPortal({
             flexDirection: 'column',
           }}
         >
-          <div className="journey-flow-phase-node__header">
+          <div className="journey-flow-phase-node__header" style={{ backgroundColor: '#fff' }}>
             <div className="journey-flow-phase-node__label-row">
               <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
             </div>
@@ -458,10 +484,29 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
 
   return (
     <div className="journey-flow-view">
-      {/* Phase backgrounds: rendered behind the flow so edges are visible (see PhaseBackgroundsPortal) */}
-      {phaseBackgrounds.length > 0 && (
-        <div ref={setPhaseLayerRef} className="journey-flow-phase-layer" aria-hidden />
-      )}
+      {/* Document title: fixed at top-left of canvas */}
+      {phaseBackgrounds.length > 0 &&
+        conversationTitle != null &&
+        conversationTitle.trim() !== '' && (
+          <div
+            className="journey-flow-document-title"
+            style={{
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              zIndex: 10,
+              pointerEvents: 'none',
+              padding: '12px 16px',
+            }}
+            aria-hidden
+          >
+            <h1 className="journey-flow-document-title__heading">
+              <span className="journey-flow-document-title__first-word">
+                {conversationTitle.trim()}
+              </span>
+            </h1>
+          </div>
+        )}
       {/* SVG defs: circle at source, arrow at target (thin edge, same line) */}
       <svg aria-hidden="true" className="journey-flow-edge-markers-defs">
         <defs>
@@ -505,35 +550,30 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         proOptions={{ hideAttribution: true }}
         className="journey-flow-react-flow"
       >
-        {phaseBackgrounds.length > 0 &&
-          conversationTitle != null &&
-          conversationTitle.trim() !== '' && (
-            <ViewportPortal>
-              <div
-                className="journey-flow-document-title"
-                style={{
-                  position: 'absolute',
-                  left: 0,
-                  top: -52,
-                  zIndex: 1,
-                  pointerEvents: 'none',
-                }}
-                aria-hidden
-              >
-                <h1 className="journey-flow-document-title__heading">
-                  <span className="journey-flow-document-title__first-word">
-                    {conversationTitle.trim()}
-                  </span>
-                </h1>
-              </div>
-            </ViewportPortal>
-          )}
         {phaseBackgrounds.length > 0 && (
           <PhaseBackgroundsPortal phaseBackgrounds={phaseBackgrounds} mountRef={phaseLayerRef} />
         )}
-        <FitViewAfterLoad nodeCount={nodes.length} />
+        <FitViewAfterLoad
+          nodeCount={nodes.length}
+          phaseCount={phaseBackgrounds.length}
+          firstPhaseHeight={phaseBackgrounds[0]?.height}
+        />
         <FitViewWhenStepConfigOpened />
-        <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={16}
+          size={2}
+          color="rgba(156, 163, 175, 0.4)"
+          style={{ zIndex: -2 }}
+        />
+        {phaseBackgrounds.length > 0 && (
+          <div
+            ref={setPhaseLayerRef}
+            className="journey-flow-phase-layer"
+            aria-hidden
+            style={{ zIndex: -1 }}
+          />
+        )}
         <Controls showInteractive={false} />
       </ReactFlow>
     </div>
