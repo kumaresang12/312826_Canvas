@@ -425,7 +425,7 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
     """
     events: List[str] = []
     try:
-    #     # Persist the event in-memory for later use by handleIHResponse
+        # Persist the event in-memory for later use by handleIHResponse
         state["workflow_step_generation_complete"] = event_data
         # Optionally emit a lightweight system event to the frontend
         system_evt = {"type": "system_generated", "metadata": {"event": "workflow_step_generation_complete", "total_steps": event_data.get("total_steps")}}
@@ -682,6 +682,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     if event_type == "journey_run_completed":
         return handle_journey_run_completed(event_data, state, context)
     
+    if event_type == "conversation_title":
+        return handle_conversation_title(event_data, state, context)
+    
     if event_type == "workflow_step_generation_complete":
         return handle_workflow_step_generation_complete(event_data, state, context)
     if event_type == "content":
@@ -791,5 +794,95 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
     # Track model if present
     if "model" in event_data and not state.get("model_used"):
         state["model_used"] = event_data.get("model")
+
+    return events, state
+
+
+def _escape_field_value(val: str) -> str:
+    if val is None:
+        return ""
+    # simple XML attribute escaping
+    return (
+        str(val)
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+        .replace("'", "&apos;")
+    )
+
+
+def handle_conversation_title(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Handle incoming conversation_title events.
+
+    Expected payloads look like:
+    {"type": "conversation_title", "title": "Apex Angular to React Migration", "message": "Conversation title: ..."}
+
+    Saves the title (via `update_chat_session_title` if provided), optionally logs it,
+    and emits a `content` SSE containing the HIDDEN field expected by the frontend.
+    """
+    events: List[str] = []
+    try:
+        # Prefer explicit title field, fallback to parsing message
+        title = event_data.get("conversation_title") or ""
+        if not title:
+            msg = event_data.get("message") or ""
+            # try to parse after colon
+            if isinstance(msg, str) and ":" in msg:
+                try:
+                    _, rest = msg.split(":", 1)
+                    title = rest.strip()
+                except Exception:
+                    title = msg.strip()
+
+        if title:
+            # persist update via context helper if available
+            update_chat_title = context.get("update_chat_session_title")
+            log_fn = context.get("log_conversation_message")
+            try:
+                if callable(update_chat_title):
+                    # prefer passing typed chat id when possible
+                    try:
+                        chat_id = _to_uuid(context.get("chat_id"))
+                    except Exception:
+                        chat_id = context.get("chat_id")
+                    try:
+                        update_chat_title(str(chat_id), title)
+                    except Exception:
+                        # try without coercion if first call fails
+                        try:
+                            update_chat_title(context.get("chat_id"), title)
+                        except Exception:
+                            logger.exception("Failed to update chat session title from conversation_title event")
+
+                # Optionally log the title as a conversation/system message
+                if callable(log_fn):
+                    try:
+                        log_fn(
+                            chat_id=context.get("chat_id"),
+                            project_id=context.get("project_id"),
+                            tenant_id=context.get("tenant_id"),
+                            user_id=context.get("user_id"),
+                            message=title,
+                            raw_message=json.dumps(event_data),
+                            role="System",
+                            message_type="conversation_title",
+                            model_used=context.get("model_used"),
+                            minio_bucket_name=context.get("minio_bucket_name"),
+                            document_path=context.get("document_path"),
+                        )
+                    except Exception:
+                        logger.exception("Failed to log conversation title")
+
+            except Exception:
+                logger.exception("Error persisting conversation title")
+
+            # Emit the hidden field as content for FE
+            escaped = _escape_field_value(title)
+            field_xml = f'<field name="ConversationTitle" type="HIDDEN" value="{escaped}"/>'
+            events.append(_make_sse({"type": "content", "content": field_xml}))
+
+    except Exception:
+        logger.exception("Error handling conversation_title event")
 
     return events, state
