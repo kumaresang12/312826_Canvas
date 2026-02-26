@@ -515,7 +515,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {hasContent && <p className="app-chat__message-text">{message.content}</p>}
           {hasFileUploads && (
             <div className="fileBubbles">
-              {message.fileUploads!.map((f, i) => (
+              {(message.fileUploads ?? []).map((f, i) => (
                 <div className="fileBubble" key={`${f.fileName}-${i}`}>
                   <img
                     className="fileBubble__icon"

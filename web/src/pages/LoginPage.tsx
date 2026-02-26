@@ -89,7 +89,7 @@ const LoginPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="login-page__right login-card-wrapper flex w-full items-center justify-center py-spacing-lg lg:w-auto">
+          <div className="login-page__right login-card-wrapper flex w-full items-center justify-center py-spacing-lg ">
             <div className="login-card-content relative">
               <div className="mb-spacing-xl">
                 <Typography variant="h2" className="login-card-title">
