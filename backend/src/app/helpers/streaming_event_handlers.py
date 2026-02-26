@@ -57,6 +57,7 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
 
 def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
+    print("\n\n\n\nJOURNEY BUILDING CONTEXT EVENT RECEIVED:\n\n\n", event_data)
     try:
         current_step = int(event_data.get("current_step", 0))
     except Exception:
@@ -115,57 +116,60 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                             jid_uuid = UUID(str(existing_jid)) if existing_jid else None
                         except Exception:
                             jid_uuid = existing_jid
-                        try:
-                            res = append_or_create(
-                                journey_id=jid_uuid,
-                                project_id=context.get("project_id"),
-                                step_obj=step_obj,
-                                insert_index=current_step,
-                            )
-                            try:
-                                if isinstance(res, tuple) and res[1]:
-                                    events.append(_make_sse(res[1]))
-                                    try:
-                                        # mark that a journey_created event was received so downstream
-                                        # IH post-processing knows to persist journeyJson
-                                        state["journey_created_event_received"] = True
-                                    except Exception:
-                                        pass
-                            except Exception:
-                                logger.debug("No system event returned from append_or_create_draft or failed to emit it")
-                        except Exception as e:
-                            logger.exception("append_or_create_draft raised while appending to existing journey %s", existing_jid)
-                        else:
-                            logger.debug("append_or_create_draft completed for journey %s", existing_jid)
+                        # Persisting drafts from `journey_building_context` is suppressed.
+                        # The following call to `append_or_create_draft` is intentionally commented
+                        # out to ensure only `agentic_metadata` saves journey drafts.
+                        # res = append_or_create(
+                        #     journey_id=jid_uuid,
+                        #     project_id=context.get("project_id"),
+                        #     step_obj=step_obj,
+                        #     insert_index=current_step,
+                        # )
+                        # if isinstance(res, tuple) and res[1]:
+                        #     # events.append(_make_sse(res[1]))
+                        #     try:
+                        #         state["journey_created_event_received"] = True
+                        #     except Exception:
+                        #         pass
+                        logger.debug("append_or_create_draft call suppressed in journey_building_context (existing journey)")
+                        # except Exception as e:
+                        #     logger.exception("append_or_create_draft raised while appending to existing journey %s", existing_jid)
+                        # else:
+                        #     logger.debug("append_or_create_draft completed for journey %s", existing_jid)
                         
             # If still no journey id, create a new one
             if not state.get("journey_building_journey_id"):
-                # coerce chat_id to UUID when possible
-                chat_id_param = _to_uuid(context.get("chat_id"))
-                res = persist_flow_json_and_emit_event(
-                    chat_id=cast(UUID, chat_id_param),
-                    project_id=context.get("project_id"),
-                    flow_json={"steps": [step_obj]},
-                )
-                jid = None
-                sys_event = None
-                if isinstance(res, (list, tuple)) and len(res) >= 2:
-                    jid, sys_event = res[0], res[1]
-                else:
-                    jid = res
-                logger.debug("persist_flow_json_and_emit_event returned jid=%s", jid)
-                if jid:
-                    created_jid = str(jid)
-                    state["journey_building_journey_id"] = created_jid
-                    try:
-                        if sys_event:
-                            events.append(_make_sse(sys_event))
-                            try:
-                                state["journey_created_event_received"] = True
-                            except Exception:
-                                pass
-                    except Exception:
-                        logger.debug("Failed to append persist_flow_json_and_emit_event system event")
+                logger.info("No existing journey ID found. Creating a new journey (suppressed in journey_building_context).")
+                # Persisting a full journey from `journey_building_context` is suppressed.
+                # The call to `persist_flow_json_and_emit_event` is intentionally commented
+                # out so only `agentic_metadata` will create/update journey drafts.
+                # chat_id_param = _to_uuid(context.get("chat_id"))
+                # res = persist_flow_json_and_emit_event(
+                #     chat_id=cast(UUID, chat_id_param),
+                #     project_id=context.get("project_id"),
+                #     flow_json={"steps": [step_obj]},
+                # )
+                # jid = None
+                # sys_event = None
+                # if isinstance(res, (list, tuple)) and len(res) >= 2:
+                #     jid, sys_event = res[0], res[1]
+                # else:
+                #     jid = res
+                # logger.debug("persist_flow_json_and_emit_event returned jid=%s", jid)
+                # if jid:
+                #     created_jid = str(jid)
+                #     state["journey_building_journey_id"] = created_jid
+                #     logger.info("New journey created with ID: %s (system event suppressed in journey_building_context)", created_jid)
+                #     try:
+                #         if sys_event:
+                #             logger.debug("persist_flow_json_and_emit_event returned system event (suppressed): %s", sys_event)
+                #             try:
+                #                 state["journey_created_event_received"] = True
+                #             except Exception:
+                #                 pass
+                #     except Exception:
+                #         logger.debug("Failed to handle persist_flow_json_and_emit_event system event")
+                logger.debug("persist_flow_json_and_emit_event call suppressed in journey_building_context (new journey)")
         except Exception as e:
             logger.error("persist_flow_json_and_emit_event failed while creating initial journey: %s", e, exc_info=True)
     else:
@@ -181,24 +185,25 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
                     jid_uuid = jid_val
 
                 try:
-                    res = append_or_create(
-                        journey_id=jid_uuid,
-                        project_id=context.get("project_id"),
-                        step_obj=step_obj,
-                        insert_index=current_step,
-                    )
-                    try:
-                        if isinstance(res, tuple) and res[1]:
-                            events.append(_make_sse(res[1]))
-                            try:
-                                state["journey_created_event_received"] = True
-                            except Exception:
-                                pass
-                    except Exception:
-                        logger.debug("No system event returned from append_or_create_draft or failed to emit it")
+                    # Persisting drafts from `journey_building_context` is suppressed.
+                    # The following call to `append_or_create_draft` is intentionally commented
+                    # out to ensure only `agentic_metadata` saves journey drafts.
+                    # res = append_or_create(
+                    #     journey_id=jid_uuid,
+                    #     project_id=context.get("project_id"),
+                    #     step_obj=step_obj,
+                    #     insert_index=current_step,
+                    # )
+                    # if isinstance(res, tuple) and res[1]:
+                    #     events.append(_make_sse(res[1]))
+                    #     try:
+                    #         state["journey_created_event_received"] = True
+                    #     except Exception:
+                    #         pass
                     created_jid = state.get("journey_building_journey_id")
+                    logger.debug("append_or_create_draft call suppressed in journey_building_context (append to existing)")
                 except Exception as e:
-                    logger.error("append_or_create_draft failed: %s", e, exc_info=True)
+                    logger.error("append_or_create_draft suppressed but wrapper caught exception: %s", e, exc_info=True)
             except Exception as e:
                 logger.error("append_or_create_draft failed: %s", e, exc_info=True)
 
@@ -217,7 +222,8 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
     else:
         state["journey_building_flow"]["steps"].append(step_obj)
 
-    # Emit journey_created style system event
+    # Emit journey_created style system event (suppressed here).
+    # Only `agentic_metadata` will emit the `journey_created` SSE to the frontend.
     created_event = {
         "type": "system_generated",
         "metadata": {
@@ -228,11 +234,11 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
             "flow": state.get("journey_building_flow"),
         },
     }
-    events.append(_make_sse(created_event))
-    try:
-        state["journey_created_event_received"] = True
-    except Exception:
-        pass
+    logger.debug("journey_building_context would have emitted journey_created (suppressed): %s", created_event)
+    # Suppress marking `journey_created_event_received` here. Only
+    # `handle_agentic_metadata` should set this flag so that the final
+    # journey persistence happens exclusively from agentic metadata events.
+    logger.debug("journey_building_context suppressed setting journey_created_event_received flag")
 
     return events, state
 
@@ -418,14 +424,14 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
     the assistant conversation record when the assistant response is persisted.
     """
     events: List[str] = []
-    try:
-        # Persist the event in-memory for later use by handleIHResponse
-        state["workflow_step_generation_complete"] = event_data
-        # Optionally emit a lightweight system event to the frontend
-        system_evt = {"type": "system_generated", "metadata": {"event": "workflow_step_generation_complete", "total_steps": event_data.get("total_steps")}}
-        events.append(_make_sse(system_evt))
-    except Exception:
-        logger.exception("Error handling workflow_step_generation_complete event")
+    # try:
+    #     # Persist the event in-memory for later use by handleIHResponse
+    #     state["workflow_step_generation_complete"] = event_data
+    #     # Optionally emit a lightweight system event to the frontend
+    #     system_evt = {"type": "system_generated", "metadata": {"event": "workflow_step_generation_complete", "total_steps": event_data.get("total_steps")}}
+    #     events.append(_make_sse(system_evt))
+    # except Exception:
+    #     logger.exception("Error handling workflow_step_generation_complete event")
     return events, state
 
 
@@ -531,6 +537,12 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                 if key not in phases_map:
                     phases_map[key] = {"id": f"phase-{int(phase_num)}" if phase_num is not None else str(uuid.uuid4()), "order": phase_num if phase_num is not None else 0, "title": phase_name or None, "phaseIndex": phase_num if phase_num is not None else None}
 
+                # Ensure the step references the phase id so steps/phases stay linked
+                try:
+                    step["phaseId"] = phases_map[key]["id"]
+                except Exception:
+                    pass
+
             steps.append(step)
 
         # build phases list ordered by phaseIndex
@@ -548,19 +560,83 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
 
         # coerce chat_id to UUID when possible
         chat_id_param = _to_uuid(context.get("chat_id"))
-        res = persist_flow_json_and_emit_event(chat_id=cast(UUID, chat_id_param), project_id=context.get("project_id"), flow_json=flow)
+
+        # If a journey is already being built for this stream/chat, prefer updating it
+        existing_jid_val = state.get("journey_building_journey_id")
+        # If not present in state, try to look up an existing journey for this chat (best-effort)
+        if not existing_jid_val:
+            get_journey_for_chat = context.get("get_journey_for_chat")
+            if callable(get_journey_for_chat):
+                try:
+                    existing_chat_id = _to_uuid(context.get("chat_id"))
+                    res = get_journey_for_chat(cast(UUID, existing_chat_id))
+                    existing_jid = None
+                    if isinstance(res, (list, tuple)) and len(res) >= 1:
+                        existing_jid = res[0]
+                    else:
+                        existing_jid = res
+                    if existing_jid:
+                        state["journey_building_journey_id"] = str(existing_jid)
+                        existing_jid_val = str(existing_jid)
+                        logger.info("Found existing journey for chat in agentic_metadata: %s", existing_jid_val)
+                except Exception:
+                    logger.debug("get_journey_for_chat lookup failed in agentic_metadata")
+        existing_jid_uuid = None
+        if existing_jid_val:
+            try:
+                existing_jid_uuid = UUID(str(existing_jid_val))
+                logger.info("agentic_metadata will update existing journey: %s", existing_jid_uuid)
+            except Exception:
+                existing_jid_uuid = None
+
+        # pass existing_journey_id so `persist_flow_json_and_emit_event` updates draft instead of creating a new journey
+        # Add an idempotency guard to prevent duplicate persists in concurrent stream events.
+        if state.get("journey_persist_in_progress"):
+            logger.info("Journey persist already in progress; skipping duplicate persist call")
+            return events, state
+
+        state["journey_persist_in_progress"] = True
         jid = None
         sys_event = None
-        if isinstance(res, (list, tuple)) and len(res) >= 2:
-            jid, sys_event = res[0], res[1]
-        else:
-            jid = res
-        if sys_event:
-            events.append(_make_sse(sys_event))
+        try:
+            res = persist_flow_json_and_emit_event(
+                chat_id=cast(UUID, chat_id_param),
+                project_id=context.get("project_id"),
+                flow_json=flow,
+                existing_journey_id=existing_jid_uuid,
+            )
+
+            if isinstance(res, (list, tuple)) and len(res) >= 2:
+                jid, sys_event = res[0], res[1]
+            else:
+                jid = res
+
+            # If persist created a new journey (jid) and we don't yet have one recorded in state, set it
+            if jid and not state.get("journey_building_journey_id"):
+                try:
+                    state["journey_building_journey_id"] = str(jid)
+                except Exception:
+                    pass
+
+            if sys_event:
+                events.append(_make_sse(sys_event))
+                try:
+                    state["journey_created_event_received"] = True
+                except Exception:
+                    pass
+
+        finally:
+            # clear in-progress flag regardless of outcome
             try:
-                state["journey_created_event_received"] = True
+                state["journey_persist_in_progress"] = False
             except Exception:
                 pass
+            # mark persisted if a jid exists
+            if jid:
+                try:
+                    state["journey_persisted"] = True
+                except Exception:
+                    pass
 
     except Exception as e:
         logger.exception("Error handling agentic_metadata: %s", e)

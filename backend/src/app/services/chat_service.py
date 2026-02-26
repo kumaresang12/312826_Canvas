@@ -816,6 +816,7 @@ async def stream_and_log_chat_completion(
                                                 user_id=user_id,
                                                 model_used=_stream_state.get("model_used"),
                                                 journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                                                journey_persisted=_stream_state.get("journey_persisted", False),
                                                 minio_bucket_name=minio_bucket_name,
                                                 document_path=document_path,
                                                 workflow_event=_stream_state.get("workflow_step_generation_complete"),
@@ -871,6 +872,7 @@ async def stream_and_log_chat_completion(
                         user_id=user_id,
                         model_used=_stream_state.get("model_used"),
                         journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                        journey_persisted=_stream_state.get("journey_persisted", False),
                         minio_bucket_name=minio_bucket_name,
                         document_path=document_path,
                         workflow_event=_stream_state.get("workflow_step_generation_complete"),
@@ -953,6 +955,7 @@ async def handleIHResponse(
     user_id: str,
     model_used: str | None,
     journey_created_event_received: bool = False,
+    journey_persisted: bool = False,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
     workflow_event: dict | None = None,
@@ -1028,7 +1031,8 @@ async def handleIHResponse(
                 logger.exception("Failed to log assistant chatResponse")
 
     # Process journeyJson - extract and save journey only if journey_created event was received
-    if journey_created_event_received and journeyJson:
+    # and the journey hasn't already been persisted by `agentic_metadata`.
+    if journey_created_event_received and journeyJson and not journey_persisted:
         # Extract JSON content between ```json and ```
 
         json_pattern = r"```json\s*(.+?)\s*```"
@@ -1075,16 +1079,17 @@ async def handleIHResponse(
             except Exception:
                 logger.exception("Failed to log journey JSON message")
 
-            # Modify and save journey
+            # Modify and save journey (skip if already persisted)
             try:
                 journey_id = modify_and_save_journey(extracted_json, chat_id, project_id)
-                
             except Exception as e:
                 logger.error(
                     "Failed to create journey from JSON: %s",
                     e,
                     exc_info=True,
                 )
+        elif journey_created_event_received and journeyJson and journey_persisted:
+            logger.debug("Skipping modify_and_save_journey because journey_persisted flag is set")
 
     return journey_id, journey_message_id
 
