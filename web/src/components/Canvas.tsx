@@ -1,6 +1,6 @@
 import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose, MdDescription, MdOpenInFull, MdRefresh } from 'react-icons/md';
+import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
@@ -538,7 +538,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                     Content
                                   </Typography>
                                 </div>
-                                <div className="flex items-center gap-2">
+                                {/* <div className="flex items-center gap-2">
                                   <button
                                     type="button"
                                     aria-label="Refresh content"
@@ -553,7 +553,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                   >
                                     <MdOpenInFull className="w-5 h-5" aria-hidden />
                                   </button>
-                                </div>
+                                </div> */}
                               </div>
                               <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
                                 <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
