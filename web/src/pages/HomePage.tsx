@@ -252,7 +252,7 @@ const HomePage: React.FC = () => {
         <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[80px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
+      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[80px] pb-[180px] flex-1 flex flex-col justify-center min-h-0">
         <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
           <Typography
             variant="hero"
@@ -332,8 +332,9 @@ const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Chat Input */}
-        <div className="home-chat-input relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+        {/* Chat Input: fixed at bottom so it expands upward and does not shift base height */}
+        <div className="home-chat-input fixed bottom-0 left-0 right-0 z-10 flex flex-col justify-end pb-12 pt-spacing-md">
+          <div className="mx-auto w-full max-w-4xl pl-[120px] pr-spacing-md sm:pr-spacing-lg">
           <input
             ref={fileInputRef}
             type="file"
@@ -414,6 +415,7 @@ const HomePage: React.FC = () => {
               {errorMessage}
             </p>
           )}
+          </div>
         </div>
 
         {/* Footer – fixed at viewport bottom right */}
