@@ -4,11 +4,11 @@
  */
 
 import type {
-  StrategyFlowDocument,
-  StrategyFlowEdge,
-  StrategyFlowExecution,
-  StrategyFlowPhase,
-  StrategyFlowStep,
+    StrategyFlowDocument,
+    StrategyFlowEdge,
+    StrategyFlowExecution,
+    StrategyFlowPhase,
+    StrategyFlowStep,
 } from './journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from './journeyFlowTypes';
 

@@ -14,7 +14,6 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useConversationTitle } from '../../contexts/ConversationTitleContext';
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import { useStepProgress } from '../../contexts/StepProgressContext';
@@ -58,7 +57,10 @@ const edgeTypes: EdgeTypes = {
 
 const INITIAL_VIEW_PADDING = 24;
 
-/** Calls fitView after node list changes (e.g. after load). When flow has phases, first render aligns the first phase to the left and vertically centered. */
+/** Default viewport: 100% zoom so the flow renders at full scale; phase background occupies 75% of canvas. */
+const DEFAULT_VIEWPORT = { x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 };
+
+/** Calls fitView after node list changes (e.g. after load). When flow has phases, sets 100% zoom and positions flow so the phase accommodates the top 75% of the canvas. */
 function FitViewAfterLoad({
   nodeCount,
   phaseCount,
@@ -79,14 +81,9 @@ function FitViewAfterLoad({
       const id = setTimeout(() => {
         if (phaseCount > 0 && !hasAlignedPhasesRef.current) {
           hasAlignedPhasesRef.current = true;
-          const container =
-            document.querySelector('.journey-flow-view') ?? document.documentElement;
-          const containerHeight = container.clientHeight ?? window.innerHeight;
-          const height = firstPhaseHeight > 0 ? firstPhaseHeight : 540;
-          const y = Math.max(INITIAL_VIEW_PADDING, containerHeight / 2 - height / 2);
           setViewport({
             x: INITIAL_VIEW_PADDING,
-            y,
+            y: INITIAL_VIEW_PADDING,
             zoom: 1,
           });
         } else {
@@ -156,7 +153,16 @@ function PhaseBackgroundsPortal({
         zIndex: 0,
       }}
     >
-      {phaseBackgrounds.map((p) => (
+      {phaseBackgrounds.map((p) => {
+        const isPhase2 = p.phaseIndex === 2;
+        const isPhase3 = p.phaseIndex === 3;
+        const bgStyle = isPhase2
+          ? { backgroundColor: 'rgba(217, 164, 57, 0.23)' }
+          : isPhase3
+            ? { backgroundColor: 'rgba(183, 168, 249, 0.1)' }
+            : { backgroundColor: `${p.color}28` };
+        const headerBorderColor = isPhase2 ? '#D9A439' : isPhase3 ? '#B7A8F9' : p.color;
+        return (
         <div
           key={p.id}
           className="journey-flow-phase-background journey-flow-phase-node"
@@ -165,15 +171,18 @@ function PhaseBackgroundsPortal({
             left: p.x,
             top: p.y,
             width: p.width,
-            height: p.height,
-            backgroundColor: `${p.color}28`,
+            height: '75%',
+            ...bgStyle,
             borderRadius: 'var(--radius-lg)',
             pointerEvents: 'none',
             display: 'flex',
             flexDirection: 'column',
           }}
         >
-          <div className="journey-flow-phase-node__header" style={{ backgroundColor: '#fff' }}>
+          <div
+            className="journey-flow-phase-node__header"
+            style={{ backgroundColor: '#fff', borderColor: headerBorderColor }}
+          >
             <div className="journey-flow-phase-node__label-row">
               <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
             </div>
@@ -181,7 +190,8 @@ function PhaseBackgroundsPortal({
           </div>
           <div className="journey-flow-phase-node__body" style={{ flex: 1, minHeight: 0 }} />
         </div>
-      ))}
+        );
+      })}
     </div>
   );
   return createPortal(content, mount);
@@ -199,7 +209,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   const { openStepConfig, activeStepId } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
-  const { conversationTitle } = useConversationTitle();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
@@ -484,29 +493,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
 
   return (
     <div className="journey-flow-view">
-      {/* Document title: fixed at top-left of canvas */}
-      {phaseBackgrounds.length > 0 &&
-        conversationTitle != null &&
-        conversationTitle.trim() !== '' && (
-          <div
-            className="journey-flow-document-title"
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              zIndex: 10,
-              pointerEvents: 'none',
-              padding: '12px 16px',
-            }}
-            aria-hidden
-          >
-            <h1 className="journey-flow-document-title__heading">
-              <span className="journey-flow-document-title__first-word">
-                {conversationTitle.trim()}
-              </span>
-            </h1>
-          </div>
-        )}
       {/* SVG defs: circle at source, arrow at target (thin edge, same line) */}
       <svg aria-hidden="true" className="journey-flow-edge-markers-defs">
         <defs>
@@ -541,6 +527,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
         noDragClassName="nodrag"
+        defaultViewport={DEFAULT_VIEWPORT}
         fitView
         fitViewOptions={{ padding: 0.2, maxZoom: 1, minZoom: 0.25 }}
         minZoom={0.25}

@@ -72,8 +72,9 @@ body.login-no-scroll::-webkit-scrollbar {
   height: 0;
 }
 
-.header-gradient-bg {
-  background: transparent;
+/* Full-body layout: header uses parent background so header and body match on all pages */
+.app-header.bg-transparent {
+  background: transparent !important;
 }
 
 /* Login page: page background and card visuals */

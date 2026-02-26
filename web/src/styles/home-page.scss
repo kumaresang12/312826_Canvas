@@ -115,7 +115,7 @@
   --home-hero-padding-top: 80px;
   --home-hero-gap: 10px;
   --home-hero-gap-sm: 12px;
-  --home-hero-subtitle-size: 18px;
+  --home-hero-subtitle-size: 28px;
   --home-hero-subtitle-line-height: 19px;
   --home-hero-subtitle-padding-bottom: 7px;
   --home-hero-subtitle-padding-bottom-sm: 8px;
@@ -140,33 +140,14 @@
   --home-bg-wash-2-color: color-mix(in srgb, var(--color-gradient-end) 18%, transparent);
   --home-bg-base: var(--color-bg-default);
   --home-bg-end: color-mix(in srgb, var(--color-bg-default) 70%, var(--color-brand-gold-pale));
-  background-color: var(--home-bg-base);
-  background-image:
-    radial-gradient(var(--home-bg-wash-1-size) at var(--home-bg-wash-1-pos), var(--home-bg-wash-1-color) 0%, transparent 72%),
-    radial-gradient(var(--home-bg-wash-2-size) at var(--home-bg-wash-2-pos), var(--home-bg-wash-2-color) 0%, transparent 70%),
-    linear-gradient(180deg, var(--home-bg-base) 0%, var(--home-bg-end) 100%);
-  background-repeat: no-repeat;
-  background-position: center;
+  background: none;
+  background-color: transparent;
 }
 
-/* Single background for header + main when on home: same as .home-page, applied to layout wrapper */
+/* Layout wrapper when on home: no extra background (uses shared body background) */
 .layout-home {
-  --home-bg-wash-1-size: 520px 360px;
-  --home-bg-wash-1-pos: 62% 32%;
-  --home-bg-wash-1-color: color-mix(in srgb, var(--color-brand-teal) 20%, transparent);
-  --home-bg-wash-2-size: 460px 320px;
-  --home-bg-wash-2-pos: 72% 36%;
-  --home-bg-wash-2-color: color-mix(in srgb, var(--color-gradient-end) 18%, transparent);
-  --home-bg-base: var(--color-bg-default);
-  --home-bg-end: color-mix(in srgb, var(--color-bg-default) 70%, var(--color-brand-gold-pale));
-  min-height: 100vh;
-  background-color: var(--home-bg-base);
-  background-image:
-    radial-gradient(var(--home-bg-wash-1-size) at var(--home-bg-wash-1-pos), var(--home-bg-wash-1-color) 0%, transparent 72%),
-    radial-gradient(var(--home-bg-wash-2-size) at var(--home-bg-wash-2-pos), var(--home-bg-wash-2-color) 0%, transparent 70%),
-    linear-gradient(180deg, var(--home-bg-base) 0%, var(--home-bg-end) 100%);
-  background-repeat: no-repeat;
-  background-position: center;
+  background: none;
+  background-color: transparent;
 }
 
 /* Content area uses the layout background; no duplicate layer */
@@ -184,8 +165,17 @@
 }
 
 .home-hero-subtitle {
-  font-size: var(--home-hero-subtitle-size);
-  line-height: var(--home-hero-subtitle-line-height);
+  position: relative;
+  bottom: 10px;
+  padding-left: 20px;
+  color: #74777a;
+  font-family: Inter, var(--font-family-primary, system-ui), sans-serif;
+  font-size: 28px !important;
+  font-style: normal;
+  font-weight: 400;
+  line-height: 19.004px; /* 105.579% */
+  letter-spacing: 3.78px;
+  text-transform: uppercase;
   padding-bottom: var(--home-hero-subtitle-padding-bottom);
 }
 
@@ -476,6 +466,12 @@
 
 .home-hero-gradient {
   display: inline-block;
+  font-family: Inter, var(--font-family-primary, system-ui), sans-serif;
+  font-size: 78px;
+  font-style: normal;
+  font-weight: 200;
+  line-height: normal;
+  letter-spacing: -5.46px;
   background-image: var(--gradient-reinvent);
   -webkit-background-clip: text;
   background-clip: text;
@@ -499,6 +495,18 @@
   background: var(--home-feature-card-bg);
   border-radius: calc(var(--home-feature-card-radius) - var(--home-feature-card-border-gap));
   height: 100%;
+}
+
+/* Feature card body text - overrides Typography variant and utilities */
+.home-feature-card .home-feature-card-text,
+.home-feature-card p.home-feature-card-text {
+  color: #1d163d !important;
+  font-family: Inter, var(--font-family-primary, system-ui), sans-serif !important;
+  font-size: 16px !important;
+  font-style: normal !important;
+  font-weight: 400 !important;
+  line-height: 21.374px !important; /* 133.588% */
+  letter-spacing: -0.16px !important;
 }
 
 .home-pagination-dot {

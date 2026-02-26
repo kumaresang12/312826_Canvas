@@ -19,8 +19,8 @@ const Header: React.FC<HeaderProps> = ({
   showRightActions = true,
 }) => {
   const baseClassName = isFixed
-    ? 'fixed top-0 left-0 right-0 z-50 header-gradient-bg w-full'
-    : 'app-header header-gradient-bg w-full';
+    ? 'fixed top-0 left-0 right-0 z-50 w-full bg-transparent'
+    : 'app-header w-full bg-transparent';
   const mergedClassName = [baseClassName, className].filter(Boolean).join(' ');
 
   const containerClassName = isFixed
