@@ -31,6 +31,9 @@ const JourneyPage: React.FC = () => {
   const initialMessageRef = useRef(initialMessage);
   const getChatSessionByIdRef = useRef(getChatSessionById);
   const navigateRef = useRef(navigate);
+  /** Deferred file upload: files carried from Home, consumed only after chat session exists */
+  const stateInitialFiles = (location.state as { initialFiles?: File[] } | null)?.initialFiles;
+  const initialFilesRef = useRef<File[] | null>(stateInitialFiles?.length ? stateInitialFiles : null);
 
   useEffect(() => {
     locationStateRef.current = location.state;
@@ -85,9 +88,13 @@ const JourneyPage: React.FC = () => {
       const stateSessionId = (locationStateRef.current as { sessionId?: string } | null)?.sessionId;
       const stateInitialMessage = (locationStateRef.current as { initialMessage?: string } | null)
         ?.initialMessage;
+      const stateCombinedUserMessage = (locationStateRef.current as { combinedUserMessage?: boolean } | null)
+        ?.combinedUserMessage;
+      const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
       if (
         stateSessionId === chatSessionIdParam ||
-        (stateInitialMessage !== undefined && stateInitialMessage !== null)
+        (stateInitialMessage !== undefined && stateInitialMessage !== null) ||
+        (filesToPass && filesToPass.length > 0)
       ) {
         setChatSessionId(chatSessionIdParam);
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
@@ -95,6 +102,8 @@ const JourneyPage: React.FC = () => {
           state: {
             sessionId: chatSessionIdParam,
             initialMessage: currentInitialMessage,
+            initialFiles: filesToPass,
+            combinedUserMessage: stateCombinedUserMessage,
           },
         });
         setIsPageLoading(false);
@@ -104,11 +113,16 @@ const JourneyPage: React.FC = () => {
       try {
         await getChatSessionByIdRef.current(chatSessionIdParam);
         setChatSessionId(chatSessionIdParam);
+        const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
+        const combinedUserMessage = (locationStateRef.current as { combinedUserMessage?: boolean } | null)
+          ?.combinedUserMessage;
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
           state: {
             sessionId: chatSessionIdParam,
             initialMessage: currentInitialMessage,
+            initialFiles: filesToPass,
+            combinedUserMessage,
           },
         });
         setIsPageLoading(false);

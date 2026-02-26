@@ -1,8 +1,11 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import type { TeamMember } from '../TeamMembersManager';
+
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../../contexts/RightPanelContext';
+
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
@@ -63,7 +66,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     client: 'Blue Wave',
     industry: 'Industry1, Industry 2, Industry 3, +5',
   });
-  const [selectedMemberIds, setSelectedMemberIds] = useState<string[]>([]);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [propertiesData, setPropertiesData] = useState<ProjectPropertiesData>({
     models: 'Model 1, Model 2, +3',
     agentSelectionPolicy: 'Policy 1',
@@ -97,7 +100,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       servicesInScope: contextData.servicesInScope,
       client: contextData.client,
       industry: contextData.industry,
-      teamMembers: selectedMemberIds,
+      teamMembers: teamMembers.map((member) => member.id),
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
@@ -108,6 +111,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const { activeStepId } = useRightPanel();
   const { document: storeDocument } = useStrategyFlowStore();
   const activeStepUsers = storeDocument?.steps.find((s) => s.id === activeStepId)?.users ?? [];
+
+  useEffect(() => {
+    setTeamMembers(activeStepUsers);
+  }, [activeStepUsers, activeStepId]);
 
   // Custom scroll indicator (same as StepsList)
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -322,9 +329,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             )}
             {activeTab === 'team-members' && (
               <ProjectTeamMembers
-                users={activeStepUsers}
-                selectedMemberIds={selectedMemberIds}
-                onMemberSelectionChange={setSelectedMemberIds}
+                teamMembers={teamMembers}
+                onTeamMembersChange={setTeamMembers}
               />
             )}
             {activeTab === 'properties' && (
