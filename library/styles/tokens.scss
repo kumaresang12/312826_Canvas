@@ -123,6 +123,14 @@
    --color-gradient-start: var(--color-brand-teal);
    --color-gradient-end: #d9a439;
 
+  --color-reinvent-gradient-start: #46afb8;
+  --color-reinvent-gradient-end: #d9a439;
+  --gradient-reinvent: linear-gradient(
+    to right,
+    var(--color-reinvent-gradient-start),
+    var(--color-reinvent-gradient-end)
+  );
+
    --gradient: linear-gradient(to right, var(--color-gradient-start), var(--color-gradient-end));
 
    /* ======================================================
@@ -266,15 +274,110 @@
      LAYOUT / LOGIN
      ====================================================== */
 
-   --login-card-width: 624px;
-   --login-left-section-max-width: 580px;
-   --login-section-gap: 5rem;
+  --login-card-width: 379px;
+  --login-left-section-max-width: 420px;
+  --login-section-gap: 120px;
 
    --color-login-card-border: var(--color-brand-teal-pale);
    --color-login-card-bg: var(--color-white);
 
    --color-login-btn-bg: rgba(70, 175, 184, 0.15);
    --color-login-btn-text: var(--color-brand-teal);
+
+  --login-bg-base: #fbfdfc;
+  --login-bg-end: #efece5;
+  --login-bg-wash-gold: rgba(217, 164, 57, 0.22);
+  --login-bg-wash-gold-transparent: rgba(217, 164, 57, 0);
+  --login-bg-wash-teal: rgba(70, 175, 184, 0.2);
+  --login-bg-wash-teal-transparent: rgba(70, 175, 184, 0);
+  --login-bg-wash-1-size: 520px 340px;
+  --login-bg-wash-1-pos: 72% 46%;
+  --login-bg-wash-2-size: 560px 380px;
+  --login-bg-wash-2-pos: 62% 40%;
+
+  --login-layout-max-width: 1040px;
+  --login-layout-gap: 120px;
+  --login-left-max-width: 420px;
+
+  --login-brand-logo-height: 28px;
+  --login-brand-text-size: 16.85px;
+  --login-brand-letter-spacing: -0.5055px;
+  --login-brand-text-weight: 300;
+  --login-brand-text-strong-weight: 500;
+
+  --login-hero-title-size: 78px;
+  --login-hero-title-line-height: 81.394px;
+  --login-hero-title-letter-spacing: -3.12px;
+  --login-hero-title-weight: 200;
+
+  --login-hero-subtitle-size: 26px;
+  --login-hero-subtitle-line-height: 42.448px;
+  --login-hero-subtitle-letter-spacing: -1.04px;
+  --login-hero-subtitle-color: var(--color-text-primary);
+
+  --login-ai-badge-height: 41px;
+  --login-ai-badge-width: 162px;
+  --login-ai-badge-radius: 23.5px;
+  --login-ai-badge-font-size: 22px;
+  --login-ai-badge-letter-spacing: 2.42px;
+  --login-ai-badge-line-height: 31.906px;
+  --login-ai-badge-weight: 400;
+  --login-ai-badge-padding-x: 16px;
+
+  --login-hero-stars-offset-x: -16px;
+  --login-hero-stars-offset-y: -8px;
+
+  --login-card-wrapper-width: 761px !important;
+  --login-card-wrapper-min-width: 630px !important;
+  --login-card-wrapper-min-height: 330px;
+  --login-card-wrapper-height: 230px;
+  --login-card-wrapper-radius: 22px;
+  --login-card-wrapper-border-width: 1.8px;
+  --login-card-bg-gradient: linear-gradient(180deg, var(--login-bg-base) 0%, var(--login-bg-end) 100%);
+  --login-card-border-gradient: linear-gradient(57.68deg, var(--color-reinvent-gradient-start) 5.05%, var(--color-reinvent-gradient-end) 97.15%);
+  --login-card-shadow-1: 0 24px 60px rgba(70, 175, 184, 0.1);
+  --login-card-shadow-2: 0 12px 28px rgba(217, 164, 57, 0.08);
+  --login-card-shadow-3: 0 10px 18px rgba(0, 0, 0, 0.04);
+
+  --login-card-content-width: 379px;
+  --login-card-content-padding-top: 36px;
+  --login-card-content-padding-x: 40px;
+  --login-card-content-padding-bottom: 32px;
+  --login-card-content-radius: 16px;
+
+  --login-card-title-size: 32px;
+  --login-card-title-line-height: 1.35;
+  --login-card-title-letter-spacing: -1.12px;
+  --login-card-title-weight: 400;
+  --login-card-title-color: var(--color-text-primary);
+
+  --login-input-height: 48px;
+  --login-input-radius: 8px;
+  --login-input-padding-x: 14px;
+  --login-input-padding-y: 15px;
+  --login-input-bg: var(--color-white);
+  --login-input-border: #e8e3d7;
+  --login-input-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+  --login-input-focus-border: var(--color-brand-teal);
+  --login-input-focus-ring: rgba(70, 175, 184, 0.16);
+  --login-input-placeholder-size: 12px;
+  --login-input-placeholder-letter-spacing: -0.36px;
+  --login-input-placeholder-color: rgba(116, 119, 122, 0.6);
+
+  --login-submit-gradient: linear-gradient(90deg, #9fdce1 0%, #e6d4a5 100%);
+  --login-submit-gradient-hover: linear-gradient(90deg, #92d1d6 0%, #ddc88f 100%);
+  --login-submit-text-color: var(--color-white);
+  --login-submit-disabled-opacity: 0.3;
+  --login-submit-height: 48px;
+
+  --login-form-gap: 20px;
+
+  --login-help-text-size: 14px;
+  --login-help-text-line-height: 18px;
+  --login-help-text-letter-spacing: -0.35px;
+
+  --login-footer-bottom: 10px;
+  --login-footer-right: 14px;
 
    /* ======================================================
      BORDER RADIUS

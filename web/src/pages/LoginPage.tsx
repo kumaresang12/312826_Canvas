@@ -15,14 +15,6 @@ const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  if (status === 'loading') {
-    return <Loader text="Loading..." />;
-  }
-
-  if (isAuthenticated) {
-    return <Navigate to={ROUTE_PATHS.HOME} replace />;
-  }
-
   React.useEffect(() => {
     document.documentElement.classList.add('login-no-scroll');
     document.body.classList.add('login-no-scroll');
@@ -31,6 +23,14 @@ const LoginPage: React.FC = () => {
       document.body.classList.remove('login-no-scroll');
     };
   }, []);
+
+  if (status === 'loading') {
+    return <Loader text="Loading..." />;
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to={ROUTE_PATHS.HOME} replace />;
+  }
 
   const validateEmail = (value: string) => {
     if (!value) return 'Email is required';
@@ -53,10 +53,10 @@ const LoginPage: React.FC = () => {
   return (
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
-        <Link to={ROUTE_PATHS.LOGIN} className="flex items-center gap-spacing-sm">
-          <img src={Logo} alt="Reinvention.AI" className="h-[28px] w-auto" />
-          <span className="text-[18px] font-normal text-text-primary">
-            <span className="font-semibold">RE</span>INVENTION.AI
+        <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
+          <img src={Logo} alt="Reinvention.AI" className="login-brand-logo" />
+          <span className="login-brand-text">
+            <span className="login-brand-text-strong">RE</span>INVENTION.AI
           </span>
         </Link>
       </div>
@@ -66,15 +66,11 @@ const LoginPage: React.FC = () => {
           <div className="login-page__left items-center">
             <div className="flex w-full flex-col items-start justify-center text-center lg:w-1/2 lg:text-left">
               <div className="login-hero-badge-wrap relative inline-flex items-center">
-                <Button
-                  size="md"
-                  variant="primary"
-                  className="login-ai-driven-btn uppercase tracking-widest rounded-lg"
-                >
+                <Button size="md" variant="primary" className="login-ai-driven-btn uppercase">
                   AI-DRIVEN
                 </Button>
 
-                <div className="absolute -right-4 -top-2 text-primary">
+                <div className="login-hero-stars right-6 top-4 absolute text-primary">
                   <img
                     src="/images/re-ai-stars.svg"
                     alt=""
@@ -87,7 +83,7 @@ const LoginPage: React.FC = () => {
               </div>
 
               <h1 className="login-hero-title">Reinvention</h1>
-              <p className="login-hero-subtitle whitespace-nowrap font-light text-text-secondary">
+              <p className="login-hero-subtitle whitespace-nowrap font-light">
                 Reinvent Smarter with AI
               </p>
             </div>
@@ -102,7 +98,7 @@ const LoginPage: React.FC = () => {
               </div>
 
               <form
-                className="space-y-5"
+                className="login-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSubmit();
@@ -119,8 +115,7 @@ const LoginPage: React.FC = () => {
                     }}
                     onBlur={() => setError(validateEmail(email))}
                     className={`
-                      login-input w-full rounded-lg border px-spacing-md py-2.5
-                      text-base leading-snug text-text-primary
+                      login-input w-full border text-text-primary
                       focus:outline-none focus:ring-1
                       ${
                         error
@@ -141,11 +136,11 @@ const LoginPage: React.FC = () => {
                   type="submit"
                   variant="primary"
                   disabled={!isEmailValid}
-                  className="login-submit-btn w-full rounded-lg py-3 disabled:cursor-not-allowed"
+                  className="login-submit-btn w-full disabled:cursor-not-allowed"
                 >
                   Login
                 </Button>
-                <Typography variant="caption" className="text-text-secondary">
+                <Typography variant="caption" className="login-help-text text-text-secondary">
                   Having trouble signing in?{' '}
                   <a href="#" className="font-medium text-accent-teal hover:underline">
                     Contact IT Support
@@ -158,7 +153,7 @@ const LoginPage: React.FC = () => {
       </div>
       <Typography
         variant="caption"
-        className="fixed bottom-[10px] right-[14px] z-20 text-text-caption pointer-events-none"
+        className="login-footer fixed z-20 text-text-caption pointer-events-none"
       >
         © 2026 Accenture. All rights reserved.
       </Typography>

@@ -58,6 +58,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   useEffect(() => {
     if (pathname === ROUTE_PATHS.HOME) {
       setActiveItem('NewChat');
+      return;
+    }
+    if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
+      setActiveItem('Marketplace');
     }
   }, [pathname]);
 
@@ -89,7 +93,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const handleMenuItemClick = (itemId: string) => {
     setActiveItem(itemId);
 
-    if (itemId === 'New Chat') {
+    if (itemId === 'NewChat') {
       if (location.pathname !== ROUTE_PATHS.HOME) {
         navigate(ROUTE_PATHS.HOME, { replace: true });
       }
