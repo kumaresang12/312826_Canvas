@@ -333,7 +333,7 @@ const HomePage: React.FC = () => {
         </div>
 
         {/* Chat Input */}
-        <div className="relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+        <div className="home-chat-input relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
           <input
             ref={fileInputRef}
             type="file"
@@ -406,6 +406,7 @@ const HomePage: React.FC = () => {
               // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
             }}
             expandThreshold={60}
+            textareaMaxHeight={120}
           />
           {/* Inline error message */}
           {errorMessage && (

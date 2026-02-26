@@ -55,6 +55,10 @@ export interface ChatTextAreaProps {
   onRemoveFile?: (index: number) => void;
   /** When true, submit is allowed with files only (text OR files). Default false = text required */
   canSubmitWithFilesOnly?: boolean;
+  /** Min height of the textarea in px (default 24). */
+  textareaMinHeight?: number;
+  /** Max height of the textarea in px; after this, vertical scroll appears (default 72). */
+  textareaMaxHeight?: number;
 }
 
 const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
@@ -85,6 +89,8 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       selectedFiles = [],
       onRemoveFile,
       canSubmitWithFilesOnly = false,
+      textareaMinHeight = 24,
+      textareaMaxHeight = 72,
     },
     ref
   ) => {
@@ -204,8 +210,8 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   disabled={disabled}
                   rows={1}
                   autoResize
-                  maxHeight={72}
-                  minHeight={24}
+                  maxHeight={textareaMaxHeight}
+                  minHeight={textareaMinHeight}
                   variant="minimal"
                   showContainer={false}
                   className={textareaClassName}
@@ -336,8 +342,8 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   disabled={disabled}
                   rows={1}
                   autoResize
-                  maxHeight={72}
-                  minHeight={24}
+                  maxHeight={textareaMaxHeight}
+                  minHeight={textareaMinHeight}
                   variant="minimal"
                   showContainer={false}
                   className={textareaClassName}
