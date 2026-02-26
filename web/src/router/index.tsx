@@ -34,15 +34,20 @@ const routesWithoutLayout = routes.filter(
 );
 const catchAllRoute = routes.find((route) => route.path === '*');
 
-const router = createBrowserRouter([
+const router = createBrowserRouter(
+  [
+    {
+      path: '/',
+      element: <Layout />,
+      children: routesWithLayout,
+    },
+    ...routesWithoutLayout,
+    ...(catchAllRoute ? [catchAllRoute] : []),
+  ],
   {
-    path: '/',
-    element: <Layout />,
-    children: routesWithLayout,
-  },
-  ...routesWithoutLayout,
-  ...(catchAllRoute ? [catchAllRoute] : []),
-]);
+    basename: import.meta.env.BASE_URL,
+  }
+);
 
 /**
  * App Router Component
