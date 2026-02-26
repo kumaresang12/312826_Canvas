@@ -36,16 +36,18 @@ export interface ChatTextAreaProps {
   stackedLayout?: boolean;
   /** When true, left/right buttons and dropdowns are disabled (visible but not clickable); send and textarea stay enabled */
   disableAuxiliaryControls?: boolean;
-  /** Pill-style dropdowns shown after left buttons (e.g. Agent, Model) */
+  /** Pill-style dropdowns shown after left buttons (e.g. Agent, Model). Use `render` to show a custom control (e.g. BrainModelMenu) instead of Dropdown. */
   leftDropdowns?: Array<{
-    label: string;
-    value: string;
-    options: DropdownOption[];
-    onChange: (value: string, option: DropdownOption) => void;
+    label?: string;
+    value?: string;
+    options?: DropdownOption[];
+    onChange?: (value: string, option?: DropdownOption) => void;
     /** When true, truncates the dropdown to show only the selected value without the label */
     truncate?: boolean;
-    /** Direction to render dropdown: 'below' (default) or 'above' */
-    dropdownDirection?: 'above' | 'below';
+    /** Direction to render dropdown: 'below', 'above', or 'auto' (choose based on viewport space) */
+    dropdownDirection?: 'above' | 'below' | 'auto';
+    /** When set, this custom element is rendered instead of Dropdown (e.g. BrainModelMenu for Model). */
+    render?: (props: { disabled: boolean }) => React.ReactNode;
   }>;
   /** Selected files for upload */
   selectedFiles?: File[];
@@ -66,7 +68,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       placeholder = 'Ask anything',
       textareaRef,
       containerClassName = '',
-      expandedContainerClassName = 'rounded-xl px-spacing-md py-spacing-md',
+      expandedContainerClassName = 'rounded-xl px-spacing-md py-spacing-md pb-[10px]',
       collapsedContainerClassName = 'rounded-full px-spacing-md py-3',
       textareaClassName = 'text-body-md leading-[1.5]',
       expandThreshold = 60,
@@ -231,19 +233,25 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       disabled={auxiliaryDisabled}
                     />
                   ))}
-                  {leftDropdowns.map((dd, i) => (
-                    <Dropdown
-                      key={`left-dd-${i}`}
-                      size="sm"
-                      options={dd.options}
-                      value={dd.value}
-                      placeholder={dd.truncate ? '' : dd.label}
-                      onChange={dd.onChange}
-                      disabled={auxiliaryDisabled}
-                      className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
-                      dropdownDirection={dd.dropdownDirection}
-                    />
-                  ))}
+                  {leftDropdowns.map((dd, i) =>
+                    dd.render ? (
+                      <React.Fragment key={`left-dd-${i}`}>
+                        {dd.render({ disabled: auxiliaryDisabled })}
+                      </React.Fragment>
+                    ) : (
+                      <Dropdown
+                        key={`left-dd-${i}`}
+                        size="sm"
+                        options={dd.options ?? []}
+                        value={dd.value ?? ''}
+                        placeholder={dd.truncate ? '' : (dd.label ?? '')}
+                        onChange={dd.onChange ?? (() => {})}
+                        disabled={auxiliaryDisabled}
+                        className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
+                        dropdownDirection={dd.dropdownDirection}
+                      />
+                    )
+                  )}
                 </div>
 
                 {/* Right Buttons & Submit */}
@@ -295,19 +303,25 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     disabled={auxiliaryDisabled}
                   />
                 ))}
-                {leftDropdowns.map((dd, i) => (
-                  <Dropdown
-                    key={`left-dd-${i}`}
-                    size="sm"
-                    options={dd.options}
-                    value={dd.value}
-                    placeholder={dd.truncate ? '' : dd.label}
-                    onChange={dd.onChange}
-                    disabled={auxiliaryDisabled}
-                    className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
-                    dropdownDirection={dd.dropdownDirection}
-                  />
-                ))}
+                {leftDropdowns.map((dd, i) =>
+                  dd.render ? (
+                    <React.Fragment key={`left-dd-${i}`}>
+                      {dd.render({ disabled: auxiliaryDisabled })}
+                    </React.Fragment>
+                  ) : (
+                    <Dropdown
+                      key={`left-dd-${i}`}
+                      size="sm"
+                      options={dd.options ?? []}
+                      value={dd.value ?? ''}
+                      placeholder={dd.truncate ? '' : (dd.label ?? '')}
+                      onChange={dd.onChange ?? (() => {})}
+                      disabled={auxiliaryDisabled}
+                      className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
+                      dropdownDirection={dd.dropdownDirection}
+                    />
+                  )
+                )}
               </div>
 
               {/* Text Area */}

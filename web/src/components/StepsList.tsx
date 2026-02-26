@@ -1,5 +1,5 @@
 import type { FC } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
@@ -36,6 +36,9 @@ const StepsList: FC<StepsListProps> = ({
 }: StepsListProps) => {
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
+  const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
+  const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
+
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior)
   const step = useMemo(() => {
@@ -186,13 +189,55 @@ const StepsList: FC<StepsListProps> = ({
     }));
   }, [step?.id, overviewFormData, stepUsers, updateDocument]);
 
+  const handleStepsListDragStart = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = { y: e.clientY, heightVh: stepsListHeightVh };
+    },
+    [stepsListHeightVh]
+  );
+
+  const handlePointerMove = useCallback((e: PointerEvent) => {
+    const start = dragStartRef.current;
+    if (start === null) return;
+
+    const deltaY = start.y - e.clientY;
+    const deltaVh = (deltaY / window.innerHeight) * 100;
+    const next = Math.min(80, Math.max(20, start.heightVh + deltaVh));
+    setStepsListHeightVh(next);
+  }, []);
+
+  const handlePointerUp = useCallback(() => {
+    dragStartRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerUp);
+    document.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [handlePointerMove, handlePointerUp]);
+
   return (
-    <div className="flex flex-col h-full w-full bg-white">
-      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0">
+    <div
+      className="flex flex-col h-full w-full bg-white"
+      style={{ height: `${stepsListHeightVh}vh` }}
+    >
+      <div
+        className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
+        style={{ height: '1px' }}
+        onPointerDown={handleStepsListDragStart}
+        aria-label="Resize steps list"
+      />
+      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
         <div className="flex items-center justify-between gap-2 pt-2">
           <div className="flex items-center gap-2">
             <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-            <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-4">
+            <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-4">
               {overviewFormData?.stepName?.trim()
                 ? overviewFormData.stepName
                 : step
@@ -202,10 +247,28 @@ const StepsList: FC<StepsListProps> = ({
           </div>
 
           <div className="flex items-center gap-2">
+            {activeTab === 'agent' && (
+              <button
+                type="button"
+                onClick={() => {
+                  // Open marketplace in a new tab
+                  window.dispatchEvent(
+                    new CustomEvent('open-marketplace', {
+                      detail: { tabId: `marketplace-${Date.now()}` },
+                    })
+                  );
+                }}
+                className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
+                style={{ fontFamily: 'Graphik' }}
+              >
+                Explore Agents
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleSave}
-              className="w-[60px] h-[32px] rounded-[4px] bg-[var(--color-primary)] flex items-center justify-center text-white font-medium text-[12px] leading-normal tracking-[-0.12px]"
+              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px]"
             >
               Save
             </button>
@@ -239,7 +302,7 @@ const StepsList: FC<StepsListProps> = ({
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">
-                <AgentMarketplacePanel onBack={() => setShowAgentMarketplace(false)} />
+                <AgentMarketplacePanel onBack={() => setShowAgentMarketplace(false)} embedded />
               </div>
             ) : (
               renderConfigContent()

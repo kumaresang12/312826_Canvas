@@ -24,7 +24,7 @@ interface LayoutProps {
  */
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
+  const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const userMenuRef = useRef<HTMLDivElement>(null);
@@ -33,9 +33,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   // Public routes: Header (logo only, no right icons) + main content
   if (!app && isPublicRoute(pathname)) {
     return (
-      <div className="min-h-screen flex flex-col bg-bg-default">
-        <Header isFixed showLogo showRightActions={false} />
-        <main className="flex-1 w-full pt-[var(--size-header-height)]">
+      <div className="flex h-screen flex-col">
+        <Header showLogo showRightActions={false} />
+        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
           <Outlet />
         </main>
       </div>
@@ -43,7 +43,14 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }
 
   if (!app) {
-    return <Outlet />;
+    return (
+      <div className="flex h-screen flex-col">
+        <Header showLogo showRightActions={false} />
+        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
+          <Outlet />
+        </main>
+      </div>
+    );
   }
 
   const handleSidebarToggle = (collapsed: boolean) => {
@@ -84,23 +91,30 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isUserMenuOpen]);
 
+  const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
+
   return (
-    <div className="h-screen flex bg-bg-canvas">
-      <div className="fixed left-0 overflow-visible top-[var(--size-header-height)] h-[calc(92vh)]">
-        <Sidebar
-          onToggle={handleSidebarToggle}
-          onUserMenuToggle={handleUserMenuToggle}
-          isUserMenuOpen={isUserMenuOpen}
-        />
-      </div>
+    <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-canvas">
+      <Header showLogo showRightActions />
+      {/* Spacer so sidebar + main start below the fixed header */}
 
       <div
-        className={`flex-1 flex flex-col transition-all duration-300 ${
-          isSidebarCollapsed ? 'ml-[5.625rem]' : 'ml-[16.25rem]'
-        }`}
+        className="flex-1 flex min-h-0 overflow-hidden pb-[80px] items-start"
+        style={{ height: 'calc(100% - var(--size-header-height))' }}
       >
-        <Header showLogo showRightActions />
-        <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-[var(--size-header-height)]">
+        <div
+          className="flex-shrink-0 overflow-visible h-[98%] min-h-0"
+          style={{ height: 'calc(100vh - var(--size-header-height))' }}
+        >
+          <Sidebar
+            onToggle={handleSidebarToggle}
+            onUserMenuToggle={handleUserMenuToggle}
+            isUserMenuOpen={isUserMenuOpen}
+          />
+        </div>
+        <main
+          className={`flex-1 min-h-0 overflow-hidden py-spacing-xl pl-[32px] pr-[32px] self-stretch ${isMarketplace ? 'pt-0' : ''}`}
+        >
           <Outlet />
         </main>
       </div>

@@ -23,6 +23,26 @@ if (import.meta.env.DEV) {
     (globalThis as unknown as Window & { triggerJourneyEvent: typeof stub }).triggerJourneyEvent =
       stub;
   }
+
+  // Dev-only: define triggerProjectConfiguration on window immediately so it's never "not defined".
+  // The real implementation is set when the Canvas component mounts.
+  const projectConfigStub = (action: 'show' | 'toggle' = 'show') => {
+    const impl = (
+      window as Window & { triggerProjectConfiguration?: (a: 'show' | 'toggle') => void }
+    ).triggerProjectConfiguration;
+    if (impl) return impl(action);
+    console.warn(
+      '[triggerProjectConfiguration] Open the Journey/Strategy page first, then call e.g. window.triggerProjectConfiguration("show") or window.triggerProjectConfiguration("toggle")'
+    );
+  };
+  (
+    window as unknown as Window & { triggerProjectConfiguration: typeof projectConfigStub }
+  ).triggerProjectConfiguration = projectConfigStub;
+  if (typeof globalThis !== 'undefined') {
+    (
+      globalThis as unknown as Window & { triggerProjectConfiguration: typeof projectConfigStub }
+    ).triggerProjectConfiguration = projectConfigStub;
+  }
 }
 
 const rootElement = document.getElementById('root');

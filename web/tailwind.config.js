@@ -19,7 +19,7 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Graphik', 'var(--font-family-primary)', 'sans-serif'],
+        sans: ['Inter', 'var(--font-family-primary)', 'sans-serif'],
       },
     },
   },

@@ -11,6 +11,7 @@ import {
 } from '../contexts/JourneyFlowChannelContext';
 import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
 import { RightPanelProvider } from '../contexts/RightPanelContext';
+import { StepProgressProvider } from '../contexts/StepProgressContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
@@ -240,7 +241,7 @@ const AppShellInner: React.FC = () => {
       <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
         <Header isFixed={false} />
         {!isCanvasFullscreen && (
-          <div className="h-[calc(92vh)] mr-spacing-md">
+          <div className="h-[98%] min-h-0 mr-spacing-md flex flex-col">
             <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
           </div>
         )}
@@ -304,7 +305,9 @@ const AppShell: React.FC = () => {
     <StrategyFlowStoreProvider>
       <StrategyFlowChannelProvider>
         <ConversationTitleProvider>
-          <AppShellInner />
+          <StepProgressProvider>
+            <AppShellInner />
+          </StepProgressProvider>
         </ConversationTitleProvider>
       </StrategyFlowChannelProvider>
     </StrategyFlowStoreProvider>

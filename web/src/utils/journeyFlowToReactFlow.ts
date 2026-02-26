@@ -47,6 +47,10 @@ export type StepNodeData = StrategyFlowStep & {
   isFirst?: boolean;
   /** Order index in linear flow (for icon selection). */
   linearIndex?: number;
+  /** True when this step has received a completion event (show green tick badge on journey). */
+  isCompleted?: boolean;
+  /** True when this step last received Step: N_started / in_progress (show orange badge on journey). */
+  isCurrentStep?: boolean;
 };
 export type AddStepNodeData = { type: 'addStepNode'; onAddStepAtEnd?: () => void };
 export type StartNodeData = { type: 'startNode' };
@@ -141,12 +145,24 @@ function getTopLevelStepsInOrder(doc: StrategyFlowDocument): StrategyFlowStep[] 
   return topLevelSteps;
 }
 
+export interface StrategyFlowToReactFlowOptions {
+  /** Step keys that have received completion events (e.g. Set of "step-1", "step-2"). */
+  completedStepKeys?: Set<string>;
+  /** Step key that last received Step: N_started / in_progress (e.g. "step-1") – show orange badge on that step. */
+  startedStepKey?: string | null;
+}
+
 /** Build React Flow nodes and edges: horizontal linear flow (top-level steps only, no phase containers). */
-export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
+export function strategyFlowToReactFlow(
+  doc: StrategyFlowDocument,
+  options?: StrategyFlowToReactFlowOptions
+): {
   nodes: Node[];
   edges: Edge[];
 } {
   const nodes: Node[] = [];
+  const completedStepKeys = options?.completedStepKeys;
+  const startedStepKey = options?.startedStepKey ?? null;
 
   // Special case: if journey is initializing (ConversationTitle detected), show only Start node
   if (isJourneyInitializing(doc)) {
@@ -190,6 +206,9 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
   topLevelSteps.forEach((step, index) => {
     const phaseColor = phaseIdToColor.get(step.phaseId) ?? green;
     const displayTitle = getStepDisplayTitle(step);
+    const stepKey = `step-${index + 1}`;
+    const isCompleted = completedStepKeys?.has(stepKey) ?? false;
+    const isCurrentStep = startedStepKey !== null && startedStepKey === stepKey;
     nodes.push({
       id: step.id,
       type: 'stepNode',
@@ -201,9 +220,11 @@ export function strategyFlowToReactFlow(doc: StrategyFlowDocument): {
         phaseColor,
         isFirst: index === 0,
         linearIndex: index,
+        isCompleted,
+        isCurrentStep,
       },
       style: { width: LINEAR_STEP_WIDTH, height: LINEAR_STEP_HEIGHT },
-      draggable: true,
+      draggable: false,
     });
     slotIndex += 1;
   });

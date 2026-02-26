@@ -10,6 +10,7 @@ import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import { useCreateChatSession } from '../api/session-api';
+import BrainModelMenu from '../components/BrainModelMenu';
 
 import HomeBg from '/images/home-bg.svg';
 import Stars from '/images/stars.svg';
@@ -41,7 +42,7 @@ const slides: Slide[] = [
   },
   {
     key: 'delivery',
-    title: 'Delivery',
+    title: 'Technology',
     tagline: 'THE FUTURE OF WORK, REINVENTED.',
     features: [
       { text: 'Design ', highlight: 'end-to-end solution architectures', suffix: ' in minutes' },
@@ -51,7 +52,7 @@ const slides: Slide[] = [
   },
   {
     key: 'execution',
-    title: 'Execution',
+    title: 'Technology',
     tagline: 'REINVENT CONTINUOUSLY. REINVENT EVERYWHERE.',
     features: [
       {
@@ -75,13 +76,6 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Ask', label: 'Ask', value: 'Ask' },
 ];
 
-const MODEL_OPTIONS: DropdownOption[] = [
-  { id: 'auto', label: 'Auto', value: 'Auto' },
-  { id: 'claude-sonnet-4', label: 'Claude Sonnet 4', value: 'Claude Sonnet 4', disabled: true },
-  { id: 'gpt-4', label: 'GPT-4', value: 'GPT-4', disabled: true },
-  { id: 'gemini-3-flash', label: 'Gemini 3 Flash', value: 'Gemini 3 Flash', disabled: true },
-];
-
 const HomePage: React.FC = () => {
   const trackRef = React.useRef<HTMLDivElement | null>(null);
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
@@ -90,6 +84,8 @@ const HomePage: React.FC = () => {
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
+  const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
+  const [reinventionBrain, setReinventionBrain] = useState(true);
   const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
@@ -179,6 +175,7 @@ const HomePage: React.FC = () => {
     const container = trackRef.current;
     if (!container) return;
     const cRect = container.getBoundingClientRect();
+    if (cRect.width <= 0) return;
     const cMid = cRect.left + cRect.width / 2;
     let closestIdx = 0;
     let closestDist = Number.POSITIVE_INFINITY;
@@ -221,7 +218,10 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-bg-default flex flex-col">
+    <div
+      className="relative w-full overflow-hidden bg-bg-default flex flex-col"
+      style={{ height: 'calc(100vh - var(--size-header-height))' }}
+    >
       {isFullscreenLoading && (
         <div
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
@@ -242,7 +242,7 @@ const HomePage: React.FC = () => {
         <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
       </div>
 
-      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[180px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
+      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[80px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
         <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
           <Typography
             variant="hero"
@@ -321,96 +321,109 @@ const HomePage: React.FC = () => {
             ))}
           </div>
         </div>
-      </div>
 
-      {/* Chat Input */}
-      <div className="relative z-10 mx-auto w-full max-w-4xl pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          aria-hidden
-          onChange={handleFileSelect}
-        />
-        <ChatTextArea
-          stackedLayout
-          value={inputValue}
-          onChange={(newValue) => {
-            setInputValue(newValue);
-            // Clear error when user starts typing
-            if (errorMessage) {
-              setErrorMessage(null);
-            }
-          }}
-          onSubmit={handleSubmit}
-          disabled={isFullscreenLoading}
-          textareaRef={textareaRef}
-          placeholder="Ask anything"
-          canSubmitWithFilesOnly
+        {/* Chat Input */}
+        <div className="relative z-10 mx-auto w-full max-w-4xl pt-[180px] pl-[120px] pr-spacing-md sm:pr-spacing-lg pb-spacing-md sm:pb-spacing-lg">
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            aria-hidden="true"
+            tabIndex={-1}
+            onChange={handleFileSelect}
+            accept="*/*"
+          />
+          <ChatTextArea
+            stackedLayout
+            value={inputValue}
+            onChange={(newValue) => {
+              setInputValue(newValue);
+              // Clear error when user starts typing
+              if (errorMessage) {
+                setErrorMessage(null);
+              }
+            }}
+            onSubmit={handleSubmit}
+            disabled={isFullscreenLoading}
+            textareaRef={textareaRef}
+            placeholder="Ask anything"
+            canSubmitWithFilesOnly
           selectedFiles={homeSelectedFiles}
           onRemoveFile={handleRemoveFile}
-          disableAuxiliaryControls={false}
-          leftButtons={[]}
-          leftDropdowns={[
-            {
-              label: 'Agent',
-              value: selectedAgent,
-              options: AGENT_OPTIONS,
-              onChange: (value) => setSelectedAgent(value),
-            },
-            {
-              label: 'Model',
-              value: selectedModel,
-              options: MODEL_OPTIONS,
-              onChange: (value) => setSelectedModel(value),
-            },
-          ]}
-          rightButtons={[
-            {
-              icon: LuPlus,
-              ariaLabel: 'Attach file',
-              onClick: handleFileUploadClick,
-            },
-            {
-              icon: LuMic,
-              ariaLabel: 'Voice',
-              onClick: handleVoiceButtonClick,
-            },
-          ]}
-          submitButton={{
-            icon: LuArrowUp,
-            ariaLabel: 'Send',
-            // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
-          }}
-          expandThreshold={60}
-        />
-        {/* Inline error message */}
-        {errorMessage && (
-          <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
-            {errorMessage}
-          </p>
+            disableAuxiliaryControls={false}
+            leftButtons={[]}
+            leftDropdowns={[
+              {
+                label: 'Agent',
+                value: selectedAgent,
+                options: AGENT_OPTIONS,
+                onChange: (value) => setSelectedAgent(value),
+              },
+              {
+                label: 'Model',
+                value: selectedModel,
+                render: ({ disabled }) => (
+                  <BrainModelMenu
+                    value={selectedModel}
+                    onChange={setSelectedModel}
+                    intelligentDigitalBrain={intelligentDigitalBrain}
+                    onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                    reinventionBrain={reinventionBrain}
+                    onReinventionBrainChange={setReinventionBrain}
+                    disabled={disabled}
+                    className="w-auto"
+                    dropdownDirection="auto"
+                  />
+                ),
+              },
+            ]}
+            rightButtons={[
+              {
+                icon: LuPlus,
+                ariaLabel: 'Attach file',
+                onClick: handleFileUploadClick,
+              },
+              {
+                icon: LuMic,
+                ariaLabel: 'Voice',
+                onClick: handleVoiceButtonClick,
+              },
+            ]}
+            submitButton={{
+              icon: LuArrowUp,
+              ariaLabel: 'Send',
+              // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
+            }}
+            expandThreshold={60}
+          />
+          {/* Inline error message */}
+          {errorMessage && (
+            <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
+              {errorMessage}
+            </p>
+          )}
+        </div>
+
+        {/* Footer – fixed at viewport bottom right */}
+        <footer className="fixed bottom-0 right-0 z-10 py-spacing-sm px-spacing-lg">
+          <div className="flex justify-end">
+            <Typography variant="helper" className="text-text-caption">
+              © 2026 Accenture. All rights reserved.
+            </Typography>
+          </div>
+        </footer>
+
+        {/* Error Toast */}
+        {errorToast && (
+          <Toast
+            title={errorToast.title}
+            message={errorToast.message}
+            variant="error"
+            onClose={() => setErrorToast(null)}
+          />
         )}
       </div>
-
-      {/* Footer */}
-      <footer className="relative z-10 py-spacing-sm px-spacing-lg">
-        <div className="mx-auto w-full flex justify-end">
-          <Typography variant="helper" className="text-text-caption">
-            © 2026 Accenture. All rights reserved.
-          </Typography>
-        </div>
-      </footer>
-
-      {/* Error Toast */}
-      {errorToast && (
-        <Toast
-          title={errorToast.title}
-          message={errorToast.message}
-          variant="error"
-          onClose={() => setErrorToast(null)}
-        />
-      )}
     </div>
   );
 };

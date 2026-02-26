@@ -224,19 +224,19 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
                   <Typography
                     variant="body-sm"
                     as="span"
-                    className="text-zinc-500 text-xs font-normal font-['Graphik'] leading-5"
+                    className="text-zinc-500 text-xs font-normal font-['Inter'] leading-5"
                   >
                     Genwizard
                   </Typography>
                 </div>
                 <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
-                  <div className="justify-start text-indigo-950 text-xs font-medium font-['Graphik'] leading-6">
+                  <div className="justify-start text-indigo-950 text-xs font-medium font-['Inter'] leading-6">
                     {model.price}
                   </div>
                   <Typography
                     variant="body-sm"
                     as="span"
-                    className="text-zinc-500 text-[10px] font-normal font-['Graphik'] leading-5"
+                    className="text-zinc-500 text-[10px] font-normal font-['Inter'] leading-5"
                   >
                     Per Month
                   </Typography>
@@ -345,19 +345,19 @@ const AgentSummaryCard: FC<{ model: AgentViewModel; onMapAgent?: () => void }> =
           <Typography
             variant="body-sm"
             as="span"
-            className="text-zinc-500 text-xs font-normal font-['Graphik'] leading-5"
+            className="text-zinc-500 text-xs font-normal font-['Inter'] leading-5"
           >
             Genwizard
           </Typography>
         </div>
         <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
-          <div className="justify-start text-indigo-950 text-xs font-medium font-['Graphik'] leading-6">
+          <div className="justify-start text-indigo-950 text-xs font-medium font-['Inter'] leading-6">
             {model.price}
           </div>
           <Typography
             variant="body-sm"
             as="span"
-            className="text-zinc-500 text-[10px] font-normal font-['Graphik'] leading-5"
+            className="text-zinc-500 text-[10px] font-normal font-['Inter'] leading-5"
           >
             Per Month
           </Typography>
@@ -365,7 +365,7 @@ const AgentSummaryCard: FC<{ model: AgentViewModel; onMapAgent?: () => void }> =
         <button
           type="button"
           onClick={onMapAgent}
-          className="inline-flex h-10 items-center justify-start rounded bg-[#35aab4] px-4 text-white text-xs font-medium font-['Graphik'] transition hover:opacity-90"
+          className="inline-flex h-10 items-center justify-start rounded bg-[#35aab4] px-4 text-white text-xs font-medium font-['Inter'] transition hover:opacity-90"
         >
           Map Agent
         </button>

@@ -144,6 +144,8 @@ export const useSession = (): UseSessionReturn => {
   const metadataDetectorRef = useRef<MetadataDetectionState | null>(null); // Metadata detection state
   const isInsideJsonBlockRef = useRef<boolean>(false); // Whether currently inside ```json code block
   const streamEndedRef = useRef<boolean>(false); // True once the thinking phase ends (onComplete ran, e.g. after system_generated); keeps thinking loader hidden
+  /** Prevents double-run of handleSSEComplete; cleared only after typing queue drains and finalizeStream runs */
+  const streamCompletionInProgressRef = useRef<boolean>(false);
 
   // Extract route params (playground can be keyed by projectId or chatSessionId)
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
@@ -472,14 +474,16 @@ export const useSession = (): UseSessionReturn => {
 
   // SSE completion handler - must be defined before handleSSEMessage
   const handleSSEComplete = useCallback(() => {
+    if (streamCompletionInProgressRef.current) return;
+
     const messageId = streamingMessageIdRef.current;
-    
+
     if (!session || !messageId) {
       return;
     }
-    
-    // 🔐 Prevent double execution
-    streamingMessageIdRef.current = null;
+
+    // 🔐 Prevent double execution (do NOT null streamingMessageIdRef here — typeNext needs it until queue drains)
+    streamCompletionInProgressRef.current = true;
 
     streamEndedRef.current = true;
     setIsUploadStreaming(false);
@@ -646,7 +650,9 @@ export const useSession = (): UseSessionReturn => {
         return updated;
       });
 
-      // Clear refs after finalization
+      // Clear refs after finalization (only now can we null streamingMessageIdRef — typing queue has drained)
+      streamingMessageIdRef.current = null;
+      streamCompletionInProgressRef.current = false;
       streamingBufferRef.current = '';
       streamingContentRef.current = '';
       isInsideJsonBlockRef.current = false; // Reset JSON block state
@@ -1198,13 +1204,19 @@ export const useSession = (): UseSessionReturn => {
 
   // Upload single file (reused by ChatPanel and initial-files-from-Home flow)
   const uploadSingleFile = useCallback(
-    async (file: File, chatSessionIdParam: string, projectIdParam?: string) => {
+    async (
+      file: File,
+      chatSessionIdParam: string,
+      projectIdParam?: string,
+      message?: string
+    ) => {
       const formData = new FormData();
       formData.append('file', file);
       const token = getAccessToken();
       const params = new URLSearchParams();
       params.set('chat_id', chatSessionIdParam);
       if (projectIdParam) params.set('project_id', projectIdParam);
+      if (message) params.set('message', message);
       const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
       const res = await fetch(url, {
         method: 'POST',
@@ -1386,8 +1398,12 @@ export const useSession = (): UseSessionReturn => {
     if (lastTriggeredSessionIdRef.current === session.sessionId) {
       return;
     }
+   
+    // Claim immediately so a second run of this effect (same or next commit) cannot also send
+    initialMessageTriggeredRef.current = true;
+    lastTriggeredSessionIdRef.current = session.sessionId;
 
-    // 🚀 Combined: text + files — ONE user message, then text stream, then upload (sequential UI)
+    // 🚀 Combined: text + files (Home bootstrap) — ONE user message, upload API ONLY with message param (no stream)
     if (hasInitialText && hasInitialFiles) {
       initialMessageTriggeredRef.current = true;
       initialFilesTriggeredRef.current = true;
@@ -1405,37 +1421,30 @@ export const useSession = (): UseSessionReturn => {
       // 1️⃣ Create ONLY ONE user message (content + files); skip ChatPanel duplicate
       addFileUploadMessages(filesToUpload, content, true);
 
-      const startUploadRender = () => {
-        startUploadStream();
-        (async () => {
-          try {
-            for (const file of filesToUpload) {
-              await uploadSingleFile(file, session.sessionId, session.projectId);
-            }
-          } catch (err) {
-            console.error('Failed to upload initial files:', err);
-            failUploadStream();
-          } finally {
-            clearUploadStreaming();
+      // 2️⃣ Upload API only — message param on first file; upload SSE handles message + file response
+      startUploadStream();
+      (async () => {
+        try {
+          for (let i = 0; i < filesToUpload.length; i++) {
+            await uploadSingleFile(
+              filesToUpload[i],
+              session.sessionId,
+              session.projectId,
+              i === 0 ? content : undefined
+            );
           }
-        })();
-      };
-
-      shouldDispatchInitialStreamCompleteRef.current = true;
-      const onStreamComplete = () => {
-        window.removeEventListener('initial-stream-complete', onStreamComplete);
-        startUploadRender();
-      };
-      window.addEventListener('initial-stream-complete', onStreamComplete);
-
-      // 2️⃣ Start text stream (no extra user message)
-      startTextStreamOnly(content);
+        } catch (err) {
+          console.error('Failed to upload initial files:', err);
+          failUploadStream();
+        } finally {
+          clearUploadStreaming();
+        }
+      })();
       return;
     }
 
     // Text only
     if (hasInitialText && !hasInitialFiles) {
-      if (initialMessageTriggeredRef.current) return;
       initialMessageTriggeredRef.current = true;
       lastTriggeredSessionIdRef.current = session.sessionId;
 

@@ -1,11 +1,11 @@
 /* IMPORTANT: All @use statements must come before @tailwind directives */
- 
+
 /* Shared design system (tokens, fonts) - single source of truth */
 /* Use tokens and fonts directly to ensure they load */
 /* Path: from web/src/styles/ go up three levels (../../../) to canvas/, then into src/styles/ */
 @use '../../../library/styles/tokens.scss' as *;
 @use '../../../library/styles/fonts.scss' as *;
- 
+
 /* Application shell layout (grid, header, sidebar, panels, chat) */
 @use './app-shell.scss' as *;
 /* Journey flow (React Flow flowchart in canvas) */
@@ -18,14 +18,33 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
- 
-/* Global font: Graphik everywhere (loaded via library/styles/fonts.scss) */
+
+/* Global font and viewport lock: no page scroll; all screens fit viewport.
+   Scaling: font-size 100% on html so 1rem follows OS/browser text size (different
+   system scale & resolution). Layout uses rem-based tokens so the UI scales with
+   the user's display and zoom. */
 @layer base {
+
   html,
   body {
-    font-family: 'Graphik', var(--font-family-primary, system-ui), -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Inter', var(--font-family-primary, system-ui), -apple-system, BlinkMacSystemFont, sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  html {
+    /* Respect OS display scale and browser zoom; rem-based layout scales with this */
+    font-size: 100%;
+    height: 100dvh;
+    height: 100vh;
+  }
+
+  #root {
+    height: 100%;
+    overflow: hidden;
+    min-height: 0;
   }
 }
 
@@ -36,14 +55,25 @@
   border: 1.94px solid color-mix(in srgb, var(--color-login-card-border) 30%, transparent);
 }
 
-.login-card-outer-inner{
+.login-card-outer-inner {
   border-radius: var(--radius-glass-sm);
 }
 
-/* Inner card: full opacity, border from token */
+/* Login card wrapper: subtle border and soft box-shadow (from design) */
+.login-card-wrapper {
+  width: 561px;
+  height: 430px;
+  border: 1px solid rgba(223, 231, 232, 0.9);
+  border-radius: 20px;
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.05);
+  background: #ffffff;
+}
+
+/* Inner card content: padding only */
 .login-card-content {
-  width: 447px;
-  border-color: var(--color-login-card-border) !important;
+  width: 100%;
+  align-content: center;
+  padding: 88px;
 }
 
 /* Login page AI-DRIVEN button */
@@ -51,6 +81,7 @@
   border-radius: var(--radius-2xl) !important;
   background: var(--color-brand-teal) !important;
 }
+
 .login-ai-driven-btn:hover {
   background: var(--color-brand-teal-hover) !important;
 }
@@ -60,9 +91,11 @@
   border-radius: var(--radius-md) !important;
   background: var(--color-brand-teal) !important;
 }
+
 .login-submit-btn:hover {
   background: var(--color-brand-teal-hover) !important;
 }
+
 .login-submit-btn:disabled {
   cursor: not-allowed;
 }
@@ -74,9 +107,13 @@
 
 /* Login page hero title (Reinvention) */
 .login-hero-title {
-  font-size: var(--font-size-hero);
-  font-family: var(--font-family-primary);
-  font-weight: var(--font-weight-hero);
+  color: #46afb8;
+  font-family: Inter, var(--font-family-primary);
+  font-size: 78px;
+  font-style: normal;
+  font-weight: 200;
+  line-height: 81.394px; /* 104.352% */
+  letter-spacing: -3.12px;
 }
 
 /* Login page hero subtitle (Reinvent Smarter with AI) */
@@ -89,6 +126,7 @@
 .-top-2 {
   top: calc(-1 * var(--spacing-md));
 }
+
 .-right-8 {
   right: calc(-1 * var(--spacing-xl));
 }
@@ -103,13 +141,14 @@
 
 /* Sidebar nav item: fixed size when collapsed so hover/active/focus don’t shift layout */
 .sidebar-container[data-collapsed='true'] .sidebar-nav-item {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  width: 2.375rem;
+  height: 2.375rem;
+  min-width: 2.375rem;
+  min-height: 2.375rem;
   border-radius: 50%;
   box-sizing: border-box;
 }
+
 .sidebar-container[data-collapsed='true'] .sidebar-nav-item:hover {
   background-color: var(--color-bg-muted);
 }
@@ -129,7 +168,32 @@
   width: var(--spacing-sm);
   background: var(--color-bg-accordion);
 }
+
 .home-pagination-dot[aria-current='true'] {
   width: var(--spacing-lg);
   background: var(--color-brand-teal);
+}
+
+/* Section heading (Marketplace, etc.) – uses tokens */
+.heading-section {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-heading-section);
+  font-style: normal;
+  font-weight: var(--font-weight-heading-section);
+  line-height: var(--font-line-height-heading-section);
+  letter-spacing: var(--font-letter-spacing-heading-section);
+}
+
+/* Tag/chip label (e.g. Reinvention Examples) – uses tokens */
+.tag-label {
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-tag-label);
+  font-style: normal;
+  font-weight: var(--font-weight-tag-label);
+  line-height: var(--font-line-height-tag-label);
+  letter-spacing: var(--font-letter-spacing-tag-label);
+  border: 1px solid var(--color-text-secondary);
+  border-radius: 6px;
 }

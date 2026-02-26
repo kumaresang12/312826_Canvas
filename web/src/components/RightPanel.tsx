@@ -93,7 +93,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
   };
 
   return (
-    <aside className="app-right-panel col-[3] row-[2] w-[423px] min-w-[423px] max-w-[423px] flex flex-col border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)] overflow-hidden rounded-lg m-[var(--spacing-sm)] mr-[var(--spacing-sm)] mb-[var(--spacing-sm)] ml-[var(--spacing-xs)] shadow-sm h-[calc(100vh-73px-16px)] shrink-0">
+    <aside className="app-right-panel col-[3] row-[2] w-[var(--size-right-panel-width)] min-w-[var(--size-right-panel-width)] max-w-[var(--size-right-panel-width)] flex flex-col border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)] overflow-hidden rounded-lg m-[var(--spacing-sm)] mr-[var(--spacing-sm)] mb-[var(--spacing-sm)] ml-[var(--spacing-xs)] shadow-sm h-[98%] shrink-0 min-h-0">
       <div className="w-full h-full flex flex-col overflow-hidden min-h-0">{renderContent()}</div>
     </aside>
   );
