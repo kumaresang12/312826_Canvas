@@ -12,4 +12,7 @@ export default defineConfig({
   outDir: 'dist',
   target: 'es2022',
   external: ['react', 'react-dom'],
+  loader: {
+    '.scss': 'css'
+  }
 });
