@@ -2,10 +2,22 @@ import type { FC } from 'react';
 
 import chevronDownIcon from '../../icons/chevron-down.svg';
 
-const ProjectProperties: FC = () => {
-  // Mock data
-  const models = 'Model 1, Model 2, +3';
-  const agentSelectionPolicy = 'Policy 1';
+export interface ProjectPropertiesData {
+  models: string;
+  agentSelectionPolicy: string;
+}
+
+interface ProjectPropertiesProps {
+  data?: ProjectPropertiesData;
+  onChange?: (data: Partial<ProjectPropertiesData>) => void;
+}
+
+const ProjectProperties: FC<ProjectPropertiesProps> = ({
+  data = { models: 'Model 1, Model 2, +3', agentSelectionPolicy: 'Policy 1' },
+  onChange: _onChange,
+}) => {
+  const models = data.models;
+  const agentSelectionPolicy = data.agentSelectionPolicy;
 
   return (
     <div className="flex flex-col gap-6 w-full">

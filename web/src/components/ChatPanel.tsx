@@ -510,12 +510,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (message.role === 'user') {
       const hasFileUploads = message.fileUploads && message.fileUploads.length > 0;
       const hasContent = message.content && message.content.trim();
+      const fileUploads = message.fileUploads ?? [];
       return (
         <div key={message.id} className={`app-chat__message app-chat__message--${message.role}`}>
           {hasContent && <p className="app-chat__message-text">{message.content}</p>}
           {hasFileUploads && (
             <div className="fileBubbles">
-              {(message.fileUploads ?? []).map((f, i) => (
+              {fileUploads.map((f, i) => (
                 <div className="fileBubble" key={`${f.fileName}-${i}`}>
                   <img
                     className="fileBubble__icon"

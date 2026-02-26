@@ -8,24 +8,45 @@ interface ActivityEntry {
 }
 
 const ProjectActivityLog: FC = () => {
-  // Mock data matching the image
+  const getCurrentDateTimeFormatted = (offsetMinutes = 0): { date: string; time: string } => {
+    const now = new Date();
+    now.setMinutes(now.getMinutes() + offsetMinutes);
+    const day = now.getDate();
+    const month = now.toLocaleString('en-US', { month: 'short' });
+    const year = now.getFullYear();
+    const hours = now.getHours();
+    const minutes = now.getMinutes();
+    const ampm = hours >= 12 ? 'PM' : 'AM';
+    const displayHours = hours % 12 || 12;
+    const displayMinutes = minutes.toString().padStart(2, '0');
+
+    return {
+      date: `${day} ${month} ${year}`,
+      time: `${displayHours}:${displayMinutes} ${ampm}`,
+    };
+  };
+
+  const now = getCurrentDateTimeFormatted();
+  const nowPlus1 = getCurrentDateTimeFormatted(1);
+  const nowPlus2 = getCurrentDateTimeFormatted(2);
+
   const activities: ActivityEntry[] = [
     {
       id: '1',
-      date: '17 Feb 2026',
-      time: '10:32 AM',
+      date: now.date,
+      time: now.time,
       description: 'Project "AI Maturity Assessment - Phase 1" created.',
     },
     {
       id: '2',
-      date: '17 Feb 2026',
-      time: '10:33 AM',
+      date: nowPlus1.date,
+      time: nowPlus1.time,
       description: 'Project ID PRJ-2026-0142 generated.',
     },
     {
       id: '3',
-      date: '17 Feb 2026',
-      time: '10:34 AM',
+      date: nowPlus2.date,
+      time: nowPlus2.time,
       description: 'Description added.',
     },
   ];
