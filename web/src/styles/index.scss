@@ -320,9 +320,59 @@ body.login-no-scroll::-webkit-scrollbar {
   background-color: var(--color-bg-muted);
 }
 
+/* Home page: feature card outer wrapper */
+.home-feature-card-wrapper {
+  --size-feature-card-text-width: 196px;
+  min-width: 324px;
+  min-height: 144px;
+  background: var(--color-bg-white);
+  filter: var(--filter-feature-card);
+}
 
 .sidebar-gradient-badge {
   background: var(--gradient-reinvent);
+}
+
+/* Home page: slim scrollbar for chat input textarea */
+.home-chat-input textarea {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-light, #d1d5db) transparent;
+}
+
+.home-chat-input textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-thumb {
+  background: var(--color-border-light, #d1d5db);
+  border-radius: 3px;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-tertiary, #9ca3af);
+}
+
+/* Hide scrollbar arrows (Chrome) so it looks slimmer */
+.home-chat-input textarea::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+  width: 0;
+}
+
+/* Home page: pagination dot (carousel) */
+.home-pagination-dot {
+  height: var(--spacing-sm);
+  width: var(--spacing-sm);
+  background: var(--color-bg-accordion);
+}
+
+.home-pagination-dot[aria-current='true'] {
+  width: var(--spacing-lg);
+  background: var(--color-brand-teal);
 }
 
 /* Section heading (Marketplace, etc.) – uses tokens */

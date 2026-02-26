@@ -1,8 +1,6 @@
 import type { ComponentType, FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
-import { useRightPanel } from '../../contexts/RightPanelContext';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
@@ -51,9 +49,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   const ActiveComponent = TABS.find((tab) => tab.id === activeTab)?.component ?? ProjectGeneral;
-  const { activeStepId } = useRightPanel();
-  const { document: storeDocument } = useStrategyFlowStore();
-  const activeStepUsers = storeDocument?.steps.find((s) => s.id === activeStepId)?.users ?? [];
 
   const handleDragStart = useCallback(
     (e: React.PointerEvent) => {
@@ -194,11 +189,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               : ''
           }`}
         >
-          {activeTab === 'team-members' ? (
-            <ProjectTeamMembers users={activeStepUsers} />
-          ) : (
-            activeTab && <ActiveComponent />
-          )}
+          {activeTab === 'team-members' ? <ProjectTeamMembers /> : activeTab && <ActiveComponent />}
         </div>
       </div>
     </div>
