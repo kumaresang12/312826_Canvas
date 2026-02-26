@@ -671,6 +671,7 @@ const Canvas: React.FC<CanvasProps> = ({
         <Toast
           title="Project saved successfully!"
           variant="success"
+          projectName={sessionTitle}
           onClose={() => setShowProjectSavedToast(false)}
         />
       )}
