@@ -47,22 +47,19 @@ data:
   DB_NAME: "${DB_NAME}"
 
   # ==========================================================================
-  # Integration Hub - SSM not available yet
-  # TODO: Add SSM parameters when integration-hub module is implemented
+  # Integration Hub
   # ==========================================================================
-  IH_URL: "${IH_URL}"
+  IH_URL: "${ENVIRONMENT_URL}/integration-hub"
   IH_TENANT_ID: "${IH_TENANT_ID}"
 
   # ==========================================================================
-  # Enterprise Memory - SSM not available yet
-  # TODO: Add SSM parameters when enterprise-memory module is implemented
+  # Enterprise Memory
   # ==========================================================================
-  EM_API_URL: "${EM_API_URL}"
+  EM_API_URL: "${ENVIRONMENT_URL}/enterprise-memory"
   EM_TENANT_ID: "${EM_TENANT_ID}"
 
   # ==========================================================================
-  # MinIO (Object Storage) - SSM not available yet
-  # TODO: Add SSM parameters when minio/s3 module is implemented in Infrastructure
+  # MinIO (Object Storage)
   # ==========================================================================
   MINIO_ENDPOINT: "${MINIO_ENDPOINT}"
   MINIO_BUCKET_NAME: "${MINIO_BUCKET_NAME}"

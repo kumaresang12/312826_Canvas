@@ -161,6 +161,7 @@ jobs:
       # AVAILABLE SSM PARAMETERS (from Infrastructure)
       # ─────────────────────────────────────────────────────────────────────────
       ssm-parameters: |
+        ENVIRONMENT_URL=/riai/environment/base_url
         KEYCLOAK_URL=/riai/canvas/keycloak/url
         KEYCLOAK_REALM=/riai/canvas/keycloak/realm
         KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
@@ -175,9 +176,7 @@ jobs:
         MINIO_BUCKET_NAME=/riai/minio/s3_bucket
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
-        IH_URL=/riai/integration-hub/external_url
         IH_TENANT_ID=/riai/integration-hub/tenant_id
-        EM_API_URL=/riai/enterprise-memory/external_url
         EM_TENANT_ID=/riai/enterprise-memory/tenant_id
         TOOLS_REGION=/riai/tools/region
         TOOLS_SERVICE_URL=/riai/tools/service_url
