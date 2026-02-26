@@ -149,6 +149,32 @@
   background-position: center;
 }
 
+/* Single background for header + main when on home: same as .home-page, applied to layout wrapper */
+.layout-home {
+  --home-bg-wash-1-size: 520px 360px;
+  --home-bg-wash-1-pos: 62% 32%;
+  --home-bg-wash-1-color: color-mix(in srgb, var(--color-brand-teal) 20%, transparent);
+  --home-bg-wash-2-size: 460px 320px;
+  --home-bg-wash-2-pos: 72% 36%;
+  --home-bg-wash-2-color: color-mix(in srgb, var(--color-gradient-end) 18%, transparent);
+  --home-bg-base: var(--color-bg-default);
+  --home-bg-end: color-mix(in srgb, var(--color-bg-default) 70%, var(--color-brand-gold-pale));
+  min-height: 100vh;
+  background-color: var(--home-bg-base);
+  background-image:
+    radial-gradient(var(--home-bg-wash-1-size) at var(--home-bg-wash-1-pos), var(--home-bg-wash-1-color) 0%, transparent 72%),
+    radial-gradient(var(--home-bg-wash-2-size) at var(--home-bg-wash-2-pos), var(--home-bg-wash-2-color) 0%, transparent 70%),
+    linear-gradient(180deg, var(--home-bg-base) 0%, var(--home-bg-end) 100%);
+  background-repeat: no-repeat;
+  background-position: center;
+}
+
+/* Content area uses the layout background; no duplicate layer */
+.layout-home .home-page {
+  background: none;
+  background-color: transparent;
+}
+
 .home-main {
   padding-top: var(--home-hero-padding-top);
 }

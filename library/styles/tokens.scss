@@ -346,10 +346,11 @@
   --login-card-content-radius: 16px;
 
   --login-card-title-size: 32px;
-  --login-card-title-line-height: 1.35;
+  --login-card-title-line-height: normal;
   --login-card-title-letter-spacing: -1.12px;
-  --login-card-title-weight: 400;
+  --login-card-title-weight: 300;
   --login-card-title-color: var(--color-text-primary);
+  --login-card-title-font-family: var(--font-family-primary);
 
   --login-input-height: 48px;
   --login-input-radius: 8px;

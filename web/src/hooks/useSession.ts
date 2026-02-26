@@ -1266,7 +1266,7 @@ export const useSession = (): UseSessionReturn => {
 
   const appendPPTArtifactMessage = useCallback((presignedUrl: string, key?: string) => {
     const fileName = key
-      ? key.split('/').pop()!
+      ? (key.split('/').pop() ?? '')
       : (() => {
           try {
             const pathname = new URL(presignedUrl).pathname;
@@ -1402,7 +1402,7 @@ export const useSession = (): UseSessionReturn => {
       initialFilesTriggeredRef.current = true;
       lastTriggeredSessionIdRef.current = session.sessionId;
 
-      const filesToUpload = [...files!];
+      const filesToUpload = [...(files ?? [])];
       const content = initialMessage ?? '';
       initialFilesRef.current = null;
 
@@ -1445,7 +1445,7 @@ export const useSession = (): UseSessionReturn => {
         (msg) => msg.role === 'user' && msg.content === initialMessage
       );
       if (!messageExists) {
-        sendMessageWithStream(initialMessage!).catch((err) => {
+        sendMessageWithStream(initialMessage ?? '').catch((err) => {
           console.error('Failed to send initial message:', err);
           initialMessageTriggeredRef.current = false;
           lastTriggeredSessionIdRef.current = null;
@@ -1467,11 +1467,12 @@ export const useSession = (): UseSessionReturn => {
       });
 
       const content = '';
-      addFileUploadMessages(files!, content);
+      const filesList = files ?? [];
+      addFileUploadMessages(filesList, content);
       startUploadStream();
       (async () => {
         try {
-          for (const file of files!) {
+          for (const file of filesList) {
             await uploadSingleFile(file, session.sessionId, session.projectId);
           }
         } catch (err) {
