@@ -162,6 +162,36 @@
   filter: var(--filter-feature-card);
 }
 
+/* Home page: slim scrollbar for chat input textarea */
+.home-chat-input textarea {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-light, #d1d5db) transparent;
+}
+
+.home-chat-input textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-thumb {
+  background: var(--color-border-light, #d1d5db);
+  border-radius: 3px;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-tertiary, #9ca3af);
+}
+
+/* Hide scrollbar arrows (Chrome) so it looks slimmer */
+.home-chat-input textarea::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+  width: 0;
+}
+
 /* Home page: pagination dot (carousel) */
 .home-pagination-dot {
   height: var(--spacing-sm);
