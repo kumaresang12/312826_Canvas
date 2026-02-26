@@ -200,7 +200,10 @@ const HomePage: React.FC = () => {
   const current = slides[active];
 
   return (
-    <div className="relative w-full overflow-hidden bg-bg-default flex flex-col min-h-0 h-full">
+    <div
+      className="relative w-full overflow-hidden bg-bg-default flex flex-col"
+      style={{ height: 'calc(100vh - var(--size-header-height))' }}
+    >
       {isFullscreenLoading && (
         <div
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
@@ -223,14 +226,22 @@ const HomePage: React.FC = () => {
 
       <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[80px] pb-spacing-md sm:pb-spacing-lg flex-1 flex flex-col justify-center min-h-0">
         <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
-          <h1 className="flex items-baseline gap-spacing-md flex-wrap ml-0 pl-0">
-            <span className="text-hero font-extralight text-text-primary tracking-tight">
-              Reinvent
+          <Typography
+            variant="hero"
+            as="h1"
+            className="mb-spacing-sm sm:mb-spacing-md ml-0 pl-0 font-light"
+          >
+            <span className="text-[#1D163D] tracking-hero">Reinvent </span>
+            <span className="bg-accent-teal bg-clip-text text-transparent tracking-hero">
+              {current.title}
             </span>
-            <span className="text-subheading font-extralight text-text-caption uppercase tracking-[0.32em] align-baseline">
-              {current.tagline}
-            </span>
-          </h1>
+          </Typography>
+          <Typography
+            variant="subheading"
+            className="ml-0 pl-0 text-text-caption uppercase tracking-subheading"
+          >
+            {current.tagline}
+          </Typography>
         </header>
 
         {/* Carousel: one sheet per slide, with dots at bottom showing number of sheets */}

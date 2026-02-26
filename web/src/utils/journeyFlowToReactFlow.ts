@@ -6,7 +6,7 @@
 import type { Edge, Node } from '@xyflow/react';
 
 import type { StrategyFlowDocument, StrategyFlowPhase, StrategyFlowStep } from './journeyFlowTypes';
-import { getStepDisplayTitle } from './journeyFlowTypes';
+import { getStepDisplayTitle, isJourneyInitializing } from './journeyFlowTypes';
 
 /** Layout constants for horizontal linear flow (design: single row of steps). */
 export const LINEAR_STEP_WIDTH = 100;
@@ -389,18 +389,18 @@ export function strategyFlowToReactFlow(
   const startedStepKey = options?.startedStepKey ?? null;
 
   // Special case: if journey is initializing (ConversationTitle detected), show only Start node
-  // if (isJourneyInitializing(doc)) {
-  //   nodes.push({
-  //     id: START_NODE_ID,
-  //     type: 'startNode',
-  //     position: { x: 0, y: 0 },
-  //     data: { type: 'startNode' },
-  //     style: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
-  //     measured: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
-  //     draggable: false,
-  //   });
-  //   return { nodes, edges: [] };
-  // }
+  if (isJourneyInitializing(doc)) {
+    nodes.push({
+      id: START_NODE_ID,
+      type: 'startNode',
+      position: { x: 0, y: 0 },
+      data: { type: 'startNode' },
+      style: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
+      measured: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
+      draggable: false,
+    });
+    return { nodes, edges: [] };
+  }
 
   const topLevelSteps = getTopLevelStepsInOrder(doc);
   const phaseIdToColor = new Map<string, string>();
