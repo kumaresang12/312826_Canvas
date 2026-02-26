@@ -668,6 +668,8 @@ async def stream_and_log_chat_completion(
     url = f"{base_url}/v1/chat/completions/stream"
 
     # Emit a stream start event immediately so frontend knows streaming began
+    # ensure _stream_state exists before we try to use it
+    _stream_state = {}
     try:
         yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
         _stream_state["stream_started"] = True
@@ -731,6 +733,7 @@ async def stream_and_log_chat_completion(
         "save_visualization_for_step": save_visualization_for_step,
         "build_step_obj": build_step_obj,
         "update_chat_session_title": update_chat_session_title,
+        "prefer_agentic_metadata": True,
     }
 
     try:
