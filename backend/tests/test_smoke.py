@@ -1,15 +1,33 @@
+"""Basic smoke tests to ensure the project is importable and functional."""
+
 import unittest
 
-from pathlib import Path
 
 class SmokeTest(unittest.TestCase):
-    def test_import_project(self):
-        # Basic sanity: project path exists and pyproject.toml is readable
-        root = Path(__file__).resolve().parents[2]
-        pyproject = root / "pyproject.toml"
-        self.assertTrue(pyproject.exists(), f"Missing {pyproject}")
-        content = pyproject.read_text(encoding="utf-8")
-        self.assertIn("[tool.poetry]", content.lower() or "", "pyproject seems empty or not a Python project")
+    """Minimal tests that guarantee basic imports work and coverage > 0."""
+
+    def test_import_app_models(self):
+        """Verify core model modules are importable."""
+        from app.models.health import HealthResponse
+
+        resp = HealthResponse(status="ok")
+        self.assertEqual(resp.status, "ok")
+
+    def test_import_utils_ids(self):
+        """Verify utility id generation works."""
+        from app.utils.ids import generate_id
+
+        uid = generate_id()
+        self.assertIsInstance(uid, str)
+        self.assertTrue(len(uid) > 0)
+
+    def test_import_utils_time(self):
+        """Verify time utility is importable."""
+        from app.utils.time import utcnow
+
+        now = utcnow()
+        self.assertIsNotNone(now)
+
 
 if __name__ == "__main__":
     unittest.main()
