@@ -35,8 +35,12 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   if (!app && isPublicRoute(pathname)) {
     return (
       <div className="flex h-screen flex-col">
-        <Header showLogo showRightActions={false} />
-        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
+        {pathname !== ROUTE_PATHS.LOGIN && <Header showLogo showRightActions={false} />}
+        <main
+          className={`flex-1 overflow-auto ${
+            pathname !== ROUTE_PATHS.LOGIN ? 'pt-[var(--size-header-height)]' : ''
+          }`}
+        >
           <Outlet />
         </main>
       </div>

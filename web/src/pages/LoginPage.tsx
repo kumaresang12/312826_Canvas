@@ -1,10 +1,11 @@
 import { Button, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import Loader from '../components/Loader';
 import { ROUTE_PATHS } from '../router/routes';
+import Logo from '/images/reinventLogo.svg';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -21,6 +22,15 @@ const LoginPage: React.FC = () => {
   if (isAuthenticated) {
     return <Navigate to={ROUTE_PATHS.HOME} replace />;
   }
+
+  React.useEffect(() => {
+    document.documentElement.classList.add('login-no-scroll');
+    document.body.classList.add('login-no-scroll');
+    return () => {
+      document.documentElement.classList.remove('login-no-scroll');
+      document.body.classList.remove('login-no-scroll');
+    };
+  }, []);
 
   const validateEmail = (value: string) => {
     if (!value) return 'Email is required';
@@ -41,7 +51,15 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="login-page relative flex h-screen w-full min-w-0 flex-col overflow-hidden">
+    <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
+      <div className="absolute left-spacing-xl top-spacing-lg z-20">
+        <Link to={ROUTE_PATHS.LOGIN} className="flex items-center gap-spacing-sm">
+          <img src={Logo} alt="Reinvention.AI" className="h-[28px] w-auto" />
+          <span className="text-[18px] font-normal text-text-primary">
+            <span className="font-semibold">RE</span>INVENTION.AI
+          </span>
+        </Link>
+      </div>
       <div className="absolute inset-0" />
       <div className="login-page__main relative z-10 flex flex-1 flex-col items-center justify-center pb-spacing-2xl">
         <div className="login-page__row relative z-10 flex w-full flex-col items-center justify-center lg:flex-row">
