@@ -151,12 +151,22 @@ const HomePage: React.FC = () => {
     // Note: Don't set isFullscreenLoading to false on success - navigation will unmount component
   };
 
-  const handleFeatureCardClick = async (_: Feature): Promise<void> => {
+  /** Build full prompt from carousel card (text + highlight + suffix), same flow as home input submit */
+  const getPromptFromFeature = (f: Feature): string =>
+    `${f.text}${f.highlight}${f.suffix}`.trim();
+
+  const handleFeatureCardClick = async (feature: Feature): Promise<void> => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
       const response = await createChatSession();
-      navigate(`/playground/${response.chat_id}`);
+      const initialMessage = getPromptFromFeature(feature);
+      navigate(`/playground/${response.chat_id}`, {
+        state: {
+          sessionId: response.chat_id,
+          initialMessage,
+        },
+      });
     } catch (error) {
       console.error('Failed to create session:', error);
       setIsFullscreenLoading(false);
