@@ -52,11 +52,8 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     return (
       <div className="flex h-screen flex-col">
         <Header showLogo showRightActions={false} />
-        <main className="relative flex-1 overflow-hidden">
-          <BackgroundGradient />
-          <div className="relative h-full">
-            <Outlet />
-          </div>
+        <main className="flex-1 overflow-hidden">
+          <Outlet />
         </main>
       </div>
     );
@@ -104,26 +101,28 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   return (
     <div className="h-full min-h-0 flex flex-col overflow-hidden bg-bg-canvas">
-      <Header isFixed={false} showLogo showRightActions />
       <div
-        className={`flex-1 flex min-h-0 overflow-hidden items-start ${
+        className={`flex-1 flex flex-col min-h-0 overflow-hidden ${
           isHomeRoute ? 'pb-0' : 'pb-[80px]'
         }`}
       >
-        <div className="flex-shrink-0 overflow-visible h-full min-h-0">
-          <Sidebar
-            onToggle={handleSidebarToggle}
-            onUserMenuToggle={handleUserMenuToggle}
-            isUserMenuOpen={isUserMenuOpen}
-          />
+        <Header isFixed={false} showLogo showRightActions />
+        <div className="flex-1 flex min-h-0 overflow-hidden items-start">
+          <div className="flex-shrink-0 overflow-visible h-full min-h-0">
+            <Sidebar
+              onToggle={handleSidebarToggle}
+              onUserMenuToggle={handleUserMenuToggle}
+              isUserMenuOpen={isUserMenuOpen}
+            />
+          </div>
+          <main
+            className={`flex-1 min-h-0 overflow-hidden self-stretch ${
+              isHomeRoute ? 'p-0' : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`
+            }`}
+          >
+            <Outlet />
+          </main>
         </div>
-        <main
-          className={`flex-1 min-h-0 overflow-hidden self-stretch ${
-            isHomeRoute ? 'p-0' : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`
-          }`}
-        >
-          <Outlet />
-        </main>
       </div>
 
       {isUserMenuOpen && (
