@@ -69,7 +69,7 @@ spec:
           # Liveness probe - is the container running?
           livenessProbe:
             httpGet:
-              path: /healthz
+              path: /health
               port: http
             initialDelaySeconds: 10
             periodSeconds: 15
@@ -79,7 +79,7 @@ spec:
           # Readiness probe - is the container ready to receive traffic?
           readinessProbe:
             httpGet:
-              path: /readyz
+              path: /health
               port: http
             initialDelaySeconds: 5
             periodSeconds: 10
@@ -89,7 +89,7 @@ spec:
           # Startup probe - for slow starting containers
           startupProbe:
             httpGet:
-              path: /healthz
+              path: /health
               port: http
             initialDelaySeconds: 5
             periodSeconds: 5
