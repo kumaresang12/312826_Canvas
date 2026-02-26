@@ -13,13 +13,27 @@ interface WorkflowExecution {
   actor: string;
 }
 
+// Helper function to format current date
+const getCurrentDateTimeFormatted = (): string => {
+  const now = new Date();
+  const day = now.getDate();
+  const month = now.toLocaleString('en-US', { month: 'short' });
+  const hours = now.getHours();
+  const minutes = now.getMinutes();
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  const displayHours = hours % 12 || 12;
+  const displayMinutes = minutes.toString().padStart(2, '0');
+
+  return `${day} ${month}, ${displayHours}:${displayMinutes} ${ampm}`;
+};
+
 // Mock data - replace with actual API data later
 const mockExecutions: WorkflowExecution[] = [
   {
     id: '1',
     status: 'Success',
     workflow: 'Session Closed — 7R1C (Terminate & Cleanup)',
-    started: '25 Feb, 10:32 PM',
+    started: getCurrentDateTimeFormatted(),
     mode: 'mcp.7r1c.session.close',
     actor: 'OrchestratorSvc',
   },
@@ -27,7 +41,7 @@ const mockExecutions: WorkflowExecution[] = [
     id: '2',
     status: 'Success',
     workflow: 'Discover Client Landscape — Step Completed',
-    started: '25 Feb, 10:32 PM',
+    started: getCurrentDateTimeFormatted(),
     mode: 'mcp.workflow.publishArtifacts',
     actor: 'CanvasSvc',
   },
@@ -35,7 +49,7 @@ const mockExecutions: WorkflowExecution[] = [
     id: '3',
     status: 'Success',
     workflow: 'Insights Report — Generated',
-    started: '25 Feb, 10:32 PM',
+    started: getCurrentDateTimeFormatted(),
     mode: 'mcp.7r1c.session.close',
     actor: '7R1C-Agent',
   },
@@ -43,7 +57,7 @@ const mockExecutions: WorkflowExecution[] = [
     id: '4',
     status: 'Success',
     workflow: 'Generate Insights — Portfolio Signals & Recommendations',
-    started: '25 Feb, 10:32 PM',
+    started: getCurrentDateTimeFormatted(),
     mode: 'mcp.7r1c.session.close',
     actor: '7R1C-Agent',
   },
@@ -51,7 +65,7 @@ const mockExecutions: WorkflowExecution[] = [
     id: '5',
     status: 'Success',
     workflow: 'Read Inventory',
-    started: '25 Feb, 10:32 PM',
+    started: getCurrentDateTimeFormatted(),
     mode: 'mcp.7r1c.session.close',
     actor: '7R1C-Agent',
   },
