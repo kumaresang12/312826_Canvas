@@ -119,7 +119,14 @@ function parseIntegrationHubFields(content: string): FormMetadata['fields'] {
     const fieldType = getAttr('type');
     const fieldLabel = getAttr('label');
     const requiredAttr = getAttr('required');
-    const placeholder = getAttr('placeholder');
+    let placeholder = getAttr('placeholder');
+    // Use content inside <prompt>...</prompt> as placeholder for input when present (from streamed response)
+    if (nestedContent) {
+      const promptMatch = /<prompt>([\s\S]*?)<\/prompt>/i.exec(nestedContent);
+      if (promptMatch && promptMatch[1]) {
+        placeholder = promptMatch[1].trim();
+      }
+    }
     const optionsAttr = getAttr('options');
 
     if (!fieldName || !fieldType) continue;
