@@ -21,7 +21,8 @@ COPY packages/canvas/web/package.json ./packages/canvas/web/
 COPY packages/canvas/library/package.json ./packages/canvas/library/
 
 # Install dependencies
-RUN pnpm install --frozen-lockfile
+# TODO: Commit and push pnpm.lock files!!!
+RUN pnpm install --no-frozen-lockfile
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Build stage
