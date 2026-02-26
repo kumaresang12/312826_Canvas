@@ -209,6 +209,8 @@ jobs:
           dockerfile: ${{ env.WORKING_DIRECTORY }}/Dockerfile
           context: .
           image-tag: ${{ github.sha }}
+          build-args: |
+            VITE_BASE_PATH=/riai/canvas-web
           additional-tags: |
             type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
