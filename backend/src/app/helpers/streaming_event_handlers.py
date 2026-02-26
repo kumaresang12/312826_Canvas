@@ -372,6 +372,32 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
         logger.exception("Error handling workflow_step_generation_complete event")
     return events, state
 
+def handle_save_project(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Handle a save_project event from Integration Hub (IH).
+
+    When IH emits a ``save_project`` event, this handler marks project-save intent in
+    streaming state and emits a ``system_generated`` SSE event with metadata:
+
+    - ``event``: ``save_project``
+    - ``message``: human-readable acknowledgement
+
+    Frontend stream handlers consume this metadata and dispatch custom browser events
+    used by canvas components (for example, opening Project Configuration UI).
+    """
+    events: List[str] = []
+    try:
+        # Mark in state that the project was saved; this can be used by handleIHResponse to trigger post-processing
+        state["save_project"] = True
+        # Optionally emit a system event to the frontend acknowledging the save
+        system_evt = {
+            "type": "system_generated", 
+            "metadata": {"event": "save_project", "message": "User initiated project save"}
+        }
+        events.append(_make_sse(system_evt))
+    except Exception:
+        logger.exception("Error handling save_project event")
+    return events, state
+
 
 def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Dispatch a single parsed event to the appropriate handler.
@@ -382,6 +408,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
         from . import streaming_event_handlers  # local import safe
+
+    if event_type == "save_project":
+        return handle_save_project(event_data, state, context)
 
     if event_type == "journey_run_started":
         return handle_journey_run_started(event_data, state, context)
@@ -394,6 +423,7 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     
     if event_type == "workflow_step_generation_complete":
         return handle_workflow_step_generation_complete(event_data, state, context)
+    
     if event_type == "content":
         return handle_content_event(event_data, state, context)
 

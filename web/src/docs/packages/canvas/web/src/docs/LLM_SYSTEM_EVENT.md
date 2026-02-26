@@ -51,6 +51,19 @@ interface SystemEventMetadata {
 }
 ```
 
+**Save Project (from IH):**
+
+```typescript
+{
+  event: "save_project",
+  message: "User initiated project save"
+}
+```
+
+In the current stream implementation, this metadata is emitted as
+`llm-system-event` and also triggers a `project-configuration` custom event with
+`{ action: 'show' }`, which opens the Project Configuration panel in canvas.
+
 ## Usage
 
 ### Basic Subscription
@@ -196,6 +209,21 @@ import { toast } from 'react-toastify';
 useSystemEvent((metadata) => {
   if (metadata.message) {
     toast.success(metadata.message);
+  }
+});
+```
+
+### 5. Open Project Configuration on Save
+
+```typescript
+useSystemEvent((metadata) => {
+  if (metadata.event === 'save_project') {
+    console.info('💾 SAVE PROJECT EVENT MESSAGE:', metadata.message);
+    window.dispatchEvent(
+      new CustomEvent('project-configuration', {
+        detail: { action: 'show' },
+      })
+    );
   }
 });
 ```

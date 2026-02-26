@@ -213,6 +213,7 @@ const Canvas: React.FC<CanvasProps> = ({
 
       // Handle project-related events
       if (
+        meta.event === 'save_project' ||
         meta.event === 'project_created' ||
         meta.event === 'project_updated' ||
         meta.event === 'project_configuration_requested' ||
@@ -277,8 +278,6 @@ const Canvas: React.FC<CanvasProps> = ({
         detail: { projectId: sessionProjectId },
       })
     );
-    // Close the panel after save
-    setShowProjectConfiguration(false);
     // Show success toast
     setShowProjectSavedToast(true);
   }, [sessionProjectId]);
