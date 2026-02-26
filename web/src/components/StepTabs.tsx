@@ -20,7 +20,7 @@ const StepTabs: FC<StepTabsProps> = ({
   const tabs: { id: StepTabId; label: string }[] = [
     { id: 'overview', label: 'Overview' },
     { id: 'agent', label: 'Agent' },
-    { id: 'users', label: 'Users' },
+    { id: 'users', label: 'Team members' },
     { id: 'history', label: 'History' },
   ];
 
