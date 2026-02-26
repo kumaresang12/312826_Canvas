@@ -1,13 +1,20 @@
 import type { FC } from 'react';
-import { useState } from 'react';
 
 import calendarIcon from '../../icons/calendar.svg';
+
+export interface ProjectGeneralErrors {
+  projectName?: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+}
 
 interface ProjectGeneralProps {
   projectName?: string;
   description?: string;
   startDate?: string;
   endDate?: string;
+  errors?: ProjectGeneralErrors;
   onProjectNameChange?: (name: string) => void;
   onDescriptionChange?: (description: string) => void;
   onStartDateChange?: (date: string) => void;
@@ -15,21 +22,16 @@ interface ProjectGeneralProps {
 }
 
 const ProjectGeneral: FC<ProjectGeneralProps> = ({
-  projectName: initialProjectName = 'BlueWheel',
-  description:
-    initialDescription = 'Digitize and automate the collect-to-cash process.Gain control, speed, and accuracy across the revenue cycle.',
-  startDate: initialStartDate = '',
-  endDate: initialEndDate = '',
+  projectName = '',
+  description = '',
+  startDate = '',
+  endDate = '',
+  errors = {},
   onProjectNameChange,
   onDescriptionChange,
   onStartDateChange,
   onEndDateChange,
 }) => {
-  const [projectName, setProjectName] = useState(initialProjectName);
-  const [description, setDescription] = useState(initialDescription);
-  const [startDate, setStartDate] = useState(initialStartDate);
-  const [endDate, setEndDate] = useState(initialEndDate);
-
   return (
     <div className="flex flex-col gap-4">
       {/* Project Name */}
@@ -41,12 +43,16 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           id="project-name"
           type="text"
           value={projectName}
-          onChange={(e) => {
-            setProjectName(e.target.value);
-            onProjectNameChange?.(e.target.value);
-          }}
-          className="w-full border border-zinc-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-zinc-300"
+          onChange={(e) => onProjectNameChange?.(e.target.value)}
+          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
+            errors.projectName
+              ? 'border-red-400 focus:ring-red-300'
+              : 'border-zinc-200 focus:ring-zinc-300'
+          }`}
         />
+        {errors.projectName && (
+          <span className="text-xs text-red-500 mt-0.5">{errors.projectName}</span>
+        )}
       </div>
 
       {/* Description */}
@@ -57,13 +63,17 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
         <textarea
           id="project-description"
           value={description}
-          onChange={(e) => {
-            setDescription(e.target.value);
-            onDescriptionChange?.(e.target.value);
-          }}
+          onChange={(e) => onDescriptionChange?.(e.target.value)}
           rows={3}
-          className="w-full border border-zinc-200 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-zinc-300 resize-none"
+          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none ${
+            errors.description
+              ? 'border-red-400 focus:ring-red-300'
+              : 'border-zinc-200 focus:ring-zinc-300'
+          }`}
         />
+        {errors.description && (
+          <span className="text-xs text-red-500 mt-0.5">{errors.description}</span>
+        )}
       </div>
 
       {/* Date Section */}
@@ -78,12 +88,13 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               id="start-date"
               type="text"
               value={startDate}
-              onChange={(e) => {
-                setStartDate(e.target.value);
-                onStartDateChange?.(e.target.value);
-              }}
+              onChange={(e) => onStartDateChange?.(e.target.value)}
               placeholder="DD/MM/YYYY"
-              className="w-full border border-zinc-200 rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 focus:ring-zinc-300"
+              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 ${
+                errors.startDate
+                  ? 'border-red-400 focus:ring-red-300'
+                  : 'border-zinc-200 focus:ring-zinc-300'
+              }`}
             />
             <img
               src={calendarIcon}
@@ -92,6 +103,9 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
             />
           </div>
+          {errors.startDate && (
+            <span className="text-xs text-red-500 mt-0.5">{errors.startDate}</span>
+          )}
         </div>
 
         {/* End Date */}
@@ -104,12 +118,13 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               id="end-date"
               type="text"
               value={endDate}
-              onChange={(e) => {
-                setEndDate(e.target.value);
-                onEndDateChange?.(e.target.value);
-              }}
+              onChange={(e) => onEndDateChange?.(e.target.value)}
               placeholder="DD/MM/YYYY"
-              className="w-full border border-zinc-200 rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 focus:ring-zinc-300"
+              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 ${
+                errors.endDate
+                  ? 'border-red-400 focus:ring-red-300'
+                  : 'border-zinc-200 focus:ring-zinc-300'
+              }`}
             />
             <img
               src={calendarIcon}
@@ -118,6 +133,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
             />
           </div>
+          {errors.endDate && <span className="text-xs text-red-500 mt-0.5">{errors.endDate}</span>}
         </div>
       </div>
     </div>
