@@ -18,6 +18,10 @@ interface LayoutProps {
   app?: boolean;
 }
 
+const BackgroundGradient: React.FC = () => (
+  <div className="pointer-events-none absolute inset-0 bg-bg-default" aria-hidden="true" />
+);
+
 /**
  * Single Layout: Header with conditional right actions (hidden on public routes),
  * and either public content or app layout (sidebar + content).

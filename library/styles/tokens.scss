@@ -171,6 +171,7 @@
   --font-line-height-document-title-first: normal;
   --font-letter-spacing-document-title-first: -1.17px;
   --font-weight-document-title-first: 300;
+  --font-size-header-brand: 27px;
   --font-size-subheading: 0.95rem;
    --font-size-body-lg: 0.875rem;
    --font-size-body-md: 0.875rem;
@@ -327,8 +328,8 @@
   --login-hero-stars-offset-x: -16px;
   --login-hero-stars-offset-y: -8px;
 
-  --login-card-wrapper-width: 761px !important;
-  --login-card-wrapper-min-width: 630px !important;
+  --login-card-wrapper-width: 761px;
+  --login-card-wrapper-min-width: 630px;
   --login-card-wrapper-min-height: 330px;
   --login-card-wrapper-height: 230px;
   --login-card-wrapper-radius: 22px;

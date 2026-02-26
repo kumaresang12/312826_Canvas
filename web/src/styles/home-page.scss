@@ -115,6 +115,7 @@
   --home-hero-padding-top: 80px;
   --home-hero-gap: 10px;
   --home-hero-gap-sm: 12px;
+  --home-hero-title-size: 78px;
   --home-hero-subtitle-size: 18px;
   --home-hero-subtitle-line-height: 19px;
   --home-hero-subtitle-padding-bottom: 7px;
@@ -126,6 +127,7 @@
   --home-feature-card-min-width: 324px;
   --home-feature-card-min-height: 144px;
   --home-feature-card-text-width: 196px;
+  --home-feature-card-text-size: var(--font-size-body-md-large);
   --home-feature-card-bg: var(--color-bg-white);
   --home-feature-card-border: var(--color-border-default);
   --home-feature-card-shadow: var(--shadow-card);
@@ -183,9 +185,13 @@
   gap: var(--home-hero-gap);
 }
 
+.home-hero-title {
+  font-size: var(--home-hero-title-size) !important;
+}
+
 .home-hero-subtitle {
-  font-size: var(--home-hero-subtitle-size);
-  line-height: var(--home-hero-subtitle-line-height);
+  font-size: var(--home-hero-subtitle-size) !important;
+  line-height: var(--home-hero-subtitle-line-height) !important;
   padding-bottom: var(--home-hero-subtitle-padding-bottom);
 }
 
@@ -499,6 +505,10 @@
   background: var(--home-feature-card-bg);
   border-radius: calc(var(--home-feature-card-radius) - var(--home-feature-card-border-gap));
   height: 100%;
+}
+
+.home-feature-card-text {
+  font-size: var(--home-feature-card-text-size) !important;
 }
 
 .home-pagination-dot {

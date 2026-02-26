@@ -35,7 +35,7 @@ const Header: React.FC<HeaderProps> = ({
         {showLogo ? (
           <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
             <img src={Logo} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />
-            <span className="text-[var(--font-size-h3)] font-normal text-text-primary">
+            <span className="text-[var(--font-size-header-brand)] font-normal text-text-primary">
               <span className="font-semibold">RE</span>INVENTION.AI
             </span>
           </Link>

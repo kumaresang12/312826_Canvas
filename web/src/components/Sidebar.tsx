@@ -51,9 +51,9 @@ const Sidebar: React.FC<SidebarProps> = ({
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
-  const { pathname } = useLocation();
-  const sidebarRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+  const { pathname } = location;
+  const sidebarRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (pathname === ROUTE_PATHS.HOME) {
