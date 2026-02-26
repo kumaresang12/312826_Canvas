@@ -284,7 +284,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="font-normal text-[10px] text-[#74777A] leading-tight pr-[6px]">
+                  <span className="text-tag-label text-[#74777A] leading-[1rem] pr-[6px]">
                     Projects
                   </span>
                   <svg
@@ -346,7 +346,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="font-normal text-[10px] text-[#74777A] leading-tight pr-[6px]">
+                  <span className="text-tag-label text-[#74777A] leading-[1rem] pr-[6px]">
                     Recent Sessions
                   </span>
                   <svg
@@ -413,7 +413,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 });
                               }}
                             >
-                              <span className="font-normal text-[12px] leading-tight block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                              <span className="font-normal text-[12px] leading-[1rem] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
                                 {chat.title || 'Untitled'}
                               </span>
                             </button>
@@ -485,14 +485,14 @@ const Sidebar: React.FC<SidebarProps> = ({
               >
                 <Typography
                   variant="body-sm"
-                  className="font-medium text-[var(--color-text-primary)] whitespace-nowrap leading-tight"
+                  className="font-medium text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
                   as="div"
                 >
                   {user?.name || 'Matthew Hogger'}
                 </Typography>
                 <Typography
                   variant="caption"
-                  className="text-[var(--color-text-tertiary)] whitespace-nowrap text-[var(--font-size-caption-sm)] leading-tight"
+                  className="text-[var(--color-text-tertiary)] whitespace-nowrap text-[var(--font-size-caption-sm)] leading-[1rem]"
                   as="div"
                 >
                   Client Account Lead

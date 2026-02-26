@@ -31,13 +31,14 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { logout } = useAuth();
 
-  // Public routes: Header (logo only, no right icons) + main content
+  // Public routes: Header (logo only, no right icons) + main content.
+  // overflow-y-auto so content (e.g. AuthLogoutPage with min-h-screen) can scroll.
   if (!app && isPublicRoute(pathname)) {
     return (
       <div className="flex h-screen flex-col">
         {pathname !== ROUTE_PATHS.LOGIN && <Header showLogo showRightActions={false} />}
         <main
-          className={`flex-1 overflow-auto ${
+          className={`flex-1 overflow-y-auto ${
             pathname !== ROUTE_PATHS.LOGIN ? 'pt-[var(--size-header-height)]' : ''
           }`}
         >
@@ -51,8 +52,11 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     return (
       <div className="flex h-screen flex-col">
         <Header showLogo showRightActions={false} />
-        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
-          <Outlet />
+        <main className="relative flex-1 overflow-hidden">
+          <BackgroundGradient />
+          <div className="relative h-full">
+            <Outlet />
+          </div>
         </main>
       </div>
     );
@@ -100,9 +104,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   return (
     <div className="h-full min-h-0 flex flex-col overflow-hidden bg-bg-canvas">
-      <Header showLogo showRightActions />
-      {/* Spacer so sidebar + main start below the fixed header */}
-
+      <Header isFixed={false} showLogo showRightActions />
       <div
         className={`flex-1 flex min-h-0 overflow-hidden items-start ${
           isHomeRoute ? 'pb-0' : 'pb-[80px]'

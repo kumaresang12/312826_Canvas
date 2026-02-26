@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 /**
  * Size variants for the TextArea component.
@@ -116,6 +116,8 @@ const TextArea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
     const internalRef = useRef<HTMLTextAreaElement>(null);
     const textareaRef = (ref as React.RefObject<HTMLTextAreaElement>) || internalRef;
     const [internalValue, setInternalValue] = useState(value || '');
+    /** When autoResize + maxHeight cap the height, store it so the style object includes height and scrollbar appears */
+    const [heightPx, setHeightPx] = useState<number | undefined>(undefined);
 
     // Size styles - only applied if not minimal
     const sizeStyles: Record<TextAreaSize, string> = {
@@ -149,7 +151,7 @@ const TextArea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
       focus:outline-none
       disabled:opacity-50
       disabled:cursor-not-allowed
-      overflow-hidden
+      ${maxHeight ? 'overflow-y-auto' : 'overflow-hidden'}
       ${variant !== 'minimal' ? sizeStyles[size] : ''}
       ${variantStyles[variant]}
       ${variant !== 'minimal' ? 'focus:ring-2 focus:ring-offset-0' : ''}
@@ -157,8 +159,8 @@ const TextArea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
       ${className}
     `;
 
-    // Auto-resize logic
-    const handleResize = () => {
+    // Auto-resize logic: cap at maxHeight and store in state so React style includes height (scrollbar shows)
+    const handleResize = useCallback(() => {
       if (autoResize && textareaRef.current) {
         textareaRef.current.style.height = 'auto';
         const scrollHeight = textareaRef.current.scrollHeight;
@@ -174,8 +176,9 @@ const TextArea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
         }
 
         textareaRef.current.style.height = `${newHeight}px`;
+        setHeightPx(newHeight);
       }
-    };
+    }, [autoResize, minHeight, maxHeight]);
 
     const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
       const newValue = e.target.value;
@@ -224,6 +227,8 @@ const TextArea = React.forwardRef<HTMLTextAreaElement, TextAreaProps>(
         style={{
           minHeight: minHeight ? `${minHeight}px` : undefined,
           maxHeight: maxHeight ? `${maxHeight}px` : undefined,
+          height: heightPx !== undefined ? `${heightPx}px` : undefined,
+          overflowY: maxHeight ? 'auto' : undefined,
         }}
         {...props}
       />

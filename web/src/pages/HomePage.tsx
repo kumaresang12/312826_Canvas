@@ -78,6 +78,7 @@ const HomePage: React.FC = () => {
   const itemRefs = React.useRef<(HTMLDivElement | null)[]>([]);
   const [active, setActive] = React.useState(0);
   const [inputValue, setInputValue] = useState('');
+  const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
@@ -86,11 +87,22 @@ const HomePage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
 
-  const handleAddButtonClick = (): void => {
-    // TODO: Implement add button click handling.
+  const handleFileUploadClick = (): void => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>): void => {
+    const files = Array.from(e.target.files || []);
+    setHomeSelectedFiles((prev) => [...prev, ...files]);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleRemoveFile = (index: number): void => {
+    setHomeSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
   const handleVoiceButtonClick = (): void => {
@@ -99,7 +111,8 @@ const HomePage: React.FC = () => {
 
   const handleSubmit = async (): Promise<void> => {
     const trimmedValue = inputValue.trim();
-    if (!trimmedValue || isFullscreenLoading) {
+    const hasContent = trimmedValue || homeSelectedFiles.length > 0;
+    if (!hasContent || isFullscreenLoading) {
       return;
     }
 
@@ -111,8 +124,13 @@ const HomePage: React.FC = () => {
       // Create chat session (chat session id for URL; project_id kept in state for APIs)
       const response = await createChatSession();
 
+      const hasFiles = homeSelectedFiles.length > 0;
       navigate(`/playground/${response.chat_id}`, {
-        state: { initialMessage: trimmedValue },
+        state: {
+          initialMessage: trimmedValue || undefined,
+          initialFiles: hasFiles ? homeSelectedFiles : undefined,
+          combinedUserMessage: !!(trimmedValue && hasFiles),
+        },
       });
     } catch (error) {
       console.error('Failed to create session:', error);
@@ -130,12 +148,21 @@ const HomePage: React.FC = () => {
     // Note: Don't set isFullscreenLoading to false on success - navigation will unmount component
   };
 
-  const handleFeatureCardClick = async (_: Feature): Promise<void> => {
+  /** Build full prompt from carousel card (text + highlight + suffix), same flow as home input submit */
+  const getPromptFromFeature = (f: Feature): string => `${f.text}${f.highlight}${f.suffix}`.trim();
+
+  const handleFeatureCardClick = async (feature: Feature): Promise<void> => {
     setIsFullscreenLoading(true);
     setErrorToast(null);
     try {
       const response = await createChatSession();
-      navigate(`/playground/${response.chat_id}`);
+      const initialMessage = getPromptFromFeature(feature);
+      navigate(`/playground/${response.chat_id}`, {
+        state: {
+          sessionId: response.chat_id,
+          initialMessage,
+        },
+      });
     } catch (error) {
       console.error('Failed to create session:', error);
       setIsFullscreenLoading(false);
@@ -1107,8 +1134,18 @@ const HomePage: React.FC = () => {
         </div>
 
         {/* Chat Input */}
-        <div className="relative z-10 mx-auto w-full px-0 pb-0 flex justify-center">
+        <div className="home-chat-input relative z-10 mx-auto w-full px-0 pb-0 flex justify-center">
           <div className="w-full max-w-2xl">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={handleFileSelect}
+              accept="*/*"
+            />
             <ChatTextArea
               stackedLayout
               value={inputValue}
@@ -1122,6 +1159,9 @@ const HomePage: React.FC = () => {
               disabled={isFullscreenLoading}
               textareaRef={textareaRef}
               placeholder="Ask anything"
+              canSubmitWithFilesOnly
+              selectedFiles={homeSelectedFiles}
+              onRemoveFile={handleRemoveFile}
               disableAuxiliaryControls={false}
               leftButtons={[]}
               leftDropdowns={[
@@ -1152,8 +1192,8 @@ const HomePage: React.FC = () => {
               rightButtons={[
                 {
                   icon: LuPlus,
-                  ariaLabel: 'Add',
-                  onClick: handleAddButtonClick,
+                  ariaLabel: 'Attach file',
+                  onClick: handleFileUploadClick,
                 },
                 {
                   icon: LuMic,
@@ -1166,6 +1206,7 @@ const HomePage: React.FC = () => {
                 ariaLabel: 'Send',
               }}
               expandThreshold={60}
+              textareaMaxHeight={120}
             />
 
             {errorMessage && (

@@ -73,27 +73,19 @@ body.login-no-scroll::-webkit-scrollbar {
 }
 
 .header-gradient-bg {
-  background:
-    linear-gradient(90deg, #F5F8F8 0%, #f9f8f5 52%, #f5f6f5 100%),
-    linear-gradient(166.89deg, rgba(159, 220, 225, 0.14) 15.1%, rgba(239, 227, 203, 0.1) 60.97%);
+  background: transparent;
 }
 
 /* Login page: page background and card visuals */
 .login-page {
   background-color: var(--login-bg-base);
   background-image:
-    radial-gradient(
-      var(--login-bg-wash-1-size)
-      at var(--login-bg-wash-1-pos),
+    radial-gradient(var(--login-bg-wash-1-size) at var(--login-bg-wash-1-pos),
       var(--login-bg-wash-gold) 0%,
-      var(--login-bg-wash-gold-transparent) 70%
-    ),
-    radial-gradient(
-      var(--login-bg-wash-2-size)
-      at var(--login-bg-wash-2-pos),
+      var(--login-bg-wash-gold-transparent) 70%),
+    radial-gradient(var(--login-bg-wash-2-size) at var(--login-bg-wash-2-pos),
       var(--login-bg-wash-teal) 0%,
-      var(--login-bg-wash-teal-transparent) 70%
-    ),
+      var(--login-bg-wash-teal-transparent) 70%),
     linear-gradient(180deg, var(--login-bg-base) 0%, var(--login-bg-end) 100%);
   background-size: auto;
   background-position: center;
@@ -142,11 +134,14 @@ body.login-no-scroll::-webkit-scrollbar {
   border-radius: var(--radius-glass-sm);
 }
 
-/* Login card wrapper: subtle border and soft box-shadow (from design) */
+/* Login card wrapper: 547×418px, contents centered */
 .login-card-wrapper {
-  width: var(--login-card-wrapper-width);
-  min-height: var(--login-card-wrapper-min-height);
-  height: var(--login-card-wrapper-height);
+  width: 547px;
+  height: 418px;
+  min-height: 418px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: var(--login-card-wrapper-radius);
   border: var(--login-card-wrapper-border-width) solid transparent;
   background:
@@ -158,14 +153,10 @@ body.login-no-scroll::-webkit-scrollbar {
     var(--login-card-shadow-3);
 }
 
-/* Inner card content: padding only */
+/* Inner card content: centered within wrapper */
 .login-card-content {
   width: var(--login-card-content-width);
   max-width: 100%;
-  height: 100%;
-  padding: var(--login-card-content-padding-top)
-    var(--login-card-content-padding-x)
-    var(--login-card-content-padding-bottom);
   margin: 0 auto;
   background: transparent;
   border-radius: var(--login-card-content-radius);
@@ -176,15 +167,18 @@ body.login-no-scroll::-webkit-scrollbar {
   display: flex;
   flex-direction: column;
   gap: var(--login-form-gap);
+  width: 379px;
 }
 
 .login-card-title {
   margin: 0 0 var(--spacing-lg);
+  color: var(--login-card-title-color);
+  font-family: var(--login-card-title-font-family);
   font-size: var(--login-card-title-size);
+  font-style: normal;
+  font-weight: var(--login-card-title-weight);
   line-height: var(--login-card-title-line-height);
   letter-spacing: var(--login-card-title-letter-spacing);
-  font-weight: var(--login-card-title-weight);
-  color: var(--login-card-title-color);
 }
 
 /* Login page AI-DRIVEN button */
@@ -320,9 +314,59 @@ body.login-no-scroll::-webkit-scrollbar {
   background-color: var(--color-bg-muted);
 }
 
+/* Home page: feature card outer wrapper */
+.home-feature-card-wrapper {
+  --size-feature-card-text-width: 196px;
+  min-width: 324px;
+  min-height: 144px;
+  background: var(--color-bg-white);
+  filter: var(--filter-feature-card);
+}
+
+/* Home page: slim scrollbar for chat input textarea */
+.home-chat-input textarea {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-light, #d1d5db) transparent;
+}
+
+.home-chat-input textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-thumb {
+  background: var(--color-border-light, #d1d5db);
+  border-radius: 3px;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-tertiary, #9ca3af);
+}
+
+/* Hide scrollbar arrows (Chrome) so it looks slimmer */
+.home-chat-input textarea::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+  width: 0;
+}
 
 .sidebar-gradient-badge {
   background: var(--gradient-reinvent);
+}
+
+/* Home page: pagination dot (carousel) */
+.home-pagination-dot {
+  height: var(--spacing-sm);
+  width: var(--spacing-sm);
+  background: var(--color-bg-accordion);
+}
+
+.home-pagination-dot[aria-current='true'] {
+  width: var(--spacing-lg);
+  background: var(--color-brand-teal);
 }
 
 /* Section heading (Marketplace, etc.) – uses tokens */
