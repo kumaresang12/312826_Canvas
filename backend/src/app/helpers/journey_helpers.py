@@ -230,15 +230,6 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
 
         mapped_steps.append(mapped)
 
-    # Preserve or generate edges
-    edges = list(flow_json.get("edges", []) or [])
-    if not edges and len(mapped_steps) > 1:
-        # generate sequential edges between ordered steps
-        for i in range(len(mapped_steps) - 1):
-            src = mapped_steps[i]["id"]
-            tgt = mapped_steps[i + 1]["id"]
-            edges.append({"id": f"e-{i+1}-{i+2}", "source": src, "target": tgt})
-
     # Basic execution block (placeholders). If step-level states are present, populate.
     execution = {
         "activePhaseId": phases[0]["id"] if phases else None,
@@ -268,7 +259,6 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
         "workflow": {"id": workflow_id or "workflow-" + str(uuid.uuid4()), "title": title or "Workflow"},
         "phases": phases,
         "steps": mapped_steps,
-        "edges": edges,
         "execution": execution,
     }
 
