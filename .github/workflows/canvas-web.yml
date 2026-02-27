@@ -282,20 +282,34 @@ jobs:
             source "${{ steps.ssm-vars.outputs.env-file }}"
           fi
           
-          # Find and substitute in all yaml files in manifests path
-          MANIFESTS_PATH="${{ env.WORKING_DIRECTORY }}/k8s"
+          # Define the exact variables to substitute (must match placeholders in configmap.yaml)
+          SUBST_VARS='${ENVIRONMENT_URL} ${VITE_KEYCLOAK_URL} ${VITE_KEYCLOAK_REALM} ${VITE_KEYCLOAK_CLIENT_ID}'
           
-          find "${MANIFESTS_PATH}" \( -name '*.yaml' -o -name '*.yml' \) -print0 | \
-          while IFS= read -r -d '' file; do
-            if grep -q '\${' "$file"; then
-              echo "   Substituting in: $file"
-              envsubst < "$file" > "${file}.tmp"
-              mv "${file}.tmp" "$file"
+          # Only substitute in configmap.yaml (deployment.yaml should not have ${} placeholders)
+          MANIFESTS_PATH="${{ env.WORKING_DIRECTORY }}/k8s"
+          CONFIGMAP_FILE="${MANIFESTS_PATH}/configmap.yaml"
+          
+          if [ -f "${CONFIGMAP_FILE}" ]; then
+            echo "   Substituting in: ${CONFIGMAP_FILE}"
+            envsubst "${SUBST_VARS}" < "${CONFIGMAP_FILE}" > "${CONFIGMAP_FILE}.tmp"
+            mv "${CONFIGMAP_FILE}.tmp" "${CONFIGMAP_FILE}"
+          fi
+          
+          # Ensure Unix line endings (fix Windows CRLF if present)
+          echo "📄 Converting line endings to Unix format..."
+          for f in "${MANIFESTS_PATH}"/*.yaml; do
+            if [ -f "$f" ]; then
+              sed -i 's/\r$//' "$f"
             fi
           done
-
-          echo "📄 Processed manifests:"
-          cat "${MANIFESTS_PATH}/deployment.yaml"
+          
+          # Debug: Verify deployment.yaml has image line
+          echo "📋 Verifying deployment.yaml image line:"
+          grep -E "image:" "${MANIFESTS_PATH}/deployment.yaml" || echo "WARNING: No image line found!"
+          
+          # Debug: Test kustomize output
+          echo "📋 Testing kustomize build:"
+          kubectl kustomize "${MANIFESTS_PATH}" | grep -E "image:" || echo "WARNING: No image in kustomize output!"
           
           echo "✅ SSM parameter substitution complete"
 
