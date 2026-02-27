@@ -97,26 +97,10 @@ export function BackgroundGradient() {
         {/* Decorative circles - top right area */}
         <g opacity="0.25">
           <g filter="url(#bgBlur6)">
-            <circle
-              cx="870"
-              cy="220"
-              r="35"
-              stroke="#FDFEFD"
-              strokeWidth="6"
-              fill="none"
-              opacity="0.5"
-            />
+            <circle cx="870" cy="220" r="35" stroke="#FDFEFD" strokeWidth="6" fill="none" opacity="0.5" />
           </g>
           <g filter="url(#bgBlur6)">
-            <circle
-              cx="920"
-              cy="200"
-              r="13"
-              stroke="#FDFEFD"
-              strokeWidth="3"
-              fill="none"
-              opacity="0.5"
-            />
+            <circle cx="920" cy="200" r="13" stroke="#FDFEFD" strokeWidth="3" fill="none" opacity="0.5" />
           </g>
           <circle cx="955" cy="190" r="4" fill="#FDFEFD" opacity="0.3" />
           <circle cx="1000" cy="175" r="7" fill="#FDFEFD" opacity="0.2" />
@@ -144,158 +128,52 @@ export function BackgroundGradient() {
         </g>
 
         <defs>
-          <filter
-            id="bgBlur1"
-            x="-200"
-            y="-200"
-            width="2000"
-            height="1300"
-            filterUnits="userSpaceOnUse"
-            colorInterpolationFilters="sRGB"
-          >
+          <filter id="bgBlur1" x="-200" y="-200" width="2000" height="1300" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="67" />
           </filter>
-          <filter
-            id="bgBlur2"
-            x="-200"
-            y="-200"
-            width="2000"
-            height="1300"
-            filterUnits="userSpaceOnUse"
-            colorInterpolationFilters="sRGB"
-          >
+          <filter id="bgBlur2" x="-200" y="-200" width="2000" height="1300" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="67" />
           </filter>
-          <filter
-            id="bgBlur3"
-            x="-500"
-            y="-500"
-            width="2500"
-            height="2000"
-            filterUnits="userSpaceOnUse"
-            colorInterpolationFilters="sRGB"
-          >
+          <filter id="bgBlur3" x="-500" y="-500" width="2500" height="2000" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="120" />
           </filter>
-          <filter
-            id="bgBlur4"
-            x="-200"
-            y="-200"
-            width="2000"
-            height="1300"
-            filterUnits="userSpaceOnUse"
-            colorInterpolationFilters="sRGB"
-          >
+          <filter id="bgBlur4" x="-200" y="-200" width="2000" height="1300" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="40" />
           </filter>
-          <filter
-            id="bgBlur5"
-            x="-200"
-            y="-200"
-            width="2000"
-            height="1300"
-            filterUnits="userSpaceOnUse"
-            colorInterpolationFilters="sRGB"
-          >
+          <filter id="bgBlur5" x="-200" y="-200" width="2000" height="1300" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="12" />
           </filter>
-          <filter
-            id="bgBlur6"
-            x="-100"
-            y="-100"
-            width="1600"
-            height="1100"
-            filterUnits="userSpaceOnUse"
-            colorInterpolationFilters="sRGB"
-          >
+          <filter id="bgBlur6" x="-100" y="-100" width="1600" height="1100" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="2" />
           </filter>
-          <filter
-            id="bgBlur7"
-            x="-100"
-            y="-100"
-            width="1600"
-            height="1100"
-            filterUnits="userSpaceOnUse"
-            colorInterpolationFilters="sRGB"
-          >
+          <filter id="bgBlur7" x="-100" y="-100" width="1600" height="1100" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="18" />
           </filter>
-          <filter
-            id="bgBlur8"
-            x="-100"
-            y="-100"
-            width="1600"
-            height="1100"
-            filterUnits="userSpaceOnUse"
-            colorInterpolationFilters="sRGB"
-          >
+          <filter id="bgBlur8" x="-100" y="-100" width="1600" height="1100" filterUnits="userSpaceOnUse" colorInterpolationFilters="sRGB">
             <feGaussianBlur stdDeviation="3.5" />
           </filter>
 
-          <linearGradient
-            id="grad1"
-            x1="1400"
-            y1="100"
-            x2="600"
-            y2="700"
-            gradientUnits="userSpaceOnUse"
-          >
+          <linearGradient id="grad1" x1="1400" y1="100" x2="600" y2="700" gradientUnits="userSpaceOnUse">
             <stop stopColor="#9FDCE1" />
             <stop offset="1" stopColor="#EFE3CB" />
           </linearGradient>
-          <linearGradient
-            id="grad2"
-            x1="700"
-            y1="50"
-            x2="100"
-            y2="600"
-            gradientUnits="userSpaceOnUse"
-          >
+          <linearGradient id="grad2" x1="700" y1="50" x2="100" y2="600" gradientUnits="userSpaceOnUse">
             <stop stopColor="#9FDCE1" />
             <stop offset="1" stopColor="#9FDCE1" stopOpacity="0.95" />
           </linearGradient>
-          <linearGradient
-            id="grad3"
-            x1="620"
-            y1="100"
-            x2="700"
-            y2="400"
-            gradientUnits="userSpaceOnUse"
-          >
+          <linearGradient id="grad3" x1="620" y1="100" x2="700" y2="400" gradientUnits="userSpaceOnUse">
             <stop stopColor="#9FDCE1" />
             <stop offset="1" stopColor="#EFE3CB" stopOpacity="0" />
           </linearGradient>
-          <linearGradient
-            id="grad4"
-            x1="750"
-            y1="50"
-            x2="730"
-            y2="250"
-            gradientUnits="userSpaceOnUse"
-          >
+          <linearGradient id="grad4" x1="750" y1="50" x2="730" y2="250" gradientUnits="userSpaceOnUse">
             <stop stopColor="#9FDCE1" />
             <stop offset="1" stopColor="#EFE3CB" stopOpacity="0" />
           </linearGradient>
-          <linearGradient
-            id="grad5"
-            x1="850"
-            y1="200"
-            x2="870"
-            y2="260"
-            gradientUnits="userSpaceOnUse"
-          >
+          <linearGradient id="grad5" x1="850" y1="200" x2="870" y2="260" gradientUnits="userSpaceOnUse">
             <stop stopColor="#9FDCE1" />
             <stop offset="1" stopColor="#EFE3CB" />
           </linearGradient>
-          <linearGradient
-            id="grad6"
-            x1="500"
-            y1="680"
-            x2="940"
-            y2="680"
-            gradientUnits="userSpaceOnUse"
-          >
+          <linearGradient id="grad6" x1="500" y1="680" x2="940" y2="680" gradientUnits="userSpaceOnUse">
             <stop stopColor="#D8D1F6" stopOpacity="0" />
             <stop offset="0.5" stopColor="#9FDCE1" />
             <stop offset="1" stopColor="#D8D1F6" stopOpacity="0" />
