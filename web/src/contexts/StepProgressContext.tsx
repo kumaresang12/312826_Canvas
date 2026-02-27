@@ -42,11 +42,8 @@ const STORAGE_KEY_SINGLE = `${STORAGE_KEY_PREFIX}-current`;
 function loadProgressFromStorageSimple(): StoredProgressState | null {
   try {
     const stored = localStorage.getItem(STORAGE_KEY_SINGLE);
-    console.log('[StepProgress] Loading from localStorage, has data:', !!stored);
     if (stored) {
-      const parsed = JSON.parse(stored);
-      console.log('[StepProgress] Loaded data:', parsed);
-      return parsed;
+      return JSON.parse(stored);
     }
   } catch (error) {
     console.error('Failed to load step progress from localStorage:', error);
@@ -59,7 +56,6 @@ function saveProgressToStorageSimple(state: StoredProgressState): void {
   try {
     const data = JSON.stringify(state);
     localStorage.setItem(STORAGE_KEY_SINGLE, data);
-    console.log('[StepProgress] Saved to localStorage, completedSteps:', state.completedSteps);
   } catch (error) {
     console.error('Failed to save step progress to localStorage:', error);
   }
@@ -75,40 +71,25 @@ function clearProgressFromStorageSimple(): void {
 }
 
 export const StepProgressProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  // Track mount/unmount
-  useEffect(() => {
-    console.log('[StepProgress] Provider MOUNTED');
-    // Log what's currently in localStorage
-    const currentStored = localStorage.getItem(STORAGE_KEY_SINGLE);
-    console.log('[StepProgress] localStorage raw value on mount:', currentStored);
-    return () => {
-      console.log('[StepProgress] Provider UNMOUNTED');
-    };
-  }, []);
+  // Load state from localStorage once during initialization
+  const initialState = loadProgressFromStorageSimple();
 
-  // Initialize state from localStorage (load once)
-  const [completedSteps, setCompletedSteps] = useState<string[]>(() => {
-    const stored = loadProgressFromStorageSimple();
-    console.log('[StepProgress] Initializing completedSteps:', stored?.completedSteps ?? []);
-    return stored?.completedSteps ?? [];
-  });
-  const [startedSteps, setStartedSteps] = useState<string[]>(() => {
-    const stored = loadProgressFromStorageSimple();
-    console.log('[StepProgress] Initializing startedSteps:', stored?.startedSteps ?? []);
-    return stored?.startedSteps ?? [];
-  });
-  const [stepUuidByStepKey, setStepUuidByStepKey] = useState<Record<string, string>>(() => {
-    const stored = loadProgressFromStorageSimple();
-    return stored?.stepUuidByStepKey ?? {};
-  });
-  const [currentStepId, setCurrentStepId] = useState<string | null>(() => {
-    const stored = loadProgressFromStorageSimple();
-    return stored?.currentStepId ?? null;
-  });
-  const [currentStartedStepKey, setCurrentStartedStepKey] = useState<string | null>(() => {
-    const stored = loadProgressFromStorageSimple();
-    return stored?.currentStartedStepKey ?? null;
-  });
+  const [completedSteps, setCompletedSteps] = useState<string[]>(
+    initialState?.completedSteps ?? []
+  );
+  const [startedSteps, setStartedSteps] = useState<string[]>(initialState?.startedSteps ?? []);
+  const [stepUuidByStepKey, setStepUuidByStepKey] = useState<Record<string, string>>(
+    initialState?.stepUuidByStepKey ?? {}
+  );
+  const [currentStepId, setCurrentStepId] = useState<string | null>(
+    initialState?.currentStepId ?? null
+  );
+  const [currentStartedStepKey, setCurrentStartedStepKey] = useState<string | null>(
+    initialState?.currentStartedStepKey ?? null
+  );
+
+  // Flag to prevent saving during reset
+  const isResettingRef = useRef(false);
 
   // Refs to track latest state values (for saving)
   const completedStepsRef = useRef(completedSteps);
@@ -125,6 +106,11 @@ export const StepProgressProvider: React.FC<{ children: ReactNode }> = ({ childr
     currentStepIdRef.current = currentStepId;
     currentStartedStepKeyRef.current = currentStartedStepKey;
 
+    // Skip saving during reset to prevent re-creating the localStorage key
+    if (isResettingRef.current) {
+      return;
+    }
+
     // Save using current ref values to ensure we get the latest
     const state: StoredProgressState = {
       completedSteps: completedStepsRef.current,
@@ -133,54 +119,41 @@ export const StepProgressProvider: React.FC<{ children: ReactNode }> = ({ childr
       currentStepId: currentStepIdRef.current,
       currentStartedStepKey: currentStartedStepKeyRef.current,
     };
-    console.log('[StepProgress] Saving state (from refs):', state);
     saveProgressToStorageSimple(state);
   }, [completedSteps, startedSteps, stepUuidByStepKey, currentStepId, currentStartedStepKey]);
 
   const resetProgress = useCallback(() => {
-    console.log('[StepProgress] ⚠️ RESET PROGRESS CALLED - clearing all state!');
-    console.trace('[StepProgress] Reset called from:');
+    isResettingRef.current = true;
     setCompletedSteps([]);
     setStartedSteps([]);
     setStepUuidByStepKey({});
     setCurrentStepId(null);
     setCurrentStartedStepKey(null);
     clearProgressFromStorageSimple();
+    // Reset flag after state updates complete
+    setTimeout(() => {
+      isResettingRef.current = false;
+    }, 0);
   }, []);
 
   useEffect(() => {
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<LLMSystemEventDetail>).detail;
-      console.log('[StepProgress] Raw event detail:', JSON.stringify(detail));
 
       if (!detail?.event) {
-        console.log('[StepProgress] No event field in detail');
         return;
       }
 
       const eventString = detail.event;
-      console.log('[StepProgress] Event string:', eventString);
-
       const match = eventString.match(/step\s*[:_]?\s*(\d+)_(started|in_progress|completed)/i);
-      console.log('[StepProgress] Regex match result:', match);
 
       if (!match) {
-        console.log('[StepProgress] Event did not match regex pattern');
         return;
       }
 
       const stepNumber = parseInt(match[1], 10);
       const stepKey = `step-${stepNumber}`;
       const eventType = match[2].toLowerCase();
-
-      console.log(
-        '[StepProgress] Parsed - stepNumber:',
-        stepNumber,
-        'stepKey:',
-        stepKey,
-        'eventType:',
-        eventType
-      );
 
       const stepUuid =
         detail.step_UUID ??
@@ -194,32 +167,20 @@ export const StepProgressProvider: React.FC<{ children: ReactNode }> = ({ childr
         setStepUuidByStepKey((prev) => ({ ...prev, [stepKey]: stepUuid }));
       }
 
-      setStartedSteps((prev) => {
-        const newSteps = prev.includes(stepKey) ? prev : [...prev, stepKey];
-        console.log('[StepProgress] Updated startedSteps:', newSteps);
-        return newSteps;
-      });
+      setStartedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
 
       if (eventType === 'started' || eventType === 'in_progress') {
-        console.log('[StepProgress] Step started/in_progress:', stepKey);
         setCurrentStartedStepKey(stepKey);
       }
 
       if (eventType === 'completed') {
-        console.log('[StepProgress] Step completed - adding to completedSteps:', stepKey);
-        setCompletedSteps((prev) => {
-          const newSteps = prev.includes(stepKey) ? prev : [...prev, stepKey];
-          console.log('[StepProgress] Updated completedSteps:', newSteps);
-          return newSteps;
-        });
+        setCompletedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
         setCurrentStartedStepKey((prev) => (prev === stepKey ? null : prev));
       }
     };
 
-    console.log('[StepProgress] Event listener attached');
     window.addEventListener(LLM_SYSTEM_EVENT, handler);
     return () => {
-      console.log('[StepProgress] Event listener removed');
       window.removeEventListener(LLM_SYSTEM_EVENT, handler);
     };
   }, []);

@@ -341,12 +341,6 @@ $journey-flow-step-label-color: var(--color-text-primary);
   filter: drop-shadow(0 4px 21px rgba(0, 0, 0, 0.10));
 }
 
-/* Selected step: box keeps green border, same stroke for consistency with design */
-.journey-flow-step-node--selected .journey-flow-step-node__box {
-  border-width: 2.403px;
-  border-color: #27D58F;
-}
-
 /* Completed step: inner box border with success green */
 .journey-flow-step-node--completed .journey-flow-step-node__box {
   border-width: 1.829px;
@@ -359,8 +353,14 @@ $journey-flow-step-label-color: var(--color-text-primary);
   border-color: var(--color-warning);
 }
 
+/* Selected step: box keeps green border, same stroke for consistency with design */
+/* This rule must come after status rules to take precedence when a step is both selected and in a status */
+.journey-flow-step-node--selected .journey-flow-step-node__box {
+  border-width: 2.403px;
+  border-color: #27D58F;
+}
+
 /* The actual step shape (square with rounded top) – white gap between border and background, label below */
-/* The actual step shape (square with rounded top) – green border, white fill; label below */
 .journey-flow-step-node__box {
   position: relative;
   width: 100%;
@@ -389,9 +389,27 @@ $journey-flow-step-label-color: var(--color-text-primary);
   transform: translate(-50%, -50%);
   width: 10px;
   height: 10px;
-  object-fit: contain;
   pointer-events: none;
   flex-shrink: 0;
+
+  circle {
+    fill: #27D58F; /* Default green color matching default border */
+  }
+}
+
+/* Completed step: green circle */
+.journey-flow-step-node--completed .journey-flow-step-node__top-circle circle {
+  fill: var(--color-success); /* Match completed border color */
+}
+
+/* In-progress step: orange circle */
+.journey-flow-step-node--in-progress .journey-flow-step-node__top-circle circle {
+  fill: var(--color-warning); /* Match in-progress border color */
+}
+
+/* Selected step: green circle (takes precedence) */
+.journey-flow-step-node--selected .journey-flow-step-node__top-circle circle {
+  fill: #27D58F; /* Match selected border color */
 }
 
 .journey-flow-step-node__icon {

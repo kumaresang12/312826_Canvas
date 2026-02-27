@@ -119,16 +119,18 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
         }}
       >
         {/* Top-center circle: vertical connection point, half above box edge */}
-        <img
-          src="/images/step-node-circle.svg"
-          alt=""
+        <svg
           className="journey-flow-step-node__top-circle"
           aria-hidden
-        />
+          viewBox="0 0 10 10"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle cx="5" cy="5" r="5" />
+        </svg>
         {/* Top-right badges:
           - Completed: green checkmark
           - In progress: circular loading icon (orange)
-          - Ready (agent mapped): green checkmark
+          - Ready (agent mapped): green right-arrow icon
           - Not ready (no agent): orange exclamation
         */}
         {isCompleted && (
