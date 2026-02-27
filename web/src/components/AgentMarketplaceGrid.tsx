@@ -382,9 +382,6 @@ const MarketplaceDetailsPanel: FC<{
       </div>
       {onClose && (
         <div className="mt-spacing-lg flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
-          <Button variant="outlined" size="sm" className="w-full sm:w-auto" onClick={onClose}>
-            Cancel
-          </Button>
           <Button variant="primary" size="sm" className="w-full sm:w-auto !rounded-sm">
             Use This Agent
           </Button>
@@ -669,7 +666,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack }) => {
           />
           <div className="flex flex-row gap-2">
             <img src={GridIcon} alt="grid-icon" />
-            <p className="text-body-md text-text-primary">Marketplace</p>
+            <p className="text-body-md text-text-primary">Project Workspace</p>
           </div>
         </div>
         <div className="flex items-center gap-spacing-xs">

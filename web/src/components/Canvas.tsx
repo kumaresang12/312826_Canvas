@@ -1,7 +1,7 @@
 import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
 import { useConversationTitle } from '../contexts/ConversationTitleContext';
@@ -9,6 +9,7 @@ import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useStepProgress } from '../contexts/StepProgressContext';
+import { ROUTE_PATHS } from '../router/routes';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
@@ -59,6 +60,7 @@ const Canvas: React.FC<CanvasProps> = ({
   sessionJourneyId,
   sessionProjectId,
 }) => {
+  const navigate = useNavigate();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || 'New Tab';
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => [{ id: 'default', title: defaultTitle }]);
@@ -343,14 +345,15 @@ const Canvas: React.FC<CanvasProps> = ({
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
 
-  const handleCloseMarketplace = () => {
+  const handleCloseMarketplace = useCallback(() => {
     const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
     if (marketplaceTab) {
       const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
       setDocTabs(filtered.length === 0 ? [{ id: 'default', title: defaultTitle }] : filtered);
       setActiveDocTabId(filtered.length > 0 ? filtered[0].id : 'default');
     }
-  };
+    navigate(ROUTE_PATHS.HOME);
+  }, [docTabs, defaultTitle, navigate]);
 
   useEffect(() => {
     const handleOpenMarketplace = (e: Event) => {

@@ -116,7 +116,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     // Notify app to send this message to chat (render in UI + stream API)
     window.dispatchEvent(
       new CustomEvent('project-saved-send-to-chat', {
-        detail: { message: 'Project not saved. You can resume and save it later.' },
+        detail: { message: 'The user has decided not to save this chat session as a project.' },
       })
     );
   };
