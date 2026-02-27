@@ -164,9 +164,28 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
         >
           {isExpanded ? (
             <>
+            {/* Text Area Row */}
+            <div className="w-full">
+                <TextArea
+                  ref={textareaRef}
+                  placeholder={placeholder}
+                  aria-label={placeholder}
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={handleKeyDownInternal}
+                  disabled={disabled}
+                  rows={1}
+                  autoResize
+                  maxHeight={textareaMaxHeight}
+                  minHeight={textareaMinHeight}
+                  variant="minimal"
+                  showContainer={false}
+                  className={textareaClassName}
+                />
+              </div>
               {/* File Preview */}
               {selectedFiles.length > 0 && (
-                <div className="flex flex-wrap gap-spacing-md mb-spacing-md">
+                <div className="flex flex-wrap gap-spacing-md mt-spacing-md">
                   {selectedFiles.map((file, i) => (
                     <div
                       key={`${file.name}-${i}`}
@@ -196,26 +215,6 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   ))}
                 </div>
               )}
-
-              {/* Text Area Row */}
-              <div className="w-full">
-                <TextArea
-                  ref={textareaRef}
-                  placeholder={placeholder}
-                  aria-label={placeholder}
-                  value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={handleKeyDownInternal}
-                  disabled={disabled}
-                  rows={1}
-                  autoResize
-                  maxHeight={textareaMaxHeight}
-                  minHeight={textareaMinHeight}
-                  variant="minimal"
-                  showContainer={false}
-                  className={textareaClassName}
-                />
-              </div>
 
               {/* Buttons Row */}
               <div
