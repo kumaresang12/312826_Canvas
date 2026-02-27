@@ -780,24 +780,42 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             state["in_metadata"] = False
             buf = state.get("metadata_buffer", "")
             try:
-                key = 'name="ConversationTitle"'
-                kidx = buf.find(key)
-                if kidx != -1:
-                    vidx = buf.find('value="', kidx)
-                    if vidx != -1:
-                        start = vidx + len('value="')
-                        end = buf.find('"', start)
-                        if end != -1:
-                            journey_title = buf[start:end]
-                            state["journey_title"] = journey_title
-                            update_chat_title = context.get("update_chat_session_title")
-                            if callable(update_chat_title):
-                                try:
-                                    update_chat_title(str(context.get("chat_id")), journey_title)
-                                except Exception:
-                                    logger.exception("Failed to update chat session title from metadata")
+                fields = {
+                    match.group(1): match.group(2)
+                    for match in re.finditer(
+                        r'<field\s+[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*/?>',
+                        buf,
+                        flags=re.IGNORECASE,
+                    )
+                }
+                fields_ci = {str(k).strip().lower(): v for k, v in fields.items()}
+
+                journey_title = fields.get("ConversationTitle") or fields_ci.get("conversationtitle")
+                if journey_title:
+                    state["journey_title"] = journey_title
+                    update_chat_title = context.get("update_chat_session_title")
+                    if callable(update_chat_title):
+                        try:
+                            update_chat_title(str(context.get("chat_id")), journey_title)
+                        except Exception:
+                            logger.exception("Failed to update chat session title from metadata")
+
+                project_init_val = fields.get("ProjectInit") or fields_ci.get("projectinit")
+                if (
+                    isinstance(project_init_val, str)
+                    and project_init_val.strip().lower() == "true"
+                ):
+                    state["project_init"] = True
+                    system_evt = {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": "project_init_response",
+                            "message": "User initiated project save",
+                        },
+                    }
+                    events.append(_make_sse(system_evt))
             except Exception:
-                logger.exception("Failed to parse metadata buffer for ConversationTitle")
+                logger.exception("Failed to parse metadata buffer")
             state["metadata_buffer"] = ""
 
     # If this chunk is a marker for end of stream
