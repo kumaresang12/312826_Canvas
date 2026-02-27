@@ -88,6 +88,11 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleMenuItemClick = (itemId: string) => {
+    if (isCollapsed) {
+      setIsCollapsed(false);
+      onToggle?.(false);
+    }
+
     setActiveItem(itemId);
 
     if (itemId === 'NewChat') {

@@ -105,6 +105,22 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     console.info(JSON.stringify(formData, null, 2));
     addProject(formData.projectName);
     onSave?.();
+    // Notify app to send this message to chat (render in UI + stream API)
+    window.dispatchEvent(
+      new CustomEvent('project-saved-send-to-chat', {
+        detail: { message: 'The project has been successfully saved.' },
+      })
+    );
+  };
+
+  const handleCloseClick = () => {
+    onClose?.();
+    // Notify app to send this message to chat (render in UI + stream API)
+    window.dispatchEvent(
+      new CustomEvent('project-saved-send-to-chat', {
+        detail: { message: 'Project not saved. You can resume and save it later.' },
+      })
+    );
   };
 
   const { activeStepId } = useRightPanel();
@@ -239,7 +255,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseClick}
             aria-label="Close"
             className="w-7 h-7 flex items-center justify-center rounded border border-zinc-200 bg-white hover:bg-[var(--color-bg-muted)] transition-colors"
           >

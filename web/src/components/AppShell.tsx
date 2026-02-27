@@ -181,6 +181,20 @@ const AppShellInner: React.FC = () => {
     }
   }, [status, isLoading, session, initializeSession, location.state]);
 
+  // When project config is saved, send success message to chat (render in UI + stream API)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const message = (e as CustomEvent<{ message: string }>).detail?.message;
+      if (typeof message === 'string' && message.trim() && sendMessage) {
+        sendMessage(message.trim()).catch((err) => {
+          console.warn('[AppShell] project-saved-send-to-chat failed:', err);
+        });
+      }
+    };
+    window.addEventListener('project-saved-send-to-chat', handler);
+    return () => window.removeEventListener('project-saved-send-to-chat', handler);
+  }, [sendMessage]);
+
   // Resume session if we have a sessionId from location state
   useEffect(() => {
     const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
