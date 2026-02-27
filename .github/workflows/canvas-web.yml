@@ -267,7 +267,7 @@ jobs:
           parameters: |
             ENVIRONMENT_URL=/riai/environment/base_url
             VITE_KEYCLOAK_URL=/riai/keycloak/external_url
-            VITE_KEYCLOAK_REALM=/riai/keycloak/realm
+            VITE_KEYCLOAK_REALM=/riai/keycloak/realm_name
             VITE_KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
           fail-on-missing: 'false'
           mask-values: 'false'

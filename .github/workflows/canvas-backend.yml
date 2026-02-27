@@ -163,7 +163,7 @@ jobs:
       ssm-parameters: |
         ENVIRONMENT_URL=/riai/environment/base_url
         KEYCLOAK_URL=/riai/canvas/keycloak/url
-        KEYCLOAK_REALM=/riai/canvas/keycloak/realm
+        KEYCLOAK_REALM=/riai/canvas/keycloak/realm_name
         KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_CLIENT_SECRET=/riai/canvas/keycloak/backend_client_secret
         REDIRECT_URI=/riai/canvas/external_url
