@@ -75,6 +75,53 @@ export interface ChatMessage {
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
 
+const BULLET_LINE_START_TOKENS = new Set(['- ', '-- ', '— ']);
+const PHASE_HEADING_START_PATTERN = /^\*\*Phase\b/i;
+const CONVERSATION_TITLE_FIELD_PATTERN =
+  /<field\b[^>]*name="ConversationTitle"[^>]*value="([^"]+)"[^>]*\/?>(?:<\/field>)?/gi;
+
+const ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): string => {
+  let formattedChunk = chunk;
+
+  if (BULLET_LINE_START_TOKENS.has(formattedChunk)) {
+    if (!existingText || existingText.endsWith('\n')) {
+      return formattedChunk;
+    }
+    formattedChunk = `\n${formattedChunk}`;
+  }
+
+  const trimmedChunk = formattedChunk.trimStart();
+  if (!PHASE_HEADING_START_PATTERN.test(trimmedChunk)) {
+    return formattedChunk;
+  }
+
+  if (!existingText) {
+    return formattedChunk;
+  }
+
+  const endsWithBlankLine = /\n\s*\n\s*$/.test(existingText);
+  if (endsWithBlankLine) {
+    return formattedChunk;
+  }
+
+  return existingText.endsWith('\n') ? `\n${formattedChunk}` : `\n\n${formattedChunk}`;
+};
+
+const extractConversationTitleValues = (chunk: string): string[] => {
+  if (!chunk) return [];
+  const titles: string[] = [];
+  for (const match of chunk.matchAll(CONVERSATION_TITLE_FIELD_PATTERN)) {
+    const title = match[1]?.trim();
+    if (title) titles.push(title);
+  }
+  return titles;
+};
+
+const stripConversationTitleFields = (chunk: string): string => {
+  if (!chunk) return chunk;
+  return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, '');
+};
+
 interface UseSessionReturn {
   session: SessionData | null;
   status: SessionStatus;
@@ -849,7 +896,18 @@ export const useSession = (): UseSessionReturn => {
       // CONTENT STREAM
       // CONTENT STREAM
       if (sseMessage.type === 'content' && sseMessage.content) {
-        const chunk = sseMessage.content;
+        const rawChunk = sseMessage.content;
+        const detectedTitles = extractConversationTitleValues(rawChunk);
+        if (detectedTitles.length > 0) {
+          const title = detectedTitles[detectedTitles.length - 1];
+          window.dispatchEvent(
+            new CustomEvent('conversation-title-detected', {
+              detail: { title },
+            })
+          );
+        }
+
+        const chunk = stripConversationTitleFields(rawChunk);
         const trimmed = chunk.trim();
 
         /**
@@ -906,7 +964,10 @@ export const useSession = (): UseSessionReturn => {
           // This text was in the same chunk as metadata so it was never pushed to typing queue
           const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
           if (metaIdx > 0) {
-            const beforeMeta = chunk.slice(0, metaIdx);
+            const beforeMeta = ensureChunkFormattingForMarkdown(
+              chunk.slice(0, metaIdx),
+              streamingBufferRef.current
+            );
             if (beforeMeta.trim().length > 0) {
               const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
               if (lastPart && lastPart.type === 'text') {
@@ -946,7 +1007,10 @@ export const useSession = (): UseSessionReturn => {
           // Push text after </metadata> if complete block in same chunk (for next render)
           const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
           if (metaEndIdx >= 0) {
-            const afterMeta = chunk.slice(metaEndIdx + '</metadata>'.length);
+            const afterMeta = ensureChunkFormattingForMarkdown(
+              chunk.slice(metaEndIdx + '</metadata>'.length),
+              streamingBufferRef.current
+            );
             const afterTrimmed = afterMeta.trim();
             if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
               typingQueueRef.current.push(afterMeta);
@@ -984,7 +1048,10 @@ export const useSession = (): UseSessionReturn => {
           return;
         }
 
-        const cleanChunk = chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, '');
+        const cleanChunk = ensureChunkFormattingForMarkdown(
+          chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, ''),
+          streamingBufferRef.current
+        );
 
         if (!cleanChunk || cleanChunk.trim().length === 0) return;
 
