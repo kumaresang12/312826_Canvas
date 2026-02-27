@@ -12,10 +12,10 @@ data:
   # The config.js file is mounted into nginx and loaded by index.html
   config.js: |
     window.__RIAI_CONFIG__ = {
-      VITE_API_BASE_URL: "${VITE_API_BASE_URL}",
+      VITE_API_BASE_URL: "${ENVIRONMENT_URL}/canvas/api",
       VITE_KEYCLOAK_URL: "${VITE_KEYCLOAK_URL}",
       VITE_KEYCLOAK_REALM: "${VITE_KEYCLOAK_REALM}",
       VITE_KEYCLOAK_CLIENT_ID: "${VITE_KEYCLOAK_CLIENT_ID}",
-      VITE_REDIRECT_URI: "${VITE_REDIRECT_URI}",
-      VITE_POST_LOGOUT_REDIRECT_URI: "${VITE_POST_LOGOUT_REDIRECT_URI}"
+      VITE_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/redirect",
+      VITE_POST_LOGOUT_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/post-logout"
     };

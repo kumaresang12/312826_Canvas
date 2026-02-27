@@ -265,12 +265,10 @@ jobs:
         with:
           environment: ${{ needs.determine-environment.outputs.environment }}
           parameters: |
-            VITE_API_BASE_URL=/riai/canvas/api_base_url
+            ENVIRONMENT_URL=/riai/environment/base_url
             VITE_KEYCLOAK_URL=/riai/keycloak/external_url
             VITE_KEYCLOAK_REALM=/riai/keycloak/realm
             VITE_KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
-            VITE_REDIRECT_URI=/riai/canvas/redirect_uri
-            VITE_POST_LOGOUT_REDIRECT_URI=/riai/canvas/post_logout_redirect_uri
           fail-on-missing: 'false'
           mask-values: 'true'
 
