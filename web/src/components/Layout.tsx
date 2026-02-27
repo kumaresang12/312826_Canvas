@@ -113,7 +113,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
         {(isHomeRoute || isPlaygroundRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
         <div className="flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
-          <div className="flex-shrink-0 overflow-visible h-[940px] min-h-0">
+        <div className="flex-shrink-0 overflow-visible pb-4 min-h-0 self-stretch h-full">
             <Sidebar
               onToggle={handleSidebarToggle}
               onUserMenuToggle={handleUserMenuToggle}
