@@ -1,10 +1,11 @@
 import { Button, Typography } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
-import { Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import Loader from '../components/Loader';
 import { ROUTE_PATHS } from '../router/routes';
+import Logo from '/images/reinventLogo.svg';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -13,6 +14,15 @@ const LoginPage: React.FC = () => {
 
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  React.useEffect(() => {
+    document.documentElement.classList.add('login-no-scroll');
+    document.body.classList.add('login-no-scroll');
+    return () => {
+      document.documentElement.classList.remove('login-no-scroll');
+      document.body.classList.remove('login-no-scroll');
+    };
+  }, []);
 
   if (status === 'loading') {
     return <Loader text="Loading..." />;
@@ -41,22 +51,26 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="relative flex h-screen w-full min-w-0 flex-col overflow-hidden bg-bg-default">
+    <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
+      <div className="absolute left-spacing-xl top-spacing-lg z-20">
+        <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
+          <img src={Logo} alt="Reinvention.AI" className="login-brand-logo" />
+          <span className="login-brand-text">
+            <span className="login-brand-text-strong">RE</span>INVENTION.AI
+          </span>
+        </Link>
+      </div>
       <div className="absolute inset-0" />
-      <div className="login-page__main relative z-10 flex flex-1 flex-col items-center justify-center">
-        <div className="login-page__row relative z-10 flex w-full flex-col items-center justify-center lg:flex-row lg:px-spacing-3xl">
-          <div className="login-page__left items-center lg:mr-[360px]">
+      <div className="login-page__main relative z-10 flex flex-1 flex-col items-center justify-center pb-spacing-2xl">
+        <div className="login-page__row relative z-10 flex w-full flex-col items-center justify-center lg:flex-row">
+          <div className="login-page__left items-center">
             <div className="flex w-full flex-col items-start justify-center text-center lg:w-1/2 lg:text-left">
               <div className="login-hero-badge-wrap relative inline-flex items-center">
-                <Button
-                  size="md"
-                  variant="primary"
-                  className="login-ai-driven-btn uppercase tracking-widest rounded-lg"
-                >
+                <Button size="md" variant="primary" className="login-ai-driven-btn uppercase">
                   AI-DRIVEN
                 </Button>
 
-                <div className="absolute -right-8 -top-2 text-primary">
+                <div className="login-hero-stars right-6 top-4 absolute text-primary">
                   <img
                     src="/images/re-ai-stars.svg"
                     alt=""
@@ -69,22 +83,22 @@ const LoginPage: React.FC = () => {
               </div>
 
               <h1 className="login-hero-title">Reinvention</h1>
-              <p className="login-hero-subtitle whitespace-nowrap font-light text-text-secondary">
+              <p className="login-hero-subtitle whitespace-nowrap font-light">
                 Reinvent Smarter with AI
               </p>
             </div>
           </div>
 
-          <div className="login-page__right login-card-wrapper flex w-full items-center justify-center py-spacing-xl lg:w-auto">
+          <div className="login-page__right login-card-wrapper flex w-full items-center justify-center py-spacing-lg ">
             <div className="login-card-content relative">
-              <div className="mb-spacing-3xl">
-                <Typography variant="h2" className="mb-spacing-sm font-light !text-text-primary">
+              <div className="mb-spacing-xl">
+                <Typography variant="h2" className="login-card-title">
                   Get Started with AI
                 </Typography>
               </div>
 
               <form
-                className="space-y-6"
+                className="login-form"
                 onSubmit={(e) => {
                   e.preventDefault();
                   handleSubmit();
@@ -101,8 +115,7 @@ const LoginPage: React.FC = () => {
                     }}
                     onBlur={() => setError(validateEmail(email))}
                     className={`
-                      w-full rounded-lg border px-spacing-md py-3
-                      text-sm sm:text-base md:text-body-md text-text-primary
+                      login-input w-full border text-text-primary
                       focus:outline-none focus:ring-1
                       ${
                         error
@@ -123,11 +136,11 @@ const LoginPage: React.FC = () => {
                   type="submit"
                   variant="primary"
                   disabled={!isEmailValid}
-                  className="login-submit-btn w-full rounded-lg py-3 disabled:cursor-not-allowed"
+                  className="login-submit-btn w-full disabled:cursor-not-allowed"
                 >
                   Login
                 </Button>
-                <Typography variant="caption" className="text-text-secondary">
+                <Typography variant="caption" className="login-help-text text-text-secondary">
                   Having trouble signing in?{' '}
                   <a href="#" className="font-medium text-accent-teal hover:underline">
                     Contact IT Support
@@ -138,7 +151,10 @@ const LoginPage: React.FC = () => {
           </div>
         </div>
       </div>
-      <Typography variant="caption" className="absolute bottom-6 right-8">
+      <Typography
+        variant="caption"
+        className="login-footer fixed z-20 text-text-caption pointer-events-none"
+      >
         © 2026 Accenture. All rights reserved.
       </Typography>
     </div>

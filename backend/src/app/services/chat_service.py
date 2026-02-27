@@ -15,7 +15,7 @@ from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
-from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj
+from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     format_conversation_context,
     log_conversation_message,
@@ -334,6 +334,8 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             },
             "users": [],
             "documents": [],
+            # icon filename from frontend `/images` folder
+            "icon": assign_step_icon(step_num),
         }
         steps.append(step)
 
@@ -667,6 +669,17 @@ async def stream_and_log_chat_completion(
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
 
+    # Emit a stream start event immediately so frontend knows streaming began
+    # ensure _stream_state exists before we try to use it
+    _stream_state = {}
+    try:
+        yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+        _stream_state["stream_started"] = True
+    except Exception:
+        # non-fatal if client disconnects immediately
+        logger.debug("Failed to yield initial stream_start event")
+
+
     # Accumulate responses separately
     chatResponse = ""
     raw_journeyJson = ""
@@ -731,6 +744,7 @@ async def stream_and_log_chat_completion(
         "save_visualization_for_step": save_visualization_for_step,
         "build_step_obj": build_step_obj,
         "update_chat_session_title": update_chat_session_title,
+        "prefer_agentic_metadata": True,
     }
 
     try:
@@ -813,6 +827,7 @@ async def stream_and_log_chat_completion(
                                                 user_id=user_id,
                                                 model_used=_stream_state.get("model_used"),
                                                 journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                                                journey_persisted=_stream_state.get("journey_persisted", False),
                                                 minio_bucket_name=minio_bucket_name,
                                                 document_path=document_path,
                                                 workflow_event=_stream_state.get("workflow_step_generation_complete"),
@@ -868,6 +883,7 @@ async def stream_and_log_chat_completion(
                         user_id=user_id,
                         model_used=_stream_state.get("model_used"),
                         journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                        journey_persisted=_stream_state.get("journey_persisted", False),
                         minio_bucket_name=minio_bucket_name,
                         document_path=document_path,
                         workflow_event=_stream_state.get("workflow_step_generation_complete"),
@@ -950,6 +966,7 @@ async def handleIHResponse(
     user_id: str,
     model_used: str | None,
     journey_created_event_received: bool = False,
+    journey_persisted: bool = False,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
     workflow_event: dict | None = None,
@@ -1025,7 +1042,8 @@ async def handleIHResponse(
                 logger.exception("Failed to log assistant chatResponse")
 
     # Process journeyJson - extract and save journey only if journey_created event was received
-    if journey_created_event_received and journeyJson:
+    # and the journey hasn't already been persisted by `agentic_metadata`.
+    if journey_created_event_received and journeyJson and not journey_persisted:
         # Extract JSON content between ```json and ```
 
         json_pattern = r"```json\s*(.+?)\s*```"
@@ -1072,16 +1090,17 @@ async def handleIHResponse(
             except Exception:
                 logger.exception("Failed to log journey JSON message")
 
-            # Modify and save journey
+            # Modify and save journey (skip if already persisted)
             try:
                 journey_id = modify_and_save_journey(extracted_json, chat_id, project_id)
-                
             except Exception as e:
                 logger.error(
                     "Failed to create journey from JSON: %s",
                     e,
                     exc_info=True,
                 )
+        elif journey_created_event_received and journeyJson and journey_persisted:
+            logger.debug("Skipping modify_and_save_journey because journey_persisted flag is set")
 
     return journey_id, journey_message_id
 

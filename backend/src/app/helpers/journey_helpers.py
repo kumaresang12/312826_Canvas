@@ -226,6 +226,8 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             "agent_matches": am_str,
             "users": s.get("users") or [],
             "documents": s.get("documents") or [],
+            # pass-through for optional icon field assigned during step creation
+            "icon": s.get("icon"),
         }
 
         mapped_steps.append(mapped)
@@ -443,14 +445,14 @@ def append_or_create_draft(
                 logger.debug("Persisting merged flow draft for journey %s: %s", journey_id, _dump)
                 session.add(new_draft)
                 session.commit()
-            return UUID(str(journey_id)), {
-                "type": "system_generated",
-                "metadata": {
-                    "event": "journey_created",
-                    "journey_id": str(journey_id),
-                    "message": "Journey updated (merged flow) and event available",
-                },
-            }
+                return UUID(str(journey_id)), {
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": "journey_created",
+                        "journey_id": str(journey_id),
+                        "message": "Journey updated (merged flow) and event available",
+                    },
+                }
 
         # If a single step_obj is supplied, merge into latest draft
         with Session(engine) as session:

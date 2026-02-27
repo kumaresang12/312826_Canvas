@@ -14,12 +14,14 @@ import { RightPanelProvider } from '../contexts/RightPanelContext';
 import { StepProgressProvider } from '../contexts/StepProgressContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
+import { ROUTE_PATHS } from '../router/routes';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 import {
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
 } from '../utils/journeyFlowTypes';
 
+import { BackgroundGradient } from './BackgroundGradient';
 import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
@@ -235,10 +237,17 @@ const AppShellInner: React.FC = () => {
 
   // Get messages from session
   const messages = session?.messages || [];
+  const isPlaygroundRoute =
+    location.pathname === ROUTE_PATHS.PLAYGROUND ||
+    location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const hasGradientBackground = isPlaygroundRoute;
 
   return (
     <RightPanelProvider>
-      <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
+      <div
+        className={`app-shell ${hasGradientBackground ? 'app-shell--gradient-bg' : 'bg-bg-canvas'} ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}
+      >
+        {hasGradientBackground && <BackgroundGradient />}
         <Header isFixed={false} />
         {!isCanvasFullscreen && (
           <div className="h-[98%] min-h-0 mr-spacing-md flex flex-col">

@@ -20,7 +20,11 @@ interface RightPanelProps {
     onMetadataSubmit?: (messageId: string) => void;
     projectId?: string;
     chatSessionId?: string;
-    onAddFileUploadMessages?: (files: File[], content?: string, isInitialCombined?: boolean) => void;
+    onAddFileUploadMessages?: (
+      files: File[],
+      content?: string,
+      isInitialCombined?: boolean
+    ) => void;
     startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;

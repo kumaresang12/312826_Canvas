@@ -11,21 +11,20 @@ import { useNavigate } from 'react-router-dom';
 
 import { useCreateChatSession } from '../api/session-api';
 import BrainModelMenu from '../components/BrainModelMenu';
+import '../styles/home-page.scss';
 
-import HomeBg from '/images/home-bg.svg';
 import Stars from '/images/stars.svg';
 
 // Tailwind 'md' breakpoint
 const BREAKPOINT_MD = 768;
 
 type Feature = { text: string; highlight: string; suffix: string };
-type Slide = { key: string; title: string; tagline: string; features: Feature[] };
+type Slide = { key: string; headline: string; features: Feature[] };
 
 const slides: Slide[] = [
   {
-    key: 'strategy',
-    title: 'Strategy',
-    tagline: "SEE WHAT'S NEXT. FIRST.",
+    key: 'whats-next',
+    headline: "WHAT'S NEXT.",
     features: [
       {
         text: 'Identify the ',
@@ -41,9 +40,8 @@ const slides: Slide[] = [
     ],
   },
   {
-    key: 'delivery',
-    title: 'Delivery',
-    tagline: 'THE FUTURE OF WORK, REINVENTED.',
+    key: 'future-of-work',
+    headline: 'THE FUTURE OF WORK.',
     features: [
       { text: 'Design ', highlight: 'end-to-end solution architectures', suffix: ' in minutes' },
       { text: 'Build ', highlight: 'real applications, AI agents,', suffix: ' and workflows' },
@@ -51,9 +49,8 @@ const slides: Slide[] = [
     ],
   },
   {
-    key: 'execution',
-    title: 'Execution',
-    tagline: 'REINVENT CONTINUOUSLY. REINVENT EVERYWHERE.',
+    key: 'continuously-everywhere',
+    headline: 'CONTINUOUSLY. EVERYWHERE.',
     features: [
       {
         text: 'Find other clients ',
@@ -152,8 +149,7 @@ const HomePage: React.FC = () => {
   };
 
   /** Build full prompt from carousel card (text + highlight + suffix), same flow as home input submit */
-  const getPromptFromFeature = (f: Feature): string =>
-    `${f.text}${f.highlight}${f.suffix}`.trim();
+  const getPromptFromFeature = (f: Feature): string => `${f.text}${f.highlight}${f.suffix}`.trim();
 
   const handleFeatureCardClick = async (feature: Feature): Promise<void> => {
     setIsFullscreenLoading(true);
@@ -225,13 +221,19 @@ const HomePage: React.FC = () => {
     return () => window.removeEventListener('resize', onResize);
   }, []);
 
+  React.useEffect(() => {
+    document.documentElement.classList.add('home-no-scroll');
+    document.body.classList.add('home-no-scroll');
+    return () => {
+      document.documentElement.classList.remove('home-no-scroll');
+      document.body.classList.remove('home-no-scroll');
+    };
+  }, []);
+
   const current = slides[active];
 
   return (
-    <div
-      className="relative w-full overflow-hidden bg-bg-default flex flex-col"
-      style={{ height: 'calc(100vh - var(--size-header-height))' }}
-    >
+    <div className="home-page relative w-full h-full min-h-0 overflow-hidden flex flex-col">
       {isFullscreenLoading && (
         <div
           className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
@@ -246,30 +248,31 @@ const HomePage: React.FC = () => {
         </div>
       )}
       <div
-        className="pointer-events-none select-none absolute -top-spacing-xxl left-1/2 w-full max-w-5xl -translate-x-1/2 z-0 opacity-90"
+        className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-0"
         aria-hidden="true"
       >
-        <img src={HomeBg} alt="" className="w-full h-auto object-contain mix-blend-screen" />
+        <img
+          src="/images/home-bg.svg"
+          alt=""
+          className="max-w-full max-h-full w-auto h-auto object-contain"
+        />
       </div>
-
-      <div className="relative z-10 mx-auto max-w-5xl w-full px-spacing-md sm:px-spacing-lg pt-[80px] pb-[180px] flex-1 flex flex-col justify-center min-h-0">
-        <header className="text-left mb-spacing-xl sm:mb-spacing-xxl">
-          <Typography
-            variant="hero"
-            as="h1"
-            className="mb-spacing-sm sm:mb-spacing-md ml-0 pl-0 font-light"
-          >
-            <span className="text-[#1D163D] tracking-hero">Reinvent </span>
-            <span className="bg-accent-teal bg-clip-text text-transparent tracking-hero">
-              {current.title}
-            </span>
-          </Typography>
-          <Typography
-            variant="subheading"
-            className="ml-0 pl-0 text-text-caption uppercase tracking-subheading"
-          >
-            {current.tagline}
-          </Typography>
+      <div className="home-main relative z-10 mx-auto max-w-5xl w-full px-0 pb-0 flex-1 flex flex-col justify-center min-h-0">
+        <header className="text-left mb-spacing-md sm:mb-spacing-lg">
+          <div className="ml-0 pl-0 flex items-end justify-between gap-spacing-md">
+            <div className="home-hero-row flex items-end">
+              <Typography variant="hero" as="h1" className="font-light leading-none">
+                <span className="home-hero-gradient tracking-hero">Reinvent</span>
+              </Typography>
+              <Typography
+                as="p"
+                variant="body-lg"
+                className="home-hero-subtitle text-text-caption font-normal whitespace-nowrap"
+              >
+                {current.headline}
+              </Typography>
+            </div>
+          </div>
         </header>
 
         {/* Carousel: one sheet per slide, with dots at bottom showing number of sheets */}
@@ -326,100 +329,98 @@ const HomePage: React.FC = () => {
                 key={`dot-${i}`}
                 active={i === active}
                 onClick={() => goToSlide(i)}
-                label={`Go to slide ${i + 1}, ${slides[i].title}`}
+                label={`Go to slide ${i + 1}, ${slides[i].headline}`}
               />
             ))}
           </div>
         </div>
 
-        {/* Chat Input: fixed at bottom so it expands upward and does not shift base height */}
-        <div className="home-chat-input fixed bottom-0 left-0 right-0 z-10 flex flex-col justify-end pb-12 pt-spacing-md">
-          <div className="mx-auto w-full max-w-4xl pl-[120px] pr-spacing-md sm:pr-spacing-lg">
-          <input
-            ref={fileInputRef}
-            type="file"
-            multiple
-            className="hidden"
-            aria-hidden="true"
-            tabIndex={-1}
-            onChange={handleFileSelect}
-            accept="*/*"
-          />
-          <ChatTextArea
-            stackedLayout
-            value={inputValue}
-            onChange={(newValue) => {
-              setInputValue(newValue);
-              // Clear error when user starts typing
-              if (errorMessage) {
-                setErrorMessage(null);
-              }
-            }}
-            onSubmit={handleSubmit}
-            disabled={isFullscreenLoading}
-            textareaRef={textareaRef}
-            placeholder="Ask anything"
-            canSubmitWithFilesOnly
-          selectedFiles={homeSelectedFiles}
-          onRemoveFile={handleRemoveFile}
-            disableAuxiliaryControls={false}
-            leftButtons={[]}
-            leftDropdowns={[
-              {
-                label: 'Agent',
-                value: selectedAgent,
-                options: AGENT_OPTIONS,
-                onChange: (value) => setSelectedAgent(value),
-              },
-              {
-                label: 'Model',
-                value: selectedModel,
-                render: ({ disabled }) => (
-                  <BrainModelMenu
-                    value={selectedModel}
-                    onChange={setSelectedModel}
-                    intelligentDigitalBrain={intelligentDigitalBrain}
-                    onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
-                    reinventionBrain={reinventionBrain}
-                    onReinventionBrainChange={setReinventionBrain}
-                    disabled={disabled}
-                    className="w-auto"
-                    dropdownDirection="auto"
-                  />
-                ),
-              },
-            ]}
-            rightButtons={[
-              {
-                icon: LuPlus,
-                ariaLabel: 'Attach file',
-                onClick: handleFileUploadClick,
-              },
-              {
-                icon: LuMic,
-                ariaLabel: 'Voice',
-                onClick: handleVoiceButtonClick,
-              },
-            ]}
-            submitButton={{
-              icon: LuArrowUp,
-              ariaLabel: 'Send',
-              // No onClick - ChatTextArea handles submit internally via handleSubmitInternal
-            }}
-            expandThreshold={60}
-            textareaMaxHeight={120}
-          />
-          {/* Inline error message */}
-          {errorMessage && (
-            <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
-              {errorMessage}
-            </p>
-          )}
+        {/* Chat Input */}
+        <div className="home-chat-input relative z-10 mx-auto w-full px-0 pb-0 flex justify-center">
+          <div className="w-full max-w-2xl">
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              aria-hidden="true"
+              tabIndex={-1}
+              onChange={handleFileSelect}
+              accept="*/*"
+            />
+            <ChatTextArea
+              stackedLayout
+              value={inputValue}
+              onChange={(newValue) => {
+                setInputValue(newValue);
+                if (errorMessage) {
+                  setErrorMessage(null);
+                }
+              }}
+              onSubmit={handleSubmit}
+              disabled={isFullscreenLoading}
+              textareaRef={textareaRef}
+              placeholder="Ask anything"
+              canSubmitWithFilesOnly
+              selectedFiles={homeSelectedFiles}
+              onRemoveFile={handleRemoveFile}
+              disableAuxiliaryControls={false}
+              leftButtons={[]}
+              leftDropdowns={[
+                {
+                  label: 'Agent',
+                  value: selectedAgent,
+                  options: AGENT_OPTIONS,
+                  onChange: (value) => setSelectedAgent(value),
+                },
+                {
+                  label: 'Model',
+                  value: selectedModel,
+                  render: ({ disabled }) => (
+                    <BrainModelMenu
+                      value={selectedModel}
+                      onChange={setSelectedModel}
+                      intelligentDigitalBrain={intelligentDigitalBrain}
+                      onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                      reinventionBrain={reinventionBrain}
+                      onReinventionBrainChange={setReinventionBrain}
+                      disabled={disabled}
+                      className="w-auto"
+                      dropdownDirection="auto"
+                    />
+                  ),
+                },
+              ]}
+              rightButtons={[
+                {
+                  icon: LuPlus,
+                  ariaLabel: 'Attach file',
+                  onClick: handleFileUploadClick,
+                },
+                {
+                  icon: LuMic,
+                  ariaLabel: 'Voice',
+                  onClick: handleVoiceButtonClick,
+                },
+              ]}
+              submitButton={{
+                icon: LuArrowUp,
+                ariaLabel: 'Send',
+              }}
+              expandThreshold={60}
+              textareaMaxHeight={120}
+            />
+
+            {errorMessage && (
+              <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
+                {errorMessage}
+              </p>
+            )}
           </div>
         </div>
 
         {/* Footer – fixed at viewport bottom right */}
-        <footer className="fixed bottom-0 right-0 z-10 py-spacing-sm px-spacing-lg">
+        <footer className="fixed bottom-0 right-0 z-10 py-0 px-0">
           <div className="flex justify-end">
             <Typography variant="helper" className="text-text-caption">
               © 2026 Accenture. All rights reserved.
@@ -453,7 +454,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
     <div className="home-feature-card-wrapper rounded-xl p-spacing-sm">
       <button
         onClick={onClick}
-        className="relative h-full rounded-lg border border-accent-teal w-full transition-all hover:shadow-md bg-bg-white"
+        className="home-feature-card relative h-full rounded-lg w-full transition-all hover:shadow-md"
         role="button"
         tabIndex={0}
         onKeyDown={(e) => {
@@ -463,7 +464,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
           }
         }}
       >
-        <div className="rounded-xl bg-bg-white px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
+        <div className="home-feature-card-inner px-spacing-md py-spacing-md sm:px-spacing-lg sm:py-spacing-lg transition-all min-h-[var(--spacing-large)] max-h-[var(--spacing-xlarge)] flex flex-col justify-center">
           <div className="flex items-start gap-[var(--spacing-md)]">
             <img
               src={Stars}
@@ -474,7 +475,7 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
             />
             <Typography
               variant="body-lg"
-              className="text-left min-w-0 w-[var(--size-feature-card-text-width)] max-w-[var(--size-feature-card-text-width)]"
+              className="home-feature-card-text text-left min-w-0 w-[var(--size-feature-card-text-width)] max-w-[var(--size-feature-card-text-width)]"
             >
               {text}
               <span className="text-text-primary font-semibold">{highlight}</span>
@@ -502,7 +503,7 @@ function PaginationDot({
       onClick={onClick}
       aria-label={label}
       aria-current={active ? 'true' : undefined}
-      className="home-pagination-dot rounded-[888px] transition-all duration-300 ease-out"
+      className="home-pagination-dot transition-all duration-300 ease-out"
     />
   );
 }

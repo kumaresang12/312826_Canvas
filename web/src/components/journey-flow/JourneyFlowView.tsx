@@ -14,7 +14,6 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useConversationTitle } from '../../contexts/ConversationTitleContext';
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import { useStepProgress } from '../../contexts/StepProgressContext';
@@ -44,6 +43,15 @@ import '@xyflow/react/dist/style.css';
 
 const JOURNEY_LOADER_BG = '/images/journey-loader-text.svg';
 const JOURNEY_HEXAGON_ICON = '/images/journey-hexagon.svg';
+const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
+const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
+
+const TOPBAR_ACTIONS = [
+  { key: 'save', src: '/images/journey-save.svg', ariaLabel: 'Save' },
+  { key: 'users', src: '/images/journey-users.svg', ariaLabel: 'Users' },
+  { key: 'share', src: '/images/journey-share.svg', ariaLabel: 'Share' },
+  { key: 'download', src: '/images/journey-download.svg', ariaLabel: 'Download' },
+] as const;
 
 const nodeTypes: NodeTypes = {
   stepNode: StepNode as NodeTypes['stepNode'],
@@ -58,7 +66,10 @@ const edgeTypes: EdgeTypes = {
 
 const INITIAL_VIEW_PADDING = 24;
 
-/** Calls fitView after node list changes (e.g. after load). When flow has phases, first render aligns the first phase to the left and vertically centered. */
+/** Default viewport: 100% zoom so the flow renders at full scale; phase background occupies 75% of canvas. */
+const DEFAULT_VIEWPORT = { x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 };
+
+/** Calls fitView after node list changes (e.g. after load). When flow has phases, sets 100% zoom and positions flow so the phase accommodates the top 75% of the canvas. */
 function FitViewAfterLoad({
   nodeCount,
   phaseCount,
@@ -79,14 +90,9 @@ function FitViewAfterLoad({
       const id = setTimeout(() => {
         if (phaseCount > 0 && !hasAlignedPhasesRef.current) {
           hasAlignedPhasesRef.current = true;
-          const container =
-            document.querySelector('.journey-flow-view') ?? document.documentElement;
-          const containerHeight = container.clientHeight ?? window.innerHeight;
-          const height = firstPhaseHeight > 0 ? firstPhaseHeight : 540;
-          const y = Math.max(INITIAL_VIEW_PADDING, containerHeight / 2 - height / 2);
           setViewport({
             x: INITIAL_VIEW_PADDING,
-            y,
+            y: INITIAL_VIEW_PADDING,
             zoom: 1,
           });
         } else {
@@ -156,32 +162,45 @@ function PhaseBackgroundsPortal({
         zIndex: 0,
       }}
     >
-      {phaseBackgrounds.map((p) => (
-        <div
-          key={p.id}
-          className="journey-flow-phase-background journey-flow-phase-node"
-          style={{
-            position: 'absolute',
-            left: p.x,
-            top: p.y,
-            width: p.width,
-            height: p.height,
-            backgroundColor: `${p.color}28`,
-            borderRadius: 'var(--radius-lg)',
-            pointerEvents: 'none',
-            display: 'flex',
-            flexDirection: 'column',
-          }}
-        >
-          <div className="journey-flow-phase-node__header" style={{ backgroundColor: '#fff' }}>
-            <div className="journey-flow-phase-node__label-row">
-              <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
+      {phaseBackgrounds.map((p) => {
+        const isPhase2 = p.phaseIndex === 2;
+        const isPhase3 = p.phaseIndex === 3;
+        const bgStyle = isPhase2
+          ? { backgroundColor: 'rgba(217, 164, 57, 0.23)' }
+          : isPhase3
+            ? { backgroundColor: 'rgba(183, 168, 249, 0.1)' }
+            : { backgroundColor: `${p.color}28` };
+        const headerBorderColor = isPhase2 ? '#D9A439' : isPhase3 ? '#B7A8F9' : p.color;
+        return (
+          <div
+            key={p.id}
+            className="journey-flow-phase-background journey-flow-phase-node"
+            style={{
+              position: 'absolute',
+              left: p.x,
+              top: p.y,
+              width: p.width,
+              height: '75%',
+              ...bgStyle,
+              borderRadius: 'var(--radius-lg)',
+              pointerEvents: 'none',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <div
+              className="journey-flow-phase-node__header"
+              style={{ backgroundColor: '#fff', borderColor: headerBorderColor }}
+            >
+              <div className="journey-flow-phase-node__label-row">
+                <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
+              </div>
+              <span className="journey-flow-phase-node__title">{p.phaseName ?? p.title}</span>
             </div>
-            <span className="journey-flow-phase-node__title">{p.phaseName ?? p.title}</span>
+            <div className="journey-flow-phase-node__body" style={{ flex: 1, minHeight: 0 }} />
           </div>
-          <div className="journey-flow-phase-node__body" style={{ flex: 1, minHeight: 0 }} />
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
   return createPortal(content, mount);
@@ -193,13 +212,29 @@ function PhaseBackgroundsPortal({
 export interface StrategyFlowViewProps {
   /** When set, step details are shown in the bottom panel instead of the right panel. */
   onStepSelect?: (step: StrategyFlowStep) => void;
+  /** Whether a journey run has started (enables Preview/Journey toggle). */
+  journeyRunStarted?: boolean;
+  /** Whether preview mode is selected (content panel only). */
+  isPreviewSelected?: boolean;
+  /** Called when user toggles between Journey and Preview. Pass true for Preview, false for Journey. */
+  onTogglePreview?: (toPreview: boolean) => void;
+  /** Called when user clicks Share in the content actions bar. */
+  onShare?: () => void;
+  /** Called when user clicks Save in the content actions bar (opens project configuration). */
+  onOpenProjectConfig?: () => void;
 }
 
-const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => {
+const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
+  onStepSelect,
+  journeyRunStarted = false,
+  isPreviewSelected = false,
+  onTogglePreview,
+  onShare,
+  onOpenProjectConfig,
+}) => {
   const { openStepConfig, activeStepId } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
-  const { conversationTitle } = useConversationTitle();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
@@ -461,7 +496,87 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
     [doc, nodes]
   );
 
-  // No flow loaded yet: show journey loader (design with background, icon, title, subtitle)
+  const contentActionsBar = (
+    <div className="app-canvas__content-actions">
+      <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+        <button
+          type="button"
+          className="app-canvas__view-toggle-pill"
+          role="switch"
+          aria-checked={!isPreviewSelected}
+          aria-label="Toggle between Preview and Journey"
+          title={
+            !journeyRunStarted
+              ? 'Preview available after journey run starts'
+              : isPreviewSelected
+                ? 'Preview (click for Journey)'
+                : 'Journey (click for Preview)'
+          }
+          onClick={() => {
+            if (!journeyRunStarted) return;
+            if (isPreviewSelected) {
+              onTogglePreview?.(false);
+            } else {
+              onTogglePreview?.(true);
+            }
+          }}
+          disabled={!journeyRunStarted}
+        >
+          <span className="app-canvas__view-toggle-track">
+            <span
+              className="app-canvas__view-toggle-thumb"
+              style={{
+                transform: isPreviewSelected
+                  ? 'translateY(-50%) translateX(0)'
+                  : 'translateY(-50%) translateX(30px)',
+              }}
+            >
+              {isPreviewSelected ? (
+                <img
+                  src={JOURNEY_PREVIEW_ICON}
+                  alt=""
+                  className="app-canvas__view-toggle-thumb-icon"
+                  aria-hidden
+                />
+              ) : (
+                <img
+                  src={JOURNEY_ROUTE_ICON}
+                  alt=""
+                  className="app-canvas__view-toggle-thumb-icon"
+                  aria-hidden
+                />
+              )}
+            </span>
+            <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
+              <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
+            </span>
+            <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right">
+              <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
+            </span>
+          </span>
+        </button>
+      </div>
+      <span className="app-canvas__content-actions-separator" aria-hidden>
+        |
+      </span>
+      <div className="app-canvas__content-actions-right">
+        {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
+          <button
+            key={key}
+            type="button"
+            className="app-canvas__action-icon"
+            aria-label={ariaLabel}
+            title={ariaLabel}
+            onClick={key === 'share' ? onShare : key === 'save' ? onOpenProjectConfig : undefined}
+          >
+            <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+
+  // No flow loaded yet: show journey loader only (no content-actions until flow is loaded)
   if (doc === null) {
     return (
       <div
@@ -483,100 +598,81 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({ onStepSelect }) => 
   }
 
   return (
-    <div className="journey-flow-view">
-      {/* Document title: fixed at top-left of canvas */}
-      {phaseBackgrounds.length > 0 &&
-        conversationTitle != null &&
-        conversationTitle.trim() !== '' && (
-          <div
-            className="journey-flow-document-title"
-            style={{
-              position: 'absolute',
-              left: 0,
-              top: 0,
-              zIndex: 10,
-              pointerEvents: 'none',
-              padding: '12px 16px',
-            }}
-            aria-hidden
-          >
-            <h1 className="journey-flow-document-title__heading">
-              <span className="journey-flow-document-title__first-word">
-                {conversationTitle.trim()}
-              </span>
-            </h1>
-          </div>
-        )}
-      {/* SVG defs: circle at source, arrow at target (thin edge, same line) */}
-      <svg aria-hidden="true" className="journey-flow-edge-markers-defs">
-        <defs>
-          <marker
-            id="journey-flow-edge-dot"
-            markerWidth={5}
-            markerHeight={5}
-            refX={2.5}
-            refY={2.5}
-            orient="auto"
-          >
-            <circle cx={2.5} cy={2.5} r={1.5} fill="#a8c2cb" />
-          </marker>
-          <marker
-            id="journey-flow-edge-arrow"
-            markerWidth={8}
-            markerHeight={8}
-            refX={8}
-            refY={4}
-            orient="auto"
-          >
-            <path d="M0,0 L8,4 L0,8 Z" fill="#a8c2cb" />
-          </marker>
-        </defs>
-      </svg>
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        onNodesChange={onNodesChange}
-        onNodeClick={handleNodeClick}
-        onNodeDragStop={onNodeDragStop}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        noDragClassName="nodrag"
-        fitView
-        fitViewOptions={{ padding: 0.2, maxZoom: 1, minZoom: 0.25 }}
-        minZoom={0.25}
-        maxZoom={1.5}
-        panOnScroll
-        defaultEdgeOptions={{ type: 'singleLine' }}
-        proOptions={{ hideAttribution: true }}
-        className="journey-flow-react-flow"
-      >
-        {phaseBackgrounds.length > 0 && (
-          <PhaseBackgroundsPortal phaseBackgrounds={phaseBackgrounds} mountRef={phaseLayerRef} />
-        )}
-        <FitViewAfterLoad
-          nodeCount={nodes.length}
-          phaseCount={phaseBackgrounds.length}
-          firstPhaseHeight={phaseBackgrounds[0]?.height}
-        />
-        <FitViewWhenStepConfigOpened />
-        <Background
-          variant={BackgroundVariant.Dots}
-          gap={16}
-          size={2}
-          color="rgba(156, 163, 175, 0.4)"
-          style={{ zIndex: -2 }}
-        />
-        {phaseBackgrounds.length > 0 && (
-          <div
-            ref={setPhaseLayerRef}
-            className="journey-flow-phase-layer"
-            aria-hidden
-            style={{ zIndex: -1 }}
+    <>
+      {contentActionsBar}
+      <div className="journey-flow-view">
+        {/* SVG defs: circle at source, arrow at target (thin edge, same line) */}
+        <svg aria-hidden="true" className="journey-flow-edge-markers-defs">
+          <defs>
+            <marker
+              id="journey-flow-edge-dot"
+              markerWidth={5}
+              markerHeight={5}
+              refX={2.5}
+              refY={2.5}
+              orient="auto"
+            >
+              <circle cx={2.5} cy={2.5} r={1.5} fill="#a8c2cb" />
+            </marker>
+            <marker
+              id="journey-flow-edge-arrow"
+              markerWidth={8}
+              markerHeight={8}
+              refX={8}
+              refY={4}
+              orient="auto"
+            >
+              <path d="M0,0 L8,4 L0,8 Z" fill="#a8c2cb" />
+            </marker>
+          </defs>
+        </svg>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          onNodesChange={onNodesChange}
+          onNodeClick={handleNodeClick}
+          onNodeDragStop={onNodeDragStop}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          noDragClassName="nodrag"
+          defaultViewport={DEFAULT_VIEWPORT}
+          fitView
+          fitViewOptions={{ padding: 0.2, maxZoom: 1, minZoom: 0.25 }}
+          minZoom={0.25}
+          maxZoom={1.5}
+          panOnScroll
+          defaultEdgeOptions={{ type: 'singleLine' }}
+          proOptions={{ hideAttribution: true }}
+          className="journey-flow-react-flow"
+        >
+          {phaseBackgrounds.length > 0 && (
+            <PhaseBackgroundsPortal phaseBackgrounds={phaseBackgrounds} mountRef={phaseLayerRef} />
+          )}
+          <FitViewAfterLoad
+            nodeCount={nodes.length}
+            phaseCount={phaseBackgrounds.length}
+            firstPhaseHeight={phaseBackgrounds[0]?.height}
           />
-        )}
-        <Controls showInteractive={false} />
-      </ReactFlow>
-    </div>
+          <FitViewWhenStepConfigOpened />
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={16}
+            size={2}
+            color="rgba(156, 163, 175, 0.4)"
+            style={{ zIndex: -2 }}
+          />
+          {phaseBackgrounds.length > 0 && (
+            <div
+              ref={setPhaseLayerRef}
+              className="journey-flow-phase-layer"
+              aria-hidden
+              style={{ zIndex: -1 }}
+            />
+          )}
+          <Controls showInteractive={false} />
+        </ReactFlow>
+      </div>
+    </>
   );
 };
 

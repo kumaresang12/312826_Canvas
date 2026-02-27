@@ -15,6 +15,12 @@
   background: var(--color-bg-default);
   transition: grid-template-columns 0.3s ease;
 
+  /* Gradient pages (e.g. playground): no underlying background so only BackgroundGradient shows */
+  &--gradient-bg {
+    position: relative;
+    background: transparent !important;
+  }
+
   .app-shell__main {
     grid-column: 2;
     grid-row: 2;

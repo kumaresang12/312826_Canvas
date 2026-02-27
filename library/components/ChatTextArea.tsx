@@ -108,8 +108,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
     // Submit lock to prevent double submissions
     const isSubmittingRef = useRef(false);
 
-    const canSubmit =
-      value.trim() || (canSubmitWithFilesOnly && selectedFiles.length > 0);
+    const canSubmit = value.trim() || (canSubmitWithFilesOnly && selectedFiles.length > 0);
 
     // Internal submit handler with guards
     const handleSubmitInternal = () => {

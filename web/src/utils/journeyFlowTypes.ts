@@ -61,6 +61,8 @@ export interface StrategyFlowStep {
   agent?: StrategyFlowStepAgent;
   users?: StrategyFlowStepUser[];
   documents?: StrategyFlowStepDocument[];
+  /** Optional icon filename or path used for the step in the canvas (e.g. "compass.svg" or "/images/compass.svg"). */
+  icon?: string;
   /** Step number label (e.g. "Step: 7") */
   'Step No.'?: string;
   /** Step display name (same as title) */

@@ -25,13 +25,6 @@ const SHOW_STEP_MENU = false;
 /** Set to true to show the add-step-below button when a step node is selected. */
 const SHOW_ADD_STEP_BELOW = false;
 
-const LABEL_BELOW_MAX_LENGTH = 40;
-
-function truncateLabelBelow(title: string): string {
-  if (title.length <= LABEL_BELOW_MAX_LENGTH) return title;
-  return `${title.slice(0, LABEL_BELOW_MAX_LENGTH)}...`;
-}
-
 /**
  * Step node for horizontal linear flow: icon in center, label below, green border,
  * first node D-shape, green checkmark at top-right. Handles left (target) / right (source).
@@ -47,10 +40,17 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const { openStepConfig } = useRightPanel();
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const fullTitle = getStepDisplayTitle(data);
-  const displayLabel = truncateLabelBelow(fullTitle);
-  const isTruncated = fullTitle.length > LABEL_BELOW_MAX_LENGTH;
-  const [labelHover, setLabelHover] = useState(false);
+  const displayLabel = getStepDisplayTitle(data);
+
+  // Prefer dynamic icon from backend flow_json when present; fall back to default.
+  const iconFromData =
+    data && typeof (data as any).icon === 'string' ? ((data as any).icon as string) : undefined;
+  const iconSrc =
+    iconFromData && iconFromData.startsWith('/')
+      ? iconFromData
+      : iconFromData
+        ? `/images/${iconFromData}`
+        : JOURNEY_STEPS_ICON;
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
@@ -109,6 +109,13 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
         }}
       >
+        {/* Top-center circle: vertical connection point, half above box edge */}
+        <img
+          src="/images/step-node-circle.svg"
+          alt=""
+          className="journey-flow-step-node__top-circle"
+          aria-hidden
+        />
         {/* Top-right badges: green tick for completed, orange for step that received Step: N_started (current in progress) when not completed */}
         {isCompleted && (
           <div
@@ -142,7 +149,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           </button>
         )}
         <img
-          src={JOURNEY_STEPS_ICON}
+          src={iconSrc}
           alt=""
           className="journey-flow-step-node__icon svg-icon"
           width={20}
@@ -150,17 +157,8 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           aria-hidden
         />
       </div>
-      <div
-        className="journey-flow-step-node__label-below-wrap"
-        onMouseEnter={() => isTruncated && setLabelHover(true)}
-        onMouseLeave={() => setLabelHover(false)}
-      >
+      <div className="journey-flow-step-node__label-below-wrap">
         <div className="journey-flow-step-node__label-below">{displayLabel}</div>
-        {isTruncated && labelHover && (
-          <div className="journey-flow-step-node__label-tooltip" role="tooltip">
-            {fullTitle}
-          </div>
-        )}
       </div>
       {menuOpen && SHOW_STEP_MENU && (
         <div

@@ -3,9 +3,6 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
-const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
-const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
-
 import { useGetJourneyDetails } from '../api/session-api';
 import { useConversationTitle } from '../contexts/ConversationTitleContext';
 import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
@@ -44,20 +41,13 @@ interface CanvasProps {
 type DocTab = { id: string; title: string; isMarketplace?: boolean };
 type ViewTab = 'journey-canvas' | 'preview';
 
-const TOPBAR_ACTIONS = [
-  { key: 'save', src: '/images/journey-save.svg', ariaLabel: 'Save' },
-  { key: 'users', src: '/images/journey-users.svg', ariaLabel: 'Users' },
-  { key: 'share', src: '/images/journey-share.svg', ariaLabel: 'Share' },
-  { key: 'download', src: '/images/journey-download.svg', ariaLabel: 'Download' },
-] as const;
-
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
 const BOTTOM_PANEL_HEIGHT_MIN_VH = 20;
 const BOTTOM_PANEL_HEIGHT_MAX_VH = 35;
 
 const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
-const CONTENT_PANEL_HEIGHT_MIN_VH = 15;
-const CONTENT_PANEL_HEIGHT_MAX_VH = 35;
+const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
+const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
 
 const Canvas: React.FC<CanvasProps> = ({
   isLoading = false,
@@ -448,91 +438,6 @@ const Canvas: React.FC<CanvasProps> = ({
             </div>
           ) : (
             <>
-              <div className="app-canvas__content-actions">
-                <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
-                  <button
-                    type="button"
-                    className="app-canvas__view-toggle-pill"
-                    role="switch"
-                    aria-checked={!isPreviewSelected}
-                    aria-label="Toggle between Preview and Journey"
-                    title={
-                      !journeyRunStarted
-                        ? 'Preview available after journey run starts'
-                        : isPreviewSelected
-                          ? 'Preview (click for Journey)'
-                          : 'Journey (click for Preview)'
-                    }
-                    onClick={() => {
-                      if (!journeyRunStarted) return;
-                      if (isPreviewSelected) {
-                        setContentPanelOnly(false);
-                        setViewTab('journey-canvas');
-                      } else {
-                        setViewTab('journey-canvas');
-                        setContentPanelOnly(true);
-                      }
-                    }}
-                    disabled={!journeyRunStarted}
-                  >
-                    <span className="app-canvas__view-toggle-track">
-                      <span
-                        className="app-canvas__view-toggle-thumb"
-                        style={{
-                          transform: isPreviewSelected
-                            ? 'translateY(-50%) translateX(0)'
-                            : 'translateY(-50%) translateX(30px)',
-                        }}
-                      >
-                        {isPreviewSelected ? (
-                          <img
-                            src={JOURNEY_PREVIEW_ICON}
-                            alt=""
-                            className="app-canvas__view-toggle-thumb-icon"
-                            aria-hidden
-                          />
-                        ) : (
-                          <img
-                            src={JOURNEY_ROUTE_ICON}
-                            alt=""
-                            className="app-canvas__view-toggle-thumb-icon"
-                            aria-hidden
-                          />
-                        )}
-                      </span>
-                      <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
-                        <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
-                      </span>
-                      <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right">
-                        <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
-                      </span>
-                    </span>
-                  </button>
-                </div>
-                <span className="app-canvas__content-actions-separator" aria-hidden>
-                  |
-                </span>
-                <div className="app-canvas__content-actions-right">
-                  {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className="app-canvas__action-icon"
-                      aria-label={ariaLabel}
-                      title={ariaLabel}
-                      onClick={
-                        key === 'share'
-                          ? handleShare
-                          : key === 'save'
-                            ? () => setShowProjectConfiguration(true)
-                            : undefined
-                      }
-                    >
-                      <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
-                    </button>
-                  ))}
-                </div>
-              </div>
               {error ? (
                 <div className="app-canvas__content-body app-canvas__content-body--error">
                   <ErrorState error={error} onRetry={onRetry || (() => {})} />
@@ -544,7 +449,21 @@ const Canvas: React.FC<CanvasProps> = ({
                     style={{ display: viewTab === 'journey-canvas' ? 'flex' : 'none' }}
                   >
                     <div className="app-canvas__journey-flow-wrapper">
-                      <JourneyFlowView />
+                      <JourneyFlowView
+                        journeyRunStarted={journeyRunStarted}
+                        isPreviewSelected={isPreviewSelected}
+                        onTogglePreview={(toPreview) => {
+                          if (toPreview) {
+                            setViewTab('journey-canvas');
+                            setContentPanelOnly(true);
+                          } else {
+                            setContentPanelOnly(false);
+                            setViewTab('journey-canvas');
+                          }
+                        }}
+                        onShare={handleShare}
+                        onOpenProjectConfig={() => setShowProjectConfiguration(true)}
+                      />
                       {/* Project Configuration Panel */}
                       {showProjectConfiguration && (
                         <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
