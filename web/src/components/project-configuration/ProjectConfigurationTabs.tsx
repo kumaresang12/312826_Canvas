@@ -44,7 +44,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   onClose,
 }) => {
   const [activeTab, setActiveTab] = useState<TabId>('general');
-  const DEFAULT_HEIGHT_PX = 240;
+  const DEFAULT_HEIGHT_PX = 340;
   const MIN_HEIGHT_PX = 70;
   const MAX_HEIGHT_PX = 380;
 
