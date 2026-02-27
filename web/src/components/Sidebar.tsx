@@ -427,7 +427,11 @@ const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        <div className="relative mt-auto pb-[var(--spacing-md)]">
+        <div
+          className={`relative mt-auto pb-[var(--spacing-md)] ${
+            isCollapsed ? 'translate-y-[var(--size-sidebar-avatar-collapsed-offset-y)]' : ''
+          }`}
+        >
           <button
             type="button"
             className={`
