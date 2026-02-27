@@ -295,7 +295,7 @@ jobs:
           done
 
           echo "📄 Processed manifests:"
-          cat "${PROCESSED_DIR}/manifests.yaml"
+          cat "${MANIFESTS_PATH}/deployment.yaml"
           
           echo "✅ SSM parameter substitution complete"
 
