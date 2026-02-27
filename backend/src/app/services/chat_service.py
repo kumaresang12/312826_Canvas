@@ -15,7 +15,7 @@ from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant
 from app.services.journey_service import create_journey
 from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
 from app.helpers.visualization_helpers import save_visualization_for_step
-from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj
+from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     format_conversation_context,
     log_conversation_message,
@@ -334,6 +334,8 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             },
             "users": [],
             "documents": [],
+            # icon filename from frontend `/images` folder
+            "icon": assign_step_icon(step_num),
         }
         steps.append(step)
 

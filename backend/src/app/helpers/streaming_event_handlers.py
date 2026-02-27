@@ -5,6 +5,7 @@ import re
 from typing import Any, Dict, List, Tuple, cast
 from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
+from app.helpers.streaming_helpers import assign_step_icon
 
 logger = logging.getLogger(__name__)
 
@@ -546,6 +547,8 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                 "parentStepId": None,
                 "Pre-Requisite": None,
                 "agent_matches": agent_matches_str,
+                # icon filename from frontend `/images` folder
+                "icon": assign_step_icon(order if order is not None else 0),
             }
 
             if phase_num is not None:

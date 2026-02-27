@@ -42,6 +42,16 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   const displayLabel = getStepDisplayTitle(data);
 
+  // Prefer dynamic icon from backend flow_json when present; fall back to default.
+  const iconFromData =
+    data && typeof (data as any).icon === 'string' ? ((data as any).icon as string) : undefined;
+  const iconSrc =
+    iconFromData && iconFromData.startsWith('/')
+      ? iconFromData
+      : iconFromData
+        ? `/images/${iconFromData}`
+        : JOURNEY_STEPS_ICON;
+
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
   useEffect(() => {
@@ -139,7 +149,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           </button>
         )}
         <img
-          src={JOURNEY_STEPS_ICON}
+          src={iconSrc}
           alt=""
           className="journey-flow-step-node__icon svg-icon"
           width={20}

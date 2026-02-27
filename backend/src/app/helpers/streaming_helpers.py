@@ -8,6 +8,41 @@ from app.helpers.step_models import normalize_step_dict
 from app.helpers.utils import parse_metadata_block
 
 
+# Static list of step icon filenames from the frontend `/images` folder.
+STEP_ICON_FILENAMES: list[str] = [
+    "compass.svg",
+    "code-circle.svg",
+    "clipboard.svg",
+    "lightbulb.svg",
+    "search.svg",
+    "journey-rocket.svg",
+    "journey-route.svg",
+    "journey-steps.svg",
+    "journey-users.svg",
+]
+
+
+def assign_step_icon(step_number: int | None) -> str:
+    """
+    Deterministically assign an icon filename for a given step number.
+
+    For now this is a simple round-robin over STEP_ICON_FILENAMES so that
+    each step in the flow_json has an `icon` field pointing at a filename
+    in the frontend `/images` folder. This can later be replaced with
+    backend-provided icons from IH when available without changing callers.
+    """
+    if not STEP_ICON_FILENAMES:
+        return "journey-steps.svg"
+    try:
+        n = int(step_number) if step_number is not None else 1
+    except Exception:
+        n = 1
+    if n <= 0:
+        n = 1
+    idx = (n - 1) % len(STEP_ICON_FILENAMES)
+    return STEP_ICON_FILENAMES[idx]
+
+
 def handle_metadata_chunk(content: str, in_metadata: bool, metadata_buffer: str) -> Tuple[bool, str, str | None]:
     """Accumulate metadata chunks and extract ConversationTitle when closed.
 
@@ -64,6 +99,8 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         "agent_matches": "",
         # phase details
         "phase": {"phaseNum": None, "phaseName": None},
+        # icon filename from frontend `/images` folder (e.g. "compass.svg")
+        "icon": assign_step_icon(current_step),
     }
 
     if not event_payload:

@@ -226,6 +226,8 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
             "agent_matches": am_str,
             "users": s.get("users") or [],
             "documents": s.get("documents") or [],
+            # pass-through for optional icon field assigned during step creation
+            "icon": s.get("icon"),
         }
 
         mapped_steps.append(mapped)
