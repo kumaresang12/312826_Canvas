@@ -1,9 +1,7 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import { useProjects } from '../../contexts/ProjectsContext';
-import { useRightPanel } from '../../contexts/RightPanelContext';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
@@ -122,14 +120,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       })
     );
   };
-
-  const { activeStepId } = useRightPanel();
-  const { document: storeDocument } = useStrategyFlowStore();
-  const activeStepUsers = storeDocument?.steps.find((s) => s.id === activeStepId)?.users ?? [];
-
-  useEffect(() => {
-    setTeamMembers(activeStepUsers);
-  }, [activeStepUsers, activeStepId]);
 
   // Custom scroll indicator (same as StepsList)
   const scrollContainerRef = useRef<HTMLDivElement>(null);

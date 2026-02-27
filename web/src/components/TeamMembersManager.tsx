@@ -32,12 +32,6 @@ const AVATAR_STYLES: Record<string, string> = {
   u5: 'bg-purple-100 outline-purple-300',
 };
 
-// Role options for non-owners (excludes Owner for selection - only logged-in user can be owner)
-const ROLE_OPTIONS: DropdownOption[] = [
-  { id: 'reviewer', label: 'Reviewer', value: 'Reviewer' },
-  { id: 'editor', label: 'Editor', value: 'Editor' },
-];
-
 // Owner role option for display in disabled dropdown
 const OWNER_ROLE_OPTION: DropdownOption = {
   id: 'owner',
@@ -156,6 +150,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
     setSelectedUserIds([]);
   };
 
+  const handleRemoveMember = (memberId: string) => {
+    setTeamMembers((prev) => {
+      const updated = prev.filter((m) => m.id !== memberId);
+      onMembersChange?.(updated);
+      return updated;
+    });
+  };
+
   // Close dropdown when clicking outside
   useEffect(() => {
     if (!showAddUsers) return;
@@ -219,6 +221,39 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
             className="!border-border-default !bg-bg-default !text-text-secondary hover:!bg-bg-hover"
           />
         </div>
+
+        {/* Added Members (non-owners) shown below search */}
+        {teamMembers.filter((m) => m.role !== 'Owner').length > 0 && (
+          <div className="flex flex-col gap-spacing-xs">
+            {teamMembers
+              .filter((m) => m.role !== 'Owner')
+              .map((member) => (
+                <div
+                  key={member.id}
+                  className="flex items-center justify-between rounded-md border border-border-default bg-bg-default px-spacing-sm py-spacing-xs"
+                >
+                  <div className="flex items-center gap-spacing-sm">
+                    <div
+                      className={`w-6 h-6 px-1.5 rounded-xl outline outline-1 outline-offset-[-1px] inline-flex flex-col justify-center items-center gap-2 ${getAvatarClasses(member.id)}`}
+                    >
+                      <div className="justify-start text-indigo-950 text-[10px] font-normal font-['Graphik'] leading-5">
+                        {getInitials(member.name)}
+                      </div>
+                    </div>
+                    <span className="text-body-sm text-text-primary">{member.name}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveMember(member.id)}
+                    className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none"
+                    aria-label={`Remove ${member.name}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+          </div>
+        )}
 
         {/* Available Users to Add */}
         {showAddUsers && (
@@ -296,11 +331,11 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
         )}
       </div>
 
-      {/* Team Members List */}
+      {/* Owner row */}
       <div className="flex flex-col gap-spacing-sm">
-        {teamMembers.map((member) => {
-          const isOwner = member.role === 'Owner';
-          return (
+        {teamMembers
+          .filter((m) => m.role === 'Owner')
+          .map((member) => (
             <div
               key={member.id}
               className="flex items-center justify-between rounded-md border border-border-default bg-bg-default px-spacing-md py-spacing-sm"
@@ -317,17 +352,16 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
               </div>
               <div className="min-w-[140px]">
                 <Dropdown
-                  options={isOwner ? [OWNER_ROLE_OPTION] : ROLE_OPTIONS}
-                  value={member.role || 'Editor'}
+                  options={[OWNER_ROLE_OPTION]}
+                  value={member.role || 'Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
-                  disabled={isOwner}
+                  disabled={true}
                 />
               </div>
             </div>
-          );
-        })}
+          ))}
       </div>
     </div>
   );

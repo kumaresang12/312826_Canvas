@@ -15,6 +15,7 @@ export interface Project {
 
 export interface ProjectsContextValue {
   projects: Project[];
+  hasCreatedProject: boolean;
   addProject: (name: string) => void;
 }
 
@@ -28,13 +29,17 @@ const INITIAL_PROJECTS: Project[] = [
 
 export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
+  const [hasCreatedProject, setHasCreatedProject] = useState(false);
 
   const addProject = useCallback((name: string) => {
     setProjects((prev) => [...prev, { project_id: Date.now().toString(), project_name: name }]);
+    setHasCreatedProject(true);
   }, []);
 
   return (
-    <ProjectsContext.Provider value={{ projects, addProject }}>{children}</ProjectsContext.Provider>
+    <ProjectsContext.Provider value={{ projects, hasCreatedProject, addProject }}>
+      {children}
+    </ProjectsContext.Provider>
   );
 };
 
