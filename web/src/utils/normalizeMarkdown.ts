@@ -9,8 +9,8 @@ export const normalizeMarkdown = (text: string): string => {
    * ------------------------------------------------
    */
   formatted = formatted.replace(/^\s*```\s*$/gm, ''); // whole line only
-  formatted = formatted.replace(/\s+```\s+/g, ' '); // inline: "...</metadata> ``` " -> remove ```
-  formatted = formatted.replace(/\s*```\s*$/, ''); // trailing: "text ```" at end of content
+  formatted = formatted.replace(/\s+```\s+/g, ' '); // inline: "...</metadata> ``` " -> remove ``` 
+  formatted = formatted.replace(/\s*```\s*$/, '');  // trailing: "text ```" at end of content
 
   /**
    * ------------------------------------------------
