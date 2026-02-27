@@ -486,8 +486,8 @@ const Canvas: React.FC<CanvasProps> = ({
                       )}
                       {journeyDocument !== null && activeStepId && (
                         <>
-                          {/* Content panel – only when user has toggled to Preview mode (not on step click) */}
-                          {contentPanelOnly && (
+                          {/* Content panel – when user has toggled to Preview mode OR when a step is selected (show both content and step list) */}
+                          {(contentPanelOnly || activeStepId) && (
                             <div
                               className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                               style={{
@@ -543,20 +543,25 @@ const Canvas: React.FC<CanvasProps> = ({
                               </div>
                             </div>
                           )}
-                          {/* Step Configuration panel – always shown when a step is selected; collapsed to header when Preview mode */}
+                          {/* Step Configuration panel – always shown when a step is selected; collapsed to header only when Preview mode and no step selected */}
                           <div
                             className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                             style={{
-                              height: contentPanelOnly ? undefined : `${bottomPanelHeightVh}vh`,
-                              minHeight: contentPanelOnly
-                                ? undefined
-                                : `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                              maxHeight: contentPanelOnly
-                                ? undefined
-                                : `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                              height:
+                                contentPanelOnly && !activeStepId
+                                  ? undefined
+                                  : `${bottomPanelHeightVh}vh`,
+                              minHeight:
+                                contentPanelOnly && !activeStepId
+                                  ? undefined
+                                  : `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
+                              maxHeight:
+                                contentPanelOnly && !activeStepId
+                                  ? undefined
+                                  : `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
                             }}
                           >
-                            {!contentPanelOnly && (
+                            {!(contentPanelOnly && !activeStepId) && (
                               <div
                                 role="separator"
                                 aria-label="Resize step configuration panel"
@@ -566,7 +571,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               />
                             )}
                             <div className="flex flex-col flex-1 min-h-0 pt-3">
-                              <StepsList collapsed={contentPanelOnly} />
+                              <StepsList collapsed={contentPanelOnly && !activeStepId} />
                             </div>
                           </div>
                         </>

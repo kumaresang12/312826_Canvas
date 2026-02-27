@@ -208,8 +208,13 @@ const PreviewMarkdown: React.FC = () => {
     const container = contentRef.current;
     const elem = document.getElementById(id);
     if (container && elem) {
+      // Calculate the element's position relative to the scrollable container
+      const containerRect = container.getBoundingClientRect();
+      const elemRect = elem.getBoundingClientRect();
+      const relativeTop = elemRect.top - containerRect.top + container.scrollTop;
+
       container.scrollTo({
-        top: elem.offsetTop - 20,
+        top: relativeTop - 20,
         behavior: 'smooth',
       });
     }
