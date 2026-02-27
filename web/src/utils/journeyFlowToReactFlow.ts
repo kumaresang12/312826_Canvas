@@ -102,16 +102,13 @@ const PHASE_PADDING_BOTTOM = 56;
 export function computePhaseLayout(
   phases: StrategyFlowPhase[],
   stepsByPhase: Map<string, { step: StrategyFlowStep; rowIndex: number; indentLevel: number }[]>,
-  slotCountByPhase?: Map<string, number>,
-  containerWidth?: number | null
+  slotCountByPhase?: Map<string, number>
 ): Map<string, { x: number; y: number; width: number; height: number }> {
   const layout = new Map<string, { x: number; y: number; width: number; height: number }>();
   const sorted = [...phases].sort(
     (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
   );
   let x = 0;
-  // First pass: compute each phase's required width/height based on step count.
-  const perPhaseDims: { id: string; width: number; height: number }[] = [];
   sorted.forEach((phase) => {
     const rows = stepsByPhase.get(phase.id) ?? [];
     const rowCount = rows.length;
@@ -121,37 +118,8 @@ export function computePhaseLayout(
     const contentWidth =
       slotCount > 0 ? 2 * STEP_X_OFFSET + slotCount * LINEAR_SLOT_WIDTH : PHASE_COLUMN_WIDTH;
     const width = Math.max(PHASE_MIN_WIDTH, contentWidth);
-    perPhaseDims.push({ id: phase.id, width, height });
-  });
-
-  // To avoid visual unevenness between phase columns, use a consistent width across all phases.
-  // Choose the maximum required width so every phase can fit its content while keeping columns aligned.
-  const maxWidth = perPhaseDims.reduce((acc, p) => Math.max(acc, p.width), PHASE_MIN_WIDTH);
-  // If the total required width (all columns + gaps) would overflow the viewport,
-  // scale down column widths and gaps proportionally so phases fit in the canvas.
-  const phaseCount = perPhaseDims.length;
-  const totalRequired = phaseCount * maxWidth + Math.max(0, phaseCount - 1) * PHASE_COLUMN_GAP;
-  // Prefer explicit containerWidth when provided; otherwise fall back to window.innerWidth when available.
-  const viewportWidth =
-    containerWidth && containerWidth > 0
-      ? containerWidth
-      : typeof window !== 'undefined' && typeof window.innerWidth === 'number'
-        ? window.innerWidth
-        : totalRequired;
-  const available = Math.max(0, viewportWidth - 40); // small padding
-
-  let finalWidth = maxWidth;
-  let finalGap = PHASE_COLUMN_GAP;
-  if (totalRequired > available && available > 0) {
-    const scale = available / totalRequired;
-    finalWidth = Math.max(80, Math.floor(maxWidth * scale));
-    finalGap = Math.max(8, Math.floor(PHASE_COLUMN_GAP * scale));
-  }
-
-  // Second pass: set layout using the computed uniform (possibly scaled) width and previously computed heights.
-  perPhaseDims.forEach((d) => {
-    layout.set(d.id, { x, y: 0, width: finalWidth, height: d.height });
-    x += finalWidth + finalGap;
+    layout.set(phase.id, { x, y: 0, width, height });
+    x += width + PHASE_COLUMN_GAP;
   });
   return layout;
 }
@@ -190,8 +158,6 @@ export interface StrategyFlowToReactFlowOptions {
   completedStepKeys?: Set<string>;
   /** Step key that last received Step: N_started / in_progress (e.g. "step-1") – show orange badge on that step. */
   startedStepKey?: string | null;
-  /** Optional width in pixels of the canvas/container to fit phases into. If omitted, falls back to window.innerWidth when available. */
-  containerWidth?: number | null;
 }
 
 /** Default accent colors for phases when API/document does not provide one (used for dot and column background tint). */
@@ -248,12 +214,7 @@ function strategyFlowToReactFlowWithPhases(
     slotCountByPhase.set(phase.id, slots);
   });
 
-  const phaseLayout = computePhaseLayout(
-    doc.phases,
-    stepsByPhase,
-    slotCountByPhase,
-    options?.containerWidth ?? null
-  );
+  const phaseLayout = computePhaseLayout(doc.phases, stepsByPhase, slotCountByPhase);
   const phaseBackgrounds: PhaseBackgroundItem[] = sortedPhases.map((phase, phaseIdx) => {
     const layout = phaseLayout.get(phase.id);
     if (!layout) throw new Error(`Missing layout for phase ${phase.id}`);

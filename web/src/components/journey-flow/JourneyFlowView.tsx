@@ -180,7 +180,7 @@ function PhaseBackgroundsPortal({
               left: p.x,
               top: p.y,
               width: p.width,
-              height: p.height,
+              height: '75%',
               ...bgStyle,
               borderRadius: 'var(--radius-lg)',
               pointerEvents: 'none',
@@ -342,26 +342,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     });
   }, [updateDocument]);
 
-  const viewRef = useRef<HTMLDivElement | null>(null);
-  const [containerWidth, setContainerWidth] = useState<number | null>(null);
-
-  useEffect(() => {
-    const el = viewRef.current;
-    if (!el) return undefined;
-    const setWidth = () =>
-      setContainerWidth(Math.max(0, Math.floor(el.getBoundingClientRect().width)));
-    setWidth();
-    let ro: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(() => setWidth());
-      ro.observe(el);
-    }
-    return () => {
-      if (ro && el) ro.unobserve(el);
-      ro = null;
-    };
-  }, []);
-
   useEffect(() => {
     if (!doc) {
       setNodes([]);
@@ -372,7 +352,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     const result = strategyFlowToReactFlow(doc, {
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
-      containerWidth,
     });
     const { nodes: nextNodes, edges: nextEdges, phaseBackgrounds: nextPhaseBackgrounds } = result;
     setPhaseBackgrounds(nextPhaseBackgrounds ?? []);
@@ -406,7 +385,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     handleDeleteStep,
     handleAddStepBelow,
     handleAddStepAtEnd,
-    containerWidth,
   ]);
 
   // When step config is closed, clear node selection so the step node is no longer visually selected
@@ -603,7 +581,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     return (
       <div
         className="journey-flow-view journey-flow-view--empty"
-        ref={viewRef}
         data-state="empty"
         style={{ backgroundImage: `url(${JOURNEY_LOADER_BG})` }}
       >
@@ -623,7 +600,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   return (
     <>
       {contentActionsBar}
-      <div className="journey-flow-view" ref={viewRef}>
+      <div className="journey-flow-view">
         {/* SVG defs: circle at source, arrow at target (thin edge, same line) */}
         <svg aria-hidden="true" className="journey-flow-edge-markers-defs">
           <defs>
