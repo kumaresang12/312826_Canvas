@@ -20,7 +20,10 @@ const shouldBypassLayout = (route: { handle?: RouteHandle }): boolean => {
  */
 const routesWithLayout = routes
   .filter(
-    (route) => route.path !== '*' && !shouldBypassLayout(route) && route.path !== ROUTE_PATHS.HOME
+    (route) =>
+      route.path !== '*' &&
+      !shouldBypassLayout(route) &&
+      route.path !== ROUTE_PATHS.HOME
   )
   .map((route) => {
     if (route.path === '/') {
