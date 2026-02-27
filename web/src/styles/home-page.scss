@@ -115,10 +115,10 @@
   --home-hero-padding-top: 80px;
   --home-hero-gap: 10px;
   --home-hero-gap-sm: 12px;
-  --home-hero-subtitle-size: 28px;
+  --home-hero-subtitle-size: 18px;
   --home-hero-subtitle-line-height: 19px;
   --home-hero-subtitle-padding-bottom: 7px;
-  --home-hero-subtitle-padding-bottom-sm: 8px;
+  --home-hero-subtitle-padding-bottom-sm: 5px;
   --home-prompt-link-size: 12px;
   --home-prompt-link-size-sm: 13px;
   --home-prompt-link-padding-bottom: 8px;
@@ -167,15 +167,19 @@
 .home-hero-subtitle {
   position: relative;
   bottom: 10px;
-  padding-left: 20px;
+  padding-left: 5px;
   color: #74777a;
   font-family: Inter, var(--font-family-primary, system-ui), sans-serif;
-  font-size: 28px !important;
+  font-size: 18px !important;
   font-style: normal;
+  /* Regular */
   font-weight: 400;
-  line-height: 19.004px; /* 105.579% */
-  letter-spacing: 3.78px;
+  font-variation-settings: 'wght' 400;
+  line-height: 19px;
+    /* Reset letter spacing to normal for subtitle */
+  letter-spacing: 0.21em !important;
   text-transform: uppercase;
+  color: #74777A !important;
   padding-bottom: var(--home-hero-subtitle-padding-bottom);
 }
 
@@ -469,7 +473,9 @@
   font-family: Inter, var(--font-family-primary, system-ui), sans-serif;
   font-size: 78px;
   font-style: normal;
+  /* Extra Light */
   font-weight: 200;
+  font-variation-settings: 'wght' 200;
   line-height: normal;
   letter-spacing: -5.46px;
   background-image: var(--gradient-reinvent);
