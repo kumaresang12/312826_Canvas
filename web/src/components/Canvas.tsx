@@ -268,6 +268,8 @@ const Canvas: React.FC<CanvasProps> = ({
         detail: { projectId: sessionProjectId },
       })
     );
+    // Close project configuration panel
+    setShowProjectConfiguration(false);
     // Show success toast
     setShowProjectSavedToast(true);
   }, [sessionProjectId]);
