@@ -33,7 +33,9 @@ const JourneyPage: React.FC = () => {
   const navigateRef = useRef(navigate);
   /** Deferred file upload: files carried from Home, consumed only after chat session exists */
   const stateInitialFiles = (location.state as { initialFiles?: File[] } | null)?.initialFiles;
-  const initialFilesRef = useRef<File[] | null>(stateInitialFiles?.length ? stateInitialFiles : null);
+  const initialFilesRef = useRef<File[] | null>(
+    stateInitialFiles?.length ? stateInitialFiles : null
+  );
 
   useEffect(() => {
     locationStateRef.current = location.state;
@@ -88,8 +90,9 @@ const JourneyPage: React.FC = () => {
       const stateSessionId = (locationStateRef.current as { sessionId?: string } | null)?.sessionId;
       const stateInitialMessage = (locationStateRef.current as { initialMessage?: string } | null)
         ?.initialMessage;
-      const stateCombinedUserMessage = (locationStateRef.current as { combinedUserMessage?: boolean } | null)
-        ?.combinedUserMessage;
+      const stateCombinedUserMessage = (
+        locationStateRef.current as { combinedUserMessage?: boolean } | null
+      )?.combinedUserMessage;
       const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
       if (
         stateSessionId === chatSessionIdParam ||
@@ -114,8 +117,9 @@ const JourneyPage: React.FC = () => {
         await getChatSessionByIdRef.current(chatSessionIdParam);
         setChatSessionId(chatSessionIdParam);
         const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
-        const combinedUserMessage = (locationStateRef.current as { combinedUserMessage?: boolean } | null)
-          ?.combinedUserMessage;
+        const combinedUserMessage = (
+          locationStateRef.current as { combinedUserMessage?: boolean } | null
+        )?.combinedUserMessage;
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
           state: {

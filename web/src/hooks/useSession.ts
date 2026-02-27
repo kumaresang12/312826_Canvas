@@ -115,7 +115,7 @@ export const useSession = (): UseSessionReturn => {
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
-  const [isUploadStreaming, setIsUploadStreaming] = useState(false);
+  const [_isUploadStreaming, setIsUploadStreaming] = useState(false);
   const [activeStreams, setActiveStreams] = useState(0);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -156,7 +156,7 @@ export const useSession = (): UseSessionReturn => {
     combinedUserMessage?: boolean;
     projectId?: string;
   } | null;
-  const combinedUserMessage = locationState?.combinedUserMessage;
+  const _combinedUserMessage = locationState?.combinedUserMessage;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
   const sessionId =
@@ -254,7 +254,6 @@ export const useSession = (): UseSessionReturn => {
 
         // Build messages array - include initial message if provided
         const messages: ChatMessage[] = [];
-
 
         const newSession: SessionData = {
           sessionId: `session-${Date.now()}`,
@@ -366,7 +365,7 @@ export const useSession = (): UseSessionReturn => {
         // }
 
         // Use initialMessage from closure (stable via deps); avoids depending on location object
-        const currentInitialMessage = initialMessage;
+        const _currentInitialMessage = initialMessage;
 
         // Check if session already exists and has messages - if so, preserve them (use ref for latest)
         const existingMessages =
@@ -470,7 +469,6 @@ export const useSession = (): UseSessionReturn => {
     }
     persistSessionDebouncedRef.current(sessionData);
   }, []);
-  
 
   // SSE completion handler - must be defined before handleSSEMessage
   const handleSSEComplete = useCallback(() => {
@@ -1009,7 +1007,7 @@ export const useSession = (): UseSessionReturn => {
   );
 
   // Use SSE hook for streaming (always call hook, but disable when not needed)
-  const { isStreaming, startStream, stopStream } = useSSE({
+  const { startStream, stopStream } = useSSE({
     chatSessionId: session?.sessionId || '',
     onMessage: handleSSEMessage,
     onComplete: handleSSEComplete,
@@ -1204,12 +1202,7 @@ export const useSession = (): UseSessionReturn => {
 
   // Upload single file (reused by ChatPanel and initial-files-from-Home flow)
   const uploadSingleFile = useCallback(
-    async (
-      file: File,
-      chatSessionIdParam: string,
-      projectIdParam?: string,
-      message?: string
-    ) => {
+    async (file: File, chatSessionIdParam: string, projectIdParam?: string, message?: string) => {
       const formData = new FormData();
       formData.append('file', file);
       const token = getAccessToken();
@@ -1273,7 +1266,7 @@ export const useSession = (): UseSessionReturn => {
 
   const appendPPTArtifactMessage = useCallback((presignedUrl: string, key?: string) => {
     const fileName = key
-      ? key.split('/').pop()!
+      ? (key.split('/').pop() ?? '')
       : (() => {
           try {
             const pathname = new URL(presignedUrl).pathname;
@@ -1398,7 +1391,7 @@ export const useSession = (): UseSessionReturn => {
     if (lastTriggeredSessionIdRef.current === session.sessionId) {
       return;
     }
-   
+
     // Claim immediately so a second run of this effect (same or next commit) cannot also send
     initialMessageTriggeredRef.current = true;
     lastTriggeredSessionIdRef.current = session.sessionId;
@@ -1409,7 +1402,7 @@ export const useSession = (): UseSessionReturn => {
       initialFilesTriggeredRef.current = true;
       lastTriggeredSessionIdRef.current = session.sessionId;
 
-      const filesToUpload = [...files!];
+      const filesToUpload = [...(files ?? [])];
       const content = initialMessage ?? '';
       initialFilesRef.current = null;
 
@@ -1452,7 +1445,7 @@ export const useSession = (): UseSessionReturn => {
         (msg) => msg.role === 'user' && msg.content === initialMessage
       );
       if (!messageExists) {
-        sendMessageWithStream(initialMessage!).catch((err) => {
+        sendMessageWithStream(initialMessage ?? '').catch((err) => {
           console.error('Failed to send initial message:', err);
           initialMessageTriggeredRef.current = false;
           lastTriggeredSessionIdRef.current = null;
@@ -1474,11 +1467,12 @@ export const useSession = (): UseSessionReturn => {
       });
 
       const content = '';
-      addFileUploadMessages(files!, content);
+      const filesList = files ?? [];
+      addFileUploadMessages(filesList, content);
       startUploadStream();
       (async () => {
         try {
-          for (const file of files!) {
+          for (const file of filesList) {
             await uploadSingleFile(file, session.sessionId, session.projectId);
           }
         } catch (err) {
