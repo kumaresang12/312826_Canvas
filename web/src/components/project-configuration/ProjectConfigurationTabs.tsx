@@ -1,8 +1,7 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
-import { useRightPanel } from '../../contexts/RightPanelContext';
+import { useProjects } from '../../contexts/ProjectsContext';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
@@ -53,10 +52,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   // --- Centralized form state ---
-  const [projectName, setProjectName] = useState('BlueWheel');
-  const [description, setDescription] = useState(
-    'Digitize and automate the collect-to-cash process.Gain control, speed, and accuracy across the revenue cycle.'
-  );
+  const [projectName, setProjectName] = useState('');
+  const [description, setDescription] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [contextData, setContextData] = useState<ProjectContextData>({
@@ -70,6 +67,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     agentSelectionPolicy: 'Policy 1',
   });
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
+  const { addProject } = useProjects();
 
   // --- Validation ---
   const DATE_REGEX = /^\d{2}\/\d{2}\/\d{4}$/;
@@ -103,6 +101,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
     console.info(JSON.stringify(formData, null, 2));
+    addProject(formData.projectName);
     onSave?.();
     // Notify app to send this message to chat (render in UI + stream API)
     window.dispatchEvent(
@@ -121,14 +120,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       })
     );
   };
-
-  const { activeStepId } = useRightPanel();
-  const { document: storeDocument } = useStrategyFlowStore();
-  const activeStepUsers = storeDocument?.steps.find((s) => s.id === activeStepId)?.users ?? [];
-
-  useEffect(() => {
-    setTeamMembers(activeStepUsers);
-  }, [activeStepUsers, activeStepId]);
 
   // Custom scroll indicator (same as StepsList)
   const scrollContainerRef = useRef<HTMLDivElement>(null);

@@ -8,6 +8,7 @@ import { useConversationTitle } from '../contexts/ConversationTitleContext';
 import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
+import { useStepProgress } from '../contexts/StepProgressContext';
 import { ROUTE_PATHS } from '../router/routes';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
@@ -81,6 +82,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const { document: journeyDocument } = useStrategyFlowStore();
   // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
   const { conversationTitle } = useConversationTitle();
+  const { resetProgress } = useStepProgress();
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
   const isPreviewSelected = viewTab === 'preview' || (journeyRunStarted && contentPanelOnly);
@@ -187,7 +189,11 @@ const Canvas: React.FC<CanvasProps> = ({
 
       // Load journey document when journey_created or journey_updated
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
-        if (meta.event === 'journey_created') setJourneyRunStarted(false);
+        if (meta.event === 'journey_created') {
+          setJourneyRunStarted(false);
+          // Reset progress for new journey to clear badges/localStorage from previous journey
+          resetProgress();
+        }
         const journeyId = meta.journey_id ?? meta.journeyId;
         const effectiveProjectId = meta.project_id ?? meta.projectId ?? sessionProjectId;
 

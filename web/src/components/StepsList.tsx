@@ -2,6 +2,7 @@ import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useProjects } from '../contexts/ProjectsContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
@@ -39,6 +40,7 @@ const StepsList: FC<StepsListProps> = ({
 }: StepsListProps) => {
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
+  const { hasCreatedProject } = useProjects();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
 
@@ -296,7 +298,12 @@ const StepsList: FC<StepsListProps> = ({
       <div className="flex-1 flex min-h-0">
         {/* Left vertical tabs */}
         <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
-          <StepTabs activeTab={activeTab} onTabChange={setActiveTab} orientation="vertical" />
+          <StepTabs
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            orientation="vertical"
+            disableUserTab={!hasCreatedProject}
+          />
         </aside>
 
         {/* Right content area */}

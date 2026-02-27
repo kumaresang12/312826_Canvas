@@ -9,15 +9,15 @@ interface StepTabsProps {
   onTabChange: (tab: StepTabId) => void;
   onClose?: () => void;
   orientation?: 'horizontal' | 'vertical';
+  disableUserTab?: boolean;
 }
-
-const DISABLED_TAB_IDS: StepTabId[] = ['users'];
 
 const StepTabs: FC<StepTabsProps> = ({
   activeTab,
   onTabChange,
   onClose: _onClose,
   orientation = 'horizontal',
+  disableUserTab = true,
 }) => {
   const tabs: { id: StepTabId; label: string }[] = [
     { id: 'overview', label: 'Overview' },
@@ -26,7 +26,7 @@ const StepTabs: FC<StepTabsProps> = ({
     { id: 'history', label: 'History' },
   ];
 
-  const isTabDisabled = (tabId: StepTabId) => DISABLED_TAB_IDS.includes(tabId);
+  const isTabDisabled = (tabId: StepTabId) => tabId === 'users' && disableUserTab;
 
   if (orientation === 'vertical') {
     return (

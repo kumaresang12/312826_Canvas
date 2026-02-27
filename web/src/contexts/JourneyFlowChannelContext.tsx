@@ -108,9 +108,9 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
       const payload =
         detail != null && typeof detail === 'object' && detail.flow_json != null
           ? detail.flow_json
-          : (detail != null && typeof detail === 'object' && 'steps' in detail
-              ? detail
-              : MOCK_DRAFTS_API_RESPONSE.flow_json);
+          : detail != null && typeof detail === 'object' && 'steps' in detail
+            ? detail
+            : MOCK_DRAFTS_API_RESPONSE.flow_json;
       const normalized = normalizeStrategyFlowDocument(payload);
       const validated = parseAndValidateStrategyFlow(normalized);
       if (validated) {

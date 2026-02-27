@@ -44,6 +44,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           type="text"
           value={projectName}
           onChange={(e) => onProjectNameChange?.(e.target.value)}
+          placeholder="Enter project name"
           className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
             errors.projectName
               ? 'border-red-400 focus:ring-red-300'
@@ -64,6 +65,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           id="project-description"
           value={description}
           onChange={(e) => onDescriptionChange?.(e.target.value)}
+          placeholder="Enter project description"
           rows={3}
           className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none ${
             errors.description

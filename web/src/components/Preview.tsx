@@ -104,16 +104,36 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
+  // Track workflow ID to only reset when switching to a different journey
+  const prevWorkflowIdRef = useRef<string | undefined>(undefined);
+
   const hasSteps = useMemo(() => doc != null && (steps?.length ?? 0) > 0, [doc, steps?.length]);
 
   /* -------------------- Reset refs on document change -------------------- */
 
   useEffect(() => {
+    const currentWorkflowId = doc?.workflow?.id;
+
+    // Skip if doc is null (temporary during navigation)
+    if (!doc) {
+      return;
+    }
+
+    const hasWorkflowChanged =
+      prevWorkflowIdRef.current !== undefined && prevWorkflowIdRef.current !== currentWorkflowId;
+
     visualizationCache.current = {};
     attemptedFetchRef.current = new Set();
     failedFetchCount.current = {};
     userHasSelectedRef.current = false;
-    resetProgress();
+
+    // Only reset progress if switching to a different journey (not on first load)
+    if (hasWorkflowChanged && currentWorkflowId) {
+      resetProgress();
+    }
+
+    prevWorkflowIdRef.current = currentWorkflowId;
+
     setSelectedStepIndex(-1);
     setPreviewHtml(null);
     previewStepIdRef.current = null;
