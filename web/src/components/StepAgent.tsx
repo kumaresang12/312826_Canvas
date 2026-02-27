@@ -154,7 +154,9 @@ const buildAgentViewModel = (agentMeta: Record<string, unknown>): AgentViewModel
 };
 
 const EmptyState: FC<{ message: string }> = ({ message }) => (
-  <div className="text-text-secondary text-body-sm">{message}</div>
+  <div className="rounded-md border border-border-muted bg-bg-elevated px-spacing-md py-spacing-md">
+    <p className="mt-spacing-xs text-body-md text-text-secondary">{message}</p>
+  </div>
 );
 
 const AgentChip: FC<{ label: string }> = ({ label }) => (
@@ -631,13 +633,18 @@ const SimilarAgents: FC = () => (
   </div>
 );
 
-const StepAgent: FC<StepAgentProps> = ({ step, _onExploreMarketplace }) => {
+const StepAgent: FC<StepAgentProps> = ({ step }) => {
   const agent = step?.agent;
+  const stepStatus = typeof step?.status === 'string' ? step.status.trim().toLowerCase() : '';
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTab>('profile');
   const [selectedStepIds, setSelectedStepIds] = useState<Record<string, boolean>>({});
   const stepId = step?.id;
   const isSelected = Boolean(stepId && selectedStepIds[stepId]);
+  const model = useMemo(
+    () => (agent ? buildAgentViewModel(agent as Record<string, unknown>) : null),
+    [agent]
+  );
 
   useEffect(() => {
     setIsDetailOpen(false);
@@ -648,11 +655,17 @@ const StepAgent: FC<StepAgentProps> = ({ step, _onExploreMarketplace }) => {
     return <EmptyState message="Select a step to view agent details." />;
   }
 
-  if (!agent) {
-    return <EmptyState message="No agent assigned to this step." />;
+  if (!model) {
+    return (
+      <EmptyState
+        message={
+          stepStatus === 'review'
+            ? 'No agents have been mapped yet.'
+            : 'No agent assigned to this step.'
+        }
+      />
+    );
   }
-
-  const model = useMemo(() => buildAgentViewModel(agent as Record<string, unknown>), [agent]);
 
   if (isDetailOpen) {
     return (

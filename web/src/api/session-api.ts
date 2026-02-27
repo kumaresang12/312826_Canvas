@@ -406,6 +406,60 @@ export interface JourneyDraftApiResponse {
   [key: string]: unknown;
 }
 
+function applyDefaultStepStatusesForDraft(doc: StrategyFlowDocument): StrategyFlowDocument {
+  const steps = Array.isArray(doc.steps) ? doc.steps : [];
+  if (steps.length === 0) return doc;
+
+  type StepWithIndex = {
+    idx: number;
+    orderKey: number;
+  };
+
+  const orderedSteps: StepWithIndex[] = steps.map((step, idx) => {
+    const order = typeof step.order === 'number' ? step.order : Number.NaN;
+    const stepIndex = typeof step.stepIndex === 'number' ? step.stepIndex : Number.NaN;
+    const orderKey = Number.isFinite(order)
+      ? order
+      : Number.isFinite(stepIndex)
+        ? stepIndex
+        : idx + 1;
+    return { idx, orderKey };
+  });
+
+  orderedSteps.sort((a, b) => a.orderKey - b.orderKey || a.idx - b.idx);
+  const lastStepIdx = orderedSteps[orderedSteps.length - 1]?.idx;
+
+  const updatedSteps = steps.map((step, idx) => {
+    const currentStatus = typeof step.status === 'string' ? step.status.trim() : '';
+    const resolvedStatus =
+      currentStatus.length > 0 ? currentStatus : idx === lastStepIdx ? 'review' : 'ready';
+    const isReviewStatus = resolvedStatus.toLowerCase() === 'review';
+
+    const needsStatusUpdate = currentStatus !== resolvedStatus;
+    const hasAgent = typeof step.agent === 'object' && step.agent !== null;
+
+    if (!needsStatusUpdate && !(isReviewStatus && hasAgent)) {
+      return step;
+    }
+
+    const nextStep = {
+      ...step,
+      status: resolvedStatus,
+    };
+
+    if (isReviewStatus && hasAgent) {
+      nextStep.agent = null;
+    }
+
+    return nextStep;
+  });
+
+  return {
+    ...doc,
+    steps: updatedSteps,
+  };
+}
+
 /**
  * Fetch journey draft (flow_json) from GET /v1/journeys/{journey_id}/draft.
  * Use when loading the canvas from the backend draft.
@@ -446,7 +500,9 @@ export function useGetJourneyDraft() {
     const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
       ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
       : (raw as unknown as StrategyFlowDocument);
-    return normalizeStrategyFlowDocument(doc);
+    const normalized = normalizeStrategyFlowDocument(doc);
+    const withDefaultStatuses = applyDefaultStepStatusesForDraft(normalized);
+    return withDefaultStatuses;
   };
 }
 

@@ -44,7 +44,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
   const isCurrentStep = data.isCurrentStep === true;
-  const hasAgentMapped = Boolean(data.agent); // Check if agent is mapped
+  const status = typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
+  const isReady = status === 'ready';
+  const isReview = status === 'review';
   const [menuOpen, setMenuOpen] = useState(false);
   const { openStepConfig } = useRightPanel();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -97,7 +99,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   return (
     <div
-      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}${isCurrentStep && !isCompleted ? ' journey-flow-step-node--in-progress' : ''}`}
+      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}${isCurrentStep && !isCompleted ? ' journey-flow-step-node--in-progress' : ''}${!isCompleted && !isCurrentStep && isReady ? ' journey-flow-step-node--ready' : ''}`}
       ref={menuRef}
     >
       <Handle
@@ -130,8 +132,9 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
         {/* Top-right badges:
           - Completed: green checkmark
           - In progress: circular loading icon (orange)
-          - Ready (agent mapped): green right-arrow icon
-          - Not ready (no agent): orange exclamation
+          - Ready: green right-arrow icon
+          - Review: orange exclamation
+          - Empty/other statuses: no badge
         */}
         {isCompleted && (
           <div
@@ -149,7 +152,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <MdOutlineRefresh size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {!isCompleted && !isCurrentStep && hasAgentMapped && (
+        {!isCompleted && !isCurrentStep && isReady && (
           <div
             className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
             aria-hidden
@@ -157,7 +160,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <BsArrowReturnRight size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {!isCompleted && !isCurrentStep && !hasAgentMapped && (
+        {!isCompleted && !isCurrentStep && isReview && (
           <div
             className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
             aria-hidden
