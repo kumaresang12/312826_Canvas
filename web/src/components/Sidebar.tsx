@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
+import { useProjects } from '../contexts/ProjectsContext';
 import folderCheckIcon from '../icons/folder-check.svg';
 import { ROUTE_PATHS } from '../router/routes';
 
@@ -43,11 +44,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const projects = [
-    { project_id: '1', project_name: 'Nexas' },
-    { project_id: '2', project_name: 'British Telecom' },
-    { project_id: '3', project_name: 'Learning' },
-  ];
+  const { projects } = useProjects();
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();

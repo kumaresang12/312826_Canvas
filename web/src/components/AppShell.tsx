@@ -14,6 +14,7 @@ import { RightPanelProvider } from '../contexts/RightPanelContext';
 import { StepProgressProvider } from '../contexts/StepProgressContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
+import { ROUTE_PATHS } from '../router/routes';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 import {
   normalizeStrategyFlowDocument,
@@ -26,7 +27,6 @@ import Header from './Header';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
 import UserMenu from './UserMenu';
-import { ROUTE_PATHS } from '../router/routes';
 
 /**
  * Emits strategy flow from chat messages to the canvas channel.
