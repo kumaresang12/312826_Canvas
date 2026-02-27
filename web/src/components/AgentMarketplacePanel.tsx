@@ -827,7 +827,11 @@ const AgentMarketplacePanel: FC<{
           <div className="flex items-center gap-spacing-md">
             <button
               type="button"
-              onClick={onBack}
+              data-ignore-sidebar-close
+              onClick={(e) => {
+                e.stopPropagation();
+                onBack();
+              }}
               aria-label="Back"
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
             >

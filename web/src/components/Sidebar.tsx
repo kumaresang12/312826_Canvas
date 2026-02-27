@@ -149,21 +149,17 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [isCollapsed, listChatSessions]);
 
-  // Collapse sidebar when clicking outside (only when expanded)
+  // Collapse sidebar when base route changes (e.g. /home -> /playground/...); do not close on outside click
+  const prevBaseRouteRef = useRef<string | null>(null);
   useEffect(() => {
-    if (isCollapsed) return;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (sidebarRef.current && !sidebarRef.current.contains(target)) {
-        setIsCollapsed(true);
-        onToggle?.(true);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isCollapsed, onToggle]);
+    const baseRoute = pathname.split('/').filter(Boolean)[0] ?? '';
+    const prev = prevBaseRouteRef.current;
+    prevBaseRouteRef.current = baseRoute;
+    if (prev !== null && prev !== baseRoute) {
+      setIsCollapsed(true);
+      onToggle?.(true);
+    }
+  }, [pathname, onToggle]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
