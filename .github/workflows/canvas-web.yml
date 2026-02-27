@@ -272,22 +272,22 @@ jobs:
             VITE_REDIRECT_URI=/riai/canvas/redirect_uri
             VITE_POST_LOGOUT_REDIRECT_URI=/riai/canvas/post_logout_redirect_uri
           fail-on-missing: 'false'
+          mask-values: 'true'
 
       - name: Substitute SSM values in manifests
-        working-directory: ${{ env.WORKING_DIRECTORY }}
+        shell: bash
         run: |
           echo "📝 Substituting SSM parameters in Kubernetes manifests..."
-
-          # Export SSM values as environment variables
-          export VITE_API_BASE_URL="${{ steps.ssm-vars.outputs.VITE_API_BASE_URL }}"
-          export VITE_KEYCLOAK_URL="${{ steps.ssm-vars.outputs.VITE_KEYCLOAK_URL }}"
-          export VITE_KEYCLOAK_REALM="${{ steps.ssm-vars.outputs.VITE_KEYCLOAK_REALM }}"
-          export VITE_KEYCLOAK_CLIENT_ID="${{ steps.ssm-vars.outputs.VITE_KEYCLOAK_CLIENT_ID }}"
-          export VITE_REDIRECT_URI="${{ steps.ssm-vars.outputs.VITE_REDIRECT_URI }}"
-          export VITE_POST_LOGOUT_REDIRECT_URI="${{ steps.ssm-vars.outputs.VITE_POST_LOGOUT_REDIRECT_URI }}"
-
-          # Find and substitute in all yaml files in k8s/ directory
-          find k8s/ \( -name '*.yaml' -o -name '*.yml' \) -print0 | \
+          
+          # Source the environment file with all SSM values
+          if [ -f "${{ steps.ssm-vars.outputs.env-file }}" ]; then
+            source "${{ steps.ssm-vars.outputs.env-file }}"
+          fi
+          
+          # Find and substitute in all yaml files in manifests path
+          MANIFESTS_PATH="${{ env.WORKING_DIRECTORY }}/k8s"
+          
+          find "${MANIFESTS_PATH}" \( -name '*.yaml' -o -name '*.yml' \) -print0 | \
           while IFS= read -r -d '' file; do
             if grep -q '\${' "$file"; then
               echo "   Substituting in: $file"
@@ -295,7 +295,7 @@ jobs:
               mv "${file}.tmp" "$file"
             fi
           done
-
+          
           echo "✅ SSM parameter substitution complete"
 
       - name: Deploy to Kubernetes
