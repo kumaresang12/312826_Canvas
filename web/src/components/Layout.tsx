@@ -41,8 +41,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
       <div className="flex h-screen flex-col bg-bg-canvas">
         {pathname !== ROUTE_PATHS.LOGIN && <Header showLogo showRightActions={false} />}
         <main
-          className={`flex-1 overflow-y-auto ${pathname !== ROUTE_PATHS.LOGIN ? 'pt-[var(--size-header-height)]' : ''
-            }`}
+          className={`flex-1 overflow-y-auto ${
+            pathname !== ROUTE_PATHS.LOGIN ? 'pt-[var(--size-header-height)]' : ''
+          }`}
         >
           <Outlet />
         </main>
@@ -107,13 +108,14 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
       className={`h-full min-h-0 flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
     >
       <div
-        className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${isHomeRoute ? 'pb-0' : 'pb-[80px]'
-          }`}
+        className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
+          isHomeRoute ? 'pb-0' : 'pb-[80px]'
+        }`}
       >
         {(isHomeRoute || isPlaygroundRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
         <div className="flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
-        <div className="flex-shrink-0 overflow-visible pb-4 min-h-0 self-stretch h-full">
+          <div className="flex-shrink-0 overflow-visible pb-4 min-h-0 self-stretch h-full">
             <Sidebar
               onToggle={handleSidebarToggle}
               onUserMenuToggle={handleUserMenuToggle}
@@ -121,8 +123,11 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
             />
           </div>
           <main
-            className={`flex-1 min-h-0 overflow-hidden self-stretch ${isHomeRoute ? 'p-0' : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`
-              }`}
+            className={`flex-1 min-h-0 overflow-hidden self-stretch ${
+              isHomeRoute
+                ? 'p-0'
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`
+            }`}
           >
             <Outlet />
           </main>

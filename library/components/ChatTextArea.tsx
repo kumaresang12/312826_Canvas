@@ -164,8 +164,8 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
         >
           {isExpanded ? (
             <>
-            {/* Text Area Row */}
-            <div className="w-full">
+              {/* Text Area Row */}
+              <div className="w-full">
                 <TextArea
                   ref={textareaRef}
                   placeholder={placeholder}
