@@ -133,6 +133,7 @@
   --home-feature-card-border-gap: 2px;
   --home-feature-card-padding: 3px;
   --home-bg-wash-1-size: 520px 360px;
+  --home-chat-input-bottom-gap: var(--spacing-xl);
   --home-bg-wash-1-pos: 62% 32%;
   --home-bg-wash-1-color: color-mix(in srgb, var(--color-brand-teal) 20%, transparent);
   --home-bg-wash-2-size: 460px 320px;
@@ -177,6 +178,10 @@
   letter-spacing: 3.78px;
   text-transform: uppercase;
   padding-bottom: var(--home-hero-subtitle-padding-bottom);
+}
+
+.home-chat-input {
+  padding-bottom: var(--home-chat-input-bottom-gap);
 }
 
 .home-prompt-link {
