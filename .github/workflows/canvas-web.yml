@@ -270,12 +270,20 @@ jobs:
             VITE_KEYCLOAK_REALM=/riai/keycloak/realm
             VITE_KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
           fail-on-missing: 'false'
-          mask-values: 'true'
+          mask-values: 'false'
 
       - name: Substitute SSM values in manifests
         shell: bash
         run: |
           echo "📝 Substituting SSM parameters in Kubernetes manifests..."
+          
+          # Debug: Show env file contents
+          echo "📄 Environment file contents:"
+          if [ -f "${{ steps.ssm-vars.outputs.env-file }}" ]; then
+            cat "${{ steps.ssm-vars.outputs.env-file }}"
+          else
+            echo "   env-file not found!"
+          fi
           
           # Source the environment file with all SSM values
           if [ -f "${{ steps.ssm-vars.outputs.env-file }}" ]; then
@@ -307,9 +315,23 @@ jobs:
           echo "📋 Verifying deployment.yaml image line:"
           grep -E "image:" "${MANIFESTS_PATH}/deployment.yaml" || echo "WARNING: No image line found!"
           
-          # Debug: Test kustomize output
+          # Debug: Test kustomize output - save to file for inspection
           echo "📋 Testing kustomize build:"
-          kubectl kustomize "${MANIFESTS_PATH}" | grep -E "image:" || echo "WARNING: No image in kustomize output!"
+          KUST_OUTPUT=$(kubectl kustomize "${MANIFESTS_PATH}" 2>&1)
+          KUST_EXIT=$?
+          echo "Kustomize exit code: ${KUST_EXIT}"
+          
+          # Show full kustomize output
+          echo "📄 Full kustomize output:"
+          echo "${KUST_OUTPUT}"
+          
+          # Check for image lines
+          echo "📋 Image lines in kustomize output:"
+          echo "${KUST_OUTPUT}" | grep -E "image:" || echo "WARNING: No image in kustomize output!"
+          
+          # Show file stats
+          echo "📋 File sizes in k8s directory:"
+          ls -la "${MANIFESTS_PATH}"
           
           echo "✅ SSM parameter substitution complete"
 
