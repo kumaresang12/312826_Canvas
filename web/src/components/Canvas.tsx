@@ -486,8 +486,8 @@ const Canvas: React.FC<CanvasProps> = ({
                       )}
                       {journeyDocument !== null && activeStepId && (
                         <>
-                          {/* Content panel – when user has toggled to Preview mode OR when a step is selected (show both content and step list) */}
-                          {(contentPanelOnly || activeStepId) && (
+                          {/* Content panel – only when user has clicked Preview (not when viewing journey / step selected) */}
+                          {contentPanelOnly && (
                             <div
                               className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                               style={{
