@@ -197,6 +197,8 @@ const StepsList: FC<StepsListProps> = ({
     const hasPendingAgentSelection = pendingMappedAgent !== undefined;
     const resolvedAgent = hasPendingAgentSelection ? pendingMappedAgent : (step.agent ?? null);
     const nextStatus = resolvedAgent ? 'ready' : 'review';
+    const assignedAgentName = resolvedAgent?.name?.trim();
+    const stepName = (overviewFormData.stepName || getStepDisplayTitle(step)).trim();
 
     updateDocument((prev) => ({
       ...prev,
@@ -215,6 +217,18 @@ const StepsList: FC<StepsListProps> = ({
           : s
       ),
     }));
+
+    if (hasPendingAgentSelection && assignedAgentName && stepName) {
+      window.dispatchEvent(
+        new CustomEvent('step-agent-assigned-local-chat', {
+          detail: {
+            stepName,
+            agentName: assignedAgentName,
+          },
+        })
+      );
+    }
+
     setContentProps?.(undefined);
   }, [
     step?.id,

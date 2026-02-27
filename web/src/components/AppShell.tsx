@@ -195,6 +195,22 @@ const AppShellInner: React.FC = () => {
     return () => window.removeEventListener('project-saved-send-to-chat', handler);
   }, [sendMessage]);
 
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string }>).detail;
+      const stepName = detail?.stepName?.trim();
+      const agentName = detail?.agentName?.trim();
+      if (!stepName || !agentName) return;
+
+      addUserMessageOnly(
+        `Step ${stepName} has been assigned with ${agentName} agent successfully!`
+      );
+    };
+
+    window.addEventListener('step-agent-assigned-local-chat', handler);
+    return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
+  }, [addUserMessageOnly]);
+
   // Resume session if we have a sessionId from location state
   useEffect(() => {
     const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
