@@ -99,6 +99,13 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
         }}
       >
+        {/* Top-center circle: vertical connection point, half above box edge */}
+        <img
+          src="/images/step-node-circle.svg"
+          alt=""
+          className="journey-flow-step-node__top-circle"
+          aria-hidden
+        />
         {/* Top-right badges: green tick for completed, orange for step that received Step: N_started (current in progress) when not completed */}
         {isCompleted && (
           <div
