@@ -1,6 +1,14 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdCheck, MdChevronRight, MdMoreVert, MdPriorityHigh } from 'react-icons/md';
+import { BsArrowReturnRight } from 'react-icons/bs';
+import {
+  MdAdd,
+  MdCheck,
+  MdChevronRight,
+  MdMoreVert,
+  MdOutlineRefresh,
+  MdPriorityHigh,
+} from 'react-icons/md';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
@@ -36,6 +44,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
   const isCurrentStep = data.isCurrentStep === true;
+  const hasAgentMapped = Boolean(data.agent); // Check if agent is mapped
   const [menuOpen, setMenuOpen] = useState(false);
   const { openStepConfig } = useRightPanel();
   const menuRef = useRef<HTMLDivElement>(null);
@@ -88,7 +97,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   return (
     <div
-      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}`}
+      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}${isCurrentStep && !isCompleted ? ' journey-flow-step-node--in-progress' : ''}`}
       ref={menuRef}
     >
       <Handle
@@ -116,7 +125,12 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           className="journey-flow-step-node__top-circle"
           aria-hidden
         />
-        {/* Top-right badges: green tick for completed, orange for step that received Step: N_started (current in progress) when not completed */}
+        {/* Top-right badges:
+          - Completed: green checkmark
+          - In progress: circular loading icon (orange)
+          - Ready (agent mapped): green checkmark
+          - Not ready (no agent): orange exclamation
+        */}
         {isCompleted && (
           <div
             className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
@@ -125,9 +139,25 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
             <MdCheck size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {isCurrentStep && !isCompleted && (
+        {!isCompleted && isCurrentStep && (
           <div
-            className="journey-flow-step-node__badge journey-flow-step-node__badge--last"
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--in-progress"
+            aria-hidden
+          >
+            <MdOutlineRefresh size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!isCompleted && !isCurrentStep && hasAgentMapped && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
+            aria-hidden
+          >
+            <BsArrowReturnRight size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!isCompleted && !isCurrentStep && !hasAgentMapped && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
             aria-hidden
           >
             <MdPriorityHigh size={BADGE_ICON_SIZE} />

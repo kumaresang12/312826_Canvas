@@ -353,6 +353,12 @@ $journey-flow-step-label-color: var(--color-text-primary);
   border-color: var(--color-success);
 }
 
+/* In-progress step: inner box border with warning orange */
+.journey-flow-step-node--in-progress .journey-flow-step-node__box {
+  border-width: 1.829px;
+  border-color: var(--color-warning);
+}
+
 /* The actual step shape (square with rounded top) – white gap between border and background, label below */
 /* The actual step shape (square with rounded top) – green border, white fill; label below */
 .journey-flow-step-node__box {
@@ -430,7 +436,22 @@ $journey-flow-step-label-color: var(--color-text-primary);
   background: var(--color-success);
 }
 
-/* Orange badge for step that received Step: N_started (in progress) */
+/* Ready state: agent mapped but not started - green checkmark */
+.journey-flow-step-node__badge--ready {
+  background: var(--color-success);
+}
+
+/* In progress: circular loading icon - orange badge */
+.journey-flow-step-node__badge--in-progress {
+  background: var(--color-warning, #f59e0b);
+}
+
+/* Not ready: no agent mapped - orange exclamation */
+.journey-flow-step-node__badge--not-ready {
+  background: var(--color-warning, #f59e0b);
+}
+
+/* Legacy: Orange badge for step that received Step: N_started (in progress) */
 .journey-flow-step-node__badge--last {
   background: var(--color-warning, #f59e0b);
 }
