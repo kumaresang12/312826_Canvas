@@ -58,10 +58,6 @@ spec:
               containerPort: 80
               protocol: TCP
 
-          envFrom:
-            - configMapRef:
-                name: canvas-web-config
-
           # Liveness probe - is the container running?
           livenessProbe:
             httpGet:
@@ -112,12 +108,19 @@ spec:
               mountPath: /var/cache/nginx
             - name: nginx-run
               mountPath: /var/run
+            - name: runtime-config
+              mountPath: /usr/share/nginx/html/config.js
+              subPath: config.js
+              readOnly: true
 
       volumes:
         - name: nginx-cache
           emptyDir: {}
         - name: nginx-run
           emptyDir: {}
+        - name: runtime-config
+          configMap:
+            name: canvas-web-config
 
       # Termination grace period for graceful shutdown
       terminationGracePeriodSeconds: 10
