@@ -2,6 +2,7 @@ import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
+import { useProjects } from '../../contexts/ProjectsContext';
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
@@ -53,10 +54,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const containerRef = useRef<HTMLDivElement>(null);
 
   // --- Centralized form state ---
-  const [projectName, setProjectName] = useState('BlueWheel');
-  const [description, setDescription] = useState(
-    'Digitize and automate the collect-to-cash process.Gain control, speed, and accuracy across the revenue cycle.'
-  );
+  const [projectName, setProjectName] = useState('');
+  const [description, setDescription] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [contextData, setContextData] = useState<ProjectContextData>({
@@ -70,6 +69,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     agentSelectionPolicy: 'Policy 1',
   });
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
+  const { addProject } = useProjects();
 
   // --- Validation ---
   const DATE_REGEX = /^\d{2}\/\d{2}\/\d{4}$/;
@@ -103,7 +103,24 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
     console.info(JSON.stringify(formData, null, 2));
+    addProject(formData.projectName);
     onSave?.();
+    // Notify app to send this message to chat (render in UI + stream API)
+    window.dispatchEvent(
+      new CustomEvent('project-saved-send-to-chat', {
+        detail: { message: 'The project has been successfully saved.' },
+      })
+    );
+  };
+
+  const handleCloseClick = () => {
+    onClose?.();
+    // Notify app to send this message to chat (render in UI + stream API)
+    window.dispatchEvent(
+      new CustomEvent('project-saved-send-to-chat', {
+        detail: { message: 'Project not saved. You can resume and save it later.' },
+      })
+    );
   };
 
   const { activeStepId } = useRightPanel();
@@ -238,7 +255,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           </button>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseClick}
             aria-label="Close"
             className="w-7 h-7 flex items-center justify-center rounded border border-zinc-200 bg-white hover:bg-[var(--color-bg-muted)] transition-colors"
           >

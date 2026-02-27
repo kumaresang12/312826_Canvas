@@ -157,6 +157,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     [setConversationTitle, setDocument, updateDocument]
   );
 
+  useEffect(() => {
+    const handleConversationTitleEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{ title?: string }>;
+      const title = customEvent.detail?.title?.trim();
+      if (!title) return;
+      handleConversationTitleDetected(title);
+    };
+
+    window.addEventListener('conversation-title-detected', handleConversationTitleEvent);
+    return () => {
+      window.removeEventListener('conversation-title-detected', handleConversationTitleEvent);
+    };
+  }, [handleConversationTitleDetected]);
+
   // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
     const start = () => setIsThinkingFromTools(true);

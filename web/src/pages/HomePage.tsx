@@ -335,8 +335,7 @@ const HomePage: React.FC = () => {
           </div>
         </div>
 
-        {/* Chat Input */}
-        <div className="home-chat-input relative z-10 mx-auto w-full px-0 pb-0 flex justify-center">
+        <div className="home-chat-input relative z-10 mx-auto w-full px-0 flex justify-center">
           <div className="w-full max-w-2xl">
             <input
               ref={fileInputRef}
