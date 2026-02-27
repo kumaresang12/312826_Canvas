@@ -293,6 +293,9 @@ jobs:
               mv "${file}.tmp" "$file"
             fi
           done
+
+          echo "📄 Processed manifests:"
+          cat "${PROCESSED_DIR}/manifests.yaml"
           
           echo "✅ SSM parameter substitution complete"
 
