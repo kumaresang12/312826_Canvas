@@ -947,7 +947,8 @@ export const useSession = (): UseSessionReturn => {
           const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
           if (metaEndIdx >= 0) {
             const afterMeta = chunk.slice(metaEndIdx + '</metadata>'.length);
-            if (afterMeta.trim().length > 0) {
+            const afterTrimmed = afterMeta.trim();
+            if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
               typingQueueRef.current.push(afterMeta);
               streamingBufferRef.current += afterMeta;
               processTypingQueue();
@@ -986,6 +987,9 @@ export const useSession = (): UseSessionReturn => {
         const cleanChunk = chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, '');
 
         if (!cleanChunk || cleanChunk.trim().length === 0) return;
+
+        // Ignore chunk that is only ``` (avoids empty pre/code block blank on UI)
+        if (/^\s*```\s*$/.test(cleanChunk.trim())) return;
 
         // stream only real assistant text
         typingQueueRef.current.push(cleanChunk);
