@@ -303,6 +303,10 @@ jobs:
             mv "${CONFIGMAP_FILE}.tmp" "${CONFIGMAP_FILE}"
           fi
           
+          # Debug: Show processed configmap
+          echo "📄 Processed configmap.yaml:"
+          cat "${CONFIGMAP_FILE}"
+          
           # Ensure Unix line endings (fix Windows CRLF if present)
           echo "📄 Converting line endings to Unix format..."
           for f in "${MANIFESTS_PATH}"/*.yaml; do
@@ -311,9 +315,17 @@ jobs:
             fi
           done
           
+          # Debug: Show full deployment.yaml content
+          echo "📄 Full deployment.yaml content:"
+          cat "${MANIFESTS_PATH}/deployment.yaml"
+          
           # Debug: Verify deployment.yaml has image line
           echo "📋 Verifying deployment.yaml image line:"
           grep -E "image:" "${MANIFESTS_PATH}/deployment.yaml" || echo "WARNING: No image line found!"
+          
+          # Debug: Show kustomization.yaml
+          echo "📄 kustomization.yaml content:"
+          cat "${MANIFESTS_PATH}/kustomization.yaml"
           
           # Debug: Test kustomize output - save to file for inspection
           echo "📋 Testing kustomize build:"
@@ -325,9 +337,12 @@ jobs:
           echo "📄 Full kustomize output:"
           echo "${KUST_OUTPUT}"
           
-          # Check for image lines
-          echo "📋 Image lines in kustomize output:"
-          echo "${KUST_OUTPUT}" | grep -E "image:" || echo "WARNING: No image in kustomize output!"
+          # Check for image lines - multiple patterns
+          echo "📋 Testing image grep patterns:"
+          echo "   Pattern 1 (image:):"
+          echo "${KUST_OUTPUT}" | grep "image:" || echo "   No matches"
+          echo "   Pattern 2 (-n image):"
+          echo "${KUST_OUTPUT}" | grep -n "image" | head -20 || echo "   No matches"
           
           # Show file stats
           echo "📋 File sizes in k8s directory:"
