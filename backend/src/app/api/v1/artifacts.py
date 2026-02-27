@@ -135,7 +135,7 @@ async def upload_document(
                     file_content=file_content,
                     filename=file.filename or "unnamed",
                     content_type=content_type,
-                    tenant_id=settings.em_tenant_id,
+                    tenant_id=tenant_id,
                     user_id=user_id,
                     project_id=str(project_id) if project_id else None,
                     chat_id=str(chat_id),

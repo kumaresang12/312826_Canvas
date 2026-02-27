@@ -163,7 +163,7 @@ class ArtifactService:
             # --- Enterprise Memory upload (reuse the same temp file) ---
             tmp_file.seek(0)
             em_response = await self._send_to_enterprise_memory(
-                tenant_id=tenant_id,
+                tenant_id=settings.em_tenant_id,
                 file_obj=tmp_file,
                 filename=filename,
                 content_type=content_type,
