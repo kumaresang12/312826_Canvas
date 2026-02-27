@@ -672,12 +672,12 @@ async def stream_and_log_chat_completion(
     # Emit a stream start event immediately so frontend knows streaming began
     # ensure _stream_state exists before we try to use it
     _stream_state = {}
-    try:
-        yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
-        _stream_state["stream_started"] = True
-    except Exception:
-        # non-fatal if client disconnects immediately
-        logger.debug("Failed to yield initial stream_start event")
+    # try:
+    #     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+    #     _stream_state["stream_started"] = True
+    # except Exception:
+    #     # non-fatal if client disconnects immediately
+    #     logger.debug("Failed to yield initial stream_start event")
 
 
     # Accumulate responses separately
