@@ -78,3 +78,4 @@ class JourneyVersionResponse(BaseModel):
     parent_version_id: UUID | None = None
     created_by: str | None = None
     created_at: datetime
+    
