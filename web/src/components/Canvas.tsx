@@ -87,6 +87,9 @@ const Canvas: React.FC<CanvasProps> = ({
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
   const isPreviewSelected = viewTab === 'preview' || (journeyRunStarted && contentPanelOnly);
 
+  // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
+  const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
+
   const handleContentPanelDrag = useCallback(
     (e: React.PointerEvent) => {
       e.preventDefault();
@@ -547,18 +550,13 @@ const Canvas: React.FC<CanvasProps> = ({
                           <div
                             className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                             style={{
-                              height:
-                                contentPanelOnly && !activeStepId
-                                  ? undefined
-                                  : `${bottomPanelHeightVh}vh`,
-                              minHeight:
-                                contentPanelOnly && !activeStepId
-                                  ? undefined
-                                  : `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                              maxHeight:
-                                contentPanelOnly && !activeStepId
-                                  ? undefined
-                                  : `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                              height: shouldCollapseSteps ? undefined : `${bottomPanelHeightVh}vh`,
+                              minHeight: shouldCollapseSteps
+                                ? undefined
+                                : `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
+                              maxHeight: shouldCollapseSteps
+                                ? undefined
+                                : `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
                             }}
                           >
                             {!(contentPanelOnly && !activeStepId) && (
@@ -571,7 +569,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               />
                             )}
                             <div className="flex flex-col flex-1 min-h-0 pt-3">
-                              <StepsList collapsed={contentPanelOnly && !activeStepId} />
+                              <StepsList collapsed={shouldCollapseSteps} />
                             </div>
                           </div>
                         </>
