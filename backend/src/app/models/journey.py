@@ -41,6 +41,35 @@ class JourneyDraftResponse(BaseModel):
     lock_expires_at: datetime | None = None
     updated_at: datetime
 
+class JourneyUpdateDraftRequest(BaseModel):
+    flow_json: dict[str, Any] | None = None
+    flow_metadata: dict[str, Any] | None = None
+    # User might want to update other fields, but these are the main ones for autosave
+    class Config:
+        json_schema_extra = {
+            "example": {
+                "flow_json": {
+                    "workflow_title": "",
+                    "phases": [
+                        {
+                            "phase_index": "",
+                            "phase_title": "",
+                            "phase_desc": "",
+                            "subphases": [
+                                {
+                                    "subphase_index": "",
+                                    "subphase_title": "",
+                                    "subphase_desc": "",
+                                    "agentName": ""
+                                }
+                            ]
+                        }
+                    ]
+                },
+                "flow_metadata": {}
+            }
+        }
+
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
@@ -49,4 +78,3 @@ class JourneyVersionResponse(BaseModel):
     parent_version_id: UUID | None = None
     created_by: str | None = None
     created_at: datetime
-
