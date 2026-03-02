@@ -69,17 +69,33 @@ const INITIAL_VIEW_PADDING = 24;
 /** Default viewport: 100% zoom so the flow renders at full scale; phase background occupies 75% of canvas. */
 const DEFAULT_VIEWPORT = { x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 };
 
-/** Calls fitView after node list changes (e.g. after load). When flow has phases, sets 100% zoom and positions flow so the phase accommodates the top 75% of the canvas. */
+/** Fallback top offset when content-actions bar height cannot be measured (px). */
+const INITIAL_VIEW_PADDING_TOP_PHASES = 32;
+/** Extra top padding as fraction of container height (0.1 = 10%) so phase headers are clearly visible. */
+const PHASES_TOP_PADDING_VH = 0.1;
+/** Extra top padding (px) for phase viewport so phases don't sit at extreme top (e.g. when adding more steps). */
+const PHASES_VIEWPORT_TOP_PADDING_PX = 12;
+
+/** Returns the height of app-canvas__content-actions so the flow viewport can start just below it (phase headers visible). */
+function getContentActionsBarHeight(): number {
+  const el = document.querySelector('.app-canvas__content-actions') as HTMLElement | null;
+  return el?.offsetHeight ?? INITIAL_VIEW_PADDING_TOP_PHASES;
+}
+
+/** Calls fitView after node list changes (e.g. after load). When flow has phases, fits width and height so phases (including headers) are fully visible, aligned just below the content-actions bar. */
 function FitViewAfterLoad({
   nodeCount,
   phaseCount,
   firstPhaseHeight = 0,
   phaseRightmost = 0,
+  maxPhaseHeight = 0,
 }: {
   nodeCount: number;
   phaseCount: number;
   firstPhaseHeight?: number;
   phaseRightmost?: number;
+  /** Max height among phase backgrounds so viewport can fit phases fully (including headers). */
+  maxPhaseHeight?: number;
 }) {
   const { fitView, setViewport, getNodes } = useReactFlow();
   const prevCountRef = useRef(nodeCount);
@@ -90,16 +106,20 @@ function FitViewAfterLoad({
     if (nodeCount !== prevCountRef.current) {
       prevCountRef.current = nodeCount;
       const id = setTimeout(() => {
-        // If there are phases, compute a viewport that fits the horizontal
-        // span of nodes into the container width so the flow doesn't overflow.
-        if (phaseCount > 0 && !hasAlignedPhasesRef.current) {
-          hasAlignedPhasesRef.current = true;
+        // If there are phases, compute a viewport that fits width and height so phases (including headers) are fully visible, with top padding so they don't sit at extreme top (re-run when node count changes, e.g. when adding steps).
+        if (phaseCount > 0) {
+          if (!hasAlignedPhasesRef.current) hasAlignedPhasesRef.current = true;
           try {
             const nodes = (getNodes ? getNodes() : []) as Node[];
             const container = document.querySelector('.journey-flow-view') as HTMLElement | null;
             const containerWidth = container?.clientWidth ?? window.innerWidth;
+            const containerHeight = container?.clientHeight ?? window.innerHeight;
 
-            if (nodes.length > 0) {
+            if (nodes.length > 0 && containerWidth > 0 && containerHeight > 0) {
+              const topOffsetPx = getContentActionsBarHeight();
+              const topPaddingPct = containerHeight * PHASES_TOP_PADDING_VH;
+              const viewportTop =
+                topOffsetPx + topPaddingPct + PHASES_VIEWPORT_TOP_PADDING_PX;
               const xs = nodes.map((n) => n.position.x ?? 0);
               const minX = Math.min(...xs);
               const maxX = Math.max(
@@ -108,59 +128,83 @@ function FitViewAfterLoad({
                     (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH)
                 )
               );
-              // Consider phase backgrounds rightmost extent as well so they don't overflow
               const nodesWidth = Math.max(0, maxX - minX) + INITIAL_VIEW_PADDING * 2;
-              // Add padding on the right to mirror the initial left padding
               const phaseWidth = Math.max(0, phaseRightmost) + INITIAL_VIEW_PADDING * 2;
               const requiredWidth = Math.max(nodesWidth, phaseWidth);
-              const zoomForWidth = Math.max(
+              const zoomForWidth = containerWidth / Math.max(1, requiredWidth);
+              // Fit height so full phase (including header) fits in the area below content-actions and 10% top padding
+              const requiredHeight = Math.max(maxPhaseHeight, firstPhaseHeight, 1);
+              const availableHeight =
+                containerHeight - viewportTop - INITIAL_VIEW_PADDING;
+              const zoomForHeight = availableHeight / Math.max(1, requiredHeight);
+              const zoom = Math.max(
                 0.25,
-                Math.min(1, containerWidth / Math.max(1, requiredWidth))
+                Math.min(1, zoomForWidth, zoomForHeight)
               );
-              setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: zoomForWidth });
+              setViewport({
+                x: INITIAL_VIEW_PADDING,
+                y: viewportTop,
+                zoom,
+              });
+            } else {
+              const topOffsetPx = getContentActionsBarHeight();
+              const container = document.querySelector('.journey-flow-view') as HTMLElement | null;
+              const ch = container?.clientHeight ?? window.innerHeight;
+              const viewportTop =
+                topOffsetPx + ch * PHASES_TOP_PADDING_VH + PHASES_VIEWPORT_TOP_PADDING_PX;
+              setViewport({
+                x: INITIAL_VIEW_PADDING,
+                y: viewportTop,
+                zoom: 1,
+              });
+            }
+          } catch {
+            const topOffsetPx = getContentActionsBarHeight();
+            const container = document.querySelector('.journey-flow-view') as HTMLElement | null;
+            const ch = container?.clientHeight ?? window.innerHeight;
+            const viewportTop =
+              topOffsetPx + ch * PHASES_TOP_PADDING_VH + PHASES_VIEWPORT_TOP_PADDING_PX;
+            setViewport({
+              x: INITIAL_VIEW_PADDING,
+              y: viewportTop,
+              zoom: 1,
+            });
+          }
+        } else {
+          if (phaseCount === 0) hasAlignedPhasesRef.current = false;
+          // Top-align flow (no centering): set viewport so flow content sticks to top of canvas
+          try {
+            const nodesList = (getNodes ? getNodes() : []) as Node[];
+            const container = document.querySelector('.journey-flow-view') as HTMLElement | null;
+            const cw = container?.clientWidth ?? window.innerWidth;
+            const ch = container?.clientHeight ?? window.innerHeight;
+            if (nodesList.length > 0 && cw > 0 && ch > 0) {
+              const minX = Math.min(...nodesList.map((n) => n.position.x ?? 0));
+              const minY = Math.min(...nodesList.map((n) => n.position.y ?? 0));
+              const maxX = Math.max(
+                ...nodesList.map((n) => (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH))
+              );
+              const maxY = Math.max(
+                ...nodesList.map((n) => (n.position.y ?? 0) + (('height' in n && (n as any).height) || 100))
+              );
+              const flowW = maxX - minX + INITIAL_VIEW_PADDING * 2;
+              const flowH = maxY - minY + INITIAL_VIEW_PADDING * 2;
+              const zoom = Math.max(0.25, Math.min(1, cw / flowW, ch / flowH));
+              const x = INITIAL_VIEW_PADDING - minX * zoom;
+              const y = INITIAL_VIEW_PADDING - minY * zoom;
+              setViewport({ x, y, zoom });
             } else {
               setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
             }
           } catch {
             setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
           }
-        } else {
-          if (phaseCount === 0) hasAlignedPhasesRef.current = false;
-          fitView({ padding: 0.2, maxZoom: 1, minZoom: 0.25, duration: 0 });
         }
       }, 100);
       return () => clearTimeout(id);
     }
     return undefined;
-  }, [nodeCount, phaseCount, firstPhaseHeight, phaseRightmost, fitView, setViewport, getNodes]);
-  return null;
-}
-
-const STEP_CONFIG_VIEW_ZOOM = 0.7;
-
-/** When step config is opened, fit view at 70% zoom so the flow stays visible and not overlapped by the panel. */
-function FitViewWhenStepConfigOpened() {
-  const { fitView } = useReactFlow();
-  const { activeStepId } = useRightPanel();
-  const prevActiveRef = useRef<string | undefined>(undefined);
-  useEffect(() => {
-    if (activeStepId && activeStepId !== prevActiveRef.current) {
-      prevActiveRef.current = activeStepId;
-      const id = setTimeout(() => {
-        fitView({
-          padding: 0.2,
-          maxZoom: STEP_CONFIG_VIEW_ZOOM,
-          minZoom: 0.25,
-          duration: 300,
-        });
-      }, 150);
-      return () => clearTimeout(id);
-    }
-    if (!activeStepId) {
-      prevActiveRef.current = undefined;
-    }
-    return undefined;
-  }, [activeStepId, fitView]);
+  }, [nodeCount, phaseCount, firstPhaseHeight, phaseRightmost, maxPhaseHeight, fitView, setViewport, getNodes]);
   return null;
 }
 
@@ -663,7 +707,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           edgeTypes={edgeTypes}
           noDragClassName="nodrag"
           defaultViewport={DEFAULT_VIEWPORT}
-          fitView
+          fitView={false}
           fitViewOptions={{ padding: 0.2, maxZoom: 1, minZoom: 0.25 }}
           minZoom={0.25}
           maxZoom={1.5}
@@ -680,8 +724,12 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
             phaseCount={phaseBackgrounds.length}
             firstPhaseHeight={phaseBackgrounds[0]?.height}
             phaseRightmost={phaseRightmost}
+            maxPhaseHeight={
+              phaseBackgrounds.length > 0
+                ? Math.max(...phaseBackgrounds.map((p) => p.height))
+                : 0
+            }
           />
-          <FitViewWhenStepConfigOpened />
           <Background
             variant={BackgroundVariant.Dots}
             gap={16}

@@ -162,7 +162,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [projectId, sessionJourneyId, openStepConfig]);
 
   const getJourneyDetails = useGetJourneyDetails();
-  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+  const { loadStrategyFlowFromChat, setDocumentFreeze } = useStrategyFlowChannel();
 
   // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
   useEffect(() => {
@@ -184,10 +184,13 @@ const Canvas: React.FC<CanvasProps> = ({
       // Handle journey events
       if (meta.event === 'journey_run_started') {
         setJourneyRunStarted(true);
+        // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
+        setDocumentFreeze(true);
       }
 
       // Load journey document when journey_created or journey_updated
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
+        setDocumentFreeze(false);
         if (meta.event === 'journey_created') {
           setJourneyRunStarted(false);
           // Reset progress for new journey to clear badges/localStorage from previous journey
@@ -226,7 +229,7 @@ const Canvas: React.FC<CanvasProps> = ({
     };
     window.addEventListener('llm-system-event', handler);
     return () => window.removeEventListener('llm-system-event', handler);
-  }, [getJourneyDetails, loadStrategyFlowFromChat, sessionProjectId]);
+  }, [getJourneyDetails, loadStrategyFlowFromChat, setDocumentFreeze, sessionProjectId]);
 
   // Handle project-configuration event (for programmatic control)
   useEffect(() => {
@@ -473,7 +476,6 @@ const Canvas: React.FC<CanvasProps> = ({
                         }}
                         onShare={handleShare}
                         onOpenProjectConfig={() => setShowProjectConfiguration(true)}
-                        onStepNodeClick={() => setContentPanelOnly(true)}
                       />
                       {/* Project Configuration Panel */}
                       {showProjectConfiguration && (

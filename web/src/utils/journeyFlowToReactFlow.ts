@@ -263,6 +263,7 @@ function strategyFlowToReactFlowWithPhases(
       slotCount > 0 ? (slotCount - 1) * LINEAR_GAP + slotCount * LINEAR_STEP_WIDTH : 0;
     const centerOffsetX = Math.max(0, (layout.width - stepRowVisualWidth) / 2);
 
+    // Step row vertically centered inside the phase column
     const stepRowCenterY = layout.y + layout.height / 2;
     const stepRowTop = stepRowCenterY - LINEAR_STEP_HEIGHT / 2;
     const startFinishTop = stepRowCenterY - START_FINISH_NODE_HEIGHT / 2;

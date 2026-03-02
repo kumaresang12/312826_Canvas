@@ -838,12 +838,6 @@ const AgentMarketplacePanel: FC<{
               <IoArrowBackOutline className="h-5 w-5" aria-hidden />
             </button>
             <h1 className="heading-section">Marketplace</h1>
-            <span
-              className="tag-label rounded-md bg-bg-muted px-spacing-sm py-spacing-xs"
-              aria-hidden
-            >
-              Reinvention Examples
-            </span>
           </div>
         </div>
       )}

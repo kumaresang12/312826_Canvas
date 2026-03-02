@@ -123,7 +123,11 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
             />
           </div>
           <main
-            className={`flex-1 min-h-0 overflow-hidden self-stretch ${
+            className={`flex-1 min-h-0 self-stretch ${
+              isMarketplace
+                ? 'overflow-auto'
+                : 'overflow-hidden'
+            } ${
               isHomeRoute
                 ? 'p-0'
                 : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`
