@@ -90,6 +90,16 @@ const ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): 
     formattedChunk = `\n${formattedChunk}`;
   }
 
+  // Add newline before double underscore (markdown bold with __)
+  // Check if chunk starts with __ and existing text doesn't end with newline
+  if (
+    formattedChunk.trimStart().startsWith('\u2014') &&
+    existingText &&
+    !existingText.endsWith('\n')
+  ) {
+    formattedChunk = `\n${formattedChunk}`;
+  }
+
   const trimmedChunk = formattedChunk.trimStart();
   if (!PHASE_HEADING_START_PATTERN.test(trimmedChunk)) {
     return formattedChunk;
