@@ -1,3 +1,8 @@
+// Prompt Library button Figma tokens
+:root {
+  --prompt-library-font-size: 14px;
+  --prompt-library-arrow-color: #46AFB8;
+}
 .home-page {
   --home-bg-stage-width: 1600px;
   --home-bg-stage-height: 1024px;
@@ -120,7 +125,8 @@
   --home-hero-subtitle-padding-bottom: 7px;
   --home-hero-subtitle-padding-bottom-sm: 5px;
   --home-prompt-link-size: 12px;
-  --home-prompt-link-size-sm: 13px;
+  --home-prompt-link-size-sm: 14px;
+  --prompt-library-arrow-color: #46AFB8;
   --home-prompt-link-padding-bottom: 8px;
   --home-pagination-radius: var(--radius-full);
   --home-feature-card-min-width: 324px;

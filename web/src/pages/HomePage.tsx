@@ -6,11 +6,12 @@ import {
   type DropdownOption,
 } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
-import { LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
+import { LuArrowRight, LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import { useCreateChatSession } from '../api/session-api';
 import BrainModelMenu from '../components/BrainModelMenu';
+import { ROUTE_PATHS } from '../router/routes';
 import '../styles/home-page.scss';
 
 import Stars from '/images/stars.svg';
@@ -272,6 +273,18 @@ const HomePage: React.FC = () => {
                 {current.headline}
               </Typography>
             </div>
+            <button
+              type="button"
+              className="home-prompt-link text-text-primary hover:text-text-primary inline-flex items-center gap-spacing-xs prompt-lib-text"
+              onClick={() => navigate(ROUTE_PATHS.PROMPT_LIBRARY)}
+            >
+              Prompt Library
+              <LuArrowRight
+                className="h-4 w-4"
+                style={{ color: 'var(--prompt-library-arrow-color)' }}
+                aria-hidden="true"
+              />
+            </button>
           </div>
         </header>
 
