@@ -17,5 +17,5 @@ data:
       VITE_KEYCLOAK_REALM: "${VITE_KEYCLOAK_REALM}",
       VITE_KEYCLOAK_CLIENT_ID: "${VITE_KEYCLOAK_CLIENT_ID}",
       VITE_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/auth/callback",
-      VITE_POST_LOGOUT_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/post-logout"
+      VITE_POST_LOGOUT_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/auth/logout"
     };
