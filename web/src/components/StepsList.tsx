@@ -173,7 +173,11 @@ const StepsList: FC<StepsListProps> = ({
         return (
           <StepAgent
             step={effectiveStep}
-            _onExploreMarketplace={() => setShowAgentMarketplace(true)}
+            committedAgent={step?.agent ?? null}
+            onSelectPendingAgent={(agent) => {
+              // Set the pending mapped agent so Save can commit it
+              setPendingMappedAgent(agent as StrategyFlowStep['agent']);
+            }}
           />
         );
       case 'users':
@@ -220,7 +224,7 @@ const StepsList: FC<StepsListProps> = ({
 
     if (hasPendingAgentSelection && assignedAgentName && stepName) {
       window.dispatchEvent(
-        new CustomEvent('step-agent-assigned-local-chat', {
+        new CustomEvent('step-agent-assigned-stream', {
           detail: {
             stepName,
             agentName: assignedAgentName,
@@ -240,42 +244,13 @@ const StepsList: FC<StepsListProps> = ({
     setContentProps,
   ]);
 
-  const handleMapAgentFromMarketplace = useCallback(
-    (agent: StrategyFlowStep['agent']) => {
-      const stepId = step?.id;
-      if (stepId) {
-        const assignedAgentName = agent?.name?.trim();
-        const stepName = (overviewFormData.stepName || getStepDisplayTitle(step)).trim();
-
-        updateDocument((prev) => ({
-          ...prev,
-          steps: prev.steps.map((s) =>
-            s.id === stepId
-              ? {
-                  ...s,
-                  agent,
-                  status: agent ? 'ready' : s.status,
-                }
-              : s
-          ),
-        }));
-
-        if (assignedAgentName && stepName) {
-          // Dispatch event so the app-level chat panel (single session) renders assistant message
-          window.dispatchEvent(
-            new CustomEvent('step-agent-assigned-stream', {
-              detail: { stepName, agentName: assignedAgentName },
-            })
-          );
-        }
-      }
-
-      // keep pending state for UI until panel closes
-      setPendingMappedAgent(agent);
-      setShowAgentMarketplace(false);
-    },
-    [step, overviewFormData, updateDocument]
-  );
+  const handleMapAgentFromMarketplace = useCallback((agent: StrategyFlowStep['agent']) => {
+    // Instead of mutating the flow document immediately,
+    // just set it as pending and hide the marketplace view.
+    // Saving the panel will actually apply mapping.
+    setPendingMappedAgent(agent);
+    setShowAgentMarketplace(false);
+  }, []);
 
   const handleStepsListDragStart = useCallback(
     (e: React.PointerEvent) => {

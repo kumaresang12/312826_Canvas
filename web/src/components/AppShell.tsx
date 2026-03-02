@@ -203,13 +203,18 @@ const AppShellInner: React.FC = () => {
       const agentName = detail?.agentName?.trim();
       if (!stepName || !agentName) return;
 
-      // Render assistant-style mapping message so it appears as an assistant bubble
-      addAssistantMessageOnly(`Agent ${agentName} has been mapped to ${stepName}`);
+      // Instead of relying on addAssistantMessageOnly which creates the bubble,
+      // dispatch to the 'step-agent-assigned-stream' event that ChatPanel uses to render a simple grey bubble
+      window.dispatchEvent(
+        new CustomEvent('step-agent-assigned-stream', {
+          detail: { stepName, agentName },
+        })
+      );
     };
 
     window.addEventListener('step-agent-assigned-local-chat', handler);
     return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
-  }, [addUserMessageOnly]);
+  }, []);
 
   // Resume session if we have a sessionId from location state
   useEffect(() => {
