@@ -1,5 +1,5 @@
 import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
@@ -112,9 +112,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
-  const [customEventMessages, setCustomEventMessages] = useState<{ id: string; content: string }[]>(
-    []
-  );
+  const [customEventMessages, setCustomEventMessages] = useState<
+    { id: string; content: string; timestamp: number }[]
+  >([]);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -329,7 +329,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!content) return;
 
       // Add a local left-side bubble for this event (keeps it visually distinct from normal chat messages)
-      setCustomEventMessages((prev) => [...prev, { id: `evt-${Date.now()}`, content }]);
+      setCustomEventMessages((prev) => [
+        ...prev,
+        { id: `evt-${Date.now()}`, content, timestamp: Date.now() },
+      ]);
 
       // NOTE: We no longer append to session via onAddUserMessageOnly or onAddAssistantMessageOnly
       // so it *only* displays as the custom left-side gray bubble instead of appearing again as a normal chat message.
@@ -928,6 +931,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     );
   };
 
+  // Memoize the combined and sorted list of messages
+  const allMessages = useMemo(() => {
+    const standardMsgs = messages.map((m) => ({
+      type: 'standard' as const,
+      data: m,
+      ts:
+        m.timestamp instanceof Date ? m.timestamp.getTime() : new Date(m.timestamp || 0).getTime(),
+    }));
+    const customMsgs = customEventMessages.map((m) => ({
+      type: 'custom' as const,
+      data: m,
+      ts: m.timestamp,
+    }));
+    return [...standardMsgs, ...customMsgs].sort((a, b) => a.ts - b.ts);
+  }, [messages, customEventMessages]);
+
   // Get header title
   const headerTitle = 'Chat';
 
@@ -964,20 +983,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <div className="app-chat__messages-loading">
             <EllipseLoader size={102} speed={2} />
           </div>
-        ) : messages.length > 0 || customEventMessages.length > 0 ? (
+        ) : allMessages.length > 0 ? (
           <>
-            {messages.map(renderMessage)}
-            {customEventMessages.map((m) => (
-              <div
-                key={m.id}
-                className="app-chat__message app-chat__message--user app-chat__message--user-left app-chat__message--custom-event"
-                role="article"
-              >
-                <div className="app-chat__message-content">
-                  <MarkdownRenderer content={m.content} />
+            {allMessages.map((item) =>
+              item.type === 'standard' ? (
+                renderMessage(item.data)
+              ) : (
+                <div
+                  key={item.data.id}
+                  className="app-chat__message app-chat__message--user app-chat__message--user-left"
+                  role="article"
+                >
+                  <p className="app-chat__message-text">{item.data.content}</p>
                 </div>
-              </div>
-            ))}
+              )
+            )}
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
             {(activeStreamsProp > 0 || isThinkingFromTools) && (
               <div
