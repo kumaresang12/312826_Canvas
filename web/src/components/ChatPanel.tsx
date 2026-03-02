@@ -83,7 +83,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
-  onAddAssistantMessageOnly,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -113,6 +112,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
+  const [customEventMessages, setCustomEventMessages] = useState<{ id: string; content: string }[]>(
+    []
+  );
+
+  // Auto-remove custom event messages after 12 seconds to keep the chat tidy
+  useEffect(() => {
+    if (customEventMessages.length === 0) return undefined;
+    const idsToClear = customEventMessages.map((m) => m.id);
+    const timers = idsToClear.map((id) =>
+      window.setTimeout(() => {
+        setCustomEventMessages((prev) => prev.filter((pm) => pm.id !== id));
+      }, 12000)
+    );
+    return () => timers.forEach((t) => clearTimeout(t));
+  }, [customEventMessages]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -313,18 +327,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Listen for step-agent-assigned-stream events and render a hard-coded assistant message (no API)
   useEffect(() => {
+    // Maintain a small local queue of custom event messages that render as left-side bubbles
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string }>).detail;
+      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string; message?: string }>)
+        .detail;
       const stepName = detail?.stepName?.trim();
       const agentName = detail?.agentName?.trim();
-      if (!stepName || !agentName) return;
+      const rawMessage = detail?.message?.trim();
+      const content =
+        rawMessage ||
+        (agentName && stepName ? `Agent ${agentName} has been mapped to ${stepName}` : '');
+      if (!content) return;
 
-      const content = `Agent ${agentName} has been mapped to ${stepName}`;
+      // Add a local left-side bubble for this event (keeps it visually distinct from normal chat messages)
+      setCustomEventMessages((prev) => [...prev, { id: `evt-${Date.now()}`, content }]);
 
-      // Render as assistant message locally without streaming or API calls
-      if (onAddAssistantMessageOnly) {
-        onAddAssistantMessageOnly(content);
-      } else if (onAddUserMessageOnly) {
+      // Also keep existing behaviour where we append to session messages when helpers are present
+
+      if (onAddUserMessageOnly) {
         // Fallback: add as user message if assistant helper isn't available
         onAddUserMessageOnly(content);
       }
@@ -332,7 +352,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
     window.addEventListener('step-agent-assigned-stream', handler);
     return () => window.removeEventListener('step-agent-assigned-stream', handler);
-  }, [onAddAssistantMessageOnly, onAddUserMessageOnly]);
+  }, [onAddUserMessageOnly]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
 
@@ -961,6 +981,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           </div>
         ) : messages.length > 0 ? (
           <>
+            {customEventMessages.map((m) => (
+              <div
+                key={m.id}
+                className="app-chat__message app-chat__message--user app-chat__message--user-left app-chat__message--custom-event"
+                role="article"
+              >
+                <p className="app-chat__message-text">{m.content}</p>
+              </div>
+            ))}
             {messages.map(renderMessage)}
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
             {(activeStreamsProp > 0 || isThinkingFromTools) && (

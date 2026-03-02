@@ -172,6 +172,22 @@
   gap:10px !important;
 }
 
+/* Ensure custom event bubbles look like the user's grey bubble but on the left */
+.app-chat__message--custom-event .app-chat__message-text {
+  background: var(--color-bg-muted) !important;
+  color: var(--color-text-secondary) !important;
+  padding: var(--spacing-chat-message-padding-y) var(--spacing-chat-message-padding-x) !important;
+  border-radius: var(--radius-md) !important;
+  display: inline-block;
+  max-width: 72%;
+  box-shadow: none;
+}
+
+/* Slight spacing tweak so the left user-style bubble sits close to the left edge */
+.app-chat__message--user-left.app-chat__message--custom-event {
+  padding-left: 0;
+}
+
 /* Markdown Content Styles */
 
 

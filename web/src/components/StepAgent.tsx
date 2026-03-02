@@ -813,7 +813,11 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
           if (assignedAgentName && stepName) {
             window.dispatchEvent(
               new CustomEvent('step-agent-assigned-stream', {
-                detail: { stepName, agentName: assignedAgentName },
+                detail: {
+                  stepName,
+                  agentName: assignedAgentName,
+                  message: `Agent ${assignedAgentName} has been mapped to ${stepName}`,
+                },
               })
             );
           }
