@@ -1,5 +1,5 @@
 import { Typography } from '@reinvention-ai/canvas-core';
-import React from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX, BsXCircle } from 'react-icons/bs';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info';
@@ -35,15 +35,36 @@ const Toast: React.FC<ToastProps> = ({
 }) => {
   const [visible, setVisible] = React.useState(true);
   const styles = variantStyles[variant];
+  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     setVisible(false);
+    // Clear timeout if manually closed
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
     try {
       onClose();
     } catch (err) {
       console.error(err);
     }
-  };
+  }, [onClose]);
+
+  // Auto-dismiss after 3 seconds (3000ms)
+  useEffect(() => {
+    timeoutRef.current = setTimeout(() => {
+      handleClose();
+    }, 3000);
+
+    // Cleanup timeout on unmount
+    return () => {
+      if (timeoutRef.current) {
+        clearTimeout(timeoutRef.current);
+        timeoutRef.current = null;
+      }
+    };
+  }, [handleClose]);
 
   if (!visible) return null;
 
