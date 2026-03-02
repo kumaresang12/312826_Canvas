@@ -3,9 +3,10 @@ import React from 'react';
 import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'react-icons/ai';
 
 import { useAuth } from '../auth/hooks/useAuth';
+import { img } from '../utils/assets';
 
-const AVATAR_IMAGE = './images/user_avatar.svg';
-const ELLIPSE_BORDER_IMAGE = './images/user-ellipse.svg';
+const AVATAR_IMAGE = img('user_avatar.svg');
+const ELLIPSE_BORDER_IMAGE = img('user-ellipse.svg');
 
 interface UserMenuProps {
   position: { x: number; y: number };

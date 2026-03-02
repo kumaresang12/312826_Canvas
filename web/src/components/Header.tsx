@@ -2,8 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 
 import { ROUTE_PATHS } from '../router/routes';
-
-import Logo from './images/reinventLogo.svg';
+import { img } from '../utils/assets';
 
 interface HeaderProps {
   isFixed?: boolean;
@@ -36,7 +35,7 @@ const Header: React.FC<HeaderProps> = ({
       <div className={containerClassName}>
         {showLogo ? (
           <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
-            <img src={Logo} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />
+            <img src={img('reinventLogo.svg')} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />
             <span className="text-[var(--font-size-h3)] font-normal text-text-primary">
               <span className="font-semibold">RE</span>INVENTION.AI
             </span>

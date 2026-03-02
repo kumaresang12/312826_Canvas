@@ -5,6 +5,7 @@ import { Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/hooks/useAuth';
 import Loader from '../components/Loader';
 import { ROUTE_PATHS } from '../router/routes';
+import { img } from '../utils/assets';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -58,7 +59,7 @@ const LoginPage: React.FC = () => {
 
                 <div className="absolute -right-8 -top-2 text-primary">
                   <img
-                    src="/images/re-ai-stars.svg"
+                    src={img('re-ai-stars.svg')}
                     alt=""
                     className="svg-icon"
                     width={20}

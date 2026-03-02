@@ -3,15 +3,16 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdClose, MdDescription, MdOpenInFull, MdRefresh } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
-const JOURNEY_PREVIEW_ICON = './images/journey-preview.svg';
-const JOURNEY_ROUTE_ICON = './images/journey-route.svg';
-
 import { useGetJourneyDetails } from '../api/session-api';
 import { useConversationTitle } from '../contexts/ConversationTitleContext';
 import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
+import { img } from '../utils/assets';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
+
+const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
+const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import ErrorState from './ErrorState';
@@ -44,10 +45,10 @@ type DocTab = { id: string; title: string; isMarketplace?: boolean };
 type ViewTab = 'journey-canvas' | 'preview';
 
 const TOPBAR_ACTIONS = [
-  { key: 'save', src: '/images/journey-save.svg', ariaLabel: 'Save' },
-  { key: 'users', src: '/images/journey-users.svg', ariaLabel: 'Users' },
-  { key: 'share', src: '/images/journey-share.svg', ariaLabel: 'Share' },
-  { key: 'download', src: '/images/journey-download.svg', ariaLabel: 'Download' },
+  { key: 'save', src: img('journey-save.svg'), ariaLabel: 'Save' },
+  { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
+  { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
+  { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
 ] as const;
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;

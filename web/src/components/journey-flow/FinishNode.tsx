@@ -1,7 +1,9 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React from 'react';
 
-const JOURNEY_STOP_ICON = './images/journey-stop.svg';
+import { img } from '../../utils/assets';
+
+const JOURNEY_STOP_ICON = img('journey-stop.svg');
 
 /**
  * Finish node: journey-stop.svg, ends the flow. Has target handle on the left.

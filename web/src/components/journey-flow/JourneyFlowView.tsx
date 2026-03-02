@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useStrategyFlowStore } from '../../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../../contexts/RightPanelContext';
 import { useStepProgress } from '../../contexts/StepProgressContext';
+import { img } from '../../utils/assets';
 import {
   addStepAtEnd,
   copyStep,
@@ -38,8 +39,8 @@ import StepNode from './StepNode';
 
 import '@xyflow/react/dist/style.css';
 
-const JOURNEY_LOADER_BG = './images/journey-loader-text.svg';
-const JOURNEY_HEXAGON_ICON = './images/journey-hexagon.svg';
+const JOURNEY_LOADER_BG = img('journey-loader-text.svg');
+const JOURNEY_HEXAGON_ICON = img('journey-hexagon.svg');
 
 const nodeTypes: NodeTypes = {
   stepNode: StepNode as NodeTypes['stepNode'],

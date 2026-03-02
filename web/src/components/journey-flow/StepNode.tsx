@@ -3,10 +3,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdCheck, MdChevronRight, MdMoreVert, MdPriorityHigh } from 'react-icons/md';
 
 import { useRightPanel } from '../../contexts/RightPanelContext';
+import { img } from '../../utils/assets';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
 
-const JOURNEY_STEPS_ICON = './images/journey-steps.svg';
+const JOURNEY_STEPS_ICON = img('journey-steps.svg');
 
 const STEP_MENU_OPTIONS = [
   { key: 'open', label: 'Open' },

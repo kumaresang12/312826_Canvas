@@ -6,9 +6,10 @@ import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import folderCheckIcon from '../icons/folder-check.svg';
 import { ROUTE_PATHS } from '../router/routes';
+import { img } from '../utils/assets';
 
-const AVATAR_IMAGE = './images/user_avatar.svg';
-const ELLIPSE_BORDER_IMAGE = './images/user-ellipse.svg';
+const AVATAR_IMAGE = img('user_avatar.svg');
+const ELLIPSE_BORDER_IMAGE = img('user-ellipse.svg');
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
@@ -49,14 +50,14 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const location = useLocation();
 
   const menuItems = [
-    { id: 'New Chat', label: 'New Chat', iconSrc: './images/star.svg' },
-    { id: 'Dashboard', label: 'Dashboard', iconSrc: './images/home.svg' },
-    { id: 'Worklist', label: 'Worklist', iconSrc: './images/clipboard.svg' },
-    // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
-    // { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
-    // { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
-    { id: 'Marketplace', label: 'Marketplace', iconSrc: './images/grid.svg' },
-    { id: 'Collection', label: 'Collection', iconSrc: './images/menu-collection.svg' },
+    { id: 'New Chat', label: 'New Chat', iconSrc: img('star.svg') },
+    { id: 'Dashboard', label: 'Dashboard', iconSrc: img('home.svg') },
+    { id: 'Worklist', label: 'Worklist', iconSrc: img('clipboard.svg') },
+    // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
+    // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
+    // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
+    { id: 'Marketplace', label: 'Marketplace', iconSrc: img('grid.svg') },
+    { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
   const handleToggle = () => {
@@ -497,7 +498,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
         aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
       >
         <img
-          src="/images/side-navbar-arrow.svg"
+          src={img('side-navbar-arrow.svg')}
           alt=""
           aria-hidden
           className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? 'scale-x-[-1]' : ''}`}
