@@ -371,6 +371,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           return;
         }
       }
+
+      // Restrict ```xml pattern in chat box (always blocked)
+      const tripleBacktickXmlRegex = /```\s*xml/i;
+      if (tripleBacktickXmlRegex.test(inputText)) {
+        setToolLockToast({
+          title: 'Pattern not allowed',
+          message: 'The ```xml pattern is not allowed in chat messages.',
+        });
+        return;
+      }
+
+      // Restrict '''xml pattern in chat box, but allow if it contains <metadata>
+      // This exception is intentional: '''xml blocks with <metadata> are used for form submissions
+      const tripleQuoteXmlRegex = /'''\s*xml/i;
+      if (tripleQuoteXmlRegex.test(inputText)) {
+        // Check if the content between '''xml and closing ''' contains <metadata>
+        const tripleQuoteMatch = inputText.match(/'''\s*xml([\s\S]*?)'''/i);
+        const hasMetadata = tripleQuoteMatch && /<metadata>/i.test(tripleQuoteMatch[1]);
+
+        if (!hasMetadata) {
+          setToolLockToast({
+            title: 'Pattern not allowed',
+            message:
+              "The '''xml pattern is not allowed in chat messages unless it contains <metadata>.",
+          });
+          return;
+        }
+      }
+
       await onSendMessage(inputText.trim());
       setInputText('');
       return;
@@ -544,16 +573,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     <span className="fileBubble__name">{f.fileName}</span>
                     {f.uploading ? (
                       <span className="fileBubble__status">Capturing...</span>
-                    ) : f.objectPath ? (
-                      <a
-                        href={`${API_BASE_URL}/v1/artifact/download/${encodeURIComponent(f.objectPath)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="fileBubble__link"
-                      >
-                        {getFileTypeLabel(f.fileName.split('.').pop() || '')} • clickable
-                      </a>
                     ) : (
+                      /* ) : f.objectPath ? (
+                        <a
+                          href={`${API_BASE_URL}/v1/artifact/download/${encodeURIComponent(f.objectPath)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="fileBubble__link"
+                        >
+                          {getFileTypeLabel(f.fileName.split('.').pop() || '')} • clickable
+                        </a>
+                      ) : ( */
                       <span className="fileBubble__type">
                         {getFileTypeLabel(f.fileName.split('.').pop() || '')}
                       </span>

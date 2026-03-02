@@ -67,8 +67,17 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
     <div className="flex flex-col gap-4">
       {/* Project Name */}
       <div className="flex flex-col">
-        <label htmlFor="project-name" className="text-xs text-zinc-500 mb-1">
-          Project Name
+        <label htmlFor="project-name" className="text-xs text-zinc-500 mb-1 whitespace-nowrap">
+          Project Name{' '}
+          <span
+            title="Required to save project"
+            aria-hidden
+            className="text-black align-middle relative top-0.5"
+          >
+            {' '}
+            *
+          </span>
+          <span className="sr-only"> (required)</span>
         </label>
         <input
           id="project-name"
@@ -76,6 +85,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           value={projectName}
           onChange={(e) => onProjectNameChange?.(e.target.value)}
           placeholder="Enter project name"
+          required
+          aria-required="true"
           className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
             errors.projectName
               ? 'border-red-400 focus:ring-red-300'
@@ -89,8 +100,20 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
 
       {/* Description */}
       <div className="flex flex-col">
-        <label htmlFor="project-description" className="text-xs text-zinc-500 mb-1">
-          Description
+        <label
+          htmlFor="project-description"
+          className="text-xs text-zinc-500 mb-1 whitespace-nowrap"
+        >
+          Description{' '}
+          <span
+            title="Required to save project"
+            aria-hidden
+            className="text-black align-middle relative top-0.5"
+          >
+            {' '}
+            *
+          </span>
+          <span className="sr-only"> (required)</span>
         </label>
         <textarea
           id="project-description"
@@ -98,6 +121,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           onChange={(e) => onDescriptionChange?.(e.target.value)}
           placeholder="Enter project description"
           rows={3}
+          required
+          aria-required="true"
           className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none ${
             errors.description
               ? 'border-red-400 focus:ring-red-300'
