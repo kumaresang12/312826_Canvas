@@ -43,12 +43,11 @@ type DocTab = { id: string; title: string; isMarketplace?: boolean };
 type ViewTab = 'journey-canvas' | 'preview';
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
-const BOTTOM_PANEL_HEIGHT_MIN_VH = 20;
-const BOTTOM_PANEL_HEIGHT_MAX_VH = 35;
+const BOTTOM_PANEL_HEIGHT_MIN_VH = 35;
+const BOTTOM_PANEL_HEIGHT_MAX_VH = 75;
 
 const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
-/** In Preview mode, content panel defaults to 75% of canvas and is resizable via drag. */
-const CONTENT_PANEL_HEIGHT_PREVIEW_DEFAULT_VH = 75;
+/** In Preview mode, content panel opens at min height (35vh) and can be extended up to 75vh via drag. */
 const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
 const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
 
@@ -466,7 +465,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           if (toPreview) {
                             setViewTab('journey-canvas');
                             setContentPanelOnly(true);
-                            setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_PREVIEW_DEFAULT_VH);
+                            setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
                           } else {
                             setContentPanelOnly(false);
                             setViewTab('journey-canvas');
@@ -474,6 +473,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         }}
                         onShare={handleShare}
                         onOpenProjectConfig={() => setShowProjectConfiguration(true)}
+                        onStepNodeClick={() => setContentPanelOnly(true)}
                       />
                       {/* Project Configuration Panel */}
                       {showProjectConfiguration && (
@@ -503,7 +503,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                 onPointerDown={handleContentPanelDrag}
                                 className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
                               />
-                              <div className="flex flex-col flex-1 min-h-0 pt-3">
+                                <div className="flex flex-col flex-1 min-h-0 pt-3">
                                 <div className="flex items-center justify-between shrink-0 px-4 py-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
                                   <div className="flex items-center gap-2">
                                     <MdDescription
@@ -518,6 +518,14 @@ const Canvas: React.FC<CanvasProps> = ({
                                       Content
                                     </Typography>
                                   </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => setContentPanelOnly(false)}
+                                    aria-label="Close content panel"
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
+                                  >
+                                    <MdClose className="w-5 h-5" aria-hidden />
+                                  </button>
                                 </div>
                                 <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
                                   <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
