@@ -122,6 +122,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
         }}
       >
+        <div className="journey-flow-step-node__box-inner">
         {/* Top-center circle: vertical connection point, half above box edge */}
         <svg
           className="journey-flow-step-node__top-circle"
@@ -214,10 +215,11 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           src={iconSrc}
           alt=""
           className="journey-flow-step-node__icon svg-icon"
-          width={20}
-          height={20}
+          width={36}
+          height={36}
           aria-hidden
         />
+        </div>
       </div>
       <div className="journey-flow-step-node__label-below-wrap">
         <div className="journey-flow-step-node__label-below">
