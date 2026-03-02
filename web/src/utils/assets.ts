@@ -39,3 +39,20 @@ export function img(filename: string): string {
   const cleanFilename = filename.replace(/^\/?(images\/)?/, '');
   return getAssetUrl(`images/${cleanFilename}`);
 }
+
+/**
+ * Get the full URL for a route path, including the base path.
+ * Use this when doing window.location navigation (e.g., window.location.replace())
+ * instead of React Router navigation.
+ * @param routePath - Route path (e.g., '/home')
+ * @returns Full URL with base path prepended (e.g., '/riai/canvas-web/home')
+ */
+export function getRouteUrl(routePath: string): string {
+  // Remove leading slash from route path
+  const cleanPath = routePath.replace(/^\/+/, '');
+  // Ensure BASE_URL ends with a slash
+  const base = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
+  return `${base}${cleanPath}`;
+}

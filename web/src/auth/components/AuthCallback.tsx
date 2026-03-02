@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { ROUTE_PATHS } from '../../router/routes';
+import { getRouteUrl } from '../../utils/assets';
 import { isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
 import { exchangeCodeForTokens } from '../services/KeycloakAPI';
 import { clearPKCEParams, retrievePKCEParams, validateState } from '../utils/pkce';
@@ -21,7 +22,7 @@ export const AuthCallback: React.FC = () => {
     if (isUserAuthenticated()) {
       // Clear any stale PKCE params before redirecting
       clearPKCEParams();
-      window.location.replace(ROUTE_PATHS.HOME);
+      window.location.replace(getRouteUrl(ROUTE_PATHS.HOME));
       return;
     }
 
@@ -122,7 +123,7 @@ export const AuthCallback: React.FC = () => {
       console.info('[AuthCallback] Redirecting to:', redirectPath);
 
       // Force a page reload to ensure AuthProvider re-initializes with new tokens
-      window.location.replace(redirectPath);
+      window.location.replace(getRouteUrl(redirectPath));
     } catch (error) {
       console.error('[AuthCallback] Error:', error);
       const errorMessage = error instanceof Error ? error.message : 'Authentication failed';
