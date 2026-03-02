@@ -342,12 +342,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       // Add a local left-side bubble for this event (keeps it visually distinct from normal chat messages)
       setCustomEventMessages((prev) => [...prev, { id: `evt-${Date.now()}`, content }]);
 
-      // Also keep existing behaviour where we append to session messages when helpers are present
-
-      if (onAddUserMessageOnly) {
-        // Fallback: add as user message if assistant helper isn't available
-        onAddUserMessageOnly(content);
-      }
+      // NOTE: We no longer append to session via onAddUserMessageOnly or onAddAssistantMessageOnly
+      // so it *only* displays as the custom left-side gray bubble instead of appearing again as a normal chat message.
     };
 
     window.addEventListener('step-agent-assigned-stream', handler);
@@ -979,18 +975,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <div className="app-chat__messages-loading">
             <EllipseLoader size={102} speed={2} />
           </div>
-        ) : messages.length > 0 ? (
+        ) : messages.length > 0 || customEventMessages.length > 0 ? (
           <>
+            {messages.map(renderMessage)}
             {customEventMessages.map((m) => (
               <div
                 key={m.id}
                 className="app-chat__message app-chat__message--user app-chat__message--user-left app-chat__message--custom-event"
                 role="article"
               >
-                <p className="app-chat__message-text">{m.content}</p>
+                <div className="app-chat__message-content">
+                  <MarkdownRenderer content={m.content} />
+                </div>
               </div>
             ))}
-            {messages.map(renderMessage)}
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
             {(activeStreamsProp > 0 || isThinkingFromTools) && (
               <div

@@ -9,15 +9,18 @@ import {
   IoStar,
 } from 'react-icons/io5';
 
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import cpuChipIcon from '../icons/cpu-chip-02.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
-import { getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */
   step?: StrategyFlowStep | null;
-  _onExploreMarketplace?: () => void;
+  /** Called when a user selects an agent but hasn't saved yet (pending selection) */
+  onSelectPendingAgent?: (
+    agent: { name?: string; description?: string; category?: string } | null
+  ) => void;
+  /** The currently committed agent for the step (from store). Used to render committed vs pending state. */
+  committedAgent?: StrategyFlowStep['agent'] | null;
 }
 
 type AgentTab = 'profile' | 'configure';
@@ -192,7 +195,8 @@ const AgentCard: FC<{
   onMap?: () => void;
   isSelected: boolean;
   isMapped?: boolean;
-}> = ({ model, onOpen, onMap, isSelected, isMapped = false }) => {
+  isPending?: boolean;
+}> = ({ model, onOpen, onMap, isSelected, isMapped = false, isPending = false }) => {
   const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -254,10 +258,15 @@ const AgentCard: FC<{
                   </Typography>
                 </div>
                 <div className="flex items-center gap-spacing-sm sm:shrink-0">
-                  {isMapped ? (
+                  {isMapped || isPending ? (
                     <button
                       type="button"
-                      onClick={(e) => e.stopPropagation()}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (isPending && !isMapped) {
+                          onMap?.();
+                        }
+                      }}
                       className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
                     >
                       <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
@@ -310,10 +319,15 @@ const AgentCard: FC<{
             </div>
           </div>
           <div className="flex items-center gap-spacing-sm flex-shrink-0">
-            {isMapped ? (
+            {isMapped || isPending ? (
               <button
                 type="button"
-                onClick={(e) => e.stopPropagation()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  if (isPending && !isMapped) {
+                    onMap?.();
+                  }
+                }}
                 className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
               >
                 <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
@@ -709,7 +723,7 @@ const SimilarAgents: FC<{
   </div>
 );
 
-const StepAgent: FC<StepAgentProps> = ({ step }) => {
+const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAgent }) => {
   const agent = step?.agent;
   const stepStatus = typeof step?.status === 'string' ? step.status.trim().toLowerCase() : '';
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -723,7 +737,7 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
     [agent]
   );
 
-  const { updateDocument } = useStrategyFlowStore();
+  // Note: mapping to document is handled by StepsList via pending selection; no direct document updates here.
 
   useEffect(() => {
     setIsDetailOpen(false);
@@ -758,6 +772,14 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
         }}
         onTabChange={setActiveTab}
         onUse={() => {
+          // When Use This Agent is clicked in the details, make it a pending selection
+          const pending = {
+            name: (selectedSimilarAgent ?? model).name,
+            description: (selectedSimilarAgent ?? model).about,
+            category: (selectedSimilarAgent ?? model).badge,
+          };
+          if (onSelectPendingAgent) onSelectPendingAgent(pending);
+          // Close details and mark selected for UI
           if (stepId) {
             setSelectedStepIds((prev) => ({ ...prev, [stepId]: true }));
           }
@@ -770,6 +792,10 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
     );
   }
 
+  const committed = committedAgent ?? null;
+  const pendingAgent = agent ?? null;
+  const isPending = Boolean(pendingAgent && (!committed || committed?.name !== pendingAgent?.name));
+
   return (
     <div className="space-y-spacing-md">
       <AgentCard
@@ -778,8 +804,15 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
           setSelectedSimilarAgent(null);
           setIsDetailOpen(true);
         }}
+        onMap={() => {
+          if (isPending && onSelectPendingAgent) {
+            // Remove mapping action on a pending state should cancel the selection
+            onSelectPendingAgent(null);
+          }
+        }}
         isSelected={isSelected}
-        isMapped={Boolean(agent)}
+        isMapped={Boolean(committed)}
+        isPending={isPending}
       />
       <SimilarAgents
         onOpen={(agentModel) => {
@@ -788,39 +821,19 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
           setIsDetailOpen(true);
         }}
         onMap={(agentModel) => {
-          if (!stepId) return;
-          const assignedAgentName = agentModel.name?.trim();
-          const stepName = getStepDisplayTitle(step).trim();
-
-          updateDocument((prev) => {
-            if (!prev || !Array.isArray(prev.steps)) return prev as any;
-            const updatedSteps = prev.steps.map((s) =>
-              s.id === stepId
-                ? {
-                    ...s,
-                    agent: {
-                      name: agentModel.name,
-                      description: agentModel.about,
-                      category: agentModel.badge,
-                    },
-                    status: 'ready',
-                  }
-                : s
-            );
-            return { ...prev, steps: updatedSteps };
-          });
-
-          if (assignedAgentName && stepName) {
-            window.dispatchEvent(
-              new CustomEvent('step-agent-assigned-stream', {
-                detail: {
-                  stepName,
-                  agentName: assignedAgentName,
-                  message: `Agent ${assignedAgentName} has been mapped to ${stepName}`,
-                },
-              })
-            );
+          // Instead of mapping immediately, set a pending selection so Save can commit
+          const pending = {
+            name: agentModel.name,
+            description: agentModel.about,
+            category: agentModel.badge,
+          };
+          if (onSelectPendingAgent) {
+            onSelectPendingAgent(pending);
           }
+          // open details for confirmation
+          setSelectedSimilarAgent(agentModel);
+          setActiveTab('profile');
+          setIsDetailOpen(true);
         }}
       />
     </div>
