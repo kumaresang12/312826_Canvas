@@ -49,14 +49,14 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   const location = useLocation();
 
   const menuItems = [
-    { id: 'New Chat', label: 'New Chat', iconSrc: '/images/star.svg' },
-    { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
-    { id: 'Worklist', label: 'Worklist', iconSrc: '/images/clipboard.svg' },
+    { id: 'New Chat', label: 'New Chat', iconSrc: './images/star.svg' },
+    { id: 'Dashboard', label: 'Dashboard', iconSrc: './images/home.svg' },
+    { id: 'Worklist', label: 'Worklist', iconSrc: './images/clipboard.svg' },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
     // { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
     // { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
-    { id: 'Marketplace', label: 'Marketplace', iconSrc: '/images/grid.svg' },
-    { id: 'Collection', label: 'Collection', iconSrc: '/images/menu-collection.svg' },
+    { id: 'Marketplace', label: 'Marketplace', iconSrc: './images/grid.svg' },
+    { id: 'Collection', label: 'Collection', iconSrc: './images/menu-collection.svg' },
   ];
 
   const handleToggle = () => {
