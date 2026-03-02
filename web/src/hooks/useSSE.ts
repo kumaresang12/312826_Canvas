@@ -42,7 +42,9 @@ export interface UseSSEReturn {
   stopStream: () => void;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+import { getConfig } from '../config/runtime';
+
+const API_BASE_URL = getConfig('VITE_API_BASE_URL');
 
 // Gate mock streaming with environment variable
 // Defaults to false (real streaming) unless explicitly set to 'true'

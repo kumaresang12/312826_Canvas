@@ -7,6 +7,7 @@ import { useCallback } from 'react';
 
 import { getAccessToken } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
+import { getConfig } from '../config/runtime';
 import {
   isJourneyDetailsListResponse,
   journeyDetailsApiResponseToStrategyFlowDocument,
@@ -14,9 +15,9 @@ import {
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 
-// Set VITE_API_BASE_URL to the backend base URL (e.g. http://172.18.55.219:8000).
+// Get API base URL from runtime config (supports environment-specific deployment)
 // If unset, requests use relative /v1/* (Vite proxy can forward to backend).
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+export const API_BASE_URL = getConfig('VITE_API_BASE_URL');
 
 // ============================================================================
 // PROJECT API
