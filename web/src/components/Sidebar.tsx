@@ -7,8 +7,8 @@ import { useAuth } from '../auth/hooks/useAuth';
 import folderCheckIcon from '../icons/folder-check.svg';
 import { ROUTE_PATHS } from '../router/routes';
 
-const AVATAR_IMAGE = '/images/user_avatar.svg';
-const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
+const AVATAR_IMAGE = './images/user_avatar.svg';
+const ELLIPSE_BORDER_IMAGE = './images/user-ellipse.svg';
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;

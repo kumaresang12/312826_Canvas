@@ -4,8 +4,8 @@ import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'reac
 
 import { useAuth } from '../auth/hooks/useAuth';
 
-const AVATAR_IMAGE = '/images/user_avatar.svg';
-const ELLIPSE_BORDER_IMAGE = '/images/user-ellipse.svg';
+const AVATAR_IMAGE = './images/user_avatar.svg';
+const ELLIPSE_BORDER_IMAGE = './images/user-ellipse.svg';
 
 interface UserMenuProps {
   position: { x: number; y: number };

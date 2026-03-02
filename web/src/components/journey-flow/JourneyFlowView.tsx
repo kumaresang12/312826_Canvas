@@ -38,8 +38,8 @@ import StepNode from './StepNode';
 
 import '@xyflow/react/dist/style.css';
 
-const JOURNEY_LOADER_BG = '/images/journey-loader-text.svg';
-const JOURNEY_HEXAGON_ICON = '/images/journey-hexagon.svg';
+const JOURNEY_LOADER_BG = './images/journey-loader-text.svg';
+const JOURNEY_HEXAGON_ICON = './images/journey-hexagon.svg';
 
 const nodeTypes: NodeTypes = {
   stepNode: StepNode as NodeTypes['stepNode'],

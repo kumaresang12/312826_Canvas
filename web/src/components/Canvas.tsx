@@ -3,8 +3,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdClose, MdDescription, MdOpenInFull, MdRefresh } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
-const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
-const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
+const JOURNEY_PREVIEW_ICON = './images/journey-preview.svg';
+const JOURNEY_ROUTE_ICON = './images/journey-route.svg';
 
 import { useGetJourneyDetails } from '../api/session-api';
 import { useConversationTitle } from '../contexts/ConversationTitleContext';

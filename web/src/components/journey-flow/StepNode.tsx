@@ -6,7 +6,7 @@ import { useRightPanel } from '../../contexts/RightPanelContext';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
 
-const JOURNEY_STEPS_ICON = '/images/journey-steps.svg';
+const JOURNEY_STEPS_ICON = './images/journey-steps.svg';
 
 const STEP_MENU_OPTIONS = [
   { key: 'open', label: 'Open' },
