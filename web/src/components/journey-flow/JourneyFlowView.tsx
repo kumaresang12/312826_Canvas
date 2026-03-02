@@ -441,43 +441,33 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       const draggedStep = doc.steps.find((s) => s.id === stepId);
       if (!draggedStep) return;
 
-      // For linear flow: all step nodes are top-level (no phaseNode containers)
-      // Get all step nodes sorted by x-position to determine insertion point
       const stepNodes = nodes
         .filter((n) => n.type === 'stepNode' && n.id !== stepId)
-        .sort((a, b) => a.position.x - b.position.x) as Node[];
+        .sort((a, b) => a.position.x - b.position.x);
 
       const draggedX = draggedNode.position.x;
 
-      // Find the target index based on x-position
-      // Insert before the first step that's to the right of the dragged position
       let targetIndex = stepNodes.length;
       for (let i = 0; i < stepNodes.length; i++) {
-        const stepNode = stepNodes[i];
-        const stepX = stepNode.position.x;
-        // Use the midpoint between steps as the insertion boundary
+        const stepX = stepNodes[i].position.x;
         const midpoint =
           i > 0 ? (stepNodes[i - 1].position.x + stepX) / 2 : stepX - LINEAR_SLOT_WIDTH / 2;
-
         if (draggedX < midpoint) {
           targetIndex = i;
           break;
         }
       }
 
-      // Get the target step to determine phaseId (use the step at targetIndex, or fallback to dragged step's phaseId)
       let targetPhaseId: string;
       if (targetIndex < stepNodes.length) {
         const targetStepNode = stepNodes[targetIndex];
         const targetStep = doc.steps.find((s) => s.id === targetStepNode.id);
         targetPhaseId = targetStep?.phaseId ?? draggedStep.phaseId;
       } else if (stepNodes.length > 0) {
-        // Inserting at the end, use the last step's phaseId
         const lastStepNode = stepNodes[stepNodes.length - 1];
         const lastStep = doc.steps.find((s) => s.id === lastStepNode.id);
         targetPhaseId = lastStep?.phaseId ?? draggedStep.phaseId;
       } else {
-        // No other steps, use dragged step's phaseId
         targetPhaseId = draggedStep.phaseId;
       }
 
