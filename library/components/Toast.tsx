@@ -35,7 +35,7 @@ const Toast: React.FC<ToastProps> = ({
 }) => {
   const [visible, setVisible] = React.useState(true);
   const styles = variantStyles[variant];
-  const timeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleClose = useCallback(() => {
     setVisible(false);

@@ -383,6 +383,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       }
 
       // Restrict '''xml pattern in chat box, but allow if it contains <metadata>
+      // This exception is intentional: '''xml blocks with <metadata> are used for form submissions
       const tripleQuoteXmlRegex = /'''\s*xml/i;
       if (tripleQuoteXmlRegex.test(inputText)) {
         // Check if the content between '''xml and closing ''' contains <metadata>

@@ -77,6 +77,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             {' '}
             *
           </span>
+          <span className="sr-only"> (required)</span>
         </label>
         <input
           id="project-name"
@@ -84,6 +85,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           value={projectName}
           onChange={(e) => onProjectNameChange?.(e.target.value)}
           placeholder="Enter project name"
+          required
+          aria-required="true"
           className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
             errors.projectName
               ? 'border-red-400 focus:ring-red-300'
@@ -110,6 +113,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             {' '}
             *
           </span>
+          <span className="sr-only"> (required)</span>
         </label>
         <textarea
           id="project-description"
@@ -117,6 +121,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           onChange={(e) => onDescriptionChange?.(e.target.value)}
           placeholder="Enter project description"
           rows={3}
+          required
+          aria-required="true"
           className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none ${
             errors.description
               ? 'border-red-400 focus:ring-red-300'
