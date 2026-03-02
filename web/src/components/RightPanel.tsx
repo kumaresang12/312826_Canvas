@@ -32,6 +32,7 @@ interface RightPanelProps {
     onFailUploadStream?: () => void;
     onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
     onAddUserMessageOnly?: (content: string) => void;
+    onAddAssistantMessageOnly?: (content: string) => void;
   };
 }
 
@@ -76,6 +77,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onFailUploadStream={chatProps.onFailUploadStream}
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
+            onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
           />
         );
 

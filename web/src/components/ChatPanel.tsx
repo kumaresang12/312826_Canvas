@@ -83,6 +83,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  onAddAssistantMessageOnly,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -309,6 +310,29 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
     }
   }, [inputText]);
+
+  // Listen for step-agent-assigned-stream events and render a hard-coded assistant message (no API)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string }>).detail;
+      const stepName = detail?.stepName?.trim();
+      const agentName = detail?.agentName?.trim();
+      if (!stepName || !agentName) return;
+
+      const content = `Agent ${agentName} has been mapped to ${stepName}`;
+
+      // Render as assistant message locally without streaming or API calls
+      if (onAddAssistantMessageOnly) {
+        onAddAssistantMessageOnly(content);
+      } else if (onAddUserMessageOnly) {
+        // Fallback: add as user message if assistant helper isn't available
+        onAddUserMessageOnly(content);
+      }
+    };
+
+    window.addEventListener('step-agent-assigned-stream', handler);
+    return () => window.removeEventListener('step-agent-assigned-stream', handler);
+  }, [onAddAssistantMessageOnly, onAddUserMessageOnly]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
 

@@ -124,6 +124,7 @@ const AppShellInner: React.FC = () => {
     failUploadStream,
     appendPPTArtifactMessage,
     addUserMessageOnly,
+    addAssistantMessageOnly,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -202,9 +203,8 @@ const AppShellInner: React.FC = () => {
       const agentName = detail?.agentName?.trim();
       if (!stepName || !agentName) return;
 
-      addUserMessageOnly(
-        `Step ${stepName} has been assigned with ${agentName} agent successfully!`
-      );
+      // Render assistant-style mapping message so it appears as an assistant bubble
+      addAssistantMessageOnly(`Agent ${agentName} has been mapped to ${stepName}`);
     };
 
     window.addEventListener('step-agent-assigned-local-chat', handler);
@@ -314,6 +314,7 @@ const AppShellInner: React.FC = () => {
                 onFailUploadStream: failUploadStream,
                 onAppendPPTArtifact: appendPPTArtifactMessage,
                 onAddUserMessageOnly: addUserMessageOnly,
+                onAddAssistantMessageOnly: addAssistantMessageOnly,
               }}
             />
           )}

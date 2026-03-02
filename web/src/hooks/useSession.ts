@@ -143,6 +143,8 @@ interface UseSessionReturn {
   appendPPTArtifactMessage: (presignedUrl: string, key?: string) => void;
   /** Add a user message to chat without calling stream (e.g. for Generate PPT Yes flow) */
   addUserMessageOnly: (content: string) => void;
+  /** Add an assistant message to chat without calling stream (e.g. system/agent notifications) */
+  addAssistantMessageOnly: (content: string) => void;
 }
 
 /**
@@ -1383,6 +1385,30 @@ export const useSession = (): UseSessionReturn => {
     });
   }, []);
 
+  const addAssistantMessageOnly = useCallback((content: string) => {
+    if (!content.trim()) return;
+    const assistantMessage: ChatMessage = {
+      id: `assistant-${Date.now()}`,
+      role: 'assistant',
+      content: content.trim(),
+      parts: [
+        {
+          type: 'text',
+          value: content.trim(),
+        },
+      ],
+      timestamp: new Date(),
+      isFinal: true,
+      isStreaming: false,
+    };
+    setSession((prev) => {
+      if (!prev) return prev;
+      const updated = { ...prev, messages: [...prev.messages, assistantMessage] };
+      storeSessionData(updated.sessionId, updated);
+      return updated;
+    });
+  }, []);
+
   // Cleanup streaming on unmount or when sessionId actually changes (not just session object reference)
   const previousSessionIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -1681,5 +1707,6 @@ export const useSession = (): UseSessionReturn => {
     failUploadStream,
     appendPPTArtifactMessage,
     addUserMessageOnly,
+    addAssistantMessageOnly,
   };
 };

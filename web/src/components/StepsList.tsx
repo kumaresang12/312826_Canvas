@@ -240,10 +240,42 @@ const StepsList: FC<StepsListProps> = ({
     setContentProps,
   ]);
 
-  const handleMapAgentFromMarketplace = useCallback((agent: StrategyFlowStep['agent']) => {
-    setPendingMappedAgent(agent);
-    setShowAgentMarketplace(false);
-  }, []);
+  const handleMapAgentFromMarketplace = useCallback(
+    (agent: StrategyFlowStep['agent']) => {
+      const stepId = step?.id;
+      if (stepId) {
+        const assignedAgentName = agent?.name?.trim();
+        const stepName = (overviewFormData.stepName || getStepDisplayTitle(step)).trim();
+
+        updateDocument((prev) => ({
+          ...prev,
+          steps: prev.steps.map((s) =>
+            s.id === stepId
+              ? {
+                  ...s,
+                  agent,
+                  status: agent ? 'ready' : s.status,
+                }
+              : s
+          ),
+        }));
+
+        if (assignedAgentName && stepName) {
+          // Dispatch event so the app-level chat panel (single session) renders assistant message
+          window.dispatchEvent(
+            new CustomEvent('step-agent-assigned-stream', {
+              detail: { stepName, agentName: assignedAgentName },
+            })
+          );
+        }
+      }
+
+      // keep pending state for UI until panel closes
+      setPendingMappedAgent(agent);
+      setShowAgentMarketplace(false);
+    },
+    [step, overviewFormData, updateDocument]
+  );
 
   const handleStepsListDragStart = useCallback(
     (e: React.PointerEvent) => {

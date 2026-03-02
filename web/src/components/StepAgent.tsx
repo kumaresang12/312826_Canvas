@@ -1,10 +1,18 @@
-import { Button, IconButton, Typography } from '@reinvention-ai/canvas-core';
+import { IconButton, Typography } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react';
 import { HiOutlineChartBar } from 'react-icons/hi';
-import { IoArrowBackOutline, IoCheckmarkCircle, IoEyeOutline, IoStar } from 'react-icons/io5';
+import {
+  IoArrowBackOutline,
+  IoCheckmarkCircle,
+  IoEyeOutline,
+  IoLink,
+  IoStar,
+} from 'react-icons/io5';
 
+import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import cpuChipIcon from '../icons/cpu-chip-02.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
+import { getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */
@@ -178,11 +186,13 @@ const AgentIcon: FC = () => (
   </div>
 );
 
-const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boolean }> = ({
-  model,
-  onOpen,
-  isSelected,
-}) => {
+const AgentCard: FC<{
+  model: AgentViewModel;
+  onOpen: () => void;
+  onMap?: () => void;
+  isSelected: boolean;
+  isMapped?: boolean;
+}> = ({ model, onOpen, onMap, isSelected, isMapped = false }) => {
   const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -243,17 +253,43 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
                     Per Month
                   </Typography>
                 </div>
-                <div className="flex h-spacing-xl w-spacing-xl items-center justify-center self-center rounded-md border border-border-default bg-bg-default text-text-secondary sm:h-spacing-xxl sm:w-spacing-xxl">
-                  <IconButton
-                    icon={IoEyeOutline}
-                    aria-label="Open details"
-                    size="sm"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      onOpen();
-                    }}
-                    className="flex h-spacing-md w-spacing-md items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
-                  />
+                <div className="flex items-center gap-spacing-sm sm:shrink-0">
+                  {isMapped ? (
+                    <button
+                      type="button"
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+                    >
+                      <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+                      Remove Mapping
+                    </button>
+                  ) : (
+                    onMap && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onMap();
+                        }}
+                        className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+                      >
+                        <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+                        Map Agent
+                      </button>
+                    )
+                  )}
+                  <div className="h-10 w-10 flex items-center justify-center rounded-md border border-border-default bg-bg-default text-text-secondary">
+                    <IconButton
+                      icon={IoEyeOutline}
+                      aria-label="Open details"
+                      size="sm"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onOpen();
+                      }}
+                      className="h-6 w-6 flex items-center justify-center rounded text-text-secondary transition hover:bg-bg-hover"
+                    />
+                  </div>
                 </div>
               </div>
             </div>
@@ -273,17 +309,43 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
               <AgentRating value={model.ratingDisplay} />
             </div>
           </div>
-          <div className="flex h-spacing-xl w-spacing-xl items-center justify-center flex-shrink-0 rounded-md border border-border-default bg-bg-default text-text-secondary">
-            <IconButton
-              icon={IoEyeOutline}
-              aria-label="Open details"
-              size="sm"
-              onClick={(event) => {
-                event.stopPropagation();
-                onOpen();
-              }}
-              className="flex h-spacing-md w-spacing-md items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
-            />
+          <div className="flex items-center gap-spacing-sm flex-shrink-0">
+            {isMapped ? (
+              <button
+                type="button"
+                onClick={(e) => e.stopPropagation()}
+                className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+              >
+                <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+                Remove Mapping
+              </button>
+            ) : (
+              onMap && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onMap();
+                  }}
+                  className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+                >
+                  <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+                  Map Agent
+                </button>
+              )
+            )}
+            <div className="h-10 w-10 flex items-center justify-center rounded-md border border-border-default bg-bg-default text-text-secondary">
+              <IconButton
+                icon={IoEyeOutline}
+                aria-label="Open details"
+                size="sm"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onOpen();
+                }}
+                className="h-6 w-6 flex items-center justify-center rounded text-text-secondary transition hover:bg-bg-hover"
+              />
+            </div>
           </div>
         </div>
       )}
@@ -293,8 +355,9 @@ const AgentCard: FC<{ model: AgentViewModel; onOpen: () => void; isSelected: boo
 
 const AgentDetailsHeader: FC<{
   onClose: () => void;
-  onUse: () => void;
-}> = ({ onClose, onUse }) => (
+  title?: string;
+  subtitle?: string;
+}> = ({ onClose, title = 'Mapped Agent Details', subtitle = 'Define the next action' }) => (
   <div className="border-b border-border-muted px-spacing-md py-spacing-md sm:px-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-spacing-sm">
@@ -303,23 +366,16 @@ const AgentDetailsHeader: FC<{
           aria-label="Back to agent card"
           size="sm"
           onClick={onClose}
-          className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
+          className="h-10 w-10 flex items-center justify-center rounded-md text-text-secondary transition hover:bg-bg-hover"
         />
         <div>
-          <p className="text-h3 font-semibold text-text-primary text-left">Mapped Agent Details</p>
-          <p className="text-body-sm text-text-secondary text-left">Define the next action</p>
+          <p className="text-h3 font-semibold text-text-primary text-left">{title}</p>
+          <p className="text-body-sm text-text-secondary text-left">{subtitle}</p>
         </div>
       </div>
       <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center">
         {/* Explore action moved to StepsList header */}
-        <Button
-          variant="primary"
-          size="sm"
-          className="w-full sm:w-auto !rounded-sm"
-          onClick={onUse}
-        >
-          Use This Agent
-        </Button>
+        <div />
       </div>
     </div>
   </div>
@@ -364,13 +420,22 @@ const AgentSummaryCard: FC<{ model: AgentViewModel; onMapAgent?: () => void }> =
             Per Month
           </Typography>
         </div>
-        <button
-          type="button"
-          onClick={onMapAgent}
-          className="inline-flex h-10 items-center justify-start rounded bg-[#35aab4] px-4 text-white text-xs font-medium font-['Inter'] transition hover:opacity-90"
-        >
-          Map Agent
-        </button>
+        {onMapAgent && (
+          <div className="ml-2">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onMapAgent();
+              }}
+              className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+            >
+              <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+              Use This Agent
+            </button>
+          </div>
+        )}
+        <div />
       </div>
     </div>
   </div>
@@ -532,9 +597,11 @@ const AgentDetails: FC<{
   onClose: () => void;
   onTabChange: (tab: AgentTab) => void;
   onUse: () => void;
-}> = ({ model, activeTab, onClose, onTabChange, onUse }) => (
+  headerTitle?: string;
+  headerSubtitle?: string;
+}> = ({ model, activeTab, onClose, onTabChange, onUse, headerTitle, headerSubtitle }) => (
   <div className="rounded-md border border-border-default bg-bg-elevated shadow-sm">
-    <AgentDetailsHeader onClose={onClose} onUse={onUse} />
+    <AgentDetailsHeader onClose={onClose} title={headerTitle} subtitle={headerSubtitle} />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
       <AgentSummaryCard model={model} onMapAgent={onUse} />
       <div className="mt-spacing-md">
@@ -622,12 +689,21 @@ const SIMILAR_AGENTS: AgentViewModel[] = [
   },
 ];
 
-const SimilarAgents: FC = () => (
+const SimilarAgents: FC<{
+  onMap?: (agent: AgentViewModel) => void;
+  onOpen?: (agent: AgentViewModel) => void;
+}> = ({ onMap, onOpen }) => (
   <div className="mt-spacing-lg">
     <p className="mb-spacing-md text-body-md text-text-secondary">Similar Agents</p>
     <div className="grid gap-spacing-md grid-cols-1 sm:grid-cols-2">
       {SIMILAR_AGENTS.map((agent) => (
-        <AgentCard key={agent.name} model={agent} onOpen={() => {}} isSelected={false} />
+        <AgentCard
+          key={agent.name}
+          model={agent}
+          onOpen={() => onOpen?.(agent)}
+          onMap={() => onMap?.(agent)}
+          isSelected={false}
+        />
       ))}
     </div>
   </div>
@@ -639,6 +715,7 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [activeTab, setActiveTab] = useState<AgentTab>('profile');
   const [selectedStepIds, setSelectedStepIds] = useState<Record<string, boolean>>({});
+  const [selectedSimilarAgent, setSelectedSimilarAgent] = useState<AgentViewModel | null>(null);
   const stepId = step?.id;
   const isSelected = Boolean(stepId && selectedStepIds[stepId]);
   const model = useMemo(
@@ -646,9 +723,12 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
     [agent]
   );
 
+  const { updateDocument } = useStrategyFlowStore();
+
   useEffect(() => {
     setIsDetailOpen(false);
     setActiveTab('profile');
+    setSelectedSimilarAgent(null);
   }, [stepId]);
 
   if (!step) {
@@ -670,24 +750,75 @@ const StepAgent: FC<StepAgentProps> = ({ step }) => {
   if (isDetailOpen) {
     return (
       <AgentDetails
-        model={model}
+        model={selectedSimilarAgent ?? model}
         activeTab={activeTab}
-        onClose={() => setIsDetailOpen(false)}
+        onClose={() => {
+          setIsDetailOpen(false);
+          setSelectedSimilarAgent(null);
+        }}
         onTabChange={setActiveTab}
         onUse={() => {
           if (stepId) {
             setSelectedStepIds((prev) => ({ ...prev, [stepId]: true }));
           }
           setIsDetailOpen(false);
+          setSelectedSimilarAgent(null);
         }}
+        headerTitle={selectedSimilarAgent ? 'Agent Details' : undefined}
+        headerSubtitle={selectedSimilarAgent ? 'View agent profile and configuration' : undefined}
       />
     );
   }
 
   return (
     <div className="space-y-spacing-md">
-      <AgentCard model={model} onOpen={() => setIsDetailOpen(true)} isSelected={isSelected} />
-      <SimilarAgents />
+      <AgentCard
+        model={model}
+        onOpen={() => {
+          setSelectedSimilarAgent(null);
+          setIsDetailOpen(true);
+        }}
+        isSelected={isSelected}
+        isMapped={Boolean(agent)}
+      />
+      <SimilarAgents
+        onOpen={(agentModel) => {
+          setSelectedSimilarAgent(agentModel);
+          setActiveTab('profile');
+          setIsDetailOpen(true);
+        }}
+        onMap={(agentModel) => {
+          if (!stepId) return;
+          const assignedAgentName = agentModel.name?.trim();
+          const stepName = getStepDisplayTitle(step).trim();
+
+          updateDocument((prev) => {
+            if (!prev || !Array.isArray(prev.steps)) return prev as any;
+            const updatedSteps = prev.steps.map((s) =>
+              s.id === stepId
+                ? {
+                    ...s,
+                    agent: {
+                      name: agentModel.name,
+                      description: agentModel.about,
+                      category: agentModel.badge,
+                    },
+                    status: 'ready',
+                  }
+                : s
+            );
+            return { ...prev, steps: updatedSteps };
+          });
+
+          if (assignedAgentName && stepName) {
+            window.dispatchEvent(
+              new CustomEvent('step-agent-assigned-stream', {
+                detail: { stepName, agentName: assignedAgentName },
+              })
+            );
+          }
+        }}
+      />
     </div>
   );
 };
