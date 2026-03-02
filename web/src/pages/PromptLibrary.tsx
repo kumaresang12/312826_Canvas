@@ -11,7 +11,7 @@ import '../styles/prompt-library.scss';
 type PromptLibraryItem = {
   id: number;
   title: string;
-  category: 'CALS / Sales' | 'Consulting' | 'Solutioning' | 'Multi-Service Delivery';
+  category: 'CALs' | 'Sales' | 'Multi-Service Delivery' | 'Operations';
 };
 
 type PromptTab = 'ALL' | PromptLibraryItem['category'];
@@ -19,58 +19,77 @@ type PromptTab = 'ALL' | PromptLibraryItem['category'];
 const promptLibraryData: PromptLibraryItem[] = [
   {
     id: 1,
-    title: 'Identifies stalled accounts and recommends growth plays',
-    category: 'CALS / Sales',
+    title:
+      'Identifies high-propensity accounts and whitespace opportunities, recommending next-best sales plays based on client signals, install base, and spend patterns.',
+    category: 'Sales',
   },
   {
     id: 2,
-    title: 'Translates technology into client-specific executive outcomes',
-    category: 'Solutioning',
+    title:
+      'Converts a sales opportunity into an executive-ready value narrative with quantified ROI, business outcomes, and tailored messaging for CFO/CTO stakeholders.',
+    category: 'Sales',
   },
   {
     id: 3,
-    title: 'Defines a multi-year reinvention roadmap for the accounts',
-    category: 'Consulting',
+    title:
+      'Produces a deal-specific win strategy with battlecards, differentiators, objection handling, and "why us/why now" positioning to improve win probability.',
+    category: 'Sales',
   },
   {
     id: 4,
-    title: 'Identifies stalled accounts and recommends growth plays',
-    category: 'Multi-Service Delivery',
+    title:
+      "Cost & Productivity pitch to reimagine the client's value chain and unlock 360 degree value (cost, productivity, people, sustainability).",
+    category: 'CALs',
   },
   {
     id: 5,
-    title: 'Tracks signals to surface reinvention opportunities early',
-    category: 'CALS / Sales',
+    title:
+      'Transformation Strategy & Integrated Roadmap to align leaders on a bold reinvention ambition and an integrated transformation plan for specific business area.',
+    category: 'CALs',
   },
   {
     id: 6,
-    title: 'Defines a multi-year reinvention roadmap for the accounts',
-    category: 'Solutioning',
+    title:
+      'Client-ready Engagement Proposal (RFI/RFP response) to define the solution, scope, timeline, resourcing, deliverables, and pricing articulating values.',
+    category: 'CALs',
   },
   {
     id: 7,
-    title: 'Translates technology into client-specific executive outcomes',
-    category: 'Consulting',
+    title:
+      'Rehost applications by migrating servers to a target (often cloud) environment without changing the architecture.',
+    category: 'Multi-Service Delivery',
   },
   {
     id: 8,
-    title: 'Tracks signals to surface reinvention opportunities early',
+    title: 'Standard agile approach to deliver custom software so teams can run iterative sprints.',
     category: 'Multi-Service Delivery',
   },
   {
     id: 9,
-    title: 'Defines a multi-year reinvention roadmap for the accounts',
+    title: 'Standard stage-gated delivery approach for a D365 ERP implementation.',
     category: 'Multi-Service Delivery',
+  },
+  {
+    id: 10,
+    title:
+      'Defining a Continuous Threat Exposure Management (CTEM) program to continuously find, validate, prioritize, and remediate attacker-reachable exposures.',
+    category: 'Operations',
+  },
+  {
+    id: 11,
+    title:
+      'Reinvent operations across managed services using GenAI and hyperautomation plus data-driven process reinvention to boost productivity.',
+    category: 'Operations',
+  },
+  {
+    id: 12,
+    title:
+      'Operations Managed Services approach to transition into steady-state managed services with strong governance and risk control.',
+    category: 'Operations',
   },
 ];
 
-const tabs: PromptTab[] = [
-  'ALL',
-  'CALS / Sales',
-  'Consulting',
-  'Solutioning',
-  'Multi-Service Delivery',
-];
+const tabs: PromptTab[] = ['ALL', 'CALs', 'Sales', 'Multi-Service Delivery', 'Operations'];
 
 const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
@@ -80,12 +99,12 @@ const PromptLibrary: React.FC = () => {
   const tabCounts = React.useMemo(() => {
     return {
       ALL: promptLibraryData.length,
-      'CALS / Sales': promptLibraryData.filter((item) => item.category === 'CALS / Sales').length,
-      Consulting: promptLibraryData.filter((item) => item.category === 'Consulting').length,
-      Solutioning: promptLibraryData.filter((item) => item.category === 'Solutioning').length,
+      CALs: promptLibraryData.filter((item) => item.category === 'CALs').length,
+      Sales: promptLibraryData.filter((item) => item.category === 'Sales').length,
       'Multi-Service Delivery': promptLibraryData.filter(
         (item) => item.category === 'Multi-Service Delivery'
       ).length,
+      Operations: promptLibraryData.filter((item) => item.category === 'Operations').length,
     } as Record<PromptTab, number>;
   }, []);
 
@@ -121,7 +140,9 @@ const PromptLibrary: React.FC = () => {
             </Typography>
           </div>
 
-          <div className="prompt-library-toolbar mt-spacing-md">
+          <div className="prompt-library-title-divider" aria-hidden="true" />
+
+          <div className="prompt-library-toolbar mt-spacing-lg">
             <label htmlFor="prompt-library-search" className="prompt-library-search-field">
               <LuSearch className="prompt-library-search-icon" aria-hidden="true" />
               <input
@@ -161,6 +182,8 @@ const PromptLibrary: React.FC = () => {
             </button>
           ))}
         </section>
+
+        <div className="prompt-library-tabs-divider" aria-hidden="true" />
 
         <section className="prompt-library-grid" aria-label="Prompt cards">
           {filteredPrompts.map((prompt) => (

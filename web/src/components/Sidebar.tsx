@@ -57,6 +57,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       setActiveItem('NewChat');
       return;
     }
+    if (pathname === ROUTE_PATHS.PROMPT_LIBRARY) {
+      setActiveItem('');
+      return;
+    }
     if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
       setActiveItem('Marketplace');
     }
