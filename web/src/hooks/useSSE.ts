@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken } from '../auth/authUtils';
+import { getConfig } from '../config/runtime';
 
 export interface SSEMessage {
   type:
@@ -41,8 +42,6 @@ export interface UseSSEReturn {
   startStream: (userMessage: string) => void;
   stopStream: () => void;
 }
-
-import { getConfig } from '../config/runtime';
 
 const API_BASE_URL = getConfig('VITE_API_BASE_URL');
 
