@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { getAccessToken } from '../auth/authUtils';
 
 export interface SSEMessage {
