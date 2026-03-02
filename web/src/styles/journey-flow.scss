@@ -484,7 +484,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 /* Badge above top-right of step box: green tick (completed) or orange (current step from Step: N_started) */
 .journey-flow-step-node__badge {
   position: absolute;
-  top: -6px;
+  top: -12px;
   right: -6px;
   width: 22px;
   height: 22px;
