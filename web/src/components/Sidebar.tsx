@@ -224,6 +224,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               role="menuitem"
               tabIndex={0}
+              title={isCollapsed ? item.label : undefined}
               aria-current={activeItem === item.id ? 'page' : undefined}
               data-active={activeItem === item.id}
               className={`

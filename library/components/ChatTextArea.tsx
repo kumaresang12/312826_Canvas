@@ -233,7 +233,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       size={buttonSize}
                       variant={buttonVariant}
                       shape="circle"
-                      className={btn.className || buttonClassName}
+                      className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
                       disabled={auxiliaryDisabled}
                     />
                   ))}
@@ -269,7 +269,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       size={buttonSize}
                       variant={buttonVariant}
                       shape="circle"
-                      className={btn.className || buttonClassName}
+                      className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
                       disabled={auxiliaryDisabled}
                     />
                   ))}
@@ -303,7 +303,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     size={buttonSize}
                     variant={buttonVariant}
                     shape="circle"
-                    className={btn.className || buttonClassName}
+                    className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
                     disabled={auxiliaryDisabled}
                   />
                 ))}
@@ -359,7 +359,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     size={buttonSize}
                     variant={buttonVariant}
                     shape="circle"
-                    className={btn.className || buttonClassName}
+                    className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
                     disabled={auxiliaryDisabled}
                   />
                 ))}

@@ -395,6 +395,10 @@ const HomePage: React.FC = () => {
                   icon: LuPlus,
                   ariaLabel: 'Attach file',
                   onClick: handleFileUploadClick,
+                  className:
+                    homeSelectedFiles.length > 0
+                      ? '!ring-0 !ring-offset-0 focus:!ring-0 focus:!ring-offset-0 focus-visible:!ring-0 focus-visible:!ring-offset-0'
+                      : undefined,
                 },
                 {
                   icon: LuMic,

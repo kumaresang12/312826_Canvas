@@ -359,6 +359,18 @@ $journey-flow-step-label-color: var(--color-text-primary);
   border-color: #27D58F;
 }
 
+/* Failed step: inner box border with red (e.g. step1_failed, 2_failed, failed) */
+.journey-flow-step-node--failed .journey-flow-step-node__box {
+  border-width: 2px;
+  border-color: var(--color-error, #dc2626);
+}
+
+/* Not ready / Agent missing: step box border red to match badge */
+.journey-flow-step-node--not-ready .journey-flow-step-node__box {
+  border-width: 2px;
+  border-color: var(--color-error, #dc2626) !important;
+}
+
 /* Selected step: box keeps green border, same stroke for consistency with design */
 /* This rule must come after status rules to take precedence when a step is both selected and in a status */
 // .journey-flow-step-node--selected .journey-flow-step-node__box {
@@ -419,6 +431,16 @@ $journey-flow-step-label-color: var(--color-text-primary);
   fill: var(--color-warning); /* Match in-progress border color */
 }
 
+/* Failed step: red circle */
+.journey-flow-step-node--failed .journey-flow-step-node__top-circle circle {
+  fill: var(--color-error, #dc2626);
+}
+
+/* Not ready / Agent missing: red circle */
+.journey-flow-step-node--not-ready .journey-flow-step-node__top-circle circle {
+  fill: var(--color-error, #dc2626);
+}
+
 /* Selected step: green circle (takes precedence) */
 // .journey-flow-step-node--selected .journey-flow-step-node__top-circle circle {
 //   fill: #27D58F; /* Match selected border color */
@@ -460,6 +482,47 @@ $journey-flow-step-label-color: var(--color-text-primary);
   z-index: 2;
   box-shadow: var(--shadow-sm);
   flex-shrink: 0;
+  /* Prevent Tailwind/global styles from overriding badge colors */
+  border: none;
+  box-sizing: border-box;
+}
+
+/* Tooltip anchored above the status badge: boxed style (background, border) – position top only */
+.journey-flow-step-node__badge-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+  z-index: 10;
+  box-shadow: var(--shadow-sm);
+}
+
+.journey-flow-step-node__badge:hover .journey-flow-step-node__badge-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* SVG badge icons (e.g. readyforexecution, agent) – render white on colored badge */
+.journey-flow-step-node__badge-icon {
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.journey-flow-step-node__badge-icon--white {
+  filter: brightness(0) invert(1);
 }
 
 .journey-flow-step-node__badge--completed {
@@ -476,9 +539,19 @@ $journey-flow-step-label-color: var(--color-text-primary);
   background: var(--color-warning, #f59e0b);
 }
 
-/* Not ready: no agent mapped - orange exclamation */
+/* Not ready: no agent mapped - red (Agent Missing). !important to override Tailwind/global border and background */
 .journey-flow-step-node__badge--not-ready {
-  background: var(--color-warning, #f59e0b);
+  background: var(--color-error, #dc2626) !important;
+  background-color: var(--color-error, #dc2626) !important;
+  color: var(--color-white) !important;
+  border: none !important;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Failed: execution failed - red exclamation */
+.journey-flow-step-node__badge--failed {
+  background: var(--color-error, #dc2626);
+  color: var(--color-white);
 }
 
 /* Legacy: Orange badge for step that received Step: N_started (in progress) */
