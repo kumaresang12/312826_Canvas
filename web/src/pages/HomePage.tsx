@@ -12,8 +12,8 @@ import { useNavigate } from 'react-router-dom';
 import { useCreateChatSession } from '../api/session-api';
 import BrainModelMenu from '../components/BrainModelMenu';
 
-import HomeBg from './images/home-bg.svg';
-import Stars from './images/stars.svg';
+import HomeBg from '/images/home-bg.svg';
+import Stars from '/images/stars.svg';
 
 // Tailwind 'md' breakpoint
 const BREAKPOINT_MD = 768;
