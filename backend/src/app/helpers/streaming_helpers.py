@@ -13,15 +13,47 @@ from app.helpers.utils import parse_metadata_block
 
 # Default icon filenames (used as fallback if Icons folder isn't available).
 DEFAULT_STEP_ICON_FILENAMES: list[str] = [
-    "compass.svg",
-    "code-circle.svg",
-    "clipboard.svg",
-    "lightbulb.svg",
-    "search.svg",
-    "journey-rocket.svg",
-    "journey-route.svg",
-    "journey-steps.svg",
-    "journey-users.svg",
+    "Icons/agenda.svg",
+    "Icons/apps.svg",
+    "Icons/book.svg",
+    "Icons/brain.svg",
+    "Icons/calendar.svg",
+    "Icons/choice.svg",
+    "Icons/clipboard.svg",
+    "Icons/contract.svg",
+    "Icons/decrease_bar.svg",
+    "Icons/email.svg",
+    "Icons/fast time.svg",
+    "Icons/folder.svg",
+    "Icons/goal.svg",
+    "Icons/idea.svg",
+    "Icons/increase_bar.svg",
+    "Icons/laptop.svg",
+    "Icons/link.svg",
+    "Icons/medal.svg",
+    "Icons/money_bag.svg",
+    "Icons/network.svg",
+    "Icons/online_shop.svg",
+    "Icons/paper_plane.svg",
+    "Icons/person.svg",
+    "Icons/presentation.svg",
+    "Icons/profit.svg",
+    "Icons/puzzle.svg",
+    "Icons/recruitment.svg",
+    "Icons/rocket.svg",
+    "Icons/server.svg",
+    "Icons/setting.svg",
+    "Icons/shield.svg",
+    "Icons/shopping_bag.svg",
+    "Icons/smartphone.svg",
+    "Icons/speedometer.svg",
+    "Icons/target.svg",
+    "Icons/target_goal.svg",
+    "Icons/team.svg",
+    "Icons/time _is_money.svg",
+    "Icons/Vector.svg",
+    "Icons/web.svg",
+    "Icons/workflow.svg",
 ]
 
 
@@ -36,7 +68,7 @@ def _load_step_icon_filenames() -> list[str]:
         # the web icons live at: packages/canvas/web/public/images/Icons
         icons_dir = Path(__file__).resolve().parents[4] / "web" / "public" / "images" / "Icons"
         if icons_dir.exists() and icons_dir.is_dir():
-            files = [p.name for p in icons_dir.iterdir() if p.is_file() and p.suffix.lower() in {".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"}]
+            files = [f"Icons/{p.name}" for p in icons_dir.iterdir() if p.is_file() and p.suffix.lower() in {".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"}]
             if files:
                 # sort for stable ordering
                 return sorted(files)
