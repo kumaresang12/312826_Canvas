@@ -22,8 +22,11 @@
 export function getAssetUrl(path: string): string {
   // Remove leading slash if present
   const cleanPath = path.replace(/^\/+/, '');
-  // BASE_URL always ends with a slash when set
-  return `${import.meta.env.BASE_URL}${cleanPath}`;
+  // Ensure BASE_URL ends with a slash
+  const base = import.meta.env.BASE_URL.endsWith('/')
+    ? import.meta.env.BASE_URL
+    : `${import.meta.env.BASE_URL}/`;
+  return `${base}${cleanPath}`;
 }
 
 /**
