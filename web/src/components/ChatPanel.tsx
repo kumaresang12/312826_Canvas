@@ -71,7 +71,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isStreaming: isStreamingProp = false,
   activeStreams: activeStreamsProp = 0,
   onSendMessage,
-  onCloseChat,
+  // onCloseChat,
   onMetadataSubmit,
   projectId,
   chatSessionId,
@@ -116,17 +116,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     []
   );
 
-  // Auto-remove custom event messages after 12 seconds to keep the chat tidy
-  useEffect(() => {
-    if (customEventMessages.length === 0) return undefined;
-    const idsToClear = customEventMessages.map((m) => m.id);
-    const timers = idsToClear.map((id) =>
-      window.setTimeout(() => {
-        setCustomEventMessages((prev) => prev.filter((pm) => pm.id !== id));
-      }, 12000)
-    );
-    return () => timers.forEach((t) => clearTimeout(t));
-  }, [customEventMessages]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -225,9 +214,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // TODO: Implement refresh logic if needed
   };
 
-  const handleCloseChat = () => {
-    onCloseChat?.();
-  };
+  // const handleCloseChat = () => {
+  //   onCloseChat?.();
+  // };
 
   const handleFileUploadClick = () => {
     fileInputRef.current?.click();
