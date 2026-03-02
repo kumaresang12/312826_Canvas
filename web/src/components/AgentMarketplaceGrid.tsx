@@ -6,6 +6,7 @@ import { IoArrowBackOutline, IoEyeOutline, IoSearchOutline, IoStar } from 'react
 import { MdFilterList } from 'react-icons/md';
 
 import GridIcon from '../icons/grid-01.svg';
+import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
 type MarketplaceTabId = 'all' | 'tenants' | 'mine';
 type MarketplaceAgent = {
@@ -16,6 +17,8 @@ type MarketplaceAgent = {
   rating: number;
   isMine: boolean;
   price?: string;
+  model?: string;
+  type?: string;
 };
 type MarketplaceDetailsTab = 'profile' | 'configure';
 type PerformanceStat = {
@@ -38,8 +41,8 @@ type MarketplaceAgentDetails = {
 };
 
 const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string; count: number }[] = [
-  { id: 'all', label: 'All Agents', count: 6 },
-  { id: 'tenants', label: 'By Tenant', count: 4 },
+  { id: 'all', label: 'All Agents', count: 7 },
+  { id: 'tenants', label: 'By Tenant', count: 5 },
   { id: 'mine', label: 'Recommended', count: 2 },
 ];
 
@@ -97,6 +100,17 @@ const MARKETPLACE_AGENTS: MarketplaceAgent[] = [
     rating: 4.6,
     isMine: false,
     price: '$50.00',
+  },
+  {
+    id: 'universal-ai-agent',
+    name: 'Universal AI Agent',
+    description: 'Universal hyperscalar agent for broad enterprise workloads',
+    category: 'Hyperscalar',
+    rating: 4.9,
+    isMine: false,
+    price: 'FREE',
+    model: 'universal/ai-model',
+    type: 'hyperscalar',
   },
 ];
 
@@ -317,7 +331,8 @@ const MarketplaceDetailsPanel: FC<{
   activeTab: MarketplaceDetailsTab;
   onTabChange: (tab: MarketplaceDetailsTab) => void;
   onClose?: () => void;
-}> = ({ agent, details, activeTab, onTabChange, onClose }) => (
+  onUseAgent?: () => void;
+}> = ({ agent, details, activeTab, onTabChange, onClose, onUseAgent }) => (
   <div id={MARKETPLACE_AGENT_DETAILS_PANEL_ID} className="flex h-full flex-col bg-bg-default">
     {onClose && (
       <div className="border-b border-border-muted px-spacing-md py-spacing-md">
@@ -382,10 +397,12 @@ const MarketplaceDetailsPanel: FC<{
       </div>
       {onClose && (
         <div className="mt-spacing-lg flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
-          <Button variant="outlined" size="sm" className="w-full sm:w-auto" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" size="sm" className="w-full sm:w-auto !rounded-sm">
+          <Button
+            variant="primary"
+            size="sm"
+            className="w-full sm:w-auto !rounded-sm"
+            onClick={onUseAgent}
+          >
             Use This Agent
           </Button>
         </div>
@@ -485,9 +502,10 @@ const AgentMarketplaceCard: FC<{
 
 interface AgentMarketplaceGridProps {
   onBack: () => void;
+  onUseAgent?: (agent: StrategyFlowStep['agent']) => void;
 }
 
-const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack }) => {
+const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgent }) => {
   const [activeTab, setActiveTab] = useState<MarketplaceTabId>('all');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -548,6 +566,41 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack }) => {
     setIsDetailsOpen(true);
   };
   const handleCloseDetails = () => setIsDetailsOpen(false);
+  const handleUseSelectedAgent = () => {
+    if (!selectedAgent || !selectedDetails) return;
+
+    if (selectedAgent.model && selectedAgent.type) {
+      onUseAgent?.({
+        model: selectedAgent.model,
+        name: selectedAgent.name,
+        type: selectedAgent.type,
+      });
+
+      setIsDetailsOpen(false);
+      setActiveDetailTab('profile');
+      onBack();
+      return;
+    }
+
+    onUseAgent?.({
+      name: selectedAgent.name,
+      description: selectedAgent.description,
+      category: selectedAgent.category,
+      rating: selectedAgent.rating,
+      price: selectedAgent.price,
+      about: selectedDetails.about,
+      capabilities: selectedDetails.capabilities,
+      useCases: selectedDetails.useCases,
+      performanceStats: selectedDetails.performanceStats,
+      integrations: selectedDetails.integrations,
+      configureInputs: selectedDetails.configureInputs,
+      configureOutputs: selectedDetails.configureOutputs,
+    });
+
+    setIsDetailsOpen(false);
+    setActiveDetailTab('profile');
+    onBack();
+  };
 
   if (isExpanded) {
     return (
@@ -648,6 +701,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack }) => {
                 activeTab={activeDetailTab}
                 onTabChange={setActiveDetailTab}
                 onClose={handleCloseDetails}
+                onUseAgent={handleUseSelectedAgent}
               />
             </div>
           </div>
@@ -669,7 +723,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack }) => {
           />
           <div className="flex flex-row gap-2">
             <img src={GridIcon} alt="grid-icon" />
-            <p className="text-body-md text-text-primary">Marketplace</p>
+            <p className="text-body-md text-text-primary">Project Workspace</p>
           </div>
         </div>
         <div className="flex items-center gap-spacing-xs">
@@ -760,6 +814,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack }) => {
               activeTab={activeDetailTab}
               onTabChange={setActiveDetailTab}
               onClose={handleCloseDetails}
+              onUseAgent={handleUseSelectedAgent}
             />
           </div>
         </div>

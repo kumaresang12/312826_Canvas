@@ -74,12 +74,14 @@ function FitViewAfterLoad({
   nodeCount,
   phaseCount,
   firstPhaseHeight = 0,
+  phaseRightmost = 0,
 }: {
   nodeCount: number;
   phaseCount: number;
   firstPhaseHeight?: number;
+  phaseRightmost?: number;
 }) {
-  const { fitView, setViewport } = useReactFlow();
+  const { fitView, setViewport, getNodes } = useReactFlow();
   const prevCountRef = useRef(nodeCount);
   const hasAlignedPhasesRef = useRef(false);
 
@@ -88,13 +90,40 @@ function FitViewAfterLoad({
     if (nodeCount !== prevCountRef.current) {
       prevCountRef.current = nodeCount;
       const id = setTimeout(() => {
+        // If there are phases, compute a viewport that fits the horizontal
+        // span of nodes into the container width so the flow doesn't overflow.
         if (phaseCount > 0 && !hasAlignedPhasesRef.current) {
           hasAlignedPhasesRef.current = true;
-          setViewport({
-            x: INITIAL_VIEW_PADDING,
-            y: INITIAL_VIEW_PADDING,
-            zoom: 1,
-          });
+          try {
+            const nodes = (getNodes ? getNodes() : []) as Node[];
+            const container = document.querySelector('.journey-flow-view') as HTMLElement | null;
+            const containerWidth = container?.clientWidth ?? window.innerWidth;
+
+            if (nodes.length > 0) {
+              const xs = nodes.map((n) => n.position.x ?? 0);
+              const minX = Math.min(...xs);
+              const maxX = Math.max(
+                ...nodes.map(
+                  (n) =>
+                    (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH)
+                )
+              );
+              // Consider phase backgrounds rightmost extent as well so they don't overflow
+              const nodesWidth = Math.max(0, maxX - minX) + INITIAL_VIEW_PADDING * 2;
+              // Add padding on the right to mirror the initial left padding
+              const phaseWidth = Math.max(0, phaseRightmost) + INITIAL_VIEW_PADDING * 2;
+              const requiredWidth = Math.max(nodesWidth, phaseWidth);
+              const zoomForWidth = Math.max(
+                0.25,
+                Math.min(1, containerWidth / Math.max(1, requiredWidth))
+              );
+              setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: zoomForWidth });
+            } else {
+              setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
+            }
+          } catch {
+            setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
+          }
         } else {
           if (phaseCount === 0) hasAlignedPhasesRef.current = false;
           fitView({ padding: 0.2, maxZoom: 1, minZoom: 0.25, duration: 0 });
@@ -103,7 +132,7 @@ function FitViewAfterLoad({
       return () => clearTimeout(id);
     }
     return undefined;
-  }, [nodeCount, phaseCount, firstPhaseHeight, fitView, setViewport]);
+  }, [nodeCount, phaseCount, firstPhaseHeight, phaseRightmost, fitView, setViewport, getNodes]);
   return null;
 }
 
@@ -180,7 +209,7 @@ function PhaseBackgroundsPortal({
               left: p.x,
               top: p.y,
               width: p.width,
-              height: '75%',
+              height: p.height,
               ...bgStyle,
               borderRadius: 'var(--radius-lg)',
               pointerEvents: 'none',
@@ -252,6 +281,10 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     },
     [phaseLayerReady]
   );
+
+  // Rightmost extent of phase backgrounds (used to compute fit width)
+  const phaseRightmost =
+    phaseBackgrounds.length > 0 ? Math.max(...phaseBackgrounds.map((p) => p.x + p.width)) : 0;
 
   const handleNodeClick = useCallback(
     (_: React.MouseEvent, node: Node) => {
@@ -652,6 +685,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
             nodeCount={nodes.length}
             phaseCount={phaseBackgrounds.length}
             firstPhaseHeight={phaseBackgrounds[0]?.height}
+            phaseRightmost={phaseRightmost}
           />
           <FitViewWhenStepConfigOpened />
           <Background
@@ -666,7 +700,15 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
               ref={setPhaseLayerRef}
               className="journey-flow-phase-layer"
               aria-hidden
-              style={{ zIndex: -1 }}
+              style={{
+                zIndex: -1,
+                position: 'absolute',
+                left: 0,
+                top: 0,
+                width: '100%',
+                height: '100%',
+                overflow: 'hidden',
+              }}
             />
           )}
           <Controls showInteractive={false} />

@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
+import { useProjects } from '../contexts/ProjectsContext';
 import folderCheckIcon from '../icons/folder-check.svg';
 import { ROUTE_PATHS } from '../router/routes';
 
@@ -43,11 +44,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const projects = [
-    { project_id: '1', project_name: 'Nexas' },
-    { project_id: '2', project_name: 'British Telecom' },
-    { project_id: '3', project_name: 'Learning' },
-  ];
+  const { projects } = useProjects();
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
@@ -91,6 +88,11 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleMenuItemClick = (itemId: string) => {
+    if (isCollapsed) {
+      setIsCollapsed(false);
+      onToggle?.(false);
+    }
+
     setActiveItem(itemId);
 
     if (itemId === 'NewChat') {
@@ -149,21 +151,17 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [isCollapsed, listChatSessions]);
 
-  // Collapse sidebar when clicking outside (only when expanded)
+  // Collapse sidebar when base route changes (e.g. /home -> /playground/...); do not close on outside click
+  const prevBaseRouteRef = useRef<string | null>(null);
   useEffect(() => {
-    if (isCollapsed) return;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (sidebarRef.current && !sidebarRef.current.contains(target)) {
-        setIsCollapsed(true);
-        onToggle?.(true);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isCollapsed, onToggle]);
+    const baseRoute = pathname.split('/').filter(Boolean)[0] ?? '';
+    const prev = prevBaseRouteRef.current;
+    prevBaseRouteRef.current = baseRoute;
+    if (prev !== null && prev !== baseRoute) {
+      setIsCollapsed(true);
+      onToggle?.(true);
+    }
+  }, [pathname, onToggle]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {

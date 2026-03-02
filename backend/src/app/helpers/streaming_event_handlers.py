@@ -36,8 +36,8 @@ def _make_sse(event: Dict[str, Any]) -> str:
 
 def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
-    stream_start_event = {"type": "stream_start"}
-    events.append(_make_sse(stream_start_event))
+    # stream_start_event = {"type": "stream_start"}
+    # events.append(_make_sse(stream_start_event))
     # mark that a stream start was emitted
     state["stream_started"] = True
 

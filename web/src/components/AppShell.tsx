@@ -14,6 +14,7 @@ import { RightPanelProvider } from '../contexts/RightPanelContext';
 import { StepProgressProvider } from '../contexts/StepProgressContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
+import { ROUTE_PATHS } from '../router/routes';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 import {
   normalizeStrategyFlowDocument,
@@ -26,7 +27,6 @@ import Header from './Header';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
 import UserMenu from './UserMenu';
-import { ROUTE_PATHS } from '../router/routes';
 
 /**
  * Emits strategy flow from chat messages to the canvas channel.
@@ -180,6 +180,36 @@ const AppShellInner: React.FC = () => {
       }
     }
   }, [status, isLoading, session, initializeSession, location.state]);
+
+  // When project config is saved, send success message to chat (render in UI + stream API)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const message = (e as CustomEvent<{ message: string }>).detail?.message;
+      if (typeof message === 'string' && message.trim() && sendMessage) {
+        sendMessage(message.trim()).catch((err) => {
+          console.warn('[AppShell] project-saved-send-to-chat failed:', err);
+        });
+      }
+    };
+    window.addEventListener('project-saved-send-to-chat', handler);
+    return () => window.removeEventListener('project-saved-send-to-chat', handler);
+  }, [sendMessage]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string }>).detail;
+      const stepName = detail?.stepName?.trim();
+      const agentName = detail?.agentName?.trim();
+      if (!stepName || !agentName) return;
+
+      addUserMessageOnly(
+        `Step ${stepName} has been assigned with ${agentName} agent successfully!`
+      );
+    };
+
+    window.addEventListener('step-agent-assigned-local-chat', handler);
+    return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
+  }, [addUserMessageOnly]);
 
   // Resume session if we have a sessionId from location state
   useEffect(() => {

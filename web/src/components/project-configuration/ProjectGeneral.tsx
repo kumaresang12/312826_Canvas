@@ -1,6 +1,24 @@
 import type { FC } from 'react';
+import React, { useRef } from 'react';
 
 import calendarIcon from '../../icons/calendar.svg';
+
+/** DD/MM/YYYY -> YYYY-MM-DD for native date input */
+function toNativeDate(value: string): string {
+  if (!value || !/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(value.trim())) return '';
+  const [d, m, y] = value.trim().split('/').map(Number);
+  if (!d || !m || !y) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${y}-${pad(m)}-${pad(d)}`;
+}
+
+/** YYYY-MM-DD -> DD/MM/YYYY for display */
+function fromNativeDate(value: string): string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
+  const [y, m, d] = value.split('-').map(Number);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d)}/${pad(m)}/${y}`;
+}
 
 export interface ProjectGeneralErrors {
   projectName?: string;
@@ -32,6 +50,19 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
   onStartDateChange,
   onEndDateChange,
 }) => {
+  const startDateInputRef = useRef<HTMLInputElement>(null);
+  const endDateInputRef = useRef<HTMLInputElement>(null);
+
+  const openStartDatePicker = () => startDateInputRef.current?.showPicker?.();
+  const openEndDatePicker = () => endDateInputRef.current?.showPicker?.();
+
+  const onDateFieldKeyDown = (e: React.KeyboardEvent, open: () => void) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      open();
+    }
+  };
+
   return (
     <div className="flex flex-col gap-4">
       {/* Project Name */}
@@ -44,6 +75,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           type="text"
           value={projectName}
           onChange={(e) => onProjectNameChange?.(e.target.value)}
+          placeholder="Enter project name"
           className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
             errors.projectName
               ? 'border-red-400 focus:ring-red-300'
@@ -64,6 +96,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           id="project-description"
           value={description}
           onChange={(e) => onDescriptionChange?.(e.target.value)}
+          placeholder="Enter project description"
           rows={3}
           className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none ${
             errors.description
@@ -85,12 +118,23 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           </label>
           <div className="relative">
             <input
+              ref={startDateInputRef}
+              type="date"
+              aria-hidden
+              tabIndex={-1}
+              className="absolute opacity-0 w-0 h-0 pointer-events-none"
+              value={toNativeDate(startDate)}
+              onChange={(e) => onStartDateChange?.(fromNativeDate(e.target.value))}
+            />
+            <input
               id="start-date"
               type="text"
               value={startDate}
-              onChange={(e) => onStartDateChange?.(e.target.value)}
+              readOnly
               placeholder="DD/MM/YYYY"
-              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 ${
+              onClick={openStartDatePicker}
+              onKeyDown={(e) => onDateFieldKeyDown(e, openStartDatePicker)}
+              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer ${
                 errors.startDate
                   ? 'border-red-400 focus:ring-red-300'
                   : 'border-zinc-200 focus:ring-zinc-300'
@@ -115,12 +159,23 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           </label>
           <div className="relative">
             <input
+              ref={endDateInputRef}
+              type="date"
+              aria-hidden
+              tabIndex={-1}
+              className="absolute opacity-0 w-0 h-0 pointer-events-none"
+              value={toNativeDate(endDate)}
+              onChange={(e) => onEndDateChange?.(fromNativeDate(e.target.value))}
+            />
+            <input
               id="end-date"
               type="text"
               value={endDate}
-              onChange={(e) => onEndDateChange?.(e.target.value)}
+              readOnly
               placeholder="DD/MM/YYYY"
-              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 ${
+              onClick={openEndDatePicker}
+              onKeyDown={(e) => onDateFieldKeyDown(e, openEndDatePicker)}
+              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer ${
                 errors.endDate
                   ? 'border-red-400 focus:ring-red-300'
                   : 'border-zinc-200 focus:ring-zinc-300'

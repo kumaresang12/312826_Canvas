@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 
 import App from './App';
 import { AuthProvider } from './auth/context/AuthProvider';
+import { ProjectsProvider } from './contexts/ProjectsContext';
 import { ThemeProvider } from './theme';
 
 import './styles/index.scss';
@@ -59,7 +60,9 @@ if (rootElement) {
     <React.StrictMode>
       <ThemeProvider initialTenant="default" initialMode="light">
         <AuthProvider>
-          <App />
+          <ProjectsProvider>
+            <App />
+          </ProjectsProvider>
         </AuthProvider>
       </ThemeProvider>
     </React.StrictMode>

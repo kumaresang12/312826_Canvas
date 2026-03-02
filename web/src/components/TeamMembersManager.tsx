@@ -24,19 +24,13 @@ const AVAILABLE_USERS = [
 ];
 
 const AVATAR_STYLES: Record<string, string> = {
-  'current-user': 'bg-blue-100 border-blue-500 text-blue-900',
-  u1: 'bg-blue-100 border-blue-400 text-blue-900',
-  u2: 'bg-pink-100 border-pink-400 text-pink-900',
-  u3: 'bg-accent-teal-pale border-accent-teal text-text-primary',
-  u4: 'bg-warning-light border-warning text-warning-text',
-  u5: 'bg-info-light border-info text-info-text',
+  'current-user': 'bg-blue-100 outline-blue-400',
+  u1: 'bg-blue-100 outline-blue-400',
+  u2: 'bg-pink-100 outline-pink-400',
+  u3: 'bg-teal-100 outline-teal-400',
+  u4: 'bg-pink-100 outline-pink-300',
+  u5: 'bg-purple-100 outline-purple-300',
 };
-
-// Role options for non-owners (excludes Owner for selection - only logged-in user can be owner)
-const ROLE_OPTIONS: DropdownOption[] = [
-  { id: 'reviewer', label: 'Reviewer', value: 'Reviewer' },
-  { id: 'editor', label: 'Editor', value: 'Editor' },
-];
 
 // Owner role option for display in disabled dropdown
 const OWNER_ROLE_OPTION: DropdownOption = {
@@ -156,6 +150,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
     setSelectedUserIds([]);
   };
 
+  const handleRemoveMember = (memberId: string) => {
+    setTeamMembers((prev) => {
+      const updated = prev.filter((m) => m.id !== memberId);
+      onMembersChange?.(updated);
+      return updated;
+    });
+  };
+
   // Close dropdown when clicking outside
   useEffect(() => {
     if (!showAddUsers) return;
@@ -220,6 +222,39 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
           />
         </div>
 
+        {/* Added Members (non-owners) shown below search */}
+        {teamMembers.filter((m) => m.role !== 'Owner').length > 0 && (
+          <div className="flex flex-col gap-spacing-xs">
+            {teamMembers
+              .filter((m) => m.role !== 'Owner')
+              .map((member) => (
+                <div
+                  key={member.id}
+                  className="flex items-center justify-between rounded-md border border-border-default bg-bg-default px-spacing-sm py-spacing-xs"
+                >
+                  <div className="flex items-center gap-spacing-sm">
+                    <div
+                      className={`w-6 h-6 px-1.5 rounded-xl outline outline-1 outline-offset-[-1px] inline-flex flex-col justify-center items-center gap-2 ${getAvatarClasses(member.id)}`}
+                    >
+                      <div className="justify-start text-indigo-950 text-[10px] font-normal font-['Graphik'] leading-5">
+                        {getInitials(member.name)}
+                      </div>
+                    </div>
+                    <span className="text-body-sm text-text-primary">{member.name}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveMember(member.id)}
+                    className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none"
+                    aria-label={`Remove ${member.name}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+          </div>
+        )}
+
         {/* Available Users to Add */}
         {showAddUsers && (
           <div className="absolute top-full left-0 right-0 z-50 mt-1 border border-border-default rounded-lg bg-bg-default shadow-lg overflow-hidden">
@@ -257,13 +292,13 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                             aria-hidden="true"
                           />
                         )}
-                        <span
-                          className={`flex h-7 w-7 items-center justify-center rounded-full border text-body-xs font-medium ${getAvatarClasses(
-                            user.id
-                          )}`}
+                        <div
+                          className={`w-6 h-6 px-1.5 rounded-xl outline outline-1 outline-offset-[-1px] inline-flex flex-col justify-center items-center gap-2 ${getAvatarClasses(user.id)}`}
                         >
-                          {getInitials(user.name)}
-                        </span>
+                          <div className="justify-start text-indigo-950 text-[10px] font-normal font-['Graphik'] leading-5">
+                            {getInitials(user.name)}
+                          </div>
+                        </div>
                         <div className="flex flex-col">
                           <span className="text-body-sm text-text-primary">{user.name}</span>
                         </div>
@@ -296,38 +331,37 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
         )}
       </div>
 
-      {/* Team Members List */}
+      {/* Owner row */}
       <div className="flex flex-col gap-spacing-sm">
-        {teamMembers.map((member) => {
-          const isOwner = member.role === 'Owner';
-          return (
+        {teamMembers
+          .filter((m) => m.role === 'Owner')
+          .map((member) => (
             <div
               key={member.id}
               className="flex items-center justify-between rounded-md border border-border-default bg-bg-default px-spacing-md py-spacing-sm"
             >
               <div className="flex items-center gap-spacing-sm">
-                <span
-                  className={`flex h-8 w-8 items-center justify-center rounded-full border text-body-sm font-medium ${getAvatarClasses(
-                    member.id
-                  )}`}
+                <div
+                  className={`w-6 h-6 px-1.5 rounded-xl outline outline-1 outline-offset-[-1px] inline-flex flex-col justify-center items-center gap-2 ${getAvatarClasses(member.id)}`}
                 >
-                  {getInitials(member.name)}
-                </span>
+                  <div className="justify-start text-indigo-950 text-[10px] font-normal font-['Graphik'] leading-5">
+                    {getInitials(member.name)}
+                  </div>
+                </div>
                 <span className="text-body-md text-text-primary">{member.name}</span>
               </div>
               <div className="min-w-[140px]">
                 <Dropdown
-                  options={isOwner ? [OWNER_ROLE_OPTION] : ROLE_OPTIONS}
-                  value={member.role || 'Editor'}
+                  options={[OWNER_ROLE_OPTION]}
+                  value={member.role || 'Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
-                  disabled={isOwner}
+                  disabled={true}
                 />
               </div>
             </div>
-          );
-        })}
+          ))}
       </div>
     </div>
   );

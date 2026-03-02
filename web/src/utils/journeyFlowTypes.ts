@@ -58,7 +58,7 @@ export interface StrategyFlowStep {
   mapStepId?: string;
   hasActions?: boolean;
   layout?: StepLayout;
-  agent?: StrategyFlowStepAgent;
+  agent?: StrategyFlowStepAgent | null;
   users?: StrategyFlowStepUser[];
   documents?: StrategyFlowStepDocument[];
   /** Optional icon filename or path used for the step in the canvas (e.g. "compass.svg" or "/images/compass.svg"). */

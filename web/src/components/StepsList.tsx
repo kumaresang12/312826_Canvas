@@ -2,6 +2,7 @@ import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useProjects } from '../contexts/ProjectsContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
@@ -39,6 +40,7 @@ const StepsList: FC<StepsListProps> = ({
 }: StepsListProps) => {
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
+  const { hasCreatedProject } = useProjects();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
 
@@ -55,6 +57,9 @@ const StepsList: FC<StepsListProps> = ({
   );
   const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
   const [showAgentMarketplace, setShowAgentMarketplace] = useState(false);
+  const [pendingMappedAgent, setPendingMappedAgent] = useState<
+    StrategyFlowStep['agent'] | undefined
+  >(undefined);
 
   useEffect(() => {
     if (step) {
@@ -66,11 +71,22 @@ const StepsList: FC<StepsListProps> = ({
         selectedFile: null,
       });
       setStepUsers(step.users ?? []);
+      setPendingMappedAgent(undefined);
     } else {
       setOverviewFormData(getInitialStepOverviewFormData());
       setStepUsers([]);
+      setPendingMappedAgent(undefined);
     }
   }, [step]);
+
+  const effectiveStep = useMemo(() => {
+    if (!step) return null;
+    if (pendingMappedAgent === undefined) return step;
+    return {
+      ...step,
+      agent: pendingMappedAgent,
+    };
+  }, [step, pendingMappedAgent]);
 
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
@@ -155,7 +171,10 @@ const StepsList: FC<StepsListProps> = ({
         );
       case 'agent':
         return (
-          <StepAgent step={step} _onExploreMarketplace={() => setShowAgentMarketplace(true)} />
+          <StepAgent
+            step={effectiveStep}
+            _onExploreMarketplace={() => setShowAgentMarketplace(true)}
+          />
         );
       case 'users':
         return (
@@ -175,6 +194,12 @@ const StepsList: FC<StepsListProps> = ({
     const stepId = step?.id;
     if (!stepId) return;
 
+    const hasPendingAgentSelection = pendingMappedAgent !== undefined;
+    const resolvedAgent = hasPendingAgentSelection ? pendingMappedAgent : (step.agent ?? null);
+    const nextStatus = resolvedAgent ? 'ready' : 'review';
+    const assignedAgentName = resolvedAgent?.name?.trim();
+    const stepName = (overviewFormData.stepName || getStepDisplayTitle(step)).trim();
+
     updateDocument((prev) => ({
       ...prev,
       steps: prev.steps.map((s) =>
@@ -186,11 +211,39 @@ const StepsList: FC<StepsListProps> = ({
               stepType: overviewFormData.stepType,
               mapStepId: overviewFormData.mappedStepId,
               users: stepUsers ?? [],
+              agent: resolvedAgent,
+              status: nextStatus,
             }
           : s
       ),
     }));
-  }, [step?.id, overviewFormData, stepUsers, updateDocument]);
+
+    if (hasPendingAgentSelection && assignedAgentName && stepName) {
+      window.dispatchEvent(
+        new CustomEvent('step-agent-assigned-local-chat', {
+          detail: {
+            stepName,
+            agentName: assignedAgentName,
+          },
+        })
+      );
+    }
+
+    setContentProps?.(undefined);
+  }, [
+    step?.id,
+    step?.agent,
+    overviewFormData,
+    stepUsers,
+    pendingMappedAgent,
+    updateDocument,
+    setContentProps,
+  ]);
+
+  const handleMapAgentFromMarketplace = useCallback((agent: StrategyFlowStep['agent']) => {
+    setPendingMappedAgent(agent);
+    setShowAgentMarketplace(false);
+  }, []);
 
   const handleStepsListDragStart = useCallback(
     (e: React.PointerEvent) => {
@@ -296,7 +349,12 @@ const StepsList: FC<StepsListProps> = ({
       <div className="flex-1 flex min-h-0">
         {/* Left vertical tabs */}
         <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
-          <StepTabs activeTab={activeTab} onTabChange={setActiveTab} orientation="vertical" />
+          <StepTabs
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            orientation="vertical"
+            disableUserTab={!hasCreatedProject}
+          />
         </aside>
 
         {/* Right content area */}
@@ -307,7 +365,10 @@ const StepsList: FC<StepsListProps> = ({
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">
-                <AgentMarketplaceGrid onBack={() => setShowAgentMarketplace(false)} />
+                <AgentMarketplaceGrid
+                  onBack={() => setShowAgentMarketplace(false)}
+                  onUseAgent={handleMapAgentFromMarketplace}
+                />
               </div>
             ) : (
               renderConfigContent()

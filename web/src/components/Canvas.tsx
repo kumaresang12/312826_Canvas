@@ -1,7 +1,7 @@
 import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
 import { useConversationTitle } from '../contexts/ConversationTitleContext';
@@ -9,6 +9,7 @@ import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useStepProgress } from '../contexts/StepProgressContext';
+import { ROUTE_PATHS } from '../router/routes';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
@@ -59,6 +60,7 @@ const Canvas: React.FC<CanvasProps> = ({
   sessionJourneyId,
   sessionProjectId,
 }) => {
+  const navigate = useNavigate();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || 'New Tab';
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => [{ id: 'default', title: defaultTitle }]);
@@ -343,14 +345,15 @@ const Canvas: React.FC<CanvasProps> = ({
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
 
-  const handleCloseMarketplace = () => {
+  const handleCloseMarketplace = useCallback(() => {
     const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
     if (marketplaceTab) {
       const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
       setDocTabs(filtered.length === 0 ? [{ id: 'default', title: defaultTitle }] : filtered);
       setActiveDocTabId(filtered.length > 0 ? filtered[0].id : 'default');
     }
-  };
+    navigate(ROUTE_PATHS.HOME);
+  }, [docTabs, defaultTitle, navigate]);
 
   useEffect(() => {
     const handleOpenMarketplace = (e: Event) => {
@@ -483,7 +486,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       )}
                       {journeyDocument !== null && activeStepId && (
                         <>
-                          {/* Content panel – only when user has toggled to Preview mode (not on step click) */}
+                          {/* Content panel – only when user has clicked Preview (not when viewing journey / step selected) */}
                           {contentPanelOnly && (
                             <div
                               className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
@@ -540,20 +543,25 @@ const Canvas: React.FC<CanvasProps> = ({
                               </div>
                             </div>
                           )}
-                          {/* Step Configuration panel – always shown when a step is selected; collapsed to header when Preview mode */}
+                          {/* Step Configuration panel – always shown when a step is selected; collapsed to header only when Preview mode and no step selected */}
                           <div
                             className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                             style={{
-                              height: contentPanelOnly ? undefined : `${bottomPanelHeightVh}vh`,
-                              minHeight: contentPanelOnly
-                                ? undefined
-                                : `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                              maxHeight: contentPanelOnly
-                                ? undefined
-                                : `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                              height:
+                                contentPanelOnly && !activeStepId
+                                  ? undefined
+                                  : `${bottomPanelHeightVh}vh`,
+                              minHeight:
+                                contentPanelOnly && !activeStepId
+                                  ? undefined
+                                  : `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
+                              maxHeight:
+                                contentPanelOnly && !activeStepId
+                                  ? undefined
+                                  : `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
                             }}
                           >
-                            {!contentPanelOnly && (
+                            {!(contentPanelOnly && !activeStepId) && (
                               <div
                                 role="separator"
                                 aria-label="Resize step configuration panel"
@@ -563,7 +571,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               />
                             )}
                             <div className="flex flex-col flex-1 min-h-0 pt-3">
-                              <StepsList collapsed={contentPanelOnly} />
+                              <StepsList collapsed={contentPanelOnly && !activeStepId} />
                             </div>
                           </div>
                         </>
