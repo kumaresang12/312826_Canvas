@@ -2,6 +2,7 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 
 import { ROUTE_PATHS } from '../router/routes';
+
 import Logo from './images/reinventLogo.svg';
 
 interface HeaderProps {
