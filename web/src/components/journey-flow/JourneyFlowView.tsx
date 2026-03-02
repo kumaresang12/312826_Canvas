@@ -6,6 +6,7 @@ import {
   ReactFlow,
   useReactFlow,
   useViewport,
+  type Edge,
   type EdgeTypes,
   type Node,
   type NodeChange,
@@ -434,7 +435,29 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
     });
-    const { nodes: nextNodes, edges: nextEdges, phaseBackgrounds: nextPhaseBackgrounds } = result;
+    let { nodes: nextNodes, edges: nextEdges, phaseBackgrounds: nextPhaseBackgrounds } = result;
+    // Ensure connecting edges are always present when we have multiple flow nodes (fixes intermittent
+    // missing edges when document updates come from chat / journey events).
+    const flowNodeTypes = new Set(['startNode', 'stepNode', 'finishNode']);
+    const flowNodes = nextNodes
+      .filter((n) => flowNodeTypes.has(n.type as string))
+      .sort((a, b) => a.position.x - b.position.x);
+    if (flowNodes.length >= 2 && (nextEdges == null || nextEdges.length === 0)) {
+      const fallbackEdges: Edge[] = [];
+      for (let i = 0; i < flowNodes.length - 1; i++) {
+        fallbackEdges.push({
+          id: `e-${flowNodes[i].id}-${flowNodes[i + 1].id}`,
+          source: flowNodes[i].id,
+          target: flowNodes[i + 1].id,
+          type: 'singleLine',
+          sourceHandle: 'right',
+          targetHandle: 'left',
+          data: { phaseColor: '#4ab8b3' },
+          style: { stroke: '#4ab8b3' },
+        });
+      }
+      nextEdges = fallbackEdges;
+    }
     setPhaseBackgrounds(nextPhaseBackgrounds ?? []);
     const nodesWithHandlers = nextNodes.map((n) => {
       if (n.type === 'stepNode') {

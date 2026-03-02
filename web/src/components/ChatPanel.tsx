@@ -961,8 +961,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <button
             type="button"
             className="app-chat__header-icon-btn"
-            aria-label="Close chat"
-            onClick={handleCloseChat}
+            aria-label="More options"
+            onClick={() => {}}
           >
             <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
           </button>

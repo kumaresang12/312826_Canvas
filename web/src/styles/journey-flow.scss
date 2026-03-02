@@ -398,6 +398,22 @@ $journey-flow-step-label-color: var(--color-text-primary);
   overflow: visible;
 }
 
+/* Inner area with #F5F8F8 background (sits inside the box padding, contains icon and badges) */
+.journey-flow-step-node__box-inner {
+  position: absolute;
+  inset: 6px;
+  border-radius: 14px 14px 0 0;
+  background: #F5F8F8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.journey-flow-step-node__box-inner > * {
+  pointer-events: auto;
+}
+
 /* Top-middle circle: step-node-circle.svg, half above box, half over border (vertical connection point) */
 .journey-flow-step-node__top-circle {
   display: none;
@@ -447,12 +463,10 @@ $journey-flow-step-label-color: var(--color-text-primary);
 // }
 
 .journey-flow-step-node__icon {
-  width: 20px;
-  height: 20px;
+  width: 36px !important;
+  height: 36px !important;
   object-fit: contain;
   flex-shrink: 0;
-  filter: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) hue-rotate(180deg);
-  /* matches --color-icon-default */
 }
 
 .journey-flow-step-node__checkmark {
@@ -470,7 +484,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 /* Badge above top-right of step box: green tick (completed) or orange (current step from Step: N_started) */
 .journey-flow-step-node__badge {
   position: absolute;
-  top: -6px;
+  top: -12px;
   right: -6px;
   width: 22px;
   height: 22px;

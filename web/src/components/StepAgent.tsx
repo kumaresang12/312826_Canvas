@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react
 import { HiOutlineChartBar } from 'react-icons/hi';
 import {
   IoArrowBackOutline,
-  IoCheckmarkCircle,
+  // IoCheckmarkCircle,
   IoEyeOutline,
   IoLink,
   IoStar,
@@ -217,10 +217,10 @@ const AgentCard: FC<{
     >
       {isSelected && (
         <div className="pointer-events-none absolute right-0 top-0 flex h-spacing-xl w-spacing-xl items-center justify-center text-text-primary">
-          <IoCheckmarkCircle
+          {/* <IoCheckmarkCircle
             className="h-spacing-lg w-spacing-lg text-accent-teal"
             aria-hidden="true"
-          />
+          /> */}
         </div>
       )}
       {model.description ? (
@@ -610,7 +610,7 @@ const AgentDetails: FC<{
   activeTab: AgentTab;
   onClose: () => void;
   onTabChange: (tab: AgentTab) => void;
-  onUse: () => void;
+  onUse?: () => void;
   headerTitle?: string;
   headerSubtitle?: string;
 }> = ({ model, activeTab, onClose, onTabChange, onUse, headerTitle, headerSubtitle }) => (
@@ -761,7 +761,18 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
     );
   }
 
+  const committed = committedAgent ?? null;
+  const pendingAgent = agent ?? null;
+  const isPending = Boolean(pendingAgent && (!committed || committed?.name !== pendingAgent?.name));
+
   if (isDetailOpen) {
+    const isModelMapped = Boolean(
+      committed && committed.name === (selectedSimilarAgent ?? model).name
+    );
+    const isModelPending = Boolean(
+      isPending && pendingAgent?.name === (selectedSimilarAgent ?? model).name
+    );
+
     return (
       <AgentDetails
         model={selectedSimilarAgent ?? model}
@@ -771,30 +782,30 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
           setSelectedSimilarAgent(null);
         }}
         onTabChange={setActiveTab}
-        onUse={() => {
-          // When Use This Agent is clicked in the details, make it a pending selection
-          const pending = {
-            name: (selectedSimilarAgent ?? model).name,
-            description: (selectedSimilarAgent ?? model).about,
-            category: (selectedSimilarAgent ?? model).badge,
-          };
-          if (onSelectPendingAgent) onSelectPendingAgent(pending);
-          // Close details and mark selected for UI
-          if (stepId) {
-            setSelectedStepIds((prev) => ({ ...prev, [stepId]: true }));
-          }
-          setIsDetailOpen(false);
-          setSelectedSimilarAgent(null);
-        }}
+        onUse={
+          isModelMapped || isModelPending
+            ? undefined
+            : () => {
+                // When Use This Agent is clicked in the details, make it a pending selection
+                const pending = {
+                  name: (selectedSimilarAgent ?? model).name,
+                  description: (selectedSimilarAgent ?? model).about,
+                  category: (selectedSimilarAgent ?? model).badge,
+                };
+                if (onSelectPendingAgent) onSelectPendingAgent(pending);
+                // Close details and mark selected for UI
+                if (stepId) {
+                  setSelectedStepIds((prev) => ({ ...prev, [stepId]: true }));
+                }
+                setIsDetailOpen(false);
+                setSelectedSimilarAgent(null);
+              }
+        }
         headerTitle={selectedSimilarAgent ? 'Agent Details' : undefined}
         headerSubtitle={selectedSimilarAgent ? 'View agent profile and configuration' : undefined}
       />
     );
   }
-
-  const committed = committedAgent ?? null;
-  const pendingAgent = agent ?? null;
-  const isPending = Boolean(pendingAgent && (!committed || committed?.name !== pendingAgent?.name));
 
   return (
     <div className="space-y-spacing-md">
