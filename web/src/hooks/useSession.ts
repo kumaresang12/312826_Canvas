@@ -205,6 +205,10 @@ export const useSession = (): UseSessionReturn => {
   const streamEndedRef = useRef<boolean>(false); // True once the thinking phase ends (onComplete ran, e.g. after system_generated); keeps thinking loader hidden
   /** Prevents double-run of handleSSEComplete; cleared only after typing queue drains and finalizeStream runs */
   const streamCompletionInProgressRef = useRef<boolean>(false);
+  /** Track if this is the first stream for the session - accumulate all chunks before rendering */
+  const isFirstStreamRef = useRef<boolean>(true);
+  /** Accumulate all chunks for the first stream */
+  const firstStreamChunksRef = useRef<string[]>([]);
 
   // Extract route params (playground can be keyed by projectId or chatSessionId)
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
@@ -325,6 +329,9 @@ export const useSession = (): UseSessionReturn => {
         setSession(newSession);
         setStatus('ready');
         lastLoadedSessionIdRef.current = newSession.sessionId;
+        // Reset first stream flag for new session
+        isFirstStreamRef.current = true;
+        firstStreamChunksRef.current = [];
 
         // Store session for page refresh recovery
         storeActiveSession({
@@ -463,6 +470,12 @@ export const useSession = (): UseSessionReturn => {
         setSession(resumedSession);
         setStatus('ready');
         lastLoadedSessionIdRef.current = resumedSession.sessionId;
+        // Reset first stream flag for resumed session
+        isFirstStreamRef.current = true;
+        firstStreamChunksRef.current = [];
+        // Reset first stream flag for resumed session
+        isFirstStreamRef.current = true;
+        firstStreamChunksRef.current = [];
 
         // Store session for page refresh recovery
         storeActiveSession({
@@ -537,6 +550,184 @@ export const useSession = (): UseSessionReturn => {
 
     if (!session || !messageId) {
       return;
+    }
+
+    // 🔥 CRITICAL: For first stream, process all accumulated chunks at once
+    if (isFirstStreamRef.current && firstStreamChunksRef.current.length > 0) {
+      // Get accumulated chunks and clear
+      const chunks = [...firstStreamChunksRef.current];
+      firstStreamChunksRef.current = [];
+      
+      // Reset first stream flag for subsequent streams
+      isFirstStreamRef.current = false;
+
+      // Process each chunk in order (bypassing first stream check)
+      // We need to process them through the same logic as handleSSEMessage
+      // but we'll do it synchronously here
+      chunks.forEach((chunkContent) => {
+        // Process chunk through the same logic as handleSSEMessage content processing
+        // This is a simplified version that processes chunks directly
+        const rawChunk = chunkContent;
+        const detectedTitles = extractConversationTitleValues(rawChunk);
+        if (detectedTitles.length > 0) {
+          const title = detectedTitles[detectedTitles.length - 1];
+          window.dispatchEvent(
+            new CustomEvent('conversation-title-detected', {
+              detail: { title },
+            })
+          );
+        }
+
+        const chunk = stripConversationTitleFields(rawChunk);
+        const trimmed = chunk.trim();
+
+        // Skip JSON blocks
+        if (chunk.includes('```json')) {
+          isInsideJsonBlockRef.current = true;
+          return;
+        }
+
+        if (isInsideJsonBlockRef.current && trimmed.startsWith('```')) {
+          isInsideJsonBlockRef.current = false;
+          return;
+        }
+
+        if (isInsideJsonBlockRef.current) return;
+
+        // Initialize metadata detector if needed
+        if (!metadataDetectorRef.current) {
+          metadataDetectorRef.current = createMetadataDetector();
+        }
+
+        const detectorResult = processStreamChunk(chunk, metadataDetectorRef.current);
+
+        // Process metadata if detected
+        if (
+          detectorResult.hasNewMetadata &&
+          detectorResult.detectedMetadata.length > 0 &&
+          streamingMessageIdRef.current
+        ) {
+          // Flush pending text before metadata
+          if (typingQueueRef.current.length > 0) {
+            const remainingText = typingQueueRef.current.join('');
+            typingQueueRef.current = [];
+
+            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+
+            if (lastPart && lastPart.type === 'text') {
+              lastPart.value += remainingText;
+            } else {
+              streamingPartsRef.current.push({
+                type: 'text',
+                value: remainingText,
+              });
+            }
+          }
+
+          // Add text before <metadata>
+          const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
+          if (metaIdx > 0) {
+            const beforeMeta = ensureChunkFormattingForMarkdown(
+              chunk.slice(0, metaIdx),
+              streamingBufferRef.current
+            );
+            if (beforeMeta.trim().length > 0) {
+              const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+              if (lastPart && lastPart.type === 'text') {
+                lastPart.value += beforeMeta;
+              } else {
+                streamingPartsRef.current.push({
+                  type: 'text',
+                  value: beforeMeta,
+                });
+              }
+              streamingBufferRef.current += beforeMeta;
+            }
+          }
+
+          // Add metadata
+          detectorResult.detectedMetadata.forEach((meta) => {
+            streamingPartsRef.current.push({
+              type: 'metadata',
+              value: meta,
+            });
+
+            window.dispatchEvent(
+              new CustomEvent('metadata-detected', {
+                detail: {
+                  messageId: streamingMessageIdRef.current,
+                  metadata: [meta],
+                },
+              })
+            );
+          });
+
+          // Add text after </metadata>
+          const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
+          if (metaEndIdx >= 0) {
+            const afterMeta = ensureChunkFormattingForMarkdown(
+              chunk.slice(metaEndIdx + '</metadata>'.length),
+              streamingBufferRef.current
+            );
+            const afterTrimmed = afterMeta.trim();
+            if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
+              typingQueueRef.current.push(afterMeta);
+              streamingBufferRef.current += afterMeta;
+            }
+          }
+        } else {
+          // No metadata, process as regular content
+          const capturing =
+            metadataDetectorRef.current?.capturing ||
+            !!metadataDetectorRef.current?.buffer?.includes('<metadata>');
+          if (capturing) {
+            return; // Skip if capturing metadata
+          }
+
+          const cleanChunk = ensureChunkFormattingForMarkdown(
+            chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, ''),
+            streamingBufferRef.current
+          );
+
+          if (cleanChunk && cleanChunk.trim().length > 0 && !/^\s*```\s*$/.test(cleanChunk.trim())) {
+            typingQueueRef.current.push(cleanChunk);
+            streamingBufferRef.current += cleanChunk;
+          }
+        }
+      });
+
+      // Process all queued chunks at once (no typing animation for first stream)
+      if (typingQueueRef.current.length > 0) {
+        const allQueuedText = typingQueueRef.current.join('');
+        typingQueueRef.current = [];
+
+        const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+        if (lastPart && lastPart.type === 'text') {
+          lastPart.value += allQueuedText;
+        } else {
+          streamingPartsRef.current.push({
+            type: 'text',
+            value: allQueuedText,
+          });
+        }
+
+        // Update message with all parts at once
+        setSession((prev) => {
+          if (!prev) return prev;
+          const idx = prev.messages.findIndex((m) => m.id === messageId);
+          if (idx === -1) return prev;
+
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...updatedMessages[idx],
+            content: streamingBufferRef.current,
+            parts: [...streamingPartsRef.current],
+            hasMetadata: (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0,
+          };
+
+          return { ...prev, messages: updatedMessages };
+        });
+      }
     }
 
     // 🔐 Prevent double execution (do NOT null streamingMessageIdRef here — typeNext needs it until queue drains)
@@ -874,6 +1065,8 @@ export const useSession = (): UseSessionReturn => {
         streamingPartsRef.current = [];
         typingQueueRef.current = [];
         isTypingRef.current = false;
+        // Reset first stream accumulation for new stream
+        firstStreamChunksRef.current = [];
         setSession((prev) => {
           if (!prev) return prev;
           const updated = {
@@ -908,6 +1101,12 @@ export const useSession = (): UseSessionReturn => {
       // CONTENT STREAM
       // CONTENT STREAM
       if (sseMessage.type === 'content' && sseMessage.content) {
+        // 🔥 CRITICAL: For first stream, accumulate all chunks without rendering
+        if (isFirstStreamRef.current) {
+          firstStreamChunksRef.current.push(sseMessage.content);
+          return; // Don't process chunks yet, wait for stream to complete
+        }
+
         const rawChunk = sseMessage.content;
         const detectedTitles = extractConversationTitleValues(rawChunk);
         if (detectedTitles.length > 0) {
