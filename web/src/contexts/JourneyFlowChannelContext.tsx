@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import React, { createContext, useCallback, useContext, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef } from 'react';
 
 import strategyFlowJson from '../data/journey-flow.json';
 import { MOCK_DRAFTS_API_RESPONSE } from '../data/mockDraftsApiResponse';
@@ -33,8 +33,11 @@ export interface StrategyFlowChannelContextValue {
   /**
    * Load a strategy flow into the central store (e.g. when API/chat returns strategy flow JSON).
    * Canvas and other consumers read from the store – no need to call the API again.
+   * No-ops while document is frozen (e.g. during journey run to prevent overwriting with empty/minimal doc).
    */
   loadStrategyFlowFromChat: (doc: StrategyFlowDocument) => void;
+  /** Freeze document loads (true when journey run started; clear on journey_created/updated so canvas is not overwritten). */
+  setDocumentFreeze: (freeze: boolean) => void;
 }
 
 const StrategyFlowChannelContext = createContext<StrategyFlowChannelContextValue | undefined>(
@@ -43,9 +46,15 @@ const StrategyFlowChannelContext = createContext<StrategyFlowChannelContextValue
 
 export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const { setDocument } = useStrategyFlowStore();
+  const documentFreezeRef = useRef(false);
+
+  const setDocumentFreeze = useCallback((freeze: boolean) => {
+    documentFreezeRef.current = freeze;
+  }, []);
 
   const loadStrategyFlowFromChat = useCallback(
     (doc: StrategyFlowDocument) => {
+      if (documentFreezeRef.current) return;
       const normalized = normalizeStrategyFlowDocument(doc);
       const validated = parseAndValidateStrategyFlow(normalized);
       if (validated) setDocument(validated);
@@ -55,6 +64,7 @@ export const StrategyFlowChannelProvider: React.FC<{ children: ReactNode }> = ({
 
   const value: StrategyFlowChannelContextValue = {
     loadStrategyFlowFromChat,
+    setDocumentFreeze,
   };
 
   // Do not load flow on mount; expose loadStrategyFlowToCanvas() and STRATEGY_FLOW_JSON for console/trigger
