@@ -111,7 +111,6 @@ const AppShellInner: React.FC = () => {
     isLoading,
     retry,
     initializeSession,
-    resumeSession,
     sendMessage,
     isStreaming,
     activeStreams,
@@ -216,15 +215,8 @@ const AppShellInner: React.FC = () => {
     return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
   }, []);
 
-  // Resume session if we have a sessionId from location state
-  useEffect(() => {
-    const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
-    if (locationState && status === 'idle' && !session) {
-      resumeSession(locationState).catch(() => {
-        // If resume fails, the error will be handled by useSession
-      });
-    }
-  }, [location.state, status, session, resumeSession]);
+  // Resume/hydrate is handled only by useSession's effect (when sessionId in URL/state and not new-chat-from-home).
+  // Do not call resumeSession here — it caused duplicate GET /chat-sessions and /history calls.
 
   // Handle fullscreen toggle - only when user explicitly clicks
   const handleFullscreenToggle = (isFullscreen: boolean) => {

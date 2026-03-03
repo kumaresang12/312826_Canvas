@@ -100,13 +100,24 @@ const JourneyPage: React.FC = () => {
         (filesToPass && filesToPass.length > 0)
       ) {
         setChatSessionId(chatSessionIdParam);
+        // Only pass initialMessage/initialFiles when we actually came from home with them (so useSession bootstraps).
+        // When opening from sidebar (no stateInitialMessage, no files), omit them so useSession calls history API.
+        const hasNewChatPayload =
+          stateInitialMessage !== undefined &&
+          stateInitialMessage !== null &&
+          stateInitialMessage !== '';
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
           state: {
             sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-            initialFiles: filesToPass,
-            combinedUserMessage: stateCombinedUserMessage,
+            projectId: (locationStateRef.current as { projectId?: string } | null)?.projectId,
+            ...(hasNewChatPayload || (filesToPass && filesToPass.length > 0)
+              ? {
+                  initialMessage: currentInitialMessage,
+                  initialFiles: filesToPass,
+                  combinedUserMessage: stateCombinedUserMessage,
+                }
+              : {}),
           },
         });
         setIsPageLoading(false);
@@ -114,19 +125,14 @@ const JourneyPage: React.FC = () => {
       }
 
       try {
-        await getChatSessionByIdRef.current(chatSessionIdParam);
+        const sessionResponse = await getChatSessionByIdRef.current(chatSessionIdParam);
         setChatSessionId(chatSessionIdParam);
-        const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
-        const combinedUserMessage = (
-          locationStateRef.current as { combinedUserMessage?: boolean } | null
-        )?.combinedUserMessage;
+        // Opened by URL/refresh: no initial message from state; omit so useSession calls history API
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
           state: {
             sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-            initialFiles: filesToPass,
-            combinedUserMessage,
+            projectId: sessionResponse?.project_id ?? (locationStateRef.current as { projectId?: string } | null)?.projectId,
           },
         });
         setIsPageLoading(false);

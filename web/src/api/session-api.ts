@@ -160,6 +160,69 @@ export function useGetChatSessionById() {
   };
 }
 
+/** Single message in GET /v1/chat-sessions/{chat_id}/history response */
+export interface ChatSessionHistoryMessage {
+  message_id: string;
+  chat_id: string;
+  project_id: string | null;
+  tenant_id: string;
+  user_id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  type?: string;
+  system_event?: Record<string, unknown>;
+  model_used?: string | null;
+  token_count?: number | null;
+  created_at: string;
+}
+
+export interface ChatSessionHistoryResponse {
+  messages: ChatSessionHistoryMessage[];
+}
+
+/**
+ * Get chat session history (messages) by chat id. Used to hydrate conversation when resuming.
+ * GET /v1/chat-sessions/{chat_id}/history
+ */
+export function useGetChatSessionHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string): Promise<ChatSessionHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: ChatSessionHistoryResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
 export interface GetProjectResponse {
   project_id: string;
   chat_session_id: string | null;

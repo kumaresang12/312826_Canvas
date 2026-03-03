@@ -405,10 +405,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                               type="button"
                               className="flex flex-col items-start w-full px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
                               onClick={() => {
-                                if (!chat.project_id || !chat.chat_id) return;
-                                navigate(`/playground/${chat.project_id}`, {
+                                if (!chat.chat_id) return;
+                                navigate(`/playground/${chat.chat_id}`, {
                                   state: {
                                     sessionId: chat.chat_id,
+                                    projectId: chat.project_id,
                                   },
                                 });
                               }}
