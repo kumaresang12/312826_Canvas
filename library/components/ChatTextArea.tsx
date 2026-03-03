@@ -36,21 +36,29 @@ export interface ChatTextAreaProps {
   stackedLayout?: boolean;
   /** When true, left/right buttons and dropdowns are disabled (visible but not clickable); send and textarea stay enabled */
   disableAuxiliaryControls?: boolean;
-  /** Pill-style dropdowns shown after left buttons (e.g. Agent, Model) */
+  /** Pill-style dropdowns shown after left buttons (e.g. Agent, Model). Use `render` to show a custom control (e.g. BrainModelMenu) instead of Dropdown. */
   leftDropdowns?: Array<{
-    label: string;
-    value: string;
-    options: DropdownOption[];
-    onChange: (value: string, option: DropdownOption) => void;
+    label?: string;
+    value?: string;
+    options?: DropdownOption[];
+    onChange?: (value: string, option?: DropdownOption) => void;
     /** When true, truncates the dropdown to show only the selected value without the label */
     truncate?: boolean;
-    /** Direction to render dropdown: 'below' (default) or 'above' */
-    dropdownDirection?: 'above' | 'below';
+    /** Direction to render dropdown: 'below', 'above', or 'auto' (choose based on viewport space) */
+    dropdownDirection?: 'above' | 'below' | 'auto';
+    /** When set, this custom element is rendered instead of Dropdown (e.g. BrainModelMenu for Model). */
+    render?: (props: { disabled: boolean }) => React.ReactNode;
   }>;
   /** Selected files for upload */
   selectedFiles?: File[];
   /** Callback to remove a file from the selected files */
   onRemoveFile?: (index: number) => void;
+  /** When true, submit is allowed with files only (text OR files). Default false = text required */
+  canSubmitWithFilesOnly?: boolean;
+  /** Min height of the textarea in px (default 24). */
+  textareaMinHeight?: number;
+  /** Max height of the textarea in px; after this, vertical scroll appears (default 72). */
+  textareaMaxHeight?: number;
 }
 
 const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
@@ -64,7 +72,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       placeholder = 'Ask anything',
       textareaRef,
       containerClassName = '',
-      expandedContainerClassName = 'rounded-xl px-spacing-md py-spacing-md',
+      expandedContainerClassName = 'rounded-xl px-spacing-md py-spacing-md pb-[10px]',
       collapsedContainerClassName = 'rounded-full px-spacing-md py-3',
       textareaClassName = 'text-body-md leading-[1.5]',
       expandThreshold = 60,
@@ -80,6 +88,9 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
       leftDropdowns = [],
       selectedFiles = [],
       onRemoveFile,
+      canSubmitWithFilesOnly = false,
+      textareaMinHeight = 24,
+      textareaMaxHeight = 72,
     },
     ref
   ) => {
@@ -97,10 +108,12 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
     // Submit lock to prevent double submissions
     const isSubmittingRef = useRef(false);
 
+    const canSubmit = value.trim() || (canSubmitWithFilesOnly && selectedFiles.length > 0);
+
     // Internal submit handler with guards
     const handleSubmitInternal = () => {
       if (disabled) return;
-      if (!value.trim()) return;
+      if (!canSubmit) return;
       if (isSubmittingRef.current) return;
 
       isSubmittingRef.current = true;
@@ -151,9 +164,28 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
         >
           {isExpanded ? (
             <>
+              {/* Text Area Row */}
+              <div className="w-full">
+                <TextArea
+                  ref={textareaRef}
+                  placeholder={placeholder}
+                  aria-label={placeholder}
+                  value={value}
+                  onChange={(e) => onChange(e.target.value)}
+                  onKeyDown={handleKeyDownInternal}
+                  disabled={disabled}
+                  rows={1}
+                  autoResize
+                  maxHeight={textareaMaxHeight}
+                  minHeight={textareaMinHeight}
+                  variant="minimal"
+                  showContainer={false}
+                  className={textareaClassName}
+                />
+              </div>
               {/* File Preview */}
               {selectedFiles.length > 0 && (
-                <div className="flex flex-wrap gap-spacing-md mb-spacing-md">
+                <div className="flex flex-wrap gap-spacing-md mt-spacing-md">
                   {selectedFiles.map((file, i) => (
                     <div
                       key={`${file.name}-${i}`}
@@ -184,26 +216,6 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                 </div>
               )}
 
-              {/* Text Area Row */}
-              <div className="w-full">
-                <TextArea
-                  ref={textareaRef}
-                  placeholder={placeholder}
-                  aria-label={placeholder}
-                  value={value}
-                  onChange={(e) => onChange(e.target.value)}
-                  onKeyDown={handleKeyDownInternal}
-                  disabled={disabled}
-                  rows={1}
-                  autoResize
-                  maxHeight={72}
-                  minHeight={24}
-                  variant="minimal"
-                  showContainer={false}
-                  className={textareaClassName}
-                />
-              </div>
-
               {/* Buttons Row */}
               <div
                 className={`flex items-center justify-between mt-3 ${
@@ -221,23 +233,29 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       size={buttonSize}
                       variant={buttonVariant}
                       shape="circle"
-                      className={btn.className || buttonClassName}
+                      className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
                       disabled={auxiliaryDisabled}
                     />
                   ))}
-                  {leftDropdowns.map((dd, i) => (
-                    <Dropdown
-                      key={`left-dd-${i}`}
-                      size="sm"
-                      options={dd.options}
-                      value={dd.value}
-                      placeholder={dd.truncate ? '' : dd.label}
-                      onChange={dd.onChange}
-                      disabled={auxiliaryDisabled}
-                      className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
-                      dropdownDirection={dd.dropdownDirection}
-                    />
-                  ))}
+                  {leftDropdowns.map((dd, i) =>
+                    dd.render ? (
+                      <React.Fragment key={`left-dd-${i}`}>
+                        {dd.render({ disabled: auxiliaryDisabled })}
+                      </React.Fragment>
+                    ) : (
+                      <Dropdown
+                        key={`left-dd-${i}`}
+                        size="sm"
+                        options={dd.options ?? []}
+                        value={dd.value ?? ''}
+                        placeholder={dd.truncate ? '' : (dd.label ?? '')}
+                        onChange={dd.onChange ?? (() => {})}
+                        disabled={auxiliaryDisabled}
+                        className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
+                        dropdownDirection={dd.dropdownDirection}
+                      />
+                    )
+                  )}
                 </div>
 
                 {/* Right Buttons & Submit */}
@@ -251,7 +269,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       size={buttonSize}
                       variant={buttonVariant}
                       shape="circle"
-                      className={btn.className || buttonClassName}
+                      className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
                       disabled={auxiliaryDisabled}
                     />
                   ))}
@@ -261,7 +279,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                       icon={submitButton.icon}
                       aria-label={submitButton.ariaLabel}
                       onClick={submitButton.onClick || handleSubmitInternal}
-                      disabled={disabled || !value.trim()}
+                      disabled={disabled || !canSubmit}
                       size={buttonSize}
                       variant={buttonVariant}
                       shape="circle"
@@ -285,23 +303,29 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     size={buttonSize}
                     variant={buttonVariant}
                     shape="circle"
-                    className={btn.className || buttonClassName}
+                    className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
                     disabled={auxiliaryDisabled}
                   />
                 ))}
-                {leftDropdowns.map((dd, i) => (
-                  <Dropdown
-                    key={`left-dd-${i}`}
-                    size="sm"
-                    options={dd.options}
-                    value={dd.value}
-                    placeholder={dd.truncate ? '' : dd.label}
-                    onChange={dd.onChange}
-                    disabled={auxiliaryDisabled}
-                    className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
-                    dropdownDirection={dd.dropdownDirection}
-                  />
-                ))}
+                {leftDropdowns.map((dd, i) =>
+                  dd.render ? (
+                    <React.Fragment key={`left-dd-${i}`}>
+                      {dd.render({ disabled: auxiliaryDisabled })}
+                    </React.Fragment>
+                  ) : (
+                    <Dropdown
+                      key={`left-dd-${i}`}
+                      size="sm"
+                      options={dd.options ?? []}
+                      value={dd.value ?? ''}
+                      placeholder={dd.truncate ? '' : (dd.label ?? '')}
+                      onChange={dd.onChange ?? (() => {})}
+                      disabled={auxiliaryDisabled}
+                      className={`w-auto ${dd.truncate ? 'max-w-[60px]' : ''}`}
+                      dropdownDirection={dd.dropdownDirection}
+                    />
+                  )
+                )}
               </div>
 
               {/* Text Area */}
@@ -316,8 +340,8 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                   disabled={disabled}
                   rows={1}
                   autoResize
-                  maxHeight={72}
-                  minHeight={24}
+                  maxHeight={textareaMaxHeight}
+                  minHeight={textareaMinHeight}
                   variant="minimal"
                   showContainer={false}
                   className={textareaClassName}
@@ -335,7 +359,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     size={buttonSize}
                     variant={buttonVariant}
                     shape="circle"
-                    className={btn.className || buttonClassName}
+                    className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
                     disabled={auxiliaryDisabled}
                   />
                 ))}
@@ -345,7 +369,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                     icon={submitButton.icon}
                     aria-label={submitButton.ariaLabel}
                     onClick={submitButton.onClick ?? handleSubmitInternal}
-                    disabled={disabled || !value.trim()}
+                    disabled={disabled || !canSubmit}
                     size={buttonSize}
                     variant={buttonVariant}
                     shape="circle"

@@ -13,7 +13,9 @@ import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
+import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
@@ -31,6 +33,8 @@ export const ROUTE_PATHS = {
   AUTH_CALLBACK: '/auth/callback',
   LOGOUT: '/auth/logout',
   UNAUTHORIZED: '/unauthorized',
+  MARKETPLACE: '/marketplace',
+  PROMPT_LIBRARY: '/prompt-library',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -56,6 +60,7 @@ export const routes: RouteObject[] = [
       { path: 'icon-showcase', element: <IconShowcasePage /> },
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
+      { path: 'marketplace', element: <MarketplacePage /> },
     ],
   },
   {
@@ -80,5 +85,18 @@ export const routes: RouteObject[] = [
       bypassLayout: true,
     },
   },
+  {
+    path: ROUTE_PATHS.PROMPT_LIBRARY,
+    element: (
+      <ProtectedRoute>
+        <Layout app />
+      </ProtectedRoute>
+    ),
+    children: [{ index: true, element: <PromptLibrary /> }],
+    handle: {
+      bypassLayout: true,
+    },
+  },
   { path: '*', element: <NotFoundPage /> },
+  { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
 ];

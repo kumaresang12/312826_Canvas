@@ -106,6 +106,7 @@ class ArtifactService:
         user_id: str,
         project_id: str | None,
         chat_id: str,
+        message: str = "",
     ) -> AsyncGenerator[str, None]:
         """Upload a document to MinIO and Enterprise Memory, then stream IH response.
 
@@ -162,7 +163,7 @@ class ArtifactService:
             # --- Enterprise Memory upload (reuse the same temp file) ---
             tmp_file.seek(0)
             em_response = await self._send_to_enterprise_memory(
-                tenant_id=tenant_id,
+                tenant_id=settings.em_tenant_id,
                 file_obj=tmp_file,
                 filename=filename,
                 content_type=content_type,
@@ -195,7 +196,7 @@ class ArtifactService:
         documents = [{"ingestion_id": ingestion_id}]
 
         async for event in stream_and_log_chat_completion(
-            message="",
+            message=message,
             chat_id=UUID(chat_id),
             project_id=UUID(project_id) if project_id else None,
             tenant_id=tenant_id,

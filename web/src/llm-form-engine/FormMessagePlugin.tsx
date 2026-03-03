@@ -26,10 +26,15 @@ interface FormMessagePluginProps {
   onMetadataSubmit?: (messageId: string) => void; // Callback when metadata form is submitted
   projectId?: string;
   chatSessionId?: string;
-  onAppendPPTArtifact?: (presignedUrl: string) => void;
+  onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onGeneratePPTFailed?: () => void;
+  onAddUserMessageOnly?: (content: string) => void;
   /** Session-level handler for ConversationTitle; when provided, avoids per-message overwrites. */
   onConversationTitleDetected?: (title: string) => void;
+  /** Tool lock: activate when GeneratePPT metadata renders */
+  onActivateGeneratePPTLock?: (messageId: string) => void;
+  /** Tool lock: release when GeneratePPT button is clicked */
+  onReleaseToolLock?: () => void;
 }
 
 /**
@@ -49,12 +54,17 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   chatSessionId,
   onAppendPPTArtifact,
   onGeneratePPTFailed,
+  onAddUserMessageOnly,
   onConversationTitleDetected: onConversationTitleDetectedFromParent,
+  onActivateGeneratePPTLock,
+  onReleaseToolLock,
 }) => {
   // All hooks must be called at the top level, before any conditional returns
   const { state, getFormsForMessage, getMetadataBlockCount } = useLLMForm();
   const { setConversationTitle } = useConversationTitle();
-  const { setDocument } = useStrategyFlowStore();
+  const { document: storeDocument, setDocument, updateDocument } = useStrategyFlowStore();
+  const storeDocumentRef = React.useRef(storeDocument);
+  storeDocumentRef.current = storeDocument;
   const [showGlobalCTA, setShowGlobalCTA] = React.useState(false);
   const [validationErrors, setValidationErrors] = React.useState<
     Record<string, Record<string, string>>
@@ -102,7 +112,7 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   // Deduplicate forms before rendering
   const uniqueForms = removeDuplicatesByInstanceId(formsToRender);
 
-  // Session-level handler takes precedence (passed from ChatPanel); otherwise per-message fallback.
+  // Session-level handler takes precedence (passed from ChatPanel); otherwise per-message fallback with same retention.
   const conversationTitleDetectedRef = React.useRef(false);
   const handleConversationTitleDetected = React.useMemo(() => {
     if (onConversationTitleDetectedFromParent) return onConversationTitleDetectedFromParent;
@@ -110,9 +120,27 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
       setConversationTitle(title);
-      setDocument(getInitializingJourneyDocument(title));
+      const current = storeDocumentRef.current;
+      const hasCanvasData =
+        current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
+      if (hasCanvasData) {
+        updateDocument((prev) =>
+          prev
+            ? {
+                ...prev,
+                workflow: {
+                  ...prev.workflow,
+                  id: prev.workflow?.id ?? 'workflow',
+                  title,
+                },
+              }
+            : prev
+        );
+      } else {
+        setDocument(getInitializingJourneyDocument(title));
+      }
     };
-  }, [onConversationTitleDetectedFromParent, setConversationTitle, setDocument]);
+  }, [onConversationTitleDetectedFromParent, setConversationTitle, setDocument, updateDocument]);
 
   // Metadata must come ONLY from event system (stream handler dispatches events)
   // Text parsing fallback removed - metadata is extracted at stream layer
@@ -165,11 +193,13 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
           <div key={formId} className="app-chat__message-form-wrapper">
             <DynamicFormRenderer
               formId={formId}
+              messageId={message.id}
               onFormSubmit={(responseText) => {
                 if (onFormResponse) {
                   onFormResponse(responseText);
                 }
               }}
+              onAddUserMessageOnly={onAddUserMessageOnly}
               validationErrors={validationErrors[formToRender.instanceId || formId]}
               isSubmitted={isSubmitted}
               onConversationTitleDetected={handleConversationTitleDetected}
@@ -177,6 +207,8 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
               chatSessionId={chatSessionId}
               onAppendPPTArtifact={onAppendPPTArtifact}
               onGeneratePPTFailed={onGeneratePPTFailed}
+              onActivateGeneratePPTLock={onActivateGeneratePPTLock}
+              onReleaseToolLock={onReleaseToolLock}
             />
           </div>
         );

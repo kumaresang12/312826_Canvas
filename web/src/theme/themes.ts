@@ -60,7 +60,7 @@ export const reinventionTheme: ThemeConfig = {
   },
   typography: {
     fontFamily: {
-      primary: 'Graphik, system-ui, -apple-system, sans-serif',
+      primary: 'Inter, system-ui, -apple-system, sans-serif',
     },
     fontSize: {
       hero: '5.2rem',
@@ -149,7 +149,7 @@ export const accentureTheme: ThemeConfig = {
   },
   typography: {
     fontFamily: {
-      primary: 'Graphik, system-ui, -apple-system, sans-serif',
+      primary: 'Inter, system-ui, -apple-system, sans-serif',
     },
     fontSize: {
       hero: '5.2rem',

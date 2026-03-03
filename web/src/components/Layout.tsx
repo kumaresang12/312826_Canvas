@@ -4,6 +4,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/hooks/useAuth';
 import { ROUTE_PATHS } from '../router/routes';
 
+import { BackgroundGradient } from './BackgroundGradient';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import UserMenu from './UserMenu';
@@ -24,18 +25,27 @@ interface LayoutProps {
  */
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
-  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
+  const isHomeRoute = pathname === ROUTE_PATHS.HOME;
+  const isPromptLibraryRoute = pathname === ROUTE_PATHS.PROMPT_LIBRARY;
+  const isPlaygroundRoute =
+    pathname === ROUTE_PATHS.PLAYGROUND || pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { logout } = useAuth();
 
-  // Public routes: Header (logo only, no right icons) + main content
+  // Public routes: Header (logo only, no right icons) + main content.
+  // overflow-y-auto so content (e.g. AuthLogoutPage with min-h-screen) can scroll.
   if (!app && isPublicRoute(pathname)) {
     return (
-      <div className="min-h-screen flex flex-col bg-bg-default">
-        <Header isFixed showLogo showRightActions={false} />
-        <main className="flex-1 w-full pt-[var(--size-header-height)]">
+      <div className="flex h-screen flex-col bg-bg-canvas">
+        {pathname !== ROUTE_PATHS.LOGIN && <Header showLogo showRightActions={false} />}
+        <main
+          className={`flex-1 overflow-y-auto ${
+            pathname !== ROUTE_PATHS.LOGIN ? 'pt-[var(--size-header-height)]' : ''
+          }`}
+        >
           <Outlet />
         </main>
       </div>
@@ -43,7 +53,14 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }
 
   if (!app) {
-    return <Outlet />;
+    return (
+      <div className="flex h-screen flex-col bg-bg-canvas">
+        <Header showLogo showRightActions={false} />
+        <main className="flex-1 overflow-hidden">
+          <Outlet />
+        </main>
+      </div>
+    );
   }
 
   const handleSidebarToggle = (collapsed: boolean) => {
@@ -84,25 +101,47 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isUserMenuOpen]);
 
-  return (
-    <div className="h-screen flex bg-bg-canvas">
-      <div className="fixed left-0 overflow-visible top-[var(--size-header-height)] h-[calc(92vh)]">
-        <Sidebar
-          onToggle={handleSidebarToggle}
-          onUserMenuToggle={handleUserMenuToggle}
-          isUserMenuOpen={isUserMenuOpen}
-        />
-      </div>
+  const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
+  const hasGradientBackground = isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute;
+  const mainContentClassName = isHomeRoute
+    ? 'p-0'
+    : isPromptLibraryRoute
+      ? 'pt-spacing-sm pb-spacing-xl pl-spacing-md pr-spacing-md'
+      : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`;
 
+  return (
+    <div
+      className={`h-full min-h-0 flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
+    >
       <div
-        className={`flex-1 flex flex-col transition-all duration-300 ${
-          isSidebarCollapsed ? 'ml-[5.625rem]' : 'ml-[16.25rem]'
+        className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
+          isHomeRoute || isPromptLibraryRoute ? 'pb-0' : 'pb-[80px]'
         }`}
       >
-        <Header showLogo showRightActions />
-        <main className="w-full h-full flex-1 p-spacing-xl overflow-y-auto pt-[var(--size-header-height)]">
-          <Outlet />
-        </main>
+        {(isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute) && <BackgroundGradient />}
+        <Header isFixed={false} showLogo showRightActions />
+        <div className="flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
+          <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
+            <Sidebar
+              onToggle={handleSidebarToggle}
+              onUserMenuToggle={handleUserMenuToggle}
+              isUserMenuOpen={isUserMenuOpen}
+            />
+          </div>
+          <main
+            className={`flex-1 min-h-0 self-stretch ${
+              isMarketplace
+                ? 'overflow-auto'
+                : 'overflow-hidden'
+            } ${
+              isHomeRoute
+                ? 'p-0'
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`
+            }`}
+          >
+            <Outlet />
+          </main>
+        </div>
       </div>
 
       {isUserMenuOpen && (

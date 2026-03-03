@@ -15,6 +15,8 @@ export interface StepLayout {
 export interface StrategyFlowPhase {
   id: string;
   phaseIndex?: number;
+  /** Display name for the phase (e.g. from /drafts API). Shown in journey-flow-phase-node__title. */
+  phaseName?: string;
   title: string;
   description?: string;
   status?: string;
@@ -56,9 +58,11 @@ export interface StrategyFlowStep {
   mapStepId?: string;
   hasActions?: boolean;
   layout?: StepLayout;
-  agent?: StrategyFlowStepAgent;
+  agent?: StrategyFlowStepAgent | null;
   users?: StrategyFlowStepUser[];
   documents?: StrategyFlowStepDocument[];
+  /** Optional icon filename or path used for the step in the canvas (e.g. "compass.svg" or "/images/compass.svg"). */
+  icon?: string;
   /** Step number label (e.g. "Step: 7") */
   'Step No.'?: string;
   /** Step display name (same as title) */
@@ -68,6 +72,13 @@ export interface StrategyFlowStep {
   /** Pre-requisite step label (e.g. "Step: 6") */
   'Pre-Requisite'?: string | null;
   [key: string]: unknown;
+}
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Returns true if the value is a non-empty string that matches a UUID (e.g. step id). */
+export function isUuid(s: string | undefined | null): boolean {
+  return typeof s === 'string' && s.length > 0 && UUID_REGEX.test(s);
 }
 
 /**
@@ -354,7 +365,7 @@ export function isJourneyInitializing(doc: StrategyFlowDocument | null): boolean
 
 /**
  * Normalize raw JSON into a full StrategyFlowDocument.
- * - phases: always set to [] (no phases).
+ * - phases: preserved when present (non-empty array); otherwise [].
  * - edges: if missing, derived from steps' mapStepId (source = mapStepId, target = step id).
  * - workflow / $schema / version: defaults if missing.
  * Use before validation when loading journey-flow.json or API response that may have only steps.
@@ -378,6 +389,25 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
       });
   }
 
+  // Preserve phases when present (e.g. mock draft or saved flow with phases/colors)
+  const rawPhases = Array.isArray(d.phases) ? (d.phases as StrategyFlowPhase[]) : [];
+  const phases: StrategyFlowPhase[] =
+    rawPhases.length === 0
+      ? []
+      : rawPhases.map((p, i) => ({
+          id: p?.id ?? `phase-${i + 1}`,
+          title: typeof p?.title === 'string' ? p.title : 'Phase',
+          order: typeof p?.order === 'number' ? p.order : i + 1,
+          ...(p?.phaseIndex != null && { phaseIndex: p.phaseIndex }),
+          ...(typeof (p as StrategyFlowPhase)?.phaseName === 'string' && {
+            phaseName: (p as StrategyFlowPhase).phaseName,
+          }),
+          ...(p?.description != null && { description: p.description }),
+          ...(p?.color != null && { color: p.color }),
+          ...(p?.layout != null && { layout: p.layout }),
+          ...(p?.status != null && { status: p.status }),
+        }));
+
   // Ensure every step has title and description for display (fallback from Step Name, Description, etc.)
   const stepsWithTitle: StrategyFlowStep[] = steps.map((s) => {
     const title = getStepDisplayTitle(s as Record<string, unknown>);
@@ -392,7 +422,7 @@ export function normalizeStrategyFlowDocument(raw: unknown): StrategyFlowDocumen
       id: 'workflow-1',
       title: 'Strategy',
     },
-    phases: [], // no phases
+    phases,
     steps: stepsWithTitle,
     edges,
     execution: d.execution as StrategyFlowExecution | undefined,

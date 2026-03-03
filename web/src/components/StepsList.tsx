@@ -1,15 +1,15 @@
-import { Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useProjects } from '../contexts/ProjectsContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
-import AgentMarketplacePanel from './AgentMarketplacePanel';
+import AgentMarketplaceGrid from './AgentMarketplaceGrid';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
@@ -23,6 +23,8 @@ import StepUsers from './StepUsers';
 interface StepsListProps {
   selectedStepId?: string | null;
   onStepSelect?: (step: StrategyFlowStep) => void;
+  /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
+  collapsed?: boolean;
 }
 
 /**
@@ -34,9 +36,14 @@ interface StepsListProps {
 const StepsList: FC<StepsListProps> = ({
   selectedStepId: _selectedStepId,
   onStepSelect: _onStepSelect,
+  collapsed = false,
 }: StepsListProps) => {
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
+  const { hasCreatedProject } = useProjects();
+  const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
+  const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
+
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior)
   const step = useMemo(() => {
@@ -50,6 +57,9 @@ const StepsList: FC<StepsListProps> = ({
   );
   const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
   const [showAgentMarketplace, setShowAgentMarketplace] = useState(false);
+  const [pendingMappedAgent, setPendingMappedAgent] = useState<
+    StrategyFlowStep['agent'] | undefined
+  >(undefined);
 
   useEffect(() => {
     if (step) {
@@ -61,11 +71,22 @@ const StepsList: FC<StepsListProps> = ({
         selectedFile: null,
       });
       setStepUsers(step.users ?? []);
+      setPendingMappedAgent(undefined);
     } else {
       setOverviewFormData(getInitialStepOverviewFormData());
       setStepUsers([]);
+      setPendingMappedAgent(undefined);
     }
   }, [step]);
+
+  const effectiveStep = useMemo(() => {
+    if (!step) return null;
+    if (pendingMappedAgent === undefined) return step;
+    return {
+      ...step,
+      agent: pendingMappedAgent,
+    };
+  }, [step, pendingMappedAgent]);
 
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
@@ -150,7 +171,14 @@ const StepsList: FC<StepsListProps> = ({
         );
       case 'agent':
         return (
-          <StepAgent step={step} _onExploreMarketplace={() => setShowAgentMarketplace(true)} />
+          <StepAgent
+            step={effectiveStep}
+            committedAgent={step?.agent ?? null}
+            onSelectPendingAgent={(agent) => {
+              // Set the pending mapped agent so Save can commit it
+              setPendingMappedAgent(agent as StrategyFlowStep['agent']);
+            }}
+          />
         );
       case 'users':
         return (
@@ -170,6 +198,12 @@ const StepsList: FC<StepsListProps> = ({
     const stepId = step?.id;
     if (!stepId) return;
 
+    const hasPendingAgentSelection = pendingMappedAgent !== undefined;
+    const resolvedAgent = hasPendingAgentSelection ? pendingMappedAgent : (step.agent ?? null);
+    const nextStatus = resolvedAgent ? 'ready' : 'review';
+    const assignedAgentName = resolvedAgent?.name?.trim();
+    const stepName = (overviewFormData.stepName || getStepDisplayTitle(step)).trim();
+
     updateDocument((prev) => ({
       ...prev,
       steps: prev.steps.map((s) =>
@@ -181,70 +215,153 @@ const StepsList: FC<StepsListProps> = ({
               stepType: overviewFormData.stepType,
               mapStepId: overviewFormData.mappedStepId,
               users: stepUsers ?? [],
+              agent: resolvedAgent,
+              status: nextStatus,
             }
           : s
       ),
     }));
-  }, [step?.id, overviewFormData, stepUsers, updateDocument]);
 
-  return (
-    <div className="flex flex-col h-full w-full bg-white">
-      <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0">
-        <div className="flex items-center justify-between gap-2 pt-2">
-          <div className="flex items-center gap-2">
-            <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-            <Typography
-              variant="body-md"
-              as="h3"
-              className="text-base !font-bold text-text-primary tracking-[-0.16px] leading-[16px]"
-            >
-              {overviewFormData?.stepName?.trim()
-                ? overviewFormData.stepName
-                : step
-                  ? getStepDisplayTitle(step)
-                  : ''}
-            </Typography>
+    if (hasPendingAgentSelection && assignedAgentName && stepName) {
+      window.dispatchEvent(
+        new CustomEvent('step-agent-assigned-stream', {
+          detail: {
+            stepName,
+            agentName: assignedAgentName,
+          },
+        })
+      );
+    }
+
+    setContentProps?.(undefined);
+  }, [
+    step?.id,
+    step?.agent,
+    overviewFormData,
+    stepUsers,
+    pendingMappedAgent,
+    updateDocument,
+    setContentProps,
+  ]);
+
+  const handleMapAgentFromMarketplace = useCallback((agent: StrategyFlowStep['agent']) => {
+    // Instead of mutating the flow document immediately,
+    // just set it as pending and hide the marketplace view.
+    // Saving the panel will actually apply mapping.
+    setPendingMappedAgent(agent);
+    setShowAgentMarketplace(false);
+  }, []);
+
+  const handleStepsListDragStart = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = { y: e.clientY, heightVh: stepsListHeightVh };
+    },
+    [stepsListHeightVh]
+  );
+
+  const handlePointerMove = useCallback((e: PointerEvent) => {
+    const start = dragStartRef.current;
+    if (start === null) return;
+
+    const deltaY = start.y - e.clientY;
+    const deltaVh = (deltaY / window.innerHeight) * 100;
+    const next = Math.min(80, Math.max(20, start.heightVh + deltaVh));
+    setStepsListHeightVh(next);
+  }, []);
+
+  const handlePointerUp = useCallback(() => {
+    dragStartRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerUp);
+    document.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [handlePointerMove, handlePointerUp]);
+
+  const headerBlock = (
+    <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
+      <div className="flex items-center justify-between gap-2 pt-2">
+        <div className="flex items-center gap-2">
+          <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
+          <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-4">
+            {overviewFormData?.stepName?.trim()
+              ? overviewFormData.stepName
+              : step
+                ? getStepDisplayTitle(step)
+                : ''}
           </div>
+        </div>
 
-          <div className="flex items-center gap-2">
-            {activeTab === 'agent' && (
-              <button
-                type="button"
-                onClick={() => setShowAgentMarketplace(true)}
-                className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
-                style={{ fontFamily: 'Graphik' }}
-              >
-                Explore Agents
-              </button>
-            )}
+        <div className="flex items-center gap-2">
+          {activeTab === 'agent' && !collapsed && (
+            <button
+              type="button"
+              onClick={() => setShowAgentMarketplace(true)}
+              className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
+              style={{ fontFamily: 'Graphik' }}
+            >
+              Explore Agents
+            </button>
+          )}
 
+          {!collapsed && (
             <button
               type="button"
               onClick={handleSave}
-              className="w-[60px] h-[32px] rounded-[4px] bg-[var(--color-primary)] flex items-center justify-center text-white font-medium text-[12px] leading-normal tracking-[-0.12px]"
+              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px]"
             >
               Save
             </button>
+          )}
 
-            <button
-              type="button"
-              onClick={() => {
-                // Clear only the step selection so StepsList closes its detail view
-                setContentProps?.(undefined);
-              }}
-              aria-label="Close step list"
-              className="flex items-center justify-center w-8 h-8 rounded-[4px] border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
-            >
-              <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setContentProps?.(undefined);
+            }}
+            aria-label="Close step list"
+            className="flex items-center justify-center w-8 h-8 rounded-[4px] border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+          >
+            <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
+          </button>
         </div>
       </div>
+    </div>
+  );
+
+  if (collapsed) {
+    return <div className="flex flex-col h-full w-full bg-white flex-1">{headerBlock}</div>;
+  }
+
+  return (
+    <div
+      className="flex flex-col h-full w-full bg-white flex-1"
+      // style={{ height: `${stepsListHeightVh}vh` }}
+    >
+      <div
+        className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
+        style={{ height: '1px' }}
+        onPointerDown={handleStepsListDragStart}
+        aria-label="Resize steps list"
+      />
+      {headerBlock}
 
       <div className="flex-1 flex min-h-0">
         {/* Left vertical tabs */}
         <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
-          <StepTabs activeTab={activeTab} onTabChange={setActiveTab} orientation="vertical" />
+          <StepTabs
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            orientation="vertical"
+            disableUserTab={!hasCreatedProject}
+          />
         </aside>
 
         {/* Right content area */}
@@ -255,7 +372,10 @@ const StepsList: FC<StepsListProps> = ({
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">
-                <AgentMarketplacePanel onBack={() => setShowAgentMarketplace(false)} />
+                <AgentMarketplaceGrid
+                  onBack={() => setShowAgentMarketplace(false)}
+                  onUseAgent={handleMapAgentFromMarketplace}
+                />
               </div>
             ) : (
               renderConfigContent()

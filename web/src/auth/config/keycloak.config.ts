@@ -9,6 +9,8 @@ const env = import.meta.env;
 const url = (env.VITE_KEYCLOAK_URL as string) ?? '';
 const realm = (env.VITE_KEYCLOAK_REALM as string) ?? '';
 const clientId = (env.VITE_KEYCLOAK_CLIENT_ID as string) ?? '';
+const usePKCE = (env.VITE_USE_PKCE as string) ?? '';
+const identityProvider = (env.VITE_KEYCLOAK_IDENTITY_PROVIDER as string) || undefined;
 // Redirect URIs are app URLs; safe to default to localhost for local dev when unset
 const redirectUri =
   (env.VITE_KEYCLOAK_REDIRECT_URI as string) || 'http://localhost:3000/auth/callback';
@@ -33,4 +35,6 @@ export const keycloakConfig = {
   clientId,
   redirectUri,
   postLogoutRedirectUri,
+  usePKCE,
+  identityProvider,
 } as const;

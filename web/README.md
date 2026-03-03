@@ -42,6 +42,13 @@ This application uses a **shared design system** from
 - **Screens/pages** can use Tailwind classes directly without imports
 - **Reusable components** are available from `@reinvention-ai/canvas-core`
 
+**Display scaling:** The UI adapts to different system scale and resolution
+(e.g. your machine vs a colleague’s). The root uses `font-size: 100%` so the
+browser follows OS text size, and layout uses **rem-based tokens** (e.g.
+`--size-sidebar-collapsed`, `--size-right-panel-width`). Sizing in rem scales
+with the user’s display and browser zoom, so the app looks consistent across
+devices.
+
 For comprehensive documentation, see:
 
 - **[TAILWIND_GUIDE.md](../../docs/technical/TAILWIND_GUIDE.md)** - Tailwind

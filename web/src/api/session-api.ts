@@ -406,6 +406,60 @@ export interface JourneyDraftApiResponse {
   [key: string]: unknown;
 }
 
+function applyDefaultStepStatusesForDraft(doc: StrategyFlowDocument): StrategyFlowDocument {
+  const steps = Array.isArray(doc.steps) ? doc.steps : [];
+  if (steps.length === 0) return doc;
+
+  type StepWithIndex = {
+    idx: number;
+    orderKey: number;
+  };
+
+  const orderedSteps: StepWithIndex[] = steps.map((step, idx) => {
+    const order = typeof step.order === 'number' ? step.order : Number.NaN;
+    const stepIndex = typeof step.stepIndex === 'number' ? step.stepIndex : Number.NaN;
+    const orderKey = Number.isFinite(order)
+      ? order
+      : Number.isFinite(stepIndex)
+        ? stepIndex
+        : idx + 1;
+    return { idx, orderKey };
+  });
+
+  orderedSteps.sort((a, b) => a.orderKey - b.orderKey || a.idx - b.idx);
+  const reviewStepIdx = orderedSteps.length >= 3 ? orderedSteps[2]?.idx : orderedSteps[0]?.idx;
+
+  const updatedSteps = steps.map((step, idx) => {
+    const currentStatus = typeof step.status === 'string' ? step.status.trim() : '';
+    const resolvedStatus =
+      currentStatus.length > 0 ? currentStatus : idx === reviewStepIdx ? 'review' : 'ready';
+    const isReviewStatus = resolvedStatus.toLowerCase() === 'review';
+
+    const needsStatusUpdate = currentStatus !== resolvedStatus;
+    const hasAgent = typeof step.agent === 'object' && step.agent !== null;
+
+    if (!needsStatusUpdate && !(isReviewStatus && hasAgent)) {
+      return step;
+    }
+
+    const nextStep = {
+      ...step,
+      status: resolvedStatus,
+    };
+
+    if (isReviewStatus && hasAgent) {
+      nextStep.agent = null;
+    }
+
+    return nextStep;
+  });
+
+  return {
+    ...doc,
+    steps: updatedSteps,
+  };
+}
+
 /**
  * Fetch journey draft (flow_json) from GET /v1/journeys/{journey_id}/draft.
  * Use when loading the canvas from the backend draft.
@@ -446,7 +500,9 @@ export function useGetJourneyDraft() {
     const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
       ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
       : (raw as unknown as StrategyFlowDocument);
-    return normalizeStrategyFlowDocument(doc);
+    const normalized = normalizeStrategyFlowDocument(doc);
+    const withDefaultStatuses = applyDefaultStepStatusesForDraft(normalized);
+    return withDefaultStatuses;
   };
 }
 
@@ -465,7 +521,7 @@ export function useGetJourneyDetails() {
 // VISUALIZATION API (step_uuid → GET /v1/visualization/{step_id})
 // ============================================================================
 
-/** Response shape from GET /v1/visualization/{step_id} */
+/** Response shape from GET /v1/visualization/{step_id} - single visualization object */
 export interface VisualizationApiResponse {
   visualization_id: string;
   message_id?: string | null;
@@ -478,9 +534,24 @@ export interface VisualizationApiResponse {
   [key: string]: unknown;
 }
 
+/** Wrapper response from GET /v1/visualization/{step_id} - list of visualizations (one per type) */
+interface VisualizationListApiResponse {
+  visualizations: VisualizationApiResponse[];
+}
+
 /**
  * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
- * Use when the stream emit contains step_uuid; response may include journey_id to load the full journey.
+ *
+ * The backend endpoint returns a wrapper response containing the latest visualization
+ * for each type (html, markdown, etc.) for the given step_id.
+ * This hook extracts and returns only the HTML visualization from the list.
+ *
+ * Authorization: The step_id must belong to the authenticated user's tenant
+ * (enforced on the backend via ConversationHistory join).
+ *
+ * Use this when the stream emit contains step_uuid; the returned visualization
+ * may include journey_id to load the full journey context if needed.
+ *
  */
 export function useGetVisualizationByStepId() {
   const { user } = useAuth();
@@ -510,7 +581,87 @@ export function useGetVisualizationByStepId() {
       throw new Error(errorMessage);
     }
 
-    return (await response.json()) as VisualizationApiResponse;
+    const data = (await response.json()) as VisualizationApiResponse | VisualizationListApiResponse;
+
+    // Backend returns a wrapper with list of visualizations (one per type).
+    // Extract and return only the HTML visualization.
+    if ('visualizations' in data && Array.isArray(data.visualizations)) {
+      const htmlVisualization = data.visualizations.find(
+        (item) => item?.visualization_type === 'html'
+      );
+
+      if (!htmlVisualization) {
+        throw new Error('No html visualization found in response');
+      }
+
+      return htmlVisualization;
+    }
+
+    // Fallback for legacy single-object response (backward compatibility)
+    return data as VisualizationApiResponse;
+  };
+}
+
+/**
+ * Fetch visualization by step UUID from GET /v1/visualization/{step_id}.
+ *
+ * The backend endpoint returns a wrapper response containing the latest visualization
+ * for each type (html, markdown, etc.) for the given step_id.
+ * This hook extracts and returns only the Markdown visualization from the list.
+ *
+ * Authorization: The step_id must belong to the authenticated user's tenant
+ * (enforced on the backend via ConversationHistory join).
+ *
+ * Use this when the stream emit contains step_uuid; the returned visualization
+ * may include journey_id to load the full journey context if needed.
+ *
+ */
+export function useGetMarkdownVisualizationByStepId() {
+  const { user } = useAuth();
+
+  return async (stepId: string): Promise<VisualizationApiResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data = (await response.json()) as VisualizationApiResponse | VisualizationListApiResponse;
+
+    // Backend returns a wrapper with list of visualizations (one per type).
+    // Extract and return only the Markdown visualization.
+    if ('visualizations' in data && Array.isArray(data.visualizations)) {
+      const markdownVisualization = data.visualizations.find(
+        (item) => item?.visualization_type === 'markdown'
+      );
+
+      if (!markdownVisualization) {
+        throw new Error('No markdown visualization found in response');
+      }
+
+      return markdownVisualization;
+    }
+
+    // Fallback for legacy single-object response (backward compatibility)
+    return data as VisualizationApiResponse;
   };
 }
 
@@ -606,5 +757,21 @@ export function useGetAgentPreview() {
       throw new Error('stepId is required to fetch visualization');
     }
     return getVisualizationByStepId(stepId);
+  };
+}
+
+/**
+ * Get agent preview Markdown using the visualization endpoint GET /v1/visualization/{step_id}.
+ * Returns the full response with data.visualization_output or data.markdown for the Preview component.
+ */
+export function useGetAgentPreviewInMarkdown() {
+  const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
+
+  return async (stepId?: string): Promise<AgentPreviewResponse> => {
+    // console.log('useGetAgentPreviewInMarkdown called with stepId:', stepId);
+    if (!stepId) {
+      throw new Error('stepId is required to fetch visualization');
+    }
+    return getMarkdownVisualizationByStepId(stepId);
   };
 }

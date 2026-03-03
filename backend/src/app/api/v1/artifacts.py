@@ -36,6 +36,7 @@ security = HTTPBearer()
 async def upload_document(
     chat_id: UUID = Query(..., description="Chat ID (UUID)"),
     project_id: UUID | None = Query(None, description="Optional project ID (UUID)"),
+    message: str | None = Query(None, description="Optional message to send with the upload"),
     file: UploadFile = File(..., description="The document file to upload"),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
@@ -56,13 +57,6 @@ async def upload_document(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Missing user_id in access token",
             )
-        logger.info(
-            "Upload request: tenant=%s, project=%s, chat=%s, file=%s",
-            tenant_id,
-            project_id,
-            chat_id,
-            file.filename,
-        )
 
         artifact_service = ArtifactService()
 
@@ -141,10 +135,11 @@ async def upload_document(
                     file_content=file_content,
                     filename=file.filename or "unnamed",
                     content_type=content_type,
-                    tenant_id=settings.em_tenant_id,
+                    tenant_id=tenant_id,
                     user_id=user_id,
                     project_id=str(project_id) if project_id else None,
                     chat_id=str(chat_id),
+                    message=message or "",
                 ),
             media_type="text/event-stream",
         )

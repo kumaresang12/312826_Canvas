@@ -4,8 +4,13 @@ import type { TokenResponse, UserInfo } from '../types';
 /**
  * Build authorization URL for initiating OAuth flow
  * Supports both PKCE and non-PKCE flows based on configuration
+ * Optionally redirects directly to a configured identity provider
  */
-export function buildAuthorizationUrl(state: string, codeChallenge?: string): string {
+export function buildAuthorizationUrl(
+  state: string,
+  codeChallenge?: string,
+  identityProvider?: string
+): string {
   const realm = encodeURIComponent(keycloakConfig.realm);
   const authUrl = new URL(`${keycloakConfig.url}/realms/${realm}/protocol/openid-connect/auth`);
 
@@ -19,6 +24,13 @@ export function buildAuthorizationUrl(state: string, codeChallenge?: string): st
   if (keycloakConfig.usePKCE && codeChallenge) {
     authUrl.searchParams.append('code_challenge', codeChallenge);
     authUrl.searchParams.append('code_challenge_method', 'S256');
+  }
+
+  // Add identity provider hint if configured
+  // This tells Keycloak to redirect directly to the specified identity provider
+  const idp = identityProvider || keycloakConfig.identityProvider;
+  if (idp) {
+    authUrl.searchParams.append('kc_idp_hint', idp);
   }
 
   return authUrl.toString();

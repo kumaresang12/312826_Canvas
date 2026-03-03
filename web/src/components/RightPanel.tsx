@@ -14,17 +14,25 @@ interface RightPanelProps {
     messages: ChatMessage[];
     isLoading?: boolean;
     isStreaming?: boolean;
+    activeStreams?: number;
     onSendMessage?: (content: string) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
     projectId?: string;
     chatSessionId?: string;
-    onAddFileUploadMessages?: (files: File[]) => void;
+    onAddFileUploadMessages?: (
+      files: File[],
+      content?: string,
+      isInitialCombined?: boolean
+    ) => void;
+    startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
     clearUploadStreaming?: () => void;
     onFailUploadStream?: () => void;
-    onAppendPPTArtifact?: (presignedUrl: string) => void;
+    onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
+    onAddUserMessageOnly?: (content: string) => void;
+    onAddAssistantMessageOnly?: (content: string) => void;
   };
 }
 
@@ -55,17 +63,21 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
             isStreaming={chatProps.isStreaming}
+            activeStreams={chatProps.activeStreams}
             onSendMessage={chatProps.onSendMessage}
             onCloseChat={chatProps.onCloseChat}
             onMetadataSubmit={chatProps.onMetadataSubmit}
             projectId={chatProps.projectId}
             chatSessionId={chatProps.chatSessionId}
             onAddFileUploadMessages={chatProps.onAddFileUploadMessages}
+            startTextStreamOnly={chatProps.startTextStreamOnly}
             onStartUploadStream={chatProps.onStartUploadStream}
             processSSEMessage={chatProps.processSSEMessage}
             clearUploadStreaming={chatProps.clearUploadStreaming}
             onFailUploadStream={chatProps.onFailUploadStream}
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
+            onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
+            onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
           />
         );
 
@@ -87,7 +99,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
   };
 
   return (
-    <aside className="app-right-panel col-[3] row-[2] w-[423px] min-w-[423px] max-w-[423px] flex flex-col border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)] overflow-hidden rounded-lg m-[var(--spacing-sm)] mr-[var(--spacing-sm)] mb-[var(--spacing-sm)] ml-[var(--spacing-xs)] shadow-sm h-[calc(100vh-73px-16px)] shrink-0">
+    <aside className="app-right-panel col-[3] row-[2] w-[var(--size-right-panel-width)] min-w-[var(--size-right-panel-width)] max-w-[var(--size-right-panel-width)] flex flex-col border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)] overflow-hidden rounded-lg m-[var(--spacing-sm)] mr-[var(--spacing-sm)] mb-[var(--spacing-sm)] ml-[var(--spacing-xs)] shadow-sm h-[98%] shrink-0 min-h-0">
       <div className="w-full h-full flex flex-col overflow-hidden min-h-0">{renderContent()}</div>
     </aside>
   );

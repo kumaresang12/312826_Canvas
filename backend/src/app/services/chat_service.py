@@ -11,9 +11,26 @@ from sqlmodel import Session, desc, select
 from app.api.exceptions import DatabaseError
 from app.core.config import settings
 from app.db.engine import engine
-from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant
+from app.db.models import ChatSession, ConversationHistory, JourneyDraft, Tenant, JourneyChatSession
 from app.services.journey_service import create_journey
-from app.services.visualization_service import VisualizationService
+from app.helpers.utils import _estimate_token_count, determine_message_type, parse_metadata_block
+from app.helpers.visualization_helpers import save_visualization_for_step
+from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
+from app.helpers.conversation_helpers import (
+    format_conversation_context,
+    log_conversation_message,
+    update_conversation_system_event,
+    tenant_exists,
+    create_tenant,
+    get_conversation_history,
+    get_conversation_history_with_raw_content,
+)
+from app.helpers.journey_helpers import (
+    persist_flow_json_and_emit_event,
+    create_journey_from_flow,
+    append_or_create_draft,
+)
+from app.helpers.streaming_event_handlers import handle_stream_event
 
 logger = logging.getLogger(__name__)
 
@@ -223,34 +240,25 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
         ) from e
 
 
-def _estimate_token_count(text: str) -> int:
-    """Estimate token count using a simple heuristic.
-
-    Approximates tokens as roughly 1 token per 4 characters.
+def get_messages_for_chat(chat_id: str, tenant_id: str, user_id: str | None = None, raw: bool = False) -> list[dict]:
+    """Return conversation messages for a chat session.
 
     Args:
-        text: The text to count tokens for
+        chat_id: Chat session UUID as string
+        tenant_id: Tenant identifier
+        user_id: Optional user_id to filter messages
+        raw: If True return raw content payloads, otherwise return sanitized view
 
     Returns:
-        Estimated token count
+        List of conversation message dicts
     """
-    # Simple heuristic: approximately 1 token per 4 characters
-    return max(1, len(text) // 4)
-
-
-def determine_message_type(task_name: str | None) -> str:
-    """Determine message type based on task_name from stream_end event.
-
-    Args:
-        task_name: Task name from the stream_end event
-
-    Returns:
-        "chat_message" if task_name is "conversation", "journey_json" if task_name is "journey",
-        defaults to "chat_message" if task_name is None or unrecognized
-    """
-    if task_name == "journey":
-        return "journey_json"
-    return "chat_message"
+    try:
+        if raw:
+            return get_conversation_history_with_raw_content(chat_id, tenant_id, user_id)
+        return get_conversation_history(chat_id, tenant_id, user_id)
+    except Exception as e:
+        logger.error("Error getting messages for chat %s tenant %s: %s", chat_id, tenant_id, e, exc_info=True)
+        raise
 
 
 def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
@@ -302,6 +310,10 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             "phaseId": None,
             "parentStepId": None,
             "order": step_num,
+            "phase":{
+                "phaseNum": None,
+                "phaseName": None,
+            },
             "stepIndex": step_num,
             "phaseTitle": None,
             "phaseDescription": None,
@@ -323,6 +335,8 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             },
             "users": [],
             "documents": [],
+            # icon filename from frontend `/images` folder
+            "icon": assign_step_icon(step_num),
         }
         steps.append(step)
 
@@ -359,12 +373,13 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID 
     modified_flow = _transform_workflow_to_target_format(workflow_data)
 
     try:
-        journey_dict = create_journey(
-            chat_id=str(chat_id),
+        # Delegate creation/upsert of flow_json to common helper
+        jid, _sys_event = persist_flow_json_and_emit_event(
+            chat_id=chat_id,
+            project_id=project_id,
             flow_json=modified_flow,
-            project_id=str(project_id) if project_id else None,
         )
-        return UUID(journey_dict["journey_id"])
+        return UUID(str(jid))
     except Exception as e:
         logger.error(
             "Failed to create journey for chat %s: %s",
@@ -374,137 +389,173 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID 
         )
         raise
 
-
-def format_conversation_context(
-    message: str,
-    chat_id: UUID,
-    tenant_id: str,
-    user_id: str,
-) -> list[dict]:
-    """Build Integration Hub message context from stored conversation history.
-
-    Retrieves full chat history for the provided chat session and tenant, keeps only
-    supported roles (``user`` and ``assistant``), and maps each record to the payload
-    shape expected by Integration Hub: ``{"role": ..., "content": ...}``.
-    For each historical record, ``raw_content`` is preferred when available,
-    otherwise ``content`` is used.
-
-    The current user message is appended only when it is not already the final
-    user entry in history, preventing duplicate consecutive user prompts.
-
-    Args:
-        message: Current user prompt to include in context.
-        chat_id: Chat session UUID.
-        tenant_id: Tenant identifier.
-        user_id: User identifier from auth context (JWT).
-
-    Returns:
-        Ordered list of message dictionaries with ``role`` and ``content`` keys.
+def _build_execution_payload_from_draft(chat_id: UUID, workflow_event: dict | None) -> dict:
+    """Build an EXECUTION_PAYLOAD containing a `matches` array gathered from the
+    latest journey draft's `agent_matches` fields. Falls back to the original
+    `workflow_event["matches"]` if no draft data is available.
     """
-    # Retrieve conversation history
-    history = get_conversation_history_with_raw_content(
-        str(chat_id),
-        tenant_id,
-        user_id=user_id,
-    )
-    
-    # Build messages array with full conversation history, normalizing role
-    messages = []
-    for msg in history:
-        role = msg["role"].lower()
-        if role not in ("user", "assistant"):
-            continue  # skip invalid roles
-        messages.append({
-            "role": role,
-            "content": msg["raw_content"] or msg["content"]
-        })
+    matches = []
+    try:
+        jid, flow = get_journey_for_chat(chat_id)
+        if flow and isinstance(flow, dict):
+            steps = flow.get("steps") or []
+            for s in steps:
+                am = s.get("agent_matches")
+                if not am:
+                    continue
+                # agent_matches may already be a JSON string or a dict/list
+                if isinstance(am, str):
+                    try:
+                        parsed = json.loads(am)
+                    except Exception:
+                        # keep raw string if parsing fails
+                        parsed = am
+                else:
+                    parsed = am
 
-    # Add the current user message only if it's not already the last message in history
-    if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
-        messages.append({
-            "role": "user",
-            "content": message
-        })
-    
-    return messages
+                matches.append(parsed)
+
+    except Exception:
+        logger.debug("Failed to build execution payload from draft", exc_info=True)
+
+    # Fallback to workflow_event.matches if we couldn't extract any
+    if not matches and workflow_event and isinstance(workflow_event, dict):
+        fe = workflow_event.get("matches")
+        if fe:
+            matches = fe
+
+    return {"matches": matches}
 
 
-def update_user_message_with_ih_payload(
-    user_message_id: str,
-    payload: dict,
-) -> None:
-    """Update a user's conversation_history record with the IH payload in system_event.
-    
-    Args:
-        user_message_id: UUID of the user's message to update
-        payload: Integration Hub request payload to store
+def get_journey_for_chat(chat_id: UUID) -> tuple[UUID | None, dict | None]:
+    """Return (journey_id, flow) for a journey linked to the given chat, or (None, None).
+
+    This performs a read-only lookup and will not create any new journey.
     """
     try:
         with Session(engine) as session:
-            statement = select(ConversationHistory).where(
-                ConversationHistory.message_id == UUID(user_message_id)
+            stmt = select(JourneyChatSession).where(JourneyChatSession.chat_id == UUID(str(chat_id)))
+            res = session.exec(stmt)
+            link = res.first()
+
+            if not link:
+                return None, None
+
+            jid = getattr(link, "journey_id", None)
+            if not jid:
+                return None, None
+
+            draft_stmt = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == jid)
+                .order_by(desc(JourneyDraft.updated_at))
             )
-            result = session.exec(statement)
-            conversation_record = result.first()
-            
-            if conversation_record:
-                conversation_record.system_event = payload
-                session.add(conversation_record)
-                session.commit()
-                logger.info(
-                    "Updated user message %s with IH payload in system_event",
-                    user_message_id,
-                )
-            else:
-                logger.warning(
-                    "User message %s not found for IH payload update",
-                    user_message_id,
-                )
-    except Exception as e:
-        logger.error(
-            "Failed to update user message with IH payload: %s",
-            e,
-            exc_info=True,
-        )
+            draft = session.exec(draft_stmt).first()
+            flow = draft.flow_json if draft and draft.flow_json else {"steps": []}
+            try:
+                return UUID(str(jid)), flow
+            except Exception:
+                return None, flow
+    except Exception:
+        logger.debug("Could not lookup journey for chat %s", chat_id, exc_info=True)
+        return None, None
 
 
-def update_journey_message_with_system_event(
-    journey_message_id: str,
-    system_event: dict,
-) -> None:
-    """Update a journey message's conversation_history record with system_event data.
-    
-    Args:
-        journey_message_id: UUID of the journey message to update
-        system_event: System event data containing journey creation details
+def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, step_obj: dict, create_if_missing: bool = True, insert_index: int | None = None) -> None:
+    """Append a step to a journey draft with optional creation when missing.
+
+    If create_if_missing is False and no draft exists, the function will log and return.
     """
     try:
         with Session(engine) as session:
-            statement = select(ConversationHistory).where(
-                ConversationHistory.message_id == UUID(journey_message_id)
+            statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_id)
+                .order_by(desc(JourneyDraft.updated_at))
             )
             result = session.exec(statement)
-            conversation_record = result.first()
-            
-            if conversation_record:
-                conversation_record.system_event = system_event
-                session.add(conversation_record)
+            draft = result.first()
+            # ensure the incoming step has an updated_at timestamp
+            now_ts = datetime.now(timezone.utc).isoformat()
+            if step_obj is None:
+                step_obj = {}
+            step_obj.setdefault("updated_at", now_ts)
+
+            if draft:
+                flow = draft.flow_json or {}
+                steps = list(flow.get("steps", []) or [])
+
+                # Normalize insert_index
+                if insert_index is not None:
+                    try:
+                        target_idx = max(0, int(insert_index) - 1)
+                    except Exception:
+                        target_idx = None
+                else:
+                    target_idx = None
+
+                # Try to find existing step with matching numeric stepIndex/order
+                matched = None
+                if target_idx is not None and insert_index is not None:
+                    for es in steps:
+                        try:
+                            es_index = es.get("stepIndex") if es.get("stepIndex") is not None else es.get("order")
+                            if es_index is not None and int(es_index) == int(insert_index):
+                                matched = es
+                                break
+                        except Exception:
+                            continue
+
+                if matched:
+                    # Preserve internal id if present
+                    preserved_id = matched.get("id")
+                    merged = {**matched, **step_obj}
+                    if preserved_id:
+                        merged["id"] = preserved_id
+                    merged.setdefault("updated_at", now_ts)
+                    # Replace matched step
+                    for i, es in enumerate(steps):
+                        if es is matched:
+                            steps[i] = merged
+                            break
+                else:
+                    # Insert at target position if provided, otherwise append
+                    if target_idx is None or target_idx >= len(steps):
+                        steps.append(step_obj)
+                    else:
+                        steps.insert(target_idx, step_obj)
+
+                # Create a new dict for flow to ensure change detection
+                flow_out = dict(flow)
+                flow_out["steps"] = steps
+                draft.flow_json = flow_out
+                draft.updated_at = datetime.now(timezone.utc)
+                session.add(draft)
                 session.commit()
-                logger.info(
-                    "Updated journey message %s with system_event data",
-                    journey_message_id,
-                )
-            else:
+                return
+
+            if not create_if_missing:
                 logger.warning(
-                    "Journey message %s not found for system_event update",
-                    journey_message_id,
+                    "No existing draft for journey %s and create_if_missing=False; skipping append",
+                    journey_id,
                 )
+                return
+
+            new_draft = JourneyDraft(
+                journey_id=journey_id,
+                project_id=project_id,
+                flow_json={"steps": [step_obj]},
+                flow_metadata={},
+                version=1,
+                status="ACTIVE",
+                is_auto_save=True,
+                updated_at=datetime.now(timezone.utc),
+            )
+            session.add(new_draft)
+            session.commit()
     except Exception as e:
-        logger.error(
-            "Failed to update journey message with system_event: %s",
-            e,
-            exc_info=True,
-        )
+        logger.error("Failed to append step to journey draft (ex): %s", e, exc_info=True)
+        raise
 
 
 async def stream_and_log_chat_completion(
@@ -550,14 +601,54 @@ async def stream_and_log_chat_completion(
     if documents and not message.strip():
         message = "Here is the document for reference."
 
-    # Build messages array using format_conversation_context
-    messages = format_conversation_context(message, chat_id, tenant_id, user_id)
+    # Build messages array from conversation history with robust fallbacks.
+    messages = []
+
+    # 1) Prefer raw history (keeps assistant's raw responses intact)
+    try:
+        history_records = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=None)
+        if history_records:
+            for msg in history_records:
+                role = (msg.get("role") or "").lower()
+                if role not in ("user", "assistant"):
+                    continue
+                content = msg.get("raw_content") or msg.get("content") or ""
+                messages.append({"role": role, "content": content})
+    except Exception as e:
+        logger.debug("get_conversation_history_with_raw_content failed: %s", e)
+
+    # 2) If no messages from raw history, try formatted helper which also appends current message
+    if not messages:
+        try:
+            messages = format_conversation_context(message, chat_id, tenant_id, user_id)
+        except Exception as e:
+            logger.debug("format_conversation_context failed: %s", e)
+            messages = []
+
+    # 3) As a further fallback, try the non-raw history fetch
+    if not messages:
+        try:
+            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=None)
+            if simple_history:
+                for msg in simple_history:
+                    role = (msg.get("role") or "").lower()
+                    if role not in ("user", "assistant"):
+                        continue
+                    content = msg.get("raw_content") or msg.get("content") or ""
+                    messages.append({"role": role, "content": content})
+        except Exception as e:
+            logger.debug("get_conversation_history failed: %s", e)
+
+    # Ensure we always include the current user message as the last entry
+    if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
+        messages.append({"role": "user", "content": message})
     
-    # Build the request payload
+    # Build the request payload 
     payload = {
         "messages": messages,
         "stream": True,
         "agentic_mode": True,
+        "journey_builder_mode": "conversational",
     }
 
     if documents:
@@ -567,7 +658,7 @@ async def stream_and_log_chat_completion(
 
     # Update the user's conversation_history record with the IH payload in system_event
     if user_message_id:
-        update_user_message_with_ih_payload(user_message_id, payload)
+        update_conversation_system_event(user_message_id, payload)
 
     headers = {
         "accept": "application/json",
@@ -579,7 +670,15 @@ async def stream_and_log_chat_completion(
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
 
-    logger.info("Streaming chat completion from IH: %s", url)
+    # Emit a stream start event immediately so frontend knows streaming began
+    # ensure _stream_state exists before we try to use it
+    _stream_state = {}
+    # try:
+    #     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+    #     _stream_state["stream_started"] = True
+    # except Exception:
+    #     # non-fatal if client disconnects immediately
+    #     logger.debug("Failed to yield initial stream_start event")
 
 
     # Accumulate responses separately
@@ -598,6 +697,56 @@ async def stream_and_log_chat_completion(
     in_metadata = False
     journey_title = None
     journey_run_completed_flag=False
+    # Journey-building incremental state (for journey_building_context events)
+    journey_building_journey_id: UUID | None = None
+    journey_building_flow: dict | None = None
+
+    # central state dict passed to streaming handlers
+    _stream_state: dict = {
+        "chatResponse": chatResponse,
+        "raw_journeyJson": raw_journeyJson,
+        "journeyJson": journeyJson,
+        "model_used": model_used,
+        "is_journey_mode": is_journey_mode,
+        "journey_offset_marker": journey_offset_marker,
+        "journey_created_event_received": journey_created_event_received,
+        "metadata_buffer": metadata_buffer,
+        "in_metadata": in_metadata,
+        "journey_title": journey_title,
+        "journey_run_completed_flag": journey_run_completed_flag,
+        "journey_building_journey_id": journey_building_journey_id,
+        "journey_building_flow": journey_building_flow,
+        "stream_started": False,
+        "needs_handleIH": False,
+        "ih_handled": False,
+    }
+
+    # Emit a stream start event immediately so frontend knows streaming began
+    try:
+        yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+        _stream_state["stream_started"] = True
+    except Exception:
+        # non-fatal if client disconnects immediately
+        logger.debug("Failed to yield initial stream_start event")
+
+    # context with callbacks and dynamic values for handlers
+    _stream_context: dict = {
+        "chat_id": chat_id,
+        "project_id": project_id,
+        "tenant_id": tenant_id,
+        "user_id": user_id,
+        "model_used": None,
+        "minio_bucket_name": minio_bucket_name,
+        "document_path": document_path,
+        "append_or_create_draft": append_or_create_draft,
+        "create_journey": create_journey,
+        "get_journey_for_chat": get_journey_for_chat,
+        "log_conversation_message": log_conversation_message,
+        "save_visualization_for_step": save_visualization_for_step,
+        "build_step_obj": build_step_obj,
+        "update_chat_session_title": update_chat_session_title,
+        "prefer_agentic_metadata": True,
+    }
 
     try:
         async with httpx.AsyncClient(timeout=300.0) as client:
@@ -610,8 +759,11 @@ async def stream_and_log_chat_completion(
                     if line.startswith("data: "):
                         data_str = line[6:]
                         # Parse the JSON
+                        # event stream logger
+                        
                         try:
                             event_data = json.loads(data_str)
+                            logger.info(f"\n\n[IH STREAM EVENT]: {event_data}")
                         except Exception:
                             continue
 
@@ -638,367 +790,78 @@ async def stream_and_log_chat_completion(
                                 if match:
                                     journey_title = match.group(1)
                                     update_chat_session_title(str(chat_id), journey_title)
-                                    logger.info(f"Extracted and updated journey title: {journey_title}")
                                 metadata_buffer = ""
                         
                         if data_str == "[DONE]":
-                            yield "data: [DONE]\n\n"
-                            break
+                                # let handlers or normal flow emit [DONE]; if we reach this marker
+                                # ensure we yield it once
+                                if not _stream_state.get("stream_ended"):
+                                    yield "data: [DONE]\n\n"
+                                    _stream_state["stream_ended"] = True
+                                else:
+                                    # already marked ended by handlers
+                                    pass
+                                break
 
                         try:
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
-                            # Log every event type and its data
-                            logger.info(
-                                f"[IH STREAM EVENT] type={event_type} data={data_str}"
-                            )
-                            if event_type == "journey_run_started":
-                                stream_start_event = {"type": "stream_start"}
-                                yield f"data: {json.dumps(stream_start_event)}\n\n"
-                                content = event_data.get("message")
-                                stream_content_event = {
-                                    "type": "content",
-                                    "content": f"{content}.\n\nPlease switch to the Preview tab to review the output of each step. \n\n",
-                                }
-                                yield f"data: {json.dumps(stream_content_event)}\n\n"
+                            # update dynamic context
+                            _stream_context["model_used"] = model_used
+                            # Give handlers first chance to handle the event
+                            try:
+                                sse_events, _stream_state = handle_stream_event(event_type, event_data, _stream_state, _stream_context)
+                                if sse_events:
+                                    for _ev in sse_events:
+                                        yield _ev
 
-                                journey_run_started_event = {
-                                    "type": "system_generated",
-                                    "metadata": {
-                                        "event": "journey_run_started",
-                                        "message": "Journey run has started",
-                                    },
-                                }
-                                yield f"data: {json.dumps(journey_run_started_event)}\n\n"
+                                    # If handler flagged that IH response processing is needed, run it here (awaitable)
+                                    if _stream_state.get("needs_handleIH"):
+                                        try:
+                                            journey_id, journey_message_id = await handleIHResponse(
+                                                chatResponse=_stream_state.get("chatResponse", ""),
+                                                journeyJson=_stream_state.get("journeyJson", ""),
+                                                raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
+                                                chat_id=chat_id,
+                                                project_id=project_id,
+                                                tenant_id=tenant_id,
+                                                user_id=user_id,
+                                                model_used=_stream_state.get("model_used"),
+                                                journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                                                journey_persisted=_stream_state.get("journey_persisted", False),
+                                                minio_bucket_name=minio_bucket_name,
+                                                document_path=document_path,
+                                                workflow_event=_stream_state.get("workflow_step_generation_complete"),
+                                            )
+
+                                            if journey_id:
+                                                system_event = {
+                                                    "type": "system_generated",
+                                                    "metadata": {
+                                                        "event": "journey_created",
+                                                        "journey_id": str(journey_id),
+                                                        "message": "Journey created successfully and event sent to browser",
+                                                    },
+                                                }
+                                                # Update the journey message with system_event data
+                                                if journey_message_id:
+                                                    try:
+                                                        update_conversation_system_event(journey_message_id, system_event)
+                                                    except Exception:
+                                                        logger.exception("Failed to update conversation system event")
+
+                                                yield "data: " + json.dumps(system_event) + "\n\n"
+                                        except Exception:
+                                            logger.exception("Error processing IH response after stream_end")
+                                        finally:
+                                            _stream_state.pop("needs_handleIH", None)
+
+                                # handlers now own event processing; skip legacy handling
+                                continue
+                            except Exception:
+                                logger.exception("stream event handler error")
                                 continue
                             
-                            if journey_run_completed_flag:
-                                if event_type == "content":
-                                    content = event_data.get("content")
-                                    stream_content_event = {
-                                        "type": "content",
-                                        "content": f"{content}\n\n",
-                                    }
-                                    yield f"data: {json.dumps(stream_content_event)}\n\n"
-                                    stream_content_end = {"type": "stream_end"}
-                                    yield f"data: {json.dumps(stream_content_end)}\n\n"
-                                    yield "data: [DONE]\n\n"
-                                    continue
-
-                            if event_type == "journey_run_completed":
-                                journey_run_completed_flag = True
-                                content = event_data.get("message")
-                                stream_content_event = {
-                                    "type": "content",
-                                    "content": f"{content}\n\n",
-                                }
-                                yield f"data: {json.dumps(stream_content_event)}\n\n"
-
-                                journey_run_completed_event = {
-                                    "type": "system_generated",
-                                    "metadata": {
-                                        "event": "journey_run_completed",
-                                        "message": "Journey run has completed",
-                                    },
-                                }
-                                yield f"data: {json.dumps(journey_run_completed_event)}\n\n"
-                                continue
-
-                            # Check for step completion events and save visualization
-                            if (
-                                event_type
-                                and event_type.startswith("Step:")
-                                and event_type.endswith("_completed")
-                                and "output" in event_data
-                            ):
-                                html_output = event_data["output"]
-                                if html_output and isinstance(html_output, str):
-                                    # Log as conversation message
-                                    message_id = log_conversation_message(
-                                        chat_id=chat_id,
-                                        project_id=project_id,
-                                        tenant_id=tenant_id,
-                                        user_id=user_id,
-                                        message=html_output,
-                                        raw_message=json.dumps(event_data),
-                                        role="Assistant",
-                                        message_type="visualization",
-                                        model_used=model_used,
-                                        minio_bucket_name=minio_bucket_name,
-                                        document_path=document_path,
-                                    )
-                                    # Save visualization
-                                    journey = None
-                                    flow_json = None
-                                    step_uuid = None
-                                    uuid_step = None
-
-                                    try:
-                                        journey_id_val = None
-                                        with Session(engine) as session:
-                                            statement = (
-                                                select(JourneyDraft)
-                                                .where(
-                                                    JourneyDraft.project_id
-                                                    == project_id
-                                                )
-                                                .order_by(desc(JourneyDraft.updated_at))
-                                            )
-                                            journey = session.exec(statement).first()
-
-                                            if journey:
-                                                journey_id_val = getattr(
-                                                    journey, "journey_id", None
-                                                )
-                                                # Get flow_json safely
-                                                flow_json = getattr(
-                                                    journey, "flow_json", None
-                                                )
-                                                if flow_json is None:
-                                                    flow_json = getattr(
-                                                        journey, "flow", None
-                                                    )
-
-                                                logger.info(
-                                                    f"[VIS DEBUG] flow_json type={type(flow_json)} value={str(flow_json)[:500]}"
-                                                )
-
-                                                # If flow_json is a string, try to parse it
-                                                if isinstance(flow_json, str):
-                                                    import json as _json
-
-                                                    try:
-                                                        flow_json = _json.loads(
-                                                            flow_json
-                                                        )
-                                                        logger.info(
-                                                            "[VIS DEBUG] flow_json successfully parsed from string."
-                                                        )
-                                                    except Exception as e:
-                                                        logger.error(
-                                                            f"[VIS DEBUG] Failed to parse flow_json string: {e}"
-                                                        )
-                                                        flow_json = None
-
-                                                event_step_id = event_data.get(
-                                                    "step_id"
-                                                )
-                                                logger.info(
-                                                    f"[VIS DEBUG] event_step_id={event_step_id}"
-                                                )
-
-                                                # Find matching step UUID
-                                                if (
-                                                    flow_json
-                                                    and event_step_id
-                                                    and isinstance(flow_json, dict)
-                                                ):
-                                                    steps = flow_json.get("steps", [])
-
-                                                    logger.info(
-                                                        f"[VIS DEBUG] total_steps={len(steps)}"
-                                                    )
-                                                    logger.info(
-                                                        f"[VIS DEBUG] steps dump: {[{k: v for k, v in step_obj.items()} for step_obj in steps]}"
-                                                    )
-
-                                                    for idx, step_obj in enumerate(
-                                                        steps
-                                                    ):
-                                                        logger.info(
-                                                            f"[VIS DEBUG] step[{idx}] keys: {list(step_obj.keys())}, values: {step_obj}"
-                                                        )
-                                                        step_id_val = step_obj.get(
-                                                            "step_id"
-                                                        )
-
-                                                        logger.debug(
-                                                            f"[VIS DEBUG] comparing step_id={step_id_val} "
-                                                            f"with event_step_id={event_step_id}"
-                                                        )
-
-                                                        if str(step_id_val) == str(
-                                                            event_step_id
-                                                        ):
-                                                            step_uuid = step_obj.get(
-                                                                "id"
-                                                            )
-                                                            logger.info(
-                                                                f"[VIS DEBUG] matched step_uuid={step_uuid}"
-                                                            )
-                                                            break
-
-                                                    if not step_uuid:
-                                                        logger.warning(
-                                                            f"[VIS DEBUG] No matching step found for event_step_id={event_step_id}"
-                                                        )
-
-                                        # Safe UUID conversion
-                                        if step_uuid:
-                                            try:
-                                                uuid_step = uuid.UUID(
-                                                    str(step_uuid).strip()
-                                                )
-                                            except (ValueError, TypeError) as e:
-                                                logger.error(
-                                                    f"[VIS DEBUG] Invalid step_uuid={step_uuid}, error={e}"
-                                                )
-                                                uuid_step = None
-                                        else:
-                                            logger.warning(
-                                                f"[VIS DEBUG] step_uuid is None for event_step_id={event_data.get('step_id')}"
-                                            )
-
-                                        # Always validate message_id too
-                                        try:
-                                            message_uuid = uuid.UUID(str(message_id))
-                                        except (ValueError, TypeError) as e:
-                                            logger.error(
-                                                f"[VIS DEBUG] Invalid message_id={message_id}, error={e}"
-                                            )
-                                            raise
-
-                                        # Open a new session for VisualizationService
-                                        with Session(engine) as vis_session:
-                                            vis_service = VisualizationService(
-                                                vis_session
-                                            )
-
-                                            if uuid_step is not None:
-                                                vis_service.store_visual_output(
-                                                    message_id=message_uuid,
-                                                    visualization_type="html",
-                                                    visualization_output=html_output,
-                                                    raw_output=event_data,
-                                                    step_id=uuid_step,
-                                                    journey_id=journey_id_val,
-                                                )
-                                            else:
-                                                logger.warning(
-                                                    f"[VIS DEBUG] Visualization not saved: step_id is None (event_data={event_data})"
-                                                )
-
-                                            logger.info(
-                                                f"[VIS DEBUG] Saved visualization | message_id={message_id}, "
-                                                f"step_uuid={step_uuid}, journey_id={journey_id_val}"
-                                            )
-                                        visualization_event = {
-                                            "type": "system_generated",
-                                            "metadata": {
-                                                "event": f"{event_type}",
-                                                "step_id": str(uuid_step)
-                                                if uuid_step
-                                                else None,
-                                                "message": f"{event_type} visualization saved successfully"
-                                                if uuid_step
-                                                else f"{event_type} visualization received but not saved due to missing step_id",
-                                            },
-                                        }
-                                        yield f"data: {json.dumps(visualization_event)}\n\n"
-
-                                    except Exception as e:
-                                        logger.error(
-                                            f"Failed to save visualization: {e}",
-                                            exc_info=True,
-                                        )
-
-                            # Handle stream_start event
-                            if event_type == "stream_start":
-                                yield f"data: {json.dumps({'type': 'stream_start'})}\n\n"
-                                # Extract model if available
-                                if "model" in event_data:
-                                    model_used = event_data["model"]
-                                continue
-
-                            # Handle stream_end event
-                            if event_type == "stream_end":
-                                # Process accumulated responses before yielding stream_end
-                                journey_id, journey_message_id = await handleIHResponse(
-                                    chatResponse=chatResponse,
-                                    journeyJson=journeyJson,
-                                    raw_journeyJson=raw_journeyJson,
-                                    chat_id=chat_id,
-                                    project_id=project_id,
-                                    tenant_id=tenant_id,
-                                    user_id=user_id,
-                                    model_used=model_used,
-                                    journey_created_event_received=journey_created_event_received,
-                                    minio_bucket_name=minio_bucket_name,
-                                    document_path=document_path,
-                                )
-
-                                # If journey was created, yield system_generated event and update journey message
-                                if journey_id:
-                                    system_event = {
-                                        "type": "system_generated",
-                                        "metadata": {
-                                            "event": "journey_created",
-                                            "journey_id": str(journey_id),
-                                            "message": "Journey created successfully and event sent to browser",
-                                        },
-                                    }
-                                    
-                                    # Update the journey message with system_event data
-                                    if journey_message_id:
-                                        update_journey_message_with_system_event(
-                                            journey_message_id,
-                                            system_event,
-                                        )
-                                    
-                                    yield f"data: {json.dumps(system_event)}\n\n"
-                                    logger.info(
-                                        "Yielded journey_created system event: journey_id=%s",
-                                        journey_id,
-                                    )
-
-                                # Yield stream_end event
-                                yield f"data: {json.dumps({'type': 'stream_end'})}\n\n"
-                                continue
-
-                            # Process chat completion chunks with content and journey mode markers
-                            if event_data.get("object") == "chat.completion.chunk" and event_data.get("choices"):
-                                delta = event_data["choices"][0].get("delta", {})
-
-                                # Extract content from delta
-                                content = delta.get("content")
-                                raw_journeyJson += content if content else ""
-                                if content:
-                                    # Check for journey mode markers
-                                    if content == journey_offset_marker:
-                                        is_journey_mode = True
-                                        journeyJson += content
-                                        logger.debug(
-                                            "Journey mode started with marker: %s",
-                                            journey_offset_marker,
-                                        )
-                                        continue
-
-                                    if is_journey_mode:
-                                        journeyJson += content
-                                        if content == "-->":
-                                            is_journey_mode = False
-                                            logger.debug(
-                                                "Journey mode ended with marker: -->"
-                                            )
-                                        continue
-                                    else:
-                                        # Regular chat content - yield to frontend
-                                        chatResponse += content
-                                        yield f"data: {json.dumps({'type': 'content', 'content': content})}\n\n"
-
-                                # Track model if not yet set
-                                if "model" in event_data and not model_used:
-                                    model_used = event_data["model"]
-
-                            # Handle journey_created event - set flag and skip
-                            elif event_type == "journey_created":
-                                journey_created_event_received = True
-                                logger.debug("Received journey_created event")
-                                continue
-
-                            # Skip other event types (agentic_metadata, etc.)
-                            elif event_type == "agentic_metadata":
-                                continue
 
                         except json.JSONDecodeError as e:
                             logger.warning("Failed to parse stream event: %s", e)
@@ -1007,6 +870,57 @@ async def stream_and_log_chat_completion(
     except httpx.HTTPError as e:
         logger.error("Error streaming from Integration Hub: %s", e)
         raise
+    finally:
+        try:
+            if not _stream_state.get("ih_handled"):
+                try:
+                    journey_id, journey_message_id = await handleIHResponse(
+                        chatResponse=_stream_state.get("chatResponse", ""),
+                        journeyJson=_stream_state.get("journeyJson", ""),
+                        raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
+                        chat_id=chat_id,
+                        project_id=project_id,
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        model_used=_stream_state.get("model_used"),
+                        journey_created_event_received=_stream_state.get("journey_created_event_received", False),
+                        journey_persisted=_stream_state.get("journey_persisted", False),
+                        minio_bucket_name=minio_bucket_name,
+                        document_path=document_path,
+                        workflow_event=_stream_state.get("workflow_step_generation_complete"),
+                    )
+
+                    # If a journey was created, emit a system event to the client
+                    if journey_id:
+                        system_event = {
+                            "type": "system_generated",
+                            "metadata": {
+                                "event": "journey_created",
+                                "journey_id": str(journey_id),
+                                "message": "Journey created successfully and event sent to browser",
+                            },
+                        }
+                        try:
+                            yield "data: " + json.dumps(system_event) + "\n\n"
+                        except Exception:
+                            logger.exception("Failed to yield post-stream journey_created event")
+
+                except Exception:
+                    logger.exception("Error processing IH response after stream end")
+                finally:
+                    _stream_state["ih_handled"] = True
+
+        except Exception:
+            logger.debug("Failed to run post-stream IH processing")
+
+        # ensure stream_end and final [DONE] are emitted if handlers didn't
+        try:
+            if not _stream_state.get("stream_ended"):
+                yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+                yield "data: [DONE]\n\n"
+                _stream_state["stream_ended"] = True
+        except Exception:
+            logger.debug("Failed to yield final stream_end/[DONE]")
                         
 def update_chat_session_title(chat_id: str, title: str):
     """Update the title of a chat session.
@@ -1029,11 +943,6 @@ def update_chat_session_title(chat_id: str, title: str):
                 session.add(chat_session)
                 session.commit()
                 
-                logger.info(
-                    "Updated chat_session title: chat_id=%s, title=%s",
-                    chat_id,
-                    title,
-                )
             else:
                 logger.warning(
                     "Chat session not found for title update: chat_id=%s",
@@ -1058,8 +967,10 @@ async def handleIHResponse(
     user_id: str,
     model_used: str | None,
     journey_created_event_received: bool = False,
+    journey_persisted: bool = False,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
+    workflow_event: dict | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -1078,21 +989,12 @@ async def handleIHResponse(
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
     """
-    logger.info(
-        "Handling IH response: chat_id=%s, chatResponse_length=%d, journeyJson_length=%d, journey_created_event_received=%s",
-        chat_id,
-        len(chatResponse),
-        len(journeyJson),
-        journey_created_event_received,
-    )
-
     journey_id = None
     journey_message_id = None
 
     # Process chatResponse - trim out ```json...``` blocks
     if chatResponse:
         remaining_content = chatResponse
-
 
         # Pattern to match ```json...``` blocks
         pattern = r"```json\s*.*?\s*```"
@@ -1102,29 +1004,47 @@ async def handleIHResponse(
 
         # Log remaining content if any
         if remaining_content:
-            token_count = _estimate_token_count(remaining_content)
-            log_conversation_message(
-                chat_id=chat_id,
-                project_id=project_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                message=remaining_content,
-                raw_message=raw_journeyJson,
-                role="Assistant",
-                message_type="chat_message",
-                model_used=model_used,
-                token_count=token_count,
-                minio_bucket_name=minio_bucket_name,
-                document_path=document_path,
-            )
-            logger.info(
-                "Logged chat response: chat_id=%s, length=%d",
-                chat_id,
-                len(remaining_content),
-            )
+            try:
+                # If a workflow_event is present, append it as an EXECUTION_PAYLOAD block
+                content_to_log = remaining_content
+                if workflow_event and isinstance(workflow_event, dict):
+                    try:
+                        payload = _build_execution_payload_from_draft(chat_id, workflow_event)
+                        payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
+                        content_to_log = (
+                            f"{remaining_content}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+                        )
+                    except Exception:
+                        # fallback to original remaining_content if serialization fails
+                        content_to_log = remaining_content
+
+                token_count = _estimate_token_count(content_to_log)
+                msg_id = log_conversation_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    message=content_to_log,
+                    raw_message=raw_journeyJson,
+                    role="Assistant",
+                    message_type="chat_message",
+                    model_used=model_used,
+                    token_count=token_count,
+                    minio_bucket_name=minio_bucket_name,
+                    document_path=document_path,
+                )
+                # attach workflow event to this assistant message if available (system_event as well)
+                if workflow_event and msg_id:
+                    try:
+                        update_conversation_system_event(msg_id, {"workflow_step_generation_complete": workflow_event})
+                    except Exception:
+                        logger.exception("Failed to attach workflow_event to assistant message")
+            except Exception:
+                logger.exception("Failed to log assistant chatResponse")
 
     # Process journeyJson - extract and save journey only if journey_created event was received
-    if journey_created_event_received and journeyJson:
+    # and the journey hasn't already been persisted by `agentic_metadata`.
+    if journey_created_event_received and journeyJson and not journey_persisted:
         # Extract JSON content between ```json and ```
 
         json_pattern = r"```json\s*(.+?)\s*```"
@@ -1134,301 +1054,55 @@ async def handleIHResponse(
             extracted_json = json_match.group(1).strip()
 
             # Log the journey JSON to conversation history and capture message_id
-            token_count = _estimate_token_count(extracted_json)
-            journey_message_id = log_conversation_message(
-                chat_id=chat_id,
-                project_id=project_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                message=extracted_json,
-                raw_message=raw_journeyJson,
-                role="Assistant",
-                message_type="journey_json",
-                model_used=model_used,
-                token_count=token_count,
-                minio_bucket_name=minio_bucket_name,
-                document_path=document_path,
-            )
-            logger.info(
-                "Logged journey JSON: chat_id=%s, message_id=%s, length=%d",
-                chat_id,
-                journey_message_id,
-                len(extracted_json),
-            )
+            try:
+                journey_content_to_log = extracted_json
+                if workflow_event and isinstance(workflow_event, dict):
+                    try:
+                        payload = _build_execution_payload_from_draft(chat_id, workflow_event)
+                        payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
+                        journey_content_to_log = (
+                            f"{extracted_json}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+                        )
+                    except Exception:
+                        journey_content_to_log = extracted_json
 
-            # Modify and save journey
+                token_count = _estimate_token_count(journey_content_to_log)
+                journey_message_id = log_conversation_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    message=journey_content_to_log,
+                    raw_message=raw_journeyJson,
+                    role="Assistant",
+                    message_type="journey_json",
+                    model_used=model_used,
+                    token_count=token_count,
+                    minio_bucket_name=minio_bucket_name,
+                    document_path=document_path,
+                )
+
+                # attach workflow event to journey message if available
+                if workflow_event and journey_message_id:
+                    try:
+                        update_conversation_system_event(journey_message_id, {"workflow_step_generation_complete": workflow_event})
+                    except Exception:
+                        logger.exception("Failed to attach workflow_event to journey message")
+            except Exception:
+                logger.exception("Failed to log journey JSON message")
+
+            # Modify and save journey (skip if already persisted)
             try:
                 journey_id = modify_and_save_journey(extracted_json, chat_id, project_id)
-                logger.info(
-                    "Journey created: journey_id=%s, chat_id=%s",
-                    journey_id,
-                    chat_id,
-                )
             except Exception as e:
                 logger.error(
                     "Failed to create journey from JSON: %s",
                     e,
                     exc_info=True,
                 )
+        elif journey_created_event_received and journeyJson and journey_persisted:
+            logger.debug("Skipping modify_and_save_journey because journey_persisted flag is set")
 
     return journey_id, journey_message_id
 
 
-def tenant_exists(tenant_id: str) -> bool:
-    """Check if a tenant exists in the tenant table.
-
-    Args:
-        tenant_id: Tenant identifier
-
-    Returns:
-        True if tenant exists, False otherwise
-
-    Raises:
-        DatabaseError: If query fails
-    """
-    try:
-        with Session(engine) as session:
-            statement = select(Tenant).where(Tenant.tenant_id == tenant_id)
-            result = session.exec(statement)
-            return result.first() is not None
-
-    except Exception as e:
-        logger.error(
-            "Error checking tenant existence for tenant %s: %s",
-            tenant_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to check tenant existence", details=str(e)
-        ) from e
-
-
-def create_tenant(
-    tenant_id: str, name: str | None = None, region: str | None = None
-) -> None:
-    """Create a new tenant in the tenant table.
-
-    Args:
-        tenant_id: Tenant identifier
-        name: Tenant name (optional)
-        region: Tenant region (optional)
-
-    Raises:
-        DatabaseError: If insert fails
-    """
-    try:
-        with Session(engine) as session:
-            tenant = Tenant(
-                tenant_id=tenant_id,
-                name=name,
-                region=region,
-            )
-            session.add(tenant)
-            session.commit()
-            
-            logger.info(
-                "Created tenant: tenant_id=%s, name=%s, region=%s",
-                tenant_id,
-                name,
-                region,
-            )
-
-    except Exception as e:
-        logger.error(
-            "Error creating tenant %s: %s",
-            tenant_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(message="Failed to create tenant", details=str(e)) from e
-
-
-def log_conversation_message(
-    chat_id: UUID,
-    project_id: UUID | None,
-    tenant_id: str,
-    user_id: str,
-    message: str,
-    raw_message: str,
-    role: str,
-    message_type: str = "chat_message",
-    model_used: str | None = None,
-    token_count: int | None = None,
-    minio_bucket_name: str | None = None,
-    document_path: str | None = None,
-) -> str:
-    """Log a message to the conversation_history table.
-
-    Ensures tenant exists before logging. If tenant doesn't exist, creates it with name and region as null.
-
-    Args:
-        chat_id: UUID of the chat session
-        project_id: UUID of the project (optional, can be None)
-        tenant_id: Tenant identifier
-        user_id: User identifier from auth context (JWT)
-        message: Message content
-        role: Role of the message sender (e.g., "User", "Assistant")
-        message_type: Type of message ("chat_message" or "journey_json")
-        model_used: Model used to generate the response (optional, for assistant messages)
-        token_count: Number of tokens in the message (optional)
-
-    Returns:
-        The message_id of the logged message
-
-    Raises:
-        DatabaseError: If the insert fails
-    """
-    # Ensure tenant exists, create if necessary
-    if not tenant_exists(tenant_id):
-        create_tenant(tenant_id=tenant_id, name=tenant_id)
-
-    try:
-        with Session(engine) as session:
-            if not user_id:
-                raise DatabaseError(
-                    message="User ID is required to log conversation history",
-                    details=f"chat_id={chat_id}"
-                )
-            
-            conversation_message = ConversationHistory(
-                chat_id=chat_id,
-                project_id=project_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                role=role,
-                content=message,
-                raw_content=raw_message,
-                type=message_type,
-                model_used=model_used,
-                token_count=token_count,
-                minio_bucket_name=minio_bucket_name,
-                document_path=document_path,
-                created_at=datetime.now(timezone.utc),
-            )
-            
-            session.add(conversation_message)
-            session.commit()
-            session.refresh(conversation_message)
-            
-            logger.info(
-                "Logged message to conversation_history: message_id=%s, chat_id=%s, project_id=%s, type=%s",
-                conversation_message.message_id,
-                chat_id,
-                project_id,
-                message_type,
-            )
-            return str(conversation_message.message_id)
-
-    except Exception as e:
-        logger.error(
-            "Error logging message to conversation_history for chat %s: %s",
-            chat_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to log conversation message", details=str(e)
-        ) from e
-
-
-def get_conversation_history(
-    chat_id: str,
-    tenant_id: str,
-    user_id: str | None = None,
-) -> list[dict]:
-    """Retrieve conversation history for a given chat session (without raw_content).
-
-    Args:
-        chat_id: UUID of the chat session
-        tenant_id: Tenant identifier
-        user_id: Optional user identifier for ownership scoping
-
-    Returns:
-        List of conversation messages ordered by created_at (raw_content excluded)
-
-    Raises:
-        DatabaseError: If query fails
-    """
-    try:
-        with Session(engine) as session:
-            stmt = (
-                select(ConversationHistory)
-                .where(ConversationHistory.chat_id == UUID(chat_id))
-                .where(ConversationHistory.tenant_id == tenant_id)
-            )
-
-            # Only filter by user_id when it's explicitly provided.
-            if user_id is not None:
-                stmt = stmt.where(ConversationHistory.user_id == user_id)
-
-            stmt = stmt.order_by(getattr(ConversationHistory, "created_at"))
-
-            result = session.exec(stmt)
-            messages = result.all()
-            
-            # Convert to dict and exclude raw_content
-            return [
-                {
-                    **msg.model_dump(mode="json"),
-                    "raw_content": None
-                }
-                for msg in messages
-            ]
-
-    except Exception as e:
-        logger.error(
-            "Error retrieving conversation history for chat %s and tenant %s: %s",
-            chat_id,
-            tenant_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to retrieve conversation history", details=str(e)
-        ) from e
-
-
-def get_conversation_history_with_raw_content(
-    chat_id: str,
-    tenant_id: str,
-    user_id: str,
-) -> list[dict]:
-    """Retrieve conversation history for a given chat session (with raw_content).
-
-    Args:
-        chat_id: UUID of the chat session
-        tenant_id: Tenant identifier
-        user_id: User identifier from auth context (JWT)
-
-    Returns:
-        List of conversation messages ordered by created_at (including raw_content)
-
-    Raises:
-        DatabaseError: If query fails
-    """
-    try:
-        with Session(engine) as session:
-            statement = (
-                select(ConversationHistory)
-                .where(ConversationHistory.chat_id == UUID(chat_id))
-                .where(ConversationHistory.tenant_id == tenant_id)
-                .where(ConversationHistory.user_id == user_id)
-                .order_by(getattr(ConversationHistory, "created_at"))
-            )
-            result = session.exec(statement)
-            messages = result.all()
-            
-            return [msg.model_dump(mode="json") for msg in messages]
-
-    except Exception as e:
-        logger.error(
-            "Error retrieving conversation history with raw content for chat %s and tenant %s: %s",
-            chat_id,
-            tenant_id,
-            e,
-            exc_info=True,
-        )
-        raise DatabaseError(
-            message="Failed to retrieve conversation history with raw content", details=str(e)
-        ) from e

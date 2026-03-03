@@ -9,7 +9,7 @@ import React, { useState } from 'react';
  *
  * This screen uses:
  * - Design system colors via Tailwind: bg-primary, text-text-primary, etc.
- * - Graphik font automatically via font-sans
+ * - Inter font automatically via font-sans
  * - All tokens from the shared design system
  */
 const ExampleScreen: React.FC = () => {

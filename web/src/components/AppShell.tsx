@@ -11,14 +11,17 @@ import {
 } from '../contexts/JourneyFlowChannelContext';
 import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
 import { RightPanelProvider } from '../contexts/RightPanelContext';
+import { StepProgressProvider } from '../contexts/StepProgressContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
+import { ROUTE_PATHS } from '../router/routes';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 import {
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
 } from '../utils/journeyFlowTypes';
 
+import { BackgroundGradient } from './BackgroundGradient';
 import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
@@ -111,7 +114,17 @@ const AppShellInner: React.FC = () => {
     resumeSession,
     sendMessage,
     isStreaming,
+    activeStreams,
     handleMetadataSubmit,
+    addFileUploadMessages,
+    startTextStreamOnly,
+    startUploadStream,
+    processSSEMessage,
+    clearUploadStreaming,
+    failUploadStream,
+    appendPPTArtifactMessage,
+    addUserMessageOnly,
+    addAssistantMessageOnly,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -169,6 +182,40 @@ const AppShellInner: React.FC = () => {
     }
   }, [status, isLoading, session, initializeSession, location.state]);
 
+  // When project config is saved, send success message to chat (render in UI + stream API)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const message = (e as CustomEvent<{ message: string }>).detail?.message;
+      if (typeof message === 'string' && message.trim() && sendMessage) {
+        sendMessage(message.trim()).catch((err) => {
+          console.warn('[AppShell] project-saved-send-to-chat failed:', err);
+        });
+      }
+    };
+    window.addEventListener('project-saved-send-to-chat', handler);
+    return () => window.removeEventListener('project-saved-send-to-chat', handler);
+  }, [sendMessage]);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string }>).detail;
+      const stepName = detail?.stepName?.trim();
+      const agentName = detail?.agentName?.trim();
+      if (!stepName || !agentName) return;
+
+      // Instead of relying on addAssistantMessageOnly which creates the bubble,
+      // dispatch to the 'step-agent-assigned-stream' event that ChatPanel uses to render a simple grey bubble
+      window.dispatchEvent(
+        new CustomEvent('step-agent-assigned-stream', {
+          detail: { stepName, agentName },
+        })
+      );
+    };
+
+    window.addEventListener('step-agent-assigned-local-chat', handler);
+    return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
+  }, []);
+
   // Resume session if we have a sessionId from location state
   useEffect(() => {
     const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
@@ -225,13 +272,20 @@ const AppShellInner: React.FC = () => {
 
   // Get messages from session
   const messages = session?.messages || [];
+  const isPlaygroundRoute =
+    location.pathname === ROUTE_PATHS.PLAYGROUND ||
+    location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const hasGradientBackground = isPlaygroundRoute;
 
   return (
     <RightPanelProvider>
-      <div className={`app-shell ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}>
+      <div
+        className={`app-shell ${hasGradientBackground ? 'app-shell--gradient-bg' : 'bg-bg-canvas'} ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}
+      >
+        {hasGradientBackground && <BackgroundGradient />}
         <Header isFixed={false} />
         {!isCanvasFullscreen && (
-          <div className="h-[calc(92vh)] mr-spacing-md">
+          <div className="h-[98%] min-h-0 mr-spacing-md flex flex-col">
             <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
           </div>
         )}
@@ -242,6 +296,8 @@ const AppShellInner: React.FC = () => {
             onRetry={retry}
             onFullscreenToggle={handleFullscreenToggle}
             canvasState={session?.canvasState}
+            sessionJourneyId={session?.journeyId}
+            sessionProjectId={session?.projectId}
           />
           {!isCanvasFullscreen && (
             <RightPanel
@@ -249,11 +305,21 @@ const AppShellInner: React.FC = () => {
                 messages,
                 isLoading,
                 isStreaming,
+                activeStreams: activeStreams,
                 onSendMessage: sendMessage,
                 onCloseChat: handleCloseChat,
                 onMetadataSubmit: handleMetadataSubmit,
                 projectId: session?.projectId,
                 chatSessionId: session?.sessionId,
+                onAddFileUploadMessages: addFileUploadMessages,
+                startTextStreamOnly,
+                onStartUploadStream: startUploadStream,
+                processSSEMessage,
+                clearUploadStreaming,
+                onFailUploadStream: failUploadStream,
+                onAppendPPTArtifact: appendPPTArtifactMessage,
+                onAddUserMessageOnly: addUserMessageOnly,
+                onAddAssistantMessageOnly: addAssistantMessageOnly,
               }}
             />
           )}
@@ -284,7 +350,9 @@ const AppShell: React.FC = () => {
     <StrategyFlowStoreProvider>
       <StrategyFlowChannelProvider>
         <ConversationTitleProvider>
-          <AppShellInner />
+          <StepProgressProvider>
+            <AppShellInner />
+          </StepProgressProvider>
         </ConversationTitleProvider>
       </StrategyFlowChannelProvider>
     </StrategyFlowStoreProvider>

@@ -39,6 +39,11 @@ export interface FormCTA {
   label: string;
 }
 
+export interface CTAButton {
+  label: string;
+  value: string;
+}
+
 export interface FormMetadata {
   type: 'form';
   instanceId?: string; // Unique instance ID to scope form state per metadata block

@@ -12,6 +12,11 @@ export interface StrategyFlowStoreContextValue {
   /** Current strategy flow document; null when none loaded yet. */
   document: StrategyFlowDocument | null;
   /**
+   * Increments whenever setDocument is called (e.g. new JSON from chat/API).
+   * Use as React key to force React Flow to remount and avoid stale/missing edges.
+   */
+  flowRevision: number;
+  /**
    * Set the stored document (e.g. when API returns strategy flow JSON).
    * Use this when loading from API, chat, or console.
    */
@@ -38,9 +43,11 @@ export const StrategyFlowStoreProvider: React.FC<{ children: ReactNode }> = ({
   const [document, setDocumentState] = useState<StrategyFlowDocument | null>(
     null
   );
+  const [flowRevision, setFlowRevision] = useState(0);
 
   const setDocument = useCallback((doc: StrategyFlowDocument | null) => {
     setDocumentState(doc);
+    setFlowRevision((r) => r + 1);
   }, []);
 
   const updateDocument = useCallback(
@@ -63,6 +70,7 @@ export const StrategyFlowStoreProvider: React.FC<{ children: ReactNode }> = ({
 
   const value: StrategyFlowStoreContextValue = {
     document,
+    flowRevision,
     setDocument,
     updateDocument,
     getDocumentOrEmpty,
