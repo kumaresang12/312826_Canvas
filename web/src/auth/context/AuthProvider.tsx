@@ -12,6 +12,7 @@ import {
   setTokens,
   STORAGE_KEYS,
 } from '../authUtils';
+import { keycloakConfig } from '../config/keycloak.config';
 import { buildAuthorizationUrl, buildLogoutUrl, refreshAccessToken } from '../services/KeycloakAPI';
 import type { AuthState, User } from '../types';
 import {
@@ -145,7 +146,13 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         localStorage.setItem(STORAGE_KEYS.AUTH_REDIRECT, currentPath);
       }
 
-      const authUrl = buildAuthorizationUrl(state, codeChallenge);
+      // Pass identity provider from config to build authorization URL
+      // This will add kc_idp_hint parameter to redirect directly to the identity provider
+      const authUrl = buildAuthorizationUrl(
+        state,
+        codeChallenge,
+        keycloakConfig.identityProvider
+      );
       window.location.href = authUrl;
     } catch (error) {
       console.error('[Auth] Login failed:', error);
