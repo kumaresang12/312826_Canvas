@@ -359,6 +359,18 @@ $journey-flow-step-label-color: var(--color-text-primary);
   border-color: #27D58F;
 }
 
+/* Failed step: inner box border with red (e.g. step1_failed, 2_failed, failed) */
+.journey-flow-step-node--failed .journey-flow-step-node__box {
+  border-width: 2px;
+  border-color: var(--color-error, #dc2626);
+}
+
+/* Not ready / Agent missing: step box border red to match badge */
+.journey-flow-step-node--not-ready .journey-flow-step-node__box {
+  border-width: 2px;
+  border-color: var(--color-error, #dc2626) !important;
+}
+
 /* Selected step: box keeps green border, same stroke for consistency with design */
 /* This rule must come after status rules to take precedence when a step is both selected and in a status */
 // .journey-flow-step-node--selected .journey-flow-step-node__box {
@@ -384,6 +396,22 @@ $journey-flow-step-label-color: var(--color-text-primary);
     inset 0 0 0 5px var(--color-white),
     inset var(--shadow-sm);
   overflow: visible;
+}
+
+/* Inner area with #F5F8F8 background (sits inside the box padding, contains icon and badges) */
+.journey-flow-step-node__box-inner {
+  position: absolute;
+  inset: 6px;
+  border-radius: 14px 14px 0 0;
+  background: #F5F8F8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.journey-flow-step-node__box-inner > * {
+  pointer-events: auto;
 }
 
 /* Top-middle circle: step-node-circle.svg, half above box, half over border (vertical connection point) */
@@ -419,18 +447,26 @@ $journey-flow-step-label-color: var(--color-text-primary);
   fill: var(--color-warning); /* Match in-progress border color */
 }
 
+/* Failed step: red circle */
+.journey-flow-step-node--failed .journey-flow-step-node__top-circle circle {
+  fill: var(--color-error, #dc2626);
+}
+
+/* Not ready / Agent missing: red circle */
+.journey-flow-step-node--not-ready .journey-flow-step-node__top-circle circle {
+  fill: var(--color-error, #dc2626);
+}
+
 /* Selected step: green circle (takes precedence) */
 // .journey-flow-step-node--selected .journey-flow-step-node__top-circle circle {
 //   fill: #27D58F; /* Match selected border color */
 // }
 
 .journey-flow-step-node__icon {
-  width: 20px;
-  height: 20px;
+  width: 36px !important;
+  height: 36px !important;
   object-fit: contain;
   flex-shrink: 0;
-  filter: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%) hue-rotate(180deg);
-  /* matches --color-icon-default */
 }
 
 .journey-flow-step-node__checkmark {
@@ -448,7 +484,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 /* Badge above top-right of step box: green tick (completed) or orange (current step from Step: N_started) */
 .journey-flow-step-node__badge {
   position: absolute;
-  top: -6px;
+  top: -12px;
   right: -6px;
   width: 22px;
   height: 22px;
@@ -460,6 +496,47 @@ $journey-flow-step-label-color: var(--color-text-primary);
   z-index: 2;
   box-shadow: var(--shadow-sm);
   flex-shrink: 0;
+  /* Prevent Tailwind/global styles from overriding badge colors */
+  border: none;
+  box-sizing: border-box;
+}
+
+/* Tooltip anchored above the status badge: boxed style (background, border) – position top only */
+.journey-flow-step-node__badge-tooltip {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-bottom: 6px;
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-text-primary);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.15s ease, visibility 0.15s ease;
+  z-index: 10;
+  box-shadow: var(--shadow-sm);
+}
+
+.journey-flow-step-node__badge:hover .journey-flow-step-node__badge-tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* SVG badge icons (e.g. readyforexecution, agent) – render white on colored badge */
+.journey-flow-step-node__badge-icon {
+  flex-shrink: 0;
+  object-fit: contain;
+}
+.journey-flow-step-node__badge-icon--white {
+  filter: brightness(0) invert(1);
 }
 
 .journey-flow-step-node__badge--completed {
@@ -476,9 +553,19 @@ $journey-flow-step-label-color: var(--color-text-primary);
   background: var(--color-warning, #f59e0b);
 }
 
-/* Not ready: no agent mapped - orange exclamation */
+/* Not ready: no agent mapped - red (Agent Missing). !important to override Tailwind/global border and background */
 .journey-flow-step-node__badge--not-ready {
-  background: var(--color-warning, #f59e0b);
+  background: var(--color-error, #dc2626) !important;
+  background-color: var(--color-error, #dc2626) !important;
+  color: var(--color-white) !important;
+  border: none !important;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Failed: execution failed - red exclamation */
+.journey-flow-step-node__badge--failed {
+  background: var(--color-error, #dc2626);
+  color: var(--color-white);
 }
 
 /* Legacy: Orange badge for step that received Step: N_started (in progress) */

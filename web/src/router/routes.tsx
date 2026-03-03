@@ -15,6 +15,7 @@ import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
 
@@ -33,6 +34,7 @@ export const ROUTE_PATHS = {
   LOGOUT: '/auth/logout',
   UNAUTHORIZED: '/unauthorized',
   MARKETPLACE: '/marketplace',
+  PROMPT_LIBRARY: '/prompt-library',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -79,6 +81,18 @@ export const routes: RouteObject[] = [
         <JourneyPage />
       </ProtectedRoute>
     ),
+    handle: {
+      bypassLayout: true,
+    },
+  },
+  {
+    path: ROUTE_PATHS.PROMPT_LIBRARY,
+    element: (
+      <ProtectedRoute>
+        <Layout app />
+      </ProtectedRoute>
+    ),
+    children: [{ index: true, element: <PromptLibrary /> }],
     handle: {
       bypassLayout: true,
     },

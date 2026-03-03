@@ -57,6 +57,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       setActiveItem('NewChat');
       return;
     }
+    if (pathname === ROUTE_PATHS.PROMPT_LIBRARY) {
+      setActiveItem('');
+      return;
+    }
     if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
       setActiveItem('Marketplace');
     }
@@ -177,9 +181,6 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
-  const collapsedScrollClasses = disableScroll
-    ? 'overflow-hidden'
-    : 'overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden';
   const contentScrollClasses = disableScroll
     ? 'overflow-hidden'
     : 'overflow-y-auto overflow-x-hidden [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full';
@@ -207,7 +208,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
           ${
             isCollapsed
-              ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center ${collapsedScrollClasses}`
+              ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
               : 'pt-[var(--spacing-sm)] px-[var(--spacing-md)]'
           }
         `}
@@ -215,7 +216,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         <div
           className={`
             flex-1 flex flex-col w-full min-h-0 p-[var(--spacing-sm)]
-            ${contentScrollClasses}
+            ${isCollapsed ? 'overflow-visible' : contentScrollClasses}
           `}
         >
           {menuItems.map((item) => (
@@ -269,6 +270,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               >
                 {item.label}
               </span>
+              {isCollapsed && <span className="sidebar-nav-item__tooltip">{item.label}</span>}
             </button>
           ))}
 

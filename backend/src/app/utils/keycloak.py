@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.keycloak_config import (
     ALGORITHMS,
     CLIENT_ID,
+    CLIENT_AUDIENCE,
     ISSUER,
     JWKS_URL,
 )
@@ -110,10 +111,10 @@ def validate_access_token(access_token: str) -> dict:
             raise ValueError("Malformed token") from e
 
         # Keycloak tokens often have "account" or client_id; aud can be string or list
-        # valid_audiences = [CLIENT_ID, "account"]
+        # valid_audiences = [CLIENT_AUDIENCE]
         # raw_aud = unverified_payload.get("aud")
-        # # if raw_aud is None:
-        # #     raise ValueError("Token missing audience claim")
+        # if raw_aud is None:
+        #     raise ValueError("Token missing audience claim")
         # aud_list = [raw_aud] if isinstance(raw_aud, str) else list(raw_aud)
         # token_audience = next(
         #     (a for a in aud_list if a in valid_audiences), None

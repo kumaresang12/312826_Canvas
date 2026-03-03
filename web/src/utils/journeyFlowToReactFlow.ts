@@ -36,6 +36,8 @@ export const STEP_ROW_HEIGHT = 72;
 export const PHASE_HEADER_HEIGHT = 56;
 export const STEP_FIRST_ROW_OFFSET = 88;
 export const STEP_X_OFFSET = 16;
+/** Horizontal padding on both sides of the step row so steps are centered with equal left/right space. */
+export const PHASE_STEP_PADDING_X = 40;
 export const NEST_INDENT = 24;
 
 /** Node data for React Flow; extends Record so it satisfies Node['data']. */
@@ -109,14 +111,25 @@ export function computePhaseLayout(
     (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
   );
   let x = 0;
-  sorted.forEach((phase) => {
+  sorted.forEach((phase, phaseIdx) => {
     const rows = stepsByPhase.get(phase.id) ?? [];
     const rowCount = rows.length;
     const contentHeight = STEP_FIRST_ROW_OFFSET + rowCount * STEP_ROW_HEIGHT + PHASE_PADDING_BOTTOM;
     const height = Math.max(PHASE_MIN_HEIGHT, contentHeight);
     const slotCount = slotCountByPhase?.get(phase.id) ?? 0;
+    const isFirst = phaseIdx === 0;
+    const isLast = phaseIdx === sorted.length - 1;
+    const stepCount = slotCount - (isFirst && slotCount > 0 ? 1 : 0) - (isLast && slotCount > 0 ? 1 : 0);
+    // Row width so every edge has same length (LINEAR_GAP): node widths + (slotCount - 1) gaps
+    const stepRowVisualWidth =
+      slotCount > 0
+        ? (isFirst ? START_FINISH_NODE_WIDTH : 0) +
+          stepCount * LINEAR_STEP_WIDTH +
+          (isLast ? START_FINISH_NODE_WIDTH : 0) +
+          (slotCount - 1) * LINEAR_GAP
+        : 0;
     const contentWidth =
-      slotCount > 0 ? 2 * STEP_X_OFFSET + slotCount * LINEAR_SLOT_WIDTH : PHASE_COLUMN_WIDTH;
+      stepRowVisualWidth > 0 ? 2 * PHASE_STEP_PADDING_X + stepRowVisualWidth : PHASE_COLUMN_WIDTH;
     const width = Math.max(PHASE_MIN_WIDTH, contentWidth);
     layout.set(phase.id, { x, y: 0, width, height });
     x += width + PHASE_COLUMN_GAP;
@@ -246,7 +259,7 @@ function strategyFlowToReactFlowWithPhases(
 
     const phaseSteps = (stepsByPhase.get(phase.id) ?? [])
       .filter(({ step }) => step.parentStepId == null || step.parentStepId === '')
-      .sort((a, b) => a.order - b.order);
+      .sort((a, b) => (a.step.order ?? 0) - (b.step.order ?? 0));
 
     const isFirstPhase = phaseIdx === 0;
     const isLastPhase = phaseIdx === sortedPhases.length - 1;
@@ -254,33 +267,41 @@ function strategyFlowToReactFlowWithPhases(
     const phaseColor = phase.color ?? DEFAULT_PHASE_COLORS[phaseIdx % DEFAULT_PHASE_COLORS.length];
 
     const slotCount = slotCountByPhase.get(phase.id) ?? 0;
-    const contentWidth = slotCount * LINEAR_SLOT_WIDTH;
-    const centerOffsetX = Math.max(0, (layout.width - contentWidth) / 2);
+    const stepCount = phaseSteps.length;
+    // Row width so every connecting edge has same length (LINEAR_GAP between node boundaries)
+    const stepRowVisualWidth =
+      slotCount > 0
+        ? (isFirstPhase ? START_FINISH_NODE_WIDTH : 0) +
+          stepCount * LINEAR_STEP_WIDTH +
+          (isLastPhase ? START_FINISH_NODE_WIDTH : 0) +
+          (slotCount - 1) * LINEAR_GAP
+        : 0;
+    const centerOffsetX = Math.max(0, (layout.width - stepRowVisualWidth) / 2);
+
+    // Step row vertically centered inside the phase column
     const stepRowCenterY = layout.y + layout.height / 2;
     const stepRowTop = stepRowCenterY - LINEAR_STEP_HEIGHT / 2;
     const startFinishTop = stepRowCenterY - START_FINISH_NODE_HEIGHT / 2;
 
-    let slotIndex = 0;
+    // Position nodes so gap from source right to target left is always LINEAR_GAP (equal edge length)
+    let currentX = layout.x + centerOffsetX;
     const stepPhaseColor = phaseIdToColor.get(phase.id) ?? phaseColor ?? green;
 
-    // Start node (first phase only): centered in phase (horizontal and vertical)
+    // Start node (first phase only)
     if (isFirstPhase && topLevelSteps.length > 0) {
       nodes.push({
         id: START_NODE_ID,
         type: 'startNode',
-        position: {
-          x: layout.x + centerOffsetX + slotIndex * LINEAR_SLOT_WIDTH,
-          y: startFinishTop,
-        },
+        position: { x: currentX, y: startFinishTop },
         data: { type: 'startNode' },
         style: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
         measured: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
         draggable: false,
       });
-      slotIndex += 1;
+      currentX += START_FINISH_NODE_WIDTH + LINEAR_GAP;
     }
 
-    // Step nodes: centered in phase (horizontal and vertical)
+    // Step nodes
     phaseSteps.forEach(({ step }) => {
       globalStepIndex += 1;
       const stepKey = `step-${globalStepIndex}`;
@@ -292,10 +313,7 @@ function strategyFlowToReactFlowWithPhases(
       nodes.push({
         id: step.id,
         type: 'stepNode',
-        position: {
-          x: layout.x + centerOffsetX + slotIndex * LINEAR_SLOT_WIDTH,
-          y: stepRowTop,
-        },
+        position: { x: currentX, y: stepRowTop },
         data: {
           ...step,
           title: displayTitle,
@@ -309,18 +327,15 @@ function strategyFlowToReactFlowWithPhases(
         style: { width: LINEAR_STEP_WIDTH, height: LINEAR_STEP_HEIGHT },
         draggable: false,
       });
-      slotIndex += 1;
+      currentX += LINEAR_STEP_WIDTH + LINEAR_GAP;
     });
 
-    // Finish node (last phase only): centered in phase (horizontal and vertical)
+    // Finish node (last phase only)
     if (isLastPhase && topLevelSteps.length > 0) {
       nodes.push({
         id: FINISH_NODE_ID,
         type: 'finishNode',
-        position: {
-          x: layout.x + centerOffsetX + slotIndex * LINEAR_SLOT_WIDTH,
-          y: startFinishTop,
-        },
+        position: { x: currentX, y: startFinishTop },
         data: { type: 'finishNode' },
         style: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
         measured: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
@@ -415,20 +430,20 @@ export function strategyFlowToReactFlow(
     return strategyFlowToReactFlowWithPhases(doc, topLevelSteps, phaseIdToColor, options);
   }
 
-  // Linear flow: single row, no phase containers
-  let slotIndex = 0;
+  // Linear flow: single row, no phase containers; same gap (LINEAR_GAP) between every pair for equal edge length
+  let currentX = 0;
 
   if (topLevelSteps.length > 0) {
     nodes.push({
       id: START_NODE_ID,
       type: 'startNode',
-      position: { x: slotIndex * LINEAR_SLOT_WIDTH, y: 0 },
+      position: { x: currentX, y: 0 },
       data: { type: 'startNode' },
       style: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
       measured: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
       draggable: false,
     });
-    slotIndex += 1;
+    currentX += START_FINISH_NODE_WIDTH + LINEAR_GAP;
   }
 
   topLevelSteps.forEach((step, index) => {
@@ -440,7 +455,7 @@ export function strategyFlowToReactFlow(
     nodes.push({
       id: step.id,
       type: 'stepNode',
-      position: { x: slotIndex * LINEAR_SLOT_WIDTH, y: 0 },
+      position: { x: currentX, y: 0 },
       data: {
         ...step,
         title: displayTitle,
@@ -454,14 +469,14 @@ export function strategyFlowToReactFlow(
       style: { width: LINEAR_STEP_WIDTH, height: LINEAR_STEP_HEIGHT },
       draggable: false,
     });
-    slotIndex += 1;
+    currentX += LINEAR_STEP_WIDTH + LINEAR_GAP;
   });
 
   if (topLevelSteps.length > 0) {
     nodes.push({
       id: FINISH_NODE_ID,
       type: 'finishNode',
-      position: { x: slotIndex * LINEAR_SLOT_WIDTH, y: 0 },
+      position: { x: currentX, y: 0 },
       data: { type: 'finishNode' },
       style: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },
       measured: { width: START_FINISH_NODE_WIDTH, height: START_FINISH_NODE_HEIGHT },

@@ -172,6 +172,15 @@
   gap:10px !important;
 }
 
+.app-chat__message--user-left {
+  align-items: flex-start !important;
+}
+
+/* Slight spacing tweak so the left user-style bubble sits close to the left edge */
+.app-chat__message--user-left.app-chat__message--custom-event {
+  padding-left: 0;
+}
+
 /* Markdown Content Styles */
 
 

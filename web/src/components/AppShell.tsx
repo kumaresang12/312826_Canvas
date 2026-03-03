@@ -124,6 +124,7 @@ const AppShellInner: React.FC = () => {
     failUploadStream,
     appendPPTArtifactMessage,
     addUserMessageOnly,
+    addAssistantMessageOnly,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
 
@@ -202,14 +203,18 @@ const AppShellInner: React.FC = () => {
       const agentName = detail?.agentName?.trim();
       if (!stepName || !agentName) return;
 
-      addUserMessageOnly(
-        `Step ${stepName} has been assigned with ${agentName} agent successfully!`
+      // Instead of relying on addAssistantMessageOnly which creates the bubble,
+      // dispatch to the 'step-agent-assigned-stream' event that ChatPanel uses to render a simple grey bubble
+      window.dispatchEvent(
+        new CustomEvent('step-agent-assigned-stream', {
+          detail: { stepName, agentName },
+        })
       );
     };
 
     window.addEventListener('step-agent-assigned-local-chat', handler);
     return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
-  }, [addUserMessageOnly]);
+  }, []);
 
   // Resume session if we have a sessionId from location state
   useEffect(() => {
@@ -314,6 +319,7 @@ const AppShellInner: React.FC = () => {
                 onFailUploadStream: failUploadStream,
                 onAppendPPTArtifact: appendPPTArtifactMessage,
                 onAddUserMessageOnly: addUserMessageOnly,
+                onAddAssistantMessageOnly: addAssistantMessageOnly,
               }}
             />
           )}

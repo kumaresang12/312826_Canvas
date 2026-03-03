@@ -1,7 +1,7 @@
 import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
-import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
 import { useConversationTitle } from '../contexts/ConversationTitleContext';
@@ -9,7 +9,6 @@ import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useStepProgress } from '../contexts/StepProgressContext';
-import { ROUTE_PATHS } from '../router/routes';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
@@ -48,6 +47,7 @@ const BOTTOM_PANEL_HEIGHT_MIN_VH = 20;
 const BOTTOM_PANEL_HEIGHT_MAX_VH = 75;
 
 const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
+/** In Preview mode, content panel opens at min height (35vh) and can be extended up to 75vh via drag. */
 const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
 const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
 
@@ -60,7 +60,6 @@ const Canvas: React.FC<CanvasProps> = ({
   sessionJourneyId,
   sessionProjectId,
 }) => {
-  const navigate = useNavigate();
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || 'New Tab';
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => [{ id: 'default', title: defaultTitle }]);
@@ -86,6 +85,9 @@ const Canvas: React.FC<CanvasProps> = ({
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
   const isPreviewSelected = viewTab === 'preview' || (journeyRunStarted && contentPanelOnly);
+
+  // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
+  // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
 
   const handleContentPanelDrag = useCallback(
     (e: React.PointerEvent) => {
@@ -163,7 +165,7 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [projectId, sessionJourneyId, openStepConfig]);
 
   const getJourneyDetails = useGetJourneyDetails();
-  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
+  const { loadStrategyFlowFromChat, setDocumentFreeze } = useStrategyFlowChannel();
 
   // Observer: handle llm-system-event (emitted by chat/useSSE when stream sends system_generated)
   useEffect(() => {
@@ -185,10 +187,13 @@ const Canvas: React.FC<CanvasProps> = ({
       // Handle journey events
       if (meta.event === 'journey_run_started') {
         setJourneyRunStarted(true);
+        // Freeze document so a subsequent load (e.g. from message effect) does not overwrite canvas with empty/minimal doc
+        setDocumentFreeze(true);
       }
 
       // Load journey document when journey_created or journey_updated
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
+        setDocumentFreeze(false);
         if (meta.event === 'journey_created') {
           setJourneyRunStarted(false);
           // Reset progress for new journey to clear badges/localStorage from previous journey
@@ -227,7 +232,7 @@ const Canvas: React.FC<CanvasProps> = ({
     };
     window.addEventListener('llm-system-event', handler);
     return () => window.removeEventListener('llm-system-event', handler);
-  }, [getJourneyDetails, loadStrategyFlowFromChat, sessionProjectId]);
+  }, [getJourneyDetails, loadStrategyFlowFromChat, setDocumentFreeze, sessionProjectId]);
 
   // Handle project-configuration event (for programmatic control)
   useEffect(() => {
@@ -352,8 +357,7 @@ const Canvas: React.FC<CanvasProps> = ({
       setDocTabs(filtered.length === 0 ? [{ id: 'default', title: defaultTitle }] : filtered);
       setActiveDocTabId(filtered.length > 0 ? filtered[0].id : 'default');
     }
-    navigate(ROUTE_PATHS.HOME);
-  }, [docTabs, defaultTitle, navigate]);
+  }, [docTabs, defaultTitle]);
 
   useEffect(() => {
     const handleOpenMarketplace = (e: Event) => {
@@ -410,7 +414,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <span className="app-canvas__doc-tab-title">{tabDisplayTitle}</span>
-                      {docTabs.length > 1 && (
+                      {docTabs.length > 1 && tab.id !== 'default' && (
                         <button
                           type="button"
                           className="app-canvas__doc-tab-close"
@@ -467,6 +471,7 @@ const Canvas: React.FC<CanvasProps> = ({
                           if (toPreview) {
                             setViewTab('journey-canvas');
                             setContentPanelOnly(true);
+                            setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
                           } else {
                             setContentPanelOnly(false);
                             setViewTab('journey-canvas');
@@ -484,9 +489,9 @@ const Canvas: React.FC<CanvasProps> = ({
                           />
                         </div>
                       )}
-                      {journeyDocument !== null && activeStepId && (
+                      {journeyDocument !== null && (
                         <>
-                          {/* Content panel – only when user has clicked Preview (not when viewing journey / step selected) */}
+                          {/* Preview mode: only content panel (no step configuration) */}
                           {contentPanelOnly && (
                             <div
                               className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
@@ -518,22 +523,14 @@ const Canvas: React.FC<CanvasProps> = ({
                                       Content
                                     </Typography>
                                   </div>
-                                  {/* <div className="flex items-center gap-2">
-                                    <button
-                                      type="button"
-                                      aria-label="Refresh content"
-                                      className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
-                                    >
-                                      <MdRefresh className="w-5 h-5" aria-hidden />
-                                    </button>
-                                    <button
-                                      type="button"
-                                      aria-label="Expand content"
-                                      className="flex items-center justify-center w-8 h-8 rounded border border-[var(--color-border-default)] p-0 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
-                                    >
-                                      <MdOpenInFull className="w-5 h-5" aria-hidden />
-                                    </button>
-                                  </div> */}
+                                  <button
+                                    type="button"
+                                    onClick={() => setContentPanelOnly(false)}
+                                    aria-label="Close content panel"
+                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
+                                  >
+                                    <MdClose className="w-5 h-5" aria-hidden />
+                                  </button>
                                 </div>
                                 <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
                                   <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
@@ -543,25 +540,16 @@ const Canvas: React.FC<CanvasProps> = ({
                               </div>
                             </div>
                           )}
-                          {/* Step Configuration panel – always shown when a step is selected; collapsed to header only when Preview mode and no step selected */}
-                          <div
-                            className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                            style={{
-                              height:
-                                contentPanelOnly && !activeStepId
-                                  ? undefined
-                                  : `${bottomPanelHeightVh}vh`,
-                              minHeight:
-                                contentPanelOnly && !activeStepId
-                                  ? undefined
-                                  : `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                              maxHeight:
-                                contentPanelOnly && !activeStepId
-                                  ? undefined
-                                  : `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
-                            }}
-                          >
-                            {!(contentPanelOnly && !activeStepId) && (
+                          {/* Journey mode: only step configuration panel when a step is selected */}
+                          {!contentPanelOnly && activeStepId && (
+                            <div
+                              className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                              style={{
+                                height: `${bottomPanelHeightVh}vh`,
+                                minHeight: `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
+                                maxHeight: `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                              }}
+                            >
                               <div
                                 role="separator"
                                 aria-label="Resize step configuration panel"
@@ -569,11 +557,11 @@ const Canvas: React.FC<CanvasProps> = ({
                                 onPointerDown={handleBottomPanelDrag}
                                 className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
                               />
-                            )}
-                            <div className="flex flex-col flex-1 min-h-0 pt-3">
-                              <StepsList collapsed={contentPanelOnly && !activeStepId} />
+                              <div className="flex flex-col flex-1 min-h-0 pt-3">
+                                <StepsList collapsed={false} />
+                              </div>
                             </div>
-                          </div>
+                          )}
                         </>
                       )}
                     </div>

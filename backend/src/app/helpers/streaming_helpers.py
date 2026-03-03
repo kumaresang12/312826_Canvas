@@ -1,6 +1,9 @@
 import re
 import uuid
 import json
+import os
+import random
+from pathlib import Path
 from typing import Tuple
 from uuid import UUID
 from app.helpers.step_models import normalize_step_dict
@@ -8,18 +11,75 @@ from app.helpers.step_models import normalize_step_dict
 from app.helpers.utils import parse_metadata_block
 
 
-# Static list of step icon filenames from the frontend `/images` folder.
-STEP_ICON_FILENAMES: list[str] = [
-    "compass.svg",
-    "code-circle.svg",
-    "clipboard.svg",
-    "lightbulb.svg",
-    "search.svg",
-    "journey-rocket.svg",
-    "journey-route.svg",
-    "journey-steps.svg",
-    "journey-users.svg",
+# Default icon filenames (used as fallback if Icons folder isn't available).
+DEFAULT_STEP_ICON_FILENAMES: list[str] = [
+    "Icons/agenda.svg",
+    "Icons/apps.svg",
+    "Icons/book.svg",
+    "Icons/brain.svg",
+    "Icons/calendar.svg",
+    "Icons/choice.svg",
+    "Icons/clipboard.svg",
+    "Icons/contract.svg",
+    "Icons/decrease_bar.svg",
+    "Icons/email.svg",
+    "Icons/fast time.svg",
+    "Icons/folder.svg",
+    "Icons/goal.svg",
+    "Icons/idea.svg",
+    "Icons/increase_bar.svg",
+    "Icons/laptop.svg",
+    "Icons/link.svg",
+    "Icons/medal.svg",
+    "Icons/money_bag.svg",
+    "Icons/network.svg",
+    "Icons/online_shop.svg",
+    "Icons/paper_plane.svg",
+    "Icons/person.svg",
+    "Icons/presentation.svg",
+    "Icons/profit.svg",
+    "Icons/puzzle.svg",
+    "Icons/recruitment.svg",
+    "Icons/rocket.svg",
+    "Icons/server.svg",
+    "Icons/setting.svg",
+    "Icons/shield.svg",
+    "Icons/shopping_bag.svg",
+    "Icons/smartphone.svg",
+    "Icons/speedometer.svg",
+    "Icons/target.svg",
+    "Icons/target_goal.svg",
+    "Icons/team.svg",
+    "Icons/time _is_money.svg",
+    "Icons/Vector.svg",
+    "Icons/web.svg",
+    "Icons/workflow.svg",
 ]
+
+
+def _load_step_icon_filenames() -> list[str]:
+    """Attempt to read icon filenames from the frontend Icons folder.
+
+    Falls back to `DEFAULT_STEP_ICON_FILENAMES` if the folder is not present
+    or an error occurs.
+    """
+    try:
+        # streaming_helpers.py is at: packages/canvas/backend/src/app/helpers/
+        # the web icons live at: packages/canvas/web/public/images/Icons
+        icons_dir = Path(__file__).resolve().parents[4] / "web" / "public" / "images" / "Icons"
+        if icons_dir.exists() and icons_dir.is_dir():
+            files = [f"Icons/{p.name}" for p in icons_dir.iterdir() if p.is_file() and p.suffix.lower() in {".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"}]
+            if files:
+                # sort for stable ordering
+                return sorted(files)
+    except Exception:
+        # be resilient — fall back to defaults on any error
+        pass
+    return DEFAULT_STEP_ICON_FILENAMES.copy()
+
+
+# List of step icon filenames from the frontend `/images/Icons` folder (or fallback).
+STEP_ICON_FILENAMES: list[str] = _load_step_icon_filenames()
 
 
 def assign_step_icon(step_number: int | None) -> str:
@@ -31,16 +91,15 @@ def assign_step_icon(step_number: int | None) -> str:
     in the frontend `/images` folder. This can later be replaced with
     backend-provided icons from IH when available without changing callers.
     """
+    # If there are no available filenames, fall back to the default list
     if not STEP_ICON_FILENAMES:
-        return "journey-steps.svg"
+        return DEFAULT_STEP_ICON_FILENAMES[0] if DEFAULT_STEP_ICON_FILENAMES else "journey-steps.svg"
+
+    # Choose a random icon for each step to provide visual variety.
     try:
-        n = int(step_number) if step_number is not None else 1
+        return random.choice(STEP_ICON_FILENAMES)
     except Exception:
-        n = 1
-    if n <= 0:
-        n = 1
-    idx = (n - 1) % len(STEP_ICON_FILENAMES)
-    return STEP_ICON_FILENAMES[idx]
+        return STEP_ICON_FILENAMES[0]
 
 
 def handle_metadata_chunk(content: str, in_metadata: bool, metadata_buffer: str) -> Tuple[bool, str, str | None]:

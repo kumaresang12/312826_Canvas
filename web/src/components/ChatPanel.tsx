@@ -1,5 +1,5 @@
 import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
@@ -71,7 +71,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isStreaming: isStreamingProp = false,
   activeStreams: activeStreamsProp = 0,
   onSendMessage,
-  onCloseChat,
+  // onCloseChat,
   onMetadataSubmit,
   projectId,
   chatSessionId,
@@ -112,6 +112,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
+  const [customEventMessages, setCustomEventMessages] = useState<
+    { id: string; content: string; timestamp: number }[]
+  >([]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -210,9 +214,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // TODO: Implement refresh logic if needed
   };
 
-  const handleCloseChat = () => {
-    onCloseChat?.();
-  };
+  // const handleCloseChat = () => {
+  //   onCloseChat?.();
+  // };
 
   const handleFileUploadClick = () => {
     fileInputRef.current?.click();
@@ -309,6 +313,34 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
     }
   }, [inputText]);
+
+  // Listen for step-agent-assigned-stream events and render a hard-coded assistant message (no API)
+  useEffect(() => {
+    // Maintain a small local queue of custom event messages that render as left-side bubbles
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string; message?: string }>)
+        .detail;
+      const stepName = detail?.stepName?.trim();
+      const agentName = detail?.agentName?.trim();
+      const rawMessage = detail?.message?.trim();
+      const content =
+        rawMessage ||
+        (agentName && stepName ? `Agent ${agentName} has been mapped to ${stepName}` : '');
+      if (!content) return;
+
+      // Add a local left-side bubble for this event (keeps it visually distinct from normal chat messages)
+      setCustomEventMessages((prev) => [
+        ...prev,
+        { id: `evt-${Date.now()}`, content, timestamp: Date.now() },
+      ]);
+
+      // NOTE: We no longer append to session via onAddUserMessageOnly or onAddAssistantMessageOnly
+      // so it *only* displays as the custom left-side gray bubble instead of appearing again as a normal chat message.
+    };
+
+    window.addEventListener('step-agent-assigned-stream', handler);
+    return () => window.removeEventListener('step-agent-assigned-stream', handler);
+  }, [onAddUserMessageOnly]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
 
@@ -899,6 +931,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     );
   };
 
+  // Memoize the combined and sorted list of messages
+  const allMessages = useMemo(() => {
+    const standardMsgs = messages.map((m) => ({
+      type: 'standard' as const,
+      data: m,
+      ts:
+        m.timestamp instanceof Date ? m.timestamp.getTime() : new Date(m.timestamp || 0).getTime(),
+    }));
+    const customMsgs = customEventMessages.map((m) => ({
+      type: 'custom' as const,
+      data: m,
+      ts: m.timestamp,
+    }));
+    return [...standardMsgs, ...customMsgs].sort((a, b) => a.ts - b.ts);
+  }, [messages, customEventMessages]);
+
   // Get header title
   const headerTitle = 'Chat';
 
@@ -921,8 +969,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <button
             type="button"
             className="app-chat__header-icon-btn"
-            aria-label="Close chat"
-            onClick={handleCloseChat}
+            aria-label="More options"
+            onClick={() => {}}
           >
             <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
           </button>
@@ -935,9 +983,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <div className="app-chat__messages-loading">
             <EllipseLoader size={102} speed={2} />
           </div>
-        ) : messages.length > 0 ? (
+        ) : allMessages.length > 0 ? (
           <>
-            {messages.map(renderMessage)}
+            {allMessages.map((item) =>
+              item.type === 'standard' ? (
+                renderMessage(item.data)
+              ) : (
+                <div
+                  key={item.data.id}
+                  className="app-chat__message app-chat__message--user app-chat__message--user-left"
+                  role="article"
+                >
+                  <p className="app-chat__message-text">{item.data.content}</p>
+                </div>
+              )
+            )}
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
             {(activeStreamsProp > 0 || isThinkingFromTools) && (
               <div
