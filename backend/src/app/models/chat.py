@@ -16,6 +16,7 @@ class ChatSessionResponse(BaseModel):
     title: str | None = None
     status: str
     memory_id: UUID | None = None
+    journey_id: UUID | None = None
     created_at: datetime
     last_activity_at: datetime
 

@@ -75,6 +75,7 @@ async def create_chat_session_handler(
             title=row.get("title"),
             status=row["status"],
             memory_id=row["memory_id"],
+            journey_id=row.get("journey_id"),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )
@@ -162,6 +163,7 @@ async def update_chat_session_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            journey_id=row.get("journey_id"),
             memory_id=row["memory_id"],
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
@@ -208,6 +210,7 @@ async def list_chat_sessions_handler(
                 title=row.get("title"),
                 status=row["status"],
                 memory_id=row["memory_id"],
+                journey_id=row.get("journey_id"),
                 created_at=row["created_at"],
                 last_activity_at=row["last_activity_at"],
             )
@@ -278,8 +281,10 @@ async def get_chat_session_by_id_handler(
             project_id=row["project_id"],
             tenant_id=row["tenant_id"],
             user_id=row["user_id"],
+            title=row.get("title"),
             status=row["status"],
             memory_id=row["memory_id"],
+            journey_id=row.get("journey_id"),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )

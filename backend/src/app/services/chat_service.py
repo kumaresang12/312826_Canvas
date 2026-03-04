@@ -157,31 +157,42 @@ def update_chat_session(
 
 
 def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
-    """Return chat sessions filtered by tenant_id and user_id.
+    """Return chat sessions filtered by tenant_id and user_id, with journey_id when linked.
 
     Args:
         tenant_id: Tenant identifier
         user_id: User identifier
 
     Returns:
-        List of chat_session rows as dictionaries
+        List of chat_session rows as dictionaries (each includes journey_id if linked)
     """
     try:
         with Session(engine) as session:
-            # Query for chat sessions
             statement = (
-                select(ChatSession)
+                select(ChatSession, JourneyChatSession.journey_id)
+                .outerjoin(
+                    JourneyChatSession,
+                    JourneyChatSession.chat_id == ChatSession.chat_id,
+                )
                 .where(ChatSession.tenant_id == tenant_id)
                 .where(ChatSession.user_id == user_id)
                 .order_by(
                     desc(ChatSession.last_activity_at),
-                    desc(ChatSession.created_at)
+                    desc(ChatSession.created_at),
                 )
             )
             result = session.exec(statement)
-            chat_sessions = result.all()
-            
-            return [cs.model_dump(mode="json") for cs in chat_sessions]
+            rows = result.all()
+            # Dedupe by chat_id (one row per chat; keep first journey_id if multiple links)
+            seen: set[UUID] = set()
+            out: list[dict] = []
+            for cs, jid in rows:
+                if cs.chat_id not in seen:
+                    seen.add(cs.chat_id)
+                    row = cs.model_dump(mode="json")
+                    row["journey_id"] = str(jid) if jid is not None else None
+                    out.append(row)
+            return out
 
     except Exception as e:
         logger.error(
@@ -223,8 +234,16 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
             
             if not chat_session:
                 return None
-            
-            return chat_session.model_dump(mode="json")
+
+            row = chat_session.model_dump(mode="json")
+            # Attach journey_id from journey_chat_session link if present
+            link_stmt = select(JourneyChatSession.journey_id).where(
+                JourneyChatSession.chat_id == chat_session.chat_id,
+            )
+            link_result = session.exec(link_stmt)
+            first_link = link_result.first()
+            row["journey_id"] = str(first_link) if first_link is not None else None
+            return row
 
     except Exception as e:
         logger.error(
