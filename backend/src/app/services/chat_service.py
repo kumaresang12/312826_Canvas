@@ -333,7 +333,8 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
             continue
 
         # Extract agent information from metadata
-        agent_metadata = match.get("agentMetadata", {})
+        # Support both old format (agentMetadata) and new format (primaryAgent)
+        agent_metadata = match.get("agentMetadata") or match.get("primaryAgent") or {}
 
         # Extract model from various possible locations
         model = (
