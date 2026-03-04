@@ -105,11 +105,6 @@ jobs:
       # A comprehensive tagging strategy is needed for proper versioning and rollback capabilities
       image-tag: ${{ github.sha }}
 
-      # Additional tags for the Docker image using docker/metadata-action format
-      # Here we add 'latest' tag only when building from the dev branch
-      additional-tags: |
-        type=raw,value=latest,enable=${{ github.ref == 'refs/heads/dev' }}
-
       # ─────────────────────────────────────────────────────────────────────────
       # KUBERNETES DEPLOYMENT CONFIGURATION
       # ─────────────────────────────────────────────────────────────────────────

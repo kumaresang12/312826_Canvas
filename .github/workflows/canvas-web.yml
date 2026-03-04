@@ -144,35 +144,18 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       environment: ${{ steps.env.outputs.environment }}
-      should-deploy: ${{ steps.env.outputs.should_deploy }}
+      should_deploy: ${{ steps.env.outputs.should_deploy }}
+      is_production: ${{ steps.env.outputs.is_production }}
 
     steps:
       - name: Determine Target Environment
         id: env
-        run: |
-          # Manual trigger with explicit environment
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            ENV="${{ inputs.environment }}"
-            DEPLOY="${{ inputs.deploy }}"
-          # Push to main -> dev01 (development), with deployment
-          elif [ "${{ github.ref }}" == "refs/heads/main" ]; then
-            ENV="dev01"
-            DEPLOY="true"
-          # Push to develop -> devops11 (sandbox), with deployment
-          elif [ "${{ github.ref }}" == "refs/heads/develop" ]; then
-            ENV="devops11"
-            DEPLOY="true"
-          # PR -> devops03, no deploy
-          else
-            ENV="devops03"
-            DEPLOY="false"
-          fi
-
-          echo "environment=${ENV}" >> $GITHUB_OUTPUT
-          echo "should_deploy=${DEPLOY}" >> $GITHUB_OUTPUT
-
-          echo "📋 Target Environment: ${ENV}"
-          echo "🚀 Will Deploy: ${DEPLOY}"
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/determine-environment@dev
+        with:
+          git-ref: ${{ github.ref }}
+          pr-number: ${{ github.event.pull_request.number }}
+          manual-environment: ${{ inputs.environment }}
+          manual-deploy: ${{ inputs.deploy }}
 
   # ============================================
   # JOB 3: BUILD AND PUSH TO ECR
@@ -200,6 +183,16 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           environment: ${{ needs.determine-environment.outputs.environment }}
 
+      - name: Determine Image Tags
+        id: image-tags
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/determine-image-tags@dev
+        with:
+          sha: ${{ github.sha }}
+          ref: ${{ github.ref }}
+          ref-name: ${{ github.ref_name }}
+          pr-number: ${{ github.event.pull_request.number }}
+          environment: ${{ needs.determine-environment.outputs.environment }}
+
       - name: Build and Push to ECR
         id: build-push
         uses: Accenture-NEU/312826_ci-cd/.github/actions/docker-build-push-ecr@dev
@@ -208,11 +201,10 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           dockerfile: ${{ env.WORKING_DIRECTORY }}/Dockerfile
           context: .
-          image-tag: ${{ github.sha }}
+          image-tag: ${{ steps.image-tags.outputs.primary_tag }}
+          additional-tags: ${{ steps.image-tags.outputs.tags }}
           build-args: |
             VITE_BASE_PATH=/riai/canvas-web
-          additional-tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
       - name: Build Summary
         run: |
@@ -222,6 +214,7 @@ jobs:
           echo "|----------|-------|" >> $GITHUB_STEP_SUMMARY
           echo "| Image URI | \`${{ steps.build-push.outputs.image-uri }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| Digest | \`${{ steps.build-push.outputs.image-digest }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Tags | \`${{ steps.image-tags.outputs.tags }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| Environment | ${{ needs.determine-environment.outputs.environment }} |" >> $GITHUB_STEP_SUMMARY
 
   # ============================================
@@ -230,7 +223,7 @@ jobs:
   deploy:
     name: Deploy - ${{ needs.determine-environment.outputs.environment }}
     needs: [build, determine-environment]
-    if: needs.determine-environment.outputs.should-deploy == 'true'
+    if: needs.determine-environment.outputs.should_deploy == 'true'
     runs-on: ubuntu-latest
     environment: ${{ needs.determine-environment.outputs.environment }}
     permissions:
