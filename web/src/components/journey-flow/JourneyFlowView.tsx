@@ -67,6 +67,9 @@ const edgeTypes: EdgeTypes = {
 
 const INITIAL_VIEW_PADDING = 24;
 
+/** Fraction of container width reserved as margin on each side (left and right). Flow is fitted and centered in the remaining width. */
+const HORIZONTAL_MARGIN_RATIO = 0.05;
+
 /** Default viewport: 100% zoom so the flow renders at full scale; phase background occupies 75% of canvas. */
 const DEFAULT_VIEWPORT = { x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 };
 
@@ -83,20 +86,20 @@ function getContentActionsBarHeight(): number {
   return el?.offsetHeight ?? INITIAL_VIEW_PADDING_TOP_PHASES;
 }
 
-/** Calls fitView after node list changes, flow revision, or when step config panel opens/closes. When flow has phases, fits and centers the phase content in the canvas. */
+/** Fits view only when flow layout key changes (new flow) or step config panel toggles. Never re-fits on metadata-only emit — keeps same coordinates, no flicker. */
 function FitViewAfterLoad({
+  flowLayoutKey,
   nodeCount,
   phaseCount,
-  flowRevision,
   isStepConfigOpen,
   firstPhaseHeight = 0,
   phaseRightmost = 0,
   maxPhaseHeight = 0,
 }: {
+  /** Same structure key as ReactFlow; when unchanged, never run fit (keeps viewport stable on metadata emit). */
+  flowLayoutKey: string;
   nodeCount: number;
   phaseCount: number;
-  /** When this changes (e.g. new document loaded), viewport is re-fitted to current content. */
-  flowRevision?: number;
   /** When true, step config panel is open (canvas is narrower); re-fit so content stays centered and visible. */
   isStepConfigOpen?: boolean;
   firstPhaseHeight?: number;
@@ -105,20 +108,20 @@ function FitViewAfterLoad({
   maxPhaseHeight?: number;
 }) {
   const { setViewport, getNodes } = useReactFlow();
-  const prevCountRef = useRef(nodeCount);
-  const prevRevisionRef = useRef(flowRevision);
   const prevPanelRef = useRef(isStepConfigOpen);
   const hasAlignedPhasesRef = useRef(false);
+  /** Last flow layout key we fitted for; do not fit again until this changes or panel toggles. */
+  const lastFittedFlowLayoutKeyRef = useRef<string>('');
+  /** When layout signature matches this, skip setViewport to avoid flicker on metadata-only updates. */
+  const lastFittedLayoutRef = useRef<string>('');
 
   const runFit = useCallback(() => {
     if (nodeCount === 0) return;
-    const countChanged = nodeCount !== prevCountRef.current;
-    const revisionChanged = flowRevision !== undefined && flowRevision !== prevRevisionRef.current;
     const panelChanged = isStepConfigOpen !== prevPanelRef.current;
-    if (countChanged) prevCountRef.current = nodeCount;
-    if (revisionChanged) prevRevisionRef.current = flowRevision ?? 0;
     if (panelChanged) prevPanelRef.current = isStepConfigOpen ?? false;
-    if (!countChanged && !revisionChanged && !panelChanged) return;
+    // Only fit when flow layout key changed (new flow) or panel toggled. Never fit on metadata-only emit.
+    const layoutKeyChanged = flowLayoutKey !== lastFittedFlowLayoutKeyRef.current;
+    if (!layoutKeyChanged && !panelChanged) return;
 
     const id = setTimeout(() => {
       if (phaseCount > 0) {
@@ -145,7 +148,8 @@ function FitViewAfterLoad({
             const nodesWidth = Math.max(0, maxX - minX) + INITIAL_VIEW_PADDING * 2;
             const phaseWidth = Math.max(0, phaseRightmost) + INITIAL_VIEW_PADDING * 2;
             const requiredWidth = Math.max(nodesWidth, phaseWidth);
-            const zoomForWidth = containerWidth / Math.max(1, requiredWidth);
+            const effectiveWidth = containerWidth * (1 - 2 * HORIZONTAL_MARGIN_RATIO);
+            const zoomForWidth = effectiveWidth / Math.max(1, requiredWidth);
             const requiredHeight = Math.max(maxPhaseHeight, firstPhaseHeight, 1);
             const availableHeight =
               containerHeight - viewportTop - INITIAL_VIEW_PADDING;
@@ -159,6 +163,8 @@ function FitViewAfterLoad({
             const x = (containerWidth - contentWidthScreen) / 2 - minX * zoom;
             const y = viewportTop;
             setViewport({ x, y, zoom });
+            lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+            lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
           } else {
             const topOffsetPx = getContentActionsBarHeight();
             const container = document.querySelector('.journey-flow-view') as HTMLElement | null;
@@ -171,6 +177,8 @@ function FitViewAfterLoad({
               y: viewportTop,
               zoom: 1,
             });
+            lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+            lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
           }
         } catch {
           const topOffsetPx = getContentActionsBarHeight();
@@ -184,6 +192,8 @@ function FitViewAfterLoad({
             y: viewportTop,
             zoom: 1,
           });
+          lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+          lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
         }
       } else {
         if (phaseCount === 0) hasAlignedPhasesRef.current = false;
@@ -203,21 +213,28 @@ function FitViewAfterLoad({
             );
             const flowW = maxX - minX + INITIAL_VIEW_PADDING * 2;
             const flowH = maxY - minY + INITIAL_VIEW_PADDING * 2;
-            const zoom = Math.max(0.25, Math.min(1, cw / flowW, ch / flowH));
+            const effectiveCw = cw * (1 - 2 * HORIZONTAL_MARGIN_RATIO);
+            const zoom = Math.max(0.25, Math.min(1, effectiveCw / flowW, ch / flowH));
             const contentW = (maxX - minX) * zoom;
             const x = (cw - contentW) / 2 - minX * zoom;
             const y = INITIAL_VIEW_PADDING - minY * zoom;
             setViewport({ x, y, zoom });
+            lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+            lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
           } else {
             setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
+            lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+            lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
           }
         } catch {
           setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
+          lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+          lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
         }
       }
     }, 100);
     return () => clearTimeout(id);
-  }, [nodeCount, phaseCount, flowRevision, isStepConfigOpen, firstPhaseHeight, phaseRightmost, maxPhaseHeight, getNodes, setViewport]);
+  }, [nodeCount, phaseCount, flowLayoutKey, isStepConfigOpen, firstPhaseHeight, phaseRightmost, maxPhaseHeight, getNodes, setViewport]);
 
   useEffect(() => {
     const cleanup = runFit();
@@ -329,14 +346,33 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   onStepNodeClick,
 }) => {
   const { openStepConfig, activeStepId } = useRightPanel();
-  const { document: storeDocument, updateDocument, flowRevision } = useStrategyFlowStore();
+  const { document: storeDocument, updateDocument } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
+  /** Structure-based key: same step count, step ids, phase count => same key (metadata-only emit does not change it). */
+  const flowLayoutKey = React.useMemo(() => {
+    const d = storeDocument;
+    if (!d) return 'empty';
+    const steps = d.steps ?? [];
+    const phases = d.phases ?? [];
+    const stepSig = steps.length + '-' + [...steps].map((s) => s.id).sort().join(',');
+    return stepSig + '-' + phases.length;
+  }, [storeDocument]);
+  const prevFlowLayoutKeyRef = useRef<string>('');
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
-  const [nodes, setNodes] = useState<Node[]>([]);
-  const [edges, setEdges] = useState<ReturnType<typeof strategyFlowToReactFlow>['edges']>([]);
-  const [phaseBackgrounds, setPhaseBackgrounds] = useState<PhaseBackgroundItem[]>([]);
+  // Single state so we can update nodes/edges/phaseBackgrounds in one commit and avoid flicker on metadata updates.
+  type FlowState = {
+    nodes: Node[];
+    edges: ReturnType<typeof strategyFlowToReactFlow>['edges'];
+    phaseBackgrounds: PhaseBackgroundItem[];
+  };
+  const [flowState, setFlowState] = useState<FlowState>({
+    nodes: [],
+    edges: [],
+    phaseBackgrounds: [],
+  });
+  const { nodes, edges, phaseBackgrounds } = flowState;
   const doc = storeDocument;
   const completedStepKeys = React.useMemo(() => new Set(completedSteps), [completedSteps]);
   const phaseLayerRef = useRef<HTMLDivElement>(null);
@@ -445,15 +481,16 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
 
   useEffect(() => {
     if (!doc) {
-      setNodes([]);
-      setEdges([]);
-      setPhaseBackgrounds([]);
+      setFlowState({ nodes: [], edges: [], phaseBackgrounds: [] });
+      prevFlowLayoutKeyRef.current = 'empty';
       return;
     }
-    // Clear existing flow state so we always render from the new JSON (avoids missing edges).
-    setNodes([]);
-    setEdges([]);
-    setPhaseBackgrounds([]);
+    const structureUnchanged = flowLayoutKey === prevFlowLayoutKeyRef.current && prevFlowLayoutKeyRef.current !== '';
+    prevFlowLayoutKeyRef.current = flowLayoutKey;
+    // When only metadata changed (same structure), skip clear so we update in place without flicker.
+    if (!structureUnchanged) {
+      setFlowState({ nodes: [], edges: [], phaseBackgrounds: [] });
+    }
     const result = strategyFlowToReactFlow(doc, {
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
@@ -481,7 +518,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       }
       nextEdges = fallbackEdges;
     }
-    setPhaseBackgrounds(nextPhaseBackgrounds ?? []);
     const nodesWithHandlers = nextNodes.map((n) => {
       if (n.type === 'stepNode') {
         return {
@@ -495,16 +531,20 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           },
         };
       }
-      // Preserve Start and Finish nodes as prefix/postfix (fresh ref so React Flow picks them up)
       if (n.type === 'startNode' || n.type === 'finishNode') {
         return { ...n };
       }
       return n;
     });
-    setNodes(nodesWithHandlers);
-    setEdges(nextEdges ?? []);
+    // Single update so nodes/edges/phaseBackgrounds commit together — prevents flicker on metadata re-render.
+    setFlowState({
+      nodes: nodesWithHandlers,
+      edges: nextEdges ?? [],
+      phaseBackgrounds: nextPhaseBackgrounds ?? [],
+    });
   }, [
     doc,
+    flowLayoutKey,
     completedStepKeys,
     currentStartedStepKey,
     handleCopyStep,
@@ -519,12 +559,15 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     const prev = prevActiveStepIdRef.current;
     prevActiveStepIdRef.current = activeStepId;
     if (prev !== undefined && activeStepId === undefined) {
-      setNodes((prevNodes) => prevNodes.map((n) => ({ ...n, selected: false })));
+      setFlowState((prevState) => ({
+        ...prevState,
+        nodes: prevState.nodes.map((n) => ({ ...n, selected: false })),
+      }));
     }
   }, [activeStepId]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
-    setNodes((prev) => applyNodeChanges(changes, prev));
+    setFlowState((prev) => ({ ...prev, nodes: applyNodeChanges(changes, prev.nodes) }));
   }, []);
 
   const onNodeDragStop = useCallback(
@@ -744,7 +787,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           </defs>
         </svg>
         <ReactFlow
-          key={`journey-flow-${flowRevision}`}
+          key={`journey-flow-${flowLayoutKey}`}
           nodes={nodes}
           edges={edges}
           onNodesChange={onNodesChange}
@@ -767,9 +810,9 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
             <PhaseBackgroundsPortal phaseBackgrounds={phaseBackgrounds} mountRef={phaseLayerRef} />
           )}
           <FitViewAfterLoad
+            flowLayoutKey={flowLayoutKey}
             nodeCount={nodes.length}
             phaseCount={phaseBackgrounds.length}
-            flowRevision={flowRevision}
             isStepConfigOpen={!!activeStepId}
             firstPhaseHeight={phaseBackgrounds[0]?.height}
             phaseRightmost={phaseRightmost}
