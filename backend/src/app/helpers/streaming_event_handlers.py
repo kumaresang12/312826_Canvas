@@ -750,11 +750,7 @@ def handle_stream_start(event_data: Dict[str, Any], state: Dict, context: Dict) 
 
 def handle_stream_end(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
-    # mark that the caller should run the async handler to process accumulated response
     state["needs_handleIH"] = True
-    # finally yield stream_end event
-    events.append(_make_sse({"type": "stream_end"}))
-    state["stream_ended"] = True
     return events, state
 
 
@@ -766,13 +762,16 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
         delta = event_data["choices"][0].get("delta", {})
 
     content = delta.get("content") if delta else None
+    chunk_is_metadata = False
     if content:
         # Start buffering if <metadata> appears
         if "<metadata>" in content:
             state["in_metadata"] = True
             state["metadata_buffer"] = state.get("metadata_buffer", "")
+            chunk_is_metadata = True
 
         if state.get("in_metadata"):
+            chunk_is_metadata = True
             state["metadata_buffer"] = state.get("metadata_buffer", "") + (content or "")
 
         # Stop buffering and extract if </metadata> appears
@@ -780,17 +779,23 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             state["in_metadata"] = False
             buf = state.get("metadata_buffer", "")
             try:
-                fields = {
-                    match.group(1): match.group(2)
-                    for match in re.finditer(
+                def _attr(name: str, s: str) -> str:
+                    m = re.search(rf'{name}="([^"]*)"', s, re.IGNORECASE)
+                    return m.group(1).strip() if m else ""
+
+                # --- legacy flat fields: <field name="X" value="Y"/> ---
+                flat_fields: dict = {
+                    m.group(1): m.group(2)
+                    for m in re.finditer(
                         r'<field\s+[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*/?>',
                         buf,
                         flags=re.IGNORECASE,
                     )
                 }
-                fields_ci = {str(k).strip().lower(): v for k, v in fields.items()}
+                flat_ci = {k.lower(): v for k, v in flat_fields.items()}
 
-                journey_title = fields.get("ConversationTitle") or fields_ci.get("conversationtitle")
+                # ConversationTitle — update chat session title
+                journey_title = flat_fields.get("ConversationTitle") or flat_ci.get("conversationtitle")
                 if journey_title:
                     state["journey_title"] = journey_title
                     update_chat_title = context.get("update_chat_session_title")
@@ -800,20 +805,66 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
                         except Exception:
                             logger.exception("Failed to update chat session title from metadata")
 
-                project_init_val = fields.get("ProjectInit") or fields_ci.get("projectinit")
-                if (
-                    isinstance(project_init_val, str)
-                    and project_init_val.strip().lower() == "true"
-                ):
+                # ProjectInit flag
+                project_init_val = flat_fields.get("ProjectInit") or flat_ci.get("projectinit")
+                if isinstance(project_init_val, str) and project_init_val.strip().lower() == "true":
                     state["project_init"] = True
-                    system_evt = {
+                    events.append(_make_sse({
+                        "type": "system_generated",
+                        "metadata": {"event": "project_init_response", "message": "User initiated project save"},
+                    }))
+
+                form_fields = []
+                for attrs_str, inner in re.findall(
+                    r'<field([^>]*?)(?:/>|>(.*?)</field>)',
+                    buf,
+                    flags=re.DOTALL | re.IGNORECASE,
+                ):
+                    name = _attr("name", attrs_str)
+                    if not name:
+                        continue
+                    ftype_raw = _attr("type", attrs_str) or "TEXT"
+                    # skip internal-only and HIDDEN fields – already handled above
+                    if name.lower() in {"conversationtitle", "projectinit"} or ftype_raw.upper() == "HIDDEN":
+                        continue
+                    inner_text = inner or ""
+                    prompt_m = re.search(r'<prompt>(.*?)</prompt>', inner_text, re.DOTALL | re.IGNORECASE)
+                    options = re.findall(r'<option>(.*?)</option>', inner_text, re.DOTALL | re.IGNORECASE)
+                    # BUTTON_GROUP uses <button value="X" label="Y" description="Z"/> children
+                    buttons = []
+                    for btn_attrs in re.findall(r'<button([^>]*?)/>', inner_text, re.DOTALL | re.IGNORECASE):
+                        btn_value = _attr("value", btn_attrs)
+                        btn_label = _attr("label", btn_attrs)
+                        btn_desc = _attr("description", btn_attrs)
+                        if btn_value or btn_label:
+                            buttons.append({
+                                "value": btn_value or "",
+                                "label": btn_label or btn_value or "",
+                                "description": btn_desc or "",
+                            })
+                    form_fields.append({
+                        "name": name,
+                        "type": ftype_raw,
+                        "label": _attr("label", attrs_str),
+                        "placeholder": _attr("placeholder", attrs_str),
+                        "prompt": prompt_m.group(1).strip() if prompt_m else "",
+                        "options": [o.strip() for o in options],
+                        "buttons": buttons,
+                    })
+
+                if form_fields:
+                    events.append(_make_sse({
                         "type": "system_generated",
                         "metadata": {
-                            "event": "project_init_response",
-                            "message": "User initiated project save",
+                            "event": "metadata_form",
+                            "fields": form_fields,
                         },
-                    }
-                    events.append(_make_sse(system_evt))
+                    }))
+
+                    if "pending_metadata_xml" not in state:
+                        state["pending_metadata_xml"] = []
+                    state["pending_metadata_xml"].append(buf.strip())
+
             except Exception:
                 logger.exception("Failed to parse metadata buffer")
             state["metadata_buffer"] = ""
@@ -839,10 +890,8 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             if content == "-->":
                 state["is_journey_mode"] = False
             return events, state
-        else:
-            # Regular chat content - yield to frontend
+        elif not chunk_is_metadata:
             state["chatResponse"] = state.get("chatResponse", "") + content
-            events.append(_make_sse({"type": "content", "content": content}))
 
     # Track model if present
     if "model" in event_data and not state.get("model_used"):

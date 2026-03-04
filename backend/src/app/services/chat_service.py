@@ -31,6 +31,7 @@ from app.helpers.journey_helpers import (
     append_or_create_draft,
 )
 from app.helpers.streaming_event_handlers import handle_stream_event
+from app.helpers.response_formatter import stream_formatted_response
 
 logger = logging.getLogger(__name__)
 
@@ -832,14 +833,10 @@ async def stream_and_log_chat_completion(
                                 metadata_buffer = ""
                         
                         if data_str == "[DONE]":
-                                # let handlers or normal flow emit [DONE]; if we reach this marker
-                                # ensure we yield it once
-                                if not _stream_state.get("stream_ended"):
-                                    yield "data: [DONE]\n\n"
-                                    _stream_state["stream_ended"] = True
-                                else:
-                                    # already marked ended by handlers
-                                    pass
+                                if not _stream_state.get("needs_handleIH"):
+                                    if not _stream_state.get("stream_ended"):
+                                        yield "data: [DONE]\n\n"
+                                        _stream_state["stream_ended"] = True
                                 break
 
                         try:
@@ -857,7 +854,7 @@ async def stream_and_log_chat_completion(
                                     # If handler flagged that IH response processing is needed, run it here (awaitable)
                                     if _stream_state.get("needs_handleIH"):
                                         try:
-                                            journey_id, journey_message_id = await handleIHResponse(
+                                            journey_id, journey_message_id, raw_content = await handleIHResponse(
                                                 chatResponse=_stream_state.get("chatResponse", ""),
                                                 journeyJson=_stream_state.get("journeyJson", ""),
                                                 raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
@@ -872,6 +869,14 @@ async def stream_and_log_chat_completion(
                                                 document_path=document_path,
                                                 workflow_event=_stream_state.get("workflow_step_generation_complete"),
                                             )
+
+                                            if raw_content:
+                                                logger.info(
+                                                    "\n\n[IH ACCUMULATED CONTENT]:\n%s\n",
+                                                    raw_content,
+                                                )
+                                                async for chunk in stream_formatted_response(raw_content):
+                                                    yield "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
 
                                             if journey_id:
                                                 system_event = {
@@ -913,7 +918,7 @@ async def stream_and_log_chat_completion(
         try:
             if not _stream_state.get("ih_handled"):
                 try:
-                    journey_id, journey_message_id = await handleIHResponse(
+                    journey_id, journey_message_id, raw_content = await handleIHResponse(
                         chatResponse=_stream_state.get("chatResponse", ""),
                         journeyJson=_stream_state.get("journeyJson", ""),
                         raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
@@ -928,6 +933,25 @@ async def stream_and_log_chat_completion(
                         document_path=document_path,
                         workflow_event=_stream_state.get("workflow_step_generation_complete"),
                     )
+
+                    if raw_content:
+                        try:
+                            logger.info(
+                                "\n\n[IH ACCUMULATED CONTENT]:\n%s\n",
+                                raw_content,
+                            )
+                            async for chunk in stream_formatted_response(raw_content):
+                                yield "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+                        except Exception:
+                            logger.exception("Failed to yield formatted content event")
+
+                    pending_xml_blocks = _stream_state.get("pending_metadata_xml", [])
+                    for xml_block in pending_xml_blocks:
+                        if xml_block:
+                            try:
+                                yield "data: " + json.dumps({"type": "content", "content": xml_block}) + "\n\n"
+                            except Exception:
+                                logger.exception("Failed to yield pending metadata XML")
 
                     # If a journey was created, emit a system event to the client
                     if journey_id:
@@ -1010,7 +1034,7 @@ async def handleIHResponse(
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
     workflow_event: dict | None = None,
-) -> tuple[UUID | None, str | None]:
+) -> tuple[UUID | None, str | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
     This function processes the chat response and journey JSON,
@@ -1030,6 +1054,7 @@ async def handleIHResponse(
     """
     journey_id = None
     journey_message_id = None
+    raw_content: str | None = None
 
     # Process chatResponse - trim out ```json...``` blocks
     if chatResponse:
@@ -1043,6 +1068,9 @@ async def handleIHResponse(
 
         # Log remaining content if any
         if remaining_content:
+            # Store raw content — caller will stream it through the sanitizer LLM
+            raw_content = remaining_content
+
             try:
                 # If a workflow_event is present, append it as an EXECUTION_PAYLOAD block
                 content_to_log = remaining_content
@@ -1142,6 +1170,6 @@ async def handleIHResponse(
         elif journey_created_event_received and journeyJson and journey_persisted:
             logger.debug("Skipping modify_and_save_journey because journey_persisted flag is set")
 
-    return journey_id, journey_message_id
+    return journey_id, journey_message_id, raw_content
 
 
