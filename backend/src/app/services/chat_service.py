@@ -138,8 +138,21 @@ def update_chat_session(
             session.add(chat_session)
             session.commit()
             session.refresh(chat_session)
-            
-            return chat_session.model_dump(mode="json")
+
+            row = chat_session.model_dump(mode="json")
+            link_stmt = (
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_session.chat_id)
+                .order_by(
+                    desc(JourneyChatSession.last_activity_at),
+                    desc(JourneyChatSession.created_at),
+                    desc(JourneyChatSession.id),
+                )
+            )
+            link_result = session.exec(link_stmt)
+            journey_ids = [str(jid) for jid in link_result.all() if jid is not None]
+            row["journey_ids"] = list(dict.fromkeys(journey_ids))
+            return row
 
     except DatabaseError:
         raise
@@ -157,31 +170,44 @@ def update_chat_session(
 
 
 def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
-    """Return chat sessions filtered by tenant_id and user_id.
+    """Return chat sessions filtered by tenant_id and user_id, with journey_ids per chat.
 
-    Args:
-        tenant_id: Tenant identifier
-        user_id: User identifier
-
-    Returns:
-        List of chat_session rows as dictionaries
+    When a chat is linked to multiple journeys, journey_ids contains all in
+    deterministic order: last_activity_at desc, then created_at desc, then id desc.
+    This implementation intentionally fetches chats first and resolves journey links
+    per chat to avoid non-deterministic row selection from multi-row joins.
     """
     try:
         with Session(engine) as session:
-            # Query for chat sessions
-            statement = (
+            chat_stmt = (
                 select(ChatSession)
                 .where(ChatSession.tenant_id == tenant_id)
                 .where(ChatSession.user_id == user_id)
                 .order_by(
                     desc(ChatSession.last_activity_at),
-                    desc(ChatSession.created_at)
+                    desc(ChatSession.created_at),
                 )
             )
-            result = session.exec(statement)
-            chat_sessions = result.all()
-            
-            return [cs.model_dump(mode="json") for cs in chat_sessions]
+            chats = session.exec(chat_stmt).all()
+
+            out: list[dict] = []
+            for chat_session in chats:
+                row = chat_session.model_dump(mode="json")
+                link_stmt = (
+                    select(JourneyChatSession.journey_id)
+                    .where(JourneyChatSession.chat_id == chat_session.chat_id)
+                    .order_by(
+                        desc(JourneyChatSession.last_activity_at),
+                        desc(JourneyChatSession.created_at),
+                        desc(JourneyChatSession.id),
+                    )
+                )
+                journey_rows = session.exec(link_stmt).all()
+                journey_ids = [str(jid) for jid in journey_rows if jid is not None]
+                row["journey_ids"] = list(dict.fromkeys(journey_ids))
+                out.append(row)
+
+            return out
 
     except Exception as e:
         logger.error(
@@ -223,8 +249,22 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
             
             if not chat_session:
                 return None
-            
-            return chat_session.model_dump(mode="json")
+
+            row = chat_session.model_dump(mode="json")
+            # All journey links for this chat in deterministic recency order.
+            link_stmt = (
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_session.chat_id)
+                .order_by(
+                    desc(JourneyChatSession.last_activity_at),
+                    desc(JourneyChatSession.created_at),
+                    desc(JourneyChatSession.id),
+                )
+            )
+            link_result = session.exec(link_stmt)
+            journey_ids = [str(jid) for jid in link_result.all() if jid is not None]
+            row["journey_ids"] = list(dict.fromkeys(journey_ids))
+            return row
 
     except Exception as e:
         logger.error(
