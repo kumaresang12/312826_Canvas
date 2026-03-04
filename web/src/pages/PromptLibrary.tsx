@@ -1,4 +1,4 @@
-import { Typography } from '@reinvention-ai/canvas-core';
+import { Toast, Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
 import { LuArrowLeft, LuListFilter, LuSearch } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
@@ -227,6 +227,10 @@ const PromptLibrary: React.FC = () => {
   const createChatSession = useCreateChatSession();
   const [activeTab, setActiveTab] = React.useState<PromptTab>('ALL');
   const [searchValue, setSearchValue] = React.useState('');
+  const [isCreatingSession, setIsCreatingSession] = React.useState(false);
+  const [errorToast, setErrorToast] = React.useState<{ title: string; message: string } | null>(
+    null
+  );
 
   const tabCounts = React.useMemo(() => {
     return {
@@ -255,6 +259,12 @@ const PromptLibrary: React.FC = () => {
   }, [activeTab, searchValue]);
 
   const handlePromptClick = async (prompt: PromptLibraryItem): Promise<void> => {
+    if (isCreatingSession) {
+      return;
+    }
+
+    setIsCreatingSession(true);
+    setErrorToast(null);
     try {
       const response = await createChatSession();
       navigate(`/playground/${response.chat_id}`, {
@@ -265,6 +275,11 @@ const PromptLibrary: React.FC = () => {
       });
     } catch (error) {
       console.error('Failed to create session:', error);
+      setIsCreatingSession(false);
+      setErrorToast({
+        title: 'Failed to start session',
+        message: 'Unable to create a new session. Please try again.',
+      });
     }
   };
 
@@ -341,6 +356,15 @@ const PromptLibrary: React.FC = () => {
             />
           ))}
         </section>
+
+        {errorToast && (
+          <Toast
+            title={errorToast.title}
+            message={errorToast.message}
+            variant="error"
+            onClose={() => setErrorToast(null)}
+          />
+        )}
       </div>
     </div>
   );
