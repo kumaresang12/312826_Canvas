@@ -24,22 +24,32 @@
 name: Canvas Web Build and Deploy
 
 on:
+  # Uncomment this section when you are ready for a full automated build+deploy
   # push:
   #   branches:
   #     - main
-  #     - develop
+  #     - dev
+  #     - 'feat/**'
+  #     - 'bugfix/**'
+  #     - 'hotfix/**'
+  #     - 'release/**'
   #   paths:
   #     - 'packages/canvas/web/**'
   #     - 'packages/canvas/library/**'
-  #     - '.github/workflows/canvas-web.yml'
-
+  #     - '!**.md'
+  #     - '!docs/**'
+  #   tags:
+  #     - 'v*'
+  
   # pull_request:
   #   branches:
   #     - main
-  #     - develop
+  #     - dev
   #   paths:
   #     - 'packages/canvas/web/**'
   #     - 'packages/canvas/library/**'
+  #     - '!**.md'
+  #     - '!docs/**'
 
   workflow_dispatch:
     inputs:
