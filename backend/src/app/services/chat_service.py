@@ -138,8 +138,18 @@ def update_chat_session(
             session.add(chat_session)
             session.commit()
             session.refresh(chat_session)
-            
-            return chat_session.model_dump(mode="json")
+
+            row = chat_session.model_dump(mode="json")
+            link_stmt = (
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_session.chat_id)
+                .order_by(desc(JourneyChatSession.last_activity_at))
+            )
+            link_result = session.exec(link_stmt)
+            journey_ids = [str(jid) for jid in link_result.all() if jid is not None]
+            row["journey_ids"] = list(dict.fromkeys(journey_ids))
+            row["journey_id"] = row["journey_ids"][0] if row["journey_ids"] else None
+            return row
 
     except DatabaseError:
         raise
@@ -157,19 +167,19 @@ def update_chat_session(
 
 
 def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
-    """Return chat sessions filtered by tenant_id and user_id, with journey_id when linked.
+    """Return chat sessions filtered by tenant_id and user_id, with journey_ids and primary journey_id.
 
-    Args:
-        tenant_id: Tenant identifier
-        user_id: User identifier
-
-    Returns:
-        List of chat_session rows as dictionaries (each includes journey_id if linked)
+    When a chat is linked to multiple journeys, journey_ids contains all (ordered by
+    journey link last_activity_at desc); journey_id is the primary (first) for backward compatibility.
     """
     try:
         with Session(engine) as session:
             statement = (
-                select(ChatSession, JourneyChatSession.journey_id)
+                select(
+                    ChatSession,
+                    JourneyChatSession.journey_id,
+                    JourneyChatSession.last_activity_at.label("jcs_last_activity"),
+                )
                 .outerjoin(
                     JourneyChatSession,
                     JourneyChatSession.chat_id == ChatSession.chat_id,
@@ -179,20 +189,35 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
                 .order_by(
                     desc(ChatSession.last_activity_at),
                     desc(ChatSession.created_at),
+                    desc(JourneyChatSession.last_activity_at),
                 )
             )
             result = session.exec(statement)
             rows = result.all()
-            # Dedupe by chat_id (one row per chat; keep first journey_id if multiple links)
-            seen: set[UUID] = set()
-            out: list[dict] = []
-            for cs, jid in rows:
-                if cs.chat_id not in seen:
-                    seen.add(cs.chat_id)
-                    row = cs.model_dump(mode="json")
-                    row["journey_id"] = str(jid) if jid is not None else None
-                    out.append(row)
-            return out
+            # Group by chat_id: collect all (journey_id, jcs_last_activity) per chat
+            by_chat: dict[UUID, tuple[dict, list[tuple[UUID | None, datetime | None]]]] = {}
+            for cs, jid, jcs_last in rows:
+                if cs.chat_id not in by_chat:
+                    by_chat[cs.chat_id] = (cs.model_dump(mode="json"), [])
+                if jid is not None:
+                    by_chat[cs.chat_id][1].append((jid, jcs_last))
+            out_by_chat: dict[UUID, dict] = {}
+            for cs_id, (row, links) in by_chat.items():
+                # Sort by last_activity_at desc (None last), then dedupe journey_id
+                links_sorted = sorted(
+                    links,
+                    key=lambda x: (x[1] is None, -(x[1].timestamp() if x[1] else 0)),
+                )
+                journey_ids = [str(j) for j, _ in links_sorted if j is not None]
+                journey_ids_deduped = list(dict.fromkeys(journey_ids))
+                row["journey_ids"] = journey_ids_deduped
+                row["journey_id"] = journey_ids_deduped[0] if journey_ids_deduped else None
+                out_by_chat[cs_id] = row
+            # Restore order by chat last_activity_at (same as query order)
+            chat_order = [cs.chat_id for cs, _, _ in rows]
+            seen_order: set[UUID] = set()
+            order_keys = [c for c in chat_order if c not in seen_order and not seen_order.add(c)]
+            return [out_by_chat[k] for k in order_keys]
 
     except Exception as e:
         logger.error(
@@ -236,13 +261,16 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
                 return None
 
             row = chat_session.model_dump(mode="json")
-            # Attach journey_id from journey_chat_session link if present
-            link_stmt = select(JourneyChatSession.journey_id).where(
-                JourneyChatSession.chat_id == chat_session.chat_id,
+            # All journey links for this chat, ordered by last_activity_at desc (primary first)
+            link_stmt = (
+                select(JourneyChatSession.journey_id)
+                .where(JourneyChatSession.chat_id == chat_session.chat_id)
+                .order_by(desc(JourneyChatSession.last_activity_at))
             )
             link_result = session.exec(link_stmt)
-            first_link = link_result.first()
-            row["journey_id"] = str(first_link) if first_link is not None else None
+            journey_ids = [str(jid) for jid in link_result.all() if jid is not None]
+            row["journey_ids"] = list(dict.fromkeys(journey_ids))
+            row["journey_id"] = row["journey_ids"][0] if row["journey_ids"] else None
             return row
 
     except Exception as e:
