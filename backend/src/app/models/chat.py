@@ -16,9 +16,7 @@ class ChatSessionResponse(BaseModel):
     title: str | None = None
     status: str
     memory_id: UUID | None = None
-    """Primary journey (most recently active); backward compatible."""
-    journey_id: UUID | None = None
-    """All journey IDs linked to this chat, ordered by last_activity_at desc (primary first)."""
+    """Journey IDs linked to this chat, ordered by last_activity_at desc."""
     journey_ids: list[UUID] = []
     created_at: datetime
     last_activity_at: datetime

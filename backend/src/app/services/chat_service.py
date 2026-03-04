@@ -148,7 +148,6 @@ def update_chat_session(
             link_result = session.exec(link_stmt)
             journey_ids = [str(jid) for jid in link_result.all() if jid is not None]
             row["journey_ids"] = list(dict.fromkeys(journey_ids))
-            row["journey_id"] = row["journey_ids"][0] if row["journey_ids"] else None
             return row
 
     except DatabaseError:
@@ -167,10 +166,10 @@ def update_chat_session(
 
 
 def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
-    """Return chat sessions filtered by tenant_id and user_id, with journey_ids and primary journey_id.
+    """Return chat sessions filtered by tenant_id and user_id, with journey_ids per chat.
 
     When a chat is linked to multiple journeys, journey_ids contains all (ordered by
-    journey link last_activity_at desc); journey_id is the primary (first) for backward compatibility.
+    journey link last_activity_at desc).
     """
     try:
         with Session(engine) as session:
@@ -209,9 +208,7 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
                     key=lambda x: (x[1] is None, -(x[1].timestamp() if x[1] else 0)),
                 )
                 journey_ids = [str(j) for j, _ in links_sorted if j is not None]
-                journey_ids_deduped = list(dict.fromkeys(journey_ids))
-                row["journey_ids"] = journey_ids_deduped
-                row["journey_id"] = journey_ids_deduped[0] if journey_ids_deduped else None
+                row["journey_ids"] = list(dict.fromkeys(journey_ids))
                 out_by_chat[cs_id] = row
             # Restore order by chat last_activity_at (same as query order)
             chat_order = [cs.chat_id for cs, _, _ in rows]
@@ -270,7 +267,6 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
             link_result = session.exec(link_stmt)
             journey_ids = [str(jid) for jid in link_result.all() if jid is not None]
             row["journey_ids"] = list(dict.fromkeys(journey_ids))
-            row["journey_id"] = row["journey_ids"][0] if row["journey_ids"] else None
             return row
 
     except Exception as e:
