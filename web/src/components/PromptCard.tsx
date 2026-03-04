@@ -6,7 +6,7 @@ import Stars from '/images/stars.svg';
 interface PromptCardProps {
   category: string;
   title: string;
-  onClick?: () => void;
+  onClick: () => void;
 }
 
 const PromptCard: React.FC<PromptCardProps> = ({ category, title, onClick }) => {

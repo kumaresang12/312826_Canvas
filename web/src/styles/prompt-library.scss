@@ -184,24 +184,6 @@
   align-items: stretch;
 }
 
-@media (min-width: 768px) {
-  .prompt-library-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1024px) {
-  .prompt-library-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1440px) {
-  .prompt-library-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
 .prompt-card-shell {
   background: var(--color-bg-white);
   border-radius: var(--radius-2xl);
@@ -262,7 +244,6 @@
 }
 
 .prompt-card-content {
-  // padding-top: var(--spacing-xxs);
   flex: 1;
   min-height: 0;
 }
