@@ -1,9 +1,9 @@
 import {
-    Dropdown,
-    type DropdownOption,
-    IconButton,
-    Input,
-    Typography,
+  Dropdown,
+  type DropdownOption,
+  IconButton,
+  Input,
+  Typography,
 } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';

@@ -164,7 +164,7 @@
 }
 
 .markdown-li > p::after {
-  content: " ";
+  content: ' ';
 }
 
 .markdown-li-inline p {
@@ -173,7 +173,7 @@
 }
 
 .markdown-li-inline p + p::before {
-  content: " ";
+  content: ' ';
 }
 
 .markdown-code-inline {

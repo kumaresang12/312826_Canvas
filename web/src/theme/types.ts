@@ -145,6 +145,7 @@ export interface ThemeConfig {
   name: string;
   mode: ThemeMode;
   colors: ColorPalette;
+  darkColors?: Partial<ColorPalette>;
   typography?: Partial<TypographyConfig>;
   spacing?: Partial<SpacingConfig>;
   borderRadius?: BorderRadiusConfig;

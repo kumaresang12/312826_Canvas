@@ -152,7 +152,7 @@ export const IconShowcase: React.FC<IconShowcaseProps> = ({
               key={name}
               className="flex flex-col items-center p-spacing-md border border-border-default rounded-lg bg-bg-default transition-colors cursor-pointer hover:bg-bg-hover hover:border-border-muted"
             >
-              <div className="flex items-center justify-center w-16 h-16 mb-spacing-sm text-text-primary">
+              <div className="flex items-center justify-center w-size-64 h-size-64 mb-spacing-sm text-text-primary">
                 <IconComponent size={iconSize} className="w-full h-full text-inherit" />
               </div>
               <div className="text-body-sm font-medium text-text-primary text-center mb-spacing-sm break-words font-sans">

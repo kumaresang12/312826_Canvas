@@ -5,7 +5,8 @@
 
 .prompt-library-page,
 .prompt-library-page * {
-  font-family: 'Inter', var(--font-family-secondary, var(--font-family-primary, sans-serif)) !important;
+  font-family:
+    'Inter', var(--font-family-secondary, var(--font-family-primary, sans-serif)) !important;
 }
 
 .prompt-library-container {
@@ -41,7 +42,7 @@
   font-size: 32px !important;
   line-height: 24px !important;
   letter-spacing: -1% !important;
-  color: #1d163d !important;
+  color: var(--color-text-primary) !important;
 }
 
 .prompt-library-title-divider {
@@ -209,7 +210,10 @@
   border: 1px solid transparent;
   border-radius: var(--home-feature-card-radius);
   box-shadow: var(--home-feature-card-shadow);
-  transition: transform 180ms ease, box-shadow 180ms ease, border-color 180ms ease;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
   height: 100%;
   padding: 24px !important;
   box-sizing: border-box;

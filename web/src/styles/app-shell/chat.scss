@@ -2,7 +2,6 @@
  * Chat panel, messages, input, tabs, steps
  */
 
-
 .app-chat__message-content {
   width: 100%;
   max-width: 100%;
@@ -106,7 +105,6 @@
   font-family: var(--font-family-primary);
 }
 
-
 .app-chat__header-card {
   padding: var(--spacing-xl);
   background: var(--color-bg-muted) !important;
@@ -139,7 +137,7 @@
 .app-chat__messages {
   flex: 1;
   font-size: 16px;
-  background: #fff;
+  background: var(--color-bg-white);
   background-image: none;
   isolation: isolate;
   overflow-y: auto;
@@ -169,7 +167,7 @@
 
 .app-chat__message--user {
   align-items: flex-end;
-  gap:10px !important;
+  gap: 10px !important;
 }
 
 .app-chat__message--user-left {
@@ -182,7 +180,6 @@
 }
 
 /* Markdown Content Styles */
-
 
 /* User message styling - matches Figma design */
 .app-chat__message--user .app-chat__message-text {
@@ -231,7 +228,10 @@
   max-width: 100%;
   font-size: 16px;
 
-  p, li, span, div {
+  p,
+  li,
+  span,
+  div {
     font-size: 16px;
   }
 }
@@ -283,7 +283,6 @@
 }
 
 @keyframes blink {
-
   0%,
   50% {
     opacity: 1;
@@ -514,7 +513,7 @@
 .app-chat__input-wrapper {
   padding: var(--spacing-md);
   border-top: none;
-  background: white;
+  background: var(--color-bg-default);
   display: flex;
   align-items: center;
 }
@@ -526,6 +525,7 @@
 .chatTextareaContainer {
   width: 100%;
   border: 1px solid var(--color-border-default);
+  background: var(--color-bg-default);
   padding: 14px 16px 10px 16px;
   display: flex;
   flex-direction: column;
@@ -546,7 +546,7 @@
   resize: none;
   border: none;
   outline: none;
-  background: transparent;
+  background: var(--color-bg-default);
   font-size: 14px;
   color: var(--color-text-primary);
   line-height: 1.4;
@@ -615,11 +615,11 @@
 }
 
 .sendBtn {
-  background: #e5e7eb;
+  background: var(--color-bg-hover);
 }
 
 .sendBtn.active {
-  background: #46afb8;
+  background: var(--color-brand-teal);
 }
 
 /* File preview cards  — match file upload design (228×52, #DFE7E8 border, #F5F8F8 bg)*/
@@ -635,13 +635,13 @@
   height: 52px;
   box-sizing: border-box;
   border-radius: 4px;
-  border: 1px solid #DFE7E8;
-  background: #F5F8F8;
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-muted);
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  color: #1D163D;
+  color: var(--color-text-primary);
   font-family: Inter, var(--font-family-primary), sans-serif;
   font-size: 14px;
   font-style: normal;
@@ -649,7 +649,7 @@
   line-height: 150%;
   letter-spacing: -0.154px;
 
-  >span:first-child {
+  > span:first-child {
     font-size: 18px;
     opacity: 0.9;
     flex-shrink: 0;
@@ -666,7 +666,7 @@
 
   .fileName {
     font-weight: 400;
-    color: #1D163D;
+    color: var(--color-text-primary);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -677,7 +677,7 @@
     font-weight: 400;
     line-height: 150%;
     letter-spacing: -0.154px;
-    color: #74777A;
+    color: var(--color-text-secondary);
   }
 }
 
@@ -711,8 +711,8 @@
   width: 340px;
   min-height: 52px;
   border-radius: 4px;
-  border: 1px solid #46AFB8;
-  background: #F5F8F8;
+  border: 1px solid var(--color-brand-teal);
+  background: var(--color-bg-muted);
   display: flex;
   align-items: center;
   gap: 12px;
@@ -730,7 +730,7 @@
 }
 
 .pptTitle {
-  color: #1D163D;
+  color: var(--color-text-primary);
   font-family: Inter, var(--font-family-primary), sans-serif;
   font-size: 14px;
   font-weight: 400;
@@ -741,7 +741,7 @@
 }
 
 .pptSub {
-  color: #74777A;
+  color: var(--color-text-secondary);
   font-size: 12px;
   line-height: 150%;
 }
@@ -756,10 +756,10 @@
   border: none;
   background: transparent;
   cursor: pointer;
-  color: var(--color-text-secondary, #74777A);
+  color: var(--color-text-secondary, #74777a);
 
   &:hover:not(:disabled) {
-    color: #1D163D;
+    color: var(--color-text-primary);
   }
 
   &:disabled,
@@ -769,7 +769,7 @@
   }
 
   &:focus {
-    outline: 2px solid #46AFB8;
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 }
@@ -793,14 +793,13 @@
   justify-content: center;
 }
 
-
 .pptCard__download-loader {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 20px;
   height: 20px;
-  color: #46AFB8;
+  color: var(--color-brand-teal);
 }
 
 .fileType {
@@ -830,15 +829,17 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 
   &:hover:not(:disabled) {
     background: var(--color-error, #dc2626);
-    color: #fff;
+    color: var(--color-white);
   }
 
   &:focus {
-    outline: 2px solid var(--color-primary, #46afb8);
+    outline: 2px solid var(--color-primary);
     outline-offset: 2px;
   }
 
@@ -864,11 +865,13 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background 0.15s ease, color 0.15s ease;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
 
   &:hover:not(:disabled) {
     background: var(--color-error, #dc2626);
-    color: #fff;
+    color: var(--color-white);
   }
 
   &:disabled {
@@ -888,20 +891,19 @@
   height: 52px;
   box-sizing: border-box;
   border-radius: 4px;
-  border: 1px solid #DFE7E8;
-  background: #F5F8F8;
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-muted);
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 0 12px;
-  color: #1D163D;
+  color: var(--color-text-primary);
   font-family: Inter, var(--font-family-primary), sans-serif;
   font-size: 14px;
   font-style: normal;
   font-weight: 400;
   line-height: 150%;
   letter-spacing: -0.154px;
-
 }
 
 .fileBubble__icon {
@@ -921,7 +923,7 @@
 
 .fileBubble__name {
   font-weight: 400;
-  color: #1D163D;
+  color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -933,7 +935,7 @@
   font-weight: 400;
   line-height: 150%;
   letter-spacing: -0.154px;
-  color: #74777A;
+  color: var(--color-text-secondary);
 }
 
 .fileBubble__link {
@@ -1172,7 +1174,7 @@
     border-radius: var(--radius-sm) !important;
   }
 
-  >* {
+  > * {
     width: 1em;
     height: 1em;
     color: inherit;
@@ -1255,7 +1257,9 @@
   font-size: var(--font-size-body-sm);
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: border-color 0.15s, background 0.15s;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
   font-family: Inter, var(--font-family-primary), sans-serif;
   appearance: none;
   -webkit-appearance: none;

@@ -135,8 +135,7 @@ function FitViewAfterLoad({
           if (nodes.length > 0 && containerWidth > 0 && containerHeight > 0) {
             const topOffsetPx = getContentActionsBarHeight();
             const topPaddingPct = containerHeight * PHASES_TOP_PADDING_VH;
-            const viewportTop =
-              topOffsetPx + topPaddingPct + PHASES_VIEWPORT_TOP_PADDING_PX;
+            const viewportTop = topOffsetPx + topPaddingPct + PHASES_VIEWPORT_TOP_PADDING_PX;
             const xs = nodes.map((n) => n.position.x ?? 0);
             const minX = Math.min(...xs);
             const maxX = Math.max(
@@ -151,13 +150,9 @@ function FitViewAfterLoad({
             const effectiveWidth = containerWidth * (1 - 2 * HORIZONTAL_MARGIN_RATIO);
             const zoomForWidth = effectiveWidth / Math.max(1, requiredWidth);
             const requiredHeight = Math.max(maxPhaseHeight, firstPhaseHeight, 1);
-            const availableHeight =
-              containerHeight - viewportTop - INITIAL_VIEW_PADDING;
+            const availableHeight = containerHeight - viewportTop - INITIAL_VIEW_PADDING;
             const zoomForHeight = availableHeight / Math.max(1, requiredHeight);
-            const zoom = Math.max(
-              0.25,
-              Math.min(1, zoomForWidth, zoomForHeight)
-            );
+            const zoom = Math.max(0.25, Math.min(1, zoomForWidth, zoomForHeight));
             // Even left/right space (center horizontally), flow placed at the top
             const contentWidthScreen = (maxX - minX) * zoom;
             const x = (containerWidth - contentWidthScreen) / 2 - minX * zoom;
@@ -173,7 +168,10 @@ function FitViewAfterLoad({
             const viewportTop =
               topOffsetPx + ch * PHASES_TOP_PADDING_VH + PHASES_VIEWPORT_TOP_PADDING_PX;
             setViewport({
-              x: Math.max(INITIAL_VIEW_PADDING, cw / 2 - (phaseRightmost + INITIAL_VIEW_PADDING * 2) / 2),
+              x: Math.max(
+                INITIAL_VIEW_PADDING,
+                cw / 2 - (phaseRightmost + INITIAL_VIEW_PADDING * 2) / 2
+              ),
               y: viewportTop,
               zoom: 1,
             });
@@ -206,10 +204,15 @@ function FitViewAfterLoad({
             const minX = Math.min(...nodesList.map((n) => n.position.x ?? 0));
             const minY = Math.min(...nodesList.map((n) => n.position.y ?? 0));
             const maxX = Math.max(
-              ...nodesList.map((n) => (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH))
+              ...nodesList.map(
+                (n) =>
+                  (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH)
+              )
             );
             const maxY = Math.max(
-              ...nodesList.map((n) => (n.position.y ?? 0) + (('height' in n && (n as any).height) || 100))
+              ...nodesList.map(
+                (n) => (n.position.y ?? 0) + (('height' in n && (n as any).height) || 100)
+              )
             );
             const flowW = maxX - minX + INITIAL_VIEW_PADDING * 2;
             const flowH = maxY - minY + INITIAL_VIEW_PADDING * 2;
@@ -234,7 +237,17 @@ function FitViewAfterLoad({
       }
     }, 100);
     return () => clearTimeout(id);
-  }, [nodeCount, phaseCount, flowLayoutKey, isStepConfigOpen, firstPhaseHeight, phaseRightmost, maxPhaseHeight, getNodes, setViewport]);
+  }, [
+    nodeCount,
+    phaseCount,
+    flowLayoutKey,
+    isStepConfigOpen,
+    firstPhaseHeight,
+    phaseRightmost,
+    maxPhaseHeight,
+    getNodes,
+    setViewport,
+  ]);
 
   useEffect(() => {
     const cleanup = runFit();
@@ -355,7 +368,13 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     if (!d) return 'empty';
     const steps = d.steps ?? [];
     const phases = d.phases ?? [];
-    const stepSig = steps.length + '-' + [...steps].map((s) => s.id).sort().join(',');
+    const stepSig =
+      steps.length +
+      '-' +
+      [...steps]
+        .map((s) => s.id)
+        .sort()
+        .join(',');
     return stepSig + '-' + phases.length;
   }, [storeDocument]);
   const prevFlowLayoutKeyRef = useRef<string>('');
@@ -485,7 +504,8 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       prevFlowLayoutKeyRef.current = 'empty';
       return;
     }
-    const structureUnchanged = flowLayoutKey === prevFlowLayoutKeyRef.current && prevFlowLayoutKeyRef.current !== '';
+    const structureUnchanged =
+      flowLayoutKey === prevFlowLayoutKeyRef.current && prevFlowLayoutKeyRef.current !== '';
     prevFlowLayoutKeyRef.current = flowLayoutKey;
     // When only metadata changed (same structure), skip clear so we update in place without flicker.
     if (!structureUnchanged) {
@@ -817,9 +837,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
             firstPhaseHeight={phaseBackgrounds[0]?.height}
             phaseRightmost={phaseRightmost}
             maxPhaseHeight={
-              phaseBackgrounds.length > 0
-                ? Math.max(...phaseBackgrounds.map((p) => p.height))
-                : 0
+              phaseBackgrounds.length > 0 ? Math.max(...phaseBackgrounds.map((p) => p.height)) : 0
             }
           />
           <Background

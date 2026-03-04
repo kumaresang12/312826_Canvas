@@ -2,9 +2,9 @@
 
 /* Shared design system (tokens, fonts) - single source of truth */
 /* Use tokens and fonts directly to ensure they load */
-/* Path: from web/src/styles/ go up three levels (../../../) to canvas/, then into src/styles/ */
-@use '../../../library/styles/tokens.scss' as *;
-@use '../../../library/styles/fonts.scss' as *;
+/* Path: from web/src/styles/ go up two levels (../../) to canvas/, then into src/styles/ */
+@use '../../library/styles/tokens.scss' as *;
+@use '../../library/styles/fonts.scss' as *;
 
 /* Application shell layout (grid, header, sidebar, panels, chat) */
 @use './app-shell.scss' as *;
@@ -24,16 +24,21 @@
    system scale & resolution). Layout uses rem-based tokens so the UI scales with
    the user's display and zoom. */
 @layer base {
-
   html,
   body {
-    font-family: 'Inter', var(--font-family-primary, system-ui), -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family:
+      'Inter',
+      var(--font-family-primary, system-ui),
+      -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     height: 100%;
     width: 100%;
     margin: 0;
     overflow: hidden;
+    background: var(--color-bg-default);
   }
 
   html {
@@ -47,6 +52,7 @@
     height: 100%;
     overflow: hidden;
     min-height: 0;
+    background: var(--color-bg-default);
   }
 }
 
@@ -81,12 +87,16 @@ body.login-no-scroll::-webkit-scrollbar {
 .login-page {
   background-color: var(--login-bg-base);
   background-image:
-    radial-gradient(var(--login-bg-wash-1-size) at var(--login-bg-wash-1-pos),
+    radial-gradient(
+      var(--login-bg-wash-1-size) at var(--login-bg-wash-1-pos),
       var(--login-bg-wash-gold) 0%,
-      var(--login-bg-wash-gold-transparent) 70%),
-    radial-gradient(var(--login-bg-wash-2-size) at var(--login-bg-wash-2-pos),
+      var(--login-bg-wash-gold-transparent) 70%
+    ),
+    radial-gradient(
+      var(--login-bg-wash-2-size) at var(--login-bg-wash-2-pos),
       var(--login-bg-wash-teal) 0%,
-      var(--login-bg-wash-teal-transparent) 70%),
+      var(--login-bg-wash-teal-transparent) 70%
+    ),
     linear-gradient(180deg, var(--login-bg-base) 0%, var(--login-bg-end) 100%);
   background-size: auto;
   background-position: center;
@@ -148,10 +158,7 @@ body.login-no-scroll::-webkit-scrollbar {
   background:
     var(--login-card-bg-gradient) padding-box,
     var(--login-card-border-gradient) border-box;
-  box-shadow:
-    var(--login-card-shadow-1),
-    var(--login-card-shadow-2),
-    var(--login-card-shadow-3);
+  box-shadow: var(--login-card-shadow-1), var(--login-card-shadow-2), var(--login-card-shadow-3);
 }
 
 /* Inner card content: centered within wrapper */
@@ -298,8 +305,6 @@ body.login-no-scroll::-webkit-scrollbar {
   width: 20px;
   height: 20px;
 }
-
-
 
 /* Sidebar nav item: fixed size when collapsed so hover/active/focus don’t shift layout */
 .sidebar-container[data-collapsed='true'] .sidebar-nav-item {

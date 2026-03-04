@@ -1,8 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
-import { mergeThemeWithApiTokens } from './mergeTheme';
-import { getThemeByTenant } from './themes';
-import type { ApiThemeTokens, TenantId, ThemeConfig, ThemeContextValue, ThemeMode } from './types';
+import { mergeThemeWithApiTokens } from '../theme/mergeTheme';
+import { getThemeByTenant } from '../theme/themes';
+import type {
+  ApiThemeTokens,
+  TenantId,
+  ThemeConfig,
+  ThemeContextValue,
+  ThemeMode,
+} from '../theme/types';
 
 const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 
@@ -130,12 +136,20 @@ const TOKEN_CATEGORIES: ReadonlyArray<{ extract: TokenExtractor; defaultVars: re
 /**
  * Pure: compute which CSS vars to set and which to remove for a theme.
  * Used so apply step only does DOM updates; this is easy to unit test.
+ * When in dark mode, merge darkColors into colors so they override for dark mode only.
  */
 function themeToCssVars(theme: ThemeConfig): { set: CssVarMap; remove: string[] } {
   const set: CssVarMap = {};
   const remove: string[] = [];
+
+  // Merge dark colors into colors when in dark mode
+  const themeWithDarkColors =
+    theme.mode === 'dark' && theme.darkColors
+      ? { ...theme, colors: { ...theme.colors, ...theme.darkColors } }
+      : theme;
+
   for (const { extract, defaultVars } of TOKEN_CATEGORIES) {
-    const vars = extract(theme);
+    const vars = extract(themeWithDarkColors);
     if (Object.keys(vars).length > 0) {
       Object.assign(set, vars);
     } else {
