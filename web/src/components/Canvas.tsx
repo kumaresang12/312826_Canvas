@@ -231,6 +231,26 @@ const Canvas: React.FC<CanvasProps> = ({
     return () => window.removeEventListener('llm-system-event', handler);
   }, [getJourneyDetails, loadStrategyFlowFromChat, setDocumentFreeze, sessionProjectId]);
 
+  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids), load draft once
+  const draftLoadedForJourneyIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessionJourneyId) {
+      draftLoadedForJourneyIdRef.current = null;
+      return;
+    }
+    if (sessionJourneyId === draftLoadedForJourneyIdRef.current) return;
+    draftLoadedForJourneyIdRef.current = sessionJourneyId;
+    getJourneyDetails(sessionJourneyId, sessionProjectId)
+      .then((doc) => {
+        const parsed = parseAndValidateStrategyFlow(doc);
+        if (parsed) loadStrategyFlowFromChat(parsed);
+      })
+      .catch((err) => {
+        console.warn('[Canvas] Failed to load journey draft for session:', err);
+        draftLoadedForJourneyIdRef.current = null;
+      });
+  }, [sessionJourneyId, sessionProjectId, getJourneyDetails, loadStrategyFlowFromChat]);
+
   // Handle project-configuration event (for programmatic control)
   useEffect(() => {
     // Listen for custom 'project-configuration' event

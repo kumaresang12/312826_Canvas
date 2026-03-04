@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { API_BASE_URL } from '../api/session-api';
+import {
+  API_BASE_URL,
+  useGetChatHistory,
+  type ConversationHistoryMessage,
+} from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import {
   createMetadataDetector,
@@ -210,18 +214,27 @@ export const useSession = (): UseSessionReturn => {
   /** Accumulate all chunks for the first stream */
   const firstStreamChunksRef = useRef<string[]>([]);
 
-  // Extract route params (playground can be keyed by projectId or chatSessionId)
-  const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
+  // Extract route params (playground can be keyed by chatSessionId; journey/project from state or params)
   const locationState = location.state as {
     sessionId?: string;
     initialMessage?: string;
     initialFiles?: File[];
     combinedUserMessage?: boolean;
     projectId?: string;
+    project_id?: string | null;
+    journey_ids?: string[];
   } | null;
   const _combinedUserMessage = locationState?.combinedUserMessage;
+  const journeyId =
+    params.journeyId ||
+    searchParams.get('journeyId') ||
+    locationState?.journey_ids?.[0] ||
+    undefined;
   const projectId =
-    params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
+    params.projectId ||
+    (locationState?.project_id ?? locationState?.projectId) ||
+    searchParams.get('projectId') ||
+    undefined;
   const sessionId =
     params.chatSessionId ||
     locationState?.sessionId ||
@@ -269,6 +282,8 @@ export const useSession = (): UseSessionReturn => {
       abortControllerRef.current = null;
     }
   }, []);
+
+  const getChatHistory = useGetChatHistory();
 
   // Initialize new session
   const initializeSession = useCallback(
@@ -394,55 +409,50 @@ export const useSession = (): UseSessionReturn => {
           throw new Error('Network is offline. Please check your internet connection.');
         }
 
-        // TODO: Replace with actual API call
-        // const response = await fetch(`/api/chat/sessions/${sessionIdParam}`, {
-        //   signal: controller.signal,
-        // });
-        // if (!response.ok) {
-        //   // Handle 401/403 - redirect to login
-        //   if (response.status === 401 || response.status === 403) {
-        //     navigate('/login', { replace: true });
-        //     return;
-        //   }
-        //   if (response.status === 404 || response.status === 410) {
-        //     // Session expired or not found - fallback to new session
-        //     throw new SessionExpiredError('Session expired or not found');
-        //   }
-        //   // Handle 500 - store status for auto-retry
-        //   if (response.status === 500) {
-        //     lastErrorStatusRef.current = 500;
-        //     throw new Error(`Server error (${response.status}). Retrying...`);
-        //   }
-        //   throw new Error(`HTTP error ${response.status}`);
-        // }
-        // const data = await response.json();
-
-        // Simulated API response
-
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        // Fetch conversation history from API so chat panel shows existing messages
+        let historyMessages: ChatMessage[] = [];
+        try {
+          const historyResponse = await getChatHistory(sessionIdParam);
+          if (historyResponse.messages?.length) {
+            historyMessages = historyResponse.messages.map(
+              (msg: ConversationHistoryMessage): ChatMessage => {
+                const role =
+                  msg.role === 'user' || msg.role === 'assistant' || msg.role === 'system'
+                    ? msg.role
+                    : 'assistant';
+                const chatMsg: ChatMessage = {
+                  id: msg.message_id,
+                  role,
+                  content: msg.content ?? '',
+                  timestamp: new Date(msg.created_at),
+                  isFinal: true,
+                };
+                if (msg.system_event && typeof msg.system_event === 'object') {
+                  const se = msg.system_event as Record<string, unknown>;
+                  chatMsg.structuredData = {
+                    strategyFlow: se.strategy_flow ?? se.strategyFlow,
+                    journeyEvent: se.journey_event ?? se.journeyEvent,
+                    steps: Array.isArray(se.steps) ? (se.steps as StepItem[]) : undefined,
+                  };
+                }
+                return chatMsg;
+              }
+            );
+          }
+        } catch (historyErr) {
+          if (controller.signal.aborted) throw historyErr;
+          console.warn('[useSession] Failed to load chat history, resuming with empty messages:', historyErr);
+        }
 
         if (controller.signal.aborted) return;
 
-        // TODO: Validate session belongs to current journey
-        // if (data.journeyId && journeyId && data.journeyId !== journeyId) {
-        //   const error = new Error('Session does not belong to current journey');
-        //   error.name = 'SessionMismatchError';
-        //   throw error;
-        // }
-
-        // Use initialMessage from closure (stable via deps); avoids depending on location object
-        const _currentInitialMessage = initialMessage;
-
-        // Check if session already exists and has messages - if so, preserve them (use ref for latest)
+        // Prefer API history when we have it; otherwise keep existing in-memory messages if same session
         const existingMessages =
           currentSession?.sessionId === sessionIdParam && currentSession?.messages?.length > 0
             ? currentSession.messages
             : [];
-
-        // Build messages array
-        // If session already has messages, preserve them (don't reset)
-        // Otherwise, start with empty array
-        const messages: ChatMessage[] = existingMessages.length > 0 ? [...existingMessages] : [];
+        const messages: ChatMessage[] =
+          historyMessages.length > 0 ? historyMessages : existingMessages;
 
         // Add default assistant message ONLY if:
         // 1. No existing messages (we're starting fresh)
@@ -522,7 +532,7 @@ export const useSession = (): UseSessionReturn => {
         }
       }
     },
-    [journeyId, projectId, cancelRequest, initializeSession, isOnline, navigate, initialMessage]
+    [journeyId, projectId, cancelRequest, getChatHistory, initializeSession, isOnline, navigate, initialMessage]
   );
 
   // Debounced persistence function for streaming updates

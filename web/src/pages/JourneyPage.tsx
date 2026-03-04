@@ -93,7 +93,19 @@ const JourneyPage: React.FC = () => {
       const stateCombinedUserMessage = (
         locationStateRef.current as { combinedUserMessage?: boolean } | null
       )?.combinedUserMessage;
+      const stateJourneyIds = (locationStateRef.current as { journey_ids?: string[] } | null)
+        ?.journey_ids;
+      const stateProjectId = (locationStateRef.current as { project_id?: string | null } | null)
+        ?.project_id;
       const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
+      const preservedState = {
+        sessionId: chatSessionIdParam,
+        initialMessage: currentInitialMessage,
+        initialFiles: filesToPass,
+        combinedUserMessage: stateCombinedUserMessage,
+        journey_ids: stateJourneyIds,
+        project_id: stateProjectId,
+      };
       if (
         stateSessionId === chatSessionIdParam ||
         (stateInitialMessage !== undefined && stateInitialMessage !== null) ||
@@ -102,31 +114,34 @@ const JourneyPage: React.FC = () => {
         setChatSessionId(chatSessionIdParam);
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
-          state: {
-            sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-            initialFiles: filesToPass,
-            combinedUserMessage: stateCombinedUserMessage,
-          },
+          state: preservedState,
         });
         setIsPageLoading(false);
         return;
       }
 
       try {
-        await getChatSessionByIdRef.current(chatSessionIdParam);
+        const sessionData = await getChatSessionByIdRef.current(chatSessionIdParam);
         setChatSessionId(chatSessionIdParam);
-        const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
+        const filesToPassAfter = initialFilesRef.current?.length
+          ? initialFilesRef.current
+          : undefined;
         const combinedUserMessage = (
           locationStateRef.current as { combinedUserMessage?: boolean } | null
         )?.combinedUserMessage;
+        const journeyIds =
+          stateJourneyIds ?? (sessionData as { journey_ids?: string[] }).journey_ids;
+        const projectId =
+          stateProjectId ?? (sessionData as { project_id?: string | null }).project_id ?? undefined;
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
           state: {
             sessionId: chatSessionIdParam,
             initialMessage: currentInitialMessage,
-            initialFiles: filesToPass,
+            initialFiles: filesToPassAfter,
             combinedUserMessage,
+            journey_ids: journeyIds,
+            project_id: projectId,
           },
         });
         setIsPageLoading(false);
