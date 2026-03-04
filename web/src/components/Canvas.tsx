@@ -4,11 +4,8 @@ import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
-import { useRightPanel } from '../contexts/RightPanelContext';
-import { useStepProgress } from '../contexts/StepProgressContext';
+import { useConversationTitleStore, useRightPanel, useStrategyFlowChannel, useStrategyFlowStore } from '../stores';
+import { useStepProgress } from '../stores';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
@@ -80,7 +77,7 @@ const Canvas: React.FC<CanvasProps> = ({
   >(null);
   const { document: journeyDocument } = useStrategyFlowStore();
   // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
-  const { conversationTitle } = useConversationTitle();
+  const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
   const { resetProgress } = useStepProgress();
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */

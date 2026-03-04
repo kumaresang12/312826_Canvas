@@ -4,14 +4,9 @@ import { useLocation } from 'react-router-dom';
 import { useGetJourneyDetails } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
-import { ConversationTitleProvider } from '../contexts/ConversationTitleContext';
-import {
-  StrategyFlowChannelProvider,
-  useStrategyFlowChannel,
-} from '../contexts/JourneyFlowChannelContext';
-import { StrategyFlowStoreProvider } from '../contexts/JourneyFlowStoreContext';
-import { RightPanelProvider } from '../contexts/RightPanelContext';
-import { StepProgressProvider } from '../contexts/StepProgressContext';
+import { useStrategyFlowChannel } from '../stores/strategyFlowStore';
+import { StrategyFlowChannelEffects } from './StrategyFlowChannelEffects';
+import { StepProgressEffects } from './StepProgressEffects';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
@@ -278,7 +273,7 @@ const AppShellInner: React.FC = () => {
   const hasGradientBackground = isPlaygroundRoute;
 
   return (
-    <RightPanelProvider>
+    <>
       <div
         className={`app-shell ${hasGradientBackground ? 'app-shell--gradient-bg' : 'bg-bg-canvas'} ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}
       >
@@ -336,26 +331,21 @@ const AppShellInner: React.FC = () => {
           />
         </div>
       )}
-    </RightPanelProvider>
+    </>
   );
 };
 
 /**
- * App shell with unified journey flow context.
- * Journey flow actions (e.g. initialize flow) are handled directly by consumers
- * via useStrategyFlowStore.
+ * App shell with Zustand stores for flow, panel, conversation, step progress.
+ * StrategyFlowChannelEffects and StepProgressEffects register window/event listeners.
  */
 const AppShell: React.FC = () => {
   return (
-    <StrategyFlowStoreProvider>
-      <StrategyFlowChannelProvider>
-        <ConversationTitleProvider>
-          <StepProgressProvider>
-            <AppShellInner />
-          </StepProgressProvider>
-        </ConversationTitleProvider>
-      </StrategyFlowChannelProvider>
-    </StrategyFlowStoreProvider>
+    <StrategyFlowChannelEffects>
+      <StepProgressEffects>
+        <AppShellInner />
+      </StepProgressEffects>
+    </StrategyFlowChannelEffects>
   );
 };
 

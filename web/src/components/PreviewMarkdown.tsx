@@ -7,9 +7,8 @@ import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
-import { useRightPanel } from '../contexts/RightPanelContext';
-import { useStepProgress } from '../contexts/StepProgressContext';
+import { useRightPanel, useStrategyFlowStore } from '../stores';
+import { useStepProgress } from '../stores';
 import '../styles/PreviewMarkdown.scss';
 // interface PreviewStepInMarkdownProps {
 //   stepUuid: string;

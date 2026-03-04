@@ -3,8 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
 import fileIcon from '../icons/file.svg';
@@ -86,8 +85,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
-  const { setConversationTitle } = useConversationTitle();
-  const { document: storeDocument, setDocument, updateDocument } = useStrategyFlowStore();
+  const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
+  const document = useStrategyFlowStore((s) => s.document);
+  const setDocument = useStrategyFlowStore((s) => s.setDocument);
+  const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
+  const storeDocument = document;
   const storeDocumentRef = useRef(storeDocument);
   storeDocumentRef.current = storeDocument;
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
