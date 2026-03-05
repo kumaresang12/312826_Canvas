@@ -120,7 +120,7 @@ async def get_login_user_projects(credentials: HTTPAuthorizationCredentials = De
 
 
 @router.get("/{project_id}", response_model=ProjectResponse)
-async def get_project_by_id(
+async def api_get_project(
     project_id: UUID, credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     try:

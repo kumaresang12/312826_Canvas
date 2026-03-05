@@ -17,15 +17,15 @@ class AttachmentMetadata(BaseModel):
         validation_alias=AliasChoices("last_modified", "lastModified")
     )
 
-
+    
 class ProjectResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     project_id: UUID
     tenant_id: str
-    chat_session_id: Optional[UUID] = None
+    chat_session_id: UUID | None = None
     chat_session_ids: list[UUID] = Field(default_factory=list)
-    journey_id: Optional[UUID] = None
+    journey_id: UUID | None = None
 
     project_name: str = Field(
         validation_alias=AliasChoices("project_name", "projectName")
@@ -51,7 +51,8 @@ class ProjectResponse(BaseModel):
     description: Optional[str] = None
     attachments: list[AttachmentMetadata] = Field(default_factory=list)
     purpose: Optional[str] = None
-    classification: Optional[str] = None
+    classification: str | None = None
+
 
     project_start_date: Optional[datetime] = None
     project_end_date: Optional[datetime] = None
