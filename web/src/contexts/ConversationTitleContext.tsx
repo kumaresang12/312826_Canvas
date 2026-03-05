@@ -10,7 +10,8 @@ import React, { createContext, useCallback, useContext, useState } from 'react';
  */
 export interface ConversationTitleContextValue {
   conversationTitle: string | null;
-  setConversationTitle: (title: string | null) => void;
+  getConversationTitle: (chatSessionId?: string) => string | null;
+  setConversationTitle: (title: string | null, chatSessionId?: string) => void;
 }
 
 const ConversationTitleContext = createContext<ConversationTitleContextValue | undefined>(
@@ -19,13 +20,40 @@ const ConversationTitleContext = createContext<ConversationTitleContextValue | u
 
 export const ConversationTitleProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [conversationTitle, setConversationTitleState] = useState<string | null>(null);
+  const [conversationTitlesByChat, setConversationTitlesByChat] = useState<Record<string, string>>(
+    {}
+  );
 
-  const setConversationTitle = useCallback((title: string | null) => {
+  const getConversationTitle = useCallback(
+    (chatSessionId?: string) => {
+      if (!chatSessionId) return conversationTitle;
+      return conversationTitlesByChat[chatSessionId] ?? null;
+    },
+    [conversationTitle, conversationTitlesByChat]
+  );
+
+  const setConversationTitle = useCallback((title: string | null, chatSessionId?: string) => {
     setConversationTitleState(title);
+    if (!chatSessionId) return;
+    const trimmed = title?.trim();
+    setConversationTitlesByChat((prev) => {
+      if (!trimmed) {
+        if (!(chatSessionId in prev)) return prev;
+        const next = { ...prev };
+        delete next[chatSessionId];
+        return next;
+      }
+      if (prev[chatSessionId] === trimmed) return prev;
+      return {
+        ...prev,
+        [chatSessionId]: trimmed,
+      };
+    });
   }, []);
 
   const value: ConversationTitleContextValue = {
     conversationTitle,
+    getConversationTitle,
     setConversationTitle,
   };
 

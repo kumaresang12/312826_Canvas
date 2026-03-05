@@ -73,6 +73,10 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
 }
 
+interface UseSessionOptions {
+  activeChatId?: string;
+}
+
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 const BULLET_LINE_START_TOKENS = new Set(['- ', '-- ', '— ']);
@@ -161,7 +165,13 @@ interface UseSessionReturn {
  * Hook for managing chat sessions
  * Handles initialization, resumption, and state management
  */
-export const useSession = (): UseSessionReturn => {
+export const useSession = (
+  activeChatIdOrOptions?: string | UseSessionOptions
+): UseSessionReturn => {
+  const activeChatId =
+    typeof activeChatIdOrOptions === 'string'
+      ? activeChatIdOrOptions
+      : activeChatIdOrOptions?.activeChatId;
   const params = useParams<{
     sessionId?: string;
     journeyId?: string;
@@ -217,12 +227,13 @@ export const useSession = (): UseSessionReturn => {
     initialMessage?: string;
     initialFiles?: File[];
     combinedUserMessage?: boolean;
+    chatInitiator?: 'home' | 'new-tab' | 'journey-page';
     projectId?: string;
   } | null;
-  const _combinedUserMessage = locationState?.combinedUserMessage;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
   const sessionId =
+    activeChatId ||
     params.chatSessionId ||
     locationState?.sessionId ||
     params.sessionId ||
@@ -231,6 +242,7 @@ export const useSession = (): UseSessionReturn => {
   const initialMessage =
     locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
   const initialFiles = locationState?.initialFiles;
+  const chatInitiator = locationState?.chatInitiator;
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -430,9 +442,6 @@ export const useSession = (): UseSessionReturn => {
         //   throw error;
         // }
 
-        // Use initialMessage from closure (stable via deps); avoids depending on location object
-        const _currentInitialMessage = initialMessage;
-
         // Check if session already exists and has messages - if so, preserve them (use ref for latest)
         const existingMessages =
           currentSession?.sessionId === sessionIdParam && currentSession?.messages?.length > 0
@@ -541,6 +550,7 @@ export const useSession = (): UseSessionReturn => {
     }
     persistSessionDebouncedRef.current(sessionData);
   }, []);
+  void _persistSessionDebounced;
 
   // SSE completion handler - must be defined before handleSSEMessage
   const handleSSEComplete = useCallback(() => {
@@ -557,7 +567,7 @@ export const useSession = (): UseSessionReturn => {
       // Get accumulated chunks and clear
       const chunks = [...firstStreamChunksRef.current];
       firstStreamChunksRef.current = [];
-      
+
       // Reset first stream flag for subsequent streams
       isFirstStreamRef.current = false;
 
@@ -573,7 +583,10 @@ export const useSession = (): UseSessionReturn => {
           const title = detectedTitles[detectedTitles.length - 1];
           window.dispatchEvent(
             new CustomEvent('conversation-title-detected', {
-              detail: { title },
+              detail: {
+                title,
+                chatSessionId: session.sessionId,
+              },
             })
           );
         }
@@ -689,7 +702,11 @@ export const useSession = (): UseSessionReturn => {
             streamingBufferRef.current
           );
 
-          if (cleanChunk && cleanChunk.trim().length > 0 && !/^\s*```\s*$/.test(cleanChunk.trim())) {
+          if (
+            cleanChunk &&
+            cleanChunk.trim().length > 0 &&
+            !/^\s*```\s*$/.test(cleanChunk.trim())
+          ) {
             typingQueueRef.current.push(cleanChunk);
             streamingBufferRef.current += cleanChunk;
           }
@@ -1081,7 +1098,14 @@ export const useSession = (): UseSessionReturn => {
 
       // SYSTEM EVENTS
       if (sseMessage.type === 'system_generated' && sseMessage.metadata) {
-        window.dispatchEvent(new CustomEvent('llm-system-event', { detail: sseMessage.metadata }));
+        window.dispatchEvent(
+          new CustomEvent('llm-system-event', {
+            detail: {
+              ...sseMessage.metadata,
+              chatSessionId: session.sessionId,
+            },
+          })
+        );
         return;
       }
 
@@ -1113,7 +1137,10 @@ export const useSession = (): UseSessionReturn => {
           const title = detectedTitles[detectedTitles.length - 1];
           window.dispatchEvent(
             new CustomEvent('conversation-title-detected', {
-              detail: { title },
+              detail: {
+                title,
+                chatSessionId: session.sessionId,
+              },
             })
           );
         }
@@ -1682,6 +1709,10 @@ export const useSession = (): UseSessionReturn => {
 
   // Journey bootstrap: initial message and/or files from Home — ONLY AFTER session exists
   useEffect(() => {
+    if (chatInitiator === 'new-tab') {
+      return;
+    }
+
     const hasInitialText = !!initialMessage?.trim();
     const files = initialFilesRef.current;
     const hasInitialFiles = (files?.length ?? 0) > 0;
@@ -1714,7 +1745,11 @@ export const useSession = (): UseSessionReturn => {
 
       navigate(location.pathname + location.search, {
         replace: true,
-        state: { sessionId: session.sessionId, initialMessage: initialMessage || undefined },
+        state: {
+          sessionId: session.sessionId,
+          initialMessage: initialMessage || undefined,
+          chatInitiator: 'home',
+        },
       });
 
       // 1️⃣ Create ONLY ONE user message (content + files); skip ChatPanel duplicate
@@ -1790,6 +1825,7 @@ export const useSession = (): UseSessionReturn => {
       })();
     }
   }, [
+    chatInitiator,
     status,
     session,
     initialMessage,

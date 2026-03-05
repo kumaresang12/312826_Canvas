@@ -29,6 +29,11 @@ interface CanvasProps {
   /** From session (avoids duplicate useSession() which caused stream to fire twice) */
   sessionJourneyId?: string;
   sessionProjectId?: string;
+  activeChatSessionId?: string;
+  onRequestNewChatTabStart?: () => void;
+  onRequestNewChatTab?: () => void;
+  onSelectChatTab?: (chatSessionId: string) => void;
+  onCloseChatTab?: (chatSessionId: string) => void;
 }
 
 /**
@@ -39,7 +44,7 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type DocTab = { id: string; title: string; isMarketplace?: boolean };
+type DocTab = { id: string; title: string; chatSessionId?: string; isMarketplace?: boolean };
 type ViewTab = 'journey-canvas' | 'preview';
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
@@ -59,10 +64,17 @@ const Canvas: React.FC<CanvasProps> = ({
   onFullscreenToggle,
   sessionJourneyId,
   sessionProjectId,
+  activeChatSessionId,
+  onRequestNewChatTabStart,
+  onRequestNewChatTab,
+  onSelectChatTab,
+  onCloseChatTab,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || 'New Tab';
-  const [docTabs, setDocTabs] = useState<DocTab[]>(() => [{ id: 'default', title: defaultTitle }]);
+  const [docTabs, setDocTabs] = useState<DocTab[]>(() => [
+    { id: 'default', title: defaultTitle, chatSessionId: activeChatSessionId },
+  ]);
   const [activeDocTabId, setActiveDocTabId] = useState<string>('default');
   const [viewTab, setViewTab] = useState<ViewTab>('journey-canvas');
   const [journeyRunStarted, setJourneyRunStarted] = useState(false);
@@ -73,14 +85,15 @@ const Canvas: React.FC<CanvasProps> = ({
   const [showProjectConfiguration, setShowProjectConfiguration] = useState(false);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const lastSyncedTitleRef = useRef(defaultTitle);
+  const pendingChatBindingTabRef = useRef<string | null>(null);
   const dragStartRef = useRef<
     | { panel: 'content'; y: number; heightVh: number }
     | { panel: 'step'; y: number; heightVh: number }
     | null
   >(null);
   const { document: journeyDocument } = useStrategyFlowStore();
-  // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
-  const { conversationTitle } = useConversationTitle();
+  // Value of metadata field name="ConversationTitle" – resolved per chat tab
+  const { getConversationTitle } = useConversationTitle();
   const { resetProgress } = useStepProgress();
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
@@ -146,11 +159,58 @@ const Canvas: React.FC<CanvasProps> = ({
     lastSyncedTitleRef.current = defaultTitle;
     setDocTabs((prev) => {
       if (prev.length === 1 && prev[0].id === 'default') {
-        return [{ id: 'default', title: defaultTitle }];
+        return [
+          {
+            id: 'default',
+            title: defaultTitle,
+            chatSessionId: prev[0].chatSessionId ?? activeChatSessionId,
+          },
+        ];
       }
       return prev;
     });
-  }, [defaultTitle]);
+  }, [defaultTitle, activeChatSessionId]);
+
+  useEffect(() => {
+    if (!activeChatSessionId) return;
+
+    const existingTab = docTabs.find((tab) => tab.chatSessionId === activeChatSessionId);
+    if (existingTab) {
+      if (activeDocTabId !== existingTab.id) {
+        setActiveDocTabId(existingTab.id);
+      }
+      return;
+    }
+
+    const pendingTabId = pendingChatBindingTabRef.current;
+    if (pendingTabId && docTabs.some((tab) => tab.id === pendingTabId)) {
+      setDocTabs((prev) => {
+        let changed = false;
+        const next = prev.map((tab) => {
+          if (tab.id === pendingTabId && tab.chatSessionId !== activeChatSessionId) {
+            changed = true;
+            return { ...tab, chatSessionId: activeChatSessionId };
+          }
+          return tab;
+        });
+        return changed ? next : prev;
+      });
+      pendingChatBindingTabRef.current = null;
+      return;
+    }
+
+    setDocTabs((prev) => {
+      let changed = false;
+      const next = prev.map((tab) => {
+        if (tab.id === activeDocTabId && !tab.chatSessionId) {
+          changed = true;
+          return { ...tab, chatSessionId: activeChatSessionId };
+        }
+        return tab;
+      });
+      return changed ? next : prev;
+    });
+  }, [activeChatSessionId, activeDocTabId, docTabs]);
 
   const { projectId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
@@ -163,6 +223,7 @@ const Canvas: React.FC<CanvasProps> = ({
       journeyId: sessionJourneyId ?? undefined,
     });
   }, [projectId, sessionJourneyId, openStepConfig]);
+  void _handleAddStep;
 
   const getJourneyDetails = useGetJourneyDetails();
   const { loadStrategyFlowFromChat, setDocumentFreeze } = useStrategyFlowChannel();
@@ -173,6 +234,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const meta = (
         e as CustomEvent<{
           event?: string;
+          chatSessionId?: string;
           journey_id?: string;
           journeyId?: string;
           step_uuid?: string;
@@ -183,6 +245,14 @@ const Canvas: React.FC<CanvasProps> = ({
         }>
       ).detail;
       if (!meta?.event) return;
+
+      if (
+        meta.chatSessionId != null &&
+        activeChatSessionId != null &&
+        meta.chatSessionId !== activeChatSessionId
+      ) {
+        return;
+      }
 
       // Handle journey events
       if (meta.event === 'journey_run_started') {
@@ -232,7 +302,13 @@ const Canvas: React.FC<CanvasProps> = ({
     };
     window.addEventListener('llm-system-event', handler);
     return () => window.removeEventListener('llm-system-event', handler);
-  }, [getJourneyDetails, loadStrategyFlowFromChat, setDocumentFreeze, sessionProjectId]);
+  }, [
+    getJourneyDetails,
+    loadStrategyFlowFromChat,
+    setDocumentFreeze,
+    sessionProjectId,
+    activeChatSessionId,
+  ]);
 
   // Handle project-configuration event (for programmatic control)
   useEffect(() => {
@@ -303,19 +379,33 @@ const Canvas: React.FC<CanvasProps> = ({
     setIsFullscreen(newFullscreenState);
     onFullscreenToggle?.(newFullscreenState);
   };
+  void _handleFullscreenToggle;
 
   const handleNewDocTab = () => {
     const id = `tab-${Date.now()}`;
+    pendingChatBindingTabRef.current = id;
     setDocTabs((prev) => [...prev, { id, title: 'New Tab' }]);
     setActiveDocTabId(id);
+    onRequestNewChatTab?.();
   };
 
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
+    const closingTab = docTabs.find((tab) => tab.id === tabId);
+    if (closingTab?.chatSessionId) {
+      onCloseChatTab?.(closingTab.chatSessionId);
+    }
+
     setDocTabs((prev) => {
       const filtered = prev.filter((tab) => tab.id !== tabId);
       if (filtered.length === 0) {
-        return [{ id: 'default', title: defaultTitle }];
+        return [
+          {
+            id: 'default',
+            title: defaultTitle,
+            chatSessionId: activeChatSessionId,
+          },
+        ];
       }
       return filtered;
     });
@@ -323,14 +413,24 @@ const Canvas: React.FC<CanvasProps> = ({
     if (activeDocTabId === tabId) {
       const remainingTabs = docTabs.filter((tab) => tab.id !== tabId);
       if (remainingTabs.length > 0) {
-        setActiveDocTabId(remainingTabs[0].id);
+        const nextTab = remainingTabs[0];
+        setActiveDocTabId(nextTab.id);
+        if (nextTab.chatSessionId) {
+          onSelectChatTab?.(nextTab.chatSessionId);
+        }
       } else {
         setActiveDocTabId('default');
       }
     }
   };
 
-  const handleSelectDocTab = (tabId: string) => setActiveDocTabId(tabId);
+  const handleSelectDocTab = (tabId: string) => {
+    setActiveDocTabId(tabId);
+    const selectedTab = docTabs.find((tab) => tab.id === tabId);
+    if (selectedTab?.chatSessionId) {
+      onSelectChatTab?.(selectedTab.chatSessionId);
+    }
+  };
 
   const handleShare = useCallback(() => {
     const next = new URLSearchParams(searchParams);
@@ -392,9 +492,10 @@ const Canvas: React.FC<CanvasProps> = ({
             <div className="app-canvas__tab-bar">
               <div className="app-canvas__doc-tabs" role="tablist" aria-label="Document tabs">
                 {docTabs.map((tab) => {
+                  const tabConversationTitle = getConversationTitle(tab.chatSessionId);
                   const tabDisplayTitle =
-                    tab.id === 'default' && conversationTitle != null && conversationTitle !== ''
-                      ? conversationTitle
+                    tabConversationTitle != null && tabConversationTitle !== ''
+                      ? tabConversationTitle
                       : tab.title;
                   return (
                     <div
@@ -434,6 +535,7 @@ const Canvas: React.FC<CanvasProps> = ({
                 className="app-canvas__doc-tab-new"
                 aria-label="New tab"
                 title="New tab"
+                onPointerDown={() => onRequestNewChatTabStart?.()}
                 onClick={handleNewDocTab}
               >
                 <MdAdd aria-hidden />
@@ -558,7 +660,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                 className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
                               />
                               <div className="flex flex-col flex-1 min-h-0 pt-3">
-                                <StepsList collapsed={false} />
+                                <StepsList collapsed={false} chatSessionId={activeChatSessionId} />
                               </div>
                             </div>
                           )}

@@ -33,6 +33,7 @@ interface RightPanelProps {
     onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
+    showEmptyStateMessage?: boolean;
   };
 }
 
@@ -78,6 +79,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
+            showEmptyStateMessage={chatProps.showEmptyStateMessage}
           />
         );
 

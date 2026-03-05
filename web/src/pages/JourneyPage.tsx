@@ -1,49 +1,46 @@
 import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useGetChatSessionById } from '../api/session-api';
+import { useCreateChatSession, useGetChatSessionById } from '../api/session-api';
 import AppShell from '../components/AppShell';
 
 /**
  * Strategy Page (Playground)
  *
- * Renders the AppShell layout. Playground is keyed by chat_session_id only (no project_id in URL or state).
- * On mount: validate session via GET /v1/chat-sessions/:id, then set state and show chat.
+ * Renders the AppShell layout.
+ * On /playground, creates a chat session and sets it as active.
+ * On /playground/:chatSessionId, validates and uses that chat session as active.
+ * Maintains an in-memory list of active/created playground chat sessions.
  * Initial message from Home is sent once via location state.
  */
 const JourneyPage: React.FC = () => {
   const { chatSessionId: chatSessionIdParam } = useParams<{ chatSessionId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
+  const createChatSession = useCreateChatSession();
   const getChatSessionById = useGetChatSessionById();
 
-  const [chatSessionId, setChatSessionId] = useState<string | null>(null);
+  const [currentChatID, setCurrentChatID] = useState<string | null>(null);
+  const [playgroundChatSessions, setPlaygroundChatSessions] = useState<string[]>([]);
   const [isPageLoading, setIsPageLoading] = useState(true);
   const [error, setError] = useState<Error | null>(null);
-  const [initialMessage, setInitialMessage] = useState<string | null>(null);
-
-  const initialMessageConsumedRef = useRef(false);
-  const hasInitializedRef = useRef(false);
-  const currentRouteKeyRef = useRef<string | null>(null);
 
   const locationStateRef = useRef(location.state);
-  const initialMessageRef = useRef(initialMessage);
+  const createChatSessionRef = useRef(createChatSession);
   const getChatSessionByIdRef = useRef(getChatSessionById);
   const navigateRef = useRef(navigate);
-  /** Deferred file upload: files carried from Home, consumed only after chat session exists */
-  const stateInitialFiles = (location.state as { initialFiles?: File[] } | null)?.initialFiles;
-  const initialFilesRef = useRef<File[] | null>(
-    stateInitialFiles?.length ? stateInitialFiles : null
-  );
+  const initInFlightRef = useRef(false);
+  const initKeyRef = useRef<string | null>(null);
+  const createdSessionIdRef = useRef<string | null>(null);
 
   useEffect(() => {
     locationStateRef.current = location.state;
   }, [location.state]);
 
   useEffect(() => {
-    initialMessageRef.current = initialMessage;
-  }, [initialMessage]);
+    createChatSessionRef.current = createChatSession;
+  }, [createChatSession]);
 
   useEffect(() => {
     getChatSessionByIdRef.current = getChatSessionById;
@@ -53,98 +50,134 @@ const JourneyPage: React.FC = () => {
     navigateRef.current = navigate;
   }, [navigate]);
 
-  useEffect(() => {
-    const stateMessage = (locationStateRef.current as { initialMessage?: string } | null)
-      ?.initialMessage;
-    if (stateMessage && !initialMessageConsumedRef.current) {
-      setInitialMessage(stateMessage);
-      initialMessageConsumedRef.current = true;
-    }
-  }, [location.state]);
+  const trackPlaygroundChatSession = useCallback((sessionId: string) => {
+    if (!sessionId) return;
+    setPlaygroundChatSessions((prev) => (prev.includes(sessionId) ? prev : [...prev, sessionId]));
+  }, []);
 
-  // Initialize playground by chatSessionId; resolve projectId from state or API
   useEffect(() => {
-    if (!chatSessionIdParam) {
+    console.info('[JourneyPage] active chat id:', currentChatID);
+  }, [currentChatID]);
+
+  useEffect(() => {
+    console.info('[JourneyPage] chat IDs available:', playgroundChatSessions);
+  }, [playgroundChatSessions]);
+
+  // Initialize active chat session for playground route.
+  // - /playground: create chat session
+  // - /playground/:chatSessionId: validate existing session
+  // Also normalize location state to always include sessionId once available.
+  useEffect(() => {
+    const state = locationStateRef.current as {
+      sessionId?: string;
+      initialMessage?: string;
+      initialFiles?: File[];
+      combinedUserMessage?: boolean;
+      chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+    } | null;
+    const stateSessionId = state?.sessionId;
+    const requestedSessionId = chatSessionIdParam || stateSessionId || null;
+    const initKey = requestedSessionId || '__create__';
+
+    if (requestedSessionId && requestedSessionId === currentChatID) {
+      setIsPageLoading(false);
       return;
     }
 
-    if (currentRouteKeyRef.current !== chatSessionIdParam) {
-      hasInitializedRef.current = false;
-      currentRouteKeyRef.current = chatSessionIdParam;
-    }
-
-    if (hasInitializedRef.current) {
+    if (initInFlightRef.current && initKeyRef.current === initKey) {
       return;
     }
 
     const initializePlayground = async () => {
+      initInFlightRef.current = true;
+      initKeyRef.current = initKey;
       setIsPageLoading(true);
       setError(null);
-      hasInitializedRef.current = true;
-
-      const currentInitialMessage =
-        initialMessageRef.current ||
-        ((locationStateRef.current as { initialMessage?: string } | null)?.initialMessage ??
-          undefined);
-
-      const stateSessionId = (locationStateRef.current as { sessionId?: string } | null)?.sessionId;
-      const stateInitialMessage = (locationStateRef.current as { initialMessage?: string } | null)
-        ?.initialMessage;
-      const stateCombinedUserMessage = (
-        locationStateRef.current as { combinedUserMessage?: boolean } | null
-      )?.combinedUserMessage;
-      const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
-      if (
-        stateSessionId === chatSessionIdParam ||
-        (stateInitialMessage !== undefined && stateInitialMessage !== null) ||
-        (filesToPass && filesToPass.length > 0)
-      ) {
-        setChatSessionId(chatSessionIdParam);
-        navigateRef.current(`/playground/${chatSessionIdParam}`, {
-          replace: true,
-          state: {
-            sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-            initialFiles: filesToPass,
-            combinedUserMessage: stateCombinedUserMessage,
-          },
-        });
-        setIsPageLoading(false);
-        return;
-      }
 
       try {
-        await getChatSessionByIdRef.current(chatSessionIdParam);
-        setChatSessionId(chatSessionIdParam);
-        const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
-        const combinedUserMessage = (
-          locationStateRef.current as { combinedUserMessage?: boolean } | null
-        )?.combinedUserMessage;
-        navigateRef.current(`/playground/${chatSessionIdParam}`, {
+        let resolvedSessionId = requestedSessionId || createdSessionIdRef.current;
+
+        if (requestedSessionId) {
+          await getChatSessionByIdRef.current(requestedSessionId);
+        } else if (!resolvedSessionId) {
+          const created = await createChatSessionRef.current();
+          resolvedSessionId = created.chat_id;
+          createdSessionIdRef.current = resolvedSessionId;
+        }
+
+        if (!resolvedSessionId) {
+          throw new Error('Unable to resolve active chat session id');
+        }
+
+        setCurrentChatID(resolvedSessionId);
+        trackPlaygroundChatSession(resolvedSessionId);
+
+        const latestState = locationStateRef.current as {
+          initialMessage?: string;
+          initialFiles?: File[];
+          combinedUserMessage?: boolean;
+          chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+        } | null;
+
+        const chatInitiator = latestState?.chatInitiator
+          ? latestState.chatInitiator
+          : latestState?.initialMessage || (latestState?.initialFiles?.length ?? 0) > 0
+            ? 'home'
+            : 'journey-page';
+
+        navigateRef.current('/playground', {
           replace: true,
           state: {
-            sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-            initialFiles: filesToPass,
-            combinedUserMessage,
+            sessionId: resolvedSessionId,
+            initialMessage: latestState?.initialMessage,
+            initialFiles: latestState?.initialFiles,
+            combinedUserMessage: latestState?.combinedUserMessage,
+            chatInitiator,
           },
         });
+
         setIsPageLoading(false);
       } catch (err) {
-        console.error('Failed to load chat session by id:', err);
+        if (!requestedSessionId) {
+          createdSessionIdRef.current = null;
+        }
+        console.error('Failed to initialize playground chat session:', err);
         setError(
-          err instanceof Error ? err : new Error('Unable to load chat session. Please try again.')
+          err instanceof Error
+            ? err
+            : new Error('Unable to initialize chat session. Please try again.')
         );
         setIsPageLoading(false);
-        hasInitializedRef.current = false;
+      } finally {
+        initInFlightRef.current = false;
       }
     };
 
     initializePlayground();
-  }, [chatSessionIdParam]);
+  }, [chatSessionIdParam, currentChatID, trackPlaygroundChatSession]);
+
+  const handleCurrentChatCreated = useCallback(
+    (chatId: string, initiator: 'new-tab' | 'home' | 'journey-page' = 'new-tab') => {
+      if (!chatId) return;
+      setCurrentChatID(chatId);
+      trackPlaygroundChatSession(chatId);
+
+      navigateRef.current('/playground', {
+        replace: true,
+        state: {
+          sessionId: chatId,
+          initialMessage: undefined,
+          initialFiles: undefined,
+          combinedUserMessage: undefined,
+          chatInitiator: initiator,
+        },
+      });
+    },
+    [trackPlaygroundChatSession]
+  );
 
   // Show fullscreen loader until chat session is ready
-  if (isPageLoading || !chatSessionId) {
+  if (isPageLoading || !currentChatID) {
     return (
       <div
         className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center bg-bg-default"
@@ -173,7 +206,7 @@ const JourneyPage: React.FC = () => {
               <button
                 onClick={() => {
                   setError(null);
-                  hasInitializedRef.current = false;
+                  setCurrentChatID(null);
                   window.location.reload();
                 }}
                 className="text-sm px-3 py-1.5 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
@@ -192,10 +225,11 @@ const JourneyPage: React.FC = () => {
         </div>
       )}
 
-      {/* Render AppShell once session is ready */}
-      {/* AppShell will read sessionId from URL params and initialMessage from location state */}
-      {/* The initial message will be automatically sent to chatbot via useSession hook */}
-      <AppShell />
+      <AppShell
+        currentChatID={currentChatID}
+        activeChatIDs={playgroundChatSessions}
+        onCurrentChatCreated={handleCurrentChatCreated}
+      />
     </>
   );
 };

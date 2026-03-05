@@ -52,6 +52,8 @@ interface ChatPanelProps {
   onFailUploadStream?: () => void;
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
+  onAddAssistantMessageOnly?: (content: string) => void;
+  showEmptyStateMessage?: boolean;
 }
 
 /**
@@ -83,6 +85,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  showEmptyStateMessage = true,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -112,9 +115,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
-  const [customEventMessages, setCustomEventMessages] = useState<
-    { id: string; content: string; timestamp: number }[]
-  >([]);
+  const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
+    Record<string, { id: string; content: string; timestamp: number }[]>
+  >({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -137,7 +140,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
 
-      setConversationTitle(title);
+      setConversationTitle(title, chatSessionId);
       const current = storeDocumentRef.current;
       const hasCanvasData =
         current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
@@ -158,12 +161,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setDocument(getInitializingJourneyDocument(title));
       }
     },
-    [setConversationTitle, setDocument, updateDocument]
+    [setConversationTitle, chatSessionId, setDocument, updateDocument]
   );
 
   useEffect(() => {
     const handleConversationTitleEvent = (event: Event) => {
-      const customEvent = event as CustomEvent<{ title?: string }>;
+      const customEvent = event as CustomEvent<{ title?: string; chatSessionId?: string }>;
+      const targetChatSessionId = customEvent.detail?.chatSessionId;
+      if (
+        targetChatSessionId != null &&
+        chatSessionId != null &&
+        targetChatSessionId !== chatSessionId
+      ) {
+        return;
+      }
       const title = customEvent.detail?.title?.trim();
       if (!title) return;
       handleConversationTitleDetected(title);
@@ -173,7 +184,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return () => {
       window.removeEventListener('conversation-title-detected', handleConversationTitleEvent);
     };
-  }, [handleConversationTitleDetected]);
+  }, [handleConversationTitleDetected, chatSessionId]);
 
   // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
@@ -318,8 +329,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   useEffect(() => {
     // Maintain a small local queue of custom event messages that render as left-side bubbles
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string; message?: string }>)
-        .detail;
+      const detail = (
+        e as CustomEvent<{
+          stepName?: string;
+          agentName?: string;
+          message?: string;
+          chatSessionId?: string;
+        }>
+      ).detail;
+      const targetChatSessionId = detail?.chatSessionId ?? chatSessionId;
+      if (!targetChatSessionId) return;
+
       const stepName = detail?.stepName?.trim();
       const agentName = detail?.agentName?.trim();
       const rawMessage = detail?.message?.trim();
@@ -329,10 +349,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!content) return;
 
       // Add a local left-side bubble for this event (keeps it visually distinct from normal chat messages)
-      setCustomEventMessages((prev) => [
-        ...prev,
-        { id: `evt-${Date.now()}`, content, timestamp: Date.now() },
-      ]);
+      setCustomEventMessagesByChat((prev) => {
+        const existing = prev[targetChatSessionId] ?? [];
+        return {
+          ...prev,
+          [targetChatSessionId]: [
+            ...existing,
+            { id: `evt-${Date.now()}`, content, timestamp: Date.now() },
+          ],
+        };
+      });
 
       // NOTE: We no longer append to session via onAddUserMessageOnly or onAddAssistantMessageOnly
       // so it *only* displays as the custom left-side gray bubble instead of appearing again as a normal chat message.
@@ -340,7 +366,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
     window.addEventListener('step-agent-assigned-stream', handler);
     return () => window.removeEventListener('step-agent-assigned-stream', handler);
-  }, [onAddUserMessageOnly]);
+  }, [onAddUserMessageOnly, chatSessionId]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
 
@@ -931,6 +957,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     );
   };
 
+  const customEventMessages = useMemo(() => {
+    if (!chatSessionId) return [];
+    return customEventMessagesByChat[chatSessionId] ?? [];
+  }, [customEventMessagesByChat, chatSessionId]);
+
   // Memoize the combined and sorted list of messages
   const allMessages = useMemo(() => {
     const standardMsgs = messages.map((m) => ({
@@ -1018,14 +1049,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
-        ) : (
+        ) : showEmptyStateMessage ? (
           <div className="app-chat__message app-chat__message--assistant">
             <p className="app-chat__message-text">
               I see you're currently working with the Citibank account. Would you like help
               identifying the next best strategic move for this client?
             </p>
           </div>
-        )}
+        ) : null}
       </div>
 
       {/* Input area */}

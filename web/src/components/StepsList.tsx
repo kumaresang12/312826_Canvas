@@ -25,6 +25,7 @@ interface StepsListProps {
   onStepSelect?: (step: StrategyFlowStep) => void;
   /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
   collapsed?: boolean;
+  chatSessionId?: string;
 }
 
 /**
@@ -37,6 +38,7 @@ const StepsList: FC<StepsListProps> = ({
   selectedStepId: _selectedStepId,
   onStepSelect: _onStepSelect,
   collapsed = false,
+  chatSessionId,
 }: StepsListProps) => {
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
@@ -228,6 +230,7 @@ const StepsList: FC<StepsListProps> = ({
           detail: {
             stepName,
             agentName: assignedAgentName,
+            chatSessionId,
           },
         })
       );
@@ -240,6 +243,7 @@ const StepsList: FC<StepsListProps> = ({
     overviewFormData,
     stepUsers,
     pendingMappedAgent,
+    chatSessionId,
     updateDocument,
     setContentProps,
   ]);
