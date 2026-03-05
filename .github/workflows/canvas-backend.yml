@@ -1,7 +1,7 @@
 name: Canvas Backend Build and Deploy (Placeholder)
 
 on:
-  #Uncomment this section when you are ready for a full automated build+deploy
+  # Uncomment this section when you are ready for a full automated build+deploy
   # push:
   #   branches:
   #     - main
