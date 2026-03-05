@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from 'react-rout
 
 import {
   API_BASE_URL,
+  useGetChatHistory,
   useGetChatSessionById,
   useGetChatSessionHistory,
   type ChatSessionHistoryMessage,
@@ -19,6 +20,7 @@ import type { FormMetadata } from '../llm-form-engine/types';
 import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import { processStreamedJSON } from '../utils/streamDecoder';
+import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 
 import { useSSE, type SSEMessage } from './useSSE';
 
@@ -300,15 +302,21 @@ export const useSession = (): UseSessionReturn => {
   const currentLocationKeyRef = useRef<string>('');
 
   // Extract route params (playground can be keyed by projectId or chatSessionId)
-  const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
   const locationState = location.state as {
     sessionId?: string;
     initialMessage?: string;
     initialFiles?: File[];
     combinedUserMessage?: boolean;
     projectId?: string;
+    project_id?: string | null;
+    journey_ids?: string[];
   } | null;
   const _combinedUserMessage = locationState?.combinedUserMessage;
+  const journeyId =
+    params.journeyId ||
+    searchParams.get('journeyId') ||
+    locationState?.journey_ids?.[0] ||
+    undefined;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
   // Playground route is /playground/:chatSessionId; ensure we have sessionId even if params lag (e.g. first paint)
@@ -365,6 +373,8 @@ export const useSession = (): UseSessionReturn => {
       abortControllerRef.current = null;
     }
   }, []);
+
+  const getChatHistory = useGetChatHistory();
 
   // Initialize new session
   const initializeSession = useCallback(
@@ -428,6 +438,14 @@ export const useSession = (): UseSessionReturn => {
         // Reset first stream flag for new session
         isFirstStreamRef.current = true;
         firstStreamChunksRef.current = [];
+
+        // Sync current project, chat session, journey to Zustand so they persist and are available app-wide
+        useCanvasSessionStore.getState().setSessionIds({
+          projectId: newSession.projectId ?? null,
+          chatId: newSession.sessionId,
+          journeyId: newSession.journeyId ?? null,
+          journeyIds: [],
+        });
 
         // Store session for page refresh recovery
         storeActiveSession({
@@ -494,10 +512,11 @@ export const useSession = (): UseSessionReturn => {
           throw new Error('Network is offline. Please check your internet connection.');
         }
 
-        // Resolve project_id: validate session and get project from API, fallback to location/params
+        // Resolve project_id and journey_ids: validate session via API, fallback to location/params
         let resolvedProjectId: string | undefined = projectId ?? locationState?.projectId;
+        let sessionResponse: Awaited<ReturnType<typeof getChatSessionById>> | null = null;
         try {
-          const sessionResponse = await getChatSessionById(sessionIdParam);
+          sessionResponse = await getChatSessionById(sessionIdParam);
           if (controller.signal.aborted) return;
           resolvedProjectId =
             sessionResponse.project_id ?? locationState?.projectId ?? projectId;
@@ -525,6 +544,14 @@ export const useSession = (): UseSessionReturn => {
         lastLoadedSessionIdRef.current = resumedSession.sessionId;
         isFirstStreamRef.current = true;
         firstStreamChunksRef.current = [];
+
+        // Sync current project, chat session, journey to Zustand so they persist and are available app-wide
+        useCanvasSessionStore.getState().setSessionIds({
+          projectId: resumedSession.projectId ?? null,
+          chatId: resumedSession.sessionId,
+          journeyId: resumedSession.journeyId ?? null,
+          journeyIds: sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
+        });
 
         // Register metadata forms with LLMFormContext so DynamicFormRenderer can find them
         // (streaming flow does this via metadata-detected; hydration must do it explicitly)
@@ -621,6 +648,16 @@ export const useSession = (): UseSessionReturn => {
     resumeSessionRef.current = resumeSession;
     initializeSessionRef.current = initializeSession;
   }, [resumeSession, initializeSession]);
+
+  // Keep Zustand canvas session store in sync with current session (e.g. after streaming updates journeyId)
+  useEffect(() => {
+    if (!session) return;
+    useCanvasSessionStore.getState().setSessionIds({
+      projectId: session.projectId ?? null,
+      chatId: session.sessionId,
+      journeyId: session.journeyId ?? null,
+    });
+  }, [session?.sessionId, session?.projectId, session?.journeyId]);
 
   // Debounced persistence function for streaming updates
   // Persists session to localStorage with a delay to avoid blocking UI during streaming
@@ -1941,6 +1978,7 @@ export const useSession = (): UseSessionReturn => {
       initializeSessionRef.current();
     } else {
       setStatus('idle');
+      useCanvasSessionStore.getState().clearSession();
     }
 
     return () => {

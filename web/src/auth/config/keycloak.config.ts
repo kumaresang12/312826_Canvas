@@ -1,7 +1,7 @@
 /**
  * Keycloak configuration loaded from environment variables.
  * Environment-specific URLs (Keycloak server, realm, client) must be set in .env.*
- * (e.g. .env.local, .env.dev, .env.production). No hardcoded IdP defaults — missing
+ * (e.g. .env.local). No hardcoded IdP defaults — missing
  * required vars cause a fast-fail to avoid silently sending users to the wrong IdP.
  */
 const env = import.meta.env;
@@ -19,7 +19,7 @@ const postLogoutRedirectUri =
 function requireKeycloakEnv(name: string, value: string): asserts value is string {
   if (!value || value.trim() === '') {
     throw new Error(
-      `Missing required Keycloak env: ${name}. Set it in .env.local or your environment-specific .env file. ` +
+      `Missing required Keycloak env: ${name}. Set it in .env.local (copy from .env.example). ` +
         'Required: VITE_KEYCLOAK_URL, VITE_KEYCLOAK_REALM, VITE_KEYCLOAK_CLIENT_ID.'
     );
   }

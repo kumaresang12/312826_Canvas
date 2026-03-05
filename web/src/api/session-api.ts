@@ -74,8 +74,11 @@ export interface ChatSessionResponse {
   project_id: string | null;
   tenant_id: string;
   user_id: string;
+  title?: string | null;
   status: string;
   memory_id: string | null;
+  /** Journey IDs linked to this chat, ordered by recency. */
+  journey_ids?: string[];
   created_at: string;
   last_activity_at: string;
 }
@@ -296,12 +299,14 @@ export function useGetProject() {
 
 export interface ChatSessionData {
   chat_id: string | null;
-  project_id: string;
+  project_id: string | null;
   tenant_id: string;
   user_id: string;
   title?: string | null;
   status: string;
   memory_id: string | null;
+  /** Journey IDs linked to this chat, ordered by recency. */
+  journey_ids?: string[];
   created_at: string;
   last_activity_at: string;
 }
@@ -457,6 +462,76 @@ export function useListChatSessions() {
     const data: ChatSessionListResponse = await response.json();
     return data;
   }, [user]);
+}
+
+// ============================================================================
+// CHAT HISTORY API
+// ============================================================================
+
+/** Single message from GET /v1/chat-sessions/{chat_id}/history */
+export interface ConversationHistoryMessage {
+  message_id: string;
+  chat_id: string;
+  project_id: string | null;
+  tenant_id: string;
+  user_id: string;
+  role: string;
+  content: string;
+  type: string;
+  system_event: Record<string, unknown> | null;
+  model_used: string | null;
+  token_count: number | null;
+  created_at: string;
+}
+
+export interface ConversationHistoryResponse {
+  messages: ConversationHistoryMessage[];
+}
+
+/**
+ * Get conversation history for a chat session.
+ * GET /v1/chat-sessions/{chat_id}/history
+ */
+export function useGetChatHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string): Promise<ConversationHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          return { messages: [] };
+        }
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: ConversationHistoryResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
 }
 
 // ============================================================================

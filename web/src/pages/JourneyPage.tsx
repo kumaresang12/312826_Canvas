@@ -93,7 +93,19 @@ const JourneyPage: React.FC = () => {
       const stateCombinedUserMessage = (
         locationStateRef.current as { combinedUserMessage?: boolean } | null
       )?.combinedUserMessage;
+      const stateJourneyIds = (locationStateRef.current as { journey_ids?: string[] } | null)
+        ?.journey_ids;
+      const stateProjectId = (locationStateRef.current as { project_id?: string | null } | null)
+        ?.project_id;
       const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
+      const preservedState = {
+        sessionId: chatSessionIdParam,
+        initialMessage: currentInitialMessage,
+        initialFiles: filesToPass,
+        combinedUserMessage: stateCombinedUserMessage,
+        journey_ids: stateJourneyIds,
+        project_id: stateProjectId,
+      };
       if (
         stateSessionId === chatSessionIdParam ||
         (stateInitialMessage !== undefined && stateInitialMessage !== null) ||
@@ -110,7 +122,9 @@ const JourneyPage: React.FC = () => {
           replace: true,
           state: {
             sessionId: chatSessionIdParam,
-            projectId: (locationStateRef.current as { projectId?: string } | null)?.projectId,
+            projectId: (locationStateRef.current as { projectId?: string } | null)?.projectId ?? stateProjectId ?? undefined,
+            project_id: stateProjectId,
+            journey_ids: stateJourneyIds,
             ...(hasNewChatPayload || (filesToPass && filesToPass.length > 0)
               ? {
                   initialMessage: currentInitialMessage,
@@ -127,12 +141,14 @@ const JourneyPage: React.FC = () => {
       try {
         const sessionResponse = await getChatSessionByIdRef.current(chatSessionIdParam);
         setChatSessionId(chatSessionIdParam);
-        // Opened by URL/refresh: no initial message from state; omit so useSession calls history API
+        // Opened by URL/refresh: include journey_ids from API so Canvas can load draft
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
           state: {
             sessionId: chatSessionIdParam,
             projectId: sessionResponse?.project_id ?? (locationStateRef.current as { projectId?: string } | null)?.projectId,
+            project_id: sessionResponse?.project_id ?? (locationStateRef.current as { project_id?: string } | null)?.project_id,
+            journey_ids: sessionResponse?.journey_ids ?? (locationStateRef.current as { journey_ids?: string[] } | null)?.journey_ids,
           },
         });
         setIsPageLoading(false);

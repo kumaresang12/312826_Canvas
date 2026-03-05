@@ -4,11 +4,8 @@ import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
-import { useRightPanel } from '../contexts/RightPanelContext';
-import { useStepProgress } from '../contexts/StepProgressContext';
+import { useConversationTitleStore, useRightPanel, useStrategyFlowChannel, useStrategyFlowStore } from '../stores';
+import { useStepProgress } from '../stores';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
@@ -80,7 +77,7 @@ const Canvas: React.FC<CanvasProps> = ({
   >(null);
   const { document: journeyDocument } = useStrategyFlowStore();
   // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
-  const { conversationTitle } = useConversationTitle();
+  const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
   const { resetProgress } = useStepProgress();
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
@@ -233,6 +230,26 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener('llm-system-event', handler);
     return () => window.removeEventListener('llm-system-event', handler);
   }, [getJourneyDetails, loadStrategyFlowFromChat, setDocumentFreeze, sessionProjectId]);
+
+  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids), load draft once
+  const draftLoadedForJourneyIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessionJourneyId) {
+      draftLoadedForJourneyIdRef.current = null;
+      return;
+    }
+    if (sessionJourneyId === draftLoadedForJourneyIdRef.current) return;
+    draftLoadedForJourneyIdRef.current = sessionJourneyId;
+    getJourneyDetails(sessionJourneyId, sessionProjectId)
+      .then((doc) => {
+        const parsed = parseAndValidateStrategyFlow(doc);
+        if (parsed) loadStrategyFlowFromChat(parsed);
+      })
+      .catch((err) => {
+        console.warn('[Canvas] Failed to load journey draft for session:', err);
+        draftLoadedForJourneyIdRef.current = null;
+      });
+  }, [sessionJourneyId, sessionProjectId, getJourneyDetails, loadStrategyFlowFromChat]);
 
   // Handle project-configuration event (for programmatic control)
   useEffect(() => {

@@ -5,7 +5,7 @@ import { MdCheck } from 'react-icons/md';
 
 import type { AgentPreviewResponse } from '../api/session-api';
 import { useGetAgentPreview } from '../api/session-api';
-import { useStepProgress } from '../contexts/StepProgressContext';
+import { useStepProgress } from '../stores';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
 

@@ -66,7 +66,7 @@ async def create_chat_session_handler(
             memory_id=None,
         )
 
-        # Return the created record as JSON
+        # Return the created record as JSON (new sessions have no journey links)
         return ChatSessionResponse(
             chat_id=row["chat_id"],
             project_id=row["project_id"],
@@ -75,6 +75,7 @@ async def create_chat_session_handler(
             title=row.get("title"),
             status=row["status"],
             memory_id=row["memory_id"],
+            journey_ids=row.get("journey_ids", []),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )
@@ -162,6 +163,7 @@ async def update_chat_session_handler(
             user_id=row["user_id"],
             title=row.get("title"),
             status=row["status"],
+            journey_ids=row.get("journey_ids", []),
             memory_id=row["memory_id"],
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
@@ -208,6 +210,7 @@ async def list_chat_sessions_handler(
                 title=row.get("title"),
                 status=row["status"],
                 memory_id=row["memory_id"],
+                journey_ids=row.get("journey_ids", []),
                 created_at=row["created_at"],
                 last_activity_at=row["last_activity_at"],
             )
@@ -278,8 +281,10 @@ async def get_chat_session_by_id_handler(
             project_id=row["project_id"],
             tenant_id=row["tenant_id"],
             user_id=row["user_id"],
+            title=row.get("title"),
             status=row["status"],
             memory_id=row["memory_id"],
+            journey_ids=row.get("journey_ids", []),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )

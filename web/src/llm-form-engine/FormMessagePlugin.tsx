@@ -7,8 +7,7 @@
 
 import React from 'react';
 
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
@@ -61,8 +60,10 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
 }) => {
   // All hooks must be called at the top level, before any conditional returns
   const { state, getFormsForMessage, getMetadataBlockCount } = useLLMForm();
-  const { setConversationTitle } = useConversationTitle();
-  const { document: storeDocument, setDocument, updateDocument } = useStrategyFlowStore();
+  const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
+  const storeDocument = useStrategyFlowStore((s) => s.document);
+  const setDocument = useStrategyFlowStore((s) => s.setDocument);
+  const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
   const storeDocumentRef = React.useRef(storeDocument);
   storeDocumentRef.current = storeDocument;
   const [showGlobalCTA, setShowGlobalCTA] = React.useState(false);
