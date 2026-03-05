@@ -1,0 +1,614 @@
+import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
+
+import {
+  createMetadataDetector,
+  processStreamChunk,
+  resetMetadataDetector,
+  type MetadataDetectionState,
+} from '../llm-form-engine/streamMetadataDetector';
+import { storeSessionData } from '../utils/sessionStorage';
+import { processStreamedJSON } from '../utils/streamDecoder';
+
+import type { SSEMessage } from './useSSE';
+import {
+  ensureChunkFormattingForMarkdown,
+  extractConversationTitleValues,
+  stripConversationTitleFields,
+} from './sessionHelpers';
+import type { ChatMessage, MessagePart, SessionData, StepItem } from './sessionTypes';
+
+/** Payload for updating the last user message's file upload bubble (upload_complete) */
+export interface UpdateLastUploadingFileMessagePayload {
+  uploading: boolean;
+  objectPath?: string;
+  fileName: string;
+}
+
+/**
+ * Context for createHandleSSEComplete. Contains refs and setters needed to
+ * finalize stream (first-stream chunk processing, final message update, clear refs).
+ */
+export interface SessionSSECompleteContext {
+  sessionRef: MutableRefObject<SessionData | null>;
+  setSession: Dispatch<SetStateAction<SessionData | null>>;
+  storeSessionData: (sessionId: string, data: SessionData) => void;
+  setActiveStreams: Dispatch<SetStateAction<number>>;
+  setIsUploadStreaming: Dispatch<SetStateAction<boolean>>;
+  streamingMessageIdRef: MutableRefObject<string | null>;
+  streamingBufferRef: MutableRefObject<string>;
+  streamingContentRef: MutableRefObject<string>;
+  streamingPartsRef: MutableRefObject<MessagePart[]>;
+  metadataDetectorRef: MutableRefObject<MetadataDetectionState | null>;
+  isInsideJsonBlockRef: MutableRefObject<boolean>;
+  streamCompletionInProgressRef: MutableRefObject<boolean>;
+  streamEndedRef: MutableRefObject<boolean>;
+  isFirstStreamRef: MutableRefObject<boolean>;
+  firstStreamChunksRef: MutableRefObject<string[]>;
+  typingQueueRef: MutableRefObject<string[]>;
+  isTypingRef: MutableRefObject<boolean>;
+  shouldDispatchInitialStreamCompleteRef: MutableRefObject<boolean>;
+  pendingTextStreamCompleteCallbackRef: MutableRefObject<(() => void) | null>;
+}
+
+export type HandleSSECompleteFn = () => void;
+
+/**
+ * Creates the SSE completion handler: processes first-stream chunks, finalizes
+ * message (content/parts/structuredData), clears refs, dispatches events.
+ */
+export function createHandleSSEComplete(ctx: SessionSSECompleteContext): HandleSSECompleteFn {
+  const {
+    sessionRef,
+    setSession,
+    storeSessionData: storeData,
+    setActiveStreams,
+    setIsUploadStreaming,
+    streamingMessageIdRef,
+    streamingBufferRef,
+    streamingContentRef,
+    streamingPartsRef,
+    metadataDetectorRef,
+    isInsideJsonBlockRef,
+    streamCompletionInProgressRef,
+    streamEndedRef,
+    isFirstStreamRef,
+    firstStreamChunksRef,
+    typingQueueRef,
+    isTypingRef,
+    shouldDispatchInitialStreamCompleteRef,
+    pendingTextStreamCompleteCallbackRef,
+  } = ctx;
+
+  return function handleSSEComplete() {
+    if (streamCompletionInProgressRef.current) return;
+
+    const messageId = streamingMessageIdRef.current;
+    const session = sessionRef.current;
+    if (!session || !messageId) return;
+
+    if (isFirstStreamRef.current && firstStreamChunksRef.current.length > 0) {
+      const chunks = [...firstStreamChunksRef.current];
+      firstStreamChunksRef.current = [];
+      isFirstStreamRef.current = false;
+
+      chunks.forEach((chunkContent) => {
+        const rawChunk = chunkContent;
+        const detectedTitles = extractConversationTitleValues(rawChunk);
+        if (detectedTitles.length > 0) {
+          const title = detectedTitles[detectedTitles.length - 1];
+          window.dispatchEvent(
+            new CustomEvent('conversation-title-detected', { detail: { title } })
+          );
+        }
+
+        const chunk = stripConversationTitleFields(rawChunk);
+        const trimmed = chunk.trim();
+
+        if (chunk.includes('```json')) {
+          isInsideJsonBlockRef.current = true;
+          return;
+        }
+        if (isInsideJsonBlockRef.current && trimmed.startsWith('```')) {
+          isInsideJsonBlockRef.current = false;
+          return;
+        }
+        if (isInsideJsonBlockRef.current) return;
+
+        if (!metadataDetectorRef.current) {
+          metadataDetectorRef.current = createMetadataDetector();
+        }
+        const detectorResult = processStreamChunk(chunk, metadataDetectorRef.current);
+
+        if (
+          detectorResult.hasNewMetadata &&
+          detectorResult.detectedMetadata.length > 0 &&
+          streamingMessageIdRef.current
+        ) {
+          if (typingQueueRef.current.length > 0) {
+            const remainingText = typingQueueRef.current.join('');
+            typingQueueRef.current = [];
+            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+            if (lastPart && lastPart.type === 'text') {
+              lastPart.value += remainingText;
+            } else {
+              streamingPartsRef.current.push({ type: 'text', value: remainingText });
+            }
+          }
+          const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
+          if (metaIdx > 0) {
+            const beforeMeta = ensureChunkFormattingForMarkdown(
+              chunk.slice(0, metaIdx),
+              streamingBufferRef.current
+            );
+            if (beforeMeta.trim().length > 0) {
+              const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+              if (lastPart && lastPart.type === 'text') {
+                lastPart.value += beforeMeta;
+              } else {
+                streamingPartsRef.current.push({ type: 'text', value: beforeMeta });
+              }
+              streamingBufferRef.current += beforeMeta;
+            }
+          }
+          detectorResult.detectedMetadata.forEach((meta) => {
+            streamingPartsRef.current.push({ type: 'metadata', value: meta });
+            window.dispatchEvent(
+              new CustomEvent('metadata-detected', {
+                detail: { messageId: streamingMessageIdRef.current, metadata: [meta] },
+              })
+            );
+          });
+          const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
+          if (metaEndIdx >= 0) {
+            const afterMeta = ensureChunkFormattingForMarkdown(
+              chunk.slice(metaEndIdx + '</metadata>'.length),
+              streamingBufferRef.current
+            );
+            const afterTrimmed = afterMeta.trim();
+            if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
+              typingQueueRef.current.push(afterMeta);
+              streamingBufferRef.current += afterMeta;
+            }
+          }
+        } else {
+          const capturing =
+            metadataDetectorRef.current?.capturing ||
+            !!metadataDetectorRef.current?.buffer?.includes('<metadata>');
+          if (capturing) return;
+          const cleanChunk = ensureChunkFormattingForMarkdown(
+            chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, ''),
+            streamingBufferRef.current
+          );
+          if (
+            cleanChunk &&
+            cleanChunk.trim().length > 0 &&
+            !/^\s*```\s*$/.test(cleanChunk.trim())
+          ) {
+            typingQueueRef.current.push(cleanChunk);
+            streamingBufferRef.current += cleanChunk;
+          }
+        }
+      });
+
+      if (typingQueueRef.current.length > 0) {
+        const allQueuedText = typingQueueRef.current.join('');
+        typingQueueRef.current = [];
+        const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+        if (lastPart && lastPart.type === 'text') {
+          lastPart.value += allQueuedText;
+        } else {
+          streamingPartsRef.current.push({ type: 'text', value: allQueuedText });
+        }
+        setSession((prev) => {
+          if (!prev) return prev;
+          const idx = prev.messages.findIndex((m) => m.id === messageId);
+          if (idx === -1) return prev;
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...updatedMessages[idx],
+            content: streamingBufferRef.current,
+            parts: [...streamingPartsRef.current],
+            hasMetadata: (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0,
+          };
+          return { ...prev, messages: updatedMessages };
+        });
+      }
+    }
+
+    streamCompletionInProgressRef.current = true;
+    streamEndedRef.current = true;
+    setIsUploadStreaming(false);
+    setActiveStreams((prev) => Math.max(0, prev - 1));
+
+    if (shouldDispatchInitialStreamCompleteRef.current) {
+      shouldDispatchInitialStreamCompleteRef.current = false;
+      window.dispatchEvent(new Event('initial-stream-complete'));
+    }
+    const textStreamCb = pendingTextStreamCompleteCallbackRef.current;
+    if (textStreamCb) {
+      pendingTextStreamCompleteCallbackRef.current = null;
+      textStreamCb();
+    }
+
+    setSession((prev) => {
+      if (!prev) return prev;
+      const idx = prev.messages.findIndex((msg) => msg.id === messageId);
+      if (idx === -1) return prev;
+      const updated = [...prev.messages];
+      updated[idx] = { ...updated[idx], isStreaming: false };
+      return { ...prev, messages: updated };
+    });
+
+    const finalizeStream = () => {
+      if (metadataDetectorRef.current && messageId) {
+        const detector = metadataDetectorRef.current;
+        if (detector.buffer) {
+          const result = processStreamChunk('', detector);
+          if (result.hasNewMetadata && result.detectedMetadata.length > 0) {
+            window.dispatchEvent(
+              new CustomEvent('metadata-detected', {
+                detail: { messageId, metadata: result.detectedMetadata },
+              })
+            );
+          }
+        }
+      }
+
+      setSession((prev) => {
+        if (!prev) return prev;
+        const messageIndex = prev.messages.findIndex((msg) => msg.id === messageId);
+        if (messageIndex === -1) {
+          return prev;
+        }
+        const currentMessage = prev.messages[messageIndex];
+        const updatedMessages = [...prev.messages];
+        const rawBuffer = metadataDetectorRef.current?.buffer ?? streamingBufferRef.current;
+        const strippedText = rawBuffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
+        const trimmedForJson = strippedText.trim();
+        const hasMetadata = (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
+        const finalParts = [...streamingPartsRef.current];
+        const looksLikeJSON = trimmedForJson.startsWith('[') || trimmedForJson.startsWith('{');
+
+        if (trimmedForJson.length > 0 && looksLikeJSON) {
+          const parseResult = processStreamedJSON(trimmedForJson);
+          if (parseResult.success && parseResult.data) {
+            const data = parseResult.data;
+            if (
+              Array.isArray(data) &&
+              data.length > 0 &&
+              typeof data[0] === 'object' &&
+              data[0] != null &&
+              'Step No.' in data[0]
+            ) {
+              updatedMessages[messageIndex] = {
+                ...currentMessage,
+                content: '',
+                parts: finalParts,
+                isStreaming: false,
+                isFinal: true,
+                hasMetadata,
+                structuredData: { steps: data as StepItem[] },
+                metadataSubmitted: false,
+              };
+            } else {
+              const existingContent = currentMessage.content || '';
+              const finalContent =
+                existingContent.trim().length > 0 ? existingContent : strippedText;
+              updatedMessages[messageIndex] = {
+                ...currentMessage,
+                content: finalContent,
+                parts: finalParts,
+                isStreaming: false,
+                isFinal: true,
+                hasMetadata,
+                metadataSubmitted: hasMetadata ? false : undefined,
+              };
+            }
+          } else {
+            const existingContent = currentMessage.content || '';
+            const finalContent =
+              existingContent.trim().length > 0 ? existingContent : strippedText;
+            updatedMessages[messageIndex] = {
+              ...currentMessage,
+              content: finalContent,
+              parts: finalParts,
+              isStreaming: false,
+              isFinal: true,
+              hasMetadata,
+              metadataSubmitted: hasMetadata ? false : undefined,
+            };
+          }
+        } else {
+          const existingContent = currentMessage.content || '';
+          const finalContent =
+            existingContent.trim().length > 0 ? existingContent : strippedText;
+          updatedMessages[messageIndex] = {
+            ...currentMessage,
+            content: finalContent,
+            parts: finalParts,
+            isStreaming: false,
+            isFinal: true,
+            hasMetadata,
+          };
+        }
+        const updated = { ...prev, messages: updatedMessages };
+        storeData(updated.sessionId, updated);
+        return updated;
+      });
+
+      streamingMessageIdRef.current = null;
+      streamCompletionInProgressRef.current = false;
+      streamingBufferRef.current = '';
+      streamingContentRef.current = '';
+      isInsideJsonBlockRef.current = false;
+      if (metadataDetectorRef.current) {
+        resetMetadataDetector(metadataDetectorRef.current);
+        metadataDetectorRef.current = null;
+      }
+    };
+
+    const waitForTyping = () => {
+      if (typingQueueRef.current.length === 0 && !isTypingRef.current) {
+        finalizeStream();
+      } else {
+        setTimeout(waitForTyping, 40);
+      }
+    };
+    waitForTyping();
+  };
+}
+
+/**
+ * Context passed to createHandleSSEMessage. Contains refs and callbacks
+ * needed for SSE content streaming, metadata detection, and typing queue.
+ */
+export interface SessionStreamingContext {
+  sessionRef: MutableRefObject<SessionData | null>;
+  setSession: Dispatch<SetStateAction<SessionData | null>>;
+  storeSessionData: (sessionId: string, data: SessionData) => void;
+  updateLastUploadingFileMessage: (payload: UpdateLastUploadingFileMessagePayload) => void;
+  handleSSEComplete: () => void;
+  processTypingQueue: () => void;
+  streamingMessageIdRef: MutableRefObject<string | null>;
+  streamingBufferRef: MutableRefObject<string>;
+  streamingPartsRef: MutableRefObject<MessagePart[]>;
+  metadataDetectorRef: MutableRefObject<MetadataDetectionState | null>;
+  isInsideJsonBlockRef: MutableRefObject<boolean>;
+  typingQueueRef: MutableRefObject<string[]>;
+  isTypingRef: MutableRefObject<boolean>;
+  isFirstStreamRef: MutableRefObject<boolean>;
+  firstStreamChunksRef: MutableRefObject<string[]>;
+}
+
+export type HandleSSEMessageFn = (sseMessage: SSEMessage) => void;
+
+/**
+ * Creates the SSE message handler for content streaming, metadata detection,
+ * and upload_complete/stream_start/system_generated/stream_end/error.
+ */
+export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEMessageFn {
+  const {
+    sessionRef,
+    setSession,
+    storeSessionData: storeData,
+    updateLastUploadingFileMessage,
+    handleSSEComplete,
+    processTypingQueue,
+    streamingMessageIdRef,
+    streamingBufferRef,
+    streamingPartsRef,
+    metadataDetectorRef,
+    isInsideJsonBlockRef,
+    typingQueueRef,
+    isTypingRef,
+    isFirstStreamRef,
+    firstStreamChunksRef,
+  } = ctx;
+
+  return function handleSSEMessage(sseMessage: SSEMessage) {
+    const session = sessionRef.current;
+    if (!session) return;
+
+    if (sseMessage.type === 'upload_complete' && sseMessage.file_name != null) {
+      updateLastUploadingFileMessage({
+        uploading: false,
+        objectPath: sseMessage.object_path,
+        fileName: sseMessage.file_name,
+      });
+    }
+
+    if (sseMessage.type === 'stream_start' && !streamingMessageIdRef.current && session) {
+      const assistantMessageId = `assistant-${Date.now()}`;
+      const assistantMessage: ChatMessage = {
+        id: assistantMessageId,
+        role: 'assistant',
+        content: '',
+        parts: [],
+        timestamp: new Date(),
+        isStreaming: true,
+      };
+      streamingMessageIdRef.current = assistantMessageId;
+      streamingBufferRef.current = '';
+      streamingPartsRef.current = [];
+      typingQueueRef.current = [];
+      isTypingRef.current = false;
+      firstStreamChunksRef.current = [];
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = {
+          ...prev,
+          messages: [...prev.messages, assistantMessage],
+        };
+        storeData(updated.sessionId, updated);
+        return updated;
+      });
+      return;
+    }
+
+    if (sseMessage.type === 'system_generated' && sseMessage.metadata) {
+      window.dispatchEvent(new CustomEvent('llm-system-event', { detail: sseMessage.metadata }));
+      return;
+    }
+
+    if (sseMessage.type === 'stream_end') {
+      isInsideJsonBlockRef.current = false;
+      handleSSEComplete();
+      return;
+    }
+
+    if (sseMessage.type === 'error') {
+      handleSSEComplete();
+      return;
+    }
+
+    if (sseMessage.type === 'content' && sseMessage.content) {
+      if (isFirstStreamRef.current) {
+        firstStreamChunksRef.current.push(sseMessage.content);
+        return;
+      }
+
+      const rawChunk = sseMessage.content;
+      const detectedTitles = extractConversationTitleValues(rawChunk);
+      if (detectedTitles.length > 0) {
+        const title = detectedTitles[detectedTitles.length - 1];
+        window.dispatchEvent(
+          new CustomEvent('conversation-title-detected', {
+            detail: { title },
+          })
+        );
+      }
+
+      const chunk = stripConversationTitleFields(rawChunk);
+      const trimmed = chunk.trim();
+
+      if (chunk.includes('```json')) {
+        isInsideJsonBlockRef.current = true;
+        return;
+      }
+
+      if (isInsideJsonBlockRef.current && trimmed.startsWith('```')) {
+        isInsideJsonBlockRef.current = false;
+        return;
+      }
+
+      if (isInsideJsonBlockRef.current) return;
+
+      if (!metadataDetectorRef.current) {
+        metadataDetectorRef.current = createMetadataDetector();
+      }
+
+      const detectorResult = processStreamChunk(chunk, metadataDetectorRef.current);
+
+      if (
+        detectorResult.hasNewMetadata &&
+        detectorResult.detectedMetadata.length > 0 &&
+        streamingMessageIdRef.current
+      ) {
+        if (typingQueueRef.current.length > 0) {
+          const remainingText = typingQueueRef.current.join('');
+          typingQueueRef.current = [];
+
+          const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+
+          if (lastPart && lastPart.type === 'text') {
+            lastPart.value += remainingText;
+          } else {
+            streamingPartsRef.current.push({
+              type: 'text',
+              value: remainingText,
+            });
+          }
+        }
+
+        const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
+        if (metaIdx > 0) {
+          const beforeMeta = ensureChunkFormattingForMarkdown(
+            chunk.slice(0, metaIdx),
+            streamingBufferRef.current
+          );
+          if (beforeMeta.trim().length > 0) {
+            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
+            if (lastPart && lastPart.type === 'text') {
+              lastPart.value += beforeMeta;
+            } else {
+              streamingPartsRef.current.push({
+                type: 'text',
+                value: beforeMeta,
+              });
+            }
+            streamingBufferRef.current += beforeMeta;
+          }
+        }
+
+        detectorResult.detectedMetadata.forEach((meta) => {
+          streamingPartsRef.current.push({
+            type: 'metadata',
+            value: meta,
+          });
+
+          window.dispatchEvent(
+            new CustomEvent('metadata-detected', {
+              detail: {
+                messageId: streamingMessageIdRef.current,
+                metadata: [meta],
+              },
+            })
+          );
+        });
+
+        const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
+        if (metaEndIdx >= 0) {
+          const afterMeta = ensureChunkFormattingForMarkdown(
+            chunk.slice(metaEndIdx + '</metadata>'.length),
+            streamingBufferRef.current
+          );
+          const afterTrimmed = afterMeta.trim();
+          if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
+            typingQueueRef.current.push(afterMeta);
+            streamingBufferRef.current += afterMeta;
+            processTypingQueue();
+          }
+        }
+
+        setSession((prev) => {
+          if (!prev) return prev;
+
+          const idx = prev.messages.findIndex((m) => m.id === streamingMessageIdRef.current);
+          if (idx === -1) return prev;
+
+          const updatedMessages = [...prev.messages];
+          updatedMessages[idx] = {
+            ...updatedMessages[idx],
+            parts: [...streamingPartsRef.current],
+            hasMetadata: true,
+          };
+
+          return { ...prev, messages: updatedMessages };
+        });
+      } else {
+        const capturing =
+          metadataDetectorRef.current?.capturing ||
+          !!metadataDetectorRef.current?.buffer?.includes('<metadata>');
+        if (
+          capturing ||
+          (detectorResult.hasNewMetadata && detectorResult.detectedMetadata.length > 0)
+        ) {
+          return;
+        }
+
+        const cleanChunk = ensureChunkFormattingForMarkdown(
+          chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, ''),
+          streamingBufferRef.current
+        );
+
+        if (!cleanChunk || cleanChunk.trim().length === 0) return;
+        if (/^\s*```\s*$/.test(cleanChunk.trim())) return;
+
+        typingQueueRef.current.push(cleanChunk);
+        streamingBufferRef.current += cleanChunk;
+
+        processTypingQueue();
+      }
+    }
+  };
+}
