@@ -945,14 +945,6 @@ async def stream_and_log_chat_completion(
                         except Exception:
                             logger.exception("Failed to yield formatted content event")
 
-                    pending_xml_blocks = _stream_state.get("pending_metadata_xml", [])
-                    for xml_block in pending_xml_blocks:
-                        if xml_block:
-                            try:
-                                yield "data: " + json.dumps({"type": "content", "content": xml_block}) + "\n\n"
-                            except Exception:
-                                logger.exception("Failed to yield pending metadata XML")
-
                     # If a journey was created, emit a system event to the client
                     if journey_id:
                         system_event = {

@@ -814,56 +814,7 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
                         "metadata": {"event": "project_init_response", "message": "User initiated project save"},
                     }))
 
-                form_fields = []
-                for attrs_str, inner in re.findall(
-                    r'<field([^>]*?)(?:/>|>(.*?)</field>)',
-                    buf,
-                    flags=re.DOTALL | re.IGNORECASE,
-                ):
-                    name = _attr("name", attrs_str)
-                    if not name:
-                        continue
-                    ftype_raw = _attr("type", attrs_str) or "TEXT"
-                    # skip internal-only and HIDDEN fields – already handled above
-                    if name.lower() in {"conversationtitle", "projectinit"} or ftype_raw.upper() == "HIDDEN":
-                        continue
-                    inner_text = inner or ""
-                    prompt_m = re.search(r'<prompt>(.*?)</prompt>', inner_text, re.DOTALL | re.IGNORECASE)
-                    options = re.findall(r'<option>(.*?)</option>', inner_text, re.DOTALL | re.IGNORECASE)
-                    # BUTTON_GROUP uses <button value="X" label="Y" description="Z"/> children
-                    buttons = []
-                    for btn_attrs in re.findall(r'<button([^>]*?)/>', inner_text, re.DOTALL | re.IGNORECASE):
-                        btn_value = _attr("value", btn_attrs)
-                        btn_label = _attr("label", btn_attrs)
-                        btn_desc = _attr("description", btn_attrs)
-                        if btn_value or btn_label:
-                            buttons.append({
-                                "value": btn_value or "",
-                                "label": btn_label or btn_value or "",
-                                "description": btn_desc or "",
-                            })
-                    form_fields.append({
-                        "name": name,
-                        "type": ftype_raw,
-                        "label": _attr("label", attrs_str),
-                        "placeholder": _attr("placeholder", attrs_str),
-                        "prompt": prompt_m.group(1).strip() if prompt_m else "",
-                        "options": [o.strip() for o in options],
-                        "buttons": buttons,
-                    })
-
-                if form_fields:
-                    events.append(_make_sse({
-                        "type": "system_generated",
-                        "metadata": {
-                            "event": "metadata_form",
-                            "fields": form_fields,
-                        },
-                    }))
-
-                    if "pending_metadata_xml" not in state:
-                        state["pending_metadata_xml"] = []
-                    state["pending_metadata_xml"].append(buf.strip())
+                state["chatResponse"] = state.get("chatResponse", "") + "\n\n" + buf.strip()
 
             except Exception:
                 logger.exception("Failed to parse metadata buffer")
