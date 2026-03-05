@@ -6,9 +6,10 @@ import Stars from '/images/stars.svg';
 interface PromptCardProps {
   category: string;
   title: string;
+  onClick: () => void;
 }
 
-const PromptCard: React.FC<PromptCardProps> = ({ category, title }) => {
+const PromptCard: React.FC<PromptCardProps> = ({ category, title, onClick }) => {
   const renderTitle = (value: string) => {
     const words = value.trim().split(/\s+/);
     if (words.length < 2) {
@@ -30,7 +31,11 @@ const PromptCard: React.FC<PromptCardProps> = ({ category, title }) => {
   return (
     <article className="prompt-card-shell rounded-2xl">
       <div className="prompt-card-wrapper rounded-xl p-spacing-xs">
-        <div className="prompt-card h-full rounded-lg p-spacing-md sm:p-spacing-lg">
+        <button
+          type="button"
+          className="prompt-card h-full rounded-lg p-spacing-md sm:p-spacing-lg"
+          onClick={onClick}
+        >
           <Typography className="prompt-card-category text-text-secondary block">
             {category}
           </Typography>
@@ -47,7 +52,7 @@ const PromptCard: React.FC<PromptCardProps> = ({ category, title }) => {
               {renderTitle(title)}
             </Typography>
           </div>
-        </div>
+        </button>
       </div>
     </article>
   );
