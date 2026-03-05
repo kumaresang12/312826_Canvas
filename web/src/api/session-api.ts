@@ -170,6 +170,12 @@ export interface ChatSessionHistoryMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   type?: string;
+  /** For type "document": source type (e.g. "url") or the download URL */
+  source?: string;
+  /** For type "document": display file name (e.g. "test1.pdf", "presentation.pptx") */
+  file_name?: string;
+  /** For type "document": download URL when source is "url" */
+  url?: string;
   system_event?: Record<string, unknown>;
   model_used?: string | null;
   token_count?: number | null;

@@ -45,11 +45,13 @@ export type MessagePart =
   | { type: 'text'; value: string }
   | { type: 'metadata'; value: FormMetadata };
 
-/** File upload item for user messages (file-only flow) */
+/** File upload item for user messages (file-only flow and history document type) */
 export interface FileUploadItem {
   fileName: string;
   uploading: boolean;
   objectPath?: string;
+  /** When set (e.g. from history type=document), show download button using this URL */
+  downloadUrl?: string;
 }
 
 export interface ChatMessage {
@@ -152,11 +154,45 @@ function isProjectInitHiddenOnlyMessage(apiMessage: ChatSessionHistoryMessage): 
 }
 
 /**
+ * Resolve download URL for history message type "document". Backend may send url or source (as URL).
+ */
+function getDocumentDownloadUrl(apiMessage: ChatSessionHistoryMessage): string | undefined {
+  if (apiMessage.url && apiMessage.url.startsWith('http')) return apiMessage.url;
+  if (apiMessage.source && apiMessage.source.startsWith('http')) return apiMessage.source;
+  return undefined;
+}
+
+/**
  * Map a history API message to ChatMessage for display. Uses extractMetadataFromText
  * so content with metadata blocks is split into text + metadata parts (same as stream flow).
+ * When type is "document", maps to user message with fileUploads (file/PPT card with download).
  */
 function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): ChatMessage {
   const content = apiMessage.content ?? '';
+
+  // History document type (file or PPT): same design as normal flow. Download button only for PPT.
+  if (apiMessage.type === 'document') {
+    const fileName =
+      apiMessage.file_name ?? (content.replace(/^Uploaded document:\s*/i, '').trim() || 'document');
+    const isPpt = /\.(pptx?|ppt)$/i.test(fileName);
+    const downloadUrl = isPpt ? getDocumentDownloadUrl(apiMessage) : undefined;
+    return {
+      id: apiMessage.message_id,
+      role: apiMessage.role as 'user' | 'assistant' | 'system',
+      content,
+      fileUploads: [
+        {
+          fileName,
+          uploading: false,
+          downloadUrl,
+        },
+      ],
+      parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,
+      timestamp: new Date(apiMessage.created_at),
+      isFinal: true,
+    };
+  }
+
   const { cleanText, metadata } = extractMetadataFromText(content);
   const parts: MessagePart[] = [];
   if (cleanText.trim()) {
