@@ -411,6 +411,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                     sessionId: chat.chat_id,
                                     journey_ids: chat.journey_ids ?? [],
                                     project_id: chat.project_id ?? undefined,
+                                    projectId: chat.project_id,
                                   },
                                 });
                               }}
