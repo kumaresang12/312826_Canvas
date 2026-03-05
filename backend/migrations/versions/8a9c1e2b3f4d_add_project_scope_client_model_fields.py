@@ -30,6 +30,7 @@ def upgrade() -> None:
     op.add_column("project", sa.Column("status", sa.String(), nullable=True))
     op.add_column("project", sa.Column("description", sa.Text(), nullable=True))
     op.add_column("project", sa.Column("purpose", sa.Text(), nullable=True))
+    op.add_column("project", sa.Column("classification", sa.String(), nullable=True))
     op.add_column(
         "project",
         sa.Column("project_start_date", sa.DateTime(timezone=True), nullable=True),
@@ -63,9 +64,24 @@ def upgrade() -> None:
         ["chat_id"],
         ondelete="SET NULL",
     )
+    op.execute("UPDATE project SET status = 'Draft' WHERE status IS NULL")
+    op.alter_column(
+        "project",
+        "status",
+        existing_type=sa.String(),
+        nullable=False,
+        server_default=sa.text("'Draft'"),
+    )
 
 
 def downgrade() -> None:
+    op.alter_column(
+        "project",
+        "status",
+        existing_type=sa.String(),
+        nullable=True,
+        server_default=None,
+    )
     op.drop_constraint("fk_project_chat_session_id", "project", type_="foreignkey")
     op.drop_constraint("fk_project_user_id", "project", type_="foreignkey")
     op.drop_constraint("uq_project_title_per_tenant", "project", type_="unique")
@@ -73,6 +89,7 @@ def downgrade() -> None:
     op.drop_column("project", "user_id")
     op.drop_column("project", "project_end_date")
     op.drop_column("project", "project_start_date")
+    op.drop_column("project", "classification")
     op.drop_column("project", "purpose")
     op.drop_column("project", "description")
     op.drop_column("project", "status")

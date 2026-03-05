@@ -28,13 +28,11 @@ class ProjectResponse(BaseModel):
     journey_id: Optional[UUID] = None
 
     project_name: str = Field(
-        validation_alias=AliasChoices("project_name", "Project_name", "projectName")
+        validation_alias=AliasChoices("project_name", "projectName")
     )
     services_in_scope: Optional[str] = Field(
         default=None,
-        validation_alias=AliasChoices(
-            "services_in_scope", "servicesInScope", "servicesInscope"
-        ),
+        validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
     )
     client: Optional[str] = None
     industry: Optional[str] = None
@@ -79,13 +77,11 @@ class ProjectCreateRequest(BaseModel):
 
     project_name: Optional[str] = Field(
         default=None,
-        validation_alias=AliasChoices("project_name", "Project_name", "projectName"),
+        validation_alias=AliasChoices("project_name", "projectName"),
     )
     services_in_scope: Optional[str] = Field(
         default=None,
-        validation_alias=AliasChoices(
-            "services_in_scope", "servicesInScope", "servicesInscope"
-        ),
+        validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
     )
     client: Optional[str] = None
     industry: Optional[str] = None
@@ -112,13 +108,11 @@ class ProjectUpdateRequest(BaseModel):
 
     project_name: Optional[str] = Field(
         default=None,
-        validation_alias=AliasChoices("project_name", "Project_name", "projectName"),
+        validation_alias=AliasChoices("project_name", "projectName"),
     )
     services_in_scope: Optional[str] = Field(
         default=None,
-        validation_alias=AliasChoices(
-            "services_in_scope", "servicesInScope", "servicesInscope"
-        ),
+        validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
     )
     client: Optional[str] = None
     industry: Optional[str] = None

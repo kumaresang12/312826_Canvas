@@ -189,6 +189,11 @@ async def update_project_by_id(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e.message),
         ) from e
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=e.message,
+        ) from e
     except HTTPException:
         raise
     except Exception as e:
