@@ -26,9 +26,57 @@ def upgrade() -> None:
     op.add_column("project", sa.Column("team_members", postgresql.JSONB(astext_type=sa.Text()), nullable=True))
     op.add_column("project", sa.Column("models", sa.String(), nullable=True))
     op.add_column("project", sa.Column("agent_selection_policy", sa.String(), nullable=True))
+    op.add_column("project", sa.Column("attachments", postgresql.JSONB(astext_type=sa.Text()), nullable=True))
+    op.add_column("project", sa.Column("status", sa.String(), nullable=True))
+    op.add_column("project", sa.Column("description", sa.Text(), nullable=True))
+    op.add_column("project", sa.Column("purpose", sa.Text(), nullable=True))
+    op.add_column(
+        "project",
+        sa.Column("project_start_date", sa.DateTime(timezone=True), nullable=True),
+    )
+    op.add_column(
+        "project",
+        sa.Column("project_end_date", sa.DateTime(timezone=True), nullable=True),
+    )
+    op.add_column("project", sa.Column("user_id", sa.String(), nullable=True))
+    op.add_column(
+        "project",
+        sa.Column("chat_session_id", postgresql.UUID(as_uuid=True), nullable=True),
+    )
+    op.create_unique_constraint(
+        "uq_project_title_per_tenant",
+        "project",
+        ["tenant_id", "title"],
+    )
+    op.create_foreign_key(
+        "fk_project_user_id",
+        "project",
+        "user",
+        ["user_id"],
+        ["user_id"],
+    )
+    op.create_foreign_key(
+        "fk_project_chat_session_id",
+        "project",
+        "chat_session",
+        ["chat_session_id"],
+        ["chat_id"],
+        ondelete="SET NULL",
+    )
 
 
 def downgrade() -> None:
+    op.drop_constraint("fk_project_chat_session_id", "project", type_="foreignkey")
+    op.drop_constraint("fk_project_user_id", "project", type_="foreignkey")
+    op.drop_constraint("uq_project_title_per_tenant", "project", type_="unique")
+    op.drop_column("project", "chat_session_id")
+    op.drop_column("project", "user_id")
+    op.drop_column("project", "project_end_date")
+    op.drop_column("project", "project_start_date")
+    op.drop_column("project", "purpose")
+    op.drop_column("project", "description")
+    op.drop_column("project", "status")
+    op.drop_column("project", "attachments")
     op.drop_column("project", "agent_selection_policy")
     op.drop_column("project", "models")
     op.drop_column("project", "team_members")

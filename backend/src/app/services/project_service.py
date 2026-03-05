@@ -25,6 +25,60 @@ def _is_duplicate_project_title_error(error: IntegrityError) -> bool:
     return "uq_project_title_per_tenant" in message
 
 
+def get_chat_sessions_for_project(
+    project_id: UUID, user_id: str | None = None
+) -> list[UUID]:
+    """Return chat_ids for the given project_id ordered by newest first.
+
+    If user_id is provided, chat sessions are scoped to that user.
+    """
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            if user_id:
+                cur.execute(
+                    """
+                    SELECT
+                        chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                    FROM chat_session
+                    WHERE project_id = %s AND user_id = %s
+                    ORDER BY created_at DESC
+                    """,
+                    (str(project_id), user_id),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT
+                        chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
+                    FROM chat_session
+                    WHERE project_id = %s
+                    ORDER BY created_at DESC
+                    """,
+                    (str(project_id),),
+                )
+
+            rows = cur.fetchall()
+            return [
+                ChatSession.model_validate(row).chat_id
+                for row in rows
+            ]
+    except Exception as e:
+        logger.error(
+            "Error fetching chat_sessions for project %s user %s: %s",
+            project_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        return []
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
 def get_chat_session_for_project(
     project_id: UUID, user_id: str | None = None
 ) -> UUID | None:
@@ -32,42 +86,10 @@ def get_chat_session_for_project(
 
     Both project_id and user_id must match; if user_id is not provided, return None.
     """
-    if not user_id:
-        # Require user_id to enforce user-scoped lookup
+    chat_ids = get_chat_sessions_for_project(project_id, user_id)
+    if not chat_ids:
         return None
-
-    conn = None
-    try:
-        conn = get_connection()
-        with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    chat_id::text, project_id::text, tenant_id, user_id, status, memory_id, created_at, last_activity_at
-                FROM chat_session
-                WHERE project_id = %s AND user_id = %s
-                LIMIT 1
-                """,
-                (str(project_id), user_id),
-            )
-            row = cur.fetchone()
-            if not row:
-                return None
-            chat_session = ChatSession.model_validate(row).model_dump()
-            return chat_session["chat_id"]
-    except Exception as e:
-        logger.error(
-            "Error fetching chat_session for project %s user %s: %s",
-            project_id,
-            user_id,
-            e,
-            exc_info=True,
-        )
-        return None
-    finally:
-        if conn is not None:
-            with contextlib.suppress(Exception):
-                conn.close()
+    return chat_ids[0]
 
 
 def get_journey_for_chat(chat_id: UUID) -> UUID | None:
@@ -115,19 +137,21 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT DISTINCT ON (p.project_id)
+                SELECT
                     p.project_id::text AS project_id,
                     p.tenant_id,
-                    cs.chat_id::text AS chat_session_id,
-                    jcs.journey_id::text AS journey_id,
-                    p.title AS "Project_name",
-                    p.services_in_scope AS "servicesInScope",
+                    lcs.chat_id::text AS chat_session_id,
+                    csa.chat_session_ids,
+                    ljcs.journey_id::text AS journey_id,
+                    p.title AS project_name,
+                    p.services_in_scope AS services_in_scope,
                     p.client,
                     p.industry,
-                    p.team_members AS "teamMembers",
+                    p.team_members AS team_members,
                     p.models,
-                    p.agent_selection_policy AS "agentSelectionPolicy",
+                    p.agent_selection_policy AS agent_selection_policy,
                     p.description,
+                    p.attachments,
                     p.project_start_date,
                     p.project_end_date,
                     p.status,
@@ -136,11 +160,30 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                     p.updated_at,
                     p.deleted_at
                 FROM project p
-                LEFT JOIN chat_session cs ON cs.project_id = p.project_id
-                LEFT JOIN journey_chat_session jcs ON jcs.chat_id = cs.chat_id
-                                WHERE p.tenant_id = %s
-                                    AND p.deleted_at IS NULL
-                ORDER BY p.project_id, cs.created_at DESC
+                LEFT JOIN LATERAL (
+                    SELECT cs.chat_id, cs.created_at
+                    FROM chat_session cs
+                    WHERE cs.project_id = p.project_id
+                      AND cs.tenant_id = p.tenant_id
+                    ORDER BY cs.created_at DESC
+                    LIMIT 1
+                ) lcs ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT ARRAY_AGG(cs.chat_id::text ORDER BY cs.created_at DESC) AS chat_session_ids
+                    FROM chat_session cs
+                    WHERE cs.project_id = p.project_id
+                      AND cs.tenant_id = p.tenant_id
+                ) csa ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT jcs.journey_id
+                    FROM journey_chat_session jcs
+                    WHERE jcs.chat_id = lcs.chat_id
+                    ORDER BY jcs.created_at DESC
+                    LIMIT 1
+                ) ljcs ON TRUE
+                WHERE p.tenant_id = %s
+                  AND p.deleted_at IS NULL
+                ORDER BY p.created_at DESC
                 """,
                 (tenant_id,),
             )
@@ -150,15 +193,18 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
             project = ProjectResponse(
                 project_id=row["project_id"],
                 tenant_id=row["tenant_id"],
+                chat_session_id=row["chat_session_id"],
+                chat_session_ids=row.get("chat_session_ids") or [],
                 journey_id=row["journey_id"],
-                Project_name=row["Project_name"],
-                servicesInScope=row["servicesInScope"],
+                project_name=row["project_name"],
+                services_in_scope=row["services_in_scope"],
                 client=row["client"],
                 industry=row["industry"],
-                teamMembers=row["teamMembers"] or [],
+                team_members=row["team_members"] or [],
                 models=row["models"],
-                agentSelectionPolicy=row["agentSelectionPolicy"],
+                agent_selection_policy=row["agent_selection_policy"],
                 description=row["description"],
+                attachments=row["attachments"] or [],
                 project_start_date=row["project_start_date"],
                 project_end_date=row["project_end_date"],
                 status=row["status"],
@@ -167,7 +213,6 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                 updated_at=row["updated_at"],
                 deleted_at=row["deleted_at"],
             )
-            project.chat_session_id = row["chat_session_id"]
             results.append(project)
 
         return results
@@ -193,19 +238,21 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
                 """
-                SELECT DISTINCT ON (p.project_id)
+                SELECT
                     p.project_id::text AS project_id,
                     p.tenant_id,
-                    cs.chat_id::text AS chat_session_id,
-                    jcs.journey_id::text AS journey_id,
-                    p.title AS "Project_name",
-                    p.services_in_scope AS "servicesInScope",
+                    lcs.chat_id::text AS chat_session_id,
+                    csa.chat_session_ids,
+                    ljcs.journey_id::text AS journey_id,
+                    p.title AS project_name,
+                    p.services_in_scope AS services_in_scope,
                     p.client,
                     p.industry,
-                    p.team_members AS "teamMembers",
+                    p.team_members AS team_members,
                     p.models,
-                    p.agent_selection_policy AS "agentSelectionPolicy",
+                    p.agent_selection_policy AS agent_selection_policy,
                     p.description,
+                    p.attachments,
                     p.project_start_date,
                     p.project_end_date,
                     p.status,
@@ -214,20 +261,38 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                     p.updated_at,
                     p.deleted_at
                 FROM project p
-                                LEFT JOIN chat_session cs
-                                        ON cs.project_id = p.project_id
-                                     AND cs.tenant_id = %s
-                                     AND cs.user_id = %s
-                LEFT JOIN journey_chat_session jcs ON jcs.chat_id = cs.chat_id
+                LEFT JOIN LATERAL (
+                    SELECT cs.chat_id, cs.created_at
+                    FROM chat_session cs
+                    WHERE cs.project_id = p.project_id
+                      AND cs.tenant_id = %s
+                      AND cs.user_id = %s
+                    ORDER BY cs.created_at DESC
+                    LIMIT 1
+                ) lcs ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT ARRAY_AGG(cs.chat_id::text ORDER BY cs.created_at DESC) AS chat_session_ids
+                    FROM chat_session cs
+                    WHERE cs.project_id = p.project_id
+                      AND cs.tenant_id = %s
+                      AND cs.user_id = %s
+                ) csa ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT jcs.journey_id
+                    FROM journey_chat_session jcs
+                    WHERE jcs.chat_id = lcs.chat_id
+                    ORDER BY jcs.created_at DESC
+                    LIMIT 1
+                ) ljcs ON TRUE
                 WHERE p.tenant_id = %s
                   AND p.deleted_at IS NULL
-                                    AND (
-                                        cs.chat_id IS NOT NULL
-                                        OR p.team_members ? %s
-                                    )
-                ORDER BY p.project_id, cs.created_at DESC
+                  AND (
+                      lcs.chat_id IS NOT NULL
+                      OR p.team_members ? %s
+                  )
+                ORDER BY p.created_at DESC
                 """,
-                    (tenant_id, user_id, tenant_id, user_id),
+                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id),
             )
             rows = cur.fetchall()
 
@@ -235,15 +300,18 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
             project = ProjectResponse(
                 project_id=row["project_id"],
                 tenant_id=row["tenant_id"],
+                chat_session_id=row["chat_session_id"],
+                chat_session_ids=row.get("chat_session_ids") or [],
                 journey_id=row["journey_id"],
-                Project_name=row["Project_name"],
-                servicesInScope=row["servicesInScope"],
+                project_name=row["project_name"],
+                services_in_scope=row["services_in_scope"],
                 client=row["client"],
                 industry=row["industry"],
-                teamMembers=row["teamMembers"] or [],
+                team_members=row["team_members"] or [],
                 models=row["models"],
-                agentSelectionPolicy=row["agentSelectionPolicy"],
+                agent_selection_policy=row["agent_selection_policy"],
                 description=row["description"],
+                attachments=row["attachments"] or [],
                 project_start_date=row["project_start_date"],
                 project_end_date=row["project_end_date"],
                 status=row["status"],
@@ -252,7 +320,6 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                 updated_at=row["updated_at"],
                 deleted_at=row["deleted_at"],
             )
-            project.chat_session_id = row["chat_session_id"]
             results.append(project)
 
         return results
@@ -289,14 +356,15 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
                 SELECT
                     project_id::text AS project_id,
                     tenant_id,
-                    title AS "Project_name",
-                    services_in_scope AS "servicesInScope",
+                    title AS project_name,
+                    services_in_scope AS services_in_scope,
                     client,
                     industry,
-                    team_members AS "teamMembers",
+                    team_members AS team_members,
                     models,
-                    agent_selection_policy AS "agentSelectionPolicy",
+                    agent_selection_policy AS agent_selection_policy,
                     description,
+                    attachments,
                     project_start_date,
                     project_end_date,
                     status,
@@ -317,8 +385,9 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
                 message=f"Project with id {project_id} not found", resource="project"
             )
 
-        # Lookup related chat_session and journey (user-scoped)
-        chat_id = get_chat_session_for_project(project_id, user_id)
+        # Lookup related chat_sessions and journey (user-scoped)
+        chat_session_ids = get_chat_sessions_for_project(project_id, user_id)
+        chat_id = chat_session_ids[0] if chat_session_ids else None
         journey_id = None
         if chat_id:
             journey_id = get_journey_for_chat(chat_id)
@@ -326,8 +395,10 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
         return ProjectResponse.model_validate(
             {
                 **row,
-                "teamMembers": row.get("teamMembers") or [],
+                "team_members": row.get("team_members") or [],
+                "attachments": row.get("attachments") or [],
                 "chat_session_id": chat_id,
+                "chat_session_ids": chat_session_ids,
                 "journey_id": journey_id,
             }
         )
@@ -405,8 +476,18 @@ def create_user(session: Session, user_id: str, email: str | None = None) -> Use
     return user
 
 
-def chat_session_exists(session: Session, chat_session_id: UUID) -> bool:
-    statement = select(ChatSession).where(ChatSession.chat_id == chat_session_id)
+def chat_session_exists(
+    session: Session,
+    chat_session_id: UUID,
+    tenant_id: str,
+    user_id: Optional[str] = None,
+) -> bool:
+    statement = select(ChatSession).where(
+        ChatSession.chat_id == chat_session_id,
+        ChatSession.tenant_id == tenant_id,
+    )
+    if user_id is not None:
+        statement = statement.where(ChatSession.user_id == user_id)
     return session.exec(statement).first() is not None
 
 
@@ -424,6 +505,7 @@ def create_project(
     models: Optional[str] = None,
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
+    attachments: Optional[list[dict]] = None,
     purpose: Optional[str] = None,
     classification: Optional[str] = None,
     project_start_date: Optional[datetime] = None,
@@ -445,9 +527,14 @@ def create_project(
             if user_id and not user_exists(session, user_id):
                 create_user(session, user_id)
 
-            if chat_session_id and not chat_session_exists(session, chat_session_id):
+            if chat_session_id and not chat_session_exists(
+                session,
+                chat_session_id,
+                tenant_id,
+                user_id,
+            ):
                 logger.warning(
-                    "Ignoring unknown chat_session_id %s while creating project for tenant %s",
+                    "Ignoring unknown or unauthorized chat_session_id %s while creating project for tenant %s",
                     chat_session_id,
                     tenant_id,
                 )
@@ -466,13 +553,14 @@ def create_project(
                 models=models,
                 agent_selection_policy=agent_selection_policy,
                 description=description,
+                attachments=attachments or [],
                 purpose=purpose,
                 classification=classification,
                 project_start_date=project_start_date,
                 project_end_date=project_end_date,
                 status="Draft",
                 current_version=1,
-                created_at=datetime.now(),
+                created_at=datetime.now(timezone.utc),
             )
 
             session.add(project)
@@ -528,6 +616,7 @@ def update_project(
     models: Optional[str] = None,
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
+    attachments: Optional[list[dict]] = None,
     purpose: Optional[str] = None,
     classification: Optional[str] = None,
     project_start_date: Optional[datetime] = None,
@@ -559,6 +648,7 @@ def update_project(
                     models,
                     agent_selection_policy,
                     description,
+                    attachments,
                     purpose,
                     classification,
                     project_start_date,
@@ -598,6 +688,8 @@ def update_project(
                 project.agent_selection_policy = agent_selection_policy
             if description is not None:
                 project.description = description
+            if attachments is not None:
+                project.attachments = attachments
             if purpose is not None:
                 project.purpose = purpose
             if classification is not None:
@@ -609,7 +701,7 @@ def update_project(
             if status is not None:
                 project.status = status
 
-            project.updated_at = datetime.now()
+            project.updated_at = datetime.now(timezone.utc)
 
             session.add(project)
             session.commit()
@@ -653,7 +745,7 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
                     message=f"Project with id {project_id} not found", resource="project"
                 )
 
-            now = datetime.now()
+            now = datetime.now(timezone.utc)
             project.deleted_at = now
             project.updated_at = now
 

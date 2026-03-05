@@ -81,6 +81,7 @@ class Project(SQLModel, table=True):
     team_members: List[str] = Field(sa_column=Column(JSONB), default_factory=list)
     models: Optional[str] = Field(default=None)
     agent_selection_policy: Optional[str] = Field(default=None)
+    attachments: List[dict] = Field(sa_column=Column(JSONB), default_factory=list)
     
     description: Optional[str] = Field(default=None)
     purpose: Optional[str] = Field(default=None)

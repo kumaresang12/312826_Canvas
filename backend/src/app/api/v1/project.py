@@ -1,15 +1,16 @@
 """Project endpoints.
 
 Endpoints:
-- GET /v1/project/{project_id}  (header: access_token) -> returns full project details
-- POST /v1/project              (header: access_token) -> creates project and returns { project_id }
-- GET /v1/project               (header: access_token) -> returns list of projects for tenant
+- GET /v1/projects/{project_id}   (header: access_token) -> returns full project details
+- POST /v1/projects/create        (header: access_token) -> creates project and returns { project_id }
+- GET /v1/projects/all            (header: access_token) -> returns list of projects for tenant
+- GET /v1/projects/               (header: access_token) -> returns list of projects for logged-in user
 """
 
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status, Response
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import NotFoundError, ValidationError
@@ -32,6 +33,27 @@ security = HTTPBearer()
 router = APIRouter()
 
 
+def _create_project_from_request(
+    tenant_id: str,
+    user_id: str,
+    request: ProjectCreateRequest | None,
+) -> UUID:
+    payload = request or ProjectCreateRequest()
+    if not payload.project_name:
+        raise ValidationError("project_name is required")
+    return create_project(
+        tenant_id=tenant_id,
+        user_id=str(user_id),
+        project_name=payload.project_name,
+        services_in_scope=payload.services_in_scope,
+        client=payload.client,
+        industry=payload.industry,
+        description=payload.description,
+        project_start_date=payload.project_start_date,
+        project_end_date=payload.project_end_date,
+    )
+
+
 @router.post(
     "/create",
     response_model=ProjectCreateResponse,
@@ -42,21 +64,7 @@ async def create(
 ):
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
-
-        project_id = create_project(
-            tenant_id=tenant_id,
-            user_id=str(user_id),
-            project_name=request.Project_name,
-            services_in_scope=request.servicesInScope,
-            client=request.client,
-            industry=request.industry,
-            team_members=request.teamMembers,
-            models=request.models,
-            agent_selection_policy=request.agentSelectionPolicy,
-            description=request.description,
-            project_start_date=request.project_start_date,
-            project_end_date=request.project_end_date,
-        )
+        project_id = _create_project_from_request(tenant_id, str(user_id), request)
 
         return ProjectCreateResponse(project_id=project_id)
 
@@ -156,16 +164,13 @@ async def update_project_by_id(
         updated_project_id = update_project(
             project_id=project_id,
             tenant_id=tenant_id,
-            project_name=request.Project_name,
-            services_in_scope=request.servicesInScope,
+            project_name=request.project_name,
+            services_in_scope=request.services_in_scope,
             client=request.client,
             industry=request.industry,
-            team_members=request.teamMembers,
-            models=request.models,
-            agent_selection_policy=request.agentSelectionPolicy,
             description=request.description,
             purpose=request.purpose,
-            classification=request.classification_type,
+            classification=request.classification,
             project_start_date=request.project_start_date,
             project_end_date=request.project_end_date,
             status=request.status,
