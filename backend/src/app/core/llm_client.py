@@ -2,13 +2,13 @@
 LLM Client
 Async client supporting two backends, selected via ``LLM_BACKEND`` env var:
 
-  proxy  (default) — HTTP POST directly to the LiteLLM proxy, matching the
-                     Integration Hub MCPConnector pattern (httpx, Bearer token).
-  azure            — Azure OpenAI via the ``litellm`` Python library.
+- proxy (default) — HTTP POST directly to the LiteLLM proxy, matching the
+  Integration Hub MCPConnector pattern (httpx, Bearer token).
+- azure — Azure OpenAI via the ``litellm`` Python library.
 
-Whichever backend is configured as primary automatically falls back to the
-other on failure. If both fail, ``None`` is returned so callers degrade
-gracefully (e.g. response_formatter yields raw text unchanged).
+The configured backend is used exclusively. If it fails, no automatic fallback
+is performed. Instead, ``None`` is returned so callers degrade gracefully
+(e.g., response_formatter yields raw text unchanged).
 
 Usage:
     from app.core.llm_client import LLMClient
@@ -215,9 +215,7 @@ class LLMClient:
         if extra_body:
             kwargs.update(extra_body)
 
-        logger.debug(
-            "LLMClient[azure] model=%s  endpoint=%s", litellm_model, kwargs["api_base"]
-        )
+        logger.debug("LLMClient[azure] model=%s", litellm_model)
         response = await litellm.acompletion(**kwargs)
         return response.choices[0].message.content
 
@@ -250,9 +248,7 @@ class LLMClient:
         if extra_body:
             kwargs.update(extra_body)
 
-        logger.debug(
-            "LLMClient[azure][stream] model=%s  endpoint=%s", litellm_model, kwargs["api_base"]
-        )
+        logger.debug("LLMClient[azure][stream] model=%s", litellm_model)
         response = await litellm.acompletion(**kwargs)
         async for chunk in response:
             content = chunk.choices[0].delta.content

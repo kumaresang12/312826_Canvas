@@ -779,10 +779,6 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             state["in_metadata"] = False
             buf = state.get("metadata_buffer", "")
             try:
-                def _attr(name: str, s: str) -> str:
-                    m = re.search(rf'{name}="([^"]*)"', s, re.IGNORECASE)
-                    return m.group(1).strip() if m else ""
-
                 # --- legacy flat fields: <field name="X" value="Y"/> ---
                 flat_fields: dict = {
                     m.group(1): m.group(2)

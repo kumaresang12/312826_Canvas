@@ -705,8 +705,10 @@ async def stream_and_log_chat_completion(
         "accept": "application/json",
         "tenant-id": settings.ih_tenant_id,
         "Content-Type": "application/json",
-        "x-api-key":settings.ih_api_key
     }
+    
+    if settings.ih_api_key:
+        headers["x-api-key"] = settings.ih_api_key
 
     # Construct URL properly, removing trailing slash from base URL if present
     base_url = settings.ih_url.rstrip("/")
@@ -873,9 +875,12 @@ async def stream_and_log_chat_completion(
                                             )
 
                                             if raw_content:
-                                                logger.info(
-                                                    "\n\n[IH ACCUMULATED CONTENT]:\n%s\n",
-                                                    raw_content,
+                                                content_length = len(raw_content)
+                                                content_preview = raw_content[:1000]
+                                                logger.debug(
+                                                    "[IH ACCUMULATED CONTENT]: length=%d, preview=%r",
+                                                    content_length,
+                                                    content_preview,
                                                 )
                                                 async for chunk in stream_formatted_response(raw_content):
                                                     yield "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
@@ -937,16 +942,15 @@ async def stream_and_log_chat_completion(
                     )
 
                     if raw_content:
-                        try:
-                            logger.info(
-                                "\n\n[IH ACCUMULATED CONTENT]:\n%s\n",
-                                raw_content,
-                            )
-                            async for chunk in stream_formatted_response(raw_content):
-                                yield "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
-                        except Exception:
-                            logger.exception("Failed to yield formatted content event")
-
+                        content_length = len(raw_content)
+                        content_preview = raw_content[:1000]
+                        logger.debug(
+                            "[IH ACCUMULATED CONTENT]: length=%d, preview=%r",
+                            content_length,
+                            content_preview,
+                        )
+                        async for chunk in stream_formatted_response(raw_content):
+                            yield "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
                     # If a journey was created, emit a system event to the client
                     if journey_id:
                         system_event = {

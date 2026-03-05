@@ -26,7 +26,6 @@ Usage:
 """
 
 import logging
-import re
 
 from app.core.llm_client import LLMClient
 
@@ -210,17 +209,24 @@ SPACING
 # Module-level singleton — inherits config from settings at import time
 _llm_client = LLMClient()
 
-_PROJECT_INIT_METADATA_RE = re.compile(
-    r'^\s*<metadata>\s*<field\s[^>]*name=["\']ProjectInit["\'][^>]*value=["\']true["\'][^>]*/?>\s*</metadata>\s*$',
-    re.IGNORECASE | re.DOTALL,
-)
-
-
 def _is_project_init_metadata(text: str) -> bool:
     """Return True when *text* is a bare ProjectInit acknowledgement block —
     a <metadata> containing only a single HIDDEN ProjectInit field with
-    value="true".  Nothing visible should be rendered for these."""
-    return bool(_PROJECT_INIT_METADATA_RE.match(text.strip()))
+    value="true". Nothing visible should be rendered for these.
+
+    Implemented with plain string operations (no regex) to avoid ReDoS.
+    """
+    stripped = text.strip().lower()
+    _META_OPEN = "<metadata>"
+    _META_CLOSE = "</metadata>"
+    if not stripped.startswith(_META_OPEN) or not stripped.endswith(_META_CLOSE):
+        return False
+    inner = stripped[len(_META_OPEN) : -len(_META_CLOSE)].strip()
+    if not inner.startswith("<field ") or inner.count("<") != 1:
+        return False
+    has_name = 'name="projectinit"' in inner or "name='projectinit'" in inner
+    has_value = 'value="true"' in inner or "value='true'" in inner
+    return has_name and has_value
 
 
 # ---------------------------------------------------------------------------
@@ -254,7 +260,6 @@ async def stream_formatted_response(raw_text: str, use_html: bool = False):
 
     if _is_project_init_metadata(raw_text):
         logger.debug("Input is a ProjectInit acknowledgement - skipping LLM call")
-        yield "Please fill in project details to continue."
         return
 
     system_prompt = _HTML_SYSTEM_PROMPT if use_html else _MARKDOWN_SYSTEM_PROMPT
@@ -343,7 +348,18 @@ async def stream_formatted_response(raw_text: str, use_html: bool = False):
             logger.warning("Response formatter returned no chunks — yielding raw text as fallback")
             yield raw_text
         else:
-            logger.info("\n\n[LLM FORMATTED CONTENT]:\n%s\n", "".join(all_chunks))
+            formatted_content = "".join(all_chunks)
+            logger.info(
+                "[LLM FORMATTED CONTENT] chunks=%d, length=%d",
+                chunks_seen,
+                len(formatted_content),
+            )
+
+            # Log the actual content only at DEBUG level, and consider truncation to avoid huge logs.
+            logger.debug(
+                "[LLM FORMATTED CONTENT BODY] %s",
+                formatted_content,
+            )
 
     except Exception:
         logger.warning("Response formatting failed — yielding raw text unchanged", exc_info=True)
