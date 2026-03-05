@@ -29,10 +29,6 @@ on:
   #   branches:
   #     - main
   #     - dev
-  #     - 'feat/**'
-  #     - 'bugfix/**'
-  #     - 'hotfix/**'
-  #     - 'release/**'
   #   paths:
   #     - 'packages/canvas/web/**'
   #     - 'packages/canvas/library/**'
@@ -43,7 +39,6 @@ on:
   
   # pull_request:
   #   branches:
-  #     - main
   #     - dev
   #   paths:
   #     - 'packages/canvas/web/**'
