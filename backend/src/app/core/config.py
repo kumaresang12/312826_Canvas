@@ -55,7 +55,8 @@ class Settings(BaseSettings):
     # Integration Hub settings
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
-
+    ih_api_key: str = Field(default="", description="Integration Hub API key")
+    
     # MinIO settings
     minio_endpoint: str = Field(
         default="", description="MinIO server endpoint"

@@ -705,6 +705,7 @@ async def stream_and_log_chat_completion(
         "accept": "application/json",
         "tenant-id": settings.ih_tenant_id,
         "Content-Type": "application/json",
+        "x-api-key":settings.ih_api_key
     }
 
     # Construct URL properly, removing trailing slash from base URL if present

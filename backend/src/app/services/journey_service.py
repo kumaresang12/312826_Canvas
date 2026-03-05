@@ -265,7 +265,9 @@ def get_journey_draft_for_user(
                     resource="journey_draft",
                 )
 
-            return draft.model_dump(mode="json")
+            result = draft.model_dump(mode="json")
+            result["journey_title"] = chat_session.title
+            return result
 
     except NotFoundError:
         raise
