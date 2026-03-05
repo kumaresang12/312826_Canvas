@@ -528,7 +528,10 @@ export const useSession = (): UseSessionReturn => {
         if (controller.signal.aborted) return;
 
         const messages: ChatMessage[] = (historyResponse.messages ?? [])
-          .filter((msg) => !isProjectInitHiddenOnlyMessage(msg))
+          .filter(
+            (msg) =>
+              !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization'
+          )
           .map(historyMessageToChatMessage);
 
         const resumedSession: SessionData = {
