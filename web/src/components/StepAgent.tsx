@@ -9,6 +9,7 @@ import {
   IoStar,
 } from 'react-icons/io5';
 
+import marketplaceAgentsData from '../data/marketplace-agents.json';
 import cpuChipIcon from '../icons/cpu-chip-02.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
@@ -47,6 +48,37 @@ type AgentViewModel = {
   configureInputs: ConfigureItem[];
   configureOutputs: ConfigureItem[];
 };
+
+type MarketplaceAgentRecord = {
+  serialNumber?: number;
+  similarAgents?: number[];
+  agentName?: string;
+  stepName?: string;
+  shortDescription?: string;
+  description?: string;
+  about?: string;
+  capabilities?: string[];
+  useCases?: string[];
+  performanceStats?: PerformanceStat[];
+  integrations?: string[];
+  rating?: number;
+  category?: string;
+  tag?: string[];
+  status?: string;
+  cost?: string;
+  Inputs?: ConfigureItem[];
+  Outputs?: ConfigureItem[];
+};
+
+const MARKETPLACE_AGENT_RECORDS = (marketplaceAgentsData as MarketplaceAgentRecord[]).filter(
+  (agent) => typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0
+);
+
+const MARKETPLACE_AGENT_BY_SERIAL = new Map<number, MarketplaceAgentRecord>(
+  MARKETPLACE_AGENT_RECORDS.filter((agent) => typeof agent.serialNumber === 'number').map(
+    (agent) => [agent.serialNumber as number, agent]
+  )
+);
 
 const getString = (value: unknown) =>
   typeof value === 'string' && value.trim().length > 0 ? value : undefined;
@@ -162,6 +194,60 @@ const buildAgentViewModel = (agentMeta: Record<string, unknown>): AgentViewModel
             },
           ],
   };
+};
+
+const getMarketplaceAgentViewModel = (rawAgent: MarketplaceAgentRecord): AgentViewModel => {
+  const firstTag = Array.isArray(rawAgent.tag)
+    ? rawAgent.tag.find((entry) => typeof entry === 'string' && entry.trim().length > 0)
+    : undefined;
+
+  return buildAgentViewModel({
+    name: rawAgent.agentName,
+    description: rawAgent.shortDescription ?? rawAgent.description,
+    category: rawAgent.category ?? firstTag,
+    rating: rawAgent.rating,
+    about: rawAgent.about,
+    capabilities: rawAgent.capabilities,
+    useCases: rawAgent.useCases,
+    performanceStats: rawAgent.performanceStats,
+    integrations: rawAgent.integrations,
+    inputs: rawAgent.Inputs,
+    outputs: rawAgent.Outputs,
+    cost: rawAgent.cost,
+  });
+};
+
+const getSimilarMarketplaceAgents = (selectedAgentName: string | undefined): AgentViewModel[] => {
+  if (!selectedAgentName) {
+    return [];
+  }
+
+  const sourceAgent = MARKETPLACE_AGENT_RECORDS.find(
+    (agent) =>
+      agent.agentName?.trim().toLowerCase() === selectedAgentName.trim().toLowerCase() ||
+      agent.stepName?.trim().toLowerCase() === selectedAgentName.trim().toLowerCase()
+  );
+
+  if (!sourceAgent || !Array.isArray(sourceAgent.similarAgents)) {
+    return [];
+  }
+
+  const seenSerials = new Set<number>();
+
+  return sourceAgent.similarAgents.reduce<AgentViewModel[]>((acc, serialNumber) => {
+    if (!Number.isInteger(serialNumber) || seenSerials.has(serialNumber)) {
+      return acc;
+    }
+
+    seenSerials.add(serialNumber);
+    const similarAgent = MARKETPLACE_AGENT_BY_SERIAL.get(serialNumber);
+    if (!similarAgent) {
+      return acc;
+    }
+
+    acc.push(getMarketplaceAgentViewModel(similarAgent));
+    return acc;
+  }, []);
 };
 
 const EmptyState: FC<{ message: string }> = ({ message }) => (
@@ -638,88 +724,28 @@ const AgentDetails: FC<{
   </div>
 );
 
-const SIMILAR_AGENTS: AgentViewModel[] = [
-  {
-    name: 'Disposition Recommendation Agent',
-    // description:
-    //   'Analyzes data disposition patterns and recommends optimal outcomes based on historical performance and market trends.',
-    badge: 'Strategy',
-    ratingDisplay: 4.9,
-    about: 'Recommends optimal market disposition strategies based on comprehensive analysis.',
-    capabilities: ['Disposition Analysis', 'Outcome Prediction'],
-    useCases: ['Strategic disposition planning', 'Market exit analysis'],
-    performanceStats: [
-      { label: 'Accuracy', value: '92%' },
-      { label: 'Speed', value: '3s' },
-      { label: 'Reliability', value: '99%' },
-    ],
-    integrations: ['Salesforce', 'HubSpot'],
-    price: '$24',
-    configureInputs: [
-      {
-        title: 'Industry',
-        description: 'Target industry or sector',
-        options: ['FinTech', 'Healthcare', 'Retail'],
-      },
-    ],
-    configureOutputs: [
-      {
-        title: 'Recommendations',
-        description: 'Disposition strategy recommendations',
-        options: ['Conservative', 'Aggressive'],
-      },
-    ],
-  },
-  {
-    name: 'Rationalization Advisor Agent',
-    // description:
-    //   'Provides strategic business rationalization recommendations to optimize operations and maximize resource efficiency.',
-    badge: 'Strategy',
-    ratingDisplay: 4.9,
-    about: 'Strategic advisor for business rationalization and operational optimization.',
-    capabilities: ['Process Optimization', 'Cost Analysis'],
-    useCases: ['Business optimization', 'Resource allocation'],
-    performanceStats: [
-      { label: 'Accuracy', value: '95%' },
-      { label: 'Speed', value: '2s' },
-      { label: 'Reliability', value: '99.2%' },
-    ],
-    integrations: ['SAP', 'Oracle'],
-    price: '$31',
-    configureInputs: [
-      {
-        title: 'Business Area',
-        description: 'Area to rationalize',
-        options: ['Operations', 'Finance', 'HR'],
-      },
-    ],
-    configureOutputs: [
-      {
-        title: 'Optimization Strategy',
-        description: 'Business optimization strategies',
-        options: ['Cost Reduction', 'Efficiency Improvement'],
-      },
-    ],
-  },
-];
-
 const SimilarAgents: FC<{
+  agents: AgentViewModel[];
   onMap?: (agent: AgentViewModel) => void;
   onOpen?: (agent: AgentViewModel) => void;
-}> = ({ onMap, onOpen }) => (
+}> = ({ agents, onMap, onOpen }) => (
   <div className="mt-spacing-lg">
     <p className="mb-spacing-md text-body-md text-text-secondary">Similar Agents</p>
-    <div className="grid gap-spacing-md grid-cols-1 sm:grid-cols-2">
-      {SIMILAR_AGENTS.map((agent) => (
-        <AgentCard
-          key={agent.name}
-          model={agent}
-          onOpen={() => onOpen?.(agent)}
-          onMap={() => onMap?.(agent)}
-          isSelected={false}
-        />
-      ))}
-    </div>
+    {agents.length === 0 ? (
+      <EmptyState message="No similar agents available." />
+    ) : (
+      <div className="grid gap-spacing-md grid-cols-1 sm:grid-cols-2">
+        {agents.map((agent) => (
+          <AgentCard
+            key={agent.name}
+            model={agent}
+            onOpen={() => onOpen?.(agent)}
+            onMap={() => onMap?.(agent)}
+            isSelected={false}
+          />
+        ))}
+      </div>
+    )}
   </div>
 );
 
@@ -736,6 +762,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
     () => (agent ? buildAgentViewModel(agent as Record<string, unknown>) : null),
     [agent]
   );
+  const similarAgents = useMemo(() => getSimilarMarketplaceAgents(model?.name), [model?.name]);
 
   // Note: mapping to document is handled by StepsList via pending selection; no direct document updates here.
 
@@ -826,6 +853,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
         isPending={isPending}
       />
       <SimilarAgents
+        agents={similarAgents}
         onOpen={(agentModel) => {
           setSelectedSimilarAgent(agentModel);
           setActiveTab('profile');
