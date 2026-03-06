@@ -375,6 +375,8 @@ class ConversationHistory(SQLModel, table=True):
     raw_content: Optional[str] = Field(default=None)
     type: str = Field(default="chat_message", max_length=50)
 
+    source: str = Field(default="canvas", max_length=50)
+
     system_event: Optional[dict] = Field(
         default=None,
         sa_column=Column(JSONB, nullable=True)

@@ -125,7 +125,8 @@ async def upload_document(
             message=upload_message,
             raw_message=upload_message,
             role="User",
-            message_type="chat_message",
+            message_type="document",
+            source="canvas",
             minio_bucket_name=settings.minio_bucket_name,
             document_path=document_path,
         )

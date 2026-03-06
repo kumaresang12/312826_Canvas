@@ -370,6 +370,7 @@ async def stream_chat_handler(
             raw_message=payload.message,
             role="User",
             message_type="chat_message",
+            source="canvas",
         )
 
         # Stream from Integration Hub and log assistant response
