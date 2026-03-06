@@ -139,10 +139,7 @@ function FitViewAfterLoad({
             const xs = nodes.map((n) => n.position.x ?? 0);
             const minX = Math.min(...xs);
             const maxX = Math.max(
-              ...nodes.map(
-                (n) =>
-                  (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH)
-              )
+              ...nodes.map((n) => (n.position.x ?? 0) + (n.width ?? LINEAR_SLOT_WIDTH))
             );
             const nodesWidth = Math.max(0, maxX - minX) + INITIAL_VIEW_PADDING * 2;
             const phaseWidth = Math.max(0, phaseRightmost) + INITIAL_VIEW_PADDING * 2;
@@ -204,16 +201,9 @@ function FitViewAfterLoad({
             const minX = Math.min(...nodesList.map((n) => n.position.x ?? 0));
             const minY = Math.min(...nodesList.map((n) => n.position.y ?? 0));
             const maxX = Math.max(
-              ...nodesList.map(
-                (n) =>
-                  (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH)
-              )
+              ...nodesList.map((n) => (n.position.x ?? 0) + (n.width ?? LINEAR_SLOT_WIDTH))
             );
-            const maxY = Math.max(
-              ...nodesList.map(
-                (n) => (n.position.y ?? 0) + (('height' in n && (n as any).height) || 100)
-              )
-            );
+            const maxY = Math.max(...nodesList.map((n) => (n.position.y ?? 0) + (n.height ?? 100)));
             const flowW = maxX - minX + INITIAL_VIEW_PADDING * 2;
             const flowH = maxY - minY + INITIAL_VIEW_PADDING * 2;
             const effectiveCw = cw * (1 - 2 * HORIZONTAL_MARGIN_RATIO);
@@ -515,7 +505,8 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
     });
-    let { nodes: nextNodes, edges: nextEdges, phaseBackgrounds: nextPhaseBackgrounds } = result;
+    const { nodes: nextNodes, phaseBackgrounds: nextPhaseBackgrounds } = result;
+    let { edges: nextEdges } = result;
     // Ensure connecting edges are always present when we have multiple flow nodes (fixes intermittent
     // missing edges when document updates come from chat / journey events).
     const flowNodeTypes = new Set(['startNode', 'stepNode', 'finishNode']);
