@@ -2,27 +2,40 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import {
-  API_BASE_URL,
-  useGetChatHistory,
   useGetChatSessionById,
   useGetChatSessionHistory,
-  type ChatSessionHistoryMessage,
 } from '../api/session-api';
-import { getAccessToken } from '../auth/authUtils';
+import type { ChatSessionHistoryMessage } from '../api/session-api';
 import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
+import type { FormMetadata } from '../llm-form-engine/types';
 import {
-  createMetadataDetector,
-  processStreamChunk,
   resetMetadataDetector,
   type MetadataDetectionState,
 } from '../llm-form-engine/streamMetadataDetector';
-import type { FormMetadata } from '../llm-form-engine/types';
 import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
-import { processStreamedJSON } from '../utils/streamDecoder';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+import { useConversationTitleStore } from '../stores/conversationTitleStore';
+import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 
 import { useSSE, type SSEMessage } from './useSSE';
+import {
+  runInitializeSession,
+  runResumeSession,
+  type SessionInitResumeContext,
+} from './sessionInitResume';
+import { getSessionRouteParams } from './sessionRouteParams';
+import {
+  createHandleSSEComplete,
+  createHandleSSEMessage,
+  type SessionSSECompleteContext,
+  type SessionStreamingContext,
+} from './sessionStreaming';
+import { getConversationTitleFromSessionMessages } from './sessionHelpers';
+import {
+  createSessionUploadActions,
+  type SessionUploadContext,
+} from './sessionUpload';
 
 /**
  * Session state types
@@ -31,6 +44,8 @@ export interface SessionData {
   sessionId: string;
   journeyId?: string;
   projectId?: string;
+  /** Conversation title (e.g. from API or derived from messages) */
+  title?: string | null;
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
@@ -270,6 +285,8 @@ export const useSession = (): UseSessionReturn => {
   const statusRef = useRef<SessionStatus>('idle');
   const lastErrorStatusRef = useRef<number | null>(null);
   const streamingMessageIdRef = useRef<string | null>(null);
+  /** Ref for upload module to call current processSSEMessage (avoids recreating upload actions when handleSSEMessage changes) */
+  const processSSEMessageRef = useRef<(event: SSEMessage) => void>(() => {});
   const initialMessageTriggeredRef = useRef(false);
   const initialFilesTriggeredRef = useRef(false);
   const lastTriggeredSessionIdRef = useRef<string | null>(null);
@@ -301,38 +318,14 @@ export const useSession = (): UseSessionReturn => {
   const currentSessionIdRef = useRef<string | undefined>(undefined);
   const currentLocationKeyRef = useRef<string>('');
 
-  // Extract route params (playground can be keyed by projectId or chatSessionId)
-  const locationState = location.state as {
-    sessionId?: string;
-    initialMessage?: string;
-    initialFiles?: File[];
-    combinedUserMessage?: boolean;
-    projectId?: string;
-    project_id?: string | null;
-    journey_ids?: string[];
-  } | null;
-  const _combinedUserMessage = locationState?.combinedUserMessage;
-  const journeyId =
-    params.journeyId ||
-    searchParams.get('journeyId') ||
-    locationState?.journey_ids?.[0] ||
-    undefined;
-  const projectId =
-    params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
-  // Playground route is /playground/:chatSessionId; ensure we have sessionId even if params lag (e.g. first paint)
-  const pathnameSessionId = location.pathname.startsWith('/playground/')
-    ? location.pathname.replace(/^\/playground\/?/, '').split('/')[0] || undefined
-    : undefined;
-  const sessionId =
-    params.chatSessionId ||
-    locationState?.sessionId ||
-    params.sessionId ||
-    pathnameSessionId ||
-    searchParams.get('sessionId') ||
-    undefined;
-  const initialMessage =
-    locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
-  const initialFiles = locationState?.initialFiles;
+  const {
+    sessionId,
+    journeyId,
+    projectId,
+    initialMessage,
+    initialFiles,
+    locationState,
+  } = getSessionRouteParams(location, params, searchParams);
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -374,10 +367,10 @@ export const useSession = (): UseSessionReturn => {
     }
   }, []);
 
-  const getChatHistory = useGetChatHistory();
+  const getChatHistory = getChatSessionHistory;
 
-  // Initialize new session
-  const initializeSession = useCallback(
+  // Initialize new session (legacy path - kept for reference)
+  const initializeSessionLegacy = useCallback(
     async (journeyIdParam?: string, projectIdParam?: string) => {
       cancelRequest();
       setStatus('loading');
@@ -478,8 +471,8 @@ export const useSession = (): UseSessionReturn => {
     [journeyId, projectId, initialMessage, cancelRequest, isOnline, navigate]
   );
 
-  // Resume existing session
-  const resumeSession = useCallback(
+  // Resume existing session (legacy path - kept for reference)
+  const resumeSessionLegacy = useCallback(
     async (sessionIdParam: string) => {
       const currentSession = sessionRef.current;
       const currentStatus = statusRef.current;
@@ -617,7 +610,7 @@ export const useSession = (): UseSessionReturn => {
             // Session expired or mismatched - create new session instead
             setError(null);
             setStatus('loading');
-            await initializeSession();
+            await initializeSessionLegacy();
             return;
           }
         }
@@ -638,13 +631,61 @@ export const useSession = (): UseSessionReturn => {
       journeyId,
       projectId,
       locationState?.projectId,
+    ]
+  );
+
+  const initResumeCtx = useMemo(
+    (): SessionInitResumeContext => ({
       cancelRequest,
-      initializeSession,
-      isOnline,
-      navigate,
+      setStatus,
+      setError,
+      setSession,
+      abortControllerRef,
+      getChatSessionById,
+      getChatSessionHistory,
+      lastLoadedSessionIdRef,
+      isFirstStreamRef,
+      firstStreamChunksRef,
+      resumeInProgressRef,
+      sessionRef,
+      statusRef,
+      storeActiveSession,
+      storeSessionData,
+    }),
+    [
+      cancelRequest,
+      setStatus,
+      setError,
+      setSession,
       getChatSessionById,
       getChatSessionHistory,
     ]
+  );
+
+  const initializeSession = useCallback(
+    async (journeyIdParam?: string, projectIdParam?: string) => {
+      await runInitializeSession(initResumeCtx, {
+        journeyId: journeyIdParam ?? journeyId,
+        projectId: projectIdParam ?? projectId,
+        isOnline,
+      });
+    },
+    [initResumeCtx, journeyId, projectId, isOnline]
+  );
+
+  const resumeSession = useCallback(
+    async (sessionIdParam: string) => {
+      await runResumeSession(initResumeCtx, {
+        sessionIdParam,
+        journeyId,
+        projectId,
+        locationState,
+        isOnline,
+        onSessionExpired: () =>
+          runInitializeSession(initResumeCtx, { journeyId, projectId, isOnline }),
+      });
+    },
+    [initResumeCtx, journeyId, projectId, locationState, isOnline]
   );
 
   useEffect(() => {
@@ -661,6 +702,19 @@ export const useSession = (): UseSessionReturn => {
       journeyId: session.journeyId ?? null,
     });
   }, [session?.sessionId, session?.projectId, session?.journeyId]);
+
+  // Sync journey_title into store for app-canvas__doc-tab-title: prefer session.title (API), then ConversationTitle from messages
+  useEffect(() => {
+    const setConversationTitle = useConversationTitleStore.getState().setConversationTitle;
+    if (!session) {
+      setConversationTitle(null);
+      return;
+    }
+    const journeyTitle =
+      (typeof session.title === 'string' && session.title.trim()) ? session.title.trim()
+        : getConversationTitleFromSessionMessages(session.messages);
+    setConversationTitle(journeyTitle);
+  }, [session?.sessionId, session?.title, session?.messages]);
 
   // Debounced persistence function for streaming updates
   // Persists session to localStorage with a delay to avoid blocking UI during streaming
@@ -679,387 +733,34 @@ export const useSession = (): UseSessionReturn => {
     persistSessionDebouncedRef.current(sessionData);
   }, []);
 
-  // SSE completion handler - must be defined before handleSSEMessage
-  const handleSSEComplete = useCallback(() => {
-    if (streamCompletionInProgressRef.current) return;
-
-    const messageId = streamingMessageIdRef.current;
-
-    if (!session || !messageId) {
-      return;
-    }
-
-    // 🔥 CRITICAL: For first stream, process all accumulated chunks at once
-    if (isFirstStreamRef.current && firstStreamChunksRef.current.length > 0) {
-      // Get accumulated chunks and clear
-      const chunks = [...firstStreamChunksRef.current];
-      firstStreamChunksRef.current = [];
-      
-      // Reset first stream flag for subsequent streams
-      isFirstStreamRef.current = false;
-
-      // Process each chunk in order (bypassing first stream check)
-      // We need to process them through the same logic as handleSSEMessage
-      // but we'll do it synchronously here
-      chunks.forEach((chunkContent) => {
-        // Process chunk through the same logic as handleSSEMessage content processing
-        // This is a simplified version that processes chunks directly
-        const rawChunk = chunkContent;
-        const detectedTitles = extractConversationTitleValues(rawChunk);
-        if (detectedTitles.length > 0) {
-          const title = detectedTitles[detectedTitles.length - 1];
-          window.dispatchEvent(
-            new CustomEvent('conversation-title-detected', {
-              detail: { title },
-            })
-          );
-        }
-
-        const chunk = stripConversationTitleFields(rawChunk);
-        const trimmed = chunk.trim();
-
-        // Skip JSON blocks
-        if (chunk.includes('```json')) {
-          isInsideJsonBlockRef.current = true;
-          return;
-        }
-
-        if (isInsideJsonBlockRef.current && trimmed.startsWith('```')) {
-          isInsideJsonBlockRef.current = false;
-          return;
-        }
-
-        if (isInsideJsonBlockRef.current) return;
-
-        // Initialize metadata detector if needed
-        if (!metadataDetectorRef.current) {
-          metadataDetectorRef.current = createMetadataDetector();
-        }
-
-        const detectorResult = processStreamChunk(chunk, metadataDetectorRef.current);
-
-        // Process metadata if detected
-        if (
-          detectorResult.hasNewMetadata &&
-          detectorResult.detectedMetadata.length > 0 &&
-          streamingMessageIdRef.current
-        ) {
-          // Flush pending text before metadata
-          if (typingQueueRef.current.length > 0) {
-            const remainingText = typingQueueRef.current.join('');
-            typingQueueRef.current = [];
-
-            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-
-            if (lastPart && lastPart.type === 'text') {
-              lastPart.value += remainingText;
-            } else {
-              streamingPartsRef.current.push({
-                type: 'text',
-                value: remainingText,
-              });
-            }
-          }
-
-          // Add text before <metadata>
-          const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
-          if (metaIdx > 0) {
-            const beforeMeta = ensureChunkFormattingForMarkdown(
-              chunk.slice(0, metaIdx),
-              streamingBufferRef.current
-            );
-            if (beforeMeta.trim().length > 0) {
-              const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-              if (lastPart && lastPart.type === 'text') {
-                lastPart.value += beforeMeta;
-              } else {
-                streamingPartsRef.current.push({
-                  type: 'text',
-                  value: beforeMeta,
-                });
-              }
-              streamingBufferRef.current += beforeMeta;
-            }
-          }
-
-          // Add metadata
-          detectorResult.detectedMetadata.forEach((meta) => {
-            streamingPartsRef.current.push({
-              type: 'metadata',
-              value: meta,
-            });
-
-            window.dispatchEvent(
-              new CustomEvent('metadata-detected', {
-                detail: {
-                  messageId: streamingMessageIdRef.current,
-                  metadata: [meta],
-                },
-              })
-            );
-          });
-
-          // Add text after </metadata>
-          const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
-          if (metaEndIdx >= 0) {
-            const afterMeta = ensureChunkFormattingForMarkdown(
-              chunk.slice(metaEndIdx + '</metadata>'.length),
-              streamingBufferRef.current
-            );
-            const afterTrimmed = afterMeta.trim();
-            if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
-              typingQueueRef.current.push(afterMeta);
-              streamingBufferRef.current += afterMeta;
-            }
-          }
-        } else {
-          // No metadata, process as regular content
-          const capturing =
-            metadataDetectorRef.current?.capturing ||
-            !!metadataDetectorRef.current?.buffer?.includes('<metadata>');
-          if (capturing) {
-            return; // Skip if capturing metadata
-          }
-
-          const cleanChunk = ensureChunkFormattingForMarkdown(
-            chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, ''),
-            streamingBufferRef.current
-          );
-
-          if (cleanChunk && cleanChunk.trim().length > 0 && !/^\s*```\s*$/.test(cleanChunk.trim())) {
-            typingQueueRef.current.push(cleanChunk);
-            streamingBufferRef.current += cleanChunk;
-          }
-        }
-      });
-
-      // Process all queued chunks at once (no typing animation for first stream)
-      if (typingQueueRef.current.length > 0) {
-        const allQueuedText = typingQueueRef.current.join('');
-        typingQueueRef.current = [];
-
-        const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-        if (lastPart && lastPart.type === 'text') {
-          lastPart.value += allQueuedText;
-        } else {
-          streamingPartsRef.current.push({
-            type: 'text',
-            value: allQueuedText,
-          });
-        }
-
-        // Update message with all parts at once
-        setSession((prev) => {
-          if (!prev) return prev;
-          const idx = prev.messages.findIndex((m) => m.id === messageId);
-          if (idx === -1) return prev;
-
-          const updatedMessages = [...prev.messages];
-          updatedMessages[idx] = {
-            ...updatedMessages[idx],
-            content: streamingBufferRef.current,
-            parts: [...streamingPartsRef.current],
-            hasMetadata: (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0,
-          };
-
-          return { ...prev, messages: updatedMessages };
-        });
-      }
-    }
-
-    // 🔐 Prevent double execution (do NOT null streamingMessageIdRef here — typeNext needs it until queue drains)
-    streamCompletionInProgressRef.current = true;
-
-    streamEndedRef.current = true;
-    setIsUploadStreaming(false);
-    setActiveStreams((prev) => Math.max(0, prev - 1));
-
-    // Combined bootstrap (text+files): signal that stream UI is done so upload UI can render
-    if (shouldDispatchInitialStreamCompleteRef.current) {
-      shouldDispatchInitialStreamCompleteRef.current = false;
-      window.dispatchEvent(new Event('initial-stream-complete'));
-    }
-    // ChatPanel combined flow: run upload after text stream completes
-    const textStreamCb = pendingTextStreamCompleteCallbackRef.current;
-    if (textStreamCb) {
-      pendingTextStreamCompleteCallbackRef.current = null;
-      textStreamCb();
-    }
-
-    // Hide thinking loader immediately when stream ends (message content may still be typing)
-    setSession((prev) => {
-      if (!prev) return prev;
-      const idx = prev.messages.findIndex((msg) => msg.id === messageId);
-      if (idx === -1) return prev;
-      const updated = [...prev.messages];
-      updated[idx] = { ...updated[idx], isStreaming: false };
-      return { ...prev, messages: updated };
-    });
-
-    // 🚨 DO NOT clear queue here
-    // let typing finish naturally
-
-    const finalizeStream = () => {
-      // Process any remaining metadata in detector buffer
-      if (metadataDetectorRef.current && messageId) {
-        const detector = metadataDetectorRef.current;
-        // Process any remaining chunks in detector buffer
-        if (detector.buffer) {
-          const result = processStreamChunk('', detector);
-          if (result.hasNewMetadata && result.detectedMetadata.length > 0) {
-            window.dispatchEvent(
-              new CustomEvent('metadata-detected', {
-                detail: {
-                  messageId,
-                  metadata: result.detectedMetadata,
-                },
-              })
-            );
-          }
-        }
-      }
-
-      setSession((prev) => {
-        if (!prev) return prev;
-
-        const messageIndex = prev.messages.findIndex((msg) => msg.id === messageId);
-
-        if (messageIndex === -1) {
-          console.warn('handleSSEComplete: message not found', messageId);
-          return prev;
-        }
-
-        const currentMessage = prev.messages[messageIndex];
-        const updatedMessages = [...prev.messages];
-
-        // Get full buffer: detector has complete stream with metadata blocks removed;
-        // streamingBufferRef may miss text from chunks that contained metadata
-        const rawBuffer = metadataDetectorRef.current?.buffer ?? streamingBufferRef.current;
-        // Strip entire metadata blocks (do NOT just remove tags — that would leave raw JSON)
-        // Keep untrimmed for final content to preserve markdown (leading/trailing newlines, code blocks)
-        const strippedText = rawBuffer.replace(/<metadata>[\s\S]*?<\/metadata>/gi, '');
-        const trimmedForJson = strippedText.trim();
-
-        // Check if metadata was detected by detector
-        const hasMetadata = (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
-
-        // 🔥 Finalize parts array (preserves stream order)
-        const finalParts = [...streamingPartsRef.current];
-
-        // Only try to parse JSON if there's actual content (not just metadata)
-        // AND if it looks like JSON (starts with [ or {) — use trimmed only for detection/parsing
-        const looksLikeJSON = trimmedForJson.startsWith('[') || trimmedForJson.startsWith('{');
-
-        if (trimmedForJson.length > 0 && looksLikeJSON) {
-          // Process final response: decode and parse JSON (trimmed is safe for JSON)
-          const parseResult = processStreamedJSON(trimmedForJson);
-
-          if (parseResult.success && parseResult.data) {
-            // Check if it's a steps array
-            const data = parseResult.data;
-            if (
-              Array.isArray(data) &&
-              data.length > 0 &&
-              typeof data[0] === 'object' &&
-              'Step No.' in data[0]
-            ) {
-              // It's a steps array - store as structured data
-              updatedMessages[messageIndex] = {
-                ...currentMessage,
-                content: '', // Don't show raw JSON
-                parts: finalParts, // Preserve parts array
-                isStreaming: false,
-                isFinal: true, // Mark as final when streaming completes
-                hasMetadata, // Check if metadata exists
-                structuredData: {
-                  steps: data as StepItem[],
-                },
-                metadataSubmitted: false,
-              };
-            } else {
-              // Not steps format - store as regular content (without metadata tags)
-              // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
-              const existingContent = currentMessage.content || '';
-              const finalContent =
-                existingContent.trim().length > 0 ? existingContent : strippedText;
-
-              updatedMessages[messageIndex] = {
-                ...currentMessage,
-                content: finalContent,
-                parts: finalParts, // Preserve parts array
-                isStreaming: false,
-                isFinal: true, // Mark as final when streaming completes
-                hasMetadata,
-                metadataSubmitted: hasMetadata ? false : undefined, // Check if metadata exists
-              };
-            }
-          } else {
-            // Parsing failed - show raw buffer (decoded, without metadata)
-            // Don't log warning for non-JSON content that we tried to parse
-            // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
-            const existingContent = currentMessage.content || '';
-            const finalContent = existingContent.trim().length > 0 ? existingContent : strippedText;
-
-            updatedMessages[messageIndex] = {
-              ...currentMessage,
-              content: finalContent,
-              parts: finalParts, // Preserve parts array
-              isStreaming: false,
-              isFinal: true, // Mark as final when streaming completes
-              hasMetadata, // Check if metadata exists
-              metadataSubmitted: hasMetadata ? false : undefined,
-            };
-          }
-        } else {
-          // Buffer is empty, only contains metadata, or is plain text (not JSON)
-          // DO NOT blank content when hasMetadata - preserve text before metadata; use strippedText for formatting
-          const existingContent = currentMessage.content || '';
-          const finalContent = existingContent.trim().length > 0 ? existingContent : strippedText;
-
-          updatedMessages[messageIndex] = {
-            ...currentMessage,
-            content: finalContent, // Fallback to existing if both empty
-            parts: finalParts, // Preserve parts array
-            isStreaming: false,
-            isFinal: true, // Mark as final when streaming completes
-            hasMetadata, // Check if metadata exists
-          };
-        }
-
-        const updated = {
-          ...prev,
-          messages: updatedMessages,
-        };
-
-        storeSessionData(updated.sessionId, updated);
-        return updated;
-      });
-
-      // Clear refs after finalization (only now can we null streamingMessageIdRef — typing queue has drained)
-      streamingMessageIdRef.current = null;
-      streamCompletionInProgressRef.current = false;
-      streamingBufferRef.current = '';
-      streamingContentRef.current = '';
-      isInsideJsonBlockRef.current = false; // Reset JSON block state
-
-      // Reset metadata detector
-      if (metadataDetectorRef.current) {
-        resetMetadataDetector(metadataDetectorRef.current);
-        metadataDetectorRef.current = null;
-      }
-    };
-
-    // ⏳ Wait until typing queue finishes
-    const waitForTyping = () => {
-      if (typingQueueRef.current.length === 0 && !isTypingRef.current) {
-        finalizeStream();
-      } else {
-        setTimeout(waitForTyping, 40);
-      }
-    };
-
-    waitForTyping();
-  }, [session]);
+  const sseCompleteCtx = useMemo(
+    (): SessionSSECompleteContext => ({
+      sessionRef,
+      setSession,
+      storeSessionData,
+      setActiveStreams,
+      setIsUploadStreaming,
+      streamingMessageIdRef,
+      streamingBufferRef,
+      streamingContentRef,
+      streamingPartsRef,
+      metadataDetectorRef,
+      isInsideJsonBlockRef,
+      streamCompletionInProgressRef,
+      streamEndedRef,
+      isFirstStreamRef,
+      firstStreamChunksRef,
+      typingQueueRef,
+      isTypingRef,
+      shouldDispatchInitialStreamCompleteRef,
+      pendingTextStreamCompleteCallbackRef,
+    }),
+    [setSession, setActiveStreams, setIsUploadStreaming]
+  );
+  const handleSSEComplete = useMemo(
+    () => createHandleSSEComplete(sseCompleteCtx),
+    [sseCompleteCtx]
+  );
 
   // Typing effect processor - renders chunks from queue with delay
   const processTypingQueue = useCallback(() => {
@@ -1171,249 +872,34 @@ export const useSession = (): UseSessionReturn => {
     []
   );
 
-  // SSE integration for streaming responses
-  const handleSSEMessage = useCallback(
-    (sseMessage: SSEMessage) => {
-      if (!session) return;
-
-      // UPLOAD COMPLETE: update last file bubble (do not return; stream_start follows)
-      if (sseMessage.type === 'upload_complete' && sseMessage.file_name != null) {
-        updateLastUploadingFileMessage({
-          uploading: false,
-          objectPath: sseMessage.object_path,
-          fileName: sseMessage.file_name,
-        });
-        // DO NOT return - stream_start comes next
-      }
-
-      // STREAM START (e.g. from upload response for 2nd+ file): ensure assistant message exists
-      if (sseMessage.type === 'stream_start' && !streamingMessageIdRef.current && session) {
-        const assistantMessageId = `assistant-${Date.now()}`;
-        const assistantMessage: ChatMessage = {
-          id: assistantMessageId,
-          role: 'assistant',
-          content: '',
-          parts: [],
-          timestamp: new Date(),
-          isStreaming: true,
-        };
-        streamingMessageIdRef.current = assistantMessageId;
-        streamingBufferRef.current = '';
-        streamingPartsRef.current = [];
-        typingQueueRef.current = [];
-        isTypingRef.current = false;
-        // Reset first stream accumulation for new stream
-        firstStreamChunksRef.current = [];
-        setSession((prev) => {
-          if (!prev) return prev;
-          const updated = {
-            ...prev,
-            messages: [...prev.messages, assistantMessage],
-          };
-          storeSessionData(updated.sessionId, updated);
-          return updated;
-        });
-        return;
-      }
-
-      // SYSTEM EVENTS
-      if (sseMessage.type === 'system_generated' && sseMessage.metadata) {
-        window.dispatchEvent(new CustomEvent('llm-system-event', { detail: sseMessage.metadata }));
-        return;
-      }
-
-      // STREAM END
-      if (sseMessage.type === 'stream_end') {
-        isInsideJsonBlockRef.current = false;
-        handleSSEComplete();
-        return;
-      }
-
-      // ERROR: finalize stream to preserve content received so far, then decrement
-      if (sseMessage.type === 'error') {
-        handleSSEComplete();
-        return;
-      }
-
-      // CONTENT STREAM
-      // CONTENT STREAM
-      if (sseMessage.type === 'content' && sseMessage.content) {
-        // 🔥 CRITICAL: For first stream, accumulate all chunks without rendering
-        if (isFirstStreamRef.current) {
-          firstStreamChunksRef.current.push(sseMessage.content);
-          return; // Don't process chunks yet, wait for stream to complete
-        }
-
-        const rawChunk = sseMessage.content;
-        const detectedTitles = extractConversationTitleValues(rawChunk);
-        if (detectedTitles.length > 0) {
-          const title = detectedTitles[detectedTitles.length - 1];
-          window.dispatchEvent(
-            new CustomEvent('conversation-title-detected', {
-              detail: { title },
-            })
-          );
-        }
-
-        const chunk = stripConversationTitleFields(rawChunk);
-        const trimmed = chunk.trim();
-
-        /**
-         * Ignore ```json blocks
-         */
-        if (chunk.includes('```json')) {
-          isInsideJsonBlockRef.current = true;
-          return;
-        }
-
-        if (isInsideJsonBlockRef.current && trimmed.startsWith('```')) {
-          isInsideJsonBlockRef.current = false;
-          return;
-        }
-
-        if (isInsideJsonBlockRef.current) return;
-
-        /**
-         * METADATA DETECTOR (raw chunk)
-         */
-        if (!metadataDetectorRef.current) {
-          metadataDetectorRef.current = createMetadataDetector();
-        }
-
-        const detectorResult = processStreamChunk(chunk, metadataDetectorRef.current);
-
-        /**
-         * 1️⃣ PUSH METADATA → parts (preserve order)
-         * 2️⃣ REGISTER WITH FORM ENGINE
-         */
-        if (
-          detectorResult.hasNewMetadata &&
-          detectorResult.detectedMetadata.length > 0 &&
-          streamingMessageIdRef.current
-        ) {
-          // 🔥 CRITICAL: Flush pending text before metadata
-          if (typingQueueRef.current.length > 0) {
-            const remainingText = typingQueueRef.current.join('');
-            typingQueueRef.current = [];
-
-            const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-
-            if (lastPart && lastPart.type === 'text') {
-              lastPart.value += remainingText;
-            } else {
-              streamingPartsRef.current.push({
-                type: 'text',
-                value: remainingText,
-              });
-            }
-          }
-
-          // 🔥 CRITICAL: Add text before <metadata> from this chunk (preserves stream order)
-          // This text was in the same chunk as metadata so it was never pushed to typing queue
-          const metaIdx = chunk.toLowerCase().indexOf('<metadata>');
-          if (metaIdx > 0) {
-            const beforeMeta = ensureChunkFormattingForMarkdown(
-              chunk.slice(0, metaIdx),
-              streamingBufferRef.current
-            );
-            if (beforeMeta.trim().length > 0) {
-              const lastPart = streamingPartsRef.current[streamingPartsRef.current.length - 1];
-              if (lastPart && lastPart.type === 'text') {
-                lastPart.value += beforeMeta;
-              } else {
-                streamingPartsRef.current.push({
-                  type: 'text',
-                  value: beforeMeta,
-                });
-              }
-              streamingBufferRef.current += beforeMeta;
-            }
-          }
-
-          detectorResult.detectedMetadata.forEach((meta) => {
-            /**
-             * Now insert metadata part
-             */
-            streamingPartsRef.current.push({
-              type: 'metadata',
-              value: meta,
-            });
-
-            /**
-             * Register with form engine
-             */
-            window.dispatchEvent(
-              new CustomEvent('metadata-detected', {
-                detail: {
-                  messageId: streamingMessageIdRef.current,
-                  metadata: [meta],
-                },
-              })
-            );
-          });
-
-          // Push text after </metadata> if complete block in same chunk (for next render)
-          const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');
-          if (metaEndIdx >= 0) {
-            const afterMeta = ensureChunkFormattingForMarkdown(
-              chunk.slice(metaEndIdx + '</metadata>'.length),
-              streamingBufferRef.current
-            );
-            const afterTrimmed = afterMeta.trim();
-            if (afterTrimmed.length > 0 && !/^\s*```\s*$/.test(afterTrimmed)) {
-              typingQueueRef.current.push(afterMeta);
-              streamingBufferRef.current += afterMeta;
-              processTypingQueue();
-            }
-          }
-
-          // trigger rerender
-          setSession((prev) => {
-            if (!prev) return prev;
-
-            const idx = prev.messages.findIndex((m) => m.id === streamingMessageIdRef.current);
-            if (idx === -1) return prev;
-
-            const updatedMessages = [...prev.messages];
-            updatedMessages[idx] = {
-              ...updatedMessages[idx],
-              parts: [...streamingPartsRef.current],
-              hasMetadata: true,
-            };
-
-            return { ...prev, messages: updatedMessages };
-          });
-        }
-
-        // 🔥 HARD STOP: never stream metadata text into chat
-        const capturing =
-          metadataDetectorRef.current?.capturing ||
-          !!metadataDetectorRef.current?.buffer?.includes('<metadata>');
-        if (
-          capturing ||
-          (detectorResult.hasNewMetadata && detectorResult.detectedMetadata.length > 0)
-        ) {
-          return;
-        }
-
-        const cleanChunk = ensureChunkFormattingForMarkdown(
-          chunk.replace(/<metadata>/gi, '').replace(/<\/metadata>/gi, ''),
-          streamingBufferRef.current
-        );
-
-        if (!cleanChunk || cleanChunk.trim().length === 0) return;
-
-        // Ignore chunk that is only ``` (avoids empty pre/code block blank on UI)
-        if (/^\s*```\s*$/.test(cleanChunk.trim())) return;
-
-        // stream only real assistant text
-        typingQueueRef.current.push(cleanChunk);
-        streamingBufferRef.current += cleanChunk;
-
-        processTypingQueue();
-      }
-    },
-    [session, handleSSEComplete, processTypingQueue, updateLastUploadingFileMessage]
+  const streamingCtx = useMemo(
+    (): SessionStreamingContext => ({
+      sessionRef,
+      setSession,
+      storeSessionData,
+      updateLastUploadingFileMessage,
+      handleSSEComplete,
+      processTypingQueue,
+      streamingMessageIdRef,
+      streamingBufferRef,
+      streamingPartsRef,
+      metadataDetectorRef,
+      isInsideJsonBlockRef,
+      typingQueueRef,
+      isTypingRef,
+      isFirstStreamRef,
+      firstStreamChunksRef,
+    }),
+    [
+      handleSSEComplete,
+      processTypingQueue,
+      updateLastUploadingFileMessage,
+      setSession,
+    ]
+  );
+  const handleSSEMessage = useMemo(
+    () => createHandleSSEMessage(streamingCtx),
+    [streamingCtx]
   );
 
   const handleSSEError = useCallback(
@@ -1493,35 +979,6 @@ export const useSession = (): UseSessionReturn => {
     [session, startStream]
   );
 
-  // File upload: add user message with file bubbles (before upload starts)
-  const addFileUploadMessages = useCallback(
-    (files: File[], content?: string, isInitialCombined?: boolean) => {
-      const fileUploads = files.map((f) => ({
-        fileName: f.name,
-        uploading: true,
-        objectPath: undefined as string | undefined,
-      }));
-      const userMessage: ChatMessage = {
-        id: `user-${Date.now()}`,
-        role: 'user',
-        content: content ?? '',
-        fileUploads,
-        timestamp: new Date(),
-        isInitialCombined: isInitialCombined ?? false,
-      };
-      setSession((prev) => {
-        if (!prev) return prev;
-        const updated = {
-          ...prev,
-          messages: [...prev.messages, userMessage],
-        };
-        storeSessionData(updated.sessionId, updated);
-        return updated;
-      });
-    },
-    []
-  );
-
   // Start text stream only (no user message) — for combined bootstrap when user message already exists
   const startTextStreamOnly = useCallback(
     (content: string, onStreamComplete?: () => void) => {
@@ -1568,42 +1025,6 @@ export const useSession = (): UseSessionReturn => {
     [session, startStream]
   );
 
-  // File upload: add assistant placeholder and prepare for SSE from upload response
-  const startUploadStream = useCallback(() => {
-    setActiveStreams((prev) => prev + 1);
-    const assistantMessageId = `assistant-${Date.now()}`;
-    const assistantMessage: ChatMessage = {
-      id: assistantMessageId,
-      role: 'assistant',
-      content: '',
-      parts: [],
-      timestamp: new Date(),
-      isStreaming: true,
-    };
-    streamingBufferRef.current = '';
-    streamingContentRef.current = '';
-    streamingPartsRef.current = [];
-    if (metadataDetectorRef.current) {
-      resetMetadataDetector(metadataDetectorRef.current);
-      metadataDetectorRef.current = null;
-    }
-    isInsideJsonBlockRef.current = false;
-    streamEndedRef.current = false;
-    streamingMessageIdRef.current = assistantMessageId;
-    typingQueueRef.current = [];
-    isTypingRef.current = false;
-    setIsUploadStreaming(true);
-    setSession((prev) => {
-      if (!prev) return prev;
-      const updated = {
-        ...prev,
-        messages: [...prev.messages, assistantMessage],
-      };
-      storeSessionData(updated.sessionId, updated);
-      return updated;
-    });
-  }, []);
-
   // Expose handleSSEMessage for upload response SSE (ChatPanel feeds events from upload POST response)
   const processSSEMessage = useCallback(
     (event: SSEMessage) => {
@@ -1613,107 +1034,36 @@ export const useSession = (): UseSessionReturn => {
     },
     [handleSSEMessage]
   );
+  processSSEMessageRef.current = processSSEMessage;
 
-  const clearUploadStreaming = useCallback(() => {
-    setActiveStreams((prev) => Math.max(0, prev - 1));
-    setIsUploadStreaming(false);
-  }, []);
-
-  // Upload single file (reused by ChatPanel and initial-files-from-Home flow)
-  const uploadSingleFile = useCallback(
-    async (file: File, chatSessionIdParam: string, projectIdParam?: string, message?: string) => {
-      const formData = new FormData();
-      formData.append('file', file);
-      const token = getAccessToken();
-      const params = new URLSearchParams();
-      params.set('chat_id', chatSessionIdParam);
-      if (projectIdParam) params.set('project_id', projectIdParam);
-      if (message) params.set('message', message);
-      const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        body: formData,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
-      if (!res.body) return;
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.trim() || !line.startsWith('data: ')) continue;
-          if (line.trim() === 'data: [DONE]') return;
-          try {
-            const jsonStr = line.slice(6);
-            const data = JSON.parse(jsonStr) as SSEMessage;
-            processSSEMessage(data);
-          } catch {
-            // skip parse errors
-          }
-        }
-      }
-    },
-    [processSSEMessage]
+  const uploadCtx = useMemo(
+    (): SessionUploadContext => ({
+      setSession,
+      setActiveStreams,
+      setIsUploadStreaming,
+      streamingMessageIdRef,
+      storeSessionData,
+      processSSEMessageRef,
+      streamingBufferRef,
+      streamingContentRef,
+      streamingPartsRef,
+      metadataDetectorRef,
+      isInsideJsonBlockRef,
+      streamEndedRef,
+      typingQueueRef,
+      isTypingRef,
+    }),
+    [setSession, setActiveStreams, setIsUploadStreaming]
   );
-
-  const failUploadStream = useCallback(() => {
-    setActiveStreams((prev) => Math.max(0, prev - 1));
-    const messageId = streamingMessageIdRef.current;
-    streamingMessageIdRef.current = null;
-    setIsUploadStreaming(false);
-    if (!messageId) return;
-    setSession((prev) => {
-      if (!prev) return prev;
-      const idx = prev.messages.findIndex((m) => m.id === messageId);
-      if (idx === -1) return prev;
-      const updated = [...prev.messages];
-      updated[idx] = {
-        ...updated[idx],
-        isStreaming: false,
-        isFinal: true,
-        content: updated[idx].content?.trim() ? updated[idx].content : 'File upload failed.',
-      };
-      return { ...prev, messages: updated };
-    });
-  }, []);
-
-  const appendPPTArtifactMessage = useCallback((presignedUrl: string, key?: string) => {
-    const fileName = key
-      ? (key.split('/').pop() ?? '')
-      : (() => {
-          try {
-            const pathname = new URL(presignedUrl).pathname;
-            const lastSegment = pathname.split('/').pop()?.split('?')[0];
-            return lastSegment && lastSegment.endsWith('.pptx')
-              ? lastSegment
-              : 'Generated Presentation.pptx';
-          } catch {
-            return 'Generated Presentation.pptx';
-          }
-        })();
-    const pptMessage: ChatMessage = {
-      id: `artifact-ppt-${Date.now()}`,
-      role: 'assistant',
-      type: 'artifact',
-      artifactType: 'ppt',
-      url: presignedUrl,
-      fileName,
-      content: '',
-      timestamp: new Date(),
-    };
-    setSession((prev) => {
-      if (!prev) return prev;
-      const updated = { ...prev, messages: [...prev.messages, pptMessage] };
-      storeSessionData(updated.sessionId, updated);
-      return updated;
-    });
-  }, []);
+  const uploadActions = useMemo(() => createSessionUploadActions(uploadCtx), [uploadCtx]);
+  const {
+    addFileUploadMessages,
+    startUploadStream,
+    clearUploadStreaming,
+    uploadSingleFile,
+    failUploadStream,
+    appendPPTArtifactMessage,
+  } = uploadActions;
 
   const addUserMessageOnly = useCallback((content: string) => {
     if (!content.trim()) return;
@@ -1962,6 +1312,8 @@ export const useSession = (): UseSessionReturn => {
       cancelRequest();
       previousLocationRef.current = locationKey;
       resumeInProgressRef.current = null;
+      // Clear React Flow canvas so we don't show the previous journey when navigating (back, home, or recent session)
+      useStrategyFlowStore.getState().setDocument(null);
       // Reset trigger flags and loaded session ID on location change  (allows initial message for new session)
       initialMessageTriggeredRef.current = false;
       initialFilesTriggeredRef.current = false;
