@@ -196,12 +196,18 @@ export async function runResumeSession(
     if (controller.signal.aborted) return;
 
     const messages: SessionData['messages'] = (historyResponse.messages ?? [])
-      .filter((msg) => !isProjectInitHiddenOnlyMessage(msg))
+      .filter(
+        (msg) =>
+          !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization'
+      )
       .map(historyMessageToChatMessage);
 
+    // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
+    const resolvedJourneyId =
+      journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
-      journeyId,
+      journeyId: resolvedJourneyId,
       projectId: resolvedProjectId,
       title: sessionResponse?.title ?? null,
       messages,

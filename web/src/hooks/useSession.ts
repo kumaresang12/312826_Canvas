@@ -703,7 +703,8 @@ export const useSession = (): UseSessionReturn => {
     });
   }, [session?.sessionId, session?.projectId, session?.journeyId]);
 
-  // Sync journey_title into store for app-canvas__doc-tab-title: prefer session.title (API), then ConversationTitle from messages
+  // Sync journey_title into store for app-canvas__doc-tab-title: prefer session.title (API), then ConversationTitle from messages.
+  // Do not overwrite with null when session exists (stream may have set title before message with metadata was appended).
   useEffect(() => {
     const setConversationTitle = useConversationTitleStore.getState().setConversationTitle;
     if (!session) {
@@ -713,7 +714,10 @@ export const useSession = (): UseSessionReturn => {
     const journeyTitle =
       (typeof session.title === 'string' && session.title.trim()) ? session.title.trim()
         : getConversationTitleFromSessionMessages(session.messages);
-    setConversationTitle(journeyTitle);
+    if (journeyTitle != null && journeyTitle !== '') {
+      setConversationTitle(journeyTitle);
+    }
+    // When journeyTitle is null/empty but session exists, leave existing store value (set by stream) unchanged
   }, [session?.sessionId, session?.title, session?.messages]);
 
   // Debounced persistence function for streaming updates

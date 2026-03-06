@@ -171,6 +171,8 @@ function FitViewAfterLoad({
             const x = (containerWidth - contentWidthScreen) / 2 - minX * zoom;
             const y = viewportTop;
             setViewport({ x, y, zoom });
+            lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+            lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
           } else {
             const layoutSignature = `${nodeCount},${phaseCount},${phaseRightmost},${maxPhaseHeight},${isStepConfigOpen}`;
             if (layoutSignature !== lastFittedLayoutRef.current) {
@@ -202,6 +204,8 @@ function FitViewAfterLoad({
             y: viewportTop,
             zoom: 1,
           });
+          lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+          lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
         }
       } else {
         if (phaseCount === 0) hasAlignedPhasesRef.current = false;
@@ -232,6 +236,8 @@ function FitViewAfterLoad({
             const x = (cw - contentW) / 2 - minX * zoom;
             const y = INITIAL_VIEW_PADDING - minY * zoom;
             setViewport({ x, y, zoom });
+            lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+            lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
           } else {
             const layoutSignature = `${nodeCount},0,0,0,${isStepConfigOpen}`;
             if (layoutSignature !== lastFittedLayoutRef.current) {
@@ -244,6 +250,8 @@ function FitViewAfterLoad({
           lastFittedLayoutRef.current = '';
           lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
           setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
+          lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+          lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
         }
       }
     }, 100);
@@ -365,9 +373,18 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
-  const [nodes, setNodes] = useState<Node[]>([]);
-  const [edges, setEdges] = useState<ReturnType<typeof strategyFlowToReactFlow>['edges']>([]);
-  const [phaseBackgrounds, setPhaseBackgrounds] = useState<PhaseBackgroundItem[]>([]);
+  // Single state so we can update nodes/edges/phaseBackgrounds in one commit and avoid flicker on metadata updates.
+  type FlowState = {
+    nodes: Node[];
+    edges: ReturnType<typeof strategyFlowToReactFlow>['edges'];
+    phaseBackgrounds: PhaseBackgroundItem[];
+  };
+  const [flowState, setFlowState] = useState<FlowState>({
+    nodes: [],
+    edges: [],
+    phaseBackgrounds: [],
+  });
+  const { nodes, edges, phaseBackgrounds } = flowState;
   const doc = storeDocument;
   const completedStepKeys = React.useMemo(() => new Set(completedSteps), [completedSteps]);
   /** Key by layout structure so metadata-only doc updates don't remount ReactFlow (avoids flicker). */
@@ -487,14 +504,16 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   useEffect(() => {
     if (!doc) {
       prevFlowLayoutKeyRef.current = 'empty';
-      setNodes([]);
-      setEdges([]);
-      setPhaseBackgrounds([]);
+      setFlowState({ nodes: [], edges: [], phaseBackgrounds: [] });
       return;
     }
     const layoutKey = flowLayoutKey;
     const structureUnchanged = layoutKey === prevFlowLayoutKeyRef.current && layoutKey !== 'empty';
-
+    prevFlowLayoutKeyRef.current = layoutKey;
+    // When only metadata changed (same structure), skip clear so we update in place without flicker.
+    if (!structureUnchanged) {
+      setFlowState({ nodes: [], edges: [], phaseBackgrounds: [] });
+    }
     const result = strategyFlowToReactFlow(doc, {
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
@@ -523,15 +542,6 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       nextEdges = fallbackEdges;
     }
 
-    // When only metadata/emit changed (same structure), update in place so viewport is not reset.
-    if (!structureUnchanged) {
-      setNodes([]);
-      setEdges([]);
-      setPhaseBackgrounds([]);
-    }
-    prevFlowLayoutKeyRef.current = layoutKey;
-
-    setPhaseBackgrounds(nextPhaseBackgrounds ?? []);
     const nodesWithHandlers = nextNodes.map((n) => {
       if (n.type === 'stepNode') {
         return {
@@ -545,14 +555,17 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           },
         };
       }
-      // Preserve Start and Finish nodes as prefix/postfix (fresh ref so React Flow picks them up)
       if (n.type === 'startNode' || n.type === 'finishNode') {
         return { ...n };
       }
       return n;
     });
-    setNodes(nodesWithHandlers);
-    setEdges(nextEdges ?? []);
+    // Single update so nodes/edges/phaseBackgrounds commit together — prevents flicker on metadata re-render.
+    setFlowState({
+      nodes: nodesWithHandlers,
+      edges: nextEdges ?? [],
+      phaseBackgrounds: nextPhaseBackgrounds ?? [],
+    });
   }, [
     doc,
     flowLayoutKey,
@@ -570,12 +583,15 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     const prev = prevActiveStepIdRef.current;
     prevActiveStepIdRef.current = activeStepId;
     if (prev !== undefined && activeStepId === undefined) {
-      setNodes((prevNodes) => prevNodes.map((n) => ({ ...n, selected: false })));
+      setFlowState((prevState) => ({
+        ...prevState,
+        nodes: prevState.nodes.map((n) => ({ ...n, selected: false })),
+      }));
     }
   }, [activeStepId]);
 
   const onNodesChange = useCallback((changes: NodeChange[]) => {
-    setNodes((prev) => applyNodeChanges(changes, prev));
+    setFlowState((prev) => ({ ...prev, nodes: applyNodeChanges(changes, prev.nodes) }));
   }, []);
 
   const onNodeDragStop = useCallback(
@@ -656,7 +672,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
           targetParentStepId,
           targetIndex
         );
-        updateDocument(() => nextDoc);
+        updateDocument((_prev) => nextDoc);
       } catch {
         // Move invalid; doc unchanged, effect will reset nodes
       }

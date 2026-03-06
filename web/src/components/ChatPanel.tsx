@@ -462,9 +462,40 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
   const isToolLockActive = activeToolLock?.toolName === 'generate_ppt';
 
+  /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
+  const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
+    if (message.role !== 'assistant') return false;
+    const hasVisibleText =
+      ((message.content ?? '').trim().length > 0) ||
+      (message.parts?.some(
+        (p) => p.type === 'text' && (typeof p.value === 'string' && p.value.trim().length > 0)
+      ) ?? false);
+    if (hasVisibleText) return false;
+    const metadataParts =
+      message.parts?.filter(
+        (p): p is typeof p & { type: 'metadata' } => p.type === 'metadata'
+      ) ?? [];
+    if (metadataParts.length === 0) return false;
+    for (const p of metadataParts) {
+      const meta = p.value as { fields?: Array<{ id?: string; name?: string; type?: string }> };
+      const fields = meta?.fields;
+      if (!Array.isArray(fields) || fields.length !== 1) return false;
+      const f = fields[0];
+      const isHidden = f.type === 'hidden' || f.type === 'HIDDEN';
+      const isProjectInit = f.id === 'ProjectInit' || f.name === 'ProjectInit';
+      if (!isHidden || !isProjectInit) return false;
+    }
+    return true;
+  };
+
   // Helper function to determine if reactions should be shown
   const shouldShowReactions = (message: ChatMessage): boolean => {
     if (message.role !== 'assistant') {
+      return false;
+    }
+
+    // No reaction bar for project-init-only messages (save project: no visible content, opens step config)
+    if (isProjectInitOnlyMessage(message)) {
       return false;
     }
 

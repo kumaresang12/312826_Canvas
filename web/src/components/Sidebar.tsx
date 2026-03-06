@@ -520,7 +520,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           transition-all duration-[var(--transition-base)] ease-in-out 
           hover:bg-[#1A2842] hover:text-[var(--color-text-primary)] hover:shadow-lg
           opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto
-          -right-[var(--size-sidebar-collapse-offset)]
+          ${isCollapsed ? '-right-[var(--size-sidebar-collapse-offset)]' : 'right-[var(--spacing-xs)]'}
         `}
         onClick={handleToggle}
         aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -529,7 +529,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           src="/images/side-navbar-arrow.svg"
           alt=""
           aria-hidden
-          className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? 'scale-x-[-1]' : ''}`}
+          className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? '' : 'scale-x-[-1]'}`}
         />
       </button>
     </div>

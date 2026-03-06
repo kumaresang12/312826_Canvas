@@ -283,6 +283,7 @@ const AppShellInner: React.FC = () => {
             onRetry={retry}
             onFullscreenToggle={handleFullscreenToggle}
             canvasState={session?.canvasState}
+            sessionTitle={session?.title ?? undefined}
             sessionJourneyId={session?.journeyId}
             sessionProjectId={session?.projectId}
           />
