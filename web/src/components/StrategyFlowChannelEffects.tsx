@@ -3,14 +3,12 @@ import React, { useEffect } from 'react';
 
 import strategyFlowJson from '../data/journey-flow.json';
 import { MOCK_DRAFTS_API_RESPONSE } from '../data/mockDraftsApiResponse';
-import { mockJourneyDraftWithPhases } from '../data/mockJourneyDraftWithPhases';
+import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
 } from '../utils/journeyFlowTypes';
-
-import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 
 /** Validated journey-flow.json as default for console helper. */
 const defaultStrategyFlowDoc = parseAndValidateStrategyFlow(
@@ -21,7 +19,6 @@ declare global {
   interface Window {
     loadStrategyFlowToCanvas?: (doc?: StrategyFlowDocument) => void;
     STRATEGY_FLOW_JSON?: StrategyFlowDocument;
-    loadMockJourneyDraft?: () => void;
   }
 }
 
@@ -53,23 +50,9 @@ export const StrategyFlowChannelEffects: React.FC<{ children: ReactNode }> = ({ 
       }
     };
 
-    if (import.meta.env.DEV) {
-      window.loadMockJourneyDraft = () => {
-        const normalized = normalizeStrategyFlowDocument(mockJourneyDraftWithPhases);
-        const validated = parseAndValidateStrategyFlow(normalized);
-        if (validated) {
-          setDocument(validated);
-          console.info('[loadMockJourneyDraft] Loaded mock draft with phases into canvas.');
-        } else {
-          console.warn('[loadMockJourneyDraft] Mock document failed validation.');
-        }
-      };
-    }
-
     return () => {
       delete window.loadStrategyFlowToCanvas;
       delete window.STRATEGY_FLOW_JSON;
-      if (import.meta.env.DEV) delete window.loadMockJourneyDraft;
     };
   }, [setDocument]);
 

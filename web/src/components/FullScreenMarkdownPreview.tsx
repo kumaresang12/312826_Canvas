@@ -1,0 +1,632 @@
+import 'github-markdown-css/github-markdown.css';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import ReactMarkdown from 'react-markdown';
+import rehypeSanitize from 'rehype-sanitize';
+import rehypeSlug from 'rehype-slug';
+import remarkGfm from 'remark-gfm';
+
+import type { VisualizationApiResponse } from '../api/session-api';
+import { useGetAgentPreviewInMarkdown } from '../api/session-api';
+import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores';
+import '../styles/FullScreenMarkdownPreview.scss';
+import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
+
+// ─── Types ────────────────────────────────────────────────────────────────────
+
+interface Heading {
+  id: string;
+  text: string;
+  level: number;
+}
+
+type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function getMarkdownFromPreviewResponse(
+  response: VisualizationApiResponse | null | undefined
+): string {
+  if (!response || typeof response !== 'object') return '';
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+
+  const fromData =
+    (data?.visualization_output as string) ??
+    (data?.markdown as string) ??
+    (data?.content as string) ??
+    (data?.output as string);
+  if (typeof fromData === 'string' && fromData.length > 0) return fromData;
+
+  const result = raw?.result as Record<string, unknown> | undefined;
+  const fromRaw =
+    (raw?.visualization_output as string) ??
+    (raw?.markdown as string) ??
+    (raw?.content as string) ??
+    (raw?.output as string) ??
+    (raw?.step_output as string) ??
+    (result?.output as string);
+  if (typeof fromRaw === 'string' && fromRaw.length > 0) return fromRaw;
+
+  const fromRoot =
+    (response as Record<string, unknown>)?.visualization_output ??
+    (response as Record<string, unknown>)?.markdown ??
+    (response as Record<string, unknown>)?.content;
+  if (typeof fromRoot === 'string' && fromRoot.length > 0) return fromRoot;
+
+  return '';
+}
+
+function resolveStepUuid(
+  step: StrategyFlowStep,
+  stepUuidByStepKey: Record<string, string>
+): string | null {
+  if (step.stepUuid) return step.stepUuid;
+  const index = (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
+  if (index != null) {
+    const key = `step-${index}`;
+    return stepUuidByStepKey[key] ?? null;
+  }
+  return null;
+}
+
+function getStepStatus(
+  step: StrategyFlowStep,
+  completedSteps: string[],
+  startedSteps: string[],
+  currentStepId: string | null,
+  stepUuidByStepKey: Record<string, string>
+): StepStatus {
+  if (step.status === 'error' || step.status === 'failed') return 'error';
+
+  const index = (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
+  if (index != null) {
+    const key = `step-${index}`;
+    if (completedSteps.includes(key)) return 'completed';
+    if (startedSteps.includes(key)) return 'in_progress';
+  }
+
+  const uuid = resolveStepUuid(step, stepUuidByStepKey);
+  if (uuid) {
+    if (completedSteps.includes(uuid)) return 'completed';
+    if (startedSteps.includes(uuid) || uuid === currentStepId) return 'in_progress';
+  }
+
+  if (step.id === currentStepId) return 'in_progress';
+  return 'default';
+}
+
+const WarningIcon = () => (
+  <svg
+    width="18"
+    height="18"
+    viewBox="0 0 18 18"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden
+  >
+    <g clipPath="url(#clip0_fmp_warn)">
+      <path
+        d="M9 6.00006L9 9.00006M9 12.0001L8.9925 12.0001M15.75 12.044L15.75 5.95614C15.75 5.69916 15.75 5.57067 15.7121 5.45607C15.6786 5.35469 15.6239 5.26163 15.5515 5.18311C15.4697 5.09436 15.3574 5.03196 15.1328 4.90715L9.58277 1.82382C9.37007 1.70565 9.26372 1.64657 9.15109 1.62341C9.05141 1.6029 8.9486 1.6029 8.84891 1.62341C8.73629 1.64657 8.62993 1.70565 8.41723 1.82382L2.86723 4.90715C2.64259 5.03196 2.53027 5.09436 2.44848 5.18311C2.37612 5.26163 2.32136 5.35469 2.28786 5.45607C2.25 5.57067 2.25 5.69916 2.25 5.95614L2.25 12.044C2.25 12.301 2.25 12.4294 2.28786 12.544C2.32136 12.6454 2.37612 12.7385 2.44848 12.817C2.53027 12.9058 2.64259 12.9682 2.86723 13.093L8.41723 16.1763C8.62993 16.2945 8.73628 16.3535 8.84891 16.3767C8.9486 16.3972 9.05141 16.3972 9.15109 16.3767C9.26372 16.3535 9.37007 16.2945 9.58277 16.1763L15.1328 13.093C15.3574 12.9682 15.4697 12.9058 15.5515 12.817C15.6239 12.7385 15.6786 12.6454 15.7121 12.544C15.75 12.4294 15.75 12.301 15.75 12.044Z"
+        stroke="#D9A439"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </g>
+    <defs>
+      <clipPath id="clip0_fmp_warn">
+        <rect width="18" height="18" fill="white" transform="translate(18 18) rotate(-180)" />
+      </clipPath>
+    </defs>
+  </svg>
+);
+
+// ─── Component ────────────────────────────────────────────────────────────────
+
+export interface FullScreenMarkdownPreviewProps {
+  onClose: () => void;
+}
+
+const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ onClose }) => {
+  const { document: journeyDocument } = useStrategyFlowStore();
+  const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
+  const { activeStepId } = useRightPanel();
+
+  // ── Initial step: prefer the step that was active on the canvas ────────────
+  const initialStepId = useMemo(() => {
+    if (!journeyDocument) return null;
+    if (activeStepId && journeyDocument.steps.some((s) => s.id === activeStepId)) {
+      return activeStepId;
+    }
+    if (currentStepId && journeyDocument.steps.some((s) => s.id === currentStepId)) {
+      return currentStepId;
+    }
+    return journeyDocument.steps[0]?.id ?? null;
+  }, []); // intentionally only on mount
+
+  const [selectedStepId, setSelectedStepId] = useState<string | null>(initialStepId);
+
+  // ── Initially expand the phase that contains the selected step ─────────────
+  const [expandedPhaseIds, setExpandedPhaseIds] = useState<Set<string>>(() => {
+    if (!journeyDocument || !initialStepId) return new Set<string>();
+    const step = journeyDocument.steps.find((s) => s.id === initialStepId);
+    return step ? new Set([step.phaseId]) : new Set<string>();
+  });
+
+  // ── Markdown fetch state ───────────────────────────────────────────────────
+  const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [isFetching, setIsFetching] = useState(false);
+  const [noPreview, setNoPreview] = useState(false);
+  const lastFetchedUuidRef = useRef<string | null>(null);
+
+  // ── Heading / scroll-spy state ─────────────────────────────────────────────
+  const [headings, setHeadings] = useState<Heading[]>([]);
+  const [activeHeadingId, setActiveHeadingId] = useState<string>('');
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  const getAgentPreviewInMarkdown = useGetAgentPreviewInMarkdown();
+
+  // ── Resolve UUID for the selected step (used for API call) ─────────────────
+  const selectedStepUuid = useMemo(() => {
+    if (!journeyDocument || !selectedStepId) return null;
+    const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
+    if (!step) return null;
+    return resolveStepUuid(step, stepUuidByStepKey);
+  }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
+
+  const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
+
+  // ── Clear content when step changes ───────────────────────────────────────
+  useEffect(() => {
+    _setApiMarkdown(null);
+    setHeadings([]);
+    setActiveHeadingId('');
+    setNoPreview(false);
+    setFetchError(null);
+    lastFetchedUuidRef.current = null;
+  }, [selectedStepId]);
+
+  // ── Fetch markdown when UUID is resolved ───────────────────────────────────
+  useEffect(() => {
+    if (!selectedStepUuid) return;
+    // Dedup: skip if already fetched this UUID and have a result
+    if (
+      lastFetchedUuidRef.current === selectedStepUuid &&
+      (apiMarkdown || noPreview || fetchError)
+    ) {
+      return;
+    }
+    lastFetchedUuidRef.current = selectedStepUuid;
+
+    const fetchData = async () => {
+      try {
+        setIsFetching(true);
+        setFetchError(null);
+        setNoPreview(false);
+        const markdown = await getAgentPreviewInMarkdown(selectedStepUuid);
+        _setApiMarkdown(markdown);
+        const content = getMarkdownFromPreviewResponse(markdown);
+        if (!content || content.trim().length === 0) {
+          setNoPreview(true);
+        }
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Unable to load markdown';
+        if (message.toLowerCase().includes('no markdown visualization')) {
+          setNoPreview(true);
+          setFetchError(null);
+        } else {
+          setFetchError(message);
+        }
+      } finally {
+        setIsFetching(false);
+      }
+    };
+    void fetchData();
+  }, [selectedStepUuid, getAgentPreviewInMarkdown]);
+
+  // ── Collect headings after content renders ─────────────────────────────────
+  const collectHeadings = useCallback(() => {
+    if (!contentRef.current) return;
+    const elements =
+      contentRef.current.querySelectorAll<HTMLHeadingElement>('h1[id], h2[id], h3[id]');
+    const newHeadings: Heading[] = [];
+    elements.forEach((elem) => {
+      newHeadings.push({
+        id: elem.id,
+        text: elem.textContent || '',
+        level: Number(elem.tagName.substring(1)),
+      });
+    });
+    setHeadings(newHeadings);
+  }, []);
+
+  useEffect(() => {
+    collectHeadings();
+  }, [apiMarkdown, collectHeadings]);
+
+  // ── Scroll spy ─────────────────────────────────────────────────────────────
+  useEffect(() => {
+    const container = contentRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      const scrollPosition = container.scrollTop + 100;
+      const isNearBottom =
+        container.scrollTop + container.clientHeight >= container.scrollHeight - 20;
+
+      let currentId = '';
+      for (const heading of headings) {
+        const elem = document.getElementById(heading.id);
+        if (elem && elem.offsetTop <= scrollPosition) {
+          currentId = heading.id;
+        }
+      }
+      if (isNearBottom && headings.length > 0) {
+        currentId = headings[headings.length - 1].id;
+      }
+      if (currentId !== activeHeadingId) {
+        setActiveHeadingId(currentId);
+      }
+    };
+
+    container.addEventListener('scroll', handleScroll);
+    return () => container.removeEventListener('scroll', handleScroll);
+  }, [headings, activeHeadingId]);
+
+  const scrollToHeading = (id: string) => {
+    const container = contentRef.current;
+    const elem = document.getElementById(id);
+    if (container && elem) {
+      const relativeTop =
+        elem.getBoundingClientRect().top -
+        container.getBoundingClientRect().top +
+        container.scrollTop;
+      container.scrollTo({ top: relativeTop - 20, behavior: 'smooth' });
+    }
+  };
+
+  // ── Phase accordion toggle ─────────────────────────────────────────────────
+  const togglePhase = useCallback((phaseId: string) => {
+    setExpandedPhaseIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(phaseId)) {
+        next.delete(phaseId);
+      } else {
+        next.add(phaseId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleStepSelect = useCallback((stepId: string) => {
+    setSelectedStepId(stepId);
+  }, []);
+
+  // ── Derived data ───────────────────────────────────────────────────────────
+  const phases: StrategyFlowPhase[] = useMemo(
+    () => [...(journeyDocument?.phases ?? [])].sort((a, b) => a.order - b.order),
+    [journeyDocument]
+  );
+
+  const stepsByPhaseId = useMemo(() => {
+    const map: Record<string, StrategyFlowStep[]> = {};
+    for (const step of journeyDocument?.steps ?? []) {
+      if (!map[step.phaseId]) map[step.phaseId] = [];
+      map[step.phaseId].push(step);
+    }
+    for (const arr of Object.values(map)) {
+      arr.sort((a, b) => a.order - b.order);
+    }
+    return map;
+  }, [journeyDocument]);
+
+  // ── Header badge — dynamic based on selected step status ────────────────────
+  const selectedStepStatus = useMemo<StepStatus>(() => {
+    if (!journeyDocument || !selectedStepId) return 'default';
+    const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
+    if (!step) return 'default';
+    return getStepStatus(step, completedSteps, startedSteps, currentStepId, stepUuidByStepKey);
+  }, [
+    journeyDocument,
+    selectedStepId,
+    completedSteps,
+    startedSteps,
+    currentStepId,
+    stepUuidByStepKey,
+  ]);
+
+  const workflowTitle = journeyDocument?.workflow?.title ?? 'Preview';
+
+  const badgeLabel =
+    selectedStepStatus === 'completed'
+      ? 'Completed'
+      : selectedStepStatus === 'in_progress'
+        ? 'In Progress'
+        : selectedStepStatus === 'error'
+          ? 'Error'
+          : 'Not Started';
+
+  // ── Render ─────────────────────────────────────────────────────────────────
+  return (
+    <div className="fmp-container">
+      {/* ── Header ──────────────────────────────────────────────────────── */}
+      <header className="fmp-header">
+        <span className="fmp-header-title">{workflowTitle}</span>
+        <div className="fmp-header-actions">
+          <span className={`fmp-status-badge fmp-status-badge--${selectedStepStatus}`}>
+            {badgeLabel}
+            <svg
+              width="12"
+              height="12"
+              viewBox="0 0 12 12"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden
+            >
+              <path
+                d="M3 4.5L6 7.5L9 4.5"
+                stroke="currentColor"
+                strokeWidth="1.2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </span>
+          <button type="button" className="fmp-icon-btn" aria-label="Expand preview">
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden
+            >
+              <path
+                d="M10 2H14M14 2V6M14 2L9 7M6 14H2M2 14V10M2 14L7 9"
+                stroke="currentColor"
+                strokeWidth="1.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+          <button
+            type="button"
+            className="fmp-icon-btn"
+            onClick={onClose}
+            aria-label="Close preview"
+          >
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 16 16"
+              fill="none"
+              xmlns="http://www.w3.org/2000/svg"
+              aria-hidden
+            >
+              <path
+                d="M12 4L4 12M4 4L12 12"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      {/* ── Body ────────────────────────────────────────────────────────── */}
+      <div className="fmp-body">
+        {/* ── Sidebar ─────────────────────────────────────────────────── */}
+        <aside className="fmp-sidebar" aria-label="Journey phases and steps">
+          {phases.map((phase) => {
+            const isExpanded = expandedPhaseIds.has(phase.id);
+            const phaseSteps = stepsByPhaseId[phase.id] ?? [];
+
+            return (
+              <div key={phase.id} className="fmp-phase-section">
+                <button
+                  type="button"
+                  className="fmp-phase-header"
+                  onClick={() => togglePhase(phase.id)}
+                  aria-expanded={isExpanded}
+                >
+                  <span className="fmp-phase-title">{phase.title}</span>
+                  <svg
+                    className={`fmp-phase-chevron${isExpanded ? ' fmp-phase-chevron--open' : ''}`}
+                    viewBox="0 0 16 16"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    aria-hidden
+                  >
+                    <path
+                      d="M4 6L8 10L12 6"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+
+                {isExpanded && phaseSteps.length > 0 && (
+                  <ul className="fmp-steps-list" role="list">
+                    {phaseSteps.map((step) => {
+                      const status = getStepStatus(
+                        step,
+                        completedSteps,
+                        startedSteps,
+                        currentStepId,
+                        stepUuidByStepKey
+                      );
+                      const isActive = selectedStepId === step.id;
+
+                      return (
+                        <li key={step.id} className={`fmp-step-row fmp-step-row--${status}`}>
+                          {/* Connector line — spans only alongside the TOC items when active */}
+                          {isActive && headings.length > 0 && (
+                            <div className={`fmp-step-connector fmp-step-connector--${status}`} />
+                          )}
+
+                          <button
+                            type="button"
+                            className={`fmp-step-item${isActive ? ' fmp-step-item--active' : ''}`}
+                            onClick={() => handleStepSelect(step.id)}
+                            aria-current={isActive ? 'true' : undefined}
+                          >
+                            <div className="fmp-step-icon-wrapper">
+                              {status === 'completed' ? (
+                                <svg
+                                  className="fmp-status-icon"
+                                  viewBox="0 0 16 16"
+                                  fill="none"
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  aria-label="completed"
+                                >
+                                  <circle cx="8" cy="8" r="7" fill="#22C55E" />
+                                </svg>
+                              ) : (
+                                <svg
+                                  className="fmp-status-icon"
+                                  viewBox="0 0 16 16"
+                                  fill="none"
+                                  xmlns="http://www.w3.org/2000/svg"
+                                  aria-label={status.replace('_', ' ')}
+                                >
+                                  <circle
+                                    cx="8"
+                                    cy="8"
+                                    r="7"
+                                    fill={
+                                      status === 'in_progress'
+                                        ? '#F59E0B'
+                                        : status === 'error'
+                                          ? '#EF4444'
+                                          : '#9CA3AF'
+                                    }
+                                  />
+                                  <rect
+                                    x="7.25"
+                                    y="4"
+                                    width="1.5"
+                                    height="5"
+                                    rx="0.75"
+                                    fill="white"
+                                  />
+                                  <circle cx="8" cy="11.5" r="1" fill="white" />
+                                </svg>
+                              )}
+                            </div>
+                            <span className="fmp-step-title">{step.title}</span>
+                            {isActive && (
+                              <svg
+                                className="fmp-step-arrow"
+                                viewBox="0 0 16 16"
+                                fill="none"
+                                xmlns="http://www.w3.org/2000/svg"
+                                aria-hidden
+                              >
+                                <path
+                                  d="M3.33325 7.9601H12.6666M12.6666 7.9601L9.33325 4.98047M12.6666 7.9601L9.33325 10.9397"
+                                  stroke="#74777A"
+                                  strokeWidth="1.2"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                            )}
+                          </button>
+
+                          {/* TOC headings inline under the active step */}
+                          {isActive && headings.length > 0 && (
+                            <ul className="fmp-toc-items" role="list">
+                              {headings.map(({ id, text, level }) => {
+                                const isActiveHeading = id === activeHeadingId;
+                                return (
+                                  <li
+                                    key={id}
+                                    className={`fmp-toc-list-item${level === 1 ? ' fmp-toc-list-item--h1' : ''}`}
+                                  >
+                                    <button
+                                      type="button"
+                                      className={`fmp-toc-sub-item${isActiveHeading ? ' fmp-toc-sub-item--active' : ''}`}
+                                      onClick={() => scrollToHeading(id)}
+                                    >
+                                      <span className="fmp-toc-sub-item__text">{text}</span>
+                                      {isActiveHeading && (
+                                        <svg
+                                          className="fmp-toc-sub-item__arrow"
+                                          width="14"
+                                          height="14"
+                                          viewBox="0 0 16 16"
+                                          fill="none"
+                                          xmlns="http://www.w3.org/2000/svg"
+                                          aria-hidden
+                                        >
+                                          <path
+                                            d="M3.33325 7.9601H12.6666M12.6666 7.9601L9.33325 4.98047M12.6666 7.9601L9.33325 10.9397"
+                                            stroke="#74777A"
+                                            strokeWidth="1.2"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                          />
+                                        </svg>
+                                      )}
+                                    </button>
+                                  </li>
+                                );
+                              })}
+                            </ul>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            );
+          })}
+        </aside>
+
+        {/* ── Main markdown content ────────────────────────────────────── */}
+        <main
+          ref={contentRef}
+          className="fmp-content markdown-body md-preview-markdown"
+          aria-label="Step markdown preview"
+        >
+          {isFetching ? (
+            <div className="fmp-loading">Loading markdown…</div>
+          ) : fetchError ? (
+            <div className="fmp-state-error">
+              <h4>Markdown failed</h4>
+              <p>{fetchError}</p>
+              <small>Select another step or try again later.</small>
+            </div>
+          ) : noPreview || !apiMarkdown ? (
+            <div className="fmp-state-container">
+              <div className="fmp-state-card">
+                <span aria-hidden>
+                  <WarningIcon />
+                </span>
+                <span>
+                  {selectedStepId
+                    ? 'No preview found for this step'
+                    : 'Select a step to view its preview'}
+                </span>
+              </div>
+            </div>
+          ) : (
+            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeSlug]}>
+              {markdownContent}
+            </ReactMarkdown>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+};
+
+export default FullScreenMarkdownPreview;
