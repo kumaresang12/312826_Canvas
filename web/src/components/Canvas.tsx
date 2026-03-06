@@ -76,7 +76,7 @@ const Canvas: React.FC<CanvasProps> = ({
     | null
   >(null);
   const { document: journeyDocument } = useStrategyFlowStore();
-  // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
+  // journey_title for app-canvas__doc-tab-title: from draft workflow.title, session.title, or ConversationTitle in messages
   const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
   const { resetProgress } = useStepProgress();
 
@@ -231,7 +231,7 @@ const Canvas: React.FC<CanvasProps> = ({
     return () => window.removeEventListener('llm-system-event', handler);
   }, [getJourneyDetails, loadStrategyFlowFromChat, setDocumentFreeze, sessionProjectId]);
 
-  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids), load draft once
+  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids), load draft once and set tab title only from real journey_title
   const draftLoadedForJourneyIdRef = useRef<string | null>(null);
   useEffect(() => {
     if (!sessionJourneyId) {
@@ -243,7 +243,21 @@ const Canvas: React.FC<CanvasProps> = ({
     getJourneyDetails(sessionJourneyId, sessionProjectId)
       .then((doc) => {
         const parsed = parseAndValidateStrategyFlow(doc);
-        if (parsed) loadStrategyFlowFromChat(parsed);
+        if (parsed) {
+          loadStrategyFlowFromChat(parsed);
+          // Set app-canvas__doc-tab-title only when draft has a real journey_title (not generic workflow placeholder)
+          const raw = typeof parsed.workflow?.title === 'string' ? parsed.workflow.title.trim() : '';
+          const genericWorkflowTitles = new Set([
+            'strategy',
+            'workflow',
+            'journey initializing...',
+          ]);
+          const isRealJourneyTitle =
+            raw.length > 0 && !genericWorkflowTitles.has(raw.toLowerCase());
+          if (isRealJourneyTitle) {
+            useConversationTitleStore.getState().setConversationTitle(raw);
+          }
+        }
       })
       .catch((err) => {
         console.warn('[Canvas] Failed to load journey draft for session:', err);
@@ -409,10 +423,12 @@ const Canvas: React.FC<CanvasProps> = ({
             <div className="app-canvas__tab-bar">
               <div className="app-canvas__doc-tabs" role="tablist" aria-label="Document tabs">
                 {docTabs.map((tab) => {
-                  const tabDisplayTitle =
+                  // Bind journey_title to app-canvas__doc-tab-title for the default tab
+                  const journeyTitle =
                     tab.id === 'default' && conversationTitle != null && conversationTitle !== ''
                       ? conversationTitle
-                      : tab.title;
+                      : null;
+                  const tabDisplayTitle = journeyTitle ?? tab.title;
                   return (
                     <div
                       key={tab.id}

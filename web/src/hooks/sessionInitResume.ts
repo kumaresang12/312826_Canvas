@@ -203,6 +203,7 @@ export async function runResumeSession(
       sessionId: sessionIdParam,
       journeyId,
       projectId: resolvedProjectId,
+      title: sessionResponse?.title ?? null,
       messages,
       canvasState: currentSession?.canvasState || null,
     };

@@ -9,6 +9,8 @@ export interface SessionData {
   sessionId: string;
   journeyId?: string;
   projectId?: string;
+  /** Journey/conversation title (e.g. from GET chat-session or draft); used for app-canvas__doc-tab-title. */
+  title?: string | null;
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;

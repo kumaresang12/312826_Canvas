@@ -64,6 +64,27 @@ export function stripConversationTitleFields(chunk: string): string {
   return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, '');
 }
 
+/**
+ * Get the conversation title from hydrated session messages (e.g. after resume).
+ * Scans metadata parts for a field with id "ConversationTitle"; returns the last occurrence so the most recent title wins.
+ */
+export function getConversationTitleFromSessionMessages(messages: ChatMessage[]): string | null {
+  if (!messages?.length) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const parts = messages[i].parts?.filter(
+      (p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata'
+    );
+    if (!parts?.length) continue;
+    for (const p of parts) {
+      const meta = p.value;
+      const field = meta?.fields?.find((f) => f.id === 'ConversationTitle');
+      const v = field?.value;
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+  }
+  return null;
+}
+
 // -----------------------------------------------------------------------------
 // History → ChatMessage
 // -----------------------------------------------------------------------------

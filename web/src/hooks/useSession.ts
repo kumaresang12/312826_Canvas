@@ -12,6 +12,7 @@ import {
 import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+import { useConversationTitleStore } from '../stores/conversationTitleStore';
 import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 
 import { useSSE, type SSEMessage } from './useSSE';
@@ -27,6 +28,7 @@ import {
   type SessionSSECompleteContext,
   type SessionStreamingContext,
 } from './sessionStreaming';
+import { getConversationTitleFromSessionMessages } from './sessionHelpers';
 import {
   createSessionUploadActions,
   type SessionUploadContext,
@@ -232,6 +234,19 @@ export const useSession = (): UseSessionReturn => {
       journeyId: session.journeyId ?? null,
     });
   }, [session?.sessionId, session?.projectId, session?.journeyId]);
+
+  // Sync journey_title into store for app-canvas__doc-tab-title: prefer session.title (API), then ConversationTitle from messages
+  useEffect(() => {
+    const setConversationTitle = useConversationTitleStore.getState().setConversationTitle;
+    if (!session) {
+      setConversationTitle(null);
+      return;
+    }
+    const journeyTitle =
+      (typeof session.title === 'string' && session.title.trim()) ? session.title.trim()
+        : getConversationTitleFromSessionMessages(session.messages);
+    setConversationTitle(journeyTitle);
+  }, [session?.sessionId, session?.title, session?.messages]);
 
   // Debounced persistence function for streaming updates
   // Persists session to localStorage with a delay to avoid blocking UI during streaming
