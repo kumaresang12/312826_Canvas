@@ -1058,15 +1058,32 @@ async def handleIHResponse(
     if chatResponse:
         remaining_content = chatResponse
 
-        # Pattern to match ```json...``` blocks
-        pattern = r"```json\s*.*?\s*```"
-        remaining_content = re.sub(
-            pattern, "", remaining_content, flags=re.DOTALL
-        ).strip()
+        # Remove all ```json...``` blocks using string operations
+        while True:
+            start = remaining_content.find("```json")
+            if start == -1:
+                break
+            end = remaining_content.find("```", start + 7)
+            if end == -1:
+                remaining_content = remaining_content[:start]
+                break
+            remaining_content = remaining_content[:start] + remaining_content[end + 3:]
+        remaining_content = remaining_content.strip()
 
-        remaining_content = re.sub(
-            r'\s*<!--\s*EXECUTION_PAYLOAD.*?-->', '', remaining_content, flags=re.DOTALL
-        ).strip()
+        # Strip EXECUTION_PAYLOAD comment blocks
+        while True:
+            start = remaining_content.find("<!-- EXECUTION_PAYLOAD")
+            if start == -1:
+                break
+            end = remaining_content.find("-->", start)
+            if end == -1:
+                remaining_content = remaining_content[:start]
+                break
+            actual_start = start
+            while actual_start > 0 and remaining_content[actual_start - 1] in " \t\r\n":
+                actual_start -= 1
+            remaining_content = remaining_content[:actual_start] + remaining_content[end + 3:]
+        remaining_content = remaining_content.strip()
 
         # Log remaining content if any
         if remaining_content:
@@ -1115,12 +1132,17 @@ async def handleIHResponse(
     # and the journey hasn't already been persisted by `agentic_metadata`.
     if journey_created_event_received and journeyJson and not journey_persisted:
         # Extract JSON content between ```json and ```
+        extracted_json = None
+        json_start = journeyJson.find("```json")
+        if json_start != -1:
+            content_start = json_start + 7
+            if content_start < len(journeyJson) and journeyJson[content_start] in ("\n", "\r"):
+                content_start += 1
+            json_end = journeyJson.find("```", content_start)
+            if json_end != -1:
+                extracted_json = journeyJson[content_start:json_end].strip()
 
-        json_pattern = r"```json\s*(.+?)\s*```"
-        json_match = re.search(json_pattern, journeyJson, re.DOTALL)
-
-        if json_match:
-            extracted_json = json_match.group(1).strip()
+        if extracted_json:
 
             # Log the journey JSON to conversation history and capture message_id
             try:
