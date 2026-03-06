@@ -1,5 +1,8 @@
 const EPSILON = 0.01;
 
+let isInitialized = false;
+let cleanupFn: (() => void) | null = null;
+
 function isWindowsPlatform(): boolean {
   if (typeof navigator === 'undefined') return false;
   return /win/i.test(navigator.userAgent);
@@ -14,10 +17,16 @@ function resetNormalization(root: HTMLElement): void {
 /**
  * Keeps the UI visually consistent across Windows OS display scales
  * by applying an inverse page scale based on devicePixelRatio.
+ * Returns a cleanup function to remove event listeners.
  */
-export function initializeOSScaleNormalization(): void {
+export function initializeOSScaleNormalization(): (() => void) | void {
   if (typeof window === 'undefined' || typeof document === 'undefined') {
     return;
+  }
+
+  // Prevent duplicate initialization during HMR / repeated bootstraps
+  if (isInitialized) {
+    return cleanupFn || undefined;
   }
 
   const root = document.documentElement;
@@ -45,4 +54,15 @@ export function initializeOSScaleNormalization(): void {
   applyNormalization();
   window.addEventListener('resize', applyNormalization, { passive: true });
   window.visualViewport?.addEventListener('resize', applyNormalization, { passive: true });
+
+  // Define cleanup function
+  cleanupFn = () => {
+    window.removeEventListener('resize', applyNormalization);
+    window.visualViewport?.removeEventListener('resize', applyNormalization);
+    isInitialized = false;
+    cleanupFn = null;
+  };
+
+  isInitialized = true;
+  return cleanupFn;
 }

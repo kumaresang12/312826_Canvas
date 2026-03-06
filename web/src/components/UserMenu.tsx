@@ -66,14 +66,14 @@ const UserMenu: React.FC<UserMenuProps> = ({
   return createPortal(
     <div
       ref={menuRef}
-      className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-card-width)] h-[var(--size-user-menu-card-height)] shadow-dropdown border border-[color:var(--color-border-light)]"
-      style={{ left: position.x, top: position.y }}
+      className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-card-width)] shadow-dropdown border border-[color:var(--color-border-light)]"
+      style={{ left: position.x, top: position.y, height: 'auto' }}
       role="menu"
       aria-label="User menu"
     >
       <div className="px-[var(--spacing-md)] py-[var(--spacing-md)] border-b border-b-[color:var(--color-border-light)]">
         <div className="flex items-center gap-[var(--spacing-sm)]">
-          <div className="relative flex items-center justify-center p-0 w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)] rounded-[var(--size-avatar-ring)] flex-shrink-0">
+          <div className="relative flex items-center justify-center p-0 w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)] rounded-full flex-shrink-0">
             <div
               className="p-[var(--size-hairline)] rounded-full border border-transparent box-border"
               style={{

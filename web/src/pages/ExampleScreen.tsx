@@ -161,7 +161,7 @@ const ExampleScreen: React.FC = () => {
 
         {/* Input Examples */}
         <div className="bg-bg-elevated border border-border-default rounded-lg p-spacing-24 mb-spacing-24\">
-          <h2 className="text-2xl font-semibold text-text-primary mb-spacing-16\">
+          <h2 className="text-2xl font-semibold text-text-primary mb-spacing-16">
             Using Reusable Input Component
           </h2>
 

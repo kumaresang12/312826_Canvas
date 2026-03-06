@@ -288,6 +288,15 @@
   --size-user-menu-width: 12rem;
   --size-user-menu-gap: 0.625rem;
   --size-user-menu-offset-y: 9.375rem;
+  --size-user-menu-card-width: 15rem;
+  --size-user-menu-card-height: auto;
+
+  /* Avatar sizing (used in both sidebar and user menu) */
+  --size-avatar-outer: 2.5rem;
+  --size-avatar-ring: 2.5rem;
+  --size-avatar-inner: 2rem;
+  --size-hairline: 1px;
+  --size-sidebar-avatar-collapsed-offset-y: 0.5rem;
 
   /* Chat-specific spacing (from Figma) */
   --spacing-chat-message-padding-x: 0.9375rem;
