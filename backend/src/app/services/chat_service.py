@@ -1064,6 +1064,10 @@ async def handleIHResponse(
             pattern, "", remaining_content, flags=re.DOTALL
         ).strip()
 
+        remaining_content = re.sub(
+            r'\s*<!--\s*EXECUTION_PAYLOAD.*?-->', '', remaining_content, flags=re.DOTALL
+        ).strip()
+
         # Log remaining content if any
         if remaining_content:
             # Store raw content — caller will stream it through the sanitizer LLM
