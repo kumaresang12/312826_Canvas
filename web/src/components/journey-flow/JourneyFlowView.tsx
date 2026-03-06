@@ -134,15 +134,11 @@ function FitViewAfterLoad({
           if (nodes.length > 0 && containerWidth > 0 && containerHeight > 0) {
             const topOffsetPx = getContentActionsBarHeight();
             const topPaddingPct = containerHeight * PHASES_TOP_PADDING_VH;
-            const viewportTop =
-              topOffsetPx + topPaddingPct + PHASES_VIEWPORT_TOP_PADDING_PX;
+            const viewportTop = topOffsetPx + topPaddingPct + PHASES_VIEWPORT_TOP_PADDING_PX;
             const xs = nodes.map((n) => n.position.x ?? 0);
             const minX = Math.min(...xs);
             const maxX = Math.max(
-              ...nodes.map(
-                (n) =>
-                  (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH)
-              )
+              ...nodes.map((n) => (n.position.x ?? 0) + (n.width ?? LINEAR_SLOT_WIDTH))
             );
             const minY = Math.min(...nodes.map((n) => n.position.y ?? 0));
             const maxY = Math.max(
@@ -159,13 +155,9 @@ function FitViewAfterLoad({
             const effectiveWidth = containerWidth * (1 - 2 * HORIZONTAL_MARGIN_RATIO);
             const zoomForWidth = effectiveWidth / Math.max(1, requiredWidth);
             const requiredHeight = Math.max(maxPhaseHeight, firstPhaseHeight, 1);
-            const availableHeight =
-              containerHeight - viewportTop - INITIAL_VIEW_PADDING;
+            const availableHeight = containerHeight - viewportTop - INITIAL_VIEW_PADDING;
             const zoomForHeight = availableHeight / Math.max(1, requiredHeight);
-            const zoom = Math.max(
-              0.25,
-              Math.min(1, zoomForWidth, zoomForHeight)
-            );
+            const zoom = Math.max(0.25, Math.min(1, zoomForWidth, zoomForHeight));
             // Even left/right space (center horizontally), flow placed at the top
             const contentWidthScreen = (maxX - minX) * zoom;
             const x = (containerWidth - contentWidthScreen) / 2 - minX * zoom;
@@ -218,15 +210,10 @@ function FitViewAfterLoad({
             const minX = Math.min(...nodesList.map((n) => n.position.x ?? 0));
             const minY = Math.min(...nodesList.map((n) => n.position.y ?? 0));
             const maxX = Math.max(
-              ...nodesList.map((n) => (n.position.x ?? 0) + (('width' in n && (n as any).width) || LINEAR_SLOT_WIDTH))
+              ...nodesList.map((n) => (n.position.x ?? 0) + (n.width ?? LINEAR_SLOT_WIDTH))
             );
-            const maxY = Math.max(
-              ...nodesList.map((n) => (n.position.y ?? 0) + (('height' in n && (n as any).height) || 100))
-            );
-            const layoutSignature = `${nodeCount},0,0,0,${isStepConfigOpen},${minX},${maxX},${minY},${maxY}`;
-            if (layoutSignature === lastFittedLayoutRef.current) return;
-            lastFittedLayoutRef.current = layoutSignature;
-            lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+           
+            const maxY = Math.max(...nodesList.map((n) => (n.position.y ?? 0) + (n.height ?? 100)));
 
             const flowW = maxX - minX + INITIAL_VIEW_PADDING * 2;
             const flowH = maxY - minY + INITIAL_VIEW_PADDING * 2;
@@ -238,20 +225,19 @@ function FitViewAfterLoad({
             setViewport({ x, y, zoom });
             lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
             lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
-          } else {
-            const layoutSignature = `${nodeCount},0,0,0,${isStepConfigOpen}`;
-            if (layoutSignature !== lastFittedLayoutRef.current) {
-              lastFittedLayoutRef.current = layoutSignature;
-              lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
+            const layoutSignature = `${nodeCount},0,0,0,${isStepConfigOpen},${minX},${maxX},${minY},${maxY}`;
+            if (layoutSignature === lastFittedLayoutRef.current) return;
+            lastFittedLayoutRef.current = layoutSignature;
+            lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
               setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
-            }
           }
-        } catch {
           lastFittedLayoutRef.current = '';
           lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
           setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
           lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
           lastFittedLayoutRef.current = `${flowLayoutKey}-${isStepConfigOpen}`;
+        } catch {
+          // Ignore viewport fit errors; keep previous viewport
         }
       }
     }, 100);
@@ -371,6 +357,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
+  /** Structure-based key: same step count, step ids, phase count => same key (metadata-only emit does not change it). */
 
   // Call all hooks unconditionally (Rules of Hooks). doc may be null until flow is loaded.
   // Single state so we can update nodes/edges/phaseBackgrounds in one commit and avoid flicker on metadata updates.
@@ -518,7 +505,8 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
     });
-    let { nodes: nextNodes, edges: nextEdges, phaseBackgrounds: nextPhaseBackgrounds } = result;
+    const { nodes: nextNodes, phaseBackgrounds: nextPhaseBackgrounds } = result;
+    let { edges: nextEdges } = result;
     // Ensure connecting edges are always present when we have multiple flow nodes (fixes intermittent
     // missing edges when document updates come from chat / journey events).
     const flowNodeTypes = new Set(['startNode', 'stepNode', 'finishNode']);
@@ -841,9 +829,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
             firstPhaseHeight={phaseBackgrounds[0]?.height}
             phaseRightmost={phaseRightmost}
             maxPhaseHeight={
-              phaseBackgrounds.length > 0
-                ? Math.max(...phaseBackgrounds.map((p) => p.height))
-                : 0
+              phaseBackgrounds.length > 0 ? Math.max(...phaseBackgrounds.map((p) => p.height)) : 0
             }
           />
           <Background
