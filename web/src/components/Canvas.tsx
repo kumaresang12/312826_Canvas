@@ -120,6 +120,9 @@ const Canvas: React.FC<CanvasProps> = ({
     (state: TabMetadataStore) => state.setProjectConfigOpen
   );
   const setStepConfig = useTabMetadataStore((state: TabMetadataStore) => state.setStepConfig);
+  const setCanvasDocument = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setCanvasDocument
+  );
   const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined
   );
@@ -392,12 +395,18 @@ const Canvas: React.FC<CanvasProps> = ({
         }
         const journeyId = meta.journey_id ?? meta.journeyId;
         const effectiveProjectId = meta.project_id ?? meta.projectId ?? sessionProjectId;
+        const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
 
         if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
           getJourneyDetails(journeyId, effectiveProjectId)
             .then((doc) => {
               const parsed = parseAndValidateStrategyFlow(doc);
-              if (parsed) loadStrategyFlowFromChat(parsed);
+              if (parsed) {
+                loadStrategyFlowFromChat(parsed);
+                if (targetChatSessionId) {
+                  setCanvasDocument(targetChatSessionId, parsed);
+                }
+              }
             })
             .catch((err) => {
               console.warn('[Canvas] llm-system-event: failed to fetch journey:', err);
@@ -427,6 +436,7 @@ const Canvas: React.FC<CanvasProps> = ({
     getJourneyDetails,
     loadStrategyFlowFromChat,
     setDocumentFreeze,
+    setCanvasDocument,
     sessionProjectId,
     activeChatSessionId,
   ]);

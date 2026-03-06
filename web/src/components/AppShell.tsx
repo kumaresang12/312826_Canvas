@@ -23,6 +23,7 @@ import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps'
 import {
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
+  type StrategyFlowDocument,
 } from '../utils/journeyFlowTypes';
 
 import { BackgroundGradient } from './BackgroundGradient';
@@ -38,7 +39,12 @@ import UserMenu from './UserMenu';
  * - When a message has structuredData.journeyEvent (journey_created / journey_updated with journeyId),
  *   triggers API to get journey details and then loads the result into the channel.
  */
-function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string) {
+function useEmitStrategyFlowFromChat(
+  messages: ChatMessage[],
+  projectId?: string,
+  chatSessionId?: string,
+  setCanvasDocumentForChat?: (chatId: string, doc: StrategyFlowDocument | null) => void
+) {
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
   const getJourneyDetails = useGetJourneyDetails();
   const lastEmittedMessageIdRef = useRef<string | null>(null);
@@ -60,6 +66,9 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string
         // channel then validates internally.
         const normalized = normalizeStrategyFlowDocument(strategyFlow);
         loadStrategyFlowFromChat(normalized);
+        if (chatSessionId && setCanvasDocumentForChat) {
+          setCanvasDocumentForChat(chatSessionId, normalized);
+        }
         break;
       }
 
@@ -68,6 +77,9 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string
         lastEmittedMessageIdRef.current = msg.id;
         const doc = stepsArrayToStrategyFlowDocument(steps);
         loadStrategyFlowFromChat(doc);
+        if (chatSessionId && setCanvasDocumentForChat) {
+          setCanvasDocumentForChat(chatSessionId, doc);
+        }
         break;
       }
 
@@ -79,6 +91,9 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string
             const parsed = parseAndValidateStrategyFlow(doc);
             if (parsed) {
               loadStrategyFlowFromChat(parsed);
+              if (chatSessionId && setCanvasDocumentForChat) {
+                setCanvasDocumentForChat(chatSessionId, parsed);
+              }
             }
           })
           .catch((err) => {
@@ -87,7 +102,14 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string
         break;
       }
     }
-  }, [messages, loadStrategyFlowFromChat, getJourneyDetails, projectId]);
+  }, [
+    messages,
+    loadStrategyFlowFromChat,
+    getJourneyDetails,
+    projectId,
+    chatSessionId,
+    setCanvasDocumentForChat,
+  ]);
 }
 
 /**
@@ -174,12 +196,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   useEffect(() => {
     if (!currentChatIDState) return;
+    if (isCreatingChatSession) return;
     if (isRestoringCanvasRef.current) {
       isRestoringCanvasRef.current = false;
       return;
     }
     setCanvasDocument(currentChatIDState, strategyFlowDocument ?? null);
-  }, [currentChatIDState, strategyFlowDocument, setCanvasDocument]);
+  }, [currentChatIDState, strategyFlowDocument, setCanvasDocument, isCreatingChatSession]);
 
   useEffect(() => {
     if (!session?.sessionId) return;
@@ -260,7 +283,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     if (creatingChatSessionRef.current) return;
     setIsCreatingChatSession(true);
     setPendingNewChatId(null);
-    setStrategyFlowDocument(null);
   };
 
   useEffect(() => {
@@ -297,7 +319,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const activeTabMessagesForEmit = canEmitFromCurrentTab ? session?.messages || [] : [];
   useEmitStrategyFlowFromChat(
     activeTabMessagesForEmit,
-    canEmitFromCurrentTab ? session?.projectId : undefined
+    canEmitFromCurrentTab ? session?.projectId : undefined,
+    canEmitFromCurrentTab ? effectiveActiveChatId : undefined,
+    setCanvasDocument
   );
 
   const getJourneyDetails = useGetJourneyDetails();
