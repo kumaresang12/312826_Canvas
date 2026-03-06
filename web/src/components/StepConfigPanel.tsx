@@ -34,7 +34,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   step: _stepProp,
   onClose: _onClose,
   // onClose,
-  onExploreMarketplace,
+  onExploreMarketplace: _onExploreMarketplace,
 }) => {
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
 
@@ -154,7 +154,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           />
         );
       case 'agent':
-        return <StepAgent step={step} _onExploreMarketplace={onExploreMarketplace} />;
+        return <StepAgent step={step} />;
       case 'users':
         return (
           <StepUsers

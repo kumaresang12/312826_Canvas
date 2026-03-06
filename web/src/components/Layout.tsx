@@ -103,12 +103,6 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
   const hasGradientBackground = isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute;
-  const mainContentClassName = isHomeRoute
-    ? 'p-0'
-    : isPromptLibraryRoute
-      ? 'pt-spacing-sm pb-spacing-xl pl-spacing-md pr-spacing-md'
-      : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`;
-
   return (
     <div
       className={`h-full min-h-0 flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
@@ -130,9 +124,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           </div>
           <main
             className={`flex-1 min-h-0 self-stretch ${
-              isMarketplace
-                ? 'overflow-auto'
-                : 'overflow-hidden'
+              isMarketplace ? 'overflow-auto' : 'overflow-hidden'
             } ${
               isHomeRoute
                 ? 'p-0'

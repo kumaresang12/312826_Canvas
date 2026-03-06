@@ -35,7 +35,7 @@ interface StepsListProps {
  * Shows step titles and allows selection.
  */
 const StepsList: FC<StepsListProps> = ({
-  selectedStepId: _selectedStepId,
+  selectedStepId,
   onStepSelect: _onStepSelect,
   collapsed = false,
   chatSessionId,
@@ -45,13 +45,14 @@ const StepsList: FC<StepsListProps> = ({
   const { hasCreatedProject } = useProjects();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
+  const resolvedActiveStepId = selectedStepId ?? activeStepId;
 
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior)
   const step = useMemo(() => {
-    if (!activeStepId || !storeDocument) return null;
-    return storeDocument.steps.find((s) => s.id === activeStepId) ?? null;
-  }, [storeDocument, activeStepId]);
+    if (!resolvedActiveStepId || !storeDocument) return null;
+    return storeDocument.steps.find((s) => s.id === resolvedActiveStepId) ?? null;
+  }, [storeDocument, resolvedActiveStepId]);
 
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(

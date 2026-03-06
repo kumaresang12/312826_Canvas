@@ -18,8 +18,8 @@ import { StepProgressProvider } from '../contexts/StepProgressContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
+import { useTabMetadataStore } from '../stores/useTabMetadataStore';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
-import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
@@ -118,9 +118,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const createChatSession = useCreateChatSession();
   const [currentChatIDState, setCurrentChatIDState] = useState<string | undefined>(currentChatID);
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
+  const [pendingNewChatId, setPendingNewChatId] = useState<string | null>(null);
   const creatingChatSessionRef = useRef(false);
-  const perChatCanvasDocRef = useRef<Record<string, StrategyFlowDocument | null>>({});
-  const perChatConversationRef = useRef<Record<string, ChatMessage[]>>({});
   const isRestoringCanvasRef = useRef(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
@@ -150,6 +149,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const { document: strategyFlowDocument, setDocument: setStrategyFlowDocument } =
     useStrategyFlowStore();
+  const ensureTabMetadata = useTabMetadataStore((state) => state.ensureTabMetadata);
+  const removeTabMetadata = useTabMetadataStore((state) => state.removeTabMetadata);
+  const getCanvasDocument = useTabMetadataStore((state) => state.getCanvasDocument);
+  const setCanvasDocument = useTabMetadataStore((state) => state.setCanvasDocument);
+  const getChatHistory = useTabMetadataStore((state) => state.getChatHistory);
+  const setChatHistory = useTabMetadataStore((state) => state.setChatHistory);
   const chatInitiator = (
     location.state as {
       chatInitiator?: 'home' | 'new-tab' | 'journey-page';
@@ -162,9 +167,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   useEffect(() => {
     if (!currentChatIDState) return;
+    ensureTabMetadata(currentChatIDState);
     isRestoringCanvasRef.current = true;
-    setStrategyFlowDocument(perChatCanvasDocRef.current[currentChatIDState] ?? null);
-  }, [currentChatIDState, setStrategyFlowDocument]);
+    setStrategyFlowDocument(getCanvasDocument(currentChatIDState));
+  }, [currentChatIDState, ensureTabMetadata, getCanvasDocument, setStrategyFlowDocument]);
 
   useEffect(() => {
     if (!currentChatIDState) return;
@@ -172,20 +178,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       isRestoringCanvasRef.current = false;
       return;
     }
-    perChatCanvasDocRef.current[currentChatIDState] = strategyFlowDocument ?? null;
-  }, [currentChatIDState, strategyFlowDocument]);
+    setCanvasDocument(currentChatIDState, strategyFlowDocument ?? null);
+  }, [currentChatIDState, strategyFlowDocument, setCanvasDocument]);
 
   useEffect(() => {
     if (!session?.sessionId) return;
     const nextMessages = session.messages ?? [];
-    const existingMessages = perChatConversationRef.current[session.sessionId] ?? [];
+    ensureTabMetadata(session.sessionId);
+    const existingMessages = getChatHistory(session.sessionId);
 
     if (nextMessages.length === 0 && existingMessages.length > 0) {
       return;
     }
 
     if (existingMessages.length === 0) {
-      perChatConversationRef.current[session.sessionId] = nextMessages;
+      setChatHistory(session.sessionId, nextMessages);
       return;
     }
 
@@ -202,11 +209,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     const mergedIds = new Set(mergedMessages.map((message) => message.id));
     const preservedOnlyInCache = existingMessages.filter((message) => !mergedIds.has(message.id));
 
-    perChatConversationRef.current[session.sessionId] =
+    setChatHistory(
+      session.sessionId,
       preservedOnlyInCache.length > 0
         ? [...preservedOnlyInCache, ...mergedMessages]
-        : mergedMessages;
-  }, [session?.sessionId, session?.messages]);
+        : mergedMessages
+    );
+  }, [session?.sessionId, session?.messages, ensureTabMetadata, getChatHistory, setChatHistory]);
 
   useEffect(() => {
     console.info('[AppShell] current chat id:', currentChatIDState);
@@ -229,20 +238,44 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       if (!newChatId) {
         throw new Error('Chat session id missing in create response');
       }
+
+      // Ensure this tab starts with isolated empty state.
+      ensureTabMetadata(newChatId);
+      setChatHistory(newChatId, []);
+      setCanvasDocument(newChatId, null);
+      setPendingNewChatId(newChatId);
+
       setCurrentChatIDState(newChatId);
       onCurrentChatCreated?.(newChatId, 'new-tab');
     } catch (err) {
       console.error('[AppShell] Failed to create chat session for new tab:', err);
+      setPendingNewChatId(null);
+      setIsCreatingChatSession(false);
     } finally {
       creatingChatSessionRef.current = false;
-      setIsCreatingChatSession(false);
     }
   };
 
   const handleStartNewChatTab = () => {
     if (creatingChatSessionRef.current) return;
     setIsCreatingChatSession(true);
+    setPendingNewChatId(null);
+    setStrategyFlowDocument(null);
   };
+
+  useEffect(() => {
+    if (!isCreatingChatSession || !pendingNewChatId) {
+      return;
+    }
+
+    const isPendingTabReady =
+      status === 'ready' && !isLoading && session?.sessionId === pendingNewChatId;
+
+    if (isPendingTabReady) {
+      setIsCreatingChatSession(false);
+      setPendingNewChatId(null);
+    }
+  }, [isCreatingChatSession, pendingNewChatId, status, isLoading, session?.sessionId]);
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
@@ -251,13 +284,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleCloseChatTab = (chatId: string) => {
     if (!chatId) return;
-    delete perChatCanvasDocRef.current[chatId];
-    delete perChatConversationRef.current[chatId];
+    removeTabMetadata(chatId);
   };
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
-  const activeTabMessagesForEmit = session?.messages || [];
-  useEmitStrategyFlowFromChat(activeTabMessagesForEmit, session?.projectId);
+  const effectiveActiveChatId = currentChatIDState ?? session?.sessionId;
+  const canEmitFromCurrentTab =
+    !isCreatingChatSession &&
+    !!effectiveActiveChatId &&
+    !!session?.sessionId &&
+    session.sessionId === effectiveActiveChatId;
+  const activeTabMessagesForEmit = canEmitFromCurrentTab ? session?.messages || [] : [];
+  useEmitStrategyFlowFromChat(
+    activeTabMessagesForEmit,
+    canEmitFromCurrentTab ? session?.projectId : undefined
+  );
 
   const getJourneyDetails = useGetJourneyDetails();
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
@@ -425,20 +466,31 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   // Get messages from session
   const messages = session?.messages || [];
-  const cachedMessagesForCurrentChat = currentChatIDState
-    ? perChatConversationRef.current[currentChatIDState] || []
+  const cachedMessagesForCurrentChat = effectiveActiveChatId
+    ? getChatHistory(effectiveActiveChatId)
     : [];
   const isSwitchingChatSession =
-    !!currentChatIDState && !!session?.sessionId && session.sessionId !== currentChatIDState;
+    !!effectiveActiveChatId && !!session?.sessionId && session.sessionId !== effectiveActiveChatId;
   const hasNoLiveMessages = messages.length === 0;
+  const isTargetChatReady =
+    !!effectiveActiveChatId &&
+    !!session?.sessionId &&
+    session.sessionId === effectiveActiveChatId &&
+    status === 'ready' &&
+    !isLoading;
+  const shouldShowTabSwitchLoader =
+    isCreatingChatSession ||
+    (effectiveActiveChatId ? !isTargetChatReady : isLoading || status === 'loading');
   const shouldUseCachedMessages =
-    cachedMessagesForCurrentChat.length > 0 && (isSwitchingChatSession || hasNoLiveMessages);
-  const messagesToRender = isCreatingChatSession
+    !shouldShowTabSwitchLoader &&
+    cachedMessagesForCurrentChat.length > 0 &&
+    (isSwitchingChatSession || hasNoLiveMessages);
+  const messagesToRender = shouldShowTabSwitchLoader
     ? []
     : shouldUseCachedMessages
       ? cachedMessagesForCurrentChat
       : messages;
-  const isChatLoading = isCreatingChatSession || isSwitchingChatSession || isLoading;
+  const isChatLoading = shouldShowTabSwitchLoader;
   const showEmptyStateMessage = chatInitiator === 'home';
   const isPlaygroundRoute =
     location.pathname === ROUTE_PATHS.PLAYGROUND ||
@@ -466,7 +518,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             canvasState={session?.canvasState}
             sessionJourneyId={session?.journeyId}
             sessionProjectId={session?.projectId}
-            activeChatSessionId={currentChatIDState}
+            activeChatSessionId={effectiveActiveChatId}
             onRequestNewChatTabStart={handleStartNewChatTab}
             onRequestNewChatTab={() => {
               void handleCreateNewChatTab();
@@ -485,7 +537,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                 onCloseChat: handleCloseChat,
                 onMetadataSubmit: handleMetadataSubmit,
                 projectId: session?.projectId,
-                chatSessionId: currentChatIDState || session?.sessionId,
+                chatSessionId: effectiveActiveChatId,
                 onAddFileUploadMessages: addFileUploadMessages,
                 startTextStreamOnly,
                 onStartUploadStream: startUploadStream,

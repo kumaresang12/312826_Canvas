@@ -7,8 +7,11 @@ import { useGetJourneyDetails } from '../api/session-api';
 import { useConversationTitle } from '../contexts/ConversationTitleContext';
 import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
 import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 import { useRightPanel } from '../contexts/RightPanelContext';
 import { useStepProgress } from '../contexts/StepProgressContext';
+import type { TabMetadataStore } from '../stores/useTabMetadataStore';
+import { useTabMetadataStore } from '../stores/useTabMetadataStore';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
@@ -56,6 +59,20 @@ const CONTENT_PANEL_HEIGHT_DEFAULT_VH = 20;
 const CONTENT_PANEL_HEIGHT_MIN_VH = 35;
 const CONTENT_PANEL_HEIGHT_MAX_VH = 75;
 
+const arePanelPropsEquivalent = (
+  a?: RightPanelContentProps,
+  b?: RightPanelContentProps
+): boolean => {
+  if (a == null && b == null) return true;
+  if (a == null || b == null) return false;
+  return (
+    (a.stepId ?? null) === (b.stepId ?? null) &&
+    (a.phaseId ?? null) === (b.phaseId ?? null) &&
+    (a.journeyId ?? null) === (b.journeyId ?? null) &&
+    (a.step?.id ?? null) === (b.step?.id ?? null)
+  );
+};
+
 const Canvas: React.FC<CanvasProps> = ({
   isLoading = false,
   error = null,
@@ -71,7 +88,7 @@ const Canvas: React.FC<CanvasProps> = ({
   onCloseChatTab,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
-  const defaultTitle = sessionTitle || 'New Tab';
+  const defaultTitle = sessionTitle || 'New tab';
   const [docTabs, setDocTabs] = useState<DocTab[]>(() => [
     { id: 'default', title: defaultTitle, chatSessionId: activeChatSessionId },
   ]);
@@ -82,16 +99,30 @@ const Canvas: React.FC<CanvasProps> = ({
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
-  const [showProjectConfiguration, setShowProjectConfiguration] = useState(false);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const pendingChatBindingTabRef = useRef<string | null>(null);
+  const isRestoringStepPanelRef = useRef(false);
+  const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
   const dragStartRef = useRef<
     | { panel: 'content'; y: number; heightVh: number }
     | { panel: 'step'; y: number; heightVh: number }
     | null
   >(null);
   const { document: journeyDocument } = useStrategyFlowStore();
+  const ensureTabMetadata = useTabMetadataStore(
+    (state: TabMetadataStore) => state.ensureTabMetadata
+  );
+  const removeTabMetadata = useTabMetadataStore(
+    (state: TabMetadataStore) => state.removeTabMetadata
+  );
+  const setProjectConfigOpen = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setProjectConfigOpen
+  );
+  const setStepConfig = useTabMetadataStore((state: TabMetadataStore) => state.setStepConfig);
+  const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
+    activeChatSessionId ? state.tabs[activeChatSessionId] : undefined
+  );
   // Value of metadata field name="ConversationTitle" – resolved per chat tab
   const { getConversationTitle } = useConversationTitle();
   const { resetProgress } = useStepProgress();
@@ -174,6 +205,43 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     if (!activeChatSessionId) return;
 
+    // While a new tab is pending, keep it selected and do not bind it to the
+    // currently active chat if that chat is still owned by another tab.
+    const pendingTabId = pendingChatBindingTabRef.current;
+    if (pendingTabId) {
+      if (!docTabs.some((tab) => tab.id === pendingTabId)) {
+        pendingChatBindingTabRef.current = null;
+      } else {
+        const ownerOfActiveChat = docTabs.find((tab) => tab.chatSessionId === activeChatSessionId);
+
+        // Old tab chat is still active: keep pending tab selected with local title.
+        if (ownerOfActiveChat && ownerOfActiveChat.id !== pendingTabId) {
+          if (activeDocTabId !== pendingTabId) {
+            setActiveDocTabId(pendingTabId);
+          }
+          return;
+        }
+
+        // New chat id is ready: bind it to pending tab exactly once.
+        setDocTabs((prev) => {
+          let changed = false;
+          const next = prev.map((tab) => {
+            if (tab.id === pendingTabId && tab.chatSessionId !== activeChatSessionId) {
+              changed = true;
+              return { ...tab, chatSessionId: activeChatSessionId };
+            }
+            return tab;
+          });
+          return changed ? next : prev;
+        });
+        if (activeDocTabId !== pendingTabId) {
+          setActiveDocTabId(pendingTabId);
+        }
+        pendingChatBindingTabRef.current = null;
+      }
+      return;
+    }
+
     const existingTab = docTabs.find((tab) => tab.chatSessionId === activeChatSessionId);
     if (existingTab) {
       if (activeDocTabId !== existingTab.id) {
@@ -181,41 +249,94 @@ const Canvas: React.FC<CanvasProps> = ({
       }
       return;
     }
-
-    const pendingTabId = pendingChatBindingTabRef.current;
-    if (pendingTabId && docTabs.some((tab) => tab.id === pendingTabId)) {
-      setDocTabs((prev) => {
-        let changed = false;
-        const next = prev.map((tab) => {
-          if (tab.id === pendingTabId && tab.chatSessionId !== activeChatSessionId) {
-            changed = true;
-            return { ...tab, chatSessionId: activeChatSessionId };
-          }
-          return tab;
-        });
-        return changed ? next : prev;
-      });
-      pendingChatBindingTabRef.current = null;
-      return;
-    }
-
-    setDocTabs((prev) => {
-      let changed = false;
-      const next = prev.map((tab) => {
-        if (tab.id === activeDocTabId && !tab.chatSessionId) {
-          changed = true;
-          return { ...tab, chatSessionId: activeChatSessionId };
-        }
-        return tab;
-      });
-      return changed ? next : prev;
-    });
   }, [activeChatSessionId, activeDocTabId, docTabs]);
 
   const { projectId } = useParams<{ projectId?: string }>();
   const [searchParams] = useSearchParams();
   const location = useLocation();
-  const { openStepConfig, serializePanelState, activeStepId } = useRightPanel();
+  const { openStepConfig, serializePanelState, contentProps, setContentProps } = useRightPanel();
+  const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
+  const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
+  const activeStepIdForCurrentChat = activeStepConfigForCurrentChat?.stepId ?? undefined;
+
+  useEffect(() => {
+    if (!activeChatSessionId) return;
+    ensureTabMetadata(activeChatSessionId);
+  }, [activeChatSessionId, ensureTabMetadata]);
+
+  const setShowProjectConfigurationForActiveChat = useCallback(
+    (isOpen: boolean) => {
+      if (!activeChatSessionId) return;
+      setProjectConfigOpen(activeChatSessionId, isOpen);
+    },
+    [activeChatSessionId, setProjectConfigOpen]
+  );
+
+  // Cache the active step configuration per chat id so it disappears on tab switch
+  // and reappears when switching back to that tab.
+  useEffect(() => {
+    if (!activeChatSessionId) {
+      return;
+    }
+    if (isRestoringStepPanelRef.current) {
+      isRestoringStepPanelRef.current = false;
+      return;
+    }
+    if (arePanelPropsEquivalent(activeStepConfigForCurrentChat, contentProps)) {
+      return;
+    }
+    setStepConfig(activeChatSessionId, contentProps);
+  }, [activeChatSessionId, activeStepConfigForCurrentChat, contentProps, setStepConfig]);
+
+  useEffect(() => {
+    // Restore from metadata only when the active chat changes.
+    // Continuous store->panel syncing causes a feedback loop while the user is editing/choosing steps.
+    if (lastRestoredStepPanelChatRef.current === activeChatSessionId) {
+      return;
+    }
+    lastRestoredStepPanelChatRef.current = activeChatSessionId;
+
+    if (!activeChatSessionId) {
+      if (contentProps !== undefined) {
+        isRestoringStepPanelRef.current = true;
+        setContentProps(undefined);
+      }
+      return;
+    }
+    const nextForChat = activeStepConfigForCurrentChat;
+    if (arePanelPropsEquivalent(nextForChat, contentProps)) {
+      return;
+    }
+    isRestoringStepPanelRef.current = true;
+    setContentProps(nextForChat);
+  }, [activeChatSessionId, activeStepConfigForCurrentChat, contentProps, setContentProps]);
+
+  // If the stored step does not exist in the current journey, close the step panel for this chat.
+  // This avoids rendering a blank form when a different journey loads in the tab.
+  useEffect(() => {
+    if (!activeChatSessionId || !activeStepIdForCurrentChat) {
+      return;
+    }
+    const hasStepInCurrentJourney =
+      journeyDocument?.steps?.some((step) => step.id === activeStepIdForCurrentChat) ?? false;
+    if (hasStepInCurrentJourney) {
+      return;
+    }
+
+    setStepConfig(activeChatSessionId, undefined);
+
+    if (contentProps?.stepId === activeStepIdForCurrentChat) {
+      isRestoringStepPanelRef.current = true;
+      setContentProps(undefined);
+    }
+  }, [
+    activeChatSessionId,
+    activeStepIdForCurrentChat,
+    journeyDocument,
+    contentProps,
+    setContentProps,
+    setStepConfig,
+  ]);
 
   const _handleAddStep = useCallback(() => {
     openStepConfig({
@@ -292,12 +413,12 @@ const Canvas: React.FC<CanvasProps> = ({
         meta.event === 'project_configuration_requested' ||
         meta.event === 'show_project_configuration'
       ) {
-        setShowProjectConfiguration(true);
+        setShowProjectConfigurationForActiveChat(true);
       }
 
       // Handle project save/close events
       if (meta.event === 'project_saved' || meta.event === 'project_configuration_closed') {
-        setShowProjectConfiguration(false);
+        setShowProjectConfigurationForActiveChat(false);
       }
     };
     window.addEventListener('llm-system-event', handler);
@@ -318,12 +439,12 @@ const Canvas: React.FC<CanvasProps> = ({
       const action = customEvent.detail?.action;
 
       if (action === 'toggle') {
-        setShowProjectConfiguration((prev) => !prev);
+        setShowProjectConfigurationForActiveChat(!showProjectConfiguration);
       } else if (action === 'hide' || action === 'close') {
-        setShowProjectConfiguration(false);
+        setShowProjectConfigurationForActiveChat(false);
       } else {
         // Default to 'show'
-        setShowProjectConfiguration(true);
+        setShowProjectConfigurationForActiveChat(true);
       }
     };
 
@@ -347,7 +468,7 @@ const Canvas: React.FC<CanvasProps> = ({
       delete (window as Window & { triggerProjectConfiguration?: unknown })
         .triggerProjectConfiguration;
     };
-  }, []);
+  }, [showProjectConfiguration, setShowProjectConfigurationForActiveChat]);
 
   // Handle project configuration save
   const handleProjectSave = useCallback(() => {
@@ -358,21 +479,21 @@ const Canvas: React.FC<CanvasProps> = ({
       })
     );
     // Close project configuration panel
-    setShowProjectConfiguration(false);
+    setShowProjectConfigurationForActiveChat(false);
     // Show success toast
     setShowProjectSavedToast(true);
-  }, [sessionProjectId]);
+  }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
 
   // Handle project configuration close
   const handleProjectClose = useCallback(() => {
-    setShowProjectConfiguration(false);
+    setShowProjectConfigurationForActiveChat(false);
     // Dispatch event to notify other components
     window.dispatchEvent(
       new CustomEvent('project-configuration-closed', {
         detail: { projectId: sessionProjectId },
       })
     );
-  }, [sessionProjectId]);
+  }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
 
   const _handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
@@ -384,7 +505,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleNewDocTab = () => {
     const id = `tab-${Date.now()}`;
     pendingChatBindingTabRef.current = id;
-    setDocTabs((prev) => [...prev, { id, title: 'New Tab' }]);
+    setDocTabs((prev) => [...prev, { id, title: 'New tab' }]);
     setActiveDocTabId(id);
     onRequestNewChatTab?.();
   };
@@ -393,6 +514,7 @@ const Canvas: React.FC<CanvasProps> = ({
     e.stopPropagation();
     const closingTab = docTabs.find((tab) => tab.id === tabId);
     if (closingTab?.chatSessionId) {
+      removeTabMetadata(closingTab.chatSessionId);
       onCloseChatTab?.(closingTab.chatSessionId);
     }
 
@@ -492,7 +614,9 @@ const Canvas: React.FC<CanvasProps> = ({
             <div className="app-canvas__tab-bar">
               <div className="app-canvas__doc-tabs" role="tablist" aria-label="Document tabs">
                 {docTabs.map((tab) => {
-                  const tabConversationTitle = getConversationTitle(tab.chatSessionId);
+                  const tabConversationTitle = tab.chatSessionId
+                    ? getConversationTitle(tab.chatSessionId)
+                    : null;
                   const tabDisplayTitle =
                     tabConversationTitle != null && tabConversationTitle !== ''
                       ? tabConversationTitle
@@ -580,12 +704,13 @@ const Canvas: React.FC<CanvasProps> = ({
                           }
                         }}
                         onShare={handleShare}
-                        onOpenProjectConfig={() => setShowProjectConfiguration(true)}
+                        onOpenProjectConfig={() => setShowProjectConfigurationForActiveChat(true)}
                       />
                       {/* Project Configuration Panel */}
                       {showProjectConfiguration && (
                         <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
                           <ProjectConfigurationTabs
+                            chatSessionId={activeChatSessionId}
                             onSave={handleProjectSave}
                             onClose={handleProjectClose}
                           />
@@ -643,27 +768,33 @@ const Canvas: React.FC<CanvasProps> = ({
                             </div>
                           )}
                           {/* Journey mode: only step configuration panel when a step is selected */}
-                          {!contentPanelOnly && activeStepId && (
-                            <div
-                              className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                              style={{
-                                height: `${bottomPanelHeightVh}vh`,
-                                minHeight: `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                                maxHeight: `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
-                              }}
-                            >
+                          {!contentPanelOnly &&
+                            activeChatSessionId &&
+                            activeStepIdForCurrentChat && (
                               <div
-                                role="separator"
-                                aria-label="Resize step configuration panel"
-                                tabIndex={0}
-                                onPointerDown={handleBottomPanelDrag}
-                                className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                              />
-                              <div className="flex flex-col flex-1 min-h-0 pt-3">
-                                <StepsList collapsed={false} chatSessionId={activeChatSessionId} />
+                                className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
+                                style={{
+                                  height: `${bottomPanelHeightVh}vh`,
+                                  minHeight: `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
+                                  maxHeight: `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                                }}
+                              >
+                                <div
+                                  role="separator"
+                                  aria-label="Resize step configuration panel"
+                                  tabIndex={0}
+                                  onPointerDown={handleBottomPanelDrag}
+                                  className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                />
+                                <div className="flex flex-col flex-1 min-h-0 pt-3">
+                                  <StepsList
+                                    collapsed={false}
+                                    selectedStepId={activeStepIdForCurrentChat}
+                                    chatSessionId={activeChatSessionId}
+                                  />
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            )}
                         </>
                       )}
                     </div>

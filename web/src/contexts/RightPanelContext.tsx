@@ -38,7 +38,7 @@ const PHASE_ID_PARAM = 'phaseId';
  * @returns query string (e.g. "panel=step&stepId=step-1&phaseId=phase-1") or ""
  */
 export function serializePanelStateToQuery(
-  contentType: RightPanelContentType,
+  _contentType: RightPanelContentType,
   contentProps?: RightPanelContentProps
 ): string {
   // Serialize step config state if contentProps exists (step config is now in accordion)

@@ -35,12 +35,14 @@ interface ProjectConfigurationTabsProps {
   className?: string;
   onSave?: () => void;
   onClose?: () => void;
+  chatSessionId?: string;
 }
 
 const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   className = '',
   onSave,
   onClose,
+  chatSessionId,
 }) => {
   const [activeTab, setActiveTab] = useState<TabId>('general');
   const DEFAULT_HEIGHT_PX = 340;
@@ -106,7 +108,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     // Notify app to send this message to chat (render in UI + stream API)
     window.dispatchEvent(
       new CustomEvent('project-saved-send-to-chat', {
-        detail: { message: 'The project has been successfully saved.' },
+        detail: { message: 'The project has been successfully saved.', chatSessionId },
       })
     );
   };
@@ -116,7 +118,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     // Notify app to send this message to chat (render in UI + stream API)
     window.dispatchEvent(
       new CustomEvent('project-saved-send-to-chat', {
-        detail: { message: 'The user has decided not to save this chat session as a project.' },
+        detail: {
+          message: 'The user has decided not to save this chat session as a project.',
+          chatSessionId,
+        },
       })
     );
   };
