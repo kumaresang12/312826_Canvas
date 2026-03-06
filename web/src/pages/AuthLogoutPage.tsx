@@ -12,14 +12,14 @@ export const AuthLogoutPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-gray-50 to-gray-100">
+    <div className="flex min-h-screen items-center justify-center bg-[linear-gradient(135deg,var(--color-bg-canvas),var(--color-bg-muted))]">
       <div className="w-full max-w-md p-spacing-32">
-        <div className="rounded-2xl bg-bg-canvas p-spacing-32 shadow-xl border border-border-default">
+        <div className="rounded-2xl bg-bg-elevated p-spacing-32 shadow-xl border border-border-default">
           <div className="text-center">
             <div className="mb-6 flex justify-center">
-              <div className="flex h-size-64 w-size-64 items-center justify-center rounded-full bg-green-100">
+              <div className="flex h-size-64 w-size-64 items-center justify-center rounded-full bg-[var(--color-success-light)]">
                 <svg
-                  className="svg-icon text-green-600"
+                  className="svg-icon text-[var(--color-success)]"
                   width={20}
                   height={20}
                   fill="none"
@@ -35,7 +35,7 @@ export const AuthLogoutPage: React.FC = () => {
                 </svg>
               </div>
             </div>
-            <Typography variant="h3" className="mb-2 text-green-600">
+            <Typography variant="h3" className="mb-2 text-[var(--color-success)]">
               Successfully Logged Out
             </Typography>
             <Typography variant="body-md" className="text-text-secondary mb-6">
