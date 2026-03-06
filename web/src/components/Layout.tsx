@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
@@ -32,7 +32,6 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
-  const userMenuRef = useRef<HTMLDivElement>(null);
   const { logout } = useAuth();
 
   // Public routes: Header (logo only, no right icons) + main content.
@@ -91,19 +90,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     setIsUserMenuOpen(false);
   };
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setIsUserMenuOpen(false);
-      }
-    };
-    if (isUserMenuOpen) document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isUserMenuOpen]);
-
   const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
   const hasGradientBackground = isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute;
-  const mainContentClassName = isHomeRoute
+  const _mainContentClassName = isHomeRoute
     ? 'p-0'
     : isPromptLibraryRoute
       ? 'pt-spacing-sm pb-spacing-xl pl-spacing-md pr-spacing-md'
@@ -130,9 +119,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           </div>
           <main
             className={`flex-1 min-h-0 self-stretch ${
-              isMarketplace
-                ? 'overflow-auto'
-                : 'overflow-hidden'
+              isMarketplace ? 'overflow-auto' : 'overflow-hidden'
             } ${
               isHomeRoute
                 ? 'p-0'
@@ -145,15 +132,13 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
       </div>
 
       {isUserMenuOpen && (
-        <div ref={userMenuRef}>
-          <UserMenu
-            position={userMenuPosition}
-            onClose={handleCloseUserMenu}
-            onLogout={handleLogout}
-            onSettings={handleSettings}
-            onHelpSupport={handleHelpSupport}
-          />
-        </div>
+        <UserMenu
+          position={userMenuPosition}
+          onClose={handleCloseUserMenu}
+          onLogout={handleLogout}
+          onSettings={handleSettings}
+          onHelpSupport={handleHelpSupport}
+        />
       )}
     </div>
   );

@@ -1,5 +1,6 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'react-icons/ai';
 
 import { useAuth } from '../auth/hooks/useAuth';
@@ -62,7 +63,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
     },
   ];
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
       className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-card-width)] h-[var(--size-user-menu-card-height)] shadow-dropdown border border-[color:var(--color-border-light)]"
@@ -146,7 +147,8 @@ const UserMenu: React.FC<UserMenuProps> = ({
           </React.Fragment>
         ))}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

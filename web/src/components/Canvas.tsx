@@ -447,7 +447,7 @@ const Canvas: React.FC<CanvasProps> = ({
           {isMarketplaceActive ? (
             <div
               className="w-full overflow-hidden -mt-spacing-xl"
-              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--os-vh, 1vh) * 100 - var(--size-header-height))' }}
             >
               <AgentMarketplacePanel onBack={handleCloseMarketplace} embedded />
             </div>
@@ -496,9 +496,9 @@ const Canvas: React.FC<CanvasProps> = ({
                             <div
                               className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                               style={{
-                                height: `${contentPanelHeightVh}vh`,
-                                minHeight: `${CONTENT_PANEL_HEIGHT_MIN_VH}vh`,
-                                maxHeight: `${CONTENT_PANEL_HEIGHT_MAX_VH}vh`,
+                                height: `calc(var(--os-vh, 1vh) * ${contentPanelHeightVh})`,
+                                minHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MIN_VH})`,
+                                maxHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MAX_VH})`,
                               }}
                             >
                               <div
@@ -545,9 +545,9 @@ const Canvas: React.FC<CanvasProps> = ({
                             <div
                               className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                               style={{
-                                height: `${bottomPanelHeightVh}vh`,
-                                minHeight: `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                                maxHeight: `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                                height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                                minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                                maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
                               }}
                             >
                               <div
