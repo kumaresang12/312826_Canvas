@@ -949,6 +949,28 @@
   }
 }
 
+/* Download button for history document type (file/PPT with downloadUrl) */
+.fileBubble__download {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  color: #1D163D;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: rgba(0, 0, 0, 0.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary, #46afb8);
+    outline-offset: 2px;
+  }
+}
+
 /* Capturing state (file upload in progress) */
 .capturingState {
   display: flex;

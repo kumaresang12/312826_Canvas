@@ -1,9 +1,8 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
 import { useProjects } from '../contexts/ProjectsContext';
-import { useRightPanel } from '../contexts/RightPanelContext';
+import { useRightPanel, useStrategyFlowStore } from '../stores';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';

@@ -93,20 +93,45 @@ const JourneyPage: React.FC = () => {
       const stateCombinedUserMessage = (
         locationStateRef.current as { combinedUserMessage?: boolean } | null
       )?.combinedUserMessage;
+      const stateJourneyIds = (locationStateRef.current as { journey_ids?: string[] } | null)
+        ?.journey_ids;
+      const stateProjectId = (locationStateRef.current as { project_id?: string | null } | null)
+        ?.project_id;
       const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
+      const preservedState = {
+        sessionId: chatSessionIdParam,
+        initialMessage: currentInitialMessage,
+        initialFiles: filesToPass,
+        combinedUserMessage: stateCombinedUserMessage,
+        journey_ids: stateJourneyIds,
+        project_id: stateProjectId,
+      };
       if (
         stateSessionId === chatSessionIdParam ||
         (stateInitialMessage !== undefined && stateInitialMessage !== null) ||
         (filesToPass && filesToPass.length > 0)
       ) {
         setChatSessionId(chatSessionIdParam);
+        // Only pass initialMessage/initialFiles when we actually came from home with them (so useSession bootstraps).
+        // When opening from sidebar (no stateInitialMessage, no files), omit them so useSession calls history API.
+        const hasNewChatPayload =
+          stateInitialMessage !== undefined &&
+          stateInitialMessage !== null &&
+          stateInitialMessage !== '';
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
           state: {
             sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-            initialFiles: filesToPass,
-            combinedUserMessage: stateCombinedUserMessage,
+            projectId: (locationStateRef.current as { projectId?: string } | null)?.projectId ?? stateProjectId ?? undefined,
+            project_id: stateProjectId,
+            journey_ids: stateJourneyIds,
+            ...(hasNewChatPayload || (filesToPass && filesToPass.length > 0)
+              ? {
+                  initialMessage: currentInitialMessage,
+                  initialFiles: filesToPass,
+                  combinedUserMessage: stateCombinedUserMessage,
+                }
+              : {}),
           },
         });
         setIsPageLoading(false);
@@ -114,19 +139,16 @@ const JourneyPage: React.FC = () => {
       }
 
       try {
-        await getChatSessionByIdRef.current(chatSessionIdParam);
+        const sessionResponse = await getChatSessionByIdRef.current(chatSessionIdParam);
         setChatSessionId(chatSessionIdParam);
-        const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
-        const combinedUserMessage = (
-          locationStateRef.current as { combinedUserMessage?: boolean } | null
-        )?.combinedUserMessage;
+        // Opened by URL/refresh: include journey_ids from API so Canvas can load draft
         navigateRef.current(`/playground/${chatSessionIdParam}`, {
           replace: true,
           state: {
             sessionId: chatSessionIdParam,
-            initialMessage: currentInitialMessage,
-            initialFiles: filesToPass,
-            combinedUserMessage,
+            projectId: sessionResponse?.project_id ?? (locationStateRef.current as { projectId?: string } | null)?.projectId,
+            project_id: sessionResponse?.project_id ?? (locationStateRef.current as { project_id?: string } | null)?.project_id,
+            journey_ids: sessionResponse?.journey_ids ?? (locationStateRef.current as { journey_ids?: string[] } | null)?.journey_ids,
           },
         });
         setIsPageLoading(false);

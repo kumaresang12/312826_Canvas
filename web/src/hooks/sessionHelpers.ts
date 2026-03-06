@@ -1,0 +1,126 @@
+import type { ChatSessionHistoryMessage } from '../api/session-api';
+import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
+import type { ChatMessage, MessagePart } from './sessionTypes';
+
+// -----------------------------------------------------------------------------
+// Stream / markdown formatting
+// -----------------------------------------------------------------------------
+
+export const BULLET_LINE_START_TOKENS = new Set(['- ', '-- ', '— ']);
+export const PHASE_HEADING_START_PATTERN = /^\*\*Phase\b/i;
+export const CONVERSATION_TITLE_FIELD_PATTERN =
+  /<field\b[^>]*name="ConversationTitle"[^>]*value="([^"]+)"[^>]*\/?>(?:<\/field>)?/gi;
+
+/**
+ * Ensures streamed chunks are formatted for markdown (newlines before bullets, phase headings).
+ */
+export function ensureChunkFormattingForMarkdown(chunk: string, existingText: string): string {
+  let formattedChunk = chunk;
+
+  if (BULLET_LINE_START_TOKENS.has(formattedChunk)) {
+    if (!existingText || existingText.endsWith('\n')) {
+      return formattedChunk;
+    }
+    formattedChunk = `\n${formattedChunk}`;
+  }
+
+  if (
+    formattedChunk.trimStart().startsWith('\u2014') &&
+    existingText &&
+    !existingText.endsWith('\n')
+  ) {
+    formattedChunk = `\n${formattedChunk}`;
+  }
+
+  const trimmedChunk = formattedChunk.trimStart();
+  if (!PHASE_HEADING_START_PATTERN.test(trimmedChunk)) {
+    return formattedChunk;
+  }
+
+  if (!existingText) {
+    return formattedChunk;
+  }
+
+  const endsWithBlankLine = /\n\s*\n\s*$/.test(existingText);
+  if (endsWithBlankLine) {
+    return formattedChunk;
+  }
+
+  return existingText.endsWith('\n') ? `\n${formattedChunk}` : `\n\n${formattedChunk}`;
+}
+
+export function extractConversationTitleValues(chunk: string): string[] {
+  if (!chunk) return [];
+  const titles: string[] = [];
+  for (const match of chunk.matchAll(CONVERSATION_TITLE_FIELD_PATTERN)) {
+    const title = match[1]?.trim();
+    if (title) titles.push(title);
+  }
+  return titles;
+}
+
+export function stripConversationTitleFields(chunk: string): string {
+  if (!chunk) return chunk;
+  return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, '');
+}
+
+/**
+ * Get the conversation title from hydrated session messages (e.g. after resume).
+ * Scans metadata parts for a field with id "ConversationTitle"; returns the last occurrence so the most recent title wins.
+ */
+export function getConversationTitleFromSessionMessages(messages: ChatMessage[]): string | null {
+  if (!messages?.length) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const parts = messages[i].parts?.filter(
+      (p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata'
+    );
+    if (!parts?.length) continue;
+    for (const p of parts) {
+      const meta = p.value;
+      const field = meta?.fields?.find((f) => f.id === 'ConversationTitle');
+      const v = field?.value;
+      if (typeof v === 'string' && v.trim()) return v.trim();
+    }
+  }
+  return null;
+}
+
+// -----------------------------------------------------------------------------
+// History → ChatMessage
+// -----------------------------------------------------------------------------
+
+/**
+ * True when the history message is only the ProjectInit HIDDEN metadata (no visible content).
+ * Such messages are not rendered in the general flow; we skip them when hydrating from history too.
+ */
+export function isProjectInitHiddenOnlyMessage(apiMessage: ChatSessionHistoryMessage): boolean {
+  const content = (apiMessage.content ?? '').trim();
+  if (!content) return false;
+  return /^<metadata>\s*<field\s+name="ProjectInit"\s+type="HIDDEN"\s+value="true"\s*\/?>\s*<\/metadata>$/is.test(
+    content
+  );
+}
+
+/**
+ * Map a history API message to ChatMessage for display. Uses extractMetadataFromText
+ * so content with metadata blocks is split into text + metadata parts (same as stream flow).
+ */
+export function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): ChatMessage {
+  const content = apiMessage.content ?? '';
+  const { cleanText, metadata } = extractMetadataFromText(content);
+  const parts: MessagePart[] = [];
+  if (cleanText.trim()) {
+    parts.push({ type: 'text', value: cleanText.trim() });
+  }
+  if (metadata?.metadata) {
+    parts.push({ type: 'metadata', value: metadata.metadata });
+  }
+  return {
+    id: apiMessage.message_id,
+    role: apiMessage.role,
+    content,
+    parts: parts.length > 0 ? parts : undefined,
+    timestamp: new Date(apiMessage.created_at),
+    isFinal: true,
+  };
+}
