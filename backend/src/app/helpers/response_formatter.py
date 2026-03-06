@@ -63,6 +63,18 @@ Apply these rules:
   > quote                   — keep as blockquote
   ---                       — OMIT — do not output horizontal rules
   plain paragraph           — keep as plain paragraph
+
+STEP / ITEM FORMATTING — when a step, phase, or numbered item has the pattern
+  "Title — description..." or "Title: description..." on a single line,
+  reformat it so the title appears as a **bold line** (or sub-heading) and the
+  description becomes one or more bullet points on the following line(s):
+    WRONG : **Step 1: Client Account Analysis** — Analyze current account status, engagement history, and performance metrics. Produce a comprehensive baseline assessment of account health and opportunity areas.
+    RIGHT :
+    **Step 1: Client Account Analysis**
+    - Analyze current account status, engagement history, and performance metrics.
+    - Produce a comprehensive baseline assessment of account health and opportunity areas.
+  Apply this rule to any similar pattern regardless of whether the separator is — — or :.
+
 NEVER soft-wrap prose across multiple lines. Every sentence or clause within a paragraph must stay on the SAME line — never break a sentence mid-stream with a bare newline. Only a blank line (paragraph break) separates paragraphs.
 NEVER output any HTML tags in the prose section.
 OMIT any <!-- EXECUTION_PAYLOAD ... --> comment blocks entirely.
