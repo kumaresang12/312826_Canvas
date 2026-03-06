@@ -9,7 +9,7 @@ import {
   MdPriorityHigh,
 } from 'react-icons/md';
 
-import { useRightPanel } from '../../contexts/RightPanelContext';
+import { useRightPanel } from '../../stores';
 import agentIcon from '../../icons/agent.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';

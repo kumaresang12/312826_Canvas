@@ -4,11 +4,8 @@ import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
-import { useRightPanel } from '../contexts/RightPanelContext';
-import { useStepProgress } from '../contexts/StepProgressContext';
+import { useConversationTitleStore, useRightPanel, useStrategyFlowChannel, useStrategyFlowStore } from '../stores';
+import { useStepProgress } from '../stores';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
@@ -79,8 +76,8 @@ const Canvas: React.FC<CanvasProps> = ({
     | null
   >(null);
   const { document: journeyDocument } = useStrategyFlowStore();
-  // Value of metadata field name="ConversationTitle" – shown in app-canvas__doc-tab-title for the default tab
-  const { conversationTitle } = useConversationTitle();
+  // journey_title for app-canvas__doc-tab-title: from draft workflow.title, session.title, or ConversationTitle in messages
+  const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
   const { resetProgress } = useStepProgress();
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
@@ -233,6 +230,40 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener('llm-system-event', handler);
     return () => window.removeEventListener('llm-system-event', handler);
   }, [getJourneyDetails, loadStrategyFlowFromChat, setDocumentFreeze, sessionProjectId]);
+
+  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids), load draft once and set tab title only from real journey_title
+  const draftLoadedForJourneyIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessionJourneyId) {
+      draftLoadedForJourneyIdRef.current = null;
+      return;
+    }
+    if (sessionJourneyId === draftLoadedForJourneyIdRef.current) return;
+    draftLoadedForJourneyIdRef.current = sessionJourneyId;
+    getJourneyDetails(sessionJourneyId, sessionProjectId)
+      .then((doc) => {
+        const parsed = parseAndValidateStrategyFlow(doc);
+        if (parsed) {
+          loadStrategyFlowFromChat(parsed);
+          // Set app-canvas__doc-tab-title only when draft has a real journey_title (not generic workflow placeholder)
+          const raw = typeof parsed.workflow?.title === 'string' ? parsed.workflow.title.trim() : '';
+          const genericWorkflowTitles = new Set([
+            'strategy',
+            'workflow',
+            'journey initializing...',
+          ]);
+          const isRealJourneyTitle =
+            raw.length > 0 && !genericWorkflowTitles.has(raw.toLowerCase());
+          if (isRealJourneyTitle) {
+            useConversationTitleStore.getState().setConversationTitle(raw);
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn('[Canvas] Failed to load journey draft for session:', err);
+        draftLoadedForJourneyIdRef.current = null;
+      });
+  }, [sessionJourneyId, sessionProjectId, getJourneyDetails, loadStrategyFlowFromChat]);
 
   // Handle project-configuration event (for programmatic control)
   useEffect(() => {
@@ -392,10 +423,12 @@ const Canvas: React.FC<CanvasProps> = ({
             <div className="app-canvas__tab-bar">
               <div className="app-canvas__doc-tabs" role="tablist" aria-label="Document tabs">
                 {docTabs.map((tab) => {
-                  const tabDisplayTitle =
+                  // Bind journey_title to app-canvas__doc-tab-title for the default tab
+                  const journeyTitle =
                     tab.id === 'default' && conversationTitle != null && conversationTitle !== ''
                       ? conversationTitle
-                      : tab.title;
+                      : null;
+                  const tabDisplayTitle = journeyTitle ?? tab.title;
                   return (
                     <div
                       key={tab.id}
