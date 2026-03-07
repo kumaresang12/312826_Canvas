@@ -110,6 +110,38 @@ const TrendDownIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-2'
   </svg>
 );
 
+const ProgressRing: React.FC<{ value: number; className?: string }> = ({
+  value,
+  className = 'w-10 h-10',
+}) => {
+  const radius = 17;
+  const circumference = 2 * Math.PI * radius;
+  const safeValue = Math.max(0, Math.min(100, value));
+  const dashOffset = circumference - (safeValue / 100) * circumference;
+
+  return (
+    <div className={`relative ${className}`}>
+      <svg viewBox="0 0 40 40" className="w-full h-full -rotate-90">
+        <circle cx="20" cy="20" r={radius} fill="none" stroke="#DFE7E8" strokeWidth="3" />
+        <circle
+          cx="20"
+          cy="20"
+          r={radius}
+          fill="none"
+          stroke="#46AFB8"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={dashOffset}
+        />
+      </svg>
+      <span className="absolute inset-0 flex items-center justify-center text-[12px] leading-none font-medium text-[#74777A]">
+        {safeValue}%
+      </span>
+    </div>
+  );
+};
+
 export const MarketplaceDashboard: React.FC = () => {
   return (
     <div className="p-3 md:p-4 bg-transparent font-sans text-text-primary h-full flex flex-col overflow-hidden">
@@ -161,13 +193,13 @@ export const MarketplaceDashboard: React.FC = () => {
           </div>
 
           {/* Calendar Widget — stretches to match Action Pending height */}
-          <div className="bg-bg-elevated border border-border-default rounded-xl p-4 flex flex-col justify-between">
+          <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-4 flex flex-col justify-between">
             <div className="flex items-center gap-2 mb-3 font-medium">
               <CalendarIcon className="w-5 h-5 text-accent-teal" />
-              <span className="text-text-secondary">January 2026</span>
+              <span className="text-[#1D163D]">January 2026</span>
             </div>
             <div className="flex justify-between items-center mb-4">
-              <button className="p-1 border border-border-default rounded hover:bg-bg-hover">
+              <button className="p-1 border border-[#DFE7E8] rounded hover:bg-white/50">
                 &lt;
               </button>
               <div className="flex gap-4 text-center">
@@ -187,9 +219,10 @@ export const MarketplaceDashboard: React.FC = () => {
                   <p className="text-helper text-text-secondary">Wed</p>
                   <p className="font-medium">07</p>
                 </div>
-                <div className="border-b-2 border-accent-teal">
-                  <p className="text-helper text-text-primary font-semibold">Thu</p>
-                  <p className="font-bold text-accent-teal">08</p>
+                <div className="pb-1">
+                  <p className="text-helper text-[#1D163D] font-semibold">Thu</p>
+                  <p className="font-bold text-[#1D163D]">08</p>
+                  <div className="mt-1 h-[3px] rounded-full bg-[#46AFB8]" />
                 </div>
                 <div>
                   <p className="text-helper text-text-secondary">Fri</p>
@@ -200,14 +233,14 @@ export const MarketplaceDashboard: React.FC = () => {
                   <p className="font-medium">23</p>
                 </div>
               </div>
-              <button className="p-1 border border-border-default rounded hover:bg-bg-hover">
+              <button className="p-1 border border-[#DFE7E8] rounded hover:bg-white/50">
                 &gt;
               </button>
             </div>
-            <div className="border border-border-default rounded-lg p-3 flex justify-between items-center">
+            <div className="border border-[#46AFB8] rounded-lg p-3 flex justify-between items-center">
               <div>
                 <p className="text-helper text-text-secondary">Today's Schedule</p>
-                <p className="font-medium">4 meetings, 2 calls</p>
+                <p className="font-medium text-[#1D163D]">4 meetings, 2 calls</p>
               </div>
               <div className="text-text-secondary cursor-pointer hover:text-text-primary">
                 <IoEyeOutline size={18} />
@@ -291,7 +324,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       type: 'Retail',
                       val: '$1.2M',
                       status: 'Proposal',
-                      pct: '65%',
+                      pct: 65,
                     },
                     {
                       id: 'U',
@@ -299,7 +332,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       type: 'CPG',
                       val: '$1.2M',
                       status: 'Negotiation',
-                      pct: '55%',
+                      pct: 55,
                     },
                     {
                       id: 'G',
@@ -307,7 +340,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       type: 'Technology',
                       val: '$1.2M',
                       status: 'Discovery',
-                      pct: '44%',
+                      pct: 44,
                     },
                     {
                       id: 'D',
@@ -315,29 +348,30 @@ export const MarketplaceDashboard: React.FC = () => {
                       type: 'Media',
                       val: '$1.2M',
                       status: 'Qualification',
-                      pct: '23%',
+                      pct: 23,
                     },
                   ].map((opp) => (
-                    <div key={opp.name} className="flex items-center justify-between">
+                    <div
+                      key={opp.name}
+                      className="bg-white border border-[#DFE7E8] rounded-[12px] px-4 py-3 flex items-center justify-between gap-3"
+                    >
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded bg-bg-muted flex items-center justify-center font-semibold text-text-secondary">
+                        <div className="w-10 h-10 rounded-[6px] bg-[#EEF5F5] flex items-center justify-center font-medium text-[#2A254B]">
                           {opp.id}
                         </div>
                         <div>
-                          <p className="font-medium text-body-sm">
+                          <p className="font-medium text-body-sm text-[#2A254B]">
                             {opp.name}{' '}
-                            <span className="text-text-secondary font-normal">• {opp.type}</span>
+                            <span className="text-[#74777A] font-normal">• {opp.type}</span>
                           </p>
-                          <p className="text-helper text-text-secondary">{opp.val}</p>
+                          <p className="text-helper text-[#74777A]">{opp.val}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-helper border border-border-default rounded-full px-2 py-0.5 text-text-secondary">
+                        <span className="text-helper border border-[#DFE7E8] rounded-full px-3 py-1 text-[#74777A] bg-white">
                           {opp.status}
                         </span>
-                        <div className="w-10 h-10 rounded-full border-2 border-accent-teal flex items-center justify-center text-helper font-medium">
-                          {opp.pct}
-                        </div>
+                        <ProgressRing value={opp.pct} />
                       </div>
                     </div>
                   ))}
@@ -360,7 +394,9 @@ export const MarketplaceDashboard: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">💼 Nike Strategy</span>
+                      <span className="flex items-center gap-1">
+                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> Nike Strategy
+                      </span>
                       <span className="flex items-center gap-1">
                         <CalendarIcon className="w-3.5 h-3.5" /> Today
                       </span>
@@ -376,7 +412,9 @@ export const MarketplaceDashboard: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">💼 Unilever RFP</span>
+                      <span className="flex items-center gap-1">
+                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> Unilever RFP
+                      </span>
                       <span className="flex items-center gap-1">
                         <CalendarIcon className="w-3.5 h-3.5" /> Tomorrow
                       </span>
@@ -392,7 +430,9 @@ export const MarketplaceDashboard: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">💼 Google Cloud</span>
+                      <span className="flex items-center gap-1">
+                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> Google Cloud
+                      </span>
                       <span className="flex items-center gap-1">
                         <CalendarIcon className="w-3.5 h-3.5" /> Jan 20, 2026
                       </span>
@@ -408,7 +448,9 @@ export const MarketplaceDashboard: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">💼 Nike Strategy</span>
+                      <span className="flex items-center gap-1">
+                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> Nike Strategy
+                      </span>
                       <span className="flex items-center gap-1">
                         <CalendarIcon className="w-3.5 h-3.5" /> Jan 26, 2026
                       </span>
@@ -476,7 +518,9 @@ export const MarketplaceDashboard: React.FC = () => {
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">💼 {item.client}</span>
+                      <span className="flex items-center gap-1">
+                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> {item.client}
+                      </span>
                       <span className="flex items-center gap-1">
                         <IoTimeOutline /> {item.time}
                       </span>
