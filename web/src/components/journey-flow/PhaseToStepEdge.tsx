@@ -10,6 +10,8 @@ const ARROW_STROKE_WIDTH = 1;
 const DOT_R = 3;
 /** Rounded curve radius – match Figma curve proportions. */
 const R = 12;
+/** Junction hook length - small horizontal offset at the branching point. */
+const JUNCTION_HOOK_LENGTH = 8;
 /** Spine position: fraction of (targetX - sourceX). Lower = shorter horizontal, longer vertical run. */
 const SPINE_X_FRACTION = 0.5;
 
@@ -34,14 +36,39 @@ const PhaseToStepEdge: React.FC<EdgeProps> = ({
   data,
 }) => {
   const isSingleStep = (data as EdgeData)?.isSingleStep === true;
+  const isFirstStep = (data as EdgeData)?.isFirstStep === true;
   const lineEndX = targetX - ARROW_WIDTH;
 
   const dx = targetX - sourceX;
-  const horizontalRun = Math.max(MIN_HORIZONTAL_RUN, dx * SPINE_X_FRACTION);
+  // For first step, use shorter horizontal run to create a more direct curve
+  const horizontalRun = isFirstStep 
+    ? MIN_HORIZONTAL_RUN 
+    : Math.max(MIN_HORIZONTAL_RUN, dx * SPINE_X_FRACTION);
   const spineX = sourceX + horizontalRun;
 
   const path = isSingleStep
     ? `M ${sourceX} ${sourceY} L ${lineEndX} ${targetY}`
+    : isFirstStep
+    ? // First step: straight lines with right angles (no curves)
+      (() => {
+        // Calculate junction point - partway down
+        const junctionY = sourceY + (targetY - sourceY) * 0.25;
+        const hookEndX = spineX + JUNCTION_HOOK_LENGTH;
+        
+        return (
+          `M ${sourceX} ${sourceY}` +
+          // Straight horizontal to spine
+          ` L ${spineX} ${sourceY}` +
+          // Straight down to junction
+          ` L ${spineX} ${junctionY}` +
+          // Straight right for junction hook
+          ` L ${hookEndX} ${junctionY}` +
+          // Straight down to step level
+          ` L ${hookEndX} ${targetY}` +
+          // Straight right to step
+          ` L ${lineEndX} ${targetY}`
+        );
+      })()
     : (() => {
         const isTargetBelow = targetY > sourceY;
         const r1 = isTargetBelow ? R : -R;

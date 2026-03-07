@@ -517,18 +517,15 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
   });
   const [activeDetailTab, setActiveDetailTab] = useState<MarketplaceDetailsTab>('profile');
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  
+
   // Get all installed agents
-  const installedAgents = useMemo(
-    () => MARKETPLACE_AGENTS.filter(isInstalledAgent),
-    []
-  );
+  const installedAgents = useMemo(() => MARKETPLACE_AGENTS.filter(isInstalledAgent), []);
 
   // Randomly select 2 recommended agents from installed agents
   const recommendedAgents = useMemo(() => {
     if (installedAgents.length === 0) return [];
     if (installedAgents.length <= 2) return [...installedAgents];
-    
+
     // Create a shuffled copy and take first 2
     const shuffled = [...installedAgents].sort(() => Math.random() - 0.5);
     return shuffled.slice(0, 2);
