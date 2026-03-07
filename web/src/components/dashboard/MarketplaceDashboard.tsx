@@ -1,6 +1,8 @@
 import React from 'react';
 import { IoChevronForward, IoEyeOutline, IoSettingsOutline, IoTimeOutline } from 'react-icons/io5';
 
+import { getStoredUserData } from '../../auth/authUtils';
+
 const SparkleIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg viewBox="0 0 14 14" fill="currentColor" className={className}>
     <path d="M7 0L8.17862 3.06442C8.46063 3.79765 8.60164 4.16426 8.82091 4.47264C9.01525 4.74595 9.25405 4.98475 9.52736 5.17909C9.83574 5.39836 10.2024 5.53937 10.9356 5.82138L14 7L10.9356 8.17862C10.2024 8.46063 9.83574 8.60164 9.52736 8.82091C9.25405 9.01525 9.01526 9.25405 8.82092 9.52736C8.60164 9.83574 8.46064 10.2024 8.17862 10.9356L7 14L5.82138 10.9356C5.53937 10.2024 5.39836 9.83574 5.17909 9.52736C4.98475 9.25405 4.74595 9.01525 4.47264 8.82091C4.16426 8.60164 3.79765 8.46063 3.06442 8.17862L0 7L3.06442 5.82138C3.79765 5.53937 4.16426 5.39836 4.47264 5.17909C4.74595 4.98475 4.98475 4.74595 5.17909 4.47264C5.39836 4.16426 5.53937 3.79765 5.82138 3.06442L7 0Z" />
@@ -142,14 +144,38 @@ const ProgressRing: React.FC<{ value: number; className?: string }> = ({
   );
 };
 
-export const MarketplaceDashboard: React.FC = () => {
+interface MarketplaceDashboardProps {
+  inTab?: boolean;
+}
+
+export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTab = false }) => {
+  const userData = getStoredUserData();
+  const firstName = userData?.given_name || '';
+  const lastName = userData?.family_name || '';
+  
+  // If we have both first and last name, use them; otherwise fall back to full name or split it
+  const displayGreeting = (() => {
+    if (firstName && lastName) {
+      return `${firstName} ${lastName}`;
+    }
+    if (userData?.name) {
+      // Try to split the full name if given_name/family_name not available
+      const nameParts = userData.name.trim().split(/\s+/);
+      if (nameParts.length >= 2) {
+        return `${nameParts[0]} ${nameParts.slice(1).join(' ')}`;
+      }
+      return nameParts[0] || 'User';
+    }
+    return 'User';
+  })();
+
   return (
     <div className="p-3 md:p-4 bg-transparent font-sans text-text-primary h-full flex flex-col overflow-hidden">
       {/* Header */}
       <div className="flex justify-between items-center mb-2 shrink-0">
         <div>
-          <p className="text-[16px] leading-[21.37px] tracking-[-0.02em] font-light text-[#74777A]">
-            Hello Matthew
+          <p className="text-[16px] leading-[21.37px] tracking-[-0.02em] font-light text-[#74777A]" style={{ marginBottom: '12px' }}>
+            Hello {displayGreeting}
           </p>
           <h1 className="text-[24px] leading-[21.37px] tracking-[-0.04em] text-[#1D163D]">
             <span className="font-normal">Dashboard</span>{' '}
@@ -195,54 +221,81 @@ export const MarketplaceDashboard: React.FC = () => {
           </div>
 
           {/* Calendar Widget — stretches to match Action Pending height */}
-          <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-4 flex flex-col justify-between">
-            <div className="flex items-center gap-2 mb-4 font-medium">
-              <CalendarIcon className="w-5 h-5 text-accent-teal" />
-              <span className="text-[16px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D]">
+          <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-2 sm:p-3 md:p-4 flex flex-col justify-between">
+            <div className="flex items-center gap-1 sm:gap-2 mb-2 sm:mb-4 font-medium">
+              <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-accent-teal shrink-0" />
+              <span className="text-[12px] sm:text-[14px] md:text-[16px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D] truncate">
                 January 2026
               </span>
             </div>
-            <div className="h-[1px] bg-[#DFE7E8] mb-4" />
-            <div className="flex justify-between items-center">
-              <button className="w-10 h-10 flex items-center justify-center border border-[#DFE7E8] rounded-[8px] hover:bg-white/50">
+            <div className="h-[1px] bg-[#DFE7E8] mb-2 sm:mb-4" />
+            <div className="flex justify-between items-center gap-1 sm:gap-2">
+              <button className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 flex items-center justify-center border border-[#DFE7E8] rounded-[6px] sm:rounded-[8px] hover:bg-white/50 shrink-0 text-[10px] sm:text-[12px] md:text-base">
                 &lt;
               </button>
-              <div className="flex-1 mx-8">
-                <div className="grid grid-cols-7 text-center">
-                  <div>
-                    <p className="text-helper text-text-secondary">Sun</p>
-                    <p className="text-[20px] leading-[1.2] font-normal text-[#74777A]">04</p>
-                  </div>
-                  <div>
-                    <p className="text-helper text-text-secondary">Mon</p>
-                    <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B]">05</p>
-                  </div>
-                  <div>
-                    <p className="text-helper text-text-secondary">Tue</p>
-                    <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B]">06</p>
-                  </div>
-                  <div>
-                    <p className="text-helper text-text-secondary">Wed</p>
-                    <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B]">07</p>
-                  </div>
-                  <div>
-                    <p className="text-helper text-[#1D163D] font-semibold">Thu</p>
-                    <p className="text-[20px] leading-[1.2] font-semibold text-[#2A254B]">08</p>
-                  </div>
-                  <div>
-                    <p className="text-helper text-text-secondary">Fri</p>
-                    <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B]">23</p>
-                  </div>
-                  <div>
-                    <p className="text-helper text-text-secondary">Sat</p>
-                    <p className="text-[20px] leading-[1.2] font-normal text-[#74777A]">23</p>
-                  </div>
+              <div className="flex-1 mx-1 sm:mx-2 md:mx-4 lg:mx-8 min-w-0 overflow-hidden">
+                {/* Show 4 days when in tab, 7 days when full screen */}
+                <div className={`grid ${inTab ? 'grid-cols-4' : 'grid-cols-7'} text-center gap-0.5 sm:gap-1 md:gap-1.5`}>
+                  {/* Day data */}
+                  {inTab ? (
+                    // Show only 4 days when in tab
+                    <>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-[8px] sm:text-[10px] md:text-helper text-text-secondary truncate leading-tight">Mon</p>
+                        <p className="text-[12px] sm:text-[14px] md:text-[16px] lg:text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">05</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-[8px] sm:text-[10px] md:text-helper text-text-secondary truncate leading-tight">Tue</p>
+                        <p className="text-[12px] sm:text-[14px] md:text-[16px] lg:text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">06</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-[8px] sm:text-[10px] md:text-helper text-text-secondary truncate leading-tight">Wed</p>
+                        <p className="text-[12px] sm:text-[14px] md:text-[16px] lg:text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">07</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-[8px] sm:text-[10px] md:text-helper text-[#1D163D] font-semibold truncate leading-tight">Thu</p>
+                        <p className="text-[12px] sm:text-[14px] md:text-[16px] lg:text-[20px] leading-[1.2] font-semibold text-[#2A254B] mt-0.5">08</p>
+                      </div>
+                    </>
+                  ) : (
+                    // Show all 7 days when full screen
+                    <>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-helper text-text-secondary truncate leading-tight">Sun</p>
+                        <p className="text-[20px] leading-[1.2] font-normal text-[#74777A] mt-0.5">04</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-helper text-text-secondary truncate leading-tight">Mon</p>
+                        <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">05</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-helper text-text-secondary truncate leading-tight">Tue</p>
+                        <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">06</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-helper text-text-secondary truncate leading-tight">Wed</p>
+                        <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">07</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-helper text-[#1D163D] font-semibold truncate leading-tight">Thu</p>
+                        <p className="text-[20px] leading-[1.2] font-semibold text-[#2A254B] mt-0.5">08</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-helper text-text-secondary truncate leading-tight">Fri</p>
+                        <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">23</p>
+                      </div>
+                      <div className="min-w-0 px-0.5">
+                        <p className="text-helper text-text-secondary truncate leading-tight">Sat</p>
+                        <p className="text-[20px] leading-[1.2] font-normal text-[#74777A] mt-0.5">23</p>
+                      </div>
+                    </>
+                  )}
                 </div>
-                <div className="relative mt-4 h-[1px] bg-[#DFE7E8]">
-                  <div className="absolute top-[-1px] left-[64.2857%] -translate-x-1/2 h-[3px] w-[42px] rounded-full bg-gradient-to-r from-[#46AFB8] to-[#D5A12E]" />
+                <div className="relative mt-2 sm:mt-4 h-[1px] bg-[#DFE7E8]">
+                  <div className={`absolute top-[-1px] ${inTab ? 'left-[50%]' : 'left-[64.2857%]'} -translate-x-1/2 h-[3px] w-[24px] sm:w-[32px] md:w-[42px] rounded-full bg-gradient-to-r from-[#46AFB8] to-[#D5A12E]`} />
                 </div>
               </div>
-              <button className="w-10 h-10 flex items-center justify-center border border-[#DFE7E8] rounded-[8px] hover:bg-white/50">
+              <button className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 flex items-center justify-center border border-[#DFE7E8] rounded-[6px] sm:rounded-[8px] hover:bg-white/50 shrink-0 text-[10px] sm:text-[12px] md:text-base">
                 &gt;
               </button>
             </div>

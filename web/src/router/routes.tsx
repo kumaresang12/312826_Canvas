@@ -14,6 +14,7 @@ import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
+import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
 import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
@@ -35,6 +36,7 @@ export const ROUTE_PATHS = {
   UNAUTHORIZED: '/unauthorized',
   MARKETPLACE: '/marketplace',
   PROMPT_LIBRARY: '/prompt-library',
+  DASHBOARD: '/dashboard',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -60,7 +62,8 @@ export const routes: RouteObject[] = [
       { path: 'icon-showcase', element: <IconShowcasePage /> },
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
-      { path: 'marketplace', element: <DashboardPage /> },
+      { path: 'marketplace', element: <MarketplacePage /> },
+      { path: 'dashboard', element: <DashboardPage /> },
     ],
   },
   {
@@ -98,5 +101,6 @@ export const routes: RouteObject[] = [
     },
   },
   { path: '*', element: <NotFoundPage /> },
-  { path: ROUTE_PATHS.MARKETPLACE, element: <DashboardPage /> },
+  { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
+  { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
 ];

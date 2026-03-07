@@ -12,9 +12,9 @@ import {
   type EdgeTypes,
   type NodeTypes,
 } from '@xyflow/react';
-import React, { useMemo } from 'react';
+import { useMemo } from 'react';
 
-import { useStrategyFlowStore, useStepProgress } from '../../stores';
+import { useStepProgress, useStrategyFlowStore } from '../../stores';
 import { strategyFlowToDiagramFlow } from '../../utils/journeyFlowToReactFlow';
 
 import DiagramPhaseNode from './DiagramPhaseNode';
@@ -59,11 +59,17 @@ function DiagramFlowInner({
   edges,
   onShare,
   onOpenProjectConfig,
+  journeyRunStarted = false,
+  isPreviewSelected = false,
+  onTogglePreview,
 }: {
   nodes: ReturnType<typeof strategyFlowToDiagramFlow>['nodes'];
   edges: ReturnType<typeof strategyFlowToDiagramFlow>['edges'];
   onShare?: () => void;
   onOpenProjectConfig?: () => void;
+  journeyRunStarted?: boolean;
+  isPreviewSelected?: boolean;
+  onTogglePreview?: (toPreview: boolean) => void;
 }) {
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
@@ -72,12 +78,41 @@ function DiagramFlowInner({
           <button
             type="button"
             className="app-canvas__view-toggle"
-            aria-label="Toggle view"
-            onClick={() => {}}
+            role="switch"
+            aria-checked={!isPreviewSelected}
+            aria-label="Toggle between Preview and Journey"
+            title={
+              !journeyRunStarted
+                ? 'Preview available after journey run starts'
+                : isPreviewSelected
+                  ? 'Preview (click for Journey)'
+                  : 'Journey (click for Preview)'
+            }
+            disabled={!journeyRunStarted}
+            onClick={() => {
+              if (!journeyRunStarted) return;
+              if (isPreviewSelected) {
+                onTogglePreview?.(false);
+              } else {
+                onTogglePreview?.(true);
+              }
+            }}
           >
             <span className="app-canvas__view-toggle-track">
-              <span className="app-canvas__view-toggle-thumb" style={{ transform: 'translateY(-50%) translateX(30px)' }}>
-                <img src={JOURNEY_ROUTE_ICON} alt="" className="app-canvas__view-toggle-thumb-icon" aria-hidden />
+              <span 
+                className="app-canvas__view-toggle-thumb" 
+                style={{ 
+                  transform: isPreviewSelected 
+                    ? 'translateY(-50%) translateX(0px)' 
+                    : 'translateY(-50%) translateX(30px)' 
+                }}
+              >
+                <img 
+                  src={isPreviewSelected ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON} 
+                  alt="" 
+                  className="app-canvas__view-toggle-thumb-icon" 
+                  aria-hidden 
+                />
               </span>
               <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
                 <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
@@ -130,6 +165,9 @@ function DiagramFlowInner({
 }
 
 function JourneyFlowDiagramReactFlowView({
+  journeyRunStarted,
+  isPreviewSelected,
+  onTogglePreview,
   onShare,
   onOpenProjectConfig,
 }: JourneyFlowDiagramReactFlowViewProps) {
@@ -192,6 +230,9 @@ function JourneyFlowDiagramReactFlowView({
         edges={edges}
         onShare={onShare}
         onOpenProjectConfig={onOpenProjectConfig}
+        journeyRunStarted={journeyRunStarted}
+        isPreviewSelected={isPreviewSelected}
+        onTogglePreview={onTogglePreview}
       />
     </ReactFlowProvider>
   );

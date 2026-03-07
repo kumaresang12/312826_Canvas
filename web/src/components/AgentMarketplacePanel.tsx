@@ -320,7 +320,7 @@ const MarketplaceProfileTab: FC<{
   return (
     <div className="space-y-spacing-md text-left">
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">Step Name</p>
+        <p className="text-body-sm font-normal text-text-secondary">Agent Name</p>
         <p className="text-body-md text-text-primary">{details.stepName}</p>
       </div>
       <div>

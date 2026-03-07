@@ -119,6 +119,20 @@ const Sidebar: React.FC<SidebarProps> = ({
         navigate(`${ROUTE_PATHS.HOME}/marketplace`, { replace: true });
       }
     }
+
+    if (itemId === 'Dashboard') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-dashboard', {
+            detail: { tabId: `dashboard-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/dashboard`, { replace: true });
+      }
+    }
   };
 
   useEffect(() => {

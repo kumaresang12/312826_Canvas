@@ -13,6 +13,7 @@ import {
 } from '../stores';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
+import AgentMarketplacePanel from './AgentMarketplacePanel';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
@@ -41,7 +42,7 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type DocTab = { id: string; title: string; isMarketplace?: boolean };
+type DocTab = { id: string; title: string; isMarketplace?: boolean; isDashboard?: boolean };
 type ViewTab = 'journey-canvas' | 'preview';
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
@@ -178,7 +179,10 @@ const Canvas: React.FC<CanvasProps> = ({
           message?: string;
         }>
       ).detail;
-      if (!meta?.event) return;
+      
+      if (!meta?.event) {
+        return;
+      }
 
       // Handle journey events
       if (meta.event === 'journey_run_started') {
@@ -191,7 +195,14 @@ const Canvas: React.FC<CanvasProps> = ({
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
         setDocumentFreeze(false);
         if (meta.event === 'journey_created') {
-          setJourneyRunStarted(false);
+          // Only reset journeyRunStarted if it hasn't been started yet
+          // If journey_run_started already happened, keep it true
+          setJourneyRunStarted((prev) => {
+            if (prev === true) {
+              return true; // Keep it enabled if already started
+            }
+            return false; // Reset only if not started
+          });
           // Reset progress for new journey to clear badges/localStorage from previous journey
           resetProgress();
         }
@@ -329,6 +340,15 @@ const Canvas: React.FC<CanvasProps> = ({
     );
   }, [sessionProjectId]);
 
+  const handleCloseMarketplaceTab = useCallback(() => {
+    const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
+    if (marketplaceTab) {
+      const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
+      setDocTabs(filtered.length === 0 ? [{ id: 'default', title: defaultTitle }] : filtered);
+      setActiveDocTabId(filtered.length > 0 ? filtered[0].id : 'default');
+    }
+  }, [docTabs, defaultTitle]);
+
   const _handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
     setIsFullscreen(newFullscreenState);
@@ -381,6 +401,17 @@ const Canvas: React.FC<CanvasProps> = ({
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
 
+  const handleTogglePreview = useCallback((toPreview: boolean) => {
+    if (toPreview) {
+      setViewTab('journey-canvas');
+      setContentPanelOnly(true);
+      setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
+    } else {
+      setContentPanelOnly(false);
+      setViewTab('journey-canvas');
+    }
+  }, []);
+
   useEffect(() => {
     const handleOpenMarketplace = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
@@ -392,18 +423,36 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingMarketplaceTab.id);
         return;
       }
+      // Create new marketplace tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Marketplace', isMarketplace: true }]);
+      setActiveDocTabId(tabId);
+    };
+    const handleDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
 
-      // Create new dashboard tab for marketplace entry points
-      setDocTabs((prev) => [...prev, { id: tabId, title: 'Dashboard', isMarketplace: true }]);
+      // Check if dashboard tab already exists
+      const existingDashboardTab = docTabs.find((tab) => tab.isDashboard);
+      if (existingDashboardTab) {
+        setActiveDocTabId(existingDashboardTab.id);
+        return;
+      }
+      // Create new dashboard tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Dashboard', isDashboard: true }]);
       setActiveDocTabId(tabId);
     };
 
     window.addEventListener('open-marketplace', handleOpenMarketplace);
-    return () => window.removeEventListener('open-marketplace', handleOpenMarketplace);
+    window.addEventListener('open-dashboard', handleDashboard);
+    return () => {
+      window.removeEventListener('open-marketplace', handleOpenMarketplace);
+      window.removeEventListener('open-dashboard', handleDashboard);
+    };
   }, [docTabs]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const isMarketplaceActive = activeTab?.isMarketplace === true;
+  const isDashboardActive = activeTab?.isDashboard === true;
 
   return (
     <>
@@ -473,7 +522,19 @@ const Canvas: React.FC<CanvasProps> = ({
               className="w-full overflow-hidden"
               style={{ height: 'calc(100vh - var(--size-header-height))' }}
             >
-              <MarketplaceDashboard />
+              <AgentMarketplacePanel
+                onBack={handleCloseMarketplaceTab}
+                embedded={true}
+                showHeader={false}
+                headerVariant="compact"
+              />
+            </div>
+          ) : isDashboardActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+            >
+              <MarketplaceDashboard inTab={true} />
             </div>
           ) : (
             <>
@@ -496,16 +557,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       <JourneyFlowDiagramReactFlowView
                         journeyRunStarted={journeyRunStarted}
                         isPreviewSelected={isPreviewSelected}
-                        onTogglePreview={(toPreview) => {
-                          if (toPreview) {
-                            setViewTab('journey-canvas');
-                            setContentPanelOnly(true);
-                            setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
-                          } else {
-                            setContentPanelOnly(false);
-                            setViewTab('journey-canvas');
-                          }
-                        }}
+                        onTogglePreview={handleTogglePreview}
                         onShare={handleShare}
                         onOpenProjectConfig={() => setShowProjectConfiguration(true)}
                       />
@@ -565,15 +617,19 @@ const Canvas: React.FC<CanvasProps> = ({
                     <Preview document={journeyDocument} />
                   </div>
                   {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
-                  <div
-                    style={{
-                      display: journeyRunStarted && contentPanelOnly ? 'flex' : 'none',
-                      height: '100%',
-                      width: '100%',
-                    }}
-                  >
-                    <FullScreenMarkdownPreview onClose={() => setContentPanelOnly(false)} />
-                  </div>
+                  {journeyRunStarted && contentPanelOnly && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        height: '100%',
+                        width: '100%',
+                        position: 'relative',
+                        zIndex: 10,
+                      }}
+                    >
+                      <FullScreenMarkdownPreview onClose={() => setContentPanelOnly(false)} />
+                    </div>
+                  )}
                 </div>
               )}
             </>
