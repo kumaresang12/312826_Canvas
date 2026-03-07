@@ -7,13 +7,13 @@ import Loader from '../components/Loader';
 import SuccessToastExample from '../components/successToastExample';
 import AuthLogoutPage from '../pages/AuthLogoutPage';
 import CanvasPage from '../pages/CanvasPage';
+import DashboardPage from '../pages/DashboardPage';
 import DropdownDemo from '../pages/DropdownDemo';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
-import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
 import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
@@ -60,7 +60,7 @@ export const routes: RouteObject[] = [
       { path: 'icon-showcase', element: <IconShowcasePage /> },
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
-      { path: 'marketplace', element: <MarketplacePage /> },
+      { path: 'marketplace', element: <DashboardPage /> },
     ],
   },
   {
@@ -98,5 +98,5 @@ export const routes: RouteObject[] = [
     },
   },
   { path: '*', element: <NotFoundPage /> },
-  { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
+  { path: ROUTE_PATHS.MARKETPLACE, element: <DashboardPage /> },
 ];
