@@ -527,23 +527,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                               )}
                             </div>
                             <span className="fmp-step-title">{step.title}</span>
-                            {isActive && (
-                              <svg
-                                className="fmp-step-arrow"
-                                viewBox="0 0 16 16"
-                                fill="none"
-                                xmlns="http://www.w3.org/2000/svg"
-                                aria-hidden
-                              >
-                                <path
-                                  d="M3.33325 7.9601H12.6666M12.6666 7.9601L9.33325 4.98047M12.6666 7.9601L9.33325 10.9397"
-                                  stroke="#74777A"
-                                  strokeWidth="1.2"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                            )}
                           </button>
 
                           {/* TOC headings inline under the active step */}
@@ -562,25 +545,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                                       onClick={() => scrollToHeading(id)}
                                     >
                                       <span className="fmp-toc-sub-item__text">{text}</span>
-                                      {isActiveHeading && (
-                                        <svg
-                                          className="fmp-toc-sub-item__arrow"
-                                          width="14"
-                                          height="14"
-                                          viewBox="0 0 16 16"
-                                          fill="none"
-                                          xmlns="http://www.w3.org/2000/svg"
-                                          aria-hidden
-                                        >
-                                          <path
-                                            d="M3.33325 7.9601H12.6666M12.6666 7.9601L9.33325 4.98047M12.6666 7.9601L9.33325 10.9397"
-                                            stroke="#74777A"
-                                            strokeWidth="1.2"
-                                            strokeLinecap="round"
-                                            strokeLinejoin="round"
-                                          />
-                                        </svg>
-                                      )}
                                     </button>
                                   </li>
                                 );
