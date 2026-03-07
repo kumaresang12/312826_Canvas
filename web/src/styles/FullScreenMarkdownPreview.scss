@@ -287,8 +287,8 @@
 }
 
 .fmp-step-title {
-  font-family: var(--font-family-primary);
-  font-size: 13px;
+  font-family: 'Graphik', var(--font-family-primary), sans-serif;
+  font-size: 14px;
   font-weight: 500;
   color: #374151;
   letter-spacing: -0.01em;
@@ -296,6 +296,7 @@
   min-width: 0;
   word-break: break-word;
   text-align: left;
+  line-height: 1.4;
 }
 
 .fmp-step-arrow {
@@ -358,11 +359,12 @@
   border-radius: 6px;
   cursor: pointer;
   text-align: left;
-  font-family: var(--font-family-primary);
-  font-size: 13px;
+  font-family: 'Graphik', var(--font-family-primary), sans-serif;
+  font-size: 14px;
   font-weight: 400;
   color: #6b7280;
   line-height: 1.4;
+  letter-spacing: -0.01em;
   gap: 8px;
   transition: all 0.1s ease;
 
@@ -400,14 +402,15 @@
     height: 8px;
   }
   &::-webkit-scrollbar-track {
-    background: transparent;
+    background: #ffffff;
   }
   &::-webkit-scrollbar-thumb {
-    background-color: #d1d5db;
+    background-color: #ffffff;
+    border: 1px solid #DFE7E8;
     border-radius: 9999px;
   }
   &::-webkit-scrollbar-thumb:hover {
-    background-color: #9ca3af;
+    background-color: #f9fafb;
   }
 }
 
@@ -415,43 +418,69 @@
 .fmp-content.markdown-body {
   font-family: 'Inter', var(--font-family-primary), sans-serif;
   font-size: 14px;
+  font-weight: 400;
+  line-height: 1.56;
+  letter-spacing: -0.011em;
   color: #374151;
   background-color: transparent !important;
+  counter-reset: md-h1;
 
   h1 {
     font-size: 16px;
-    font-weight: 600;
+    font-weight: 500;
     color: #111827;
     border-bottom: none;
     padding-bottom: 0;
     margin-top: 0;
     margin-bottom: 12px;
+    letter-spacing: -0.011em;
+    counter-increment: md-h1;
+    counter-reset: md-h2;
+    &::before {
+      content: counter(md-h1) ". ";
+    }
   }
 
   h2 {
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     color: #111827;
     border-bottom: none;
     padding-bottom: 0;
     margin-top: 24px;
     margin-bottom: 8px;
+    letter-spacing: -0.011em;
+    counter-increment: md-h2;
+    counter-reset: md-h3;
+    &::before {
+      content: counter(md-h1) "." counter(md-h2) " ";
+    }
   }
 
   h3, h4, h5, h6 {
     font-size: 14px;
-    font-weight: 600;
+    font-weight: 500;
     color: #111827;
     border-bottom: none;
     padding-bottom: 0;
     margin-top: 20px;
     margin-bottom: 6px;
+    letter-spacing: -0.011em;
+  }
+
+  h3 {
+    counter-increment: md-h3;
+    &::before {
+      content: counter(md-h1) "." counter(md-h2) "." counter(md-h3) " ";
+    }
   }
 
   p {
+    font-weight: 400;
     margin-top: 0;
     margin-bottom: 16px;
-    line-height: 1.6;
+    line-height: 1.56;
+    letter-spacing: -0.011em;
   }
 
   ol {
@@ -463,6 +492,7 @@
   }
 
   ul {
+    list-style-type: disc !important;
     padding-left: 2em;
     li {
       margin-bottom: 0.5em;
