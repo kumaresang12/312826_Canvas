@@ -1,18 +1,23 @@
-import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
+import { MdAdd, MdClose } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
-import { useConversationTitleStore, useRightPanel, useStrategyFlowChannel, useStrategyFlowStore } from '../stores';
-import { useStepProgress } from '../stores';
+import {
+  useConversationTitleStore,
+  useRightPanel,
+  useStepProgress,
+  useStrategyFlowChannel,
+  useStrategyFlowStore,
+} from '../stores';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import ErrorState from './ErrorState';
+import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
 import Preview from './Preview';
-import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
 
@@ -66,7 +71,9 @@ const Canvas: React.FC<CanvasProps> = ({
   /** When true and execution has started: show only content panel in canvas (no route to Preview.tsx). */
   const [contentPanelOnly, setContentPanelOnly] = useState(false);
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
-  const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
+  const [_contentPanelHeightVh, setContentPanelHeightVh] = useState(
+    CONTENT_PANEL_HEIGHT_DEFAULT_VH
+  );
   const [showProjectConfiguration, setShowProjectConfiguration] = useState(false);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const lastSyncedTitleRef = useRef(defaultTitle);
@@ -85,14 +92,6 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
   // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
-
-  const handleContentPanelDrag = useCallback(
-    (e: React.PointerEvent) => {
-      e.preventDefault();
-      dragStartRef.current = { panel: 'content', y: e.clientY, heightVh: contentPanelHeightVh };
-    },
-    [contentPanelHeightVh]
-  );
 
   const handleBottomPanelDrag = useCallback(
     (e: React.PointerEvent) => {
@@ -246,7 +245,8 @@ const Canvas: React.FC<CanvasProps> = ({
         if (parsed) {
           loadStrategyFlowFromChat(parsed);
           // Set app-canvas__doc-tab-title only when draft has a real journey_title (not generic workflow placeholder)
-          const raw = typeof parsed.workflow?.title === 'string' ? parsed.workflow.title.trim() : '';
+          const raw =
+            typeof parsed.workflow?.title === 'string' ? parsed.workflow.title.trim() : '';
           const genericWorkflowTitles = new Set([
             'strategy',
             'workflow',
@@ -494,7 +494,12 @@ const Canvas: React.FC<CanvasProps> = ({
                 <div className="app-canvas__content-body">
                   <div
                     className="app-canvas__flow-and-detail"
-                    style={{ display: viewTab === 'journey-canvas' ? 'flex' : 'none' }}
+                    style={{
+                      display:
+                        viewTab === 'journey-canvas' && !(journeyRunStarted && contentPanelOnly)
+                          ? 'flex'
+                          : 'none',
+                    }}
                   >
                     <div className="app-canvas__journey-flow-wrapper">
                       <JourneyFlowView
@@ -524,57 +529,8 @@ const Canvas: React.FC<CanvasProps> = ({
                       )}
                       {journeyDocument !== null && (
                         <>
-                          {/* Preview mode: only content panel (no step configuration) */}
-                          {contentPanelOnly && (
-                            <div
-                              className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
-                              style={{
-                                height: `${contentPanelHeightVh}vh`,
-                                minHeight: `${CONTENT_PANEL_HEIGHT_MIN_VH}vh`,
-                                maxHeight: `${CONTENT_PANEL_HEIGHT_MAX_VH}vh`,
-                              }}
-                            >
-                              <div
-                                role="separator"
-                                aria-label="Resize content panel"
-                                tabIndex={0}
-                                onPointerDown={handleContentPanelDrag}
-                                className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
-                              />
-                              <div className="flex flex-col flex-1 min-h-0 pt-3">
-                                <div className="flex items-center justify-between shrink-0 px-4 py-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
-                                  <div className="flex items-center gap-2">
-                                    <MdDescription
-                                      className="w-5 h-5 shrink-0 text-[var(--color-text-secondary)]"
-                                      aria-hidden
-                                    />
-                                    <Typography
-                                      variant="body-md"
-                                      as="h3"
-                                      className="text-base font-bold text-[var(--color-text-primary)]"
-                                    >
-                                      Content
-                                    </Typography>
-                                  </div>
-                                  <button
-                                    type="button"
-                                    onClick={() => setContentPanelOnly(false)}
-                                    aria-label="Close content panel"
-                                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
-                                  >
-                                    <MdClose className="w-5 h-5" aria-hidden />
-                                  </button>
-                                </div>
-                                <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
-                                  <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
-                                    <PreviewMarkdown />
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
-                          {/* Journey mode: only step configuration panel when a step is selected */}
-                          {!contentPanelOnly && activeStepId && (
+                          {/* Journey mode: step configuration panel when a step is selected */}
+                          {activeStepId && (
                             <div
                               className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                               style={{
@@ -608,7 +564,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       </div>
                     )}
                   </div>
-                  {/* Full Preview.tsx only when not yet run; after run, preview = content panel only in canvas */}
+                  {/* Full Preview.tsx only when not yet run; after run, full-screen markdown preview replaces canvas */}
                   <div
                     className="app-canvas__preview"
                     style={{
@@ -616,6 +572,16 @@ const Canvas: React.FC<CanvasProps> = ({
                     }}
                   >
                     <Preview document={journeyDocument} />
+                  </div>
+                  {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
+                  <div
+                    style={{
+                      display: journeyRunStarted && contentPanelOnly ? 'flex' : 'none',
+                      height: '100%',
+                      width: '100%',
+                    }}
+                  >
+                    <FullScreenMarkdownPreview onClose={() => setContentPanelOnly(false)} />
                   </div>
                 </div>
               )}
