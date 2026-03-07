@@ -511,28 +511,56 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
   const [searchQuery, setSearchQuery] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
-    MARKETPLACE_AGENTS[0]?.id ?? null
-  );
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(() => {
+    const installed = MARKETPLACE_AGENTS.filter(isInstalledAgent);
+    return installed[0]?.id ?? null;
+  });
   const [activeDetailTab, setActiveDetailTab] = useState<MarketplaceDetailsTab>('profile');
   const normalizedQuery = searchQuery.trim().toLowerCase();
-  const tabCounts = useMemo<Record<MarketplaceTabId, number>>(
-    () => ({
-      all: MARKETPLACE_AGENTS.length,
-      tenants: MARKETPLACE_AGENTS.filter(isInstalledAgent).length,
-      mine: MARKETPLACE_AGENTS.filter((agent) => !isInstalledAgent(agent)).length,
-    }),
+  
+  // Get all installed agents
+  const installedAgents = useMemo(
+    () => MARKETPLACE_AGENTS.filter(isInstalledAgent),
     []
   );
 
+  // Randomly select 2 recommended agents from installed agents
+  const recommendedAgents = useMemo(() => {
+    if (installedAgents.length === 0) return [];
+    if (installedAgents.length <= 2) return [...installedAgents];
+    
+    // Create a shuffled copy and take first 2
+    const shuffled = [...installedAgents].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, 2);
+  }, [installedAgents]);
+
+  // Get tenant agents (installed minus recommended)
+  const tenantAgents = useMemo(() => {
+    const recommendedIds = new Set(recommendedAgents.map((agent) => agent.id));
+    return installedAgents.filter((agent) => !recommendedIds.has(agent.id));
+  }, [installedAgents, recommendedAgents]);
+
+  const tabCounts = useMemo<Record<MarketplaceTabId, number>>(
+    () => ({
+      all: installedAgents.length,
+      tenants: tenantAgents.length,
+      mine: recommendedAgents.length,
+    }),
+    [installedAgents.length, tenantAgents.length, recommendedAgents.length]
+  );
+
   const filteredAgents = useMemo(() => {
-    let agents = MARKETPLACE_AGENTS;
+    let agents: MarketplaceAgent[];
 
     // Filter by tab
-    if (activeTab === 'mine') {
-      agents = agents.filter((agent) => !isInstalledAgent(agent));
+    if (activeTab === 'all') {
+      agents = installedAgents;
+    } else if (activeTab === 'mine') {
+      agents = recommendedAgents;
     } else if (activeTab === 'tenants') {
-      agents = agents.filter(isInstalledAgent);
+      agents = tenantAgents;
+    } else {
+      agents = [];
     }
 
     // Filter by search query
@@ -544,7 +572,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
     }
 
     return agents;
-  }, [activeTab, normalizedQuery]);
+  }, [activeTab, normalizedQuery, installedAgents, recommendedAgents, tenantAgents]);
 
   const selectedAgent = useMemo(
     () => MARKETPLACE_AGENTS.find((agent) => agent.id === selectedAgentId) ?? null,
