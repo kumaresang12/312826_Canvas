@@ -13,7 +13,7 @@ import {
 } from '../stores';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
-import AgentMarketplacePanel from './AgentMarketplacePanel';
+import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
 import JourneyFlowView from './journey-flow/JourneyFlowView';
@@ -381,15 +381,6 @@ const Canvas: React.FC<CanvasProps> = ({
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
 
-  const handleCloseMarketplace = useCallback(() => {
-    const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
-    if (marketplaceTab) {
-      const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
-      setDocTabs(filtered.length === 0 ? [{ id: 'default', title: defaultTitle }] : filtered);
-      setActiveDocTabId(filtered.length > 0 ? filtered[0].id : 'default');
-    }
-  }, [docTabs, defaultTitle]);
-
   useEffect(() => {
     const handleOpenMarketplace = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
@@ -402,8 +393,8 @@ const Canvas: React.FC<CanvasProps> = ({
         return;
       }
 
-      // Create new marketplace tab
-      setDocTabs((prev) => [...prev, { id: tabId, title: 'Marketplace', isMarketplace: true }]);
+      // Create new dashboard tab for marketplace entry points
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Dashboard', isMarketplace: true }]);
       setActiveDocTabId(tabId);
     };
 
@@ -479,10 +470,10 @@ const Canvas: React.FC<CanvasProps> = ({
         <div className="app-canvas__content">
           {isMarketplaceActive ? (
             <div
-              className="w-full overflow-hidden -mt-spacing-xl"
+              className="w-full overflow-hidden"
               style={{ height: 'calc(100vh - var(--size-header-height))' }}
             >
-              <AgentMarketplacePanel onBack={handleCloseMarketplace} embedded />
+              <MarketplaceDashboard />
             </div>
           ) : (
             <>
