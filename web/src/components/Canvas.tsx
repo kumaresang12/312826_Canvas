@@ -10,7 +10,7 @@ import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import ErrorState from './ErrorState';
-import JourneyFlowView from './journey-flow/JourneyFlowView';
+import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramReactFlowView';
 import Preview from './Preview';
 import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
@@ -497,7 +497,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     style={{ display: viewTab === 'journey-canvas' ? 'flex' : 'none' }}
                   >
                     <div className="app-canvas__journey-flow-wrapper">
-                      <JourneyFlowView
+                      <JourneyFlowDiagramReactFlowView
                         journeyRunStarted={journeyRunStarted}
                         isPreviewSelected={isPreviewSelected}
                         onTogglePreview={(toPreview) => {
