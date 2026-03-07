@@ -16,7 +16,7 @@ import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
-import JourneyFlowView from './journey-flow/JourneyFlowView';
+import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramReactFlowView';
 import Preview from './Preview';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
@@ -493,7 +493,7 @@ const Canvas: React.FC<CanvasProps> = ({
                     }}
                   >
                     <div className="app-canvas__journey-flow-wrapper">
-                      <JourneyFlowView
+                      <JourneyFlowDiagramReactFlowView
                         journeyRunStarted={journeyRunStarted}
                         isPreviewSelected={isPreviewSelected}
                         onTogglePreview={(toPreview) => {
