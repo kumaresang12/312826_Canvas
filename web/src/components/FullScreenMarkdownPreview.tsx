@@ -249,31 +249,36 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   // ── Scroll spy ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const container = contentRef.current;
-    if (!container) return;
+    if (!container || headings.length === 0) return;
 
     const handleScroll = () => {
-      const scrollPosition = container.scrollTop + 100;
+      const containerRect = container.getBoundingClientRect();
+      const triggerOffset = containerRect.top + 150;
       const isNearBottom =
         container.scrollTop + container.clientHeight >= container.scrollHeight - 20;
 
-      let currentId = '';
+      let currentId = headings[0].id;
       for (const heading of headings) {
         const elem = document.getElementById(heading.id);
-        if (elem && elem.offsetTop <= scrollPosition) {
-          currentId = heading.id;
+        if (elem) {
+          const rect = elem.getBoundingClientRect();
+          if (rect.top <= triggerOffset) {
+            currentId = heading.id;
+          }
         }
       }
-      if (isNearBottom && headings.length > 0) {
+      if (isNearBottom) {
         currentId = headings[headings.length - 1].id;
       }
-      if (currentId !== activeHeadingId) {
-        setActiveHeadingId(currentId);
-      }
+      setActiveHeadingId((prev) => (prev !== currentId ? currentId : prev));
     };
 
-    container.addEventListener('scroll', handleScroll);
+    // Initialize the active heading right away
+    handleScroll();
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
     return () => container.removeEventListener('scroll', handleScroll);
-  }, [headings, activeHeadingId]);
+  }, [headings]);
 
   const scrollToHeading = (id: string) => {
     const container = contentRef.current;
@@ -284,6 +289,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
         container.getBoundingClientRect().top +
         container.scrollTop;
       container.scrollTo({ top: relativeTop - 20, behavior: 'smooth' });
+      setActiveHeadingId(id);
     }
   };
 
@@ -548,7 +554,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                                 return (
                                   <li
                                     key={id}
-                                    className={`fmp-toc-list-item${level === 1 ? ' fmp-toc-list-item--h1' : ''}`}
+                                    className={`fmp-toc-list-item fmp-toc-list-item--h${level}`}
                                   >
                                     <button
                                       type="button"
