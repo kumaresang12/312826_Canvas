@@ -167,16 +167,18 @@ export const MarketplaceDashboard: React.FC = () => {
         {/* Row 1: Action Pending + Calendar — same height */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 md:gap-3 shrink-0">
           {/* Action Pending Banner — no outer border */}
-          <div className="lg:col-span-2 bg-gradient-to-r from-[#E6FDFA] to-[#F3FAFDF5] rounded-lg p-4 md:p-5 border border-[#46AFB8] flex flex-col gap-3 overflow-y-auto">
+          <div className="lg:col-span-2 bg-gradient-to-r from-transparent to-[#F3FAFDF5] rounded-lg px-4 py-3 md:px-5 md:py-4 border border-[#46AFB8] flex flex-col justify-between gap-2 overflow-y-auto">
             <div>
-              <div className="inline-flex flex-col gap-1 mb-3">
-                <div className="flex items-center gap-[10px] px-[11px] py-[2px]">
-                  <SparkleIcon className="w-3.5 h-3.5 text-[#FF8B8B]" />
-                  <span className="text-[#1F2937] font-medium text-body-sm">Action Pending</span>
+              <div className="inline-flex flex-col items-center gap-1 mb-2">
+                <div className="flex items-center justify-center gap-[8px] px-[8px] py-[1px]">
+                  <SparkleIcon className="w-3 h-3 text-[#FF8B8B]" />
+                  <span className="text-[12px] leading-[16px] tracking-[-0.02em] font-normal text-[#74777A]">
+                    Action Pending
+                  </span>
                 </div>
                 <div className="h-[1px] bg-[#46AFB8] w-full" />
               </div>
-              <p className="text-[18px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D] max-w-xl">
+              <p className="max-w-[620px] text-[16px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D]">
                 You have an{' '}
                 <span className="font-medium">unfinished solution / process task awaiting</span>{' '}
                 your input.
@@ -185,62 +187,74 @@ export const MarketplaceDashboard: React.FC = () => {
               </p>
             </div>
             <div>
-              <button className="bg-[#46AFB8] hover:bg-[#3A9DA5] text-white h-[40px] px-[24px] py-[13px] rounded-[8px] flex items-center gap-[8px] font-medium transition-colors text-body-sm">
+              <button className="bg-[#46AFB8] hover:bg-[#3A9DA5] text-white h-[32px] px-[16px] rounded-[8px] flex items-center gap-[6px] font-medium transition-colors text-[12px] leading-[16px]">
                 Continue with Agent
-                <IoChevronForward className="w-4 h-4" />
+                <IoChevronForward className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
           {/* Calendar Widget — stretches to match Action Pending height */}
           <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-4 flex flex-col justify-between">
-            <div className="flex items-center gap-2 mb-3 font-medium">
+            <div className="flex items-center gap-2 mb-4 font-medium">
               <CalendarIcon className="w-5 h-5 text-accent-teal" />
-              <span className="text-[#1D163D]">January 2026</span>
+              <span className="text-[16px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D]">
+                January 2026
+              </span>
             </div>
-            <div className="flex justify-between items-center mb-4">
-              <button className="p-1 border border-[#DFE7E8] rounded hover:bg-white/50">
+            <div className="h-[1px] bg-[#DFE7E8] mb-4" />
+            <div className="flex justify-between items-center">
+              <button className="w-10 h-10 flex items-center justify-center border border-[#DFE7E8] rounded-[8px] hover:bg-white/50">
                 &lt;
               </button>
-              <div className="flex gap-4 text-center">
-                <div>
-                  <p className="text-helper text-text-secondary">Sun</p>
-                  <p className="font-medium">04</p>
+              <div className="flex-1 mx-8">
+                <div className="grid grid-cols-7 text-center">
+                  <div>
+                    <p className="text-helper text-text-secondary">Sun</p>
+                    <p className="text-[20px] leading-[1.2] font-normal text-[#74777A]">04</p>
+                  </div>
+                  <div>
+                    <p className="text-helper text-text-secondary">Mon</p>
+                    <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B]">05</p>
+                  </div>
+                  <div>
+                    <p className="text-helper text-text-secondary">Tue</p>
+                    <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B]">06</p>
+                  </div>
+                  <div>
+                    <p className="text-helper text-text-secondary">Wed</p>
+                    <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B]">07</p>
+                  </div>
+                  <div>
+                    <p className="text-helper text-[#1D163D] font-semibold">Thu</p>
+                    <p className="text-[20px] leading-[1.2] font-semibold text-[#2A254B]">08</p>
+                  </div>
+                  <div>
+                    <p className="text-helper text-text-secondary">Fri</p>
+                    <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B]">23</p>
+                  </div>
+                  <div>
+                    <p className="text-helper text-text-secondary">Sat</p>
+                    <p className="text-[20px] leading-[1.2] font-normal text-[#74777A]">23</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-helper text-text-secondary">Mon</p>
-                  <p className="font-medium">05</p>
-                </div>
-                <div>
-                  <p className="text-helper text-text-secondary">Tue</p>
-                  <p className="font-medium">06</p>
-                </div>
-                <div>
-                  <p className="text-helper text-text-secondary">Wed</p>
-                  <p className="font-medium">07</p>
-                </div>
-                <div className="pb-1">
-                  <p className="text-helper text-[#1D163D] font-semibold">Thu</p>
-                  <p className="font-bold text-[#1D163D]">08</p>
-                  <div className="mt-1 h-[3px] rounded-full bg-[#46AFB8]" />
-                </div>
-                <div>
-                  <p className="text-helper text-text-secondary">Fri</p>
-                  <p className="font-medium">23</p>
-                </div>
-                <div>
-                  <p className="text-helper text-text-secondary">Sat</p>
-                  <p className="font-medium">23</p>
+                <div className="relative mt-4 h-[1px] bg-[#DFE7E8]">
+                  <div className="absolute top-[-1px] left-[64.2857%] -translate-x-1/2 h-[3px] w-[42px] rounded-full bg-gradient-to-r from-[#46AFB8] to-[#D5A12E]" />
                 </div>
               </div>
-              <button className="p-1 border border-[#DFE7E8] rounded hover:bg-white/50">
+              <button className="w-10 h-10 flex items-center justify-center border border-[#DFE7E8] rounded-[8px] hover:bg-white/50">
                 &gt;
               </button>
             </div>
-            <div className="border border-[#46AFB8] rounded-lg p-3 flex justify-between items-center">
+            <div className="mb-5" />
+            <div className="border border-[#46AFB8] rounded-[16px] px-5 py-4 flex justify-between items-center">
               <div>
-                <p className="text-helper text-text-secondary">Today's Schedule</p>
-                <p className="font-medium text-[#1D163D]">4 meetings, 2 calls</p>
+                <p className="text-[12px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#74777A]">
+                  Today's Schedule
+                </p>
+                <p className="text-[14px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D]">
+                  4 meetings, 2 calls
+                </p>
               </div>
               <div className="text-text-secondary cursor-pointer hover:text-text-primary">
                 <IoEyeOutline size={18} />
@@ -312,7 +326,7 @@ export const MarketplaceDashboard: React.FC = () => {
             {/* Active Opportunities and Key Tasks */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3">
               {/* Active Opportunities */}
-              <div className="bg-bg-elevated border border-border-default rounded-xl p-4">
+              <div className="bg-white border border-border-default rounded-xl p-4">
                 <h3 className="font-semibold mb-3 flex items-center gap-2">
                   <BuildingIcon className="w-5 h-5 text-accent-teal" /> Active Opportunities
                 </h3>
@@ -379,7 +393,7 @@ export const MarketplaceDashboard: React.FC = () => {
               </div>
 
               {/* Key Tasks */}
-              <div className="bg-bg-elevated border border-border-default rounded-xl p-4">
+              <div className="bg-white border border-border-default rounded-xl p-4">
                 <h3 className="font-semibold mb-3 flex items-center gap-2">
                   <CheckCircleIcon className="w-4 h-4 text-accent-teal" /> Key Tasks
                 </h3>
@@ -464,7 +478,7 @@ export const MarketplaceDashboard: React.FC = () => {
           {/* Right 1/3 */}
           <div className="flex flex-col gap-2 md:gap-3">
             {/* Today's Priorities */}
-            <div className="bg-bg-elevated border border-border-default rounded-xl p-4 flex flex-col">
+            <div className="bg-white border border-border-default rounded-xl p-4 flex flex-col">
               <div className="flex justify-between items-center mb-3">
                 <h3 className="font-semibold flex items-center gap-2">
                   <TargetIcon className="w-5 h-5 text-accent-teal" /> Today's Priorities{' '}
@@ -531,7 +545,7 @@ export const MarketplaceDashboard: React.FC = () => {
             </div>
 
             {/* Marketplace Mini Widget */}
-            <div className="bg-bg-elevated border border-border-default rounded-xl p-4">
+            <div className="bg-white border border-border-default rounded-xl p-4">
               <div className="flex justify-between items-center mb-3">
                 <h3 className="font-semibold flex items-center gap-2">
                   <GridIcon className="w-4 h-4 text-accent-teal" /> Marketplace

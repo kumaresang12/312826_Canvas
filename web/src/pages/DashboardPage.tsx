@@ -4,7 +4,7 @@ import { MarketplaceDashboard } from '../components/dashboard/MarketplaceDashboa
 
 const DashboardPage: React.FC = () => {
   return (
-    <div className="w-full h-full overflow-auto">
+    <div className="w-full h-full overflow-auto bg-transparent">
       <MarketplaceDashboard />
     </div>
   );
