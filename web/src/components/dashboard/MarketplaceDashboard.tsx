@@ -403,7 +403,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       <p className="font-medium text-body-sm text-text-primary">
                         Complete competitive analysis
                       </p>
-                      <span className="text-helper text-accent-gold flex items-center gap-1">
+                      <span className="text-helper text-[#D5A12E] flex items-center gap-1">
                         <SparkleIcon className="w-2.5 h-2.5" /> In-Progress
                       </span>
                     </div>
@@ -421,7 +421,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       <p className="font-medium text-body-sm text-text-primary">
                         Update pricing model
                       </p>
-                      <span className="text-helper text-text-secondary flex items-center gap-1">
+                      <span className="text-helper text-[#A0A3A8] flex items-center gap-1">
                         <SparkleIcon className="w-2.5 h-2.5" /> Yet to Start
                       </span>
                     </div>
@@ -439,7 +439,7 @@ export const MarketplaceDashboard: React.FC = () => {
                       <p className="font-medium text-body-sm text-text-primary">
                         Schedule stakeholder meeting
                       </p>
-                      <span className="text-helper text-text-secondary flex items-center gap-1">
+                      <span className="text-helper text-[#A0A3A8] flex items-center gap-1">
                         <SparkleIcon className="w-2.5 h-2.5" /> Yet to Start
                       </span>
                     </div>
@@ -454,11 +454,11 @@ export const MarketplaceDashboard: React.FC = () => {
                   </div>
                   <div className="border border-border-default rounded-lg p-3">
                     <div className="flex items-center gap-2 mb-1">
-                      <p className="font-medium text-body-sm text-text-primary line-through text-text-secondary">
+                      <p className="font-medium text-body-sm text-text-primary">
                         Finalize SOW document
                       </p>
-                      <span className="text-helper text-success flex items-center gap-1">
-                        <CheckCircleIcon className="w-3.5 h-3.5" /> Completed
+                      <span className="text-helper text-[#27D590] flex items-center gap-1">
+                        <SparkleIcon className="w-2.5 h-2.5" /> Completed
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
@@ -488,7 +488,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </h3>
                 <a
                   href="#"
-                  className="text-body-sm text-text-secondary hover:text-text-primary flex items-center"
+                  className="text-body-sm font-semibold text-[#1D163D] hover:text-text-primary flex items-center"
                 >
                   View all <IoChevronForward />
                 </a>
@@ -498,28 +498,28 @@ export const MarketplaceDashboard: React.FC = () => {
                   {
                     task: 'Prepare Nike proposal deck',
                     priority: 'High',
-                    color: 'text-error',
+                    color: 'text-[#FB7C7C]',
                     client: 'Nike',
                     time: '2:00 PM',
                   },
                   {
                     task: 'Follow up on Unilever RFP',
                     priority: 'Medium',
-                    color: 'text-accent-gold',
+                    color: 'text-[#D5A12E]',
                     client: 'Unilever',
                     time: '3:00 PM',
                   },
                   {
                     task: 'Review Disney contract terms',
                     priority: 'High',
-                    color: 'text-error',
+                    color: 'text-[#FB7C7C]',
                     client: 'Disney Corporation',
                     time: '6:00 PM',
                   },
                   {
                     task: 'Review Disney contract terms',
                     priority: 'High',
-                    color: 'text-error',
+                    color: 'text-[#FB7C7C]',
                     client: 'Disney Corporation',
                     time: '6:00 PM',
                   },
@@ -552,7 +552,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </h3>
                 <a
                   href="#"
-                  className="text-body-sm text-text-secondary hover:text-text-primary flex items-center"
+                  className="text-body-sm font-semibold text-[#1D163D] hover:text-text-primary flex items-center"
                 >
                   View all <IoChevronForward />
                 </a>

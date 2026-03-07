@@ -343,7 +343,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     stepUuidByStepKey,
   ]);
 
-  const workflowTitle = journeyDocument?.workflow?.title ?? 'Preview';
+  const workflowTitle = 'Preview';
 
   const badgeLabel =
     selectedStepStatus === 'completed'
