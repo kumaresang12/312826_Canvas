@@ -13,14 +13,20 @@ import {
 } from 'react-icons/io5';
 import { LuUsers } from 'react-icons/lu';
 
+import marketplaceAgentsData from '../data/marketplace-agents.json';
+
 type MarketplaceAgent = {
   id: string;
+  serialNumber: number;
   name: string;
   description: string;
   category: string;
   rating: number;
+  userCount: number;
   price: string;
   isInstalled: boolean;
+  similarAgents: number[];
+  details: MarketplaceAgentDetails;
 };
 type MarketplaceDetailsTab = 'profile' | 'model';
 type PerformanceStat = {
@@ -40,94 +46,159 @@ type MarketplaceAgentDetails = {
   useCases: string[];
   performanceStats: PerformanceStat[];
   integrations: string[];
+  tags: string[];
   configureInputs: ConfigureItem[];
   configureOutputs: ConfigureItem[];
+  provider: string;
+  model: string;
 };
 
-const MARKETPLACE_AGENTS: MarketplaceAgent[] = [
-  {
-    id: 'market-intelligence',
-    name: 'Global Leave & PTO Assistant',
-    description: 'Automate leave requests, PTO tracking',
-    category: 'HR',
-    rating: 4.9,
-    price: '$23.00',
-    isInstalled: true,
-  },
-  {
-    id: 'workforce-analytics',
-    name: 'Workforce Analytics Copilot',
-    description: 'Automate leave requests, PTO tracking',
-    category: 'Sales',
-    rating: 4.9,
-    price: 'FREE',
-    isInstalled: false,
-  },
-  {
-    id: 'internal-mobility',
-    name: 'Internal Mobility Advisor',
-    description: 'Automate leave requests, PTO tracking',
-    category: 'Finance',
-    rating: 4.9,
-    price: '$23.00',
-    isInstalled: false,
-  },
-  {
-    id: 'global-leave-pto',
-    name: 'Global Leave & PTO Assistant',
-    description: 'Automate leave requests, PTO tracking',
-    category: 'HR',
-    rating: 4.9,
-    price: '$23.00',
-    isInstalled: false,
-  },
-];
+type MarketplaceAgentRecord = {
+  serialNumber?: number;
+  agentName?: string;
+  stepName?: string;
+  shortDescription?: string;
+  description?: string;
+  about?: string;
+  capabilities?: string[];
+  useCases?: string[];
+  performanceStats?: PerformanceStat[];
+  integrations?: string[];
+  provider?: string;
+  model?: string;
+  rating?: number;
+  userCount?: number;
+  category?: string;
+  tag?: string[];
+  similarAgents?: number[];
+  status?: string;
+  cost?: string;
+  Inputs?: ConfigureItem[];
+  Outputs?: ConfigureItem[];
+};
 
-const buildMarketplaceDetails = (agent: MarketplaceAgent): MarketplaceAgentDetails => ({
-  stepName: "Understand the Client's Application Landscape",
-  description:
-    'I want to reinvent a supply chain process to explore how organizations can eliminate operational inefficiencies and accelerate the Collect-to-Cash cycle.',
-  about: `The ${agent.name} continuously analyzes market data to uncover trends, competitor movements, and customer signals. It helps teams make data-backed strategic decisions faster by turning raw market information into clear, actionable insights.`,
-  capabilities: ['Market Analysis', 'Trend Detection'],
-  useCases: [
-    'Strategic market entry analysis',
-    'Competitor monitoring',
-    'Industry trend identification',
-  ],
-  performanceStats: [
-    { label: 'Accuracy', value: '94%' },
-    { label: 'Speed', value: '2s' },
-    { label: 'Reliability', value: '99.5%' },
-  ],
-  integrations: ['Bloomberg', 'Reuters', 'LinkedIn'],
-  configureInputs: [
-    {
-      title: 'Industry',
-      description: 'Target industry or sector',
-      options: ['FinTech', 'Healthcare', 'Retail'],
-    },
-    {
-      title: 'Market Region',
-      description: 'Geographic focus',
-      options: ['India', 'APAC', 'North America'],
-    },
-  ],
-  configureOutputs: [
-    {
-      title: 'Market Trends',
-      description: 'Emerging and declining trends',
-      options: ['AI-led automation growing 28% QoQ'],
-    },
-    {
-      title: 'Competitor Insights',
-      description: 'Key competitor moves',
-      options: ['Competitor X reduced pricing by 12%'],
-    },
-  ],
-});
+const slugify = (value: string): string =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 
-const MarketplaceChip: FC<{ label: string }> = ({ label }) => (
-  <span className="rounded-full border border-border-default px-spacing-sm py-spacing-xs text-helper text-text-primary">
+const titleCase = (value: string): string =>
+  value
+    .split(/[-_\s]+/)
+    .filter(Boolean)
+    .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
+    .join(' ');
+
+const normalizePerformanceStats = (stats: PerformanceStat[] | undefined): PerformanceStat[] =>
+  Array.isArray(stats)
+    ? stats.filter(
+        (stat) =>
+          typeof stat?.label === 'string' &&
+          stat.label.trim().length > 0 &&
+          typeof stat?.value === 'string' &&
+          stat.value.trim().length > 0
+      )
+    : [];
+
+const normalizeConfigureItems = (items: ConfigureItem[] | undefined): ConfigureItem[] =>
+  Array.isArray(items)
+    ? items.filter(
+        (item) =>
+          typeof item?.title === 'string' &&
+          item.title.trim().length > 0 &&
+          typeof item?.description === 'string' &&
+          item.description.trim().length > 0 &&
+          Array.isArray(item.options)
+      )
+    : [];
+
+const normalizeCategory = (tags: string[] | undefined): string => {
+  if (!Array.isArray(tags) || tags.length === 0) {
+    return 'General';
+  }
+
+  const firstTag = tags.find((tag) => typeof tag === 'string' && tag.trim().length > 0);
+  return firstTag ? titleCase(firstTag) : 'General';
+};
+
+const normalizeRating = (value: number | undefined, fallback: number): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.min(5, value));
+  }
+
+  return fallback;
+};
+
+const normalizeUserCount = (value: number | undefined): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.round(value));
+  }
+
+  return 0;
+};
+
+const getRatingFromStats = (stats: PerformanceStat[]): number => {
+  const accuracy = stats.find((stat) => stat.label.toLowerCase() === 'accuracy');
+  if (!accuracy) {
+    return 4.8;
+  }
+
+  const numeric = Number.parseFloat(accuracy.value.replace('%', '').trim());
+  if (Number.isNaN(numeric)) {
+    return 4.8;
+  }
+
+  return Math.max(0, Math.min(5, numeric / 20));
+};
+
+const MARKETPLACE_AGENTS: MarketplaceAgent[] = (marketplaceAgentsData as MarketplaceAgentRecord[])
+  .filter((agent) => typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0)
+  .map((agent, index) => {
+    const name = agent.agentName!.trim();
+    const stepName = agent.stepName?.trim() || name;
+    const description = (agent.shortDescription || agent.description || '').trim();
+    const normalizedDescription = description || `Discover what ${name} can do.`;
+    const performanceStats = normalizePerformanceStats(agent.performanceStats);
+    const status = agent.status?.toLowerCase().trim();
+    const tags = Array.isArray(agent.tag)
+      ? agent.tag.filter((tag) => typeof tag === 'string' && tag.trim().length > 0)
+      : [];
+
+    return {
+      id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
+      serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
+      name,
+      description: normalizedDescription,
+      category: agent.category?.trim() || normalizeCategory(tags),
+      rating: normalizeRating(agent.rating, getRatingFromStats(performanceStats)),
+      userCount: normalizeUserCount(agent.userCount),
+      price: agent.cost?.trim() || 'FREE',
+      isInstalled: status === 'installed',
+      similarAgents: Array.isArray(agent.similarAgents)
+        ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
+        : [],
+      details: {
+        stepName,
+        description: agent.description?.trim() || normalizedDescription,
+        about: agent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
+        capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : [],
+        useCases: Array.isArray(agent.useCases) ? agent.useCases : [],
+        performanceStats,
+        integrations: Array.isArray(agent.integrations) ? agent.integrations : [],
+        tags,
+        configureInputs: normalizeConfigureItems(agent.Inputs),
+        configureOutputs: normalizeConfigureItems(agent.Outputs),
+        provider: agent.provider?.trim() || 'Unknown',
+        model: agent.model?.trim() || 'Unknown',
+      },
+    };
+  });
+
+const MarketplaceChip: FC<{ label: string; className?: string }> = ({ label, className = '' }) => (
+  <span
+    className={`rounded-full border border-border-default px-spacing-sm py-spacing-xs text-helper text-text-primary ${className}`}
+  >
     {label}
   </span>
 );
@@ -195,46 +266,55 @@ const MarketplaceDetailsTabs: FC<{
   </div>
 );
 
-const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({ details }) => {
+const MarketplaceProfileTab: FC<{
+  details: MarketplaceAgentDetails;
+  similarAgents: MarketplaceAgent[];
+}> = ({ details, similarAgents }) => {
   const [carouselIndex, setCarouselIndex] = useState(0);
-  const similarAgents = [
-    {
-      id: 1,
-      name: 'Market Intelligence Agent',
-      category: 'Strategy',
-      rating: 4.9,
-      description: 'Market Intelligence Agent',
-    },
-    {
-      id: 2,
-      name: 'Industry Trends Agent',
-      category: 'Strategy',
-      rating: 4.8,
-      description: 'Intelligence Agent',
-    },
-    {
-      id: 3,
-      name: 'Business Signals Agent',
-      category: 'Strategy',
-      rating: 4.7,
-      description: 'Intelligence Agent',
-    },
-  ];
+  const AGENTS_PER_PAGE = 3;
+
+  const visibleSimilarAgents = similarAgents.filter(
+    (agent, index, list) => list.findIndex((item) => item.id === agent.id) === index
+  );
+
+  const totalPages = Math.ceil(visibleSimilarAgents.length / AGENTS_PER_PAGE);
+
+  useEffect(() => {
+    if (totalPages === 0) {
+      if (carouselIndex !== 0) {
+        setCarouselIndex(0);
+      }
+      return;
+    }
+
+    if (carouselIndex > totalPages - 1) {
+      setCarouselIndex(totalPages - 1);
+    }
+  }, [carouselIndex, totalPages]);
 
   const handlePrevious = () => {
-    setCarouselIndex((prev) => (prev === 0 ? similarAgents.length - 1 : prev - 1));
+    if (totalPages <= 1) {
+      return;
+    }
+
+    setCarouselIndex((prev) => (prev === 0 ? totalPages - 1 : prev - 1));
   };
 
   const handleNext = () => {
-    setCarouselIndex((prev) => (prev === similarAgents.length - 1 ? 0 : prev + 1));
+    if (totalPages <= 1) {
+      return;
+    }
+
+    setCarouselIndex((prev) => (prev === totalPages - 1 ? 0 : prev + 1));
   };
 
-  const getVisibleAgents = () => {
-    const visible = [];
-    for (let i = 0; i < 3; i++) {
-      visible.push(similarAgents[(carouselIndex + i) % similarAgents.length]);
+  const getCarouselAgents = () => {
+    if (visibleSimilarAgents.length === 0) {
+      return [];
     }
-    return visible;
+
+    const startIndex = carouselIndex * AGENTS_PER_PAGE;
+    return visibleSimilarAgents.slice(startIndex, startIndex + AGENTS_PER_PAGE);
   };
 
   return (
@@ -293,110 +373,159 @@ const MarketplaceProfileTab: FC<{ details: MarketplaceAgentDetails }> = ({ detai
         <div className="mb-spacing-md mt-spacing-md">
           <p className="text-body-md font-semibold text-text-primary">Similar Agent</p>
         </div>
-        <div className="flex flex-col gap-spacing-md">
-          <div className="grid grid-cols-3 gap-spacing-md">
-            {getVisibleAgents().map((agent, index) => (
-              <div
-                key={`${carouselIndex}-${index}`}
-                className="rounded-lg border border-border-default bg-bg-elevated p-spacing-md"
-              >
-                <p className="text-body-sm font-semibold text-text-primary">{agent.name}</p>
-                <p className="mt-spacing-xs text-helper text-text-secondary">{agent.description}</p>
-                <div className="mt-spacing-sm flex items-center gap-spacing-sm">
-                  <MarketplaceChip label={agent.category} />
-                  <MarketplaceRating value={agent.rating} />
-                </div>
-              </div>
-            ))}
+        {visibleSimilarAgents.length === 0 ? (
+          <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+            No similar agents available.
           </div>
-
-          <div className="flex items-center justify-between">
-            <IconButton
-              icon={IoArrowBack}
-              variant="outlined"
-              shape="circle"
-              size="md"
-              onClick={handlePrevious}
-              aria-label="Previous similar agents"
-              className="!border-accent-teal text-accent-teal"
-            />
-
-            <div className="flex items-center justify-center gap-spacing-xs">
-              {similarAgents.map((_, index) => (
-                <button
-                  key={index}
-                  type="button"
-                  onClick={() => setCarouselIndex(index)}
-                  className={`h-spacing-xs rounded-full transition ${
-                    index === carouselIndex
-                      ? 'w-spacing-md bg-accent-teal'
-                      : 'w-spacing-xs bg-border-default hover:bg-border-muted'
-                  }`}
-                  aria-label={`Go to similar agent ${index + 1}`}
-                  aria-current={index === carouselIndex ? 'true' : 'false'}
-                />
+        ) : (
+          <div className="flex flex-col gap-spacing-md">
+            <div className="grid grid-cols-1 gap-spacing-md sm:grid-cols-2 xl:grid-cols-3">
+              {getCarouselAgents().map((agent) => (
+                <div
+                  key={agent.id}
+                  className="min-w-0 rounded-lg border border-border-default bg-bg-elevated p-spacing-md"
+                >
+                  <p className="text-body-sm font-semibold text-text-primary">{agent.name}</p>
+                  <p
+                    className="mt-spacing-xs line-clamp-2 text-helper text-text-secondary"
+                    title={agent.description}
+                  >
+                    {agent.description}
+                  </p>
+                  <div className="mt-spacing-sm flex flex-wrap items-center gap-spacing-sm">
+                    <MarketplaceChip label={agent.category} className="max-w-full truncate" />
+                    <div className="shrink-0">
+                      <MarketplaceRating value={agent.rating} />
+                    </div>
+                  </div>
+                </div>
               ))}
             </div>
 
-            <IconButton
-              icon={IoArrowForward}
-              variant="filled"
-              shape="circle"
-              size="md"
-              onClick={handleNext}
-              aria-label="Next similar agents"
-              className="!bg-accent-teal text-white"
-            />
+            <div className="flex items-center justify-between">
+              <IconButton
+                icon={IoArrowBack}
+                variant="outlined"
+                shape="circle"
+                size="md"
+                onClick={handlePrevious}
+                aria-label="Previous similar agents"
+                className="!border-accent-teal text-accent-teal"
+              />
+
+              <div className="flex items-center justify-center gap-spacing-xs">
+                {Array.from({ length: totalPages }, (_, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    onClick={() => setCarouselIndex(index)}
+                    className={`h-spacing-xs rounded-full transition ${
+                      index === carouselIndex
+                        ? 'w-spacing-md bg-accent-teal'
+                        : 'w-spacing-xs bg-border-default hover:bg-border-muted'
+                    }`}
+                    aria-label={`Go to similar agent ${index + 1}`}
+                    aria-current={index === carouselIndex ? 'true' : 'false'}
+                  />
+                ))}
+              </div>
+
+              <IconButton
+                icon={IoArrowForward}
+                variant="filled"
+                shape="circle"
+                size="md"
+                onClick={handleNext}
+                aria-label="Next similar agents"
+                className="!bg-accent-teal text-white"
+              />
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   );
 };
 
-const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = () => {
-  const [selectedProvider, setSelectedProvider] = useState('google');
-  const [selectedModel, setSelectedModel] = useState('gemini');
+const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = ({ details }) => {
+  const [selectedProvider, setSelectedProvider] = useState('');
+  const [selectedModel, setSelectedModel] = useState('');
 
   const providerOptions: DropdownOption[] = [
-    { id: 'google', label: 'Google', value: 'google' },
-    { id: 'openai', label: 'OpenAI', value: 'openai' },
-    { id: 'anthropic', label: 'Anthropic', value: 'anthropic' },
-    { id: 'meta', label: 'Meta', value: 'meta' },
+    { id: 'google', label: 'Google', value: 'Google' },
+    { id: 'openai', label: 'OpenAI', value: 'OpenAI' },
+    { id: 'anthropic', label: 'Anthropic', value: 'Anthropic' },
+    { id: 'aws', label: 'AWS', value: 'AWS' },
+    { id: 'microsoft', label: 'Microsoft', value: 'Microsoft' },
+    { id: 'accenture', label: 'Accenture', value: 'Accenture' },
   ];
 
   const modelsByProvider: Record<string, DropdownOption[]> = {
-    google: [
-      { id: 'gemini', label: 'Gemini', value: 'gemini' },
-      { id: 'gemini-pro', label: 'Gemini Pro', value: 'gemini-pro' },
-      { id: 'gemini-ultra', label: 'Gemini Ultra', value: 'gemini-ultra' },
+    Google: [
+      { id: 'gemini', label: 'Gemini', value: 'Gemini' },
+      { id: 'gemini-pro', label: 'Gemini Pro', value: 'Gemini Pro' },
+      { id: 'gemini-ultra', label: 'Gemini Ultra', value: 'Gemini Ultra' },
     ],
-    openai: [
-      { id: 'gpt-4', label: 'GPT-4', value: 'gpt-4' },
-      { id: 'gpt-4-turbo', label: 'GPT-4 Turbo', value: 'gpt-4-turbo' },
-      { id: 'gpt-3.5', label: 'GPT-3.5', value: 'gpt-3.5' },
+    OpenAI: [
+      { id: 'gpt-4', label: 'GPT-4', value: 'GPT-4' },
+      { id: 'gpt-4-turbo', label: 'GPT-4 Turbo', value: 'GPT-4 Turbo' },
+      { id: 'gpt-3.5', label: 'GPT-3.5', value: 'GPT-3.5' },
+      { id: 'llama-3', label: 'Llama 3', value: 'Llama 3' },
     ],
-    anthropic: [
-      { id: 'claude-opus', label: 'Claude 3 Opus', value: 'claude-opus' },
-      { id: 'claude-sonnet', label: 'Claude 3 Sonnet', value: 'claude-sonnet' },
-      { id: 'claude-haiku', label: 'Claude 3 Haiku', value: 'claude-haiku' },
+    Anthropic: [
+      { id: 'claude-opus', label: 'Claude 3 Opus', value: 'Claude 3 Opus' },
+      { id: 'claude-sonnet', label: 'Claude 3 Sonnet', value: 'Claude 3 Sonnet' },
+      { id: 'claude-haiku', label: 'Claude 3 Haiku', value: 'Claude 3 Haiku' },
+      { id: 'mistral', label: 'Mistral', value: 'Mistral' },
     ],
-    meta: [
-      { id: 'llama-2', label: 'Llama 2', value: 'llama-2' },
-      { id: 'llama-2-70b', label: 'Llama 2 70B', value: 'llama-2-70b' },
-      { id: 'llama-2-13b', label: 'Llama 2 13B', value: 'llama-2-13b' },
-    ],
+    AWS: [{ id: 'claude-3.5', label: 'Claude 3.5', value: 'Claude 3.5' }],
+    Microsoft: [{ id: 'gpt-4o', label: 'GPT-4o', value: 'GPT-4o' }],
+    Accenture: [{ id: 'bedrock', label: 'Bedrock', value: 'Bedrock' }],
   };
 
-  const availableModelOptions = modelsByProvider[selectedProvider] || [];
+  useEffect(() => {
+    if (!details.provider) {
+      return;
+    }
+
+    setSelectedProvider(details.provider);
+    setSelectedModel(details.model);
+  }, [details.provider, details.model]);
+
+  const selectedProviderOption =
+    providerOptions.find((option) => option.value === selectedProvider) ??
+    (selectedProvider
+      ? ({
+          id: slugify(selectedProvider),
+          label: selectedProvider,
+          value: selectedProvider,
+        } as const)
+      : null);
+
+  const providerOptionsWithSelected = selectedProviderOption
+    ? [
+        selectedProviderOption,
+        ...providerOptions.filter((option) => option.value !== selectedProvider),
+      ]
+    : providerOptions;
+
+  const baseModelOptions = modelsByProvider[selectedProvider] || [];
+  const availableModelOptions =
+    selectedModel && !baseModelOptions.some((option) => option.value === selectedModel)
+      ? [
+          {
+            id: slugify(selectedModel),
+            label: selectedModel,
+            value: selectedModel,
+          },
+          ...baseModelOptions,
+        ]
+      : baseModelOptions;
 
   const handleProviderChange = (value: string, _: DropdownOption) => {
     setSelectedProvider(value);
-    // Reset model to first available option
     const defaultModel = modelsByProvider[value]?.[0];
-    if (defaultModel) {
-      setSelectedModel(defaultModel.value);
-    }
+    setSelectedModel(defaultModel?.value ?? details.model);
   };
 
   const handleModelChange = (value: string) => {
@@ -411,7 +540,7 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = () => {
             Provider
           </label>
           <Dropdown
-            options={providerOptions}
+            options={providerOptionsWithSelected}
             value={selectedProvider}
             placeholder="Select provider"
             onChange={handleProviderChange}
@@ -439,12 +568,13 @@ const MarketplaceModelTab: FC<{ details: MarketplaceAgentDetails }> = () => {
 const MarketplaceDetailsPanel: FC<{
   agent: MarketplaceAgent;
   details: MarketplaceAgentDetails;
+  similarAgents: MarketplaceAgent[];
   activeTab: MarketplaceDetailsTab;
   onTabChange: (tab: MarketplaceDetailsTab) => void;
   onClose?: () => void;
   onInstall?: () => void;
   onUninstall?: () => void;
-}> = ({ agent, details, activeTab, onTabChange, onInstall, onUninstall }) => {
+}> = ({ agent, details, similarAgents, activeTab, onTabChange, onInstall, onUninstall }) => {
   const handleUninstall = () => {
     if (onUninstall) {
       onUninstall();
@@ -514,14 +644,16 @@ const MarketplaceDetailsPanel: FC<{
             <div className="flex items-center gap-spacing-md">
               <div className="flex items-center gap-spacing-xs text-text-secondary">
                 <LuUsers className="h-4 w-4" aria-hidden="true" />
-                <span className="text-body-sm">18,240</span>
+                <span className="text-body-sm">{agent.userCount.toLocaleString()}</span>
               </div>
-              <span className="text-body-sm text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full">
-                Workday
-              </span>
-              <span className="text-body-sm text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full">
-                SAP
-              </span>
+              {details.tags.slice(0, 2).map((tag) => (
+                <span
+                  key={tag}
+                  className="text-body-sm text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full"
+                >
+                  {tag}
+                </span>
+              ))}
             </div>
 
             {agent.isInstalled ? (
@@ -557,7 +689,7 @@ const MarketplaceDetailsPanel: FC<{
               id={MARKETPLACE_PROFILE_PANEL_ID}
               aria-labelledby={MARKETPLACE_PROFILE_TAB_ID}
             >
-              <MarketplaceProfileTab details={details} />
+              <MarketplaceProfileTab details={details} similarAgents={similarAgents} />
             </div>
           ) : (
             <div
@@ -782,10 +914,38 @@ const AgentMarketplacePanel: FC<{
     [selectedAgentId, agentsWithInstallStatus]
   );
 
-  const selectedDetails = useMemo(
-    () => (selectedAgent ? buildMarketplaceDetails(selectedAgent) : null),
-    [selectedAgent]
-  );
+  const selectedDetails = useMemo(() => selectedAgent?.details ?? null, [selectedAgent]);
+
+  const selectedSimilarAgents = useMemo(() => {
+    if (!selectedAgent) {
+      return [];
+    }
+
+    const sourceAgentRecord = (marketplaceAgentsData as MarketplaceAgentRecord[]).find(
+      (agent) => agent.serialNumber === selectedAgent.serialNumber
+    );
+    const sourceSimilarSerials = Array.isArray(sourceAgentRecord?.similarAgents)
+      ? sourceAgentRecord.similarAgents
+      : [];
+
+    const bySerial = new Map(MARKETPLACE_AGENTS.map((agent) => [agent.serialNumber, agent]));
+    const seenSerials = new Set<number>();
+
+    return sourceSimilarSerials.reduce<MarketplaceAgent[]>((acc, serialNumber) => {
+      if (seenSerials.has(serialNumber) || serialNumber === selectedAgent.serialNumber) {
+        return acc;
+      }
+
+      seenSerials.add(serialNumber);
+      const candidate = bySerial.get(serialNumber);
+      if (!candidate) {
+        return acc;
+      }
+
+      acc.push(candidate);
+      return acc;
+    }, []);
+  }, [selectedAgent]);
 
   useEffect(() => {
     const allAgents = [...installedAgents, ...recommendedAgents];
@@ -932,6 +1092,7 @@ const AgentMarketplacePanel: FC<{
             <MarketplaceDetailsPanel
               agent={selectedAgent}
               details={selectedDetails}
+              similarAgents={selectedSimilarAgents}
               activeTab={activeDetailTab}
               onTabChange={setActiveDetailTab}
               onInstall={() => handleInstall(selectedAgent.id)}
