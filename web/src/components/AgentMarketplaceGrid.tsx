@@ -5,6 +5,7 @@ import { HiOutlineChartBar } from 'react-icons/hi';
 import { IoArrowBackOutline, IoEyeOutline, IoSearchOutline, IoStar } from 'react-icons/io5';
 import { MdFilterList } from 'react-icons/md';
 
+import marketplaceAgentsData from '../data/marketplace-agents.json';
 import GridIcon from '../icons/grid-01.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
@@ -15,10 +16,11 @@ type MarketplaceAgent = {
   description: string;
   category: string;
   rating: number;
-  isMine: boolean;
+  status: string;
   price?: string;
   model?: string;
   type?: string;
+  details: MarketplaceAgentDetails;
 };
 type MarketplaceDetailsTab = 'profile' | 'configure';
 type PerformanceStat = {
@@ -40,119 +42,117 @@ type MarketplaceAgentDetails = {
   configureOutputs: ConfigureItem[];
 };
 
-const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string; count: number }[] = [
-  { id: 'all', label: 'All Agents', count: 7 },
-  { id: 'tenants', label: 'By Tenant', count: 5 },
-  { id: 'mine', label: 'Recommended', count: 2 },
+type MarketplaceAgentData = {
+  agentName?: string;
+  stepName?: string;
+  shortDescription?: string;
+  description?: string;
+  category?: string;
+  rating?: number;
+  status?: string;
+  cost?: string;
+  model?: string;
+  type?: string;
+  about?: string;
+  capabilities?: string[];
+  useCases?: string[];
+  performanceStats?: PerformanceStat[];
+  integrations?: string[];
+  Inputs?: ConfigureItem[];
+  Outputs?: ConfigureItem[];
+  serialNumber?: number;
+};
+
+const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string }[] = [
+  { id: 'all', label: 'All Agents' },
+  { id: 'tenants', label: 'By Tenant' },
+  { id: 'mine', label: 'Recommended' },
 ];
 
-const MARKETPLACE_AGENTS: MarketplaceAgent[] = [
-  {
-    id: '1',
-    name: 'Global Leave & PTO Assistant',
-    description: 'Automate leave requests, PTO tracking',
-    category: 'HR',
-    rating: 4.9,
-    isMine: true,
-    price: '$23.00',
-  },
-  {
-    id: '2',
-    name: 'Workforce Analytics Copilot',
-    description: 'Automate leave requests, PTO tracking',
-    category: 'Sales',
-    rating: 4.9,
-    isMine: false,
-    price: 'FREE',
-  },
-  {
-    id: '3',
-    name: 'Internal Mobility Advisor',
-    description: 'Automate leave requests, PTO tracking',
-    category: 'Finance',
-    rating: 4.9,
-    isMine: false,
-    price: '$23.00',
-  },
-  {
-    id: '4',
-    name: 'Market Intelligence Agent',
-    description: 'Real-time market analysis and insights',
-    category: 'Strategy',
-    rating: 4.8,
-    isMine: false,
-    price: '$45.00',
-  },
-  {
-    id: '5',
-    name: 'Customer Success Manager',
-    description: 'Track customer health and engagement',
-    category: 'Sales',
-    rating: 4.7,
-    isMine: true,
-    price: '$35.00',
-  },
-  {
-    id: '6',
-    name: 'Budget Forecasting AI',
-    description: 'Predict budget needs and optimize spending',
-    category: 'Finance',
-    rating: 4.6,
-    isMine: false,
-    price: '$50.00',
-  },
-  {
-    id: 'universal-ai-agent',
-    name: 'Universal AI Agent',
-    description: 'Universal hyperscalar agent for broad enterprise workloads',
-    category: 'Hyperscalar',
-    rating: 4.9,
-    isMine: false,
-    price: 'FREE',
-    model: 'universal/ai-model',
-    type: 'hyperscalar',
-  },
-];
+const INSTALLED_STATUS = 'installed';
+const isInstalledAgent = (agent: Pick<MarketplaceAgent, 'status'>) =>
+  agent.status.toLowerCase() === INSTALLED_STATUS;
 
-const buildMarketplaceDetails = (agent: MarketplaceAgent): MarketplaceAgentDetails => ({
-  about: `${agent.name} continuously analyzes ${agent.category.toLowerCase()} signals and market data to surface actionable insights. It turns raw information into clear recommendations for faster decision-making.`,
-  capabilities: ['Market Analysis', 'Trend Detection'],
-  useCases: [
-    'Strategic market entry analysis',
-    'Competitor monitoring',
-    'Industry trend identification',
-  ],
-  performanceStats: [
-    { label: 'Accuracy', value: '94%' },
-    { label: 'Speed', value: '2s' },
-    { label: 'Reliability', value: '99.5%' },
-  ],
-  integrations: ['Bloomberg', 'Reuters', 'LinkedIn'],
-  configureInputs: [
-    {
-      title: 'Industry',
-      description: 'Target industry or sector',
-      options: ['FinTech', 'Healthcare', 'Retail'],
-    },
-    {
-      title: 'Market Region',
-      description: 'Geographic focus',
-      options: ['India', 'APAC', 'North America'],
-    },
-  ],
-  configureOutputs: [
-    {
-      title: 'Market Trends',
-      description: 'Emerging and declining trends',
-      options: ['AI-led automation growing 28% QoQ'],
-    },
-    {
-      title: 'Competitor Insights',
-      description: 'Key competitor moves',
-      options: ['Competitor X reduced pricing by 12%'],
-    },
-  ],
+const toStringArray = (value: unknown): string[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+};
+
+const toConfigureItems = (value: unknown): ConfigureItem[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter((item): item is ConfigureItem => {
+      if (!item || typeof item !== 'object') {
+        return false;
+      }
+
+      const candidate = item as Partial<ConfigureItem>;
+      return (
+        typeof candidate.title === 'string' &&
+        typeof candidate.description === 'string' &&
+        Array.isArray(candidate.options)
+      );
+    })
+    .map((item) => ({
+      title: item.title,
+      description: item.description,
+      options: toStringArray(item.options),
+    }));
+};
+
+const toPerformanceStats = (value: unknown): PerformanceStat[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .filter((item): item is PerformanceStat => {
+      if (!item || typeof item !== 'object') {
+        return false;
+      }
+
+      const candidate = item as Partial<PerformanceStat>;
+      return typeof candidate.label === 'string' && typeof candidate.value === 'string';
+    })
+    .map((item) => ({ label: item.label, value: item.value }));
+};
+
+const toMarketplaceDetails = (agent: MarketplaceAgentData): MarketplaceAgentDetails => ({
+  about: agent.about || agent.description || agent.shortDescription || 'No details available.',
+  capabilities: toStringArray(agent.capabilities),
+  useCases: toStringArray(agent.useCases),
+  performanceStats: toPerformanceStats(agent.performanceStats),
+  integrations: toStringArray(agent.integrations),
+  configureInputs: toConfigureItems(agent.Inputs),
+  configureOutputs: toConfigureItems(agent.Outputs),
 });
+
+const MARKETPLACE_AGENTS: MarketplaceAgent[] = (marketplaceAgentsData as MarketplaceAgentData[])
+  .map((agent, index) => {
+    const name = agent.agentName || agent.stepName || `Agent ${index + 1}`;
+    const description =
+      agent.shortDescription?.trim() || agent.description || 'No description available.';
+
+    return {
+      id: String(agent.serialNumber ?? `${name.toLowerCase().replace(/\s+/g, '-')}-${index}`),
+      name,
+      description,
+      category: agent.category || 'General',
+      rating: typeof agent.rating === 'number' ? agent.rating : 0,
+      status: agent.status || 'available',
+      price: agent.cost || 'FREE',
+      model: agent.model,
+      type: agent.type,
+      details: toMarketplaceDetails(agent),
+    };
+  })
+  .sort((a, b) => a.name.localeCompare(b.name));
 
 const MarketplaceChip: FC<{ label: string }> = ({ label }) => (
   <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">
@@ -511,20 +511,53 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
   const [searchQuery, setSearchQuery] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
-    MARKETPLACE_AGENTS[0]?.id ?? null
-  );
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(() => {
+    const installed = MARKETPLACE_AGENTS.filter(isInstalledAgent);
+    return installed[0]?.id ?? null;
+  });
   const [activeDetailTab, setActiveDetailTab] = useState<MarketplaceDetailsTab>('profile');
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
+  // Get all installed agents
+  const installedAgents = useMemo(() => MARKETPLACE_AGENTS.filter(isInstalledAgent), []);
+
+  // Randomly select 2 recommended agents from installed agents
+  const recommendedAgents = useMemo(() => {
+    if (installedAgents.length === 0) return [];
+    if (installedAgents.length <= 2) return [...installedAgents];
+
+    // Create a shuffled copy and take first 2
+    const shuffled = [...installedAgents].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, 2);
+  }, [installedAgents]);
+
+  // Get tenant agents (installed minus recommended)
+  const tenantAgents = useMemo(() => {
+    const recommendedIds = new Set(recommendedAgents.map((agent) => agent.id));
+    return installedAgents.filter((agent) => !recommendedIds.has(agent.id));
+  }, [installedAgents, recommendedAgents]);
+
+  const tabCounts = useMemo<Record<MarketplaceTabId, number>>(
+    () => ({
+      all: installedAgents.length,
+      tenants: tenantAgents.length,
+      mine: recommendedAgents.length,
+    }),
+    [installedAgents.length, tenantAgents.length, recommendedAgents.length]
+  );
+
   const filteredAgents = useMemo(() => {
-    let agents = MARKETPLACE_AGENTS;
+    let agents: MarketplaceAgent[];
 
     // Filter by tab
-    if (activeTab === 'mine') {
-      agents = agents.filter((agent) => agent.isMine);
+    if (activeTab === 'all') {
+      agents = installedAgents;
+    } else if (activeTab === 'mine') {
+      agents = recommendedAgents;
     } else if (activeTab === 'tenants') {
-      agents = agents.filter((agent) => !agent.isMine);
+      agents = tenantAgents;
+    } else {
+      agents = [];
     }
 
     // Filter by search query
@@ -536,16 +569,13 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
     }
 
     return agents;
-  }, [activeTab, normalizedQuery]);
+  }, [activeTab, normalizedQuery, installedAgents, recommendedAgents, tenantAgents]);
 
   const selectedAgent = useMemo(
     () => MARKETPLACE_AGENTS.find((agent) => agent.id === selectedAgentId) ?? null,
     [selectedAgentId]
   );
-  const selectedDetails = useMemo(
-    () => (selectedAgent ? buildMarketplaceDetails(selectedAgent) : null),
-    [selectedAgent]
-  );
+  const selectedDetails = useMemo(() => selectedAgent?.details ?? null, [selectedAgent]);
 
   useEffect(() => {
     if (filteredAgents.length === 0) {
@@ -658,7 +688,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
               >
                 <span>{tab.label}</span>
                 <span className="ml-spacing-xs text-text-tertiary">
-                  {tab.count.toString().padStart(2, '0')}
+                  {tabCounts[tab.id].toString().padStart(2, '0')}
                 </span>
               </button>
             ))}
@@ -772,7 +802,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
             >
               <span>{tab.label}</span>
               <span className="ml-spacing-xs rounded-full border border-border-default bg-bg-muted px-spacing-xs py-spacing-xs text-helper text-text-secondary">
-                {tab.count.toString().padStart(2, '0')}
+                {tabCounts[tab.id].toString().padStart(2, '0')}
               </span>
             </button>
           ))}

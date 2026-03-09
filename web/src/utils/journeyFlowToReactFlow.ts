@@ -394,6 +394,172 @@ export interface StrategyFlowToReactFlowResult {
   phaseBackgrounds?: PhaseBackgroundItem[];
 }
 
+// --- Diagram layout (phases left, steps right; for React Flow diagram view) ---
+
+export const DIAGRAM_PHASE_WIDTH = 245;
+export const DIAGRAM_PHASE_HEIGHT = 47;
+export const DIAGRAM_PHASE_GAP_Y = 32;
+/** Extra gap between phase rows so steps from different phases don’t appear to overlap. */
+export const DIAGRAM_INTER_PHASE_EXTRA_GAP = 48;
+export const DIAGRAM_STEP_WIDTH = 255;
+export const DIAGRAM_STEP_HEIGHT = 47;
+export const DIAGRAM_STEP_GAP_Y = 16;
+export const DIAGRAM_PHASE_STEP_GAP = 28;
+export const DIAGRAM_CONNECTOR_OFFSET_X = 24;
+
+/** Step Y position: 1 = centered on phase; 2 = top & bottom; 3+ = middle aligned with phase. */
+export function getStepYForDiagram(
+  stepIndex: number,
+  stepCount: number,
+  phaseCenterY: number
+): number {
+  if (stepCount <= 0) return phaseCenterY - DIAGRAM_STEP_HEIGHT / 2;
+  if (stepCount === 1) return phaseCenterY - DIAGRAM_STEP_HEIGHT / 2;
+  if (stepCount === 2) {
+    const columnHeight = 2 * DIAGRAM_STEP_HEIGHT + DIAGRAM_STEP_GAP_Y;
+    const topY = phaseCenterY - columnHeight / 2;
+    return topY + stepIndex * (DIAGRAM_STEP_HEIGHT + DIAGRAM_STEP_GAP_Y);
+  }
+  return (
+    phaseCenterY -
+    DIAGRAM_STEP_HEIGHT / 2 +
+    (stepIndex - 1) * (DIAGRAM_STEP_HEIGHT + DIAGRAM_STEP_GAP_Y)
+  );
+}
+
+export type DiagramPhaseNodeData = StrategyFlowPhase & {
+  type: 'diagramPhase';
+} & Record<string, unknown>;
+export type DiagramStepNodeData = StrategyFlowStep & {
+  type: 'diagramStep';
+  phaseId: string;
+  displayTitle: string;
+  /** True when this step has received a completion event (show green tick badge). */
+  isCompleted?: boolean;
+  /** True when this step last received Step: N_started / in_progress (show orange badge). */
+  isCurrentStep?: boolean;
+} & Record<string, unknown>;
+
+export interface StrategyFlowToDiagramFlowResult {
+  nodes: Node[];
+  edges: Edge[];
+}
+
+/** Build React Flow nodes and edges for diagram view: phases left column, steps right column, phase→step edges. */
+export function strategyFlowToDiagramFlow(
+  doc: StrategyFlowDocument,
+  options?: StrategyFlowToReactFlowOptions
+): StrategyFlowToDiagramFlowResult {
+  if (isJourneyInitializing(doc) || doc.phases.length === 0) {
+    return { nodes: [], edges: [] };
+  }
+
+  const completedStepKeys = options?.completedStepKeys;
+  const startedStepKey = options?.startedStepKey ?? null;
+
+  const stepsByPhase = new Map<string, StrategyFlowStep[]>();
+  doc.phases.forEach((phase) => {
+    const steps = getOrderedStepsWithLayout(doc.steps, phase.id)
+      .filter(({ step }) => !step.parentStepId || step.parentStepId === '')
+      .sort((a, b) => (a.step.order ?? 0) - (b.step.order ?? 0))
+      .map(({ step }) => step);
+    stepsByPhase.set(phase.id, steps);
+  });
+
+  const sortedPhases = [...doc.phases].sort(
+    (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
+  );
+
+  const nodes: Node[] = [];
+  const edges: Edge[] = [];
+  let phaseY = 0;
+  let globalStepIndex = 0;
+
+  sortedPhases.forEach((phase, phaseIndex) => {
+    const steps = stepsByPhase.get(phase.id) ?? [];
+    const phaseCenterY = phaseY + DIAGRAM_PHASE_HEIGHT / 2;
+
+    nodes.push({
+      id: phase.id,
+      type: 'diagramPhase',
+      position: { x: 0, y: phaseY },
+      data: { ...phase, type: 'diagramPhase' } as DiagramPhaseNodeData,
+      style: { width: DIAGRAM_PHASE_WIDTH, height: DIAGRAM_PHASE_HEIGHT },
+      measured: { width: DIAGRAM_PHASE_WIDTH, height: DIAGRAM_PHASE_HEIGHT },
+      draggable: false,
+    });
+
+    let stepYs = steps.map((_, stepIndex) =>
+      getStepYForDiagram(stepIndex, steps.length, phaseCenterY)
+    );
+    const phaseTop = phaseY;
+    const firstStepTop = stepYs.length > 0 ? Math.min(...stepYs) : phaseTop;
+    if (firstStepTop < phaseTop) {
+      const shift = phaseTop - firstStepTop;
+      stepYs = stepYs.map((y) => y + shift);
+    }
+
+    steps.forEach((step, stepIndex) => {
+      globalStepIndex += 1;
+      const stepKey = `step-${globalStepIndex}`;
+      const isCompleted = completedStepKeys?.has(stepKey) ?? false;
+      const isCurrentStep = startedStepKey !== null && startedStepKey === stepKey;
+
+      const stepY = stepYs[stepIndex];
+      const stepX =
+        DIAGRAM_PHASE_WIDTH +
+        DIAGRAM_CONNECTOR_OFFSET_X +
+        DIAGRAM_PHASE_STEP_GAP;
+      nodes.push({
+        id: step.id,
+        type: 'diagramStep',
+        position: { x: stepX, y: stepY },
+        data: {
+          ...step,
+          type: 'diagramStep',
+          phaseId: phase.id,
+          displayTitle: getStepDisplayTitle(step),
+          isCompleted,
+          isCurrentStep,
+        } as DiagramStepNodeData,
+        style: { width: DIAGRAM_STEP_WIDTH, height: DIAGRAM_STEP_HEIGHT },
+        measured: { width: DIAGRAM_STEP_WIDTH, height: DIAGRAM_STEP_HEIGHT },
+        draggable: false,
+      });
+      edges.push({
+        id: `diagram-e-${phase.id}-${step.id}`,
+        source: phase.id,
+        target: step.id,
+        type: 'phaseToStep',
+        sourceHandle: 'right',
+        targetHandle: 'left',
+        data: { isSingleStep: steps.length === 1, isFirstStep: stepIndex === 0 },
+      });
+    });
+    const minStepY = stepYs.length > 0 ? Math.min(...stepYs) : phaseY;
+    const maxStepY =
+      stepYs.length > 0 ? Math.max(...stepYs) + DIAGRAM_STEP_HEIGHT : phaseY + DIAGRAM_PHASE_HEIGHT;
+    const rowTop = Math.min(phaseY, minStepY);
+    const rowBottom = Math.max(phaseY + DIAGRAM_PHASE_HEIGHT, maxStepY);
+    const rowHeight = rowBottom - rowTop;
+    phaseY = rowBottom + DIAGRAM_PHASE_GAP_Y + DIAGRAM_INTER_PHASE_EXTRA_GAP;
+
+    if (phaseIndex < sortedPhases.length - 1) {
+      const nextPhaseId = sortedPhases[phaseIndex + 1].id;
+      edges.push({
+        id: `diagram-phase-to-phase-${phase.id}-${nextPhaseId}`,
+        source: phase.id,
+        target: nextPhaseId,
+        type: 'phaseToPhase',
+        sourceHandle: 'bottom',
+        targetHandle: 'top',
+      });
+    }
+  });
+
+  return { nodes, edges };
+}
+
 /** Build React Flow nodes and edges: horizontal linear flow (no phases) or step nodes + edges with phase backgrounds for a separate layer. */
 export function strategyFlowToReactFlow(
   doc: StrategyFlowDocument,

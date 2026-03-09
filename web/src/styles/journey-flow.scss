@@ -973,3 +973,350 @@ $journey-flow-step-label-color: var(--color-text-primary);
   width: 28px;
   height: 28px;
 }
+
+/* Journey Flow Diagram View (Image 1: white bg + teal/orange borders, steps vertical, fit-to-view) */
+.journey-flow-diagram-view {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  min-height: 0;
+  position: relative;
+}
+
+.journey-flow-diagram__viewport {
+  flex: 1;
+  min-height: 200px;
+  overflow: auto;
+  touch-action: none;
+  /* Dotted background across full journey screen (matches SVG dots, subtle) */
+  background-color: var(--color-bg-canvas, #fff);
+  background-image: radial-gradient(
+    circle at 2px 2px,
+    rgba(156, 163, 175, 0.4) 1px,
+    transparent 0
+  );
+  background-size: 16px 16px;
+  background-position: 0 0;
+}
+
+.journey-flow-diagram__content {
+  overflow: hidden;
+}
+
+.journey-flow-diagram__content-scale {
+  will-change: transform;
+}
+
+.journey-flow-diagram__svg {
+  display: block;
+}
+
+/* Phase: white bg + teal border */
+.journey-flow-diagram__phase-rect {
+  fill: var(--color-bg-white);
+  stroke: var(--color-primary);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.journey-flow-diagram__phase-fo {
+  pointer-events: none;
+}
+
+.journey-flow-diagram__phase-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  height: 100%;
+  padding: 0 var(--spacing-xs);
+  font-family: var(--font-family-primary), 'Inter', sans-serif;
+  font-size: var(--font-size-phase-title);
+  font-weight: var(--font-weight-phase-title);
+  line-height: var(--font-line-height-phase-title);
+  letter-spacing: var(--font-letter-spacing-phase-title);
+  color: var(--color-text-primary);
+}
+
+.journey-flow-diagram__phase-icon {
+  flex-shrink: 0;
+  color: var(--color-primary);
+}
+
+/* Step: white bg + orange border (Image 1) */
+.journey-flow-diagram__step-rect {
+  fill: var(--color-bg-white);
+  stroke: var(--color-warning);
+  stroke-width: 1.5;
+  transition: filter var(--transition-fast);
+}
+
+.journey-flow-diagram__step-rect:hover {
+  filter: brightness(0.98);
+}
+
+.journey-flow-diagram__step-fo {
+  pointer-events: none;
+  overflow: visible;
+}
+
+.journey-flow-diagram__step-label {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  min-height: 100%;
+  padding: 6px var(--spacing-xs);
+  font-family: var(--font-family-primary), 'Inter', sans-serif;
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-body-sm);
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.journey-flow-diagram__step-label span {
+  flex: 1;
+  min-width: 0;
+}
+
+.journey-flow-diagram__step-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--color-warning, #e67e22);
+}
+
+/* React Flow diagram nodes (same look as SVG diagram) */
+.journey-flow-diagram__phase-node-rf {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  width: 100%;
+  height: 100%;
+  padding: 1rem;
+  background: var(--color-bg-white);
+  border: 1.5px solid var(--color-primary);
+  border-radius: 8px;
+  font-family: var(--font-family-primary), 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: var(--font-weight-phase-title);
+  color: var(--color-text-primary);
+  box-sizing: border-box;
+
+  span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.journey-flow-diagram__step-node-rf {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+  width: 100%;
+  height: 100%;
+  padding: 1rem;
+  background: var(--color-bg-white);
+  border: 1.5px solid var(--color-warning);
+  border-radius: 12px;
+  font-family: var(--font-family-primary), 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: var(--font-weight-body-sm);
+  line-height: 1.35;
+  color: var(--color-text-primary);
+  white-space: normal;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: filter var(--transition-fast);
+
+  &:hover {
+    filter: brightness(0.98);
+  }
+
+  .journey-flow-diagram__step-title {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-icon {
+  flex-shrink: 0;
+  color: var(--color-warning, #e67e22);
+}
+
+/* Execution detail badges: inside the step as flex items (right side), not absolute */
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge {
+  position: static;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge .journey-flow-step-node__badge-icon,
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Image 2 exact colors: green check, light blue play, yellow-orange clock, red exclamation, grey i */
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--green {
+  background: var(--color-brand-teal)!important;
+  background-color: var(--color-brand-teal)!important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--light-blue {
+  background: var(--color-brand-teal) !important;
+  background-color: var(--color-brand-teal) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--yellow {
+  background: var(--color-brand-gold) !important;
+  background-color: var(--color-brand-gold) !important;
+  color: var(--color-white) !important;
+}
+
+.journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--info {
+  background: var(--color-border-default, #e5e7eb) !important;
+  background-color: var(--color-border-default, #e5e7eb) !important;
+  color: var(--color-text-secondary, #6b7280) !important;
+}
+
+.journey-flow-diagram-view--reactflow {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.journey-flow-diagram-reactflow-wrapper {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+}
+
+.journey-flow-diagram-reactflow-wrapper .react-flow {
+  height: 100%;
+  background-color: var(--color-bg-canvas, #fff);
+}
+
+/* Hide connection handles in diagram – edges (Figma-style curves + arrow) connect without visible dots */
+.journey-flow-diagram-reactflow-wrapper .react-flow__handle,
+.journey-flow-diagram-reactflow-wrapper .xyflow__handle {
+  width: 1px !important;
+  height: 1px !important;
+  min-width: 1px !important;
+  min-height: 1px !important;
+  border: none !important;
+  background: transparent !important;
+  opacity: 0 !important;
+}
+
+/* Bottom-left: zoom and fit controls (Image 1) */
+.journey-flow-diagram__controls {
+  position: absolute;
+  left: var(--spacing-md);
+  bottom: var(--spacing-md);
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-2xs);
+  padding: var(--spacing-2xs) var(--spacing-sm);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  z-index: 1;
+  font-family: var(--font-family-primary), sans-serif;
+  font-size: var(--font-size-helper);
+  color: var(--color-text-secondary);
+}
+
+.journey-flow-diagram__control-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-icon-default);
+  cursor: pointer;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+
+.journey-flow-diagram__control-btn:hover {
+  background: var(--color-bg-hover);
+  color: var(--color-text-primary);
+}
+
+.journey-flow-diagram__control-btn--fit:focus-visible,
+.journey-flow-diagram__control-btn:focus-visible {
+  outline: 2px solid var(--color-border-focus);
+  outline-offset: 2px;
+}
+
+.journey-flow-diagram__control-btn--pan {
+  cursor: default;
+}
+
+.journey-flow-diagram__zoom-percent {
+  min-width: 2.5rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Legend (bottom right, Image 1) */
+.journey-flow-diagram__legend {
+  position: absolute;
+  right: var(--spacing-md);
+  bottom: var(--spacing-md);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-md) var(--spacing-lg);
+  padding: var(--spacing-sm) var(--spacing-md);
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+  z-index: 1;
+  font-family: var(--font-family-primary), sans-serif;
+  font-size: var(--font-size-helper);
+  color: var(--color-text-secondary);
+}
+
+.journey-flow-diagram__legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spacing-sm);
+}
+
+.journey-flow-diagram__legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--radius-full);
+  flex-shrink: 0;
+}
+
+.journey-flow-diagram__legend-dot--phase {
+  background: var(--color-primary);
+  border: 1px solid var(--color-primary-hover);
+}
+
+.journey-flow-diagram__legend-dot--step {
+  background: var(--color-warning);
+  border: 1px solid var(--color-warning-text);
+}
+
+.journey-flow-diagram__legend-dot--substep {
+  background: #8b5cf6;
+  border: 1px solid #7c3aed;
+}
