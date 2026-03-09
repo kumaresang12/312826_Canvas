@@ -116,7 +116,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     >
       <div
         className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
-          isHomeRoute || isPromptLibraryRoute ? 'pb-0' : 'pb-[80px]'
+          isHomeRoute || isPromptLibraryRoute || isMarketplace ? 'pb-0' : 'pb-[80px]'
         }`}
       >
         {(isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute || isMarketplace) && (
@@ -132,12 +132,10 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
             />
           </div>
           <main
-            className={`flex-1 min-h-0 self-stretch ${
-              isMarketplace ? 'overflow-auto' : 'overflow-hidden'
-            } ${
+            className={`flex-1 min-h-0 self-stretch overflow-hidden ${
               isHomeRoute
                 ? 'p-0'
-                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0 pb-0' : ''}`
             }`}
           >
             <Outlet />
