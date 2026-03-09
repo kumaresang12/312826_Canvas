@@ -70,6 +70,10 @@ class JourneyUpdateDraftRequest(BaseModel):
             }
         }
 
+
+class JourneyVersionCreateRequest(BaseModel):
+    draft_id: UUID | None = None
+
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
