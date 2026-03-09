@@ -103,10 +103,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }, [isUserMenuOpen]);
 
   const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
-  const isDashboard =
-    isDashboardRoute || pathname === ROUTE_PATHS.DASHBOARD || pathname.endsWith('/dashboard');
+
   const hasGradientBackground =
-    isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute || isMarketplace || isDashboard;
+    isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute || isMarketplace || isDashboardRoute;
   // const mainContentClassName = isHomeRoute
   //   ? 'p-0'
   //   : isPromptLibraryRoute
@@ -119,14 +118,16 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     >
       <div
         className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
-          isHomeRoute || isPromptLibraryRoute || isMarketplace || isDashboard ? 'pb-0' : 'pb-[80px]'
+          isHomeRoute || isPromptLibraryRoute || isMarketplace || isDashboardRoute
+            ? 'pb-0'
+            : 'pb-[80px]'
         }`}
       >
         {(isHomeRoute ||
           isPlaygroundRoute ||
           isPromptLibraryRoute ||
           isMarketplace ||
-          isDashboard) && <BackgroundGradient />}
+          isDashboardRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
         <div className="relative z-10 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
           <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
@@ -140,7 +141,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
             className={`flex-1 min-h-0 self-stretch overflow-hidden ${
               isHomeRoute
                 ? 'p-0'
-                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboard ? 'pt-0 pb-0' : ''}`
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute ? 'pt-0 pb-0' : ''}`
             }`}
           >
             <Outlet />

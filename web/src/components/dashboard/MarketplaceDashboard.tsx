@@ -145,10 +145,10 @@ const ProgressRing: React.FC<{ value: number; className?: string }> = ({
 };
 
 interface MarketplaceDashboardProps {
-  // Reserved for future props
+  inTab?: boolean;
 }
 
-export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = () => {
+export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTab = false }) => {
   const userData = getStoredUserData();
   const firstName = userData?.given_name || '';
   const lastName = userData?.family_name || '';
@@ -274,7 +274,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = () => {
                   </div>
                 </div>
                 <div className="relative mt-3 h-[1px] bg-[#DFE7E8]">
-                  <div className="absolute top-[-2px] left-[75%] -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-[#46AFB8] to-[#D5A12E]" />
+                  <div className="absolute top-[-2px] left-[87.5%] -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-[#46AFB8] to-[#D5A12E]" />
                 </div>
               </div>
               <button className="w-8 h-8 flex items-center justify-center border border-[#DFE7E8] rounded-lg hover:bg-white/50 shrink-0 text-sm">
