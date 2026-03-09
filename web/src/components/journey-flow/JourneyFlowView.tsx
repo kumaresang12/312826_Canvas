@@ -15,8 +15,7 @@ import {
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
-import { useRightPanel, useStrategyFlowStore } from '../../stores';
-import { useStepProgress } from '../../stores';
+import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../../stores';
 import {
   addStepAtEnd,
   copyStep,
