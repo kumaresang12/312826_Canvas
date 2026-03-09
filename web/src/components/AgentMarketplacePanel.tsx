@@ -1,5 +1,5 @@
 import { Dropdown, IconButton, Input, type DropdownOption } from '@reinvention-ai/canvas-core';
-import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type FC, type KeyboardEvent } from 'react';
 import {
   IoArrowBack,
   IoArrowBackOutline,
@@ -155,7 +155,7 @@ const getRatingFromStats = (stats: PerformanceStat[]): number => {
 const MARKETPLACE_AGENTS: MarketplaceAgent[] = (marketplaceAgentsData as MarketplaceAgentRecord[])
   .filter((agent) => typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0)
   .map((agent, index) => {
-    const name = agent.agentName!.trim();
+    const name = typeof agent.agentName === 'string' ? agent.agentName.trim() : '';
     const stepName = agent.stepName?.trim() || name;
     const description = (agent.shortDescription || agent.description || '').trim();
     const normalizedDescription = description || `Discover what ${name} can do.`;
@@ -958,7 +958,7 @@ const AgentMarketplacePanel: FC<{
 
   return (
     <div
-      className={`h-[98%] min-h-0 flex flex-col overflow-hidden bg-bg-default font-sans p-[var(--spacing-xl)] ${
+      className={`h-full w-full min-h-0 flex flex-col overflow-hidden bg-bg-default font-sans p-[var(--spacing-xl)] ${
         embedded ? '' : 'border border-[var(--color-border-light)] rounded-lg'
       }`}
     >
@@ -992,10 +992,10 @@ const AgentMarketplacePanel: FC<{
       )}
 
       <div
-        className={`flex flex-1 ${showHeader ? 'pt-[var(--spacing-md)]' : ''} ${embedded ? 'overflow-hidden' : 'overflow-auto'}`}
+        className={`flex flex-1 min-h-0 overflow-hidden ${showHeader ? 'pt-[var(--spacing-md)]' : ''}`}
       >
         {/* Left Panel - Agent List */}
-        <div className="flex flex-col w-[var(--layout-marketplace-sidebar-width)] border-r border-border-muted bg-bg-muted/30">
+        <div className="flex w-[var(--layout-marketplace-sidebar-width)] shrink-0 min-h-0 flex-col border-r border-border-muted bg-bg-muted/30">
           {/* Search and Filter Bar */}
           <div className="border-b border-border-muted pl-0 pr-spacing-md py-spacing-sm bg-bg-default">
             <div className="flex items-center gap-spacing-sm">
@@ -1005,7 +1005,9 @@ const AgentMarketplacePanel: FC<{
                   placeholder="Search"
                   value={searchQuery}
                   startIcon={<IoSearchOutline className="text-text-secondary" aria-hidden="true" />}
-                  onChange={(event) => setSearchQuery(event.target.value)}
+                  onChange={(event: ChangeEvent<HTMLInputElement>) =>
+                    setSearchQuery(event.target.value)
+                  }
                   className="w-full bg-transparent text-body-sm text-text-primary placeholder:text-text-secondary focus:outline-none"
                 />
               </div>
@@ -1018,7 +1020,7 @@ const AgentMarketplacePanel: FC<{
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto">
+          <div className="flex-1 min-h-0 overflow-y-auto">
             {/* Installed Agents Section */}
             <div className="pl-0 pr-spacing-md py-spacing-md">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Installed Agent</h3>
@@ -1067,7 +1069,7 @@ const AgentMarketplacePanel: FC<{
         </div>
 
         {/* Right Panel - Agent Details */}
-        <div className={`flex-1 ${embedded ? 'overflow-hidden' : 'overflow-auto'}`}>
+        <div className="flex-1 min-h-0 overflow-hidden">
           {selectedAgent && selectedDetails ? (
             <MarketplaceDetailsPanel
               agent={selectedAgent}
