@@ -112,6 +112,8 @@ const Canvas: React.FC<CanvasProps> = ({
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
   const lastSyncedTitleRef = useRef(defaultTitle);
   const pendingChatBindingTabRef = useRef<string | null>(null);
+  const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
+  const closingActiveChatSessionIdRef = useRef<string | null>(null);
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
   const dragStartRef = useRef<
@@ -138,7 +140,14 @@ const Canvas: React.FC<CanvasProps> = ({
   );
   // Value of metadata field name="ConversationTitle" – resolved per chat tab
   const getConversationTitle = useConversationTitleStore((s) => s.getConversationTitle);
+  const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
   const { resetProgress } = useStepProgress();
+  const [searchParams] = useSearchParams();
+  const location = useLocation();
+  const locationState = location.state as {
+    sessionId?: string;
+    conversationTitle?: string;
+  } | null;
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
   const isPreviewSelected = viewTab === 'preview' || (journeyRunStarted && contentPanelOnly);
@@ -218,6 +227,14 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     if (!activeChatSessionId) return;
 
+    // Clear close-transition guard once parent active chat has switched away.
+    if (
+      closingActiveChatSessionIdRef.current != null &&
+      closingActiveChatSessionIdRef.current !== activeChatSessionId
+    ) {
+      closingActiveChatSessionIdRef.current = null;
+    }
+
     // While a new tab is pending, keep it selected and do not bind it to the
     // currently active chat if that chat is still owned by another tab.
     const pendingTabId = pendingChatBindingTabRef.current;
@@ -262,11 +279,126 @@ const Canvas: React.FC<CanvasProps> = ({
       }
       return;
     }
-  }, [activeChatSessionId, activeDocTabId, docTabs]);
+
+    // During active-tab close, parent active chat updates one tick later.
+    // Skip auto-recreate for the just-closed chat in that transition window.
+    if (closingActiveChatSessionIdRef.current === activeChatSessionId) {
+      return;
+    }
+
+    // Sidebar/recent-session navigation changed the active chat to one that is not yet
+    // represented in canvas tabs. Create a new tab so each session remains isolated.
+    const newTabId = `chat-${activeChatSessionId}`;
+    const titleFromStore = getConversationTitle(activeChatSessionId)?.trim();
+    const titleFromRouteState =
+      locationState?.sessionId === activeChatSessionId
+        ? locationState?.conversationTitle?.trim()
+        : undefined;
+    const newTabTitle =
+      titleFromStore && titleFromStore.length > 0
+        ? titleFromStore
+        : titleFromRouteState && titleFromRouteState.length > 0
+          ? titleFromRouteState
+          : 'New tab';
+
+    setDocTabs((prev) => {
+      if (prev.some((tab) => tab.chatSessionId === activeChatSessionId)) {
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          id: newTabId,
+          title: newTabTitle,
+          chatSessionId: activeChatSessionId,
+        },
+      ];
+    });
+
+    if (activeDocTabId !== newTabId) {
+      setActiveDocTabId(newTabId);
+    }
+  }, [activeChatSessionId, activeDocTabId, docTabs, getConversationTitle, locationState]);
+
+  // Sidebar recent-session clicks should resolve to a tab action exactly once per navigation.
+  // This prevents close-tab flicker caused by repeatedly replaying the same location.state intent.
+  useEffect(() => {
+    if (handledSidebarIntentLocationKeyRef.current === location.key) {
+      return;
+    }
+
+    const requestedChatId = locationState?.sessionId;
+    if (!requestedChatId) return;
+
+    handledSidebarIntentLocationKeyRef.current = location.key;
+
+    const existingTab = docTabs.find((tab) => tab.chatSessionId === requestedChatId);
+    if (existingTab) {
+      if (activeDocTabId !== existingTab.id) {
+        setActiveDocTabId(existingTab.id);
+      }
+      return;
+    }
+
+    const titleFromStore = getConversationTitle(requestedChatId)?.trim();
+    const titleFromRouteState = locationState?.conversationTitle?.trim();
+    const newTabTitle =
+      titleFromStore && titleFromStore.length > 0
+        ? titleFromStore
+        : titleFromRouteState && titleFromRouteState.length > 0
+          ? titleFromRouteState
+          : 'New tab';
+    const newTabId = `chat-${requestedChatId}`;
+
+    setDocTabs((prev) => {
+      if (prev.some((tab) => tab.chatSessionId === requestedChatId)) {
+        return prev;
+      }
+      return [
+        ...prev,
+        {
+          id: newTabId,
+          title: newTabTitle,
+          chatSessionId: requestedChatId,
+        },
+      ];
+    });
+
+    if (activeDocTabId !== newTabId) {
+      setActiveDocTabId(newTabId);
+    }
+  }, [
+    location.key,
+    locationState?.sessionId,
+    locationState?.conversationTitle,
+    docTabs,
+    activeDocTabId,
+    getConversationTitle,
+  ]);
+
+  // Keep store + tab title in sync whenever conversation title is detected from stream/events.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ title?: string; chatSessionId?: string }>).detail;
+      const detectedTitle = detail?.title?.trim();
+      if (!detectedTitle) return;
+
+      const targetChatSessionId = detail?.chatSessionId ?? activeChatSessionId;
+      setConversationTitle(detectedTitle, targetChatSessionId);
+
+      if (!targetChatSessionId) return;
+      setDocTabs((prev) =>
+        prev.map((tab) =>
+          tab.chatSessionId === targetChatSessionId ? { ...tab, title: detectedTitle } : tab
+        )
+      );
+    };
+
+    window.addEventListener('conversation-title-detected', handler);
+    return () => window.removeEventListener('conversation-title-detected', handler);
+  }, [activeChatSessionId, setConversationTitle]);
 
   const { projectId } = useParams<{ projectId?: string }>();
-  const [searchParams] = useSearchParams();
-  const location = useLocation();
   const { openStepConfig, serializePanelState, contentProps, setContentProps } = useRightPanel();
   const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
@@ -486,7 +618,16 @@ const Canvas: React.FC<CanvasProps> = ({
           const isRealJourneyTitle =
             raw.length > 0 && !genericWorkflowTitles.has(raw.toLowerCase());
           if (isRealJourneyTitle) {
-            useConversationTitleStore.getState().setConversationTitle(raw);
+            useConversationTitleStore
+              .getState()
+              .setConversationTitle(raw, activeChatSessionId ?? undefined);
+            if (activeChatSessionId) {
+              setDocTabs((prev) =>
+                prev.map((tab) =>
+                  tab.chatSessionId === activeChatSessionId ? { ...tab, title: raw } : tab
+                )
+              );
+            }
           }
         }
       })
@@ -494,7 +635,13 @@ const Canvas: React.FC<CanvasProps> = ({
         console.warn('[Canvas] Failed to load journey draft for session:', err);
         draftLoadedForJourneyIdRef.current = null;
       });
-  }, [sessionJourneyId, sessionProjectId, getJourneyDetails, loadStrategyFlowFromChat]);
+  }, [
+    sessionJourneyId,
+    sessionProjectId,
+    getJourneyDetails,
+    loadStrategyFlowFromChat,
+    activeChatSessionId,
+  ]);
 
   // Handle project-configuration event (for programmatic control)
   useEffect(() => {
@@ -587,6 +734,10 @@ const Canvas: React.FC<CanvasProps> = ({
   const handleCloseDocTab = (e: React.MouseEvent, tabId: string) => {
     e.stopPropagation();
     const closingTab = docTabs.find((tab) => tab.id === tabId);
+    const isClosingActiveTab = activeDocTabId === tabId;
+    if (isClosingActiveTab && closingTab?.chatSessionId) {
+      closingActiveChatSessionIdRef.current = closingTab.chatSessionId;
+    }
     if (closingTab?.chatSessionId) {
       removeTabMetadata(closingTab.chatSessionId);
       onCloseChatTab?.(closingTab.chatSessionId);
@@ -594,30 +745,27 @@ const Canvas: React.FC<CanvasProps> = ({
 
     setDocTabs((prev) => {
       const filtered = prev.filter((tab) => tab.id !== tabId);
-      if (filtered.length === 0) {
-        return [
-          {
-            id: 'default',
-            title: defaultTitle,
-            chatSessionId: activeChatSessionId,
-          },
-        ];
-      }
-      return filtered;
-    });
+      const nextTabs =
+        filtered.length === 0
+          ? [
+              {
+                id: 'default',
+                title: defaultTitle,
+                chatSessionId: activeChatSessionId,
+              },
+            ]
+          : filtered;
 
-    if (activeDocTabId === tabId) {
-      const remainingTabs = docTabs.filter((tab) => tab.id !== tabId);
-      if (remainingTabs.length > 0) {
-        const nextTab = remainingTabs[0];
+      if (activeDocTabId === tabId) {
+        const nextTab = nextTabs[0];
         setActiveDocTabId(nextTab.id);
         if (nextTab.chatSessionId) {
           onSelectChatTab?.(nextTab.chatSessionId);
         }
-      } else {
-        setActiveDocTabId('default');
       }
-    }
+
+      return nextTabs;
+    });
   };
 
   const handleSelectDocTab = (tabId: string) => {

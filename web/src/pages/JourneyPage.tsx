@@ -70,6 +70,7 @@ const JourneyPage: React.FC = () => {
   useEffect(() => {
     const state = locationStateRef.current as {
       sessionId?: string;
+      conversationTitle?: string;
       initialMessage?: string;
       initialFiles?: File[];
       combinedUserMessage?: boolean;
@@ -174,6 +175,7 @@ const JourneyPage: React.FC = () => {
         trackPlaygroundChatSession(resolvedSessionId);
 
         const latestState = locationStateRef.current as {
+          conversationTitle?: string;
           initialMessage?: string;
           initialFiles?: File[];
           combinedUserMessage?: boolean;
@@ -190,6 +192,7 @@ const JourneyPage: React.FC = () => {
           replace: true,
           state: {
             sessionId: resolvedSessionId,
+            conversationTitle: latestState?.conversationTitle,
             initialMessage: latestState?.initialMessage,
             initialFiles: latestState?.initialFiles,
             combinedUserMessage: latestState?.combinedUserMessage,
@@ -219,7 +222,7 @@ const JourneyPage: React.FC = () => {
     };
 
     initializePlayground();
-  }, [chatSessionIdParam, currentChatID, trackPlaygroundChatSession]);
+  }, [chatSessionIdParam, currentChatID, location.state, trackPlaygroundChatSession]);
 
   const handleCurrentChatCreated = useCallback(
     (chatId: string, initiator: 'new-tab' | 'home' | 'journey-page' = 'new-tab') => {
@@ -231,6 +234,7 @@ const JourneyPage: React.FC = () => {
         replace: true,
         state: {
           sessionId: chatId,
+          conversationTitle: undefined,
           initialMessage: undefined,
           initialFiles: undefined,
           combinedUserMessage: undefined,
@@ -241,8 +245,9 @@ const JourneyPage: React.FC = () => {
     [trackPlaygroundChatSession]
   );
 
-  // Show fullscreen loader until chat session is ready
-  if (isPageLoading || !currentChatID) {
+  // Show fullscreen loader only before the first session is resolved.
+  // During chat-to-chat switches keep AppShell mounted so canvas tabs are preserved.
+  if (!currentChatID) {
     return (
       <div
         className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center bg-bg-default"

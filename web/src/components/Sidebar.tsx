@@ -428,6 +428,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 navigate('/playground', {
                                   state: {
                                     sessionId: chat.chat_id,
+                                    conversationTitle: chat.title,
                                     journey_ids: chat.journey_ids ?? [],
                                     project_id: chat.project_id ?? undefined,
                                     projectId: chat.project_id,
