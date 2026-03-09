@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}', '../web/src/**/*.{js,ts,jsx,tsx}'],
 
   theme: {
@@ -123,6 +124,11 @@ export default {
           accent: 'var(--color-text-accent)',
         },
 
+        icon: {
+          default: 'var(--color-icon-default)',
+          primary: 'var(--color-icon-primary)',
+        },
+
         bg: {
           default: 'var(--color-bg-default)',
           canvas: 'var(--color-bg-canvas)',
@@ -185,6 +191,21 @@ export default {
          SPACING
          ===================================================== */
       spacing: {
+        'spacing-0': 'var(--spacing-0)',
+        'spacing-4': 'var(--spacing-4)',
+        'spacing-6': 'var(--spacing-6)',
+        'spacing-8': 'var(--spacing-8)',
+        'spacing-10': 'var(--spacing-10)',
+        'spacing-12': 'var(--spacing-12)',
+        'spacing-16': 'var(--spacing-16)',
+        'spacing-20': 'var(--spacing-20)',
+        'spacing-24': 'var(--spacing-24)',
+        'spacing-32': 'var(--spacing-32)',
+        'spacing-40': 'var(--spacing-40)',
+        'spacing-48': 'var(--spacing-48)',
+        'spacing-64': 'var(--spacing-64)',
+        'spacing-80': 'var(--spacing-80)',
+        'spacing-96': 'var(--spacing-96)',
         'spacing-xs': 'var(--spacing-xs)',
         'spacing-sm': 'var(--spacing-sm)',
         'spacing-md': 'var(--spacing-md)',
@@ -207,6 +228,33 @@ export default {
 
       gap: {
         'login-section': 'var(--login-section-gap)',
+      },
+
+      /* =====================================================
+         SIZES (width/height tokens)
+         ===================================================== */
+      width: {
+        'size-4': 'var(--size-4)',
+        'size-8': 'var(--size-8)',
+        'size-16': 'var(--size-16)',
+        'size-20': 'var(--size-20)',
+        'size-32': 'var(--size-32)',
+        'size-40': 'var(--size-40)',
+        'size-48': 'var(--size-48)',
+        'size-64': 'var(--size-64)',
+        'size-80': 'var(--size-80)',
+      },
+
+      height: {
+        'size-4': 'var(--size-4)',
+        'size-8': 'var(--size-8)',
+        'size-16': 'var(--size-16)',
+        'size-20': 'var(--size-20)',
+        'size-32': 'var(--size-32)',
+        'size-40': 'var(--size-40)',
+        'size-48': 'var(--size-48)',
+        'size-64': 'var(--size-64)',
+        'size-80': 'var(--size-80)',
       },
 
       /* =====================================================

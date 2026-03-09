@@ -140,7 +140,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const isRestoringCanvasRef = useRef(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
-  const userMenuRef = useRef<HTMLDivElement>(null);
   const {
     session,
     status,
@@ -473,16 +472,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     console.info('Navigate to help & support');
   };
 
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (userMenuRef.current && !userMenuRef.current.contains(event.target as Node)) {
-        setIsUserMenuOpen(false);
-      }
-    };
-    if (isUserMenuOpen) document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isUserMenuOpen]);
-
   // Get messages from session
   const messages = session?.messages || [];
   const cachedMessagesForCurrentChat = effectiveActiveChatId
@@ -574,15 +563,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         </div>
       </div>
       {isUserMenuOpen && (
-        <div ref={userMenuRef}>
-          <UserMenu
-            position={userMenuPosition}
-            onClose={handleCloseUserMenu}
-            onLogout={handleLogout}
-            onSettings={handleSettings}
-            onHelpSupport={handleHelpSupport}
-          />
-        </div>
+        <UserMenu
+          position={userMenuPosition}
+          onClose={handleCloseUserMenu}
+          onLogout={handleLogout}
+          onSettings={handleSettings}
+          onHelpSupport={handleHelpSupport}
+        />
       )}
     </RightPanelProvider>
   );

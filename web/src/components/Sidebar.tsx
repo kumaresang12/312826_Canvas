@@ -211,15 +211,20 @@ const Sidebar: React.FC<SidebarProps> = ({
         transition-all duration-[var(--transition-slow)] ease-in-out
         ${
           isCollapsed
-            ? 'w-[var(--size-sidebar-collapsed)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
-            : 'w-[var(--size-sidebar-expanded)] bg-[var(--color-bg-white)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
+            ? 'w-[var(--size-sidebar-collapsed)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
+            : 'w-[var(--size-sidebar-expanded)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
         }
       `}
     >
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 rounded-r-lg bg-bg-default opacity-50 backdrop-blur-md"
+      />
+
       {/* Main Content */}
       <div
         className={`
-          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
+          relative z-10 flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
           ${
             isCollapsed
               ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
@@ -257,7 +262,7 @@ const Sidebar: React.FC<SidebarProps> = ({
             >
               <div
                 className={`
-                  flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[5px]
+                  flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--size-xxs)]
                   transition-all duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
                   ${
                     activeItem === item.id
@@ -277,7 +282,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               </div>
               <span
                 className={`
-                  text-[14px] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
+                  text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
                   ${activeItem === item.id ? 'font-medium text-[var(--color-black)]' : 'font-normal text-[var(--color-text-secondary)]'}
                   ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
                 `}
@@ -293,7 +298,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex items-center px-[var(--spacing-sm)] text-[var(--font-size-sidebar-section)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
                   onClick={handleRecentProjectsToggle}
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
@@ -302,7 +307,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     Projects
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[18px] !h-[18px] relative top-[2px] ${
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
                       isProjectsOpen ? 'rotate-180' : ''
                     }`}
                     viewBox="0 0 20 20"
@@ -327,7 +332,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         {projects.map((project) => (
                           <div
                             key={project.project_id}
-                            className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[14px] text-[var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
+                            className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[length:var(--font-size-body-sm)] text-[color:var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
                           >
                             <img
                               src={folderCheckIcon}
@@ -336,14 +341,14 @@ const Sidebar: React.FC<SidebarProps> = ({
                               width={14}
                               height={14}
                             />
-                            <span className="font-normal truncate block text-[12px] pl-[8px]">
+                            <span className="font-normal truncate block text-[var(--font-size-tag-label)] pl-[var(--spacing-sm)]">
                               {project.project_name}
                             </span>
                           </div>
                         ))}
                       </div>
                     ) : (
-                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
+                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[length:var(--font-size-body-sm)] text-[color:var(--color-text-tertiary)]">
                         No projects found
                       </div>
                     )}
@@ -355,7 +360,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex items-center px-[var(--spacing-sm)] text-[var(--font-size-sidebar-section)] text-[var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
                   onClick={handleRecentChatsToggle}
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
@@ -364,7 +369,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     Recent Sessions
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[18px] !h-[18px] relative top-[2px] ${
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
                       isRecentChatsOpen ? 'rotate-180' : ''
                     }`}
                     viewBox="0 0 20 20"
@@ -463,39 +468,47 @@ const Sidebar: React.FC<SidebarProps> = ({
               className={`
                 user_avatar flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] rounded-[var(--radius-md)]
                 transition-all duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]
-                ${isCollapsed ? 'justify-center p-0 w-[50px] h-[50px] rounded-[42px]' : 'w-full'}
+                ${isCollapsed ? 'justify-center p-0 w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)] rounded-[var(--size-avatar-ring)]' : 'w-full'}
               `}
             >
-              <div className={`relative flex-shrink-0 ${isCollapsed ? 'w-[50px] h-[50px]' : ''}`}>
+              <div
+                className={`relative flex-shrink-0 ${isCollapsed ? 'w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)]' : ''}`}
+              >
                 <div
-                  className="relative w-[42px] h-[42px] rounded-full border border-transparent box-border"
+                  className="relative w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full border border-transparent box-border flex items-center justify-center"
                   style={{
                     backgroundImage:
-                      'linear-gradient(rgb(255, 255, 255), rgb(255, 255, 255)), linear-gradient(rgb(183, 168, 249), rgb(255, 210, 212))',
+                      'linear-gradient(var(--color-bg-default), var(--color-bg-default)), linear-gradient(rgb(183, 168, 249), rgb(255, 210, 212))',
                     backgroundOrigin: 'padding-box, border-box',
                     backgroundClip: 'padding-box, border-box',
                   }}
                 >
                   <div
-                    className="absolute rounded-full bg-[var(--color-bg-muted)] flex items-center justify-center overflow-hidden"
-                    style={{ width: '35px', height: '35px', top: '2px', right: '2px' }}
+                    className="rounded-full flex items-center justify-center overflow-hidden"
+                    style={{
+                      width: 'var(--size-avatar-inner)',
+                      height: 'var(--size-avatar-inner)',
+                    }}
                   >
                     <img
                       src={AVATAR_IMAGE}
                       alt="User"
-                      className="absolute inset-0 w-full h-full object-cover rounded-full block"
-                    />
-                    <img
-                      src={ELLIPSE_BORDER_IMAGE}
-                      alt=""
-                      aria-hidden
-                      className="absolute inset-0 w-full h-full object-contain rounded-full pointer-events-none"
+                      className="w-full h-full object-cover rounded-full"
                     />
                   </div>
+                  <img
+                    src={ELLIPSE_BORDER_IMAGE}
+                    alt=""
+                    aria-hidden
+                    className="absolute w-full h-full object-contain rounded-full pointer-events-none"
+                  />
                 </div>
                 <div
-                  className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
-                  style={{ top: '7px', right: isCollapsed ? '8px' : 0 }}
+                  className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[length:var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
+                  style={{
+                    top: 0,
+                    right: 0,
+                  }}
                 />
               </div>
               <div
@@ -513,7 +526,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </Typography>
                 <Typography
                   variant="caption"
-                  className="text-[var(--color-text-tertiary)] whitespace-nowrap text-[var(--font-size-caption-sm)] leading-[1rem]"
+                  className="text-[color:var(--color-text-tertiary)] whitespace-nowrap text-[length:var(--font-size-caption-sm)] leading-[1rem]"
                   as="div"
                 >
                   Client Account Lead
@@ -527,12 +540,12 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`
           collapse-toggle
-          absolute top-1/2 -translate-y-1/2 w-[25px] h-[25px] 
-          bg-[#1A2842] border border-[#1A2842]
+          absolute top-1/2 -translate-y-1/2 w-[var(--size-control-sm)] h-[var(--size-control-sm)] 
+          bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)]
           rounded-full flex items-center justify-center cursor-pointer overflow-hidden
           text-[var(--color-text-secondary)] shadow-md z-10
           transition-all duration-[var(--transition-base)] ease-in-out 
-          hover:bg-[#1A2842] hover:text-[var(--color-text-primary)] hover:shadow-lg
+          hover:bg-[var(--color-bg-hover-light)] hover:text-[var(--color-text-primary)] hover:shadow-lg
           opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto
           ${isCollapsed ? '-right-[var(--size-sidebar-collapse-offset)]' : 'right-[var(--spacing-xs)]'}
         `}

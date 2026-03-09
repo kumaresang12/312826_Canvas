@@ -238,8 +238,8 @@ const PreviewMarkdown: React.FC = () => {
   if (!effectiveStepId || !apiMarkdown) {
     if (noPreview && effectiveStepId) {
       return (
-        <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-10">
-          <div className="font-graphik font-normal text-[14px] flex items-center gap-2 rounded-lg border border-[#D9A43945] bg-[#FFFBF2] px-4 py-8 text-[#1D163D] w-full justify-center">
+        <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-[var(--spacing-xxl)]">
+          <div className="font-graphik font-normal text-body-sm flex items-center gap-2 rounded-lg border border-[var(--color-border-gold-soft)] bg-[var(--color-bg-gold-soft)] px-spacing-md py-spacing-xl text-[var(--color-text-primary)] w-full justify-center">
             <span className="text-xl leading-none" aria-hidden>
               <svg
                 width="18"
@@ -251,7 +251,7 @@ const PreviewMarkdown: React.FC = () => {
                 <g clipPath="url(#clip0_no_preview_md)">
                   <path
                     d="M9 6.00006L9 9.00006M9 12.0001L8.9925 12.0001M15.75 12.044L15.75 5.95614C15.75 5.69916 15.75 5.57067 15.7121 5.45607C15.6786 5.35469 15.6239 5.26163 15.5515 5.18311C15.4697 5.09436 15.3574 5.03196 15.1328 4.90715L9.58277 1.82382C9.37007 1.70565 9.26372 1.64657 9.15109 1.62341C9.05141 1.6029 8.9486 1.6029 8.84891 1.62341C8.73629 1.64657 8.62993 1.70565 8.41723 1.82382L2.86723 4.90715C2.64259 5.03196 2.53027 5.09436 2.44848 5.18311C2.37612 5.26163 2.32136 5.35469 2.28786 5.45607C2.25 5.57067 2.25 5.69916 2.25 5.95614L2.25 12.044C2.25 12.301 2.25 12.4294 2.28786 12.544C2.32136 12.6454 2.37612 12.7385 2.44848 12.817C2.53027 12.9058 2.64259 12.9682 2.86723 13.093L8.41723 16.1763C8.62993 16.2945 8.73628 16.3535 8.84891 16.3767C8.9486 16.3972 9.05141 16.3972 9.15109 16.3767C9.26372 16.3535 9.37007 16.2945 9.58277 16.1763L15.1328 13.093C15.3574 12.9682 15.4697 12.9058 15.5515 12.817C15.6239 12.7385 15.6786 12.6454 15.7121 12.544C15.75 12.4294 15.75 12.301 15.75 12.044Z"
-                    stroke="#D9A439"
+                    stroke="var(--color-accent-gold)"
                     strokeWidth="1.35"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -275,8 +275,8 @@ const PreviewMarkdown: React.FC = () => {
       );
     }
     return (
-      <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-10">
-        <div className="font-graphik font-normal text-[14px] flex items-center gap-2 rounded-lg border border-[#D9A43945] bg-[#FFFBF2] px-4 py-8 text-[#1D163D] w-full justify-center">
+      <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-[var(--spacing-xxl)]">
+        <div className="font-graphik font-normal text-body-sm flex items-center gap-2 rounded-lg border border-[var(--color-border-gold-soft)] bg-[var(--color-bg-gold-soft)] px-spacing-md py-spacing-xl text-[var(--color-text-primary)] w-full justify-center">
           <span className="text-xl leading-none" aria-hidden>
             <svg
               width="18"
@@ -288,7 +288,7 @@ const PreviewMarkdown: React.FC = () => {
               <g clipPath="url(#clip0_3401_10797)">
                 <path
                   d="M9 6.00006L9 9.00006M9 12.0001L8.9925 12.0001M15.75 12.044L15.75 5.95614C15.75 5.69916 15.75 5.57067 15.7121 5.45607C15.6786 5.35469 15.6239 5.26163 15.5515 5.18311C15.4697 5.09436 15.3574 5.03196 15.1328 4.90715L9.58277 1.82382C9.37007 1.70565 9.26372 1.64657 9.15109 1.62341C9.05141 1.6029 8.9486 1.6029 8.84891 1.62341C8.73629 1.64657 8.62993 1.70565 8.41723 1.82382L2.86723 4.90715C2.64259 5.03196 2.53027 5.09436 2.44848 5.18311C2.37612 5.26163 2.32136 5.35469 2.28786 5.45607C2.25 5.57067 2.25 5.69916 2.25 5.95614L2.25 12.044C2.25 12.301 2.25 12.4294 2.28786 12.544C2.32136 12.6454 2.37612 12.7385 2.44848 12.817C2.53027 12.9058 2.64259 12.9682 2.86723 13.093L8.41723 16.1763C8.62993 16.2945 8.73628 16.3535 8.84891 16.3767C8.9486 16.3972 9.05141 16.3972 9.15109 16.3767C9.26372 16.3535 9.37007 16.2945 9.58277 16.1763L15.1328 13.093C15.3574 12.9682 15.4697 12.9058 15.5515 12.817C15.6239 12.7385 15.6786 12.6454 15.7121 12.544C15.75 12.4294 15.75 12.301 15.75 12.044Z"
-                  stroke="#D9A439"
+                  stroke="var(--color-accent-gold)"
                   strokeWidth="1.35"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -317,7 +317,7 @@ const PreviewMarkdown: React.FC = () => {
   }
 
   return (
-    <div className="h-full w-full overflow-hidden px-4">
+    <div className="h-full w-full overflow-hidden px-spacing-md">
       <div className="grid grid-cols-12 gap-4 h-full">
         {/* Sidebar */}
         <aside className="col-span-3 border-r border-gray-100 pr-4 h-full min-h-0 flex flex-col">

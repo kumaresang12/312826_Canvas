@@ -1,5 +1,6 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'react-icons/ai';
 
 import { useAuth } from '../auth/hooks/useAuth';
@@ -62,19 +63,19 @@ const UserMenu: React.FC<UserMenuProps> = ({
     },
   ];
 
-  return (
+  return createPortal(
     <div
       ref={menuRef}
-      className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[228px] h-[220px] shadow-dropdown border border-[color:var(--color-border-light)]"
-      style={{ left: position.x, top: position.y }}
+      className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-card-width)] shadow-dropdown border border-[color:var(--color-border-light)]"
+      style={{ left: position.x, top: position.y, height: 'auto' }}
       role="menu"
       aria-label="User menu"
     >
       <div className="px-[var(--spacing-md)] py-[var(--spacing-md)] border-b border-b-[color:var(--color-border-light)]">
         <div className="flex items-center gap-[var(--spacing-sm)]">
-          <div className="relative flex items-center justify-center p-0 w-[50px] h-[50px] rounded-[42px] flex-shrink-0">
+          <div className="relative flex items-center justify-center p-0 w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)] rounded-full flex-shrink-0">
             <div
-              className="p-[4px] rounded-full border border-transparent box-border"
+              className="p-[var(--size-hairline)] rounded-full border border-transparent box-border"
               style={{
                 backgroundImage:
                   'linear-gradient(#fff, #fff), linear-gradient(180deg, rgba(183, 168, 249, 1), rgba(255, 210, 212, 1))',
@@ -82,7 +83,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
                 backgroundClip: 'padding-box, border-box',
               }}
             >
-              <div className="w-[42px] h-[42px] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
+              <div className="w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full bg-[var(--color-bg-muted)] relative flex items-center justify-center overflow-hidden">
                 <img
                   src={AVATAR_IMAGE}
                   alt="User"
@@ -98,7 +99,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
             </div>
             <div
               className="absolute right-0 w-[var(--size-user-menu-status)] h-[var(--size-user-menu-status)] bg-[var(--color-success)] border border-[color:var(--color-bg-default)] rounded-full z-10"
-              style={{ top: '8px', transform: 'translate(25%, 0)' }}
+              style={{ top: 'var(--spacing-sm)', transform: 'translate(25%, 0)' }}
             />
           </div>
           <div className="flex-1 min-w-0">
@@ -146,7 +147,8 @@ const UserMenu: React.FC<UserMenuProps> = ({
           </React.Fragment>
         ))}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

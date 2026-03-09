@@ -751,7 +751,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
             onClick={onBack}
             className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
           />
-          <div className="flex flex-row gap-2">
+          <div className="flex flex-row gap-spacing-8">
             <img src={GridIcon} alt="grid-icon" />
             <p className="text-body-md text-text-primary">Project Workspace</p>
           </div>

@@ -18,7 +18,7 @@ FROM base AS dependencies
 # Copy workspace configuration
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY packages/canvas/web/package.json ./packages/canvas/web/
-COPY packages/canvas/library/package.json ./packages/canvas/library/
+COPY packages/canvas/web/library/package.json ./packages/canvas/web/library/
 
 # Install dependencies
 RUN pnpm install --frozen-lockfile
@@ -30,12 +30,12 @@ RUN pnpm install --frozen-lockfile
 FROM dependencies AS build
 
 # Copy source code
-COPY packages/canvas/library ./packages/canvas/library
+COPY packages/canvas/web/library ./packages/canvas/web/library
 COPY packages/canvas/web ./packages/canvas/web
 COPY tsconfig.base.json ./
 
 # Build the shared canvas-core first
-WORKDIR /app/packages/canvas/library
+WORKDIR /app/packages/canvas/web/library
 RUN pnpm run build
 
 # Build the web application

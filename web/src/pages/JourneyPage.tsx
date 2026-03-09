@@ -262,25 +262,25 @@ const JourneyPage: React.FC = () => {
   return (
     <>
       {error && !isPageLoading && (
-        <div className="fixed top-4 left-1/2 transform -translate-x-1/2 z-[10000] bg-red-50 border border-red-200 rounded-lg p-4 shadow-lg max-w-md">
+        <div className="fixed top-spacing-16 left-1/2 transform -translate-x-1/2 z-[10000] bg-red-50 border border-red-200 rounded-lg p-spacing-16 shadow-lg max-w-md">
           <div className="flex items-start justify-between">
             <div className="flex-1">
-              <h3 className="text-sm font-semibold text-red-800 mb-1">Error</h3>
-              <p className="text-sm text-red-600 mb-3">{error.message}</p>
+              <h3 className="text-sm font-semibold text-red-800 mb-spacing-4">Error</h3>
+              <p className="text-sm text-red-600 mb-spacing-12">{error.message}</p>
               <button
                 onClick={() => {
                   setError(null);
                   setCurrentChatID(null);
                   window.location.reload();
                 }}
-                className="text-sm px-3 py-1.5 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
+                className="text-sm px-spacing-12 py-spacing-6 bg-red-600 text-white rounded hover:bg-red-700 transition-colors"
               >
                 Retry
               </button>
             </div>
             <button
               onClick={() => setError(null)}
-              className="ml-4 text-red-600 hover:text-red-800"
+              className="ml-spacing-16 text-red-600 hover:text-red-800"
               aria-label="Dismiss error"
             >
               ×

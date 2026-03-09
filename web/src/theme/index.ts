@@ -24,4 +24,4 @@ export { mergeThemeWithApiTokens } from './mergeTheme';
 export { accentureTheme, defaultTheme, getThemeByTenant, reinventionTheme, themes } from './themes';
 
 // Theme provider and hook
-export { ThemeProvider, useTheme } from './ThemeProvider';
+export { ThemeProvider, useTheme } from '../contexts/ThemeProvider';

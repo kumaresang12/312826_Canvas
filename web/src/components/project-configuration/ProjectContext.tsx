@@ -77,7 +77,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
         <label className="text-xs text-text-secondary font-normal font-sans leading-6">
           Add attachments
         </label>
-        <div className="w-[795px] h-10 bg-bg-white rounded-md border border-border-default flex items-center justify-center">
+        <div className="w-[var(--layout-project-context-width)] h-10 bg-bg-white rounded-md border border-border-default flex items-center justify-center">
           <span className="text-sm text-text-secondary">
             Drag and Drop / <span className="cursor-pointer">Browse</span>
           </span>

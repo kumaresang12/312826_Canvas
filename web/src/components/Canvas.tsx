@@ -768,7 +768,7 @@ const Canvas: React.FC<CanvasProps> = ({
           ) : isDashboardActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--os-vh, 1vh) * 100 - var(--size-header-height))' }}
             >
               <MarketplaceDashboard inTab={true} />
             </div>
@@ -814,9 +814,9 @@ const Canvas: React.FC<CanvasProps> = ({
                             <div
                               className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                               style={{
-                                height: `${contentPanelHeightVh}vh`,
-                                minHeight: `${CONTENT_PANEL_HEIGHT_MIN_VH}vh`,
-                                maxHeight: `${CONTENT_PANEL_HEIGHT_MAX_VH}vh`,
+                                height: `calc(var(--os-vh, 1vh) * ${contentPanelHeightVh})`,
+                                minHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MIN_VH})`,
+                                maxHeight: `calc(var(--os-vh, 1vh) * ${CONTENT_PANEL_HEIGHT_MAX_VH})`,
                               }}
                             >
                               <div
@@ -824,13 +824,13 @@ const Canvas: React.FC<CanvasProps> = ({
                                 aria-label="Resize content panel"
                                 tabIndex={0}
                                 onPointerDown={handleContentPanelDrag}
-                                className="absolute left-0 right-0 top-0 h-3 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-12 before:h-1 before:rounded-full before:bg-[var(--color-border-default)]"
+                                className="absolute left-0 right-0 top-0 h-spacing-12 cursor-ns-resize flex items-center justify-center z-20 touch-none before:content-[''] before:absolute before:left-1/2 before:top-1/2 before:-translate-x-1/2 before:-translate-y-1/2 before:w-size-48 before:h-spacing-4 before:rounded-full before:bg-[var(--color-border-default)]"
                               />
-                              <div className="flex flex-col flex-1 min-h-0 pt-3">
-                                <div className="flex items-center justify-between shrink-0 px-4 py-2 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
-                                  <div className="flex items-center gap-2">
+                              <div className="flex flex-col flex-1 min-h-0 pt-spacing-12">
+                                <div className="flex items-center justify-between shrink-0 px-spacing-16 py-spacing-8 border-b border-[var(--color-border-default)] bg-[var(--color-bg-default)]">
+                                  <div className="flex items-center gap-spacing-8">
                                     <MdDescription
-                                      className="w-5 h-5 shrink-0 text-[var(--color-text-secondary)]"
+                                      className="w-size-20 h-size-20 shrink-0 text-[var(--color-text-secondary)]"
                                       aria-hidden
                                     />
                                     <Typography
@@ -850,8 +850,8 @@ const Canvas: React.FC<CanvasProps> = ({
                                     <MdClose className="w-5 h-5" aria-hidden />
                                   </button>
                                 </div>
-                                <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-4">
-                                  <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-4 py-3 text-[var(--color-text-secondary)]">
+                                <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
+                                  <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-spacing-16 py-spacing-12 text-[var(--color-text-secondary)]">
                                     <PreviewMarkdown />
                                   </div>
                                 </div>
@@ -865,9 +865,9 @@ const Canvas: React.FC<CanvasProps> = ({
                               <div
                                 className="relative w-full shrink-0 z-10 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)] flex flex-col"
                                 style={{
-                                  height: `${bottomPanelHeightVh}vh`,
-                                  minHeight: `${BOTTOM_PANEL_HEIGHT_MIN_VH}vh`,
-                                  maxHeight: `${BOTTOM_PANEL_HEIGHT_MAX_VH}vh`,
+                                  height: `calc(var(--os-vh, 1vh) * ${bottomPanelHeightVh})`,
+                                  minHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MIN_VH})`,
+                                  maxHeight: `calc(var(--os-vh, 1vh) * ${BOTTOM_PANEL_HEIGHT_MAX_VH})`,
                                 }}
                               >
                                 <div

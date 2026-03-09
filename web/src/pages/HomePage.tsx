@@ -4,6 +4,7 @@ import { LuArrowRight, LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import BrainModelMenu from '../components/BrainModelMenu';
+import { useTheme } from '../contexts/ThemeProvider';
 import { ROUTE_PATHS } from '../router/routes';
 import '../styles/home-page.scss';
 
@@ -80,6 +81,7 @@ const HomePage: React.FC = () => {
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const { mode } = useTheme();
 
   const handleFileUploadClick = (): void => {
     fileInputRef.current?.click();
@@ -196,7 +198,7 @@ const HomePage: React.FC = () => {
         aria-hidden="true"
       >
         <img
-          src="/images/home-bg.svg"
+          src={mode === 'dark' ? '/images/home-bg-dark.svg' : '/images/home-bg.svg'}
           alt=""
           className="max-w-full max-h-full w-auto h-auto object-contain"
         />
@@ -211,7 +213,7 @@ const HomePage: React.FC = () => {
               <Typography
                 as="p"
                 variant="body-lg"
-                className="home-hero-subtitle text-text-caption font-normal whitespace-nowrap"
+                className="home-hero-subtitle !text-text-primary font-normal whitespace-nowrap"
               >
                 {current.headline}
               </Typography>
@@ -406,16 +408,16 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
             <img
               src={Stars}
               alt=""
-              className="object-contain flex-shrink-0 mt-spacing-xs w-8 h-8"
+              className="object-contain flex-shrink-0 mt-spacing-xs w-size-32 h-size-32"
               width={32}
               height={32}
             />
             <Typography
               variant="body-lg"
-              className="home-feature-card-text text-left min-w-0 w-[var(--size-feature-card-text-width)] max-w-[var(--size-feature-card-text-width)]"
+              className="home-feature-card-text !text-text-primary text-left min-w-0 w-[var(--size-feature-card-text-width)] max-w-[var(--size-feature-card-text-width)]"
             >
               {text}
-              <span className="text-text-primary font-semibold">{highlight}</span>
+              <span className="font-semibold">{highlight}</span>
               {suffix}
             </Typography>
           </div>
