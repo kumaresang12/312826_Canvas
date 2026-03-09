@@ -5,10 +5,9 @@ import type {
   ChatSessionResponse,
 } from '../api/session-api';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
-import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import { historyMessageToChatMessage, isProjectInitHiddenOnlyMessage } from './sessionHelpers';
-import type { MessagePart, SessionData, SessionStatus } from './sessionTypes';
 import type { SessionLocationState } from './sessionRouteParams';
+import type { MessagePart, SessionData, SessionStatus } from './sessionTypes';
 
 export interface SessionInitResumeContext {
   cancelRequest: () => void;
@@ -210,6 +209,7 @@ export async function runResumeSession(
       journeyId: resolvedJourneyId,
       projectId: resolvedProjectId,
       title: sessionResponse?.title ?? null,
+      journeyStatus: sessionResponse?.journey_status,
       messages,
       canvasState: currentSession?.canvasState || null,
     };

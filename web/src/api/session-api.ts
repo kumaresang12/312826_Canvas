@@ -79,6 +79,8 @@ export interface ChatSessionResponse {
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
+  /** Journey status: journey_started, journey_completed, etc. */
+  journey_status?: string;
   created_at: string;
   last_activity_at: string;
 }

@@ -1,24 +1,24 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
+import type { ChatSessionHistoryMessage } from '../api/session-api';
 import {
   useGetChatSessionById,
   useGetChatSessionHistory,
 } from '../api/session-api';
-import type { ChatSessionHistoryMessage } from '../api/session-api';
 import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
-import type { FormMetadata } from '../llm-form-engine/types';
 import {
   resetMetadataDetector,
   type MetadataDetectionState,
 } from '../llm-form-engine/streamMetadataDetector';
-import { debounce } from '../utils/debounce';
-import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
+import type { FormMetadata } from '../llm-form-engine/types';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useConversationTitleStore } from '../stores/conversationTitleStore';
 import { useStrategyFlowStore } from '../stores/strategyFlowStore';
+import { debounce } from '../utils/debounce';
+import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 
-import { useSSE, type SSEMessage } from './useSSE';
+import { getConversationTitleFromSessionMessages } from './sessionHelpers';
 import {
   runInitializeSession,
   runResumeSession,
@@ -31,11 +31,11 @@ import {
   type SessionSSECompleteContext,
   type SessionStreamingContext,
 } from './sessionStreaming';
-import { getConversationTitleFromSessionMessages } from './sessionHelpers';
 import {
   createSessionUploadActions,
   type SessionUploadContext,
 } from './sessionUpload';
+import { useSSE, type SSEMessage } from './useSSE';
 
 /**
  * Session state types
@@ -46,6 +46,8 @@ export interface SessionData {
   projectId?: string;
   /** Conversation title (e.g. from API or derived from messages) */
   title?: string | null;
+  /** Journey status: journey_started, journey_completed, etc. */
+  journeyStatus?: string;
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;

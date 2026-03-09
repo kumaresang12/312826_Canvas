@@ -32,6 +32,8 @@ interface CanvasProps {
   /** From session (avoids duplicate useSession() which caused stream to fire twice) */
   sessionJourneyId?: string;
   sessionProjectId?: string;
+  /** Journey status from session API (journey_started, journey_completed, etc.) */
+  journeyStatus?: string;
 }
 
 /**
@@ -62,6 +64,7 @@ const Canvas: React.FC<CanvasProps> = ({
   onFullscreenToggle,
   sessionJourneyId,
   sessionProjectId,
+  journeyStatus,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || 'New Tab';
@@ -87,6 +90,13 @@ const Canvas: React.FC<CanvasProps> = ({
   // journey_title for app-canvas__doc-tab-title: from draft workflow.title, session.title, or ConversationTitle in messages
   const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
   const { resetProgress } = useStepProgress();
+
+  // Check journey_status from session API to enable preview
+  useEffect(() => {
+    if (journeyStatus === 'execution_started' || journeyStatus === 'execution_completed') {
+      setJourneyRunStarted(true);
+    }
+  }, [journeyStatus]);
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
   const isPreviewSelected = viewTab === 'preview' || (journeyRunStarted && contentPanelOnly);
