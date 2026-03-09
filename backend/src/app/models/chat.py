@@ -63,9 +63,12 @@ class ConversationMessage(BaseModel):
     role: str
     content: str
     type: str
+    source: str
     system_event: dict | None = None
     model_used: str | None = None
     token_count: int | None = None
+    minio_bucket_name: str | None = None
+    document_path: str | None = None
     created_at: datetime
 
 

@@ -161,3 +161,67 @@ async def upload_document(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Artifact upload failed.",
         ) from exc
+
+# Endpoint for generating Presigned  URLs
+@router.get(
+    "/presigned-url",
+    status_code=status.HTTP_200_OK,
+    summary="Generate a presigned URL for artifact upload",
+)
+async def generate_presigned_url(chat_id: UUID = Query(..., description="Chat ID (UUID)"), 
+                                 project_id: UUID | None = Query(None, description="Optional project ID (UUID)"), 
+                                 bucket_name: str = Query(None, description="Bucket name for the artifact"),
+                                 document_path: str = Query(None, description="Document path for the artifact"),
+                                 credentials: HTTPAuthorizationCredentials = Depends(security)
+                        ):
+    """Generate a presigned URL for direct artifact upload to MinIO."""
+    try:       
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        if not user_id:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Missing user_id in access token",
+            )
+        
+        artifact_service = ArtifactService()
+        artifact_service.validate_chat_session_exists(str(chat_id), str(project_id) if project_id else None)
+
+        # Get minio_bucket_name and document_path from get_filepath in artifacts_service to determine the correct path for the artifact based on chat_id and project_id
+        result = artifact_service.validate_filepath(chat_id=str(chat_id), bucket_name=bucket_name, document_path=document_path, project_id=str(project_id) if project_id else None)
+
+        if not result:
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="No document path could be determined.",
+            )
+        
+        return await artifact_service.generate_presigned_url(
+                bucket_name=bucket_name,
+                object_name=document_path,
+        )
+
+        # TODO    
+        # if type not in ("canvas", "tools"):
+        #     raise HTTPException(
+        #         status_code=status.HTTP_400_BAD_REQUEST,
+        #         detail=f"Unsupported artifact type '{type}' for presigned URL generation.",
+        #     )
+
+        # if type == "canvas":
+        #     return await artifact_service.generate_presigned_url(
+        #         bucket_name=minio_bucket_name,
+        #         object_name=document_path,
+        #     )
+        # elif type == "tools":
+        #     # TODO: Implement presigned URL generation for Tools artifacts
+        #     return {"presigned_url": "In progress for Tools...."}
+
+    except HTTPException:
+        raise
+
+    except Exception as exc:
+        logger.error("Failed to generate presigned URL: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to generate presigned URL.",
+        ) from exc

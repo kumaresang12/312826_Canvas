@@ -17,7 +17,7 @@ from fastapi import HTTPException, status
 from app.core.config import settings
 from sqlmodel import Session, select
 from app.db.engine import engine
-from app.db.models import ChatSession
+from app.db.models import ChatSession, ConversationHistory
 from app.services.chat_service import stream_and_log_chat_completion
 from app.utils.minio_client import MinioClient, build_object_path
 
@@ -95,6 +95,50 @@ class ArtifactService:
             raise HTTPException(
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to validate chat session.",
+            ) from e
+
+    def validate_filepath(
+        self, chat_id: str, bucket_name: str, document_path: str, project_id: str | None = None
+    ) -> tuple[str, str, str | None, str | None]:
+        """Get the MinIO object path for an artifact based on chat_id and optional project_id."""
+        try:
+            with Session(engine) as session:
+                stmt = select(ConversationHistory).where(
+                    ConversationHistory.chat_id == UUID(chat_id),
+                    ConversationHistory.minio_bucket_name == bucket_name,
+                    ConversationHistory.document_path == document_path,
+                )
+                if project_id:
+                    try:
+                        proj_uuid = UUID(project_id)
+                    except Exception:
+                        proj_uuid = None
+                    if proj_uuid:
+                        stmt = stmt.where(ConversationHistory.project_id == proj_uuid)
+
+                result = session.exec(stmt).first()
+                if result is None:
+                    if project_id:
+                        detail = (
+                            f"No conversation history found for given parameters. "
+                            "Cannot determine artifact path for a non-existing conversation history."
+                        )
+                    else:
+                        detail = (
+                            f"No conversation history found for given parameters."
+                            "Cannot determine artifact path for a non-existing conversation history."
+                        )
+                    raise HTTPException(
+                        status_code=status.HTTP_404_NOT_FOUND,
+                        detail=detail,
+                    ) 
+                return result
+
+        except Exception as e:
+            logger.error("Error constructing MinIO object path: %s", e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"Failed to construct artifact storage path: {e}",
             ) from e
 
     async def upload_document(
@@ -322,3 +366,32 @@ class ArtifactService:
             filename,
         )
         return response_data
+
+
+    async def generate_presigned_url(
+        self, bucket_name: str, object_name: str
+    ) -> dict[str, str]:
+        """Generate a presigned URL for an existing artifact object in MinIO."""
+        try:
+            url = self.minio_client.generate_presigned_url(
+                bucket_name=bucket_name,
+                object_name=object_name,
+                expires_in=3600,  # URL valid for 1 hour
+            )
+            logger.info(
+                "Generated presigned URL for bucket=%s, path=%s",
+                bucket_name,
+                object_name,
+            )
+            return {"presigned_url": url, "object_name": object_name}
+        except Exception as e:
+            logger.error(
+                "Error generating presigned URL for bucket=%s, path=%s: %s",
+                bucket_name,
+                object_name,
+                e,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to generate presigned URL.",
+            ) from e
