@@ -6,6 +6,7 @@ import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { useProjects } from '../contexts/ProjectsContext';
 import folderCheckIcon from '../icons/folder-check.svg';
+import folderPlusIcon from '../icons/folder-plus.svg';
 import { ROUTE_PATHS } from '../router/routes';
 
 const AVATAR_IMAGE = '/images/user_avatar.svg';
@@ -323,6 +324,29 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </button>
                 {isProjectsOpen && (
                   <div className="mt-[var(--spacing-xs)]">
+                    {/* Create Project action */}
+                    <button
+                      type="button"
+                      className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] w-full bg-transparent border-none text-left cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                      onClick={() => {
+                        window.dispatchEvent(
+                          new CustomEvent('llm-system-event', {
+                            detail: { event: 'show_project_configuration' },
+                          })
+                        );
+                      }}
+                    >
+                      <img
+                        src={folderPlusIcon}
+                        alt=""
+                        className="flex-shrink-0"
+                        width={14}
+                        height={14}
+                      />
+                      <span className="font-normal text-[var(--font-size-caption-sm)] text-[var(--color-text-secondary)] pl-[8px]">
+                        Create Project
+                      </span>
+                    </button>
                     {isLoadingProjects && (
                       <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
                         Loading...

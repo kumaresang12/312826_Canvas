@@ -8,10 +8,11 @@ import { useListProjects } from '../api/session-api';
  * Projects Context
  *
  * Single source of truth for the saved projects list.
- * On mount it fetches the user's projects from the backend (GET /v1/projects/).
+ * Exposes a `refreshProjects` function that fetches the user's projects from the backend (GET /v1/projects/).
  * Projects are also appended locally when the user clicks "Save" in ProjectConfigurationTabs
  * so the sidebar updates immediately without waiting for a refetch.
- * Consumed by Sidebar to render the Projects accordion.
+ * Consumed by Sidebar to render the Projects accordion, which calls `refreshProjects` on mount
+ * to perform the initial fetch.
  */
 export interface Project {
   project_id: string;

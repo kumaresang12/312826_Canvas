@@ -28,7 +28,7 @@ export interface CreateProjectResponse {
 
 /**
  * Create a new project
- * POST /v1/projects/
+ * POST /v1/projects/create
  */
 export function useCreateProject() {
   const { user } = useAuth();

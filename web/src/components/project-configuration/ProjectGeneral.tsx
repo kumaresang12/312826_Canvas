@@ -22,9 +22,9 @@ export interface ProjectGeneralValidationInput {
  * Centralized validation for the Project "General" tab.
  *
  * Notes:
- * - Tenant-wide uniqueness is case-insensitive but requires a backend lookup.
- *   That check is intentionally not enforced here to avoid changing existing flow
- *   without a dedicated API to verify uniqueness.
+ * - A UI-level case-insensitive duplicate check is performed against `existingProjectNames`
+ *   (via `validateProject`) to give the user early feedback. True tenant-wide uniqueness still
+ *   requires a backend lookup; that is enforced server-side on creation.
  * - Project "Draft" state is expected to be applied by the backend on creation.
  */
 export function validateProjectGeneral(
