@@ -45,7 +45,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects, loading: isLoadingProjects, refreshProjects } = useProjects();
+  const { projects, refreshProjects } = useProjects();
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
@@ -325,17 +325,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {isProjectsOpen && (
                   <div className="mt-[var(--spacing-xs)]">
                     {/* Create Project action */}
-                    <button
-                      type="button"
-                      className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] w-full bg-transparent border-none text-left cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
-                      onClick={() => {
-                        window.dispatchEvent(
-                          new CustomEvent('llm-system-event', {
-                            detail: { event: 'show_project_configuration' },
-                          })
-                        );
-                      }}
-                    >
+                    <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] w-full rounded-[var(--radius-md)]">
                       <img
                         src={folderPlusIcon}
                         alt=""
@@ -346,37 +336,27 @@ const Sidebar: React.FC<SidebarProps> = ({
                       <span className="font-normal text-[var(--font-size-caption-sm)] text-[var(--color-text-secondary)] pl-[8px]">
                         Create Project
                       </span>
-                    </button>
-                    {isLoadingProjects && (
-                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
-                        Loading...
-                      </div>
-                    )}
-                    {!isLoadingProjects && projects.length > 0 ? (
-                      <div className="flex flex-col gap-[var(--spacing-2xs)]">
-                        {projects.map((project) => (
-                          <div
-                            key={project.project_id}
-                            className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[14px] text-[var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
-                          >
-                            <img
-                              src={folderCheckIcon}
-                              alt=""
-                              className="flex-shrink-0"
-                              width={14}
-                              height={14}
-                            />
-                            <span className="font-normal truncate block text-[12px] pl-[8px]">
-                              {project.project_name}
-                            </span>
+                    </div>
+                    {/* Project list */}
+                    <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                      {projects.map((project) => (
+                        <div
+                          key={project.project_id}
+                          className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                        >
+                          <img
+                            src={folderCheckIcon}
+                            alt=""
+                            className="flex-shrink-0"
+                            width={14}
+                            height={14}
+                          />
+                          <div className="justify-start text-zinc-500 text-xs font-normal font-['Graphik'] truncate pl-[8px]">
+                            {project.project_name}
                           </div>
-                        ))}
-                      </div>
-                    ) : !isLoadingProjects ? (
-                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
-                        No projects found
-                      </div>
-                    ) : null}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
