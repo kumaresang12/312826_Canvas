@@ -99,6 +99,23 @@
   }
 }
 
+/* Dark mode scrollbar for markdown preview */
+.dark .md-preview-markdown {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+
+  &::-webkit-scrollbar-track {
+    background: #1a1a27;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.2);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background-color: rgba(255, 255, 255, 0.35);
+  }
+}
+
 .md-preview-markdown pre {
   background: #f6f8fa;
   padding: 16px;
