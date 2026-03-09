@@ -1,6 +1,8 @@
 import json
 import logging
 import uuid
+import copy
+import re
 from typing import Tuple
 from uuid import UUID
 from datetime import datetime, timezone
@@ -14,9 +16,41 @@ from app.services.visualization_service import VisualizationService
 logger = logging.getLogger(__name__)
 
 
-def extract_visualization_content(visualization_output: str) -> dict:
+def infer_visualization_type(content: str) -> str:
+    """Infer visualization type from text content."""
+    if not isinstance(content, str):
+        return "markdown"
+
+    text = content.strip()
+    if not text:
+        return "markdown"
+
+    # Require tag-like shape with alphabetic tag name to avoid matching things like "<5%".
+    html_tag_pattern = re.compile(r"<\s*/?\s*[a-zA-Z][a-zA-Z0-9:-]*(?:\s+[^<>]*?)?\s*/?>")
+    if html_tag_pattern.search(text):
+        return "html"
+
+    markdown_patterns = [
+        r"(?m)^\s{0,3}#{1,6}\s+\S+",  # headings
+        r"(?m)^\s{0,3}[-*+]\s+\S+",  # unordered list
+        r"(?m)^\s{0,3}\d+\.\s+\S+",  # ordered list
+        r"(?m)^\s*\|.+\|\s*$",  # table row
+        r"\[[^\]]+\]\([^)]+\)",  # markdown link
+        r"(?m)^\s*```",  # fenced code block
+        r"(?m)^\s*>\s+\S+",  # blockquote
+    ]
+
+    if any(re.search(pattern, text) for pattern in markdown_patterns):
+        return "markdown"
+
+    # Plain text without HTML tags is safer to treat as markdown.
+    return "markdown"
+
+
+def extract_visualization_content(visualization_output: str | dict | None) -> dict:
     html_output = None
     md_output = None
+    fallback_content = visualization_output
 
     try:
         if isinstance(visualization_output, str):
@@ -26,13 +60,72 @@ def extract_visualization_content(visualization_output: str) -> dict:
                 md_output = viz_data.get("md_content")
 
                 if html_output is None and md_output is None:
-                    html_output = visualization_output
+                    fallback_content = visualization_output
+            elif isinstance(viz_data, str):
+                # Input can be a JSON-encoded plain string.
+                fallback_content = viz_data
             else:
-                html_output = visualization_output
+                fallback_content = visualization_output
+        elif isinstance(visualization_output, dict):
+            html_output = visualization_output.get("html_content")
+            md_output = visualization_output.get("md_content")
+            if html_output is None and md_output is None:
+                fallback_content = json.dumps(visualization_output)
     except (json.JSONDecodeError, TypeError):
-        html_output = visualization_output
+        fallback_content = visualization_output
+
+    if html_output is None and md_output is None and fallback_content is not None:
+        if not isinstance(fallback_content, str):
+            fallback_content = str(fallback_content)
+
+        inferred_type = infer_visualization_type(fallback_content)
+        if inferred_type == "html":
+            html_output = fallback_content
+        else:
+            md_output = fallback_content
 
     return {"html_output": html_output, "md_output": md_output}
+
+
+def build_type_specific_raw_output(
+    event_data: dict,
+    visualization_type: str,
+    html_output: str | None,
+    md_output: str | None,
+) -> dict:
+    """Return a raw_output payload that only keeps content for the requested visualization type."""
+    if not isinstance(event_data, dict):
+        return {}
+
+    raw_output = copy.deepcopy(event_data)
+
+    if visualization_type == "markdown":
+        filtered_content = {"md_content": md_output}
+    else:
+        filtered_content = {"html_content": html_output}
+
+    filtered_content_json = json.dumps(filtered_content)
+
+    def _replace_visualization_blob(container: dict, key: str) -> None:
+        if key not in container:
+            return
+
+        current_value = container.get(key)
+        if isinstance(current_value, dict):
+            container[key] = filtered_content
+            return
+
+        # In current event payloads these fields are JSON strings, keep that shape.
+        container[key] = filtered_content_json
+
+    _replace_visualization_blob(raw_output, "output")
+    _replace_visualization_blob(raw_output, "step_output")
+
+    result_obj = raw_output.get("result")
+    if isinstance(result_obj, dict):
+        _replace_visualization_blob(result_obj, "output")
+
+    return raw_output
 
 
 def save_visualization_for_step(
@@ -200,11 +293,17 @@ def save_visualization_for_step(
                         visualization_saved = True
 
                     if md_output:
+                        markdown_raw_output = build_type_specific_raw_output(
+                            event_data=event_data,
+                            visualization_type="markdown",
+                            html_output=html_output,
+                            md_output=md_output,
+                        )
                         vis_service.store_visual_output(
                             message_id=message_uuid,
                             visualization_type="markdown",
                             visualization_output=md_output,
-                            raw_output=event_data,
+                            raw_output=markdown_raw_output,
                             step_id=uuid_step,
                             journey_id=journey_id_val,
                         )
