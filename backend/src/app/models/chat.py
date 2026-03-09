@@ -1,7 +1,8 @@
 from datetime import datetime
+from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ChatSessionRequest(BaseModel):
@@ -17,7 +18,11 @@ class ChatSessionResponse(BaseModel):
     status: str
     memory_id: UUID | None = None
     """Journey IDs linked to this chat, ordered by last_activity_at desc."""
-    journey_ids: list[UUID] = []
+    journey_ids: list[UUID] = Field(default_factory=list)
+    """Execution status of the most recent linked journey."""
+    journey_status: str | None = None
+    """Per-step execution statuses from the latest journey draft flow_json."""
+    journey_step_statuses: list[dict[str, Any]] = Field(default_factory=list)
     created_at: datetime
     last_activity_at: datetime
 
