@@ -1,11 +1,16 @@
 import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useState } from 'react';
 
+import type { ListProjectItem } from '../api/session-api';
+import { useListProjects } from '../api/session-api';
+
 /**
  * Projects Context
  *
  * Single source of truth for the saved projects list.
- * Projects are appended when the user clicks "Save" in ProjectConfigurationTabs.
+ * On mount it fetches the user's projects from the backend (GET /v1/projects/).
+ * Projects are also appended locally when the user clicks "Save" in ProjectConfigurationTabs
+ * so the sidebar updates immediately without waiting for a refetch.
  * Consumed by Sidebar to render the Projects accordion.
  */
 export interface Project {
@@ -16,28 +21,47 @@ export interface Project {
 export interface ProjectsContextValue {
   projects: Project[];
   hasCreatedProject: boolean;
-  addProject: (name: string) => void;
+  /** Add a project locally (optimistic update after create). */
+  addProject: (name: string, projectId?: string) => void;
+  /** Re-fetch projects from the backend. */
+  refreshProjects: () => void;
+  /** True while the initial fetch is in progress. */
+  loading: boolean;
 }
 
 const ProjectsContext = createContext<ProjectsContextValue | undefined>(undefined);
 
-const INITIAL_PROJECTS: Project[] = [
-  { project_id: '1', project_name: 'Nexas' },
-  { project_id: '2', project_name: 'British Telecom' },
-  { project_id: '3', project_name: 'Learning' },
-];
+/** Map API item to the minimal shape consumed by the sidebar. */
+function toProject(item: ListProjectItem): Project {
+  return { project_id: item.project_id, project_name: item.project_name };
+}
 
 export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
+  const [projects, setProjects] = useState<Project[]>([]);
   const [hasCreatedProject, setHasCreatedProject] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const listProjects = useListProjects();
 
-  const addProject = useCallback((name: string) => {
-    setProjects((prev) => [...prev, { project_id: Date.now().toString(), project_name: name }]);
+  const fetchProjects = useCallback(() => {
+    setLoading(true);
+    listProjects()
+      .then((items) => setProjects(items.map(toProject)))
+      .catch((err) => console.error('[ProjectsContext] Failed to fetch projects', err))
+      .finally(() => setLoading(false));
+  }, [listProjects]);
+
+  const addProject = useCallback((name: string, projectId?: string) => {
+    setProjects((prev) => [
+      ...prev,
+      { project_id: projectId ?? Date.now().toString(), project_name: name },
+    ]);
     setHasCreatedProject(true);
   }, []);
 
   return (
-    <ProjectsContext.Provider value={{ projects, hasCreatedProject, addProject }}>
+    <ProjectsContext.Provider
+      value={{ projects, hasCreatedProject, addProject, refreshProjects: fetchProjects, loading }}
+    >
       {children}
     </ProjectsContext.Provider>
   );

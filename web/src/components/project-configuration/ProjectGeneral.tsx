@@ -2,29 +2,50 @@ import type { FC } from 'react';
 import React, { useRef } from 'react';
 
 import calendarIcon from '../../icons/calendar.svg';
-
-/** DD/MM/YYYY -> YYYY-MM-DD for native date input */
-function toNativeDate(value: string): string {
-  if (!value || !/^\d{1,2}\/\d{1,2}\/\d{4}$/.test(value.trim())) return '';
-  const [d, m, y] = value.trim().split('/').map(Number);
-  if (!d || !m || !y) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${y}-${pad(m)}-${pad(d)}`;
-}
-
-/** YYYY-MM-DD -> DD/MM/YYYY for display */
-function fromNativeDate(value: string): string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return '';
-  const [y, m, d] = value.split('-').map(Number);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${pad(d)}/${pad(m)}/${y}`;
-}
+import { fromNativeDate, toNativeDate, validateProject } from '../../utils/validation';
 
 export interface ProjectGeneralErrors {
   projectName?: string;
   description?: string;
   startDate?: string;
   endDate?: string;
+}
+
+export interface ProjectGeneralValidationInput {
+  projectName: string;
+  description: string;
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * Centralized validation for the Project "General" tab.
+ *
+ * Notes:
+ * - Tenant-wide uniqueness is case-insensitive but requires a backend lookup.
+ *   That check is intentionally not enforced here to avoid changing existing flow
+ *   without a dedicated API to verify uniqueness.
+ * - Project "Draft" state is expected to be applied by the backend on creation.
+ */
+export function validateProjectGeneral(
+  input: ProjectGeneralValidationInput,
+  existingProjectNames: string[] = []
+): ProjectGeneralErrors {
+  // Description is intentionally not mandatory on save (do not validate here).
+  const errors = validateProject(
+    input.projectName,
+    input.startDate,
+    input.endDate,
+    existingProjectNames
+  );
+
+  // Important: only include keys with actual error messages.
+  // ProjectConfigurationTabs currently checks Object.keys(errors).length to decide if validation failed.
+  const mapped: ProjectGeneralErrors = {};
+  if (errors.projectName) mapped.projectName = errors.projectName;
+  if (errors.startDate) mapped.startDate = errors.startDate;
+  if (errors.endDate) mapped.endDate = errors.endDate;
+  return mapped;
 }
 
 interface ProjectGeneralProps {
@@ -68,13 +89,8 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
       {/* Project Name */}
       <div className="flex flex-col">
         <label htmlFor="project-name" className="text-xs text-zinc-500 mb-1 whitespace-nowrap">
-          Project Name{' '}
-          <span
-            title="Required to save project"
-            aria-hidden
-            className="text-black align-middle relative top-0.5"
-          >
-            {' '}
+          Project Name
+          <span title="Required to save project" aria-hidden className="text-black">
             *
           </span>
           <span className="sr-only"> (required)</span>
@@ -104,15 +120,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           htmlFor="project-description"
           className="text-xs text-zinc-500 mb-1 whitespace-nowrap"
         >
-          Description{' '}
-          <span
-            title="Required to save project"
-            aria-hidden
-            className="text-black align-middle relative top-0.5"
-          >
-            {' '}
-            *
-          </span>
+          Description
           <span className="sr-only"> (required)</span>
         </label>
         <textarea

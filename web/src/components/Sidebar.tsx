@@ -44,7 +44,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects } = useProjects();
+  const { projects, loading: isLoadingProjects, refreshProjects } = useProjects();
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
@@ -163,11 +163,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
 
     loadRecentChats();
+    refreshProjects();
 
     return () => {
       isMounted = false;
     };
-  }, [isCollapsed, listChatSessions]);
+  }, [isCollapsed, listChatSessions, refreshProjects]);
 
   // Collapse sidebar when base route changes (e.g. /home -> /playground/...); do not close on outside click
   const prevBaseRouteRef = useRef<string | null>(null);
@@ -322,7 +323,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </button>
                 {isProjectsOpen && (
                   <div className="mt-[var(--spacing-xs)]">
-                    {projects.length > 0 ? (
+                    {isLoadingProjects && (
+                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
+                        Loading...
+                      </div>
+                    )}
+                    {!isLoadingProjects && projects.length > 0 ? (
                       <div className="flex flex-col gap-[var(--spacing-2xs)]">
                         {projects.map((project) => (
                           <div
@@ -342,11 +348,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                           </div>
                         ))}
                       </div>
-                    ) : (
+                    ) : !isLoadingProjects ? (
                       <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
                         No projects found
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 )}
               </div>

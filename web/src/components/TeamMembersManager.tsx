@@ -32,12 +32,17 @@ const AVATAR_STYLES: Record<string, string> = {
   u5: 'bg-purple-100 outline-purple-300',
 };
 
-// Owner role option for display in disabled dropdown
+// Role options for dropdowns
 const OWNER_ROLE_OPTION: DropdownOption = {
   id: 'owner',
   label: 'Owner',
   value: 'Owner',
 };
+
+const NON_OWNER_ROLE_OPTIONS: DropdownOption[] = [
+  { id: 'editor', label: 'Editor', value: 'Editor' },
+  { id: 'reviewer', label: 'Reviewer', value: 'Reviewer' },
+];
 
 const getAvatarClasses = (userId: string) =>
   AVATAR_STYLES[userId] ?? 'bg-bg-muted border-border-default text-text-secondary';
@@ -63,14 +68,12 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
 
-  // Initialize team members with the logged-in user as Owner (only owner)
+  // Initialize team members with the logged-in user as Owner when no initial list (undefined or empty)
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
-    // If initialMembers is explicitly provided, use it (even if empty)
-    if (initialMembers !== undefined) {
+    if (initialMembers !== undefined && initialMembers.length > 0) {
       return initialMembers;
     }
 
-    // Only add owner if no initialMembers provided at all
     const owner: TeamMember = {
       id: 'current-user',
       name: currentUser?.name ?? 'Current User',
@@ -82,8 +85,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
   });
 
   useEffect(() => {
-    // Update only if initialMembers is explicitly provided and has changed
-    if (initialMembers !== undefined) {
+    if (initialMembers !== undefined && initialMembers.length > 0) {
       setTeamMembers(initialMembers);
     }
   }, [initialMembers]);
@@ -242,14 +244,25 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                     </div>
                     <span className="text-body-sm text-text-primary">{member.name}</span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => handleRemoveMember(member.id)}
-                    className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none"
-                    aria-label={`Remove ${member.name}`}
-                  >
-                    ×
-                  </button>
+                  <div className="flex items-center gap-spacing-sm">
+                    <div className="min-w-[120px]">
+                      <Dropdown
+                        options={NON_OWNER_ROLE_OPTIONS}
+                        value={member.role || 'Editor'}
+                        onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
+                        className="w-full"
+                        placeholder="Select role"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveMember(member.id)}
+                      className="text-text-secondary hover:text-text-primary transition-colors text-lg leading-none"
+                      aria-label={`Remove ${member.name}`}
+                    >
+                      ×
+                    </button>
+                  </div>
                 </div>
               ))}
           </div>
