@@ -995,7 +995,7 @@ const AgentMarketplacePanel: FC<{
         className={`flex flex-1 min-h-0 overflow-hidden ${showHeader ? 'pt-[var(--spacing-md)]' : ''}`}
       >
         {/* Left Panel - Agent List */}
-        <div className="flex w-[var(--layout-marketplace-sidebar-width)] shrink-0 min-h-0 flex-col border-r border-border-muted bg-bg-muted/30">
+        <div className="flex w-96 shrink-0 min-h-0 flex-col border-r border-border-muted bg-bg-muted/30">
           {/* Search and Filter Bar */}
           <div className="border-b border-border-muted pl-0 pr-spacing-md py-spacing-sm bg-bg-default">
             <div className="flex items-center gap-spacing-sm">
