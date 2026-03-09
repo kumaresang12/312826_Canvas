@@ -152,7 +152,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
   const userData = getStoredUserData();
   const firstName = userData?.given_name || '';
   const lastName = userData?.family_name || '';
-  
+
   // If we have both first and last name, use them; otherwise fall back to full name or split it
   const displayGreeting = (() => {
     if (firstName && lastName) {
@@ -174,7 +174,10 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
       {/* Header */}
       <div className="flex justify-between items-center mb-2 shrink-0">
         <div>
-          <p className="text-[16px] leading-[21.37px] tracking-[-0.02em] font-light text-[#74777A]" style={{ marginBottom: '12px' }}>
+          <p
+            className="text-[16px] leading-[21.37px] tracking-[-0.02em] font-light text-[#74777A]"
+            style={{ marginBottom: '12px' }}
+          >
             Hello {displayGreeting}
           </p>
           <h1 className="text-[24px] leading-[21.37px] tracking-[-0.04em] text-[#1D163D]">
@@ -229,73 +232,52 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
               </span>
             </div>
             <div className="h-[1px] bg-[#DFE7E8] mb-2 sm:mb-4" />
-            <div className="flex justify-between items-center gap-1 sm:gap-2">
-              <button className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 flex items-center justify-center border border-[#DFE7E8] rounded-[6px] sm:rounded-[8px] hover:bg-white/50 shrink-0 text-[10px] sm:text-[12px] md:text-base">
+            <div className="flex items-center gap-2">
+              <button className="w-8 h-8 flex items-center justify-center border border-[#DFE7E8] rounded-lg hover:bg-white/50 shrink-0 text-sm">
                 &lt;
               </button>
-              <div className="flex-1 mx-1 sm:mx-2 md:mx-4 lg:mx-8 min-w-0 overflow-hidden">
-                {/* Show 4 days when in tab, 7 days when full screen */}
-                <div className={`grid ${inTab ? 'grid-cols-4' : 'grid-cols-7'} text-center gap-0.5 sm:gap-1 md:gap-1.5`}>
+              <div className="flex-1 min-w-0">
+                {/* Show 4 days always */}
+                <div className="grid grid-cols-4 gap-1 text-center">
                   {/* Day data */}
-                  {inTab ? (
-                    // Show only 4 days when in tab
-                    <>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-[8px] sm:text-[10px] md:text-helper text-text-secondary truncate leading-tight">Mon</p>
-                        <p className="text-[12px] sm:text-[14px] md:text-[16px] lg:text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">05</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-[8px] sm:text-[10px] md:text-helper text-text-secondary truncate leading-tight">Tue</p>
-                        <p className="text-[12px] sm:text-[14px] md:text-[16px] lg:text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">06</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-[8px] sm:text-[10px] md:text-helper text-text-secondary truncate leading-tight">Wed</p>
-                        <p className="text-[12px] sm:text-[14px] md:text-[16px] lg:text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">07</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-[8px] sm:text-[10px] md:text-helper text-[#1D163D] font-semibold truncate leading-tight">Thu</p>
-                        <p className="text-[12px] sm:text-[14px] md:text-[16px] lg:text-[20px] leading-[1.2] font-semibold text-[#2A254B] mt-0.5">08</p>
-                      </div>
-                    </>
-                  ) : (
-                    // Show all 7 days when full screen
-                    <>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-helper text-text-secondary truncate leading-tight">Sun</p>
-                        <p className="text-[20px] leading-[1.2] font-normal text-[#74777A] mt-0.5">04</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-helper text-text-secondary truncate leading-tight">Mon</p>
-                        <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">05</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-helper text-text-secondary truncate leading-tight">Tue</p>
-                        <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">06</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-helper text-text-secondary truncate leading-tight">Wed</p>
-                        <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">07</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-helper text-[#1D163D] font-semibold truncate leading-tight">Thu</p>
-                        <p className="text-[20px] leading-[1.2] font-semibold text-[#2A254B] mt-0.5">08</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-helper text-text-secondary truncate leading-tight">Fri</p>
-                        <p className="text-[20px] leading-[1.2] font-normal text-[#2A254B] mt-0.5">23</p>
-                      </div>
-                      <div className="min-w-0 px-0.5">
-                        <p className="text-helper text-text-secondary truncate leading-tight">Sat</p>
-                        <p className="text-[20px] leading-[1.2] font-normal text-[#74777A] mt-0.5">23</p>
-                      </div>
-                    </>
-                  )}
+                  <div className="min-w-0">
+                    <p className="text-[10px] sm:text-xs text-text-secondary truncate leading-tight">
+                      Mon
+                    </p>
+                    <p className="text-sm sm:text-base md:text-lg font-normal text-[#2A254B] mt-0.5 truncate">
+                      05
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] sm:text-xs text-text-secondary truncate leading-tight">
+                      Tue
+                    </p>
+                    <p className="text-sm sm:text-base md:text-lg font-normal text-[#2A254B] mt-0.5 truncate">
+                      06
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] sm:text-xs text-text-secondary truncate leading-tight">
+                      Wed
+                    </p>
+                    <p className="text-sm sm:text-base md:text-lg font-normal text-[#2A254B] mt-0.5 truncate">
+                      07
+                    </p>
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-[10px] sm:text-xs text-[#1D163D] font-semibold truncate leading-tight">
+                      Thu
+                    </p>
+                    <p className="text-sm sm:text-base md:text-lg font-semibold text-[#2A254B] mt-0.5 truncate">
+                      08
+                    </p>
+                  </div>
                 </div>
-                <div className="relative mt-2 sm:mt-4 h-[1px] bg-[#DFE7E8]">
-                  <div className={`absolute top-[-1px] ${inTab ? 'left-[50%]' : 'left-[64.2857%]'} -translate-x-1/2 h-[3px] w-[24px] sm:w-[32px] md:w-[42px] rounded-full bg-gradient-to-r from-[#46AFB8] to-[#D5A12E]`} />
+                <div className="relative mt-3 h-[1px] bg-[#DFE7E8]">
+                  <div className="absolute top-[-2px] left-[87.5%] -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-[#46AFB8] to-[#D5A12E]" />
                 </div>
               </div>
-              <button className="w-6 h-6 sm:w-8 sm:h-8 md:w-10 md:h-10 flex items-center justify-center border border-[#DFE7E8] rounded-[6px] sm:rounded-[8px] hover:bg-white/50 shrink-0 text-[10px] sm:text-[12px] md:text-base">
+              <button className="w-8 h-8 flex items-center justify-center border border-[#DFE7E8] rounded-lg hover:bg-white/50 shrink-0 text-sm">
                 &gt;
               </button>
             </div>
