@@ -2,12 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import type { ChatSessionHistoryMessage } from '../api/session-api';
-import {
-  useGetChatSessionById,
-  useGetChatSessionHistory,
-} from '../api/session-api';
+import { useGetChatSessionById, useGetChatSessionHistory } from '../api/session-api';
 import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
 import {
+  createMetadataDetector,
+  processStreamChunk,
   resetMetadataDetector,
   type MetadataDetectionState,
 } from '../llm-form-engine/streamMetadataDetector';
@@ -17,6 +16,7 @@ import { useConversationTitleStore } from '../stores/conversationTitleStore';
 import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
+import { processStreamedJSON } from '../utils/streamDecoder';
 
 import { getConversationTitleFromSessionMessages } from './sessionHelpers';
 import {
@@ -24,13 +24,8 @@ import {
   runResumeSession,
   type SessionInitResumeContext,
 } from './sessionInitResume';
-import {
-  type SessionSSECompleteContext
-} from './sessionStreaming';
-import {
-  createSessionUploadActions,
-  type SessionUploadContext,
-} from './sessionUpload';
+import { type SessionSSECompleteContext, type SessionStreamingContext } from './sessionStreaming';
+import { createSessionUploadActions, type SessionUploadContext } from './sessionUpload';
 import { useSSE, type SSEMessage } from './useSSE';
 
 /**
@@ -332,6 +327,7 @@ export const useSession = (
     combinedUserMessage?: boolean;
     chatInitiator?: 'home' | 'new-tab' | 'journey-page';
     projectId?: string;
+    journey_ids?: string[];
   } | null;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
@@ -395,8 +391,6 @@ export const useSession = (
       abortControllerRef.current = null;
     }
   }, []);
-
-  const getChatHistory = getChatSessionHistory;
 
   // Initialize new session (legacy path - kept for reference)
   const initializeSessionLegacy = useCallback(
@@ -540,8 +534,7 @@ export const useSession = (
         try {
           sessionResponse = await getChatSessionById(sessionIdParam);
           if (controller.signal.aborted) return;
-          resolvedProjectId =
-            sessionResponse.project_id ?? locationState?.projectId ?? projectId;
+          resolvedProjectId = sessionResponse.project_id ?? locationState?.projectId ?? projectId;
         } catch {
           // If get-by-id fails (e.g. 404), keep resolvedProjectId from state/params; history may still work
         }
@@ -549,11 +542,8 @@ export const useSession = (
         const historyResponse = await getChatSessionHistory(sessionIdParam);
         if (controller.signal.aborted) return;
 
-        const messages: ChatMessage[] = (historyResponse.messages ?? [])
-          .filter(
-            (msg) =>
-              !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization'
-          )
+        const historyMessages: ChatMessage[] = (historyResponse.messages ?? [])
+          .filter((msg) => !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization')
           .map(historyMessageToChatMessage);
         // TODO: Validate session belongs to current journey
         // if (data.journeyId && journeyId && data.journeyId !== journeyId) {
@@ -563,15 +553,7 @@ export const useSession = (
         // }
 
         // Check if session already exists and has messages - if so, preserve them (use ref for latest)
-        const existingMessages =
-          currentSession?.sessionId === sessionIdParam && currentSession?.messages?.length > 0
-            ? currentSession.messages
-            : [];
-
-        // Build messages array
-        // If session already has messages, preserve them (don't reset)
-        // Otherwise, start with empty array
-        const messages: ChatMessage[] = existingMessages.length > 0 ? [...existingMessages] : [];
+        const messages = historyMessages;
 
         // Add default assistant message ONLY if:
         // 1. No existing messages (we're starting fresh)
@@ -613,7 +595,10 @@ export const useSession = (
         // Register metadata forms with LLMFormContext so DynamicFormRenderer can find them
         // (streaming flow does this via metadata-detected; hydration must do it explicitly)
         resumedSession.messages.forEach((msg) => {
-          const metadataParts = msg.parts?.filter((p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata') ?? [];
+          const metadataParts =
+            msg.parts?.filter(
+              (p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata'
+            ) ?? [];
           if (metadataParts.length > 0) {
             window.dispatchEvent(
               new CustomEvent('metadata-detected', {
@@ -688,12 +673,9 @@ export const useSession = (
         }
       }
     },
-    [
-      journeyId,
-      projectId,
-      locationState?.projectId,
-    ]
+    [journeyId, projectId, locationState?.projectId]
   );
+  void resumeSessionLegacy;
 
   const initResumeCtx = useMemo(
     (): SessionInitResumeContext => ({
@@ -713,14 +695,7 @@ export const useSession = (
       storeActiveSession,
       storeSessionData,
     }),
-    [
-      cancelRequest,
-      setStatus,
-      setError,
-      setSession,
-      getChatSessionById,
-      getChatSessionHistory,
-    ]
+    [cancelRequest, setStatus, setError, setSession, getChatSessionById, getChatSessionHistory]
   );
 
   const initializeSession = useCallback(
@@ -773,7 +748,8 @@ export const useSession = (
       return;
     }
     const journeyTitle =
-      (typeof session.title === 'string' && session.title.trim()) ? session.title.trim()
+      typeof session.title === 'string' && session.title.trim()
+        ? session.title.trim()
         : getConversationTitleFromSessionMessages(session.messages);
     if (journeyTitle != null && journeyTitle !== '') {
       setConversationTitle(journeyTitle);
@@ -799,7 +775,7 @@ export const useSession = (
   }, []);
   void _persistSessionDebounced;
 
-    const sseCompleteCtx = useMemo(
+  const sseCompleteCtx = useMemo(
     (): SessionSSECompleteContext => ({
       sessionRef,
       setSession,
@@ -823,6 +799,7 @@ export const useSession = (
     }),
     [setSession, setActiveStreams, setIsUploadStreaming]
   );
+  void sseCompleteCtx;
   // const handleSSEComplete = useMemo(
   //   () => createHandleSSEComplete(sseCompleteCtx),
   //   [sseCompleteCtx]
@@ -934,7 +911,7 @@ export const useSession = (
           }
 
           // Add metadata
-          detectorResult.detectedMetadata.forEach((meta) => {
+          detectorResult.detectedMetadata.forEach((meta: FormMetadata) => {
             streamingPartsRef.current.push({
               type: 'metadata',
               value: meta,
@@ -1326,7 +1303,7 @@ export const useSession = (
     []
   );
 
-    const streamingCtx = useMemo(
+  const streamingCtx = useMemo(
     (): SessionStreamingContext => ({
       sessionRef,
       setSession,
@@ -1344,13 +1321,9 @@ export const useSession = (
       isFirstStreamRef,
       firstStreamChunksRef,
     }),
-    [
-      handleSSEComplete,
-      processTypingQueue,
-      updateLastUploadingFileMessage,
-      setSession,
-    ]
+    [handleSSEComplete, processTypingQueue, updateLastUploadingFileMessage, setSession]
   );
+  void streamingCtx;
   // const handleSSEMessage = useMemo(
   //   () => createHandleSSEMessage(streamingCtx),    [streamingCtx]
   // );
@@ -1523,7 +1496,7 @@ export const useSession = (
             }
           }
 
-          detectorResult.detectedMetadata.forEach((meta) => {
+          detectorResult.detectedMetadata.forEach((meta: FormMetadata) => {
             /**
              * Now insert metadata part
              */

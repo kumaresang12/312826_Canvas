@@ -1,9 +1,10 @@
-import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose } from 'react-icons/md';
+import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
+import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 import {
   useConversationTitleStore,
   useRightPanel,
@@ -11,8 +12,6 @@ import {
   useStrategyFlowChannel,
   useStrategyFlowStore,
 } from '../stores';
-
-import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 import type { TabMetadataStore } from '../stores/useTabMetadataStore';
 import { useTabMetadataStore } from '../stores/useTabMetadataStore';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
@@ -23,6 +22,7 @@ import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
 import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramReactFlowView';
 import Preview from './Preview';
+import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
 
@@ -51,7 +51,13 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type DocTab = { id: string; title: string; chatSessionId?: string; isMarketplace?: boolean; isDashboard?: boolean };
+type DocTab = {
+  id: string;
+  title: string;
+  chatSessionId?: string;
+  isMarketplace?: boolean;
+  isDashboard?: boolean;
+};
 type ViewTab = 'journey-canvas' | 'preview';
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
@@ -131,8 +137,7 @@ const Canvas: React.FC<CanvasProps> = ({
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined
   );
   // Value of metadata field name="ConversationTitle" – resolved per chat tab
-  const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
-  const { getConversationTitle } = useConversationTitle();
+  const getConversationTitle = useConversationTitleStore((s) => s.getConversationTitle);
   const { resetProgress } = useStepProgress();
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
@@ -140,6 +145,14 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
   // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
+
+  const handleContentPanelDrag = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = { panel: 'content', y: e.clientY, heightVh: contentPanelHeightVh };
+    },
+    [contentPanelHeightVh]
+  );
 
   const handleBottomPanelDrag = useCallback(
     (e: React.PointerEvent) => {
@@ -365,9 +378,10 @@ const Canvas: React.FC<CanvasProps> = ({
           message?: string;
         }>
       ).detail;
-      
+
       if (!meta?.event) {
         return;
+      }
 
       if (
         meta.chatSessionId != null &&
@@ -375,7 +389,6 @@ const Canvas: React.FC<CanvasProps> = ({
         meta.chatSessionId !== activeChatSessionId
       ) {
         return;
-      }
       }
 
       // Handle journey events

@@ -4,16 +4,13 @@ import { useLocation } from 'react-router-dom';
 import { useCreateChatSession, useGetJourneyDetails } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
-import { useStrategyFlowChannel } from '../stores/strategyFlowStore';
-import {
-  StrategyFlowChannelEffects,
-  useStrategyFlowStore,
-} from './StrategyFlowChannelEffects';
-import { StepProgressEffects } from './StepProgressEffects';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
-import { useTabMetadataStore } from '../stores/useTabMetadataStore';
+import { useStrategyFlowChannel, useStrategyFlowStore } from '../stores/strategyFlowStore';
+import { useCanvasRuntimeStore } from '../stores/useCanvasRuntimeStore';
+import { useTabContentStore } from '../stores/useTabContentStore';
+import { useTabUiStore } from '../stores/useTabUiStore';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 import {
   normalizeStrategyFlowDocument,
@@ -26,6 +23,8 @@ import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
+import { StepProgressEffects } from './StepProgressEffects';
+import { StrategyFlowChannelEffects } from './StrategyFlowChannelEffects';
 import UserMenu from './UserMenu';
 
 /**
@@ -164,12 +163,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const { document: strategyFlowDocument, setDocument: setStrategyFlowDocument } =
     useStrategyFlowStore();
-  const ensureTabMetadata = useTabMetadataStore((state) => state.ensureTabMetadata);
-  const removeTabMetadata = useTabMetadataStore((state) => state.removeTabMetadata);
-  const getCanvasDocument = useTabMetadataStore((state) => state.getCanvasDocument);
-  const setCanvasDocument = useTabMetadataStore((state) => state.setCanvasDocument);
-  const getChatHistory = useTabMetadataStore((state) => state.getChatHistory);
-  const setChatHistory = useTabMetadataStore((state) => state.setChatHistory);
+  const ensureTabContent = useTabContentStore((state) => state.ensureTabContent);
+  const removeTabContent = useTabContentStore((state) => state.removeTabContent);
+  const getCanvasDocument = useTabContentStore((state) => state.getCanvasDocument);
+  const setCanvasDocument = useTabContentStore((state) => state.setCanvasDocument);
+  const getChatHistory = useTabContentStore((state) => state.getChatHistory);
+  const setChatHistory = useTabContentStore((state) => state.setChatHistory);
+  const removeTabUi = useTabUiStore((state) => state.removeTabUi);
+  const setActiveRuntimeChatId = useCanvasRuntimeStore((state) => state.setActiveChatId);
+  const setActiveRuntimeCanvasDocument = useCanvasRuntimeStore(
+    (state) => state.setActiveCanvasDocument
+  );
   const chatInitiator = (
     location.state as {
       chatInitiator?: 'home' | 'new-tab' | 'journey-page';
@@ -182,10 +186,20 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   useEffect(() => {
     if (!currentChatIDState) return;
-    ensureTabMetadata(currentChatIDState);
+    ensureTabContent(currentChatIDState);
     isRestoringCanvasRef.current = true;
-    setStrategyFlowDocument(getCanvasDocument(currentChatIDState));
-  }, [currentChatIDState, ensureTabMetadata, getCanvasDocument, setStrategyFlowDocument]);
+    const restored = getCanvasDocument(currentChatIDState);
+    setStrategyFlowDocument(restored);
+    setActiveRuntimeChatId(currentChatIDState);
+    setActiveRuntimeCanvasDocument(restored);
+  }, [
+    currentChatIDState,
+    ensureTabContent,
+    getCanvasDocument,
+    setStrategyFlowDocument,
+    setActiveRuntimeChatId,
+    setActiveRuntimeCanvasDocument,
+  ]);
 
   useEffect(() => {
     if (!currentChatIDState) return;
@@ -194,13 +208,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       isRestoringCanvasRef.current = false;
       return;
     }
-    setCanvasDocument(currentChatIDState, strategyFlowDocument ?? null);
-  }, [currentChatIDState, strategyFlowDocument, setCanvasDocument, isCreatingChatSession]);
+    const nextDocument = strategyFlowDocument ?? null;
+    setCanvasDocument(currentChatIDState, nextDocument);
+    setActiveRuntimeCanvasDocument(nextDocument);
+  }, [
+    currentChatIDState,
+    strategyFlowDocument,
+    setCanvasDocument,
+    isCreatingChatSession,
+    setActiveRuntimeCanvasDocument,
+  ]);
 
   useEffect(() => {
     if (!session?.sessionId) return;
     const nextMessages = session.messages ?? [];
-    ensureTabMetadata(session.sessionId);
+    ensureTabContent(session.sessionId);
     const existingMessages = getChatHistory(session.sessionId);
 
     if (nextMessages.length === 0 && existingMessages.length > 0) {
@@ -231,7 +253,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         ? [...preservedOnlyInCache, ...mergedMessages]
         : mergedMessages
     );
-  }, [session?.sessionId, session?.messages, ensureTabMetadata, getChatHistory, setChatHistory]);
+  }, [session?.sessionId, session?.messages, ensureTabContent, getChatHistory, setChatHistory]);
 
   useEffect(() => {
     console.info('[AppShell] current chat id:', currentChatIDState);
@@ -256,7 +278,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
 
       // Ensure this tab starts with isolated empty state.
-      ensureTabMetadata(newChatId);
+      ensureTabContent(newChatId);
       setChatHistory(newChatId, []);
       setCanvasDocument(newChatId, null);
       setPendingNewChatId(newChatId);
@@ -299,7 +321,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleCloseChatTab = (chatId: string) => {
     if (!chatId) return;
-    removeTabMetadata(chatId);
+    removeTabContent(chatId);
+    removeTabUi(chatId);
   };
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
@@ -425,18 +448,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     window.addEventListener('step-agent-assigned-local-chat', handler);
     return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
   }, [currentChatIDState]);
-
-  // Resume/hydrate is handled only by useSession's effect (when sessionId in URL/state and not new-chat-from-home).
-  // Do not call resumeSession here — it caused duplicate GET /chat-sessions and /history calls.
-  useEffect(() => {
-    if (currentChatIDState) return;
-    const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
-    if (locationState && status === 'idle' && !session) {
-      resumeSession(locationState).catch(() => {
-        // If resume fails, the error will be handled by useSession
-      });
-    }
-  }, [location.state, status, session, resumeSession, currentChatIDState]);
 
   // Handle fullscreen toggle - only when user explicitly clicks
   const handleFullscreenToggle = (isFullscreen: boolean) => {
@@ -571,7 +582,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           onHelpSupport={handleHelpSupport}
         />
       )}
-    </RightPanelProvider>
+    </>
   );
 };
 
@@ -594,10 +605,10 @@ const AppShell: React.FC<AppShellProps> = ({
     <StrategyFlowChannelEffects>
       <StepProgressEffects>
         <AppShellInner
-              currentChatID={currentChatID}
-              activeChatIDs={activeChatIDs}
-              onCurrentChatCreated={onCurrentChatCreated}
-            />
+          currentChatID={currentChatID}
+          activeChatIDs={activeChatIDs}
+          onCurrentChatCreated={onCurrentChatCreated}
+        />
       </StepProgressEffects>
     </StrategyFlowChannelEffects>
   );

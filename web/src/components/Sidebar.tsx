@@ -298,7 +298,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
                 <button
                   type="button"
-                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  className="flex items-center px-[var(--spacing-sm)] text-[length:length:var(--font-size-sidebar-section)] text-[color:color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
                   onClick={handleRecentProjectsToggle}
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
@@ -504,7 +504,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   />
                 </div>
                 <div
-                  className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[length:var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
+                  className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[length:length:var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
                   style={{
                     top: 0,
                     right: 0,

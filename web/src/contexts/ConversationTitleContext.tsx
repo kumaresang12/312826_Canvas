@@ -1,14 +1,13 @@
 import type { ReactNode } from 'react';
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext } from 'react';
+
+import { useConversationTitleStore } from '../stores/conversationTitleStore';
 
 /**
  * Re-exports conversation title store from Zustand.
  * @deprecated Import from '../stores' or use useConversationTitleStore instead.
  */
-export {
-  // useConversationTitle,
-  useConversationTitleStore
-} from '../stores/conversationTitleStore';
+export { useConversationTitleStore } from '../stores/conversationTitleStore';
 export type { ConversationTitleStore } from '../stores/conversationTitleStore';
 
 /**
@@ -29,37 +28,23 @@ const ConversationTitleContext = createContext<ConversationTitleContextValue | u
 );
 
 export const ConversationTitleProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [conversationTitle, setConversationTitleState] = useState<string | null>(null);
-  const [conversationTitlesByChat, setConversationTitlesByChat] = useState<Record<string, string>>(
-    {}
-  );
+  const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
+  const getConversationTitleFromStore = useConversationTitleStore((s) => s.getConversationTitle);
+  const setConversationTitleInStore = useConversationTitleStore((s) => s.setConversationTitle);
 
   const getConversationTitle = useCallback(
     (chatSessionId?: string) => {
-      if (!chatSessionId) return conversationTitle;
-      return conversationTitlesByChat[chatSessionId] ?? null;
+      return getConversationTitleFromStore(chatSessionId);
     },
-    [conversationTitle, conversationTitlesByChat]
+    [getConversationTitleFromStore]
   );
 
-  const setConversationTitle = useCallback((title: string | null, chatSessionId?: string) => {
-    setConversationTitleState(title);
-    if (!chatSessionId) return;
-    const trimmed = title?.trim();
-    setConversationTitlesByChat((prev) => {
-      if (!trimmed) {
-        if (!(chatSessionId in prev)) return prev;
-        const next = { ...prev };
-        delete next[chatSessionId];
-        return next;
-      }
-      if (prev[chatSessionId] === trimmed) return prev;
-      return {
-        ...prev,
-        [chatSessionId]: trimmed,
-      };
-    });
-  }, []);
+  const setConversationTitle = useCallback(
+    (title: string | null, chatSessionId?: string) => {
+      setConversationTitleInStore(title, chatSessionId);
+    },
+    [setConversationTitleInStore]
+  );
 
   const value: ConversationTitleContextValue = {
     conversationTitle,

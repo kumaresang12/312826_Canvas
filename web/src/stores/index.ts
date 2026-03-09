@@ -3,10 +3,7 @@
  * Use these hooks anywhere; no provider required except for effect wrappers (StrategyFlowChannelEffects, StepProgressEffects).
  */
 
-export {
-  useStrategyFlowStore,
-  useStrategyFlowChannel,
-} from './strategyFlowStore';
+export { useStrategyFlowChannel, useStrategyFlowStore } from './strategyFlowStore';
 export type { StrategyFlowStore } from './strategyFlowStore';
 
 export { useRightPanel, useRightPanelStore } from './rightPanelStore';
@@ -18,3 +15,11 @@ export type { StepProgressStore } from './stepProgressStore';
 
 export { useCanvasSessionStore } from './canvasSessionStore';
 export type { CanvasSessionStore } from './canvasSessionStore';
+
+export { useTabMetadataStore } from './useTabMetadataStore';
+export type { TabMetadataStore } from './useTabMetadataStore';
+
+export { useConversationTitleByChatStore } from './conversationTitleByChatStore';
+export { useCanvasRuntimeStore } from './useCanvasRuntimeStore';
+export { useTabContentStore } from './useTabContentStore';
+export { useTabUiStore } from './useTabUiStore';

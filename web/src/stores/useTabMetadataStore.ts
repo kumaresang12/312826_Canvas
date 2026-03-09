@@ -4,6 +4,9 @@ import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 import type { ChatMessage } from '../hooks/useSession';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 
+import { useTabContentStore } from './useTabContentStore';
+import { useTabUiStore } from './useTabUiStore';
+
 export interface TabMetadata {
   chatSessionId: string;
   projectId: string | null;
@@ -44,6 +47,8 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
   tabs: {},
 
   ensureTabMetadata: (chatSessionId) => {
+    useTabContentStore.getState().ensureTabContent(chatSessionId);
+    useTabUiStore.getState().ensureTabUi(chatSessionId);
     set((state) => {
       if (state.tabs[chatSessionId]) {
         return state;
@@ -58,6 +63,8 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
   },
 
   removeTabMetadata: (chatSessionId) => {
+    useTabContentStore.getState().removeTabContent(chatSessionId);
+    useTabUiStore.getState().removeTabUi(chatSessionId);
     set((state) => {
       if (!(chatSessionId in state.tabs)) {
         return state;
@@ -69,6 +76,7 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
   },
 
   setCanvasDocument: (chatSessionId, canvasDocument) => {
+    useTabContentStore.getState().setCanvasDocument(chatSessionId, canvasDocument);
     set((state) => {
       const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
       return {
@@ -87,6 +95,7 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
   getCanvasDocument: (chatSessionId) => get().tabs[chatSessionId]?.canvasDocument ?? null,
 
   setChatHistory: (chatSessionId, chatHistory) => {
+    useTabContentStore.getState().setChatHistory(chatSessionId, chatHistory);
     set((state) => {
       const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
       return {
@@ -105,6 +114,7 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
   getChatHistory: (chatSessionId) => get().tabs[chatSessionId]?.chatHistory ?? [],
 
   setProjectConfigOpen: (chatSessionId, isProjectConfigOpen) => {
+    useTabUiStore.getState().setProjectConfigOpen(chatSessionId, isProjectConfigOpen);
     set((state) => {
       const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
       return {
@@ -124,6 +134,7 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
   },
 
   setStepConfig: (chatSessionId, stepConfig) => {
+    useTabUiStore.getState().setStepConfig(chatSessionId, stepConfig);
     set((state) => {
       const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
       return {

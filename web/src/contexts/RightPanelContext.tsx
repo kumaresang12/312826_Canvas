@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import React from 'react';
+import React, { createContext } from 'react';
 
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
@@ -104,7 +104,7 @@ interface RightPanelContextValue {
   serializePanelState: () => string;
 }
 
-const RightPanelContext = createContext<RightPanelContextValue | undefined>(undefined);
+export const RightPanelContext = createContext<RightPanelContextValue | undefined>(undefined);
 
 /**
  * Right Panel Context Provider
