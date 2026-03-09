@@ -69,6 +69,15 @@ export interface CreateChatSessionResponse {
   chat_id: string;
 }
 
+/** Step execution status from GET /v1/chat-sessions (per-session). */
+export interface JourneyStepStatusFromApi {
+  step_uuid: string;
+  step_id: string;
+  step_index: number;
+  step_name: string;
+  status: string;
+}
+
 export interface ChatSessionResponse {
   chat_id: string;
   project_id: string | null;
@@ -81,6 +90,8 @@ export interface ChatSessionResponse {
   journey_ids?: string[];
   /** Journey status: journey_started, journey_completed, etc. */
   journey_status?: string;
+  /** Step execution statuses for this chat session (used to show badges when opening recent session). */
+  journey_step_statuses?: JourneyStepStatusFromApi[];
   created_at: string;
   last_activity_at: string;
 }
@@ -309,6 +320,8 @@ export interface ChatSessionData {
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
+  /** Step execution statuses for this chat session. */
+  journey_step_statuses?: JourneyStepStatusFromApi[];
   created_at: string;
   last_activity_at: string;
 }
