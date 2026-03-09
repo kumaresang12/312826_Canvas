@@ -6,6 +6,7 @@ import re
 from typing import Tuple
 from uuid import UUID
 from datetime import datetime, timezone
+from urllib.parse import parse_qsl, quote, unquote, urlencode, urlparse, urlunparse
 
 from sqlmodel import Session, select, desc
 
@@ -50,6 +51,7 @@ def infer_visualization_type(content: str) -> str:
 def extract_visualization_content(visualization_output: str | dict | None) -> dict:
     html_output = None
     md_output = None
+    image_url = None
     fallback_content = visualization_output
 
     try:
@@ -58,6 +60,7 @@ def extract_visualization_content(visualization_output: str | dict | None) -> di
             if isinstance(viz_data, dict):
                 html_output = viz_data.get("html_content")
                 md_output = viz_data.get("md_content")
+                image_url = viz_data.get("image_url")
 
                 if html_output is None and md_output is None:
                     fallback_content = visualization_output
@@ -69,6 +72,7 @@ def extract_visualization_content(visualization_output: str | dict | None) -> di
         elif isinstance(visualization_output, dict):
             html_output = visualization_output.get("html_content")
             md_output = visualization_output.get("md_content")
+            image_url = visualization_output.get("image_url")
             if html_output is None and md_output is None:
                 fallback_content = json.dumps(visualization_output)
     except (json.JSONDecodeError, TypeError):
@@ -84,7 +88,46 @@ def extract_visualization_content(visualization_output: str | dict | None) -> di
         else:
             md_output = fallback_content
 
-    return {"html_output": html_output, "md_output": md_output}
+    return {"html_output": html_output, "md_output": md_output, "image_url": image_url}
+
+
+def normalize_image_url(image_url: str | None) -> str | None:
+    """Normalize image URLs so markdown renderers and browsers handle them consistently."""
+    if not image_url or not isinstance(image_url, str):
+        return None
+
+    url_text = image_url.strip()
+    if not url_text:
+        return None
+
+    # Remove markdown destination wrappers if present.
+    if url_text.startswith("<") and url_text.endswith(">"):
+        url_text = url_text[1:-1].strip()
+
+    parsed = urlparse(url_text)
+    if not parsed.scheme or not parsed.netloc:
+        return url_text
+
+    normalized_path = quote(unquote(parsed.path), safe="/-._~")
+
+    query_items = parse_qsl(parsed.query, keep_blank_values=True)
+    if query_items:
+        normalized_query = urlencode(query_items, doseq=True, safe="-._~")
+    else:
+        normalized_query = quote(unquote(parsed.query), safe="=&-._~")
+
+    normalized_fragment = quote(unquote(parsed.fragment), safe="-._~")
+
+    return urlunparse(
+        (
+            parsed.scheme,
+            parsed.netloc,
+            normalized_path,
+            parsed.params,
+            normalized_query,
+            normalized_fragment,
+        )
+    )
 
 
 def build_type_specific_raw_output(
@@ -92,6 +135,7 @@ def build_type_specific_raw_output(
     visualization_type: str,
     html_output: str | None,
     md_output: str | None,
+    image_url: str | None = None,
 ) -> dict:
     """Return a raw_output payload that only keeps content for the requested visualization type."""
     if not isinstance(event_data, dict):
@@ -101,6 +145,8 @@ def build_type_specific_raw_output(
 
     if visualization_type == "markdown":
         filtered_content = {"md_content": md_output}
+        if image_url:
+            filtered_content["image_url"] = image_url
     else:
         filtered_content = {"html_content": html_output}
 
@@ -279,6 +325,14 @@ def save_visualization_for_step(
                 extracted = extract_visualization_content(event_data.get("output", ""))
                 html_output = extracted["html_output"]
                 md_output = extracted["md_output"]
+                image_url = (
+                    extracted.get("image_url")
+                    or event_data.get("image_url")
+                    or (event_data.get("result") or {}).get("image_url")
+                    or ((event_data.get("result") or {}).get("metadata") or {}).get("image_url")
+                    or (event_data.get("metadata") or {}).get("image_url")
+                )
+                image_url = normalize_image_url(image_url)
 
                 if uuid_step is not None:
                     if html_output:
@@ -298,6 +352,7 @@ def save_visualization_for_step(
                             visualization_type="markdown",
                             html_output=html_output,
                             md_output=md_output,
+                            image_url=image_url,
                         )
                         vis_service.store_visual_output(
                             message_id=message_uuid,
