@@ -2,6 +2,16 @@ import type { ReactNode } from 'react';
 import React, { createContext, useCallback, useContext, useState } from 'react';
 
 /**
+ * Re-exports conversation title store from Zustand.
+ * @deprecated Import from '../stores' or use useConversationTitleStore instead.
+ */
+export {
+  // useConversationTitle,
+  useConversationTitleStore
+} from '../stores/conversationTitleStore';
+export type { ConversationTitleStore } from '../stores/conversationTitleStore';
+
+/**
  * Conversation Title Context
  *
  * Single source of truth for the conversation title (from ConversationTitle form field).

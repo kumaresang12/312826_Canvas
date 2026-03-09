@@ -1,24 +1,28 @@
-import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
+import { MdAdd, MdClose } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowChannel } from '../contexts/JourneyFlowChannelContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import {
+  useConversationTitleStore,
+  useRightPanel,
+  useStepProgress,
+  useStrategyFlowChannel,
+  useStrategyFlowStore,
+} from '../stores';
+
 import type { RightPanelContentProps } from '../contexts/RightPanelContext';
-import { useRightPanel } from '../contexts/RightPanelContext';
-import { useStepProgress } from '../contexts/StepProgressContext';
 import type { TabMetadataStore } from '../stores/useTabMetadataStore';
 import { useTabMetadataStore } from '../stores/useTabMetadataStore';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
+import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
-import JourneyFlowView from './journey-flow/JourneyFlowView';
+import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
+import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramReactFlowView';
 import Preview from './Preview';
-import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
 
@@ -47,7 +51,7 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type DocTab = { id: string; title: string; chatSessionId?: string; isMarketplace?: boolean };
+type DocTab = { id: string; title: string; chatSessionId?: string; isMarketplace?: boolean; isDashboard?: boolean };
 type ViewTab = 'journey-canvas' | 'preview';
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
@@ -127,6 +131,7 @@ const Canvas: React.FC<CanvasProps> = ({
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined
   );
   // Value of metadata field name="ConversationTitle" – resolved per chat tab
+  const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
   const { getConversationTitle } = useConversationTitle();
   const { resetProgress } = useStepProgress();
 
@@ -135,14 +140,6 @@ const Canvas: React.FC<CanvasProps> = ({
 
   // When true, Steps panel should render header-only (used in Preview and content-panel-only modes)
   // const shouldCollapseSteps = contentPanelOnly || (viewTab === 'preview' && !journeyRunStarted);
-
-  const handleContentPanelDrag = useCallback(
-    (e: React.PointerEvent) => {
-      e.preventDefault();
-      dragStartRef.current = { panel: 'content', y: e.clientY, heightVh: contentPanelHeightVh };
-    },
-    [contentPanelHeightVh]
-  );
 
   const handleBottomPanelDrag = useCallback(
     (e: React.PointerEvent) => {
@@ -368,7 +365,9 @@ const Canvas: React.FC<CanvasProps> = ({
           message?: string;
         }>
       ).detail;
-      if (!meta?.event) return;
+      
+      if (!meta?.event) {
+        return;
 
       if (
         meta.chatSessionId != null &&
@@ -376,6 +375,7 @@ const Canvas: React.FC<CanvasProps> = ({
         meta.chatSessionId !== activeChatSessionId
       ) {
         return;
+      }
       }
 
       // Handle journey events
@@ -389,7 +389,14 @@ const Canvas: React.FC<CanvasProps> = ({
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
         setDocumentFreeze(false);
         if (meta.event === 'journey_created') {
-          setJourneyRunStarted(false);
+          // Only reset journeyRunStarted if it hasn't been started yet
+          // If journey_run_started already happened, keep it true
+          setJourneyRunStarted((prev) => {
+            if (prev === true) {
+              return true; // Keep it enabled if already started
+            }
+            return false; // Reset only if not started
+          });
           // Reset progress for new journey to clear badges/localStorage from previous journey
           resetProgress();
         }
@@ -440,6 +447,41 @@ const Canvas: React.FC<CanvasProps> = ({
     sessionProjectId,
     activeChatSessionId,
   ]);
+
+  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids), load draft once and set tab title only from real journey_title
+  const draftLoadedForJourneyIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sessionJourneyId) {
+      draftLoadedForJourneyIdRef.current = null;
+      return;
+    }
+    if (sessionJourneyId === draftLoadedForJourneyIdRef.current) return;
+    draftLoadedForJourneyIdRef.current = sessionJourneyId;
+    getJourneyDetails(sessionJourneyId, sessionProjectId)
+      .then((doc) => {
+        const parsed = parseAndValidateStrategyFlow(doc);
+        if (parsed) {
+          loadStrategyFlowFromChat(parsed);
+          // Set app-canvas__doc-tab-title only when draft has a real journey_title (not generic workflow placeholder)
+          const raw =
+            typeof parsed.workflow?.title === 'string' ? parsed.workflow.title.trim() : '';
+          const genericWorkflowTitles = new Set([
+            'strategy',
+            'workflow',
+            'journey initializing...',
+          ]);
+          const isRealJourneyTitle =
+            raw.length > 0 && !genericWorkflowTitles.has(raw.toLowerCase());
+          if (isRealJourneyTitle) {
+            useConversationTitleStore.getState().setConversationTitle(raw);
+          }
+        }
+      })
+      .catch((err) => {
+        console.warn('[Canvas] Failed to load journey draft for session:', err);
+        draftLoadedForJourneyIdRef.current = null;
+      });
+  }, [sessionJourneyId, sessionProjectId, getJourneyDetails, loadStrategyFlowFromChat]);
 
   // Handle project-configuration event (for programmatic control)
   useEffect(() => {
@@ -504,6 +546,15 @@ const Canvas: React.FC<CanvasProps> = ({
       })
     );
   }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
+
+  const handleCloseMarketplaceTab = useCallback(() => {
+    const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
+    if (marketplaceTab) {
+      const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
+      setDocTabs(filtered.length === 0 ? [{ id: 'default', title: defaultTitle }] : filtered);
+      setActiveDocTabId(filtered.length > 0 ? filtered[0].id : 'default');
+    }
+  }, [docTabs, defaultTitle]);
 
   const _handleFullscreenToggle = () => {
     const newFullscreenState = !isFullscreen;
@@ -582,14 +633,16 @@ const Canvas: React.FC<CanvasProps> = ({
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
 
-  const handleCloseMarketplace = useCallback(() => {
-    const marketplaceTab = docTabs.find((tab) => tab.isMarketplace);
-    if (marketplaceTab) {
-      const filtered = docTabs.filter((tab) => tab.id !== marketplaceTab.id);
-      setDocTabs(filtered.length === 0 ? [{ id: 'default', title: defaultTitle }] : filtered);
-      setActiveDocTabId(filtered.length > 0 ? filtered[0].id : 'default');
+  const handleTogglePreview = useCallback((toPreview: boolean) => {
+    if (toPreview) {
+      setViewTab('journey-canvas');
+      setContentPanelOnly(true);
+      setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
+    } else {
+      setContentPanelOnly(false);
+      setViewTab('journey-canvas');
     }
-  }, [docTabs, defaultTitle]);
+  }, []);
 
   useEffect(() => {
     const handleOpenMarketplace = (e: Event) => {
@@ -602,18 +655,36 @@ const Canvas: React.FC<CanvasProps> = ({
         setActiveDocTabId(existingMarketplaceTab.id);
         return;
       }
-
       // Create new marketplace tab
       setDocTabs((prev) => [...prev, { id: tabId, title: 'Marketplace', isMarketplace: true }]);
       setActiveDocTabId(tabId);
     };
+    const handleDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if dashboard tab already exists
+      const existingDashboardTab = docTabs.find((tab) => tab.isDashboard);
+      if (existingDashboardTab) {
+        setActiveDocTabId(existingDashboardTab.id);
+        return;
+      }
+      // Create new dashboard tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Dashboard', isDashboard: true }]);
+      setActiveDocTabId(tabId);
+    };
 
     window.addEventListener('open-marketplace', handleOpenMarketplace);
-    return () => window.removeEventListener('open-marketplace', handleOpenMarketplace);
+    window.addEventListener('open-dashboard', handleDashboard);
+    return () => {
+      window.removeEventListener('open-marketplace', handleOpenMarketplace);
+      window.removeEventListener('open-dashboard', handleDashboard);
+    };
   }, [docTabs]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const isMarketplaceActive = activeTab?.isMarketplace === true;
+  const isDashboardActive = activeTab?.isDashboard === true;
 
   return (
     <>
@@ -627,10 +698,12 @@ const Canvas: React.FC<CanvasProps> = ({
                   const tabConversationTitle = tab.chatSessionId
                     ? getConversationTitle(tab.chatSessionId)
                     : null;
-                  const tabDisplayTitle =
+                  // Bind journey_title to app-canvas__doc-tab-title for the default tab
+                  const journeyTitle =
                     tabConversationTitle != null && tabConversationTitle !== ''
                       ? tabConversationTitle
-                      : tab.title;
+                      : null;
+                  const tabDisplayTitle = journeyTitle ?? tab.title;
                   return (
                     <div
                       key={tab.id}
@@ -682,10 +755,22 @@ const Canvas: React.FC<CanvasProps> = ({
         <div className="app-canvas__content">
           {isMarketplaceActive ? (
             <div
-              className="w-full overflow-hidden -mt-spacing-xl"
+              className="w-full overflow-hidden"
               style={{ height: 'calc(100vh - var(--size-header-height))' }}
             >
-              <AgentMarketplacePanel onBack={handleCloseMarketplace} embedded />
+              <AgentMarketplacePanel
+                onBack={handleCloseMarketplaceTab}
+                embedded={true}
+                showHeader={false}
+                headerVariant="compact"
+              />
+            </div>
+          ) : isDashboardActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+            >
+              <MarketplaceDashboard inTab={true} />
             </div>
           ) : (
             <>
@@ -697,22 +782,18 @@ const Canvas: React.FC<CanvasProps> = ({
                 <div className="app-canvas__content-body">
                   <div
                     className="app-canvas__flow-and-detail"
-                    style={{ display: viewTab === 'journey-canvas' ? 'flex' : 'none' }}
+                    style={{
+                      display:
+                        viewTab === 'journey-canvas' && !(journeyRunStarted && contentPanelOnly)
+                          ? 'flex'
+                          : 'none',
+                    }}
                   >
                     <div className="app-canvas__journey-flow-wrapper">
-                      <JourneyFlowView
+                      <JourneyFlowDiagramReactFlowView
                         journeyRunStarted={journeyRunStarted}
                         isPreviewSelected={isPreviewSelected}
-                        onTogglePreview={(toPreview) => {
-                          if (toPreview) {
-                            setViewTab('journey-canvas');
-                            setContentPanelOnly(true);
-                            setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
-                          } else {
-                            setContentPanelOnly(false);
-                            setViewTab('journey-canvas');
-                          }
-                        }}
+                        onTogglePreview={handleTogglePreview}
                         onShare={handleShare}
                         onOpenProjectConfig={() => setShowProjectConfigurationForActiveChat(true)}
                       />
@@ -818,7 +899,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       </div>
                     )}
                   </div>
-                  {/* Full Preview.tsx only when not yet run; after run, preview = content panel only in canvas */}
+                  {/* Full Preview.tsx only when not yet run; after run, full-screen markdown preview replaces canvas */}
                   <div
                     className="app-canvas__preview"
                     style={{
@@ -827,6 +908,20 @@ const Canvas: React.FC<CanvasProps> = ({
                   >
                     <Preview document={journeyDocument} />
                   </div>
+                  {/* Full-screen markdown preview — shown after journey run starts and preview is toggled on */}
+                  {journeyRunStarted && contentPanelOnly && (
+                    <div
+                      style={{
+                        display: 'flex',
+                        height: '100%',
+                        width: '100%',
+                        position: 'relative',
+                        zIndex: 10,
+                      }}
+                    >
+                      <FullScreenMarkdownPreview onClose={() => setContentPanelOnly(false)} />
+                    </div>
+                  )}
                 </div>
               )}
             </>

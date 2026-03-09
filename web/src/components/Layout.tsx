@@ -102,7 +102,14 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }, [isUserMenuOpen]);
 
   const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
-  const hasGradientBackground = isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute;
+  const hasGradientBackground =
+    isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute || isMarketplace;
+  // const mainContentClassName = isHomeRoute
+  //   ? 'p-0'
+  //   : isPromptLibraryRoute
+  //     ? 'pt-spacing-sm pb-spacing-xl pl-spacing-md pr-spacing-md'
+  //     : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`;
+
   return (
     <div
       className={`h-full min-h-0 flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
@@ -112,9 +119,11 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isHomeRoute || isPromptLibraryRoute ? 'pb-0' : 'pb-[80px]'
         }`}
       >
-        {(isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute) && <BackgroundGradient />}
+        {(isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute || isMarketplace) && (
+          <BackgroundGradient />
+        )}
         <Header isFixed={false} showLogo showRightActions />
-        <div className="flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
+        <div className="relative z-10 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
           <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
             <Sidebar
               onToggle={handleSidebarToggle}

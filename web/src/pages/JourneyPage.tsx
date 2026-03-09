@@ -88,6 +88,67 @@ const JourneyPage: React.FC = () => {
       return;
     }
 
+      //   const initializePlayground = async () => {
+      // setIsPageLoading(true);
+      // setError(null);
+      // hasInitializedRef.current = true;
+
+      // const currentInitialMessage =
+      //   initialMessageRef.current ||
+      //   ((locationStateRef.current as { initialMessage?: string } | null)?.initialMessage ??
+      //     undefined);
+
+      // const stateSessionId = (locationStateRef.current as { sessionId?: string } | null)?.sessionId;
+      // const stateInitialMessage = (locationStateRef.current as { initialMessage?: string } | null)
+      //   ?.initialMessage;
+      // const stateCombinedUserMessage = (
+      //   locationStateRef.current as { combinedUserMessage?: boolean } | null
+      // )?.combinedUserMessage;
+      // const stateJourneyIds = (locationStateRef.current as { journey_ids?: string[] } | null)
+      //   ?.journey_ids;
+      // const stateProjectId = (locationStateRef.current as { project_id?: string | null } | null)
+      //   ?.project_id;
+      // const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
+      // const preservedState = {
+      //   sessionId: chatSessionIdParam,
+      //   initialMessage: currentInitialMessage,
+      //   initialFiles: filesToPass,
+      //   combinedUserMessage: stateCombinedUserMessage,
+      //   journey_ids: stateJourneyIds,
+      //   project_id: stateProjectId,
+      // };
+      // if (
+      //   stateSessionId === chatSessionIdParam ||
+      //   (stateInitialMessage !== undefined && stateInitialMessage !== null) ||
+      //   (filesToPass && filesToPass.length > 0)
+      // ) {
+      //   setChatSessionId(chatSessionIdParam);
+      //   // Only pass initialMessage/initialFiles when we actually came from home with them (so useSession bootstraps).
+      //   // When opening from sidebar (no stateInitialMessage, no files), omit them so useSession calls history API.
+      //   const hasNewChatPayload =
+      //     stateInitialMessage !== undefined &&
+      //     stateInitialMessage !== null &&
+      //     stateInitialMessage !== '';
+      //   navigateRef.current(`/playground/${chatSessionIdParam}`, {
+      //     replace: true,
+      //     state: {
+      //       sessionId: chatSessionIdParam,
+      //       projectId: (locationStateRef.current as { projectId?: string } | null)?.projectId ?? stateProjectId ?? undefined,
+      //       project_id: stateProjectId,
+      //       journey_ids: stateJourneyIds,
+      //       ...(hasNewChatPayload || (filesToPass && filesToPass.length > 0)
+      //         ? {
+      //             initialMessage: currentInitialMessage,
+      //             initialFiles: filesToPass,
+      //             combinedUserMessage: stateCombinedUserMessage,
+      //           }
+      //         : {}),
+      //     },
+      //   });
+      //   setIsPageLoading(false);
+      //   return;
+      // }
+
     const initializePlayground = async () => {
       initInFlightRef.current = true;
       initKeyRef.current = initKey;
@@ -133,6 +194,9 @@ const JourneyPage: React.FC = () => {
             initialFiles: latestState?.initialFiles,
             combinedUserMessage: latestState?.combinedUserMessage,
             chatInitiator,
+            projectId: sessionResponse?.project_id ?? (locationStateRef.current as { projectId?: string } | null)?.projectId,
+            project_id: sessionResponse?.project_id ?? (locationStateRef.current as { project_id?: string } | null)?.project_id,
+            journey_ids: sessionResponse?.journey_ids ?? (locationStateRef.current as { journey_ids?: string[] } | null)?.journey_ids,
           },
         });
 

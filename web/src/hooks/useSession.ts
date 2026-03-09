@@ -1,19 +1,36 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import { API_BASE_URL } from '../api/session-api';
-import { getAccessToken } from '../auth/authUtils';
+import type { ChatSessionHistoryMessage } from '../api/session-api';
 import {
-  createMetadataDetector,
-  processStreamChunk,
+  useGetChatSessionById,
+  useGetChatSessionHistory,
+} from '../api/session-api';
+import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
+import {
   resetMetadataDetector,
   type MetadataDetectionState,
 } from '../llm-form-engine/streamMetadataDetector';
 import type { FormMetadata } from '../llm-form-engine/types';
+import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+import { useConversationTitleStore } from '../stores/conversationTitleStore';
+import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { debounce } from '../utils/debounce';
-import { getSessionData, storeActiveSession, storeSessionData } from '../utils/sessionStorage';
-import { processStreamedJSON } from '../utils/streamDecoder';
+import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 
+import { getConversationTitleFromSessionMessages } from './sessionHelpers';
+import {
+  runInitializeSession,
+  runResumeSession,
+  type SessionInitResumeContext,
+} from './sessionInitResume';
+import {
+  type SessionSSECompleteContext
+} from './sessionStreaming';
+import {
+  createSessionUploadActions,
+  type SessionUploadContext,
+} from './sessionUpload';
 import { useSSE, type SSEMessage } from './useSSE';
 
 /**
@@ -23,6 +40,8 @@ export interface SessionData {
   sessionId: string;
   journeyId?: string;
   projectId?: string;
+  /** Conversation title (e.g. from API or derived from messages) */
+  title?: string | null;
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
@@ -39,11 +58,13 @@ export type MessagePart =
   | { type: 'text'; value: string }
   | { type: 'metadata'; value: FormMetadata };
 
-/** File upload item for user messages (file-only flow) */
+/** File upload item for user messages (file-only flow and history document type) */
 export interface FileUploadItem {
   fileName: string;
   uploading: boolean;
   objectPath?: string;
+  /** When set (e.g. from history type=document), show download button using this URL */
+  downloadUrl?: string;
 }
 
 export interface ChatMessage {
@@ -136,6 +157,77 @@ const stripConversationTitleFields = (chunk: string): string => {
   return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, '');
 };
 
+/**
+ * True when the history message is only the ProjectInit HIDDEN metadata (no visible content).
+ * Such messages are not rendered in the general flow; we skip them when hydrating from history too.
+ */
+function isProjectInitHiddenOnlyMessage(apiMessage: ChatSessionHistoryMessage): boolean {
+  const content = (apiMessage.content ?? '').trim();
+  if (!content) return false;
+  // Only metadata block with ProjectInit HIDDEN value="true", no other text
+  return /^<metadata>\s*<field\s+name="ProjectInit"\s+type="HIDDEN"\s+value="true"\s*\/?>\s*<\/metadata>$/is.test(
+    content
+  );
+}
+
+/**
+ * Resolve download URL for history message type "document". Backend may send url or source (as URL).
+ */
+function getDocumentDownloadUrl(apiMessage: ChatSessionHistoryMessage): string | undefined {
+  if (apiMessage.url && apiMessage.url.startsWith('http')) return apiMessage.url;
+  if (apiMessage.source && apiMessage.source.startsWith('http')) return apiMessage.source;
+  return undefined;
+}
+
+/**
+ * Map a history API message to ChatMessage for display. Uses extractMetadataFromText
+ * so content with metadata blocks is split into text + metadata parts (same as stream flow).
+ * When type is "document", maps to user message with fileUploads (file/PPT card with download).
+ */
+function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): ChatMessage {
+  const content = apiMessage.content ?? '';
+
+  // History document type (file or PPT): same design as normal flow. Download button only for PPT.
+  if (apiMessage.type === 'document') {
+    const fileName =
+      apiMessage.file_name ?? (content.replace(/^Uploaded document:\s*/i, '').trim() || 'document');
+    const isPpt = /\.(pptx?|ppt)$/i.test(fileName);
+    const downloadUrl = isPpt ? getDocumentDownloadUrl(apiMessage) : undefined;
+    return {
+      id: apiMessage.message_id,
+      role: apiMessage.role as 'user' | 'assistant' | 'system',
+      content,
+      fileUploads: [
+        {
+          fileName,
+          uploading: false,
+          downloadUrl,
+        },
+      ],
+      parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,
+      timestamp: new Date(apiMessage.created_at),
+      isFinal: true,
+    };
+  }
+
+  const { cleanText, metadata } = extractMetadataFromText(content);
+  const parts: MessagePart[] = [];
+  if (cleanText.trim()) {
+    parts.push({ type: 'text', value: cleanText.trim() });
+  }
+  if (metadata?.metadata) {
+    parts.push({ type: 'metadata', value: metadata.metadata });
+  }
+  return {
+    id: apiMessage.message_id,
+    role: apiMessage.role,
+    content,
+    parts: parts.length > 0 ? parts : undefined,
+    timestamp: new Date(apiMessage.created_at),
+    isFinal: true,
+  };
+}
+
 interface UseSessionReturn {
   session: SessionData | null;
   status: SessionStatus;
@@ -181,6 +273,8 @@ export const useSession = (
   const [searchParams] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const getChatSessionById = useGetChatSessionById();
+  const getChatSessionHistory = useGetChatSessionHistory();
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
@@ -191,10 +285,14 @@ export const useSession = (
   const abortControllerRef = useRef<AbortController | null>(null);
   const previousLocationRef = useRef<string>('');
   const lastLoadedSessionIdRef = useRef<string | null>(null);
+  /** Prevents duplicate resume API calls (e.g. from Strict Mode or effect re-runs) */
+  const resumeInProgressRef = useRef<string | null>(null);
   const sessionRef = useRef<SessionData | null>(null);
   const statusRef = useRef<SessionStatus>('idle');
   const lastErrorStatusRef = useRef<number | null>(null);
   const streamingMessageIdRef = useRef<string | null>(null);
+  /** Ref for upload module to call current processSSEMessage (avoids recreating upload actions when handleSSEMessage changes) */
+  const processSSEMessageRef = useRef<(event: SSEMessage) => void>(() => {});
   const initialMessageTriggeredRef = useRef(false);
   const initialFilesTriggeredRef = useRef(false);
   const lastTriggeredSessionIdRef = useRef<string | null>(null);
@@ -219,6 +317,11 @@ export const useSession = (
   const isFirstStreamRef = useRef<boolean>(true);
   /** Accumulate all chunks for the first stream */
   const firstStreamChunksRef = useRef<string[]>([]);
+  /** Refs for resume/init so main effect does not depend on them (avoids cleanup aborting history fetch) */
+  const resumeSessionRef = useRef<(id: string) => Promise<void>>(() => Promise.resolve());
+  const initializeSessionRef = useRef<() => Promise<void>>(() => Promise.resolve());
+  /** Current route/session (updated each render) so effect cleanup only cancels when user navigated away */
+  const currentSessionIdRef = useRef<string | undefined>(undefined);
 
   // Extract route params (playground can be keyed by projectId or chatSessionId)
   const journeyId = params.journeyId || searchParams.get('journeyId') || undefined;
@@ -232,6 +335,7 @@ export const useSession = (
   } | null;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
+  const currentLocationKeyRef = useRef<string>('');
   const sessionId =
     activeChatId ||
     params.chatSessionId ||
@@ -243,6 +347,14 @@ export const useSession = (
     locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
+  // const {
+  //   sessionId,
+  //   journeyId,
+  //   projectId,
+  //   initialMessage,
+  //   initialFiles,
+  //   locationState,
+  // } = getSessionRouteParams(location, params, searchParams);
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -257,6 +369,8 @@ export const useSession = (
   // Keep refs in sync so callbacks can read latest without being in dependency arrays (avoids effect loops)
   sessionRef.current = session;
   statusRef.current = status;
+  currentSessionIdRef.current = sessionId;
+  currentLocationKeyRef.current = location.pathname + location.search;
 
   // Network status monitoring
   useEffect(() => {
@@ -282,8 +396,10 @@ export const useSession = (
     }
   }, []);
 
-  // Initialize new session
-  const initializeSession = useCallback(
+  const getChatHistory = getChatSessionHistory;
+
+  // Initialize new session (legacy path - kept for reference)
+  const initializeSessionLegacy = useCallback(
     async (journeyIdParam?: string, projectIdParam?: string) => {
       cancelRequest();
       setStatus('loading');
@@ -345,6 +461,14 @@ export const useSession = (
         isFirstStreamRef.current = true;
         firstStreamChunksRef.current = [];
 
+        // Sync current project, chat session, journey to Zustand so they persist and are available app-wide
+        useCanvasSessionStore.getState().setSessionIds({
+          projectId: newSession.projectId ?? null,
+          chatId: newSession.sessionId,
+          journeyId: newSession.journeyId ?? null,
+          journeyIds: [],
+        });
+
         // Store session for page refresh recovery
         storeActiveSession({
           sessionId: newSession.sessionId,
@@ -376,14 +500,13 @@ export const useSession = (
     [journeyId, projectId, initialMessage, cancelRequest, isOnline, navigate]
   );
 
-  // Resume existing session
-  const resumeSession = useCallback(
+  // Resume existing session (legacy path - kept for reference)
+  const resumeSessionLegacy = useCallback(
     async (sessionIdParam: string) => {
       const currentSession = sessionRef.current;
       const currentStatus = statusRef.current;
 
       // If session already exists and is ready with messages, don't reset it
-      // This prevents infinite loops and preserves user's messages
       if (
         currentSession?.sessionId === sessionIdParam &&
         currentStatus === 'ready' &&
@@ -393,6 +516,12 @@ export const useSession = (
         return;
       }
 
+      // Prevent duplicate resume for same session (e.g. Strict Mode double-invoke or effect re-run)
+      if (resumeInProgressRef.current === sessionIdParam) {
+        return;
+      }
+      resumeInProgressRef.current = sessionIdParam;
+
       cancelRequest();
       setStatus('loading');
       setError(null);
@@ -401,40 +530,31 @@ export const useSession = (
       abortControllerRef.current = controller;
 
       try {
-        // Check network status
         if (!isOnline) {
           throw new Error('Network is offline. Please check your internet connection.');
         }
 
-        // TODO: Replace with actual API call
-        // const response = await fetch(`/api/chat/sessions/${sessionIdParam}`, {
-        //   signal: controller.signal,
-        // });
-        // if (!response.ok) {
-        //   // Handle 401/403 - redirect to login
-        //   if (response.status === 401 || response.status === 403) {
-        //     navigate('/login', { replace: true });
-        //     return;
-        //   }
-        //   if (response.status === 404 || response.status === 410) {
-        //     // Session expired or not found - fallback to new session
-        //     throw new SessionExpiredError('Session expired or not found');
-        //   }
-        //   // Handle 500 - store status for auto-retry
-        //   if (response.status === 500) {
-        //     lastErrorStatusRef.current = 500;
-        //     throw new Error(`Server error (${response.status}). Retrying...`);
-        //   }
-        //   throw new Error(`HTTP error ${response.status}`);
-        // }
-        // const data = await response.json();
+        // Resolve project_id and journey_ids: validate session via API, fallback to location/params
+        let resolvedProjectId: string | undefined = projectId ?? locationState?.projectId;
+        let sessionResponse: Awaited<ReturnType<typeof getChatSessionById>> | null = null;
+        try {
+          sessionResponse = await getChatSessionById(sessionIdParam);
+          if (controller.signal.aborted) return;
+          resolvedProjectId =
+            sessionResponse.project_id ?? locationState?.projectId ?? projectId;
+        } catch {
+          // If get-by-id fails (e.g. 404), keep resolvedProjectId from state/params; history may still work
+        }
 
-        // Simulated API response
-
-        await new Promise((resolve) => setTimeout(resolve, 1000));
-
+        const historyResponse = await getChatSessionHistory(sessionIdParam);
         if (controller.signal.aborted) return;
 
+        const messages: ChatMessage[] = (historyResponse.messages ?? [])
+          .filter(
+            (msg) =>
+              !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization'
+          )
+          .map(historyMessageToChatMessage);
         // TODO: Validate session belongs to current journey
         // if (data.journeyId && journeyId && data.journeyId !== journeyId) {
         //   const error = new Error('Session does not belong to current journey');
@@ -471,7 +591,7 @@ export const useSession = (
         const resumedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId,
-          projectId,
+          projectId: resolvedProjectId,
           messages,
           canvasState: currentSession?.canvasState || null,
         };
@@ -479,14 +599,43 @@ export const useSession = (
         setSession(resumedSession);
         setStatus('ready');
         lastLoadedSessionIdRef.current = resumedSession.sessionId;
-        // Reset first stream flag for resumed session
-        isFirstStreamRef.current = true;
-        firstStreamChunksRef.current = [];
-        // Reset first stream flag for resumed session
         isFirstStreamRef.current = true;
         firstStreamChunksRef.current = [];
 
-        // Store session for page refresh recovery
+        // Sync current project, chat session, journey to Zustand so they persist and are available app-wide
+        useCanvasSessionStore.getState().setSessionIds({
+          projectId: resumedSession.projectId ?? null,
+          chatId: resumedSession.sessionId,
+          journeyId: resumedSession.journeyId ?? null,
+          journeyIds: sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
+        });
+
+        // Register metadata forms with LLMFormContext so DynamicFormRenderer can find them
+        // (streaming flow does this via metadata-detected; hydration must do it explicitly)
+        resumedSession.messages.forEach((msg) => {
+          const metadataParts = msg.parts?.filter((p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata') ?? [];
+          if (metadataParts.length > 0) {
+            window.dispatchEvent(
+              new CustomEvent('metadata-detected', {
+                detail: { messageId: msg.id, metadata: metadataParts.map((p) => p.value) },
+              })
+            );
+          }
+        });
+
+        // Emit system_event from history the same way as stream (llm-system-event with detail = payload)
+        (historyResponse.messages ?? []).forEach((apiMsg) => {
+          const ev = apiMsg.system_event;
+          if (ev && typeof ev === 'object') {
+            Object.values(ev).forEach((payload) => {
+              if (payload != null && typeof payload === 'object') {
+                console.log('llm-system-event', payload);
+                window.dispatchEvent(new CustomEvent('llm-system-event', { detail: payload }));
+              }
+            });
+          }
+        });
+
         storeActiveSession({
           sessionId: resumedSession.sessionId,
           journeyId: resumedSession.journeyId,
@@ -495,7 +644,12 @@ export const useSession = (
         });
         storeSessionData(resumedSession.sessionId, resumedSession);
       } catch (err) {
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted) {
+          if (resumeInProgressRef.current === sessionIdParam) {
+            resumeInProgressRef.current = null;
+          }
+          return;
+        }
 
         // Handle network offline
         if (err instanceof Error && err.message.includes('offline')) {
@@ -517,7 +671,7 @@ export const useSession = (
             // Session expired or mismatched - create new session instead
             setError(null);
             setStatus('loading');
-            await initializeSession();
+            await initializeSessionLegacy();
             return;
           }
         }
@@ -526,13 +680,106 @@ export const useSession = (
         setError(error);
         setStatus('error');
       } finally {
+        if (resumeInProgressRef.current === sessionIdParam) {
+          resumeInProgressRef.current = null;
+        }
         if (!controller.signal.aborted) {
           abortControllerRef.current = null;
         }
       }
     },
-    [journeyId, projectId, cancelRequest, initializeSession, isOnline, navigate, initialMessage]
+    [
+      journeyId,
+      projectId,
+      locationState?.projectId,
+    ]
   );
+
+  const initResumeCtx = useMemo(
+    (): SessionInitResumeContext => ({
+      cancelRequest,
+      setStatus,
+      setError,
+      setSession,
+      abortControllerRef,
+      getChatSessionById,
+      getChatSessionHistory,
+      lastLoadedSessionIdRef,
+      isFirstStreamRef,
+      firstStreamChunksRef,
+      resumeInProgressRef,
+      sessionRef,
+      statusRef,
+      storeActiveSession,
+      storeSessionData,
+    }),
+    [
+      cancelRequest,
+      setStatus,
+      setError,
+      setSession,
+      getChatSessionById,
+      getChatSessionHistory,
+    ]
+  );
+
+  const initializeSession = useCallback(
+    async (journeyIdParam?: string, projectIdParam?: string) => {
+      await runInitializeSession(initResumeCtx, {
+        journeyId: journeyIdParam ?? journeyId,
+        projectId: projectIdParam ?? projectId,
+        isOnline,
+      });
+    },
+    [initResumeCtx, journeyId, projectId, isOnline]
+  );
+
+  const resumeSession = useCallback(
+    async (sessionIdParam: string) => {
+      await runResumeSession(initResumeCtx, {
+        sessionIdParam,
+        journeyId,
+        projectId,
+        locationState,
+        isOnline,
+        onSessionExpired: () =>
+          runInitializeSession(initResumeCtx, { journeyId, projectId, isOnline }),
+      });
+    },
+    [initResumeCtx, journeyId, projectId, locationState, isOnline]
+  );
+
+  useEffect(() => {
+    resumeSessionRef.current = resumeSession;
+    initializeSessionRef.current = initializeSession;
+  }, [resumeSession, initializeSession]);
+
+  // Keep Zustand canvas session store in sync with current session (e.g. after streaming updates journeyId)
+  useEffect(() => {
+    if (!session) return;
+    useCanvasSessionStore.getState().setSessionIds({
+      projectId: session.projectId ?? null,
+      chatId: session.sessionId,
+      journeyId: session.journeyId ?? null,
+    });
+  }, [session?.sessionId, session?.projectId, session?.journeyId]);
+
+  // Sync journey_title into store for app-canvas__doc-tab-title: prefer session.title (API), then ConversationTitle from messages.
+  // Do not overwrite with null when session exists (stream may have set title before message with metadata was appended).
+  useEffect(() => {
+    const setConversationTitle = useConversationTitleStore.getState().setConversationTitle;
+    if (!session) {
+      setConversationTitle(null);
+      return;
+    }
+    const journeyTitle =
+      (typeof session.title === 'string' && session.title.trim()) ? session.title.trim()
+        : getConversationTitleFromSessionMessages(session.messages);
+    if (journeyTitle != null && journeyTitle !== '') {
+      setConversationTitle(journeyTitle);
+    }
+    // When journeyTitle is null/empty but session exists, leave existing store value (set by stream) unchanged
+  }, [session?.sessionId, session?.title, session?.messages]);
 
   // Debounced persistence function for streaming updates
   // Persists session to localStorage with a delay to avoid blocking UI during streaming
@@ -552,6 +799,34 @@ export const useSession = (
   }, []);
   void _persistSessionDebounced;
 
+    const sseCompleteCtx = useMemo(
+    (): SessionSSECompleteContext => ({
+      sessionRef,
+      setSession,
+      storeSessionData,
+      setActiveStreams,
+      setIsUploadStreaming,
+      streamingMessageIdRef,
+      streamingBufferRef,
+      streamingContentRef,
+      streamingPartsRef,
+      metadataDetectorRef,
+      isInsideJsonBlockRef,
+      streamCompletionInProgressRef,
+      streamEndedRef,
+      isFirstStreamRef,
+      firstStreamChunksRef,
+      typingQueueRef,
+      isTypingRef,
+      shouldDispatchInitialStreamCompleteRef,
+      pendingTextStreamCompleteCallbackRef,
+    }),
+    [setSession, setActiveStreams, setIsUploadStreaming]
+  );
+  // const handleSSEComplete = useMemo(
+  //   () => createHandleSSEComplete(sseCompleteCtx),
+  //   [sseCompleteCtx]
+  // );
   // SSE completion handler - must be defined before handleSSEMessage
   const handleSSEComplete = useCallback(() => {
     if (streamCompletionInProgressRef.current) return;
@@ -1051,6 +1326,34 @@ export const useSession = (
     []
   );
 
+    const streamingCtx = useMemo(
+    (): SessionStreamingContext => ({
+      sessionRef,
+      setSession,
+      storeSessionData,
+      updateLastUploadingFileMessage,
+      handleSSEComplete,
+      processTypingQueue,
+      streamingMessageIdRef,
+      streamingBufferRef,
+      streamingPartsRef,
+      metadataDetectorRef,
+      isInsideJsonBlockRef,
+      typingQueueRef,
+      isTypingRef,
+      isFirstStreamRef,
+      firstStreamChunksRef,
+    }),
+    [
+      handleSSEComplete,
+      processTypingQueue,
+      updateLastUploadingFileMessage,
+      setSession,
+    ]
+  );
+  // const handleSSEMessage = useMemo(
+  //   () => createHandleSSEMessage(streamingCtx),    [streamingCtx]
+  // );
   // SSE integration for streaming responses
   const handleSSEMessage = useCallback(
     (sseMessage: SSEMessage) => {
@@ -1383,35 +1686,6 @@ export const useSession = (
     [session, startStream]
   );
 
-  // File upload: add user message with file bubbles (before upload starts)
-  const addFileUploadMessages = useCallback(
-    (files: File[], content?: string, isInitialCombined?: boolean) => {
-      const fileUploads = files.map((f) => ({
-        fileName: f.name,
-        uploading: true,
-        objectPath: undefined as string | undefined,
-      }));
-      const userMessage: ChatMessage = {
-        id: `user-${Date.now()}`,
-        role: 'user',
-        content: content ?? '',
-        fileUploads,
-        timestamp: new Date(),
-        isInitialCombined: isInitialCombined ?? false,
-      };
-      setSession((prev) => {
-        if (!prev) return prev;
-        const updated = {
-          ...prev,
-          messages: [...prev.messages, userMessage],
-        };
-        storeSessionData(updated.sessionId, updated);
-        return updated;
-      });
-    },
-    []
-  );
-
   // Start text stream only (no user message) — for combined bootstrap when user message already exists
   const startTextStreamOnly = useCallback(
     (content: string, onStreamComplete?: () => void) => {
@@ -1458,42 +1732,6 @@ export const useSession = (
     [session, startStream]
   );
 
-  // File upload: add assistant placeholder and prepare for SSE from upload response
-  const startUploadStream = useCallback(() => {
-    setActiveStreams((prev) => prev + 1);
-    const assistantMessageId = `assistant-${Date.now()}`;
-    const assistantMessage: ChatMessage = {
-      id: assistantMessageId,
-      role: 'assistant',
-      content: '',
-      parts: [],
-      timestamp: new Date(),
-      isStreaming: true,
-    };
-    streamingBufferRef.current = '';
-    streamingContentRef.current = '';
-    streamingPartsRef.current = [];
-    if (metadataDetectorRef.current) {
-      resetMetadataDetector(metadataDetectorRef.current);
-      metadataDetectorRef.current = null;
-    }
-    isInsideJsonBlockRef.current = false;
-    streamEndedRef.current = false;
-    streamingMessageIdRef.current = assistantMessageId;
-    typingQueueRef.current = [];
-    isTypingRef.current = false;
-    setIsUploadStreaming(true);
-    setSession((prev) => {
-      if (!prev) return prev;
-      const updated = {
-        ...prev,
-        messages: [...prev.messages, assistantMessage],
-      };
-      storeSessionData(updated.sessionId, updated);
-      return updated;
-    });
-  }, []);
-
   // Expose handleSSEMessage for upload response SSE (ChatPanel feeds events from upload POST response)
   const processSSEMessage = useCallback(
     (event: SSEMessage) => {
@@ -1503,107 +1741,36 @@ export const useSession = (
     },
     [handleSSEMessage]
   );
+  processSSEMessageRef.current = processSSEMessage;
 
-  const clearUploadStreaming = useCallback(() => {
-    setActiveStreams((prev) => Math.max(0, prev - 1));
-    setIsUploadStreaming(false);
-  }, []);
-
-  // Upload single file (reused by ChatPanel and initial-files-from-Home flow)
-  const uploadSingleFile = useCallback(
-    async (file: File, chatSessionIdParam: string, projectIdParam?: string, message?: string) => {
-      const formData = new FormData();
-      formData.append('file', file);
-      const token = getAccessToken();
-      const params = new URLSearchParams();
-      params.set('chat_id', chatSessionIdParam);
-      if (projectIdParam) params.set('project_id', projectIdParam);
-      if (message) params.set('message', message);
-      const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
-      const res = await fetch(url, {
-        method: 'POST',
-        body: formData,
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
-      if (!res.body) return;
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-        for (const line of lines) {
-          if (!line.trim() || !line.startsWith('data: ')) continue;
-          if (line.trim() === 'data: [DONE]') return;
-          try {
-            const jsonStr = line.slice(6);
-            const data = JSON.parse(jsonStr) as SSEMessage;
-            processSSEMessage(data);
-          } catch {
-            // skip parse errors
-          }
-        }
-      }
-    },
-    [processSSEMessage]
+  const uploadCtx = useMemo(
+    (): SessionUploadContext => ({
+      setSession,
+      setActiveStreams,
+      setIsUploadStreaming,
+      streamingMessageIdRef,
+      storeSessionData,
+      processSSEMessageRef,
+      streamingBufferRef,
+      streamingContentRef,
+      streamingPartsRef,
+      metadataDetectorRef,
+      isInsideJsonBlockRef,
+      streamEndedRef,
+      typingQueueRef,
+      isTypingRef,
+    }),
+    [setSession, setActiveStreams, setIsUploadStreaming]
   );
-
-  const failUploadStream = useCallback(() => {
-    setActiveStreams((prev) => Math.max(0, prev - 1));
-    const messageId = streamingMessageIdRef.current;
-    streamingMessageIdRef.current = null;
-    setIsUploadStreaming(false);
-    if (!messageId) return;
-    setSession((prev) => {
-      if (!prev) return prev;
-      const idx = prev.messages.findIndex((m) => m.id === messageId);
-      if (idx === -1) return prev;
-      const updated = [...prev.messages];
-      updated[idx] = {
-        ...updated[idx],
-        isStreaming: false,
-        isFinal: true,
-        content: updated[idx].content?.trim() ? updated[idx].content : 'File upload failed.',
-      };
-      return { ...prev, messages: updated };
-    });
-  }, []);
-
-  const appendPPTArtifactMessage = useCallback((presignedUrl: string, key?: string) => {
-    const fileName = key
-      ? (key.split('/').pop() ?? '')
-      : (() => {
-          try {
-            const pathname = new URL(presignedUrl).pathname;
-            const lastSegment = pathname.split('/').pop()?.split('?')[0];
-            return lastSegment && lastSegment.endsWith('.pptx')
-              ? lastSegment
-              : 'Generated Presentation.pptx';
-          } catch {
-            return 'Generated Presentation.pptx';
-          }
-        })();
-    const pptMessage: ChatMessage = {
-      id: `artifact-ppt-${Date.now()}`,
-      role: 'assistant',
-      type: 'artifact',
-      artifactType: 'ppt',
-      url: presignedUrl,
-      fileName,
-      content: '',
-      timestamp: new Date(),
-    };
-    setSession((prev) => {
-      if (!prev) return prev;
-      const updated = { ...prev, messages: [...prev.messages, pptMessage] };
-      storeSessionData(updated.sessionId, updated);
-      return updated;
-    });
-  }, []);
+  const uploadActions = useMemo(() => createSessionUploadActions(uploadCtx), [uploadCtx]);
+  const {
+    addFileUploadMessages,
+    startUploadStream,
+    clearUploadStreaming,
+    uploadSingleFile,
+    failUploadStream,
+    appendPPTArtifactMessage,
+  } = uploadActions;
 
   const addUserMessageOnly = useCallback((content: string) => {
     if (!content.trim()) return;
@@ -1729,6 +1896,11 @@ export const useSession = (
       return;
     }
 
+    // Refresh/revisit: session already has messages (from history API); do not resend initial message
+    if (session.messages.length > 0) {
+      return;
+    }
+
     // Claim immediately so a second run of this effect (same or next commit) cannot also send
     initialMessageTriggeredRef.current = true;
     lastTriggeredSessionIdRef.current = session.sessionId;
@@ -1846,12 +2018,18 @@ export const useSession = (
 
   // Auto-initialize or resume on mount and route changes
   useEffect(() => {
-    // Cancel any in-flight requests when route params change
+    const effectSessionId = sessionId;
+    const effectLocationKey = locationKey;
+
+    // Cancel any in-flight requests only when route/session actually changed (not on Strict Mode re-run)
     const locationChanged = previousLocationRef.current !== locationKey;
 
     if (locationChanged) {
       cancelRequest();
       previousLocationRef.current = locationKey;
+      resumeInProgressRef.current = null;
+      // Clear React Flow canvas so we don't show the previous journey when navigating (back, home, or recent session)
+      useStrategyFlowStore.getState().setDocument(null);
       // Reset trigger flags and loaded session ID on location change  (allows initial message for new session)
       initialMessageTriggeredRef.current = false;
       initialFilesTriggeredRef.current = false;
@@ -1863,47 +2041,33 @@ export const useSession = (
     }
 
     if (sessionId) {
-      // If initialMessage or initialFiles provided, always resume from API
-      if (initialMessage || (initialFiles && initialFiles.length > 0)) {
-        resumeSession(sessionId);
-      } else {
-        // Try localStorage first for faster recovery (page refresh)
-        const storedData = getSessionData<SessionData>(sessionId);
-        if (storedData) {
-          // Guard: skip setState if already loaded to avoid infinite loop
-          if (lastLoadedSessionIdRef.current === sessionId && status === 'ready') {
-            // Already loaded - no-op
-          } else {
-            setSession(storedData);
-            setStatus('ready');
-            lastLoadedSessionIdRef.current = sessionId;
-            // Still fetch from API in background to ensure data freshness
-            resumeSession(sessionId).catch(() => {
-              // If API fails, keep using localStorage data
-            });
-          }
-        } else {
-          resumeSession(sessionId);
-        }
-      }
+      // Always load from history when we have a sessionId (playground URL).
+      // - Refresh or sidebar: history returns messages, we show them; initial message effect does not resend (guard).
+      // - New chat from home: history returns empty, we set empty session, then initial message effect sends once.
+      resumeSessionRef.current(sessionId);
     } else if (journeyId || projectId) {
-      initializeSession();
+      initializeSessionRef.current();
     } else {
       setStatus('idle');
+      useCanvasSessionStore.getState().clearSession();
     }
 
     return () => {
-      cancelRequest();
+      // Only cancel when user navigated to a different session/route (avoids aborting history fetch on Strict Mode re-run)
+      if (
+        currentSessionIdRef.current !== effectSessionId ||
+        currentLocationKeyRef.current !== effectLocationKey
+      ) {
+        cancelRequest();
+      }
     };
   }, [
     sessionId,
     journeyId,
     projectId,
     initialMessage,
-    initialFiles,
+    initialFiles?.length ?? 0,
     locationKey,
-    initializeSession,
-    resumeSession,
     cancelRequest,
   ]);
 

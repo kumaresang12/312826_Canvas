@@ -3,10 +3,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
+import downloadIcon from '../icons/download.svg';
 import fileIcon from '../icons/file.svg';
 import loaderIcon from '../icons/loader.svg';
 import microphoneIcon from '../icons/microphone.svg';
@@ -89,8 +89,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
-  const { setConversationTitle } = useConversationTitle();
-  const { document: storeDocument, setDocument, updateDocument } = useStrategyFlowStore();
+  const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
+  const document = useStrategyFlowStore((s) => s.document);
+  const setDocument = useStrategyFlowStore((s) => s.setDocument);
+  const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
+  const storeDocument = document;
   const storeDocumentRef = useRef(storeDocument);
   storeDocumentRef.current = storeDocument;
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
@@ -212,9 +215,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // Always scroll on new messages
     scrollToBottom();
 
-    // Also scroll when streaming (follow bottom during chunks)
+    // Also scroll when streaming (follow bottom during chunks) — but only if user is already near bottom,
+    // so when thinking loader is showing the user can scroll up without being pulled back down
+    const NEAR_BOTTOM_PX = 100;
     if (isStreaming) {
-      const id = setInterval(scrollToBottom, 120);
+      const id = setInterval(() => {
+        const { scrollTop, scrollHeight, clientHeight } = container;
+        const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+        if (distanceFromBottom <= NEAR_BOTTOM_PX) {
+          scrollToBottom();
+        }
+      }, 120);
       return () => clearInterval(id);
     }
     return undefined;
@@ -477,9 +488,40 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
   const isToolLockActive = activeToolLock?.toolName === 'generate_ppt';
 
+  /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
+  const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
+    if (message.role !== 'assistant') return false;
+    const hasVisibleText =
+      ((message.content ?? '').trim().length > 0) ||
+      (message.parts?.some(
+        (p) => p.type === 'text' && (typeof p.value === 'string' && p.value.trim().length > 0)
+      ) ?? false);
+    if (hasVisibleText) return false;
+    const metadataParts =
+      message.parts?.filter(
+        (p): p is typeof p & { type: 'metadata' } => p.type === 'metadata'
+      ) ?? [];
+    if (metadataParts.length === 0) return false;
+    for (const p of metadataParts) {
+      const meta = p.value as { fields?: Array<{ id?: string; name?: string; type?: string }> };
+      const fields = meta?.fields;
+      if (!Array.isArray(fields) || fields.length !== 1) return false;
+      const f = fields[0];
+      const isHidden = f.type === 'hidden' || f.type === 'HIDDEN';
+      const isProjectInit = f.id === 'ProjectInit' || f.name === 'ProjectInit';
+      if (!isHidden || !isProjectInit) return false;
+    }
+    return true;
+  };
+
   // Helper function to determine if reactions should be shown
   const shouldShowReactions = (message: ChatMessage): boolean => {
     if (message.role !== 'assistant') {
+      return false;
+    }
+
+    // No reaction bar for project-init-only messages (save project: no visible content, opens step config)
+    if (isProjectInitOnlyMessage(message)) {
       return false;
     }
 
@@ -557,23 +599,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         ? (String(msgWithKey.key).split('/').pop() ?? 'Generated Presentation.pptx')
         : message.fileName || 'Generated Presentation.pptx';
       const downloading = downloadingPptMessageId === message.id;
-      const downloadIcon = (
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-      );
       return (
         <div
           key={message.id}
@@ -600,7 +625,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   <EllipseLoader size={18} />
                 </div>
               ) : (
-                downloadIcon
+                <img
+                  src={downloadIcon}
+                  alt=""
+                  width={18}
+                  height={18}
+                  aria-hidden
+                />
               )}
             </button>
           </div>
@@ -632,21 +663,29 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     {f.uploading ? (
                       <span className="fileBubble__status">Capturing...</span>
                     ) : (
-                      /* ) : f.objectPath ? (
-                        <a
-                          href={`${API_BASE_URL}/v1/artifact/download/${encodeURIComponent(f.objectPath)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="fileBubble__link"
-                        >
-                          {getFileTypeLabel(f.fileName.split('.').pop() || '')} • clickable
-                        </a>
-                      ) : ( */
                       <span className="fileBubble__type">
                         {getFileTypeLabel(f.fileName.split('.').pop() || '')}
                       </span>
                     )}
                   </div>
+                  {f.downloadUrl && (
+                    <a
+                      href={f.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="fileBubble__download"
+                      aria-label={`Download ${f.fileName}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <img
+                        src={downloadIcon}
+                        alt=""
+                        width={18}
+                        height={18}
+                        aria-hidden
+                      />
+                    </a>
+                  )}
                 </div>
               ))}
             </div>

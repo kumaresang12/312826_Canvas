@@ -4,17 +4,12 @@ import { useLocation } from 'react-router-dom';
 import { useCreateChatSession, useGetJourneyDetails } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
-import { ConversationTitleProvider } from '../contexts/ConversationTitleContext';
+import { useStrategyFlowChannel } from '../stores/strategyFlowStore';
 import {
-  StrategyFlowChannelProvider,
-  useStrategyFlowChannel,
-} from '../contexts/JourneyFlowChannelContext';
-import {
-  StrategyFlowStoreProvider,
+  StrategyFlowChannelEffects,
   useStrategyFlowStore,
-} from '../contexts/JourneyFlowStoreContext';
-import { RightPanelProvider } from '../contexts/RightPanelContext';
-import { StepProgressProvider } from '../contexts/StepProgressContext';
+} from './StrategyFlowChannelEffects';
+import { StepProgressEffects } from './StepProgressEffects';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
@@ -153,7 +148,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     isLoading,
     retry,
     initializeSession,
-    resumeSession,
     sendMessage,
     isStreaming,
     activeStreams,
@@ -433,7 +427,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
   }, [currentChatIDState]);
 
-  // Resume session if we have a sessionId from location state
+  // Resume/hydrate is handled only by useSession's effect (when sessionId in URL/state and not new-chat-from-home).
+  // Do not call resumeSession here — it caused duplicate GET /chat-sessions and /history calls.
   useEffect(() => {
     if (currentChatIDState) return;
     const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
@@ -522,7 +517,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const hasGradientBackground = isPlaygroundRoute;
 
   return (
-    <RightPanelProvider>
+    <>
       <div
         className={`app-shell ${hasGradientBackground ? 'app-shell--gradient-bg' : 'bg-bg-canvas'} ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}
       >
@@ -540,6 +535,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             onRetry={retry}
             onFullscreenToggle={handleFullscreenToggle}
             canvasState={session?.canvasState}
+            sessionTitle={session?.title ?? undefined}
             sessionJourneyId={session?.journeyId}
             sessionProjectId={session?.projectId}
             activeChatSessionId={effectiveActiveChatId}
@@ -599,9 +595,8 @@ interface AppShellProps {
 }
 
 /**
- * App shell with unified journey flow context.
- * Journey flow actions (e.g. initialize flow) are handled directly by consumers
- * via useStrategyFlowStore.
+ * App shell with Zustand stores for flow, panel, conversation, step progress.
+ * StrategyFlowChannelEffects and StepProgressEffects register window/event listeners.
  */
 const AppShell: React.FC<AppShellProps> = ({
   currentChatID,
@@ -609,19 +604,15 @@ const AppShell: React.FC<AppShellProps> = ({
   onCurrentChatCreated,
 }) => {
   return (
-    <StrategyFlowStoreProvider>
-      <StrategyFlowChannelProvider>
-        <ConversationTitleProvider>
-          <StepProgressProvider>
-            <AppShellInner
+    <StrategyFlowChannelEffects>
+      <StepProgressEffects>
+        <AppShellInner
               currentChatID={currentChatID}
               activeChatIDs={activeChatIDs}
               onCurrentChatCreated={onCurrentChatCreated}
             />
-          </StepProgressProvider>
-        </ConversationTitleProvider>
-      </StrategyFlowChannelProvider>
-    </StrategyFlowStoreProvider>
+      </StepProgressEffects>
+    </StrategyFlowChannelEffects>
   );
 };
 

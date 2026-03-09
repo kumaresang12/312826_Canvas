@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { useRightPanel } from '../contexts/RightPanelContext';
+import { useRightPanel } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
 
 import ChatPanel from './ChatPanel';

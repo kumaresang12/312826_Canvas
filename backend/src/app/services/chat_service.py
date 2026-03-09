@@ -706,6 +706,9 @@ async def stream_and_log_chat_completion(
         "Content-Type": "application/json",
     }
 
+    if settings.ih_api_key:
+        headers["x-api-key"] = settings.ih_api_key
+
     # Construct URL properly, removing trailing slash from base URL if present
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"

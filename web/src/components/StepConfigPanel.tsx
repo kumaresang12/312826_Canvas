@@ -1,7 +1,7 @@
 import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useStrategyFlowStore } from '../stores';
 import type { StrategyFlowStep, StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 

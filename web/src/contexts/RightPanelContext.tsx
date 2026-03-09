@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React from 'react';
 
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
@@ -113,69 +113,6 @@ const RightPanelContext = createContext<RightPanelContextValue | undefined>(unde
  * The right panel acts as a container/slot that can display different content
  * based on the contentType state.
  */
-export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
-  const [contentType, setContentType] = useState<RightPanelContentType>('chat');
-  const [contentProps, setContentProps] = useState<RightPanelContentProps | undefined>(undefined);
-
-  const showChat = useCallback(() => {
-    setContentType('chat');
-    setContentProps(undefined);
-  }, []);
-
-  const hidePanel = useCallback(() => {
-    setContentType(null);
-    setContentProps(undefined);
-  }, []);
-
-  const openStepConfig = useCallback((opts?: RightPanelContentProps) => {
-    setContentProps(opts);
-    // Keep contentType as 'chat' - step config is now shown in accordion at bottom
-    // This ensures RightPanel always shows Chat
-  }, []);
-
-  const panelMode: PanelMode =
-    contentType === null
-      ? 'HIDDEN'
-      : contentType === 'chat'
-        ? 'CHAT'
-        : contentProps?.stepId
-          ? 'EDIT_STEP'
-          : 'ADD_STEP';
-  // Derive active IDs from contentProps (step config is now in accordion, not right panel)
-  const activePhaseId = contentProps?.phaseId ?? undefined;
-  const activeStepId = contentProps?.stepId ?? undefined;
-
-  const serializePanelState = useCallback(
-    () => serializePanelStateToQuery(contentType, contentProps),
-    [contentType, contentProps]
-  );
-
-  const value: RightPanelContextValue = {
-    contentType,
-    contentProps,
-    panelMode,
-    activePhaseId,
-    activeStepId,
-    setContentType,
-    setContentProps,
-    showChat,
-    hidePanel,
-    openStepConfig,
-    serializePanelState,
-  };
-
-  return <RightPanelContext.Provider value={value}>{children}</RightPanelContext.Provider>;
-};
-
-/**
- * Hook to access right panel context
- *
- * @throws Error if used outside RightPanelProvider
- */
-export const useRightPanel = (): RightPanelContextValue => {
-  const context = useContext(RightPanelContext);
-  if (context === undefined) {
-    throw new Error('useRightPanel must be used within a RightPanelProvider');
-  }
-  return context;
-};
+export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children }) => (
+  <>{children}</>
+);
