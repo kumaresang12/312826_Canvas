@@ -323,12 +323,16 @@ export interface ChatSessionHistoryMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   type?: string;
-  /** For type "document": source type (e.g. "url") or the download URL */
+  /** For type "document": source type (e.g. "url") or the download URL (legacy) */
   source?: string;
-  /** For type "document": display file name (e.g. "test1.pdf", "presentation.pptx") */
+  /** For type "document": display file name (legacy) */
   file_name?: string;
-  /** For type "document": download URL when source is "url" */
+  /** For type "document": download URL when source is "url" (legacy) */
   url?: string;
+  /** For type "document": MinIO bucket name (e.g. "canvas-bucket") */
+  minio_bucket_name?: string;
+  /** For type "document": path in bucket (e.g. "eng-sandbox1/.../file.xlsx"); file name is last segment */
+  document_path?: string;
   system_event?: Record<string, unknown>;
   model_used?: string | null;
   token_count?: number | null;
@@ -376,6 +380,67 @@ export function useGetChatSessionHistory() {
       }
 
       const data: ChatSessionHistoryResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
+/** Response from GET /v1/artifact/presigned-url */
+export interface PresignedArtifactUrlResponse {
+  presigned_url: string;
+  object_name: string;
+}
+
+/** Params for presigned artifact URL (chat_id is mandatory) */
+export interface PresignedArtifactUrlParams {
+  chat_id: string;
+  bucket_name: string;
+  document_path: string;
+  project_id?: string;
+}
+
+/**
+ * Get presigned URL for artifact/document download.
+ * GET /v1/artifact/presigned-url?chat_id=...&bucket_name=...&document_path=...
+ */
+export function useGetPresignedArtifactUrl() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (params: PresignedArtifactUrlParams): Promise<PresignedArtifactUrlResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+      const searchParams = new URLSearchParams();
+      searchParams.set('chat_id', params.chat_id);
+      searchParams.set('bucket_name', params.bucket_name);
+      searchParams.set('document_path', params.document_path);
+      if (params.project_id != null && params.project_id !== '') {
+        searchParams.set('project_id', params.project_id);
+      }
+      const response = await fetch(
+        `${API_BASE_URL}/v1/artifact/presigned-url?${searchParams.toString()}`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      const data: PresignedArtifactUrlResponse = await response.json();
       return data;
     },
     [user]
