@@ -229,10 +229,11 @@ const Sidebar: React.FC<SidebarProps> = ({
           }
         `}
       >
+        {/* Fixed menu items - not scrollable */}
         <div
           className={`
-            flex-1 flex flex-col w-full min-h-0 p-[var(--spacing-sm)]
-            ${isCollapsed ? 'overflow-visible' : contentScrollClasses}
+            flex-shrink-0 flex flex-col w-full p-[var(--spacing-sm)]
+            ${isCollapsed ? 'overflow-visible' : ''}
           `}
         >
           {menuItems.map((item) => (
@@ -289,7 +290,15 @@ const Sidebar: React.FC<SidebarProps> = ({
               {isCollapsed && <span className="sidebar-nav-item__tooltip">{item.label}</span>}
             </button>
           ))}
+        </div>
 
+        {/* Scrollable content - Projects & Recent Chats */}
+        <div
+          className={`
+            flex-1 flex flex-col w-full min-h-0 px-[var(--spacing-sm)]
+            ${isCollapsed ? 'overflow-visible' : contentScrollClasses}
+          `}
+        >
           {!isCollapsed && (
             <>
               <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
@@ -325,7 +334,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                 {isProjectsOpen && (
                   <div className="mt-[var(--spacing-xs)]">
                     {/* Create Project action */}
-                    <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] w-full rounded-[var(--radius-md)]">
+                    <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] cursor-pointer">
                       <img
                         src={folderPlusIcon}
                         alt=""
@@ -333,7 +342,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         width={14}
                         height={14}
                       />
-                      <span className="font-normal text-[var(--font-size-caption-sm)] text-[var(--color-text-secondary)] pl-[8px]">
+                      <span className="font-normal text-[14px] text-[var(--color-text-secondary)] pl-[8px]">
                         Create Project
                       </span>
                     </div>
@@ -351,9 +360,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                             width={14}
                             height={14}
                           />
-                          <div className="justify-start text-zinc-500 text-xs font-normal font-['Graphik'] truncate pl-[8px]">
+                          <span className="font-normal text-[14px] text-[var(--color-text-secondary)] truncate pl-[8px]">
                             {project.project_name}
-                          </div>
+                          </span>
                         </div>
                       ))}
                     </div>

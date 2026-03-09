@@ -53,8 +53,8 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   const addProject = useCallback((name: string, projectId?: string) => {
     setProjects((prev) => [
-      ...prev,
       { project_id: projectId ?? Date.now().toString(), project_name: name },
+      ...prev,
     ]);
     setHasCreatedProject(true);
   }, []);

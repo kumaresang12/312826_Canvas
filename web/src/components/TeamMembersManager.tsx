@@ -232,7 +232,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
               .map((member) => (
                 <div
                   key={member.id}
-                  className="flex items-center justify-between rounded-md border border-border-default bg-bg-default px-spacing-sm py-spacing-xs"
+                  className="flex items-center justify-between rounded-md border border-border-default bg-bg-default pl-[6px] pr-spacing-md py-[6px]"
                 >
                   <div className="flex items-center gap-spacing-sm">
                     <div
@@ -242,7 +242,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                         {getInitials(member.name)}
                       </div>
                     </div>
-                    <span className="text-body-sm text-text-primary">{member.name}</span>
+                    <span className="text-body-md text-text-primary">{member.name}</span>
                   </div>
                   <div className="flex items-center gap-spacing-sm">
                     <div className="min-w-[120px]">
@@ -351,7 +351,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
           .map((member) => (
             <div
               key={member.id}
-              className="flex items-center justify-between rounded-md border border-border-default bg-bg-default px-spacing-md py-spacing-sm"
+              className="flex items-center justify-between rounded-md border border-border-default bg-bg-default pl-[6px] pr-spacing-md py-[6px]"
             >
               <div className="flex items-center gap-spacing-sm">
                 <div
