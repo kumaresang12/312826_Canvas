@@ -186,15 +186,6 @@ async def generate_presigned_url(chat_id: UUID = Query(..., description="Chat ID
         artifact_service = ArtifactService()
         artifact_service.validate_chat_session_exists(str(chat_id), str(project_id) if project_id else None)
 
-        # Get minio_bucket_name and document_path from get_filepath in artifacts_service to determine the correct path for the artifact based on chat_id and project_id
-        result = artifact_service.validate_filepath(chat_id=str(chat_id), bucket_name=bucket_name, document_path=document_path, project_id=str(project_id) if project_id else None)
-
-        if not result:
-            raise HTTPException(
-                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-                detail="No document path could be determined.",
-            )
-        
         return await artifact_service.generate_presigned_url(
                 bucket_name=bucket_name,
                 object_name=document_path,
