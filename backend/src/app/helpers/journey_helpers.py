@@ -522,6 +522,7 @@ def append_or_create_draft(
     flow_json: dict | None = None,
     step_obj: dict | None = None,
     insert_index: int | None = None,
+    flow_metadata: dict | None = None,
 ) -> None:
     """Append or merge a step into the latest JourneyDraft for the given journey_id.
 
@@ -681,7 +682,7 @@ def append_or_create_draft(
                     journey_id=journey_id,
                     project_id=project_id,
                     flow_json=merged_to_store,
-                    flow_metadata={},
+                    flow_metadata=flow_metadata if flow_metadata is not None else {},
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
@@ -891,7 +892,7 @@ def append_or_create_draft(
                     journey_id=UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id,
                     project_id=project_id,
                     flow_json=flow_out_to_store,
-                    flow_metadata={},
+                    flow_metadata=flow_metadata if flow_metadata is not None else {},
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
@@ -978,7 +979,7 @@ def append_or_create_draft(
                 journey_id=UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id,
                 project_id=project_id,
                 flow_json=new_flow_to_store,
-                flow_metadata={},
+                flow_metadata=flow_metadata if flow_metadata is not None else {},
                 version=1,
                 status="ACTIVE",
                 is_auto_save=True,

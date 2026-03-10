@@ -401,11 +401,17 @@ def update_journey_draft_for_user(
                     resource="journey_draft",
                 )
 
+            existing_flow_metadata = draft.flow_metadata or {}
+
             append_or_create_draft(
                 journey_id=journey_uuid,
                 project_id=journey_link.project_id or chat_session.project_id,
                 flow_json=flow_json,
+                flow_metadata=flow_metadata if flow_metadata is not None else existing_flow_metadata,
             )
+
+            session.expire_all()
+            session.commit()
 
             refreshed_statement = (
                 select(JourneyDraft)
@@ -461,6 +467,18 @@ def create_journey_version_for_user(
         with Session(engine) as session:
             journey_uuid = UUID(journey_id)
             _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+
+            journey_statement = (
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .with_for_update()
+            )
+            journey_result = session.exec(journey_statement)
+            if not journey_result.first():
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
 
             if draft_id:
                 draft_statement = (

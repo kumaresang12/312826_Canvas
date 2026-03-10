@@ -74,6 +74,11 @@ class JourneyUpdateDraftRequest(BaseModel):
         }
 
 
+class JourneyUpdateDraftRequiredRequest(BaseModel):
+    flow_json: dict[str, Any]
+    flow_metadata: dict[str, Any] | None = None
+
+
 class JourneyVersionCreateRequest(BaseModel):
     draft_id: UUID | None = None
 

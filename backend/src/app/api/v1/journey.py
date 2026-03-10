@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
     JourneyUpdateDraftRequest,
+    JourneyUpdateDraftRequiredRequest,
     JourneyVersionCreateRequest,
     JourneyVersionResponse,
 )
@@ -204,7 +205,7 @@ async def api_get_journey_draft(
 @router.put("/{journey_id}/draft", response_model=dict)
 async def api_update_journey_draft(
     journey_id: UUID,
-    request: JourneyUpdateDraftRequest,
+    request: JourneyUpdateDraftRequiredRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Update the active draft for a journey.
@@ -213,12 +214,6 @@ async def api_update_journey_draft(
     """
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        if request.flow_json is None:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="flow_json is required",
-            )
 
         draft = update_journey_draft_for_user(
             journey_id=str(journey_id),
