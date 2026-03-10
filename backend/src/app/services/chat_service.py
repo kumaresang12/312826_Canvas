@@ -884,6 +884,127 @@ def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, s
         logger.error("Failed to append step to journey draft (ex): %s", e, exc_info=True)
         raise
 
+def _buffer_or_forward_handler_sse(sse_event: str, stream_state: dict) -> str | None:
+    """Process handler-emitted SSE and preserve real-time content streaming.
+
+    Content is forwarded immediately for UX responsiveness, while a separate
+    buffer is maintained for end-of-stream dedupe/persistence decisions.
+    """
+    if not isinstance(sse_event, str):
+        return sse_event
+
+    if not sse_event.startswith("data: "):
+        return sse_event
+
+    payload = sse_event[6:].strip()
+
+    # Defer finalization markers until post-format processing completes.
+    if payload == "[DONE]":
+        stream_state["stream_ended"] = False
+        return None
+
+    try:
+        event_obj = json.loads(payload)
+    except Exception:
+        return sse_event
+
+    if not isinstance(event_obj, dict):
+        return sse_event
+
+    event_type = event_obj.get("type")
+    if event_type == "content":
+        content = event_obj.get("content")
+        if isinstance(content, str) and content:
+            stripped = content.lstrip()
+            if stripped.startswith("<field "):
+                # Hidden field payloads are not user-visible assistant prose.
+                return sse_event
+            stream_state["handler_content_buffer"] = stream_state.get("handler_content_buffer", "") + content
+            stream_state["live_content_emitted"] = True
+        return sse_event
+
+    if event_type == "stream_end":
+        stream_state["stream_ended"] = False
+        return None
+
+    return sse_event
+
+
+def _normalize_for_dedupe(text: str) -> str:
+    if not text:
+        return ""
+    return " ".join(text.split()).strip().lower()
+
+
+def _is_duplicate_content(a: str, b: str) -> bool:
+    na = _normalize_for_dedupe(a)
+    nb = _normalize_for_dedupe(b)
+
+    if not na or not nb:
+        return False
+    if na == nb:
+        return True
+
+    longer, shorter = (na, nb) if len(na) >= len(nb) else (nb, na)
+    return len(shorter) >= 40 and shorter in longer
+
+
+def _persist_formatted_assistant_message(
+    *,
+    chat_id: UUID,
+    project_id: UUID | None,
+    tenant_id: str,
+    user_id: str,
+    model_used: str | None,
+    formatted_content: str,
+    raw_message: str,
+    minio_bucket_name: str | None,
+    document_path: str | None,
+    workflow_event: dict | None,
+) -> str | None:
+    """Persist the final formatted assistant message to conversation history."""
+    if not formatted_content or not formatted_content.strip():
+        return None
+
+    try:
+        content_to_log = formatted_content
+        if workflow_event and isinstance(workflow_event, dict):
+            try:
+                payload = _build_execution_payload_from_draft(chat_id, workflow_event)
+                payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
+                content_to_log = (
+                    f"{formatted_content}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+                )
+            except Exception:
+                content_to_log = formatted_content
+
+        token_count = _estimate_token_count(content_to_log)
+        msg_id = log_conversation_message(
+            chat_id=chat_id,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=content_to_log,
+            raw_message=raw_message,
+            role="Assistant",
+            message_type="chat_message",
+            model_used=model_used,
+            token_count=token_count,
+            minio_bucket_name=minio_bucket_name,
+            document_path=document_path,
+        )
+
+        if workflow_event and msg_id:
+            try:
+                update_conversation_system_event(msg_id, {"workflow_step_generation_complete": workflow_event})
+            except Exception:
+                logger.exception("Failed to attach workflow_event to assistant message")
+
+        return msg_id
+    except Exception:
+        logger.exception("Failed to persist formatted assistant message")
+        return None
+
 
 async def stream_and_log_chat_completion(
     message: str,
@@ -1046,6 +1167,8 @@ async def stream_and_log_chat_completion(
         "journey_run_completed_flag": journey_run_completed_flag,
         "journey_building_journey_id": journey_building_journey_id,
         "journey_building_flow": journey_building_flow,
+        "handler_content_buffer": "",
+        "live_content_emitted": False,
         "stream_started": False,
         "needs_handleIH": False,
         "ih_handled": False,
@@ -1090,6 +1213,13 @@ async def stream_and_log_chat_completion(
                 async for line in response.aiter_lines():
                     if line.startswith("data: "):
                         data_str = line[6:]
+
+                        if data_str == "[DONE]":
+                            # Defer stream finalization until post-format handling runs.
+                            _stream_state["needs_handleIH"] = True
+                            _stream_state["stream_ended"] = False
+                            break
+
                         # Parse the JSON
                         # event stream logger
                         
@@ -1097,6 +1227,24 @@ async def stream_and_log_chat_completion(
                             event_data = json.loads(data_str)
                             logger.info(f"\n\n[IH STREAM EVENT]: {event_data}")
                         except Exception:
+                            # Some backends can emit plain-text chunks as SSE data.
+                            plain_chunk = data_str.strip()
+                            if plain_chunk:
+                                if not plain_chunk.lstrip().startswith("<field "):
+                                    _stream_state["chatResponse"] = _stream_state.get("chatResponse", "") + plain_chunk
+                                    _stream_state["handler_content_buffer"] = _stream_state.get("handler_content_buffer", "") + plain_chunk
+                                    _stream_state["live_content_emitted"] = True
+                                yield "data: " + json.dumps({"type": "content", "content": plain_chunk}) + "\n\n"
+                            continue
+
+                        if isinstance(event_data, str):
+                            plain_chunk = event_data.strip()
+                            if plain_chunk:
+                                if not plain_chunk.lstrip().startswith("<field "):
+                                    _stream_state["chatResponse"] = _stream_state.get("chatResponse", "") + plain_chunk
+                                    _stream_state["handler_content_buffer"] = _stream_state.get("handler_content_buffer", "") + plain_chunk
+                                    _stream_state["live_content_emitted"] = True
+                                yield "data: " + json.dumps({"type": "content", "content": plain_chunk}) + "\n\n"
                             continue
 
                         # Only process if this is a chat completion chunk with content
@@ -1124,15 +1272,7 @@ async def stream_and_log_chat_completion(
                                     update_chat_session_title(str(chat_id), journey_title)
                                 metadata_buffer = ""
                         
-                        if data_str == "[DONE]":
-                                if not _stream_state.get("needs_handleIH"):
-                                    if not _stream_state.get("stream_ended"):
-                                        yield "data: [DONE]\n\n"
-                                        _stream_state["stream_ended"] = True
-                                break
-
                         try:
-                            event_data = json.loads(data_str)
                             event_type = event_data.get("type")
                             # update dynamic context
                             _stream_context["model_used"] = model_used
@@ -1141,59 +1281,9 @@ async def stream_and_log_chat_completion(
                                 sse_events, _stream_state = handle_stream_event(event_type, event_data, _stream_state, _stream_context)
                                 if sse_events:
                                     for _ev in sse_events:
-                                        yield _ev
-
-                                    # If handler flagged that IH response processing is needed, run it here (awaitable)
-                                    if _stream_state.get("needs_handleIH"):
-                                        try:
-                                            journey_id, journey_message_id, raw_content = await handleIHResponse(
-                                                chatResponse=_stream_state.get("chatResponse", ""),
-                                                journeyJson=_stream_state.get("journeyJson", ""),
-                                                raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
-                                                chat_id=chat_id,
-                                                project_id=project_id,
-                                                tenant_id=tenant_id,
-                                                user_id=user_id,
-                                                model_used=_stream_state.get("model_used"),
-                                                journey_created_event_received=_stream_state.get("journey_created_event_received", False),
-                                                journey_persisted=_stream_state.get("journey_persisted", False),
-                                                minio_bucket_name=minio_bucket_name,
-                                                document_path=document_path,
-                                                workflow_event=_stream_state.get("workflow_step_generation_complete"),
-                                            )
-
-                                            if raw_content:
-                                                content_length = len(raw_content)
-                                                content_preview = raw_content[:1000]
-                                                logger.debug(
-                                                    "[IH ACCUMULATED CONTENT]: length=%d, preview=%r",
-                                                    content_length,
-                                                    content_preview,
-                                                )
-                                                async for chunk in stream_formatted_response(raw_content):
-                                                    yield "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
-
-                                            if journey_id:
-                                                system_event = {
-                                                    "type": "system_generated",
-                                                    "metadata": {
-                                                        "event": "journey_created",
-                                                        "journey_id": str(journey_id),
-                                                        "message": "Journey created successfully and event sent to browser",
-                                                    },
-                                                }
-                                                # Update the journey message with system_event data
-                                                if journey_message_id:
-                                                    try:
-                                                        update_conversation_system_event(journey_message_id, system_event)
-                                                    except Exception:
-                                                        logger.exception("Failed to update conversation system event")
-
-                                                yield "data: " + json.dumps(system_event) + "\n\n"
-                                        except Exception:
-                                            logger.exception("Error processing IH response after stream_end")
-                                        finally:
-                                            _stream_state.pop("needs_handleIH", None)
+                                        forwarded_event = _buffer_or_forward_handler_sse(_ev, _stream_state)
+                                        if forwarded_event:
+                                            yield forwarded_event
 
                                 # handlers now own event processing; skip legacy handling
                                 continue
@@ -1217,6 +1307,7 @@ async def stream_and_log_chat_completion(
                         chatResponse=_stream_state.get("chatResponse", ""),
                         journeyJson=_stream_state.get("journeyJson", ""),
                         raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
+                        handler_content_fallback=_stream_state.get("handler_content_buffer", ""),
                         chat_id=chat_id,
                         project_id=project_id,
                         tenant_id=tenant_id,
@@ -1237,8 +1328,34 @@ async def stream_and_log_chat_completion(
                             content_length,
                             content_preview,
                         )
+                        formatted_chunks: list[str] = []
                         async for chunk in stream_formatted_response(raw_content):
-                            yield "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+                            formatted_chunks.append(chunk)
+
+                        formatted_text = "".join(formatted_chunks)
+                        should_emit_formatted = True
+                        if _stream_state.get("live_content_emitted"):
+                            should_emit_formatted = not _is_duplicate_content(
+                                formatted_text,
+                                _stream_state.get("handler_content_buffer", ""),
+                            )
+
+                        if should_emit_formatted:
+                            for chunk in formatted_chunks:
+                                yield "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+
+                        _persist_formatted_assistant_message(
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            model_used=_stream_state.get("model_used"),
+                            formatted_content=formatted_text or raw_content,
+                            raw_message=_stream_state.get("raw_journeyJson", ""),
+                            minio_bucket_name=minio_bucket_name,
+                            document_path=document_path,
+                            workflow_event=_stream_state.get("workflow_step_generation_complete"),
+                        )
                     # If a journey was created, emit a system event to the client
                     if journey_id:
                         system_event = {
@@ -1310,6 +1427,7 @@ async def handleIHResponse(
     chatResponse: str,
     journeyJson: str,
     raw_journeyJson: str,
+    handler_content_fallback: str,
     chat_id: UUID,
     project_id: UUID | None,
     tenant_id: str,
@@ -1324,7 +1442,7 @@ async def handleIHResponse(
     """Handle the accumulated response from Integration Hub.
 
     This function processes the chat response and journey JSON,
-    logs them to conversation history, and creates journey if applicable.
+    prepares raw content for formatting, and creates journey if applicable.
 
     Args:
         chatResponse: Accumulated chat message content
@@ -1336,7 +1454,7 @@ async def handleIHResponse(
         model_used: Model used for the response
 
     Returns:
-        Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
+        Tuple of (journey_id, journey_message_id, raw_content)
     """
     journey_id = None
     journey_message_id = None
@@ -1373,48 +1491,12 @@ async def handleIHResponse(
             remaining_content = remaining_content[:actual_start] + remaining_content[end + 3:]
         remaining_content = remaining_content.strip()
 
-        # Log remaining content if any
+        # Keep raw content for downstream formatting and persistence.
         if remaining_content:
-            # Store raw content — caller will stream it through the sanitizer LLM
             raw_content = remaining_content
 
-            try:
-                # If a workflow_event is present, append it as an EXECUTION_PAYLOAD block
-                content_to_log = remaining_content
-                if workflow_event and isinstance(workflow_event, dict):
-                    try:
-                        payload = _build_execution_payload_from_draft(chat_id, workflow_event)
-                        payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
-                        content_to_log = (
-                            f"{remaining_content}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
-                        )
-                    except Exception:
-                        # fallback to original remaining_content if serialization fails
-                        content_to_log = remaining_content
-
-                token_count = _estimate_token_count(content_to_log)
-                msg_id = log_conversation_message(
-                    chat_id=chat_id,
-                    project_id=project_id,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                    message=content_to_log,
-                    raw_message=raw_journeyJson,
-                    role="Assistant",
-                    message_type="chat_message",
-                    model_used=model_used,
-                    token_count=token_count,
-                    minio_bucket_name=minio_bucket_name,
-                    document_path=document_path,
-                )
-                # attach workflow event to this assistant message if available (system_event as well)
-                if workflow_event and msg_id:
-                    try:
-                        update_conversation_system_event(msg_id, {"workflow_step_generation_complete": workflow_event})
-                    except Exception:
-                        logger.exception("Failed to attach workflow_event to assistant message")
-            except Exception:
-                logger.exception("Failed to log assistant chatResponse")
+    if not raw_content and handler_content_fallback and handler_content_fallback.strip():
+        raw_content = handler_content_fallback.strip()
 
     # Process journeyJson - extract and save journey only if journey_created event was received
     # and the journey hasn't already been persisted by `agentic_metadata`.

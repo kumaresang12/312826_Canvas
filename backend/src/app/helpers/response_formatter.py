@@ -3,8 +3,8 @@ Response Formatter
 Reformats accumulated IH assistant output (Markdown / plain text / XML) into a
 clean, well-structured response using the configured LLM backend (LLMClient).
 
-Default output: well-formatted Markdown prose + a contextually redesigned
-<metadata>...</metadata> XML block at the end (if the input contains one).
+Default output: well-formatted Markdown prose + the original
+<metadata>...</metadata> XML block appended unchanged at the end (if present).
 
 Optional HTML output: pass use_html=True to stream_formatted_response to get
 HTML fragment prose + HTML form elements instead.
@@ -35,7 +35,6 @@ logger = logging.getLogger(__name__)
 # System prompts
 # ---------------------------------------------------------------------------
 
-# ── Markdown mode (default) ──────────────────────────────────────────────────
 _MARKDOWN_SYSTEM_PROMPT = """You are a response formatting and enrichment assistant.
 You receive the raw accumulated output from an AI assistant, which may contain plain text,
 Markdown, and optionally a <metadata>...</metadata> XML block at the end.
@@ -49,24 +48,31 @@ Return ONLY the formatted content — no preamble, no explanation, no wrapper co
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 PART 1 — PROSE (Markdown)
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Rewrite the prose/Markdown section into polished, readable Markdown.
+Rewrite the prose/Markdown section into polished, readable Markdown that feels like part of an ongoing chat conversation.
+Keep the tone natural and conversational; do not make it look like a formal report.
 Apply these rules:
   **bold** / __bold__        — keep as **bold**
   *italic* / _italic_        — keep as *italic*
   `inline code`              — keep as `inline code`
   ```lang\ncode\n```         — keep as fenced code block
-  # Heading 1               — render as ## Heading
+  # Heading 1               — render as ### Heading
   ## Heading 2              — render as ### Heading
-  ### Heading 3             — render as #### Heading
+  ### Heading 3             — keep as ### Heading
+  #### / ##### / ######     — keep as-is
   - item / * item           — keep as Markdown list
   1. item                   — keep as numbered list
   > quote                   — keep as blockquote
   ---                       — OMIT — do not output horizontal rules
   plain paragraph           — keep as plain paragraph
 
+Headings are allowed, but NEVER output # or ## headings.
+Any heading you output must be ### or lower, and should be used sparingly so the response still feels conversational.
+Do NOT start the response with a heading. The first non-empty line must be normal prose, a list item, or a bold line.
+If the source begins with a title-like heading, convert it into a plain opening sentence instead of a heading.
+
 STEP / ITEM FORMATTING — when a step, phase, or numbered item has the pattern
   "Title — description..." or "Title: description..." on a single line,
-  reformat it so the title appears as a **bold line** (or sub-heading) and the
+  reformat it so the title appears as a **bold line** (not a heading) and the
   description becomes one or more bullet points on the following line(s):
     WRONG : **Step 1: Client Account Analysis** — Analyze current account status, engagement history, and performance metrics. Produce a comprehensive baseline assessment of account health and opportunity areas.
     RIGHT :
@@ -79,77 +85,20 @@ NEVER soft-wrap prose across multiple lines. Every sentence or clause within a p
 NEVER output any HTML tags in the prose section.
 OMIT any <!-- EXECUTION_PAYLOAD ... --> comment blocks entirely.
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-PART 2 — METADATA XML (if present in input)
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-If the input contains a <metadata>...</metadata> block, you MUST output a redesigned
-version at the very end of your reply, separated from the prose by a blank line.
-
-Rules for redesigning the metadata block:
-  IMMUTABLE — NEVER change these, the frontend depends on exact values:
-    - The <metadata> root tag itself
-    - Every <field name="..."> attribute — the frontend submits this as the form key
-    - Every <field type="..."> attribute
-    - <option> tags: NO value= attribute ever; the text content IS the submitted value and must be
-      preserved character-for-character. DO NOT add a value= attribute. DO NOT change the text.
-    - <button value="..."> attribute — this is the submitted value, never change it
-    - Any class=, data-field-name=, data-field-type= attributes
-
-  YOU SHOULD IMPROVE (make contextually richer, based on the surrounding conversation):
-    - <field label="..."> — rewrite to be more descriptive and user-friendly
-    - <field placeholder="..."> — rewrite to show a realistic, helpful example input
-    - <prompt>...</prompt> inner text — rewrite to a clear, contextual question or instruction
-    - <button label="..."> — improve the display label (NOT the value= attribute)
-    - <button description="..."> — write a short, helpful clarification
-
-  STRUCTURE:
-    - Keep exact XML nesting: <metadata> > <field> > optional <prompt>, <option>*, <button>* children
-    - Do not add or remove <field> elements
-    - Do not add or remove <option> or <button> elements within any field
-    - Keep HIDDEN fields, ConversationTitle fields, and ProjectInit fields entirely as-is
-
-OPTION TAG FORMAT (CRITICAL):
-  CORRECT:   <option>Account expansion and revenue growth</option>
-  WRONG:     <option value="Account expansion and revenue growth">Some other text</option>
-  Options have NO attributes. Text content only. Never add value= or any other attribute.
+NEVER output <metadata>...</metadata> in your response.
+If metadata exists in the original input, it is appended unchanged by the formatter after your prose.
 
 EXAMPLE INPUT:
-  ## Cloud Assessment
   We have analysed your infrastructure.
   - 3 regions identified
   - Cost optimisation potential: 40%
 
-  <metadata>
-  <field name="CloudProvider" type="BUTTON_GROUP" label="Cloud">
-  <button value="AWS" label="AWS" description="Amazon"/>
-  <button value="Azure" label="Azure" description="Microsoft"/>
-  </field>
-  <field name="Region" type="MULTI_SELECT" label="Region"><prompt>Pick regions.</prompt>
-  <option>US East</option>
-  <option>EU West</option>
-  </field>
-  <field name="BudgetRange" type="TEXT" label="Budget" placeholder="Enter budget"><prompt>What is your budget?</prompt></field>
-  </metadata>
-
 EXAMPLE OUTPUT:
-  ## Cloud Infrastructure Assessment
-
-  We have completed a thorough analysis of your infrastructure.
+    We have completed a thorough analysis of your infrastructure.
 
   - **3 regions** identified across your deployment
   - **40% cost optimisation** potential detected
-
-  <metadata>
-  <field name="CloudProvider" type="BUTTON_GROUP" label="Preferred Cloud Provider">
-  <button value="AWS" label="Amazon Web Services" description="Best for workloads already using AWS services"/>
-  <button value="Azure" label="Microsoft Azure" description="Ideal for Microsoft-centric environments"/>
-  </field>
-  <field name="Region" type="MULTI_SELECT" label="Deployment Regions"><prompt>Which regions are in scope for this assessment?</prompt>
-  <option>US East</option>
-  <option>EU West</option>
-  </field>
-  <field name="BudgetRange" type="TEXT" label="Annual Cloud Budget" placeholder="e.g. $500,000"><prompt>What is your approximate annual cloud spend or target budget for this initiative?</prompt></field>
-  </metadata>"""
+"""
 
 #  HTML mode (opt-in via use_html=True)
 _HTML_SYSTEM_PROMPT = """You are a response formatting and enrichment assistant.
@@ -241,6 +190,32 @@ def _is_project_init_metadata(text: str) -> bool:
     return has_name and has_value
 
 
+def _extract_metadata_block(text: str) -> tuple[str, str]:
+    """Return (prose_text, metadata_block) where metadata_block is the first
+    complete <metadata>...</metadata> block found in *text*.
+
+    The metadata block is returned byte-for-byte unchanged so it can be
+    appended directly to the final response.
+
+    Implemented with plain string operations (no regex) to avoid ReDoS.
+    """
+    meta_open = "<metadata>"
+    meta_close = "</metadata>"
+
+    start = text.find(meta_open)
+    if start == -1:
+        return text, ""
+
+    close_start = text.find(meta_close, start)
+    if close_start == -1:
+        return text, ""
+
+    end = close_start + len(meta_close)
+    metadata_block = text[start:end]
+    prose_text = (text[:start] + text[end:]).strip()
+    return prose_text, metadata_block
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -250,14 +225,13 @@ async def stream_formatted_response(raw_text: str, use_html: bool = False):
     content chunks as they stream back so the frontend receives content
     incrementally.
 
-    By default the output is well-formatted **Markdown** prose followed by a
-    contextually redesigned ``<metadata>...</metadata>`` XML block (if one was
-    present in the input).  Pass ``use_html=True`` to receive an HTML fragment
-    with an HTML form instead.
+    By default the output is well-formatted **Markdown** prose followed by the
+    original ``<metadata>...</metadata>`` XML block unchanged (if present in
+    the input). Pass ``use_html=True`` to receive an HTML fragment instead.
 
     If LLMClient is not configured or an error occurs before any chunks arrive,
-    the raw text is yielded as a single fallback chunk so the caller always gets
-    something useful.
+    the raw content is yielded as fallback so the caller always gets something
+    useful.
 
     Args:
         raw_text:  Accumulated IH assistant text (Markdown / plain text / XML).
@@ -274,26 +248,49 @@ async def stream_formatted_response(raw_text: str, use_html: bool = False):
         logger.debug("Input is a ProjectInit acknowledgement - skipping LLM call")
         return
 
+    prose_input = raw_text
+    raw_metadata = ""
+
+    # Metadata passthrough is currently applied only to markdown mode.
+    if not use_html:
+        prose_input, raw_metadata = _extract_metadata_block(raw_text)
+
+        # If this message is metadata-only (non-ProjectInit), return it untouched.
+        if raw_metadata and not prose_input.strip():
+            logger.debug("Input contains only metadata - bypassing LLM and returning metadata as-is")
+            yield raw_metadata
+            return
+
     system_prompt = _HTML_SYSTEM_PROMPT if use_html else _MARKDOWN_SYSTEM_PROMPT
 
     logger.info(
-        "stream_formatted_response: starting LLM formatter (text length=%d, mode=%s, backend=%s, model=%s)",
-        len(raw_text),
+        "stream_formatted_response: starting LLM formatter (text length=%d, has_metadata=%s, mode=%s, backend=%s, model=%s)",
+        len(prose_input),
+        bool(raw_metadata),
         "html" if use_html else "markdown",
         _llm_client.backend,
         _llm_client.model,
     )
 
     if not _llm_client._is_configured():
-        logger.debug("LLMClient not configured — yielding raw text as-is")
-        yield raw_text
+        logger.debug("LLMClient not configured — yielding formatter input as-is")
+        if prose_input:
+            yield prose_input
+        if raw_metadata and not use_html:
+            if prose_input and prose_input.strip():
+                yield "\n\n"
+            yield raw_metadata
         return
 
     chunks_seen = 0
+    emitted_prose = False
     all_chunks: list[str] = []
 
-    meta_buffer: str = ""
-    in_metadata: bool = False
+    # LLM-generated metadata blocks are always discarded. Raw input metadata,
+    # if present, is appended unchanged after prose.
+    discard_llm_metadata = not use_html
+    llm_meta_buffer: str = ""
+    in_llm_metadata: bool = False
 
     def _emit(text: str) -> None:
         all_chunks.append(text)
@@ -302,78 +299,86 @@ async def stream_formatted_response(raw_text: str, use_html: bool = False):
         async for chunk in _llm_client.stream_complete(
             messages=[
                 {"role": "system", "content": system_prompt},
-                {"role": "user", "content": raw_text},
+                {"role": "user", "content": prose_input},
             ]
         ):
             chunks_seen += 1
 
-            if in_metadata:
-                # Accumulate until the closing tag arrives.
-                meta_buffer += chunk
-                if "</metadata>" in meta_buffer:
-                    in_metadata = False
-                    close_end = meta_buffer.index("</metadata>") + len("</metadata>")
-                    complete_block = meta_buffer[:close_end]
-                    remainder = meta_buffer[close_end:]
-                    meta_buffer = ""
-                    _emit(complete_block)
-                    yield complete_block
-                    if remainder:
-                        _emit(remainder)
-                        yield remainder
-                # Skip yielding — the block is not yet complete.
-                continue
+            while chunk:
+                if not discard_llm_metadata:
+                    _emit(chunk)
+                    yield chunk
+                    if chunk.strip():
+                        emitted_prose = True
+                    chunk = ""
+                    continue
 
-            if "<metadata>" in chunk:
-                # Split prose before the opening tag and begin buffering.
-                before, _, after = chunk.partition("<metadata>")
-                if before:
-                    _emit(before)
-                    yield before
-                meta_buffer = "<metadata>" + after
-                if "</metadata>" in meta_buffer:
-                    # Entire block arrived in the same chunk — emit immediately.
-                    close_end = meta_buffer.index("</metadata>") + len("</metadata>")
-                    complete_block = meta_buffer[:close_end]
-                    remainder = meta_buffer[close_end:]
-                    meta_buffer = ""
-                    _emit(complete_block)
-                    yield complete_block
-                    if remainder:
-                        _emit(remainder)
-                        yield remainder
-                else:
-                    in_metadata = True
-                continue
+                if in_llm_metadata:
+                    llm_meta_buffer += chunk
+                    if "</metadata>" in llm_meta_buffer:
+                        in_llm_metadata = False
+                        close_end = llm_meta_buffer.index("</metadata>") + len("</metadata>")
+                        chunk = llm_meta_buffer[close_end:]
+                        llm_meta_buffer = ""
+                        continue
+                    # Still inside metadata; keep discarding.
+                    chunk = ""
+                    continue
 
-            # Normal prose chunk.
-            _emit(chunk)
-            yield chunk
+                if "<metadata>" in chunk:
+                    before, _, after = chunk.partition("<metadata>")
+                    if before:
+                        _emit(before)
+                        yield before
+                        if before.strip():
+                            emitted_prose = True
+                    llm_meta_buffer = "<metadata>" + after
+                    in_llm_metadata = True
+                    chunk = ""
+                    continue
 
-        if meta_buffer:
-            # Malformed output — the LLM never closed the metadata tag.
-            logger.warning("Metadata block was not closed by end of stream; flushing buffer as-is")
-            _emit(meta_buffer)
-            yield meta_buffer
+                # Normal prose chunk.
+                _emit(chunk)
+                yield chunk
+                if chunk.strip():
+                    emitted_prose = True
+                chunk = ""
+
+        if discard_llm_metadata and llm_meta_buffer:
+            logger.warning("LLM emitted an unterminated metadata block; discarding it")
 
         if chunks_seen == 0:
-            logger.warning("Response formatter returned no chunks — yielding raw text as fallback")
-            yield raw_text
-        else:
-            formatted_content = "".join(all_chunks)
-            logger.info(
-                "[LLM FORMATTED CONTENT] chunks=%d, length=%d",
-                chunks_seen,
-                len(formatted_content),
-            )
+            logger.warning("Response formatter returned no chunks — yielding prose as fallback")
+            if prose_input:
+                _emit(prose_input)
+                yield prose_input
+                if prose_input.strip():
+                    emitted_prose = True
 
-            # Log the actual content only at DEBUG level, and consider truncation to avoid huge logs.
-            logger.debug(
-                "[LLM FORMATTED CONTENT BODY] %s",
-                formatted_content,
-            )
+        if raw_metadata and not use_html:
+            if emitted_prose:
+                _emit("\n\n")
+                yield "\n\n"
+            _emit(raw_metadata)
+            yield raw_metadata
+
+        formatted_content = "".join(all_chunks)
+        logger.info(
+            "[LLM FORMATTED CONTENT] chunks=%d, length=%d",
+            chunks_seen,
+            len(formatted_content),
+        )
+        logger.debug(
+            "[LLM FORMATTED CONTENT BODY] %s",
+            formatted_content,
+        )
 
     except Exception:
-        logger.warning("Response formatting failed — yielding raw text unchanged", exc_info=True)
-        if chunks_seen == 0:
-            yield raw_text
+        logger.warning("Response formatting failed — yielding prose and metadata unchanged", exc_info=True)
+        if chunks_seen == 0 and prose_input:
+            yield prose_input
+            emitted_prose = bool(prose_input.strip())
+        if raw_metadata and not use_html:
+            if emitted_prose:
+                yield "\n\n"
+            yield raw_metadata
