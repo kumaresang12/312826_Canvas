@@ -9,7 +9,6 @@ import re
 
 from sqlmodel import Session, select, desc
 
-from app.services.journey_service import create_journey
 from app.db.engine import engine
 from app.db.models import JourneyDraft
 
@@ -219,6 +218,8 @@ def persist_flow_json_and_emit_event(
     service to create a new journey and return the created id.
     """
     try:
+        from app.services.journey_service import create_journey
+
         # Update existing journey by creating a new draft
         if existing_journey_id:
             with Session(engine) as session:
@@ -321,6 +322,8 @@ def persist_flow_json_and_emit_event(
 
 def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: dict) -> UUID:
     """Thin wrapper around `create_journey` that returns a UUID."""
+    from app.services.journey_service import create_journey
+
     journey_dict = create_journey(
         chat_id=str(chat_id),
         flow_json=flow_json,
@@ -345,7 +348,17 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
     if not flow_json:
         flow_json = {"steps": []}
 
+    if isinstance(flow_json, dict) and flow_json.get("$schema") == "workflow-definition":
+        return flow_json
+
+    incoming_title = (
+        title
+        or flow_json.get("workflow_title")
+        or (flow_json.get("workflow") or {}).get("title")
+    )
+
     steps = list(flow_json.get("steps", []) or [])
+    phases_input = list(flow_json.get("phases", []) or [])
 
     # Build phases map from steps' phaseId or phase.phaseId or phaseTitle
     phases_map: dict = {}
@@ -368,6 +381,29 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
                 "title": (s.get("phaseTitle") or (s.get("phase") or {}).get("phaseName") or f"Phase {len(phases_map)+1}"),
                 "order": (phase_num if phase_num is not None else (len(phases_map) + 1)),
             }
+
+    if not steps and phases_input:
+        for p in phases_input:
+            try:
+                phase_num = p.get("phase_index") or p.get("phaseIndex") or p.get("order")
+                try:
+                    phase_num = int(phase_num)
+                except Exception:
+                    phase_num = None
+                pid = p.get("id") or f"phase-{phase_num if phase_num is not None else (len(phases_map) + 1)}"
+                if pid not in phases_map:
+                    phases_map[pid] = {
+                        "id": pid,
+                        "phaseIndex": phase_num if phase_num is not None else (len(phases_map) + 1),
+                        "title": p.get("phase_title") or p.get("title") or f"Phase {len(phases_map)+1}",
+                        "order": phase_num if phase_num is not None else (len(phases_map) + 1),
+                    }
+                    if p.get("phase_desc") is not None:
+                        phases_map[pid]["description"] = p.get("phase_desc")
+                    if p.get("subphases") is not None:
+                        phases_map[pid]["subphases"] = p.get("subphases")
+            except Exception:
+                continue
 
     # Create ordered phases list
     phases = sorted(list(phases_map.values()), key=lambda x: x.get("order", 0))
@@ -471,7 +507,7 @@ def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None
     workflow_def = {
         "$schema": "workflow-definition",
         "version": "1",
-        "workflow": {"id": workflow_id or "workflow-" + str(uuid.uuid4()), "title": title or "Workflow"},
+        "workflow": {"id": workflow_id or "workflow-" + str(uuid.uuid4()), "title": incoming_title or "Workflow"},
         "phases": phases,
         "steps": mapped_steps,
         "execution": execution,
@@ -486,6 +522,7 @@ def append_or_create_draft(
     flow_json: dict | None = None,
     step_obj: dict | None = None,
     insert_index: int | None = None,
+    flow_metadata: dict | None = None,
 ) -> None:
     """Append or merge a step into the latest JourneyDraft for the given journey_id.
 
@@ -572,7 +609,10 @@ def append_or_create_draft(
                 stmt = (
                     select(JourneyDraft)
                     .where(JourneyDraft.journey_id == _jid)
-                    .order_by(desc(JourneyDraft.updated_at))
+                    .order_by(
+                        desc(JourneyDraft.updated_at),
+                        desc(JourneyDraft.draft_id),
+                    )
                 )
                 res = session.exec(stmt)
                 existing = res.first()
@@ -642,7 +682,7 @@ def append_or_create_draft(
                     journey_id=journey_id,
                     project_id=project_id,
                     flow_json=merged_to_store,
-                    flow_metadata={},
+                    flow_metadata=flow_metadata if flow_metadata is not None else {},
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
@@ -678,7 +718,10 @@ def append_or_create_draft(
             stmt = (
                 select(JourneyDraft)
                 .where(JourneyDraft.journey_id == _jid)
-                .order_by(desc(JourneyDraft.updated_at))
+                .order_by(
+                    desc(JourneyDraft.updated_at),
+                    desc(JourneyDraft.draft_id),
+                )
             )
             result = session.exec(stmt)
             draft = result.first()
@@ -849,7 +892,7 @@ def append_or_create_draft(
                     journey_id=UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id,
                     project_id=project_id,
                     flow_json=flow_out_to_store,
-                    flow_metadata={},
+                    flow_metadata=flow_metadata if flow_metadata is not None else {},
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
@@ -883,7 +926,10 @@ def append_or_create_draft(
                     prev_stmt = (
                         select(JourneyDraft)
                         .where(JourneyDraft.journey_id == _jid)
-                        .order_by(desc(JourneyDraft.updated_at))
+                        .order_by(
+                            desc(JourneyDraft.updated_at),
+                            desc(JourneyDraft.draft_id),
+                        )
                     )
                     prev = session.exec(prev_stmt).first()
                     if prev and getattr(prev, "flow_json", None):
@@ -933,7 +979,7 @@ def append_or_create_draft(
                 journey_id=UUID(str(journey_id)) if not isinstance(journey_id, UUID) else journey_id,
                 project_id=project_id,
                 flow_json=new_flow_to_store,
-                flow_metadata={},
+                flow_metadata=flow_metadata if flow_metadata is not None else {},
                 version=1,
                 status="ACTIVE",
                 is_auto_save=True,
