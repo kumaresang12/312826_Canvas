@@ -2,10 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import type { ChatSessionHistoryMessage } from '../api/session-api';
-import {
-  useGetChatSessionById,
-  useGetChatSessionHistory,
-} from '../api/session-api';
+import { useGetChatSessionById, useGetChatSessionHistory } from '../api/session-api';
 import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
 import {
   resetMetadataDetector,
@@ -31,10 +28,7 @@ import {
   type SessionSSECompleteContext,
   type SessionStreamingContext,
 } from './sessionStreaming';
-import {
-  createSessionUploadActions,
-  type SessionUploadContext,
-} from './sessionUpload';
+import { createSessionUploadActions, type SessionUploadContext } from './sessionUpload';
 import { useSSE, type SSEMessage } from './useSSE';
 
 /**
@@ -107,7 +101,7 @@ const PHASE_HEADING_START_PATTERN = /^\*\*Phase\b/i;
 const CONVERSATION_TITLE_FIELD_PATTERN =
   /<field\b[^>]*name="ConversationTitle"[^>]*value="([^"]+)"[^>]*\/?>(?:<\/field>)?/gi;
 
-const ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): string => {
+const _ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): string => {
   let formattedChunk = chunk;
 
   if (BULLET_LINE_START_TOKENS.has(formattedChunk)) {
@@ -144,7 +138,7 @@ const ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): 
   return existingText.endsWith('\n') ? `\n${formattedChunk}` : `\n\n${formattedChunk}`;
 };
 
-const extractConversationTitleValues = (chunk: string): string[] => {
+const _extractConversationTitleValues = (chunk: string): string[] => {
   if (!chunk) return [];
   const titles: string[] = [];
   for (const match of chunk.matchAll(CONVERSATION_TITLE_FIELD_PATTERN)) {
@@ -154,7 +148,7 @@ const extractConversationTitleValues = (chunk: string): string[] => {
   return titles;
 };
 
-const stripConversationTitleFields = (chunk: string): string => {
+const _stripConversationTitleFields = (chunk: string): string => {
   if (!chunk) return chunk;
   return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, '');
 };
@@ -320,14 +314,8 @@ export const useSession = (): UseSessionReturn => {
   const currentSessionIdRef = useRef<string | undefined>(undefined);
   const currentLocationKeyRef = useRef<string>('');
 
-  const {
-    sessionId,
-    journeyId,
-    projectId,
-    initialMessage,
-    initialFiles,
-    locationState,
-  } = getSessionRouteParams(location, params, searchParams);
+  const { sessionId, journeyId, projectId, initialMessage, initialFiles, locationState } =
+    getSessionRouteParams(location, params, searchParams);
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -369,7 +357,7 @@ export const useSession = (): UseSessionReturn => {
     }
   }, []);
 
-  const getChatHistory = getChatSessionHistory;
+  const _getChatHistory = getChatSessionHistory;
 
   // Initialize new session (legacy path - kept for reference)
   const initializeSessionLegacy = useCallback(
@@ -474,7 +462,7 @@ export const useSession = (): UseSessionReturn => {
   );
 
   // Resume existing session (legacy path - kept for reference)
-  const resumeSessionLegacy = useCallback(
+  const _resumeSessionLegacy = useCallback(
     async (sessionIdParam: string) => {
       const currentSession = sessionRef.current;
       const currentStatus = statusRef.current;
@@ -513,8 +501,7 @@ export const useSession = (): UseSessionReturn => {
         try {
           sessionResponse = await getChatSessionById(sessionIdParam);
           if (controller.signal.aborted) return;
-          resolvedProjectId =
-            sessionResponse.project_id ?? locationState?.projectId ?? projectId;
+          resolvedProjectId = sessionResponse.project_id ?? locationState?.projectId ?? projectId;
         } catch {
           // If get-by-id fails (e.g. 404), keep resolvedProjectId from state/params; history may still work
         }
@@ -523,10 +510,7 @@ export const useSession = (): UseSessionReturn => {
         if (controller.signal.aborted) return;
 
         const messages: ChatMessage[] = (historyResponse.messages ?? [])
-          .filter(
-            (msg) =>
-              !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization'
-          )
+          .filter((msg) => !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization')
           .map(historyMessageToChatMessage);
 
         const resumedSession: SessionData = {
@@ -554,7 +538,10 @@ export const useSession = (): UseSessionReturn => {
         // Register metadata forms with LLMFormContext so DynamicFormRenderer can find them
         // (streaming flow does this via metadata-detected; hydration must do it explicitly)
         resumedSession.messages.forEach((msg) => {
-          const metadataParts = msg.parts?.filter((p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata') ?? [];
+          const metadataParts =
+            msg.parts?.filter(
+              (p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata'
+            ) ?? [];
           if (metadataParts.length > 0) {
             window.dispatchEvent(
               new CustomEvent('metadata-detected', {
@@ -629,11 +616,7 @@ export const useSession = (): UseSessionReturn => {
         }
       }
     },
-    [
-      journeyId,
-      projectId,
-      locationState?.projectId,
-    ]
+    [journeyId, projectId, locationState?.projectId]
   );
 
   const initResumeCtx = useMemo(
@@ -654,14 +637,7 @@ export const useSession = (): UseSessionReturn => {
       storeActiveSession,
       storeSessionData,
     }),
-    [
-      cancelRequest,
-      setStatus,
-      setError,
-      setSession,
-      getChatSessionById,
-      getChatSessionHistory,
-    ]
+    [cancelRequest, setStatus, setError, setSession, getChatSessionById, getChatSessionHistory]
   );
 
   const initializeSession = useCallback(
@@ -714,7 +690,8 @@ export const useSession = (): UseSessionReturn => {
       return;
     }
     const journeyTitle =
-      (typeof session.title === 'string' && session.title.trim()) ? session.title.trim()
+      typeof session.title === 'string' && session.title.trim()
+        ? session.title.trim()
         : getConversationTitleFromSessionMessages(session.messages);
     if (journeyTitle != null && journeyTitle !== '') {
       setConversationTitle(journeyTitle);
@@ -896,17 +873,9 @@ export const useSession = (): UseSessionReturn => {
       isFirstStreamRef,
       firstStreamChunksRef,
     }),
-    [
-      handleSSEComplete,
-      processTypingQueue,
-      updateLastUploadingFileMessage,
-      setSession,
-    ]
+    [handleSSEComplete, processTypingQueue, updateLastUploadingFileMessage, setSession]
   );
-  const handleSSEMessage = useMemo(
-    () => createHandleSSEMessage(streamingCtx),
-    [streamingCtx]
-  );
+  const handleSSEMessage = useMemo(() => createHandleSSEMessage(streamingCtx), [streamingCtx]);
 
   const handleSSEError = useCallback(
     (error: Error) => {

@@ -79,6 +79,7 @@ const PhaseNode: React.FC<NodeProps> = ({ data: dataProp }) => {
             role="button"
             tabIndex={0}
             aria-label={`Phase title: ${displayTitle}. Click to edit.`}
+            title={displayTitle || undefined}
           >
             {displayTitle}
           </span>

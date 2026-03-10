@@ -6,6 +6,9 @@ import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
+
+const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
+const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
 import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores';
 import '../styles/FullScreenMarkdownPreview.scss';
@@ -135,6 +138,30 @@ function stripLeadingMarkdownImage(markdown: string): string {
   return markdown.replace(leadingImagePattern, '');
 }
 
+function canLoadImage(url: string, timeoutMs = 5000): Promise<boolean> {
+  if (!url) return Promise.resolve(false);
+
+  return new Promise<boolean>((resolve) => {
+    const image = new Image();
+    let settled = false;
+
+    const finalize = (result: boolean) => {
+      if (settled) return;
+      settled = true;
+      image.onload = null;
+      image.onerror = null;
+      window.clearTimeout(timeoutId);
+      resolve(result);
+    };
+
+    const timeoutId = window.setTimeout(() => finalize(false), timeoutMs);
+
+    image.onload = () => finalize(true);
+    image.onerror = () => finalize(false);
+    image.src = url;
+  });
+}
+
 function resolveStepUuid(
   step: StrategyFlowStep,
   stepUuidByStepKey: Record<string, string>
@@ -259,24 +286,47 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     () => getImageUrlCandidatesFromPreviewResponse(apiMarkdown),
     [apiMarkdown]
   );
-  const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
-  const imageUrl = imageUrlCandidates[imageCandidateIndex] ?? '';
+  const [resolvedImageUrl, setResolvedImageUrl] = useState('');
+
   useEffect(() => {
-    setImageCandidateIndex(0);
-  }, [imageUrlCandidates]);
-  const handleImageError = useCallback(() => {
-    setImageCandidateIndex((prev) => {
-      if (prev < imageUrlCandidates.length - 1) {
-        return prev + 1;
+    let cancelled = false;
+
+    setResolvedImageUrl('');
+
+    if (imageUrlCandidates.length === 0) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const resolveFirstRenderableImage = async () => {
+      for (const candidate of imageUrlCandidates) {
+        const isLoadable = await canLoadImage(candidate);
+        if (cancelled) return;
+        if (isLoadable) {
+          setResolvedImageUrl(candidate);
+          return;
+        }
       }
-      return prev;
-    });
+    };
+
+    void resolveFirstRenderableImage();
+
+    return () => {
+      cancelled = true;
+    };
   }, [imageUrlCandidates]);
+
+  const handleResolvedImageError = useCallback(() => {
+    setResolvedImageUrl('');
+  }, []);
+
+  const hasImageCandidate = imageUrlCandidates.length > 0;
   const renderedMarkdownContent = useMemo(
-    () => (imageUrl ? stripLeadingMarkdownImage(markdownContent) : markdownContent),
-    [imageUrl, markdownContent]
+    () => (hasImageCandidate ? stripLeadingMarkdownImage(markdownContent) : markdownContent),
+    [hasImageCandidate, markdownContent]
   );
-  const shouldRenderTopImage = useMemo(() => Boolean(imageUrl), [imageUrl]);
+  const shouldRenderTopImage = useMemo(() => Boolean(resolvedImageUrl), [resolvedImageUrl]);
 
   // ── Clear content when step changes ───────────────────────────────────────
   useEffect(() => {
@@ -393,21 +443,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     }
   };
 
-  // ── Phase accordion toggle ─────────────────────────────────────────────────
+  // ── Phase accordion: only one phase expanded at a time; click collapses others ─
   const togglePhase = useCallback((phaseId: string) => {
     setExpandedPhaseIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(phaseId)) {
-        next.delete(phaseId);
-      } else {
-        next.add(phaseId);
+      if (prev.has(phaseId) && prev.size === 1) {
+        return new Set<string>();
       }
-      return next;
+      return new Set([phaseId]);
     });
   }, []);
 
-  const handleStepSelect = useCallback((stepId: string) => {
+  const handleStepSelect = useCallback((stepId: string, phaseId: string) => {
     setSelectedStepId(stepId);
+    setExpandedPhaseIds(new Set([phaseId]));
   }, []);
 
   // ── Derived data ───────────────────────────────────────────────────────────
@@ -480,47 +528,39 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
               />
             </svg>
           </span>
-          <button type="button" className="fmp-icon-btn" aria-label="Expand preview">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden
+          <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+            <button
+              type="button"
+              className="app-canvas__view-toggle-pill"
+              role="switch"
+              aria-checked={false}
+              aria-label="Toggle between Preview and Journey"
+              title="Preview (click for Journey)"
+              onClick={onClose}
             >
-              <path
-                d="M10 2H14M14 2V6M14 2L9 7M6 14H2M2 14V10M2 14L7 9"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="fmp-icon-btn"
-            onClick={onClose}
-            aria-label="Close preview"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden
-            >
-              <path
-                d="M12 4L4 12M4 4L12 12"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
+              <span className="app-canvas__view-toggle-track">
+                <span
+                  className="app-canvas__view-toggle-thumb"
+                  style={{
+                    transform: 'translateY(-50%) translateX(0)',
+                  }}
+                >
+                  <img
+                    src={JOURNEY_PREVIEW_ICON}
+                    alt=""
+                    className="app-canvas__view-toggle-thumb-icon"
+                    aria-hidden
+                  />
+                </span>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
+                  <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
+                </span>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right">
+                  <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -539,6 +579,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                   className="fmp-phase-header"
                   onClick={() => togglePhase(phase.id)}
                   aria-expanded={isExpanded}
+                  title={phase.title}
                 >
                   <span className="fmp-phase-title">{phase.title}</span>
                   <svg
@@ -580,7 +621,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                           <button
                             type="button"
                             className={`fmp-step-item${isActive ? ' fmp-step-item--active' : ''}`}
-                            onClick={() => handleStepSelect(step.id)}
+                            onClick={() => handleStepSelect(step.id, step.phaseId)}
                             aria-current={isActive ? 'true' : undefined}
                           >
                             <div className="fmp-step-icon-wrapper">
@@ -693,10 +734,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
               {shouldRenderTopImage && (
                 <div className="mb-4">
                   <img
-                    src={imageUrl}
+                    src={resolvedImageUrl}
                     alt="Visualization Image"
                     loading="eager"
-                    onError={handleImageError}
+                    onError={handleResolvedImageError}
                     style={{ maxWidth: '25%', height: '25%', borderRadius: '8px' }}
                   />
                 </div>

@@ -35,7 +35,7 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
       <Handle type="source" position={Position.Right} id="right" />
       <Handle type="source" position={Position.Bottom} id="bottom" />
       <GitBranchIcon className="journey-flow-diagram__phase-icon" />
-      <span>{label}</span>
+      <span title={label || undefined}>{label}</span>
     </div>
   );
 };
