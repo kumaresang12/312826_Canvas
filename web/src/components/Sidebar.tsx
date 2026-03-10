@@ -64,6 +64,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
       setActiveItem('Marketplace');
     }
+    if (pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist')) {
+      setActiveItem('Worklist');
+    }
   }, [pathname]);
 
   const menuItems = [
@@ -131,6 +134,20 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/dashboard`, { replace: true });
+      }
+    }
+
+    if (itemId === 'Worklist') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-worklist', {
+            detail: { tabId: `worklist-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/worklist`, { replace: true });
       }
     }
   };
