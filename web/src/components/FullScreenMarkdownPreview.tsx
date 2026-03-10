@@ -6,6 +6,9 @@ import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
+
+const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
+const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
 import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores';
 import '../styles/FullScreenMarkdownPreview.scss';
@@ -55,6 +58,108 @@ function getMarkdownFromPreviewResponse(
   if (typeof fromRoot === 'string' && fromRoot.length > 0) return fromRoot;
 
   return '';
+}
+
+function extractImageUrlFromJsonBlob(blob: unknown): string {
+  if (typeof blob !== 'string' || blob.trim().length === 0) return '';
+
+  try {
+    const parsed = JSON.parse(blob) as Record<string, unknown>;
+    const parsedImageUrl = parsed?.image_url;
+    if (typeof parsedImageUrl === 'string' && parsedImageUrl.trim().length > 0) {
+      return parsedImageUrl.trim();
+    }
+  } catch {
+    // Ignore JSON parse errors in output blobs.
+  }
+
+  return '';
+}
+
+function getImageUrlCandidatesFromPreviewResponse(
+  response: VisualizationApiResponse | null | undefined
+): string[] {
+  if (!response || typeof response !== 'object') return [];
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+  const result = raw?.result as Record<string, unknown> | undefined;
+  const resultMetadata = result?.metadata as Record<string, unknown> | undefined;
+  const metadata = raw?.metadata as Record<string, unknown> | undefined;
+
+  const candidates = [
+    extractImageUrlFromJsonBlob(raw?.output),
+    extractImageUrlFromJsonBlob(raw?.step_output),
+    extractImageUrlFromJsonBlob(result?.output),
+    typeof data?.image_url === 'string' ? data.image_url : '',
+    typeof raw?.image_url === 'string' ? raw.image_url : '',
+    typeof result?.image_url === 'string' ? result.image_url : '',
+    typeof resultMetadata?.image_url === 'string' ? resultMetadata.image_url : '',
+    typeof metadata?.image_url === 'string' ? metadata.image_url : '',
+  ];
+
+  const normalized = candidates
+    .map((url) => normalizeImageUrl(url))
+    .filter((url): url is string => Boolean(url));
+
+  return Array.from(new Set(normalized));
+}
+
+function normalizeImageUrl(url: string): string {
+  const trimmed = url.trim();
+  const unwrapped =
+    trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1).trim() : trimmed;
+
+  if (!unwrapped) return '';
+
+  // Repair malformed percent sequences before URI normalization.
+  const percentSanitized = unwrapped.replace(/%(?![0-9a-fA-F]{2})/g, '%25');
+
+  let normalized = percentSanitized;
+  try {
+    normalized = new URL(percentSanitized).toString();
+  } catch {
+    normalized = encodeURI(percentSanitized);
+  }
+
+  // RFC3986-safe normalization to avoid markdown/browser-unsafe chars.
+  return normalized.replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+function stripLeadingMarkdownImage(markdown: string): string {
+  if (!markdown || markdown.trim().length === 0) return markdown;
+
+  const leadingImagePattern =
+    /^\s*(?:!\[[^\]]*\]\(<[^>\n]+>\)|!\[[^\]]*\]\([^)\n]+\)|<img[^>]*>)\s*(?:\r?\n){0,2}/i;
+
+  return markdown.replace(leadingImagePattern, '');
+}
+
+function canLoadImage(url: string, timeoutMs = 5000): Promise<boolean> {
+  if (!url) return Promise.resolve(false);
+
+  return new Promise<boolean>((resolve) => {
+    const image = new Image();
+    let settled = false;
+
+    const finalize = (result: boolean) => {
+      if (settled) return;
+      settled = true;
+      image.onload = null;
+      image.onerror = null;
+      window.clearTimeout(timeoutId);
+      resolve(result);
+    };
+
+    const timeoutId = window.setTimeout(() => finalize(false), timeoutMs);
+
+    image.onload = () => finalize(true);
+    image.onerror = () => finalize(false);
+    image.src = url;
+  });
 }
 
 function resolveStepUuid(
@@ -177,6 +282,51 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
 
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
+  const imageUrlCandidates = useMemo(
+    () => getImageUrlCandidatesFromPreviewResponse(apiMarkdown),
+    [apiMarkdown]
+  );
+  const [resolvedImageUrl, setResolvedImageUrl] = useState('');
+
+  useEffect(() => {
+    let cancelled = false;
+
+    setResolvedImageUrl('');
+
+    if (imageUrlCandidates.length === 0) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const resolveFirstRenderableImage = async () => {
+      for (const candidate of imageUrlCandidates) {
+        const isLoadable = await canLoadImage(candidate);
+        if (cancelled) return;
+        if (isLoadable) {
+          setResolvedImageUrl(candidate);
+          return;
+        }
+      }
+    };
+
+    void resolveFirstRenderableImage();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageUrlCandidates]);
+
+  const handleResolvedImageError = useCallback(() => {
+    setResolvedImageUrl('');
+  }, []);
+
+  const hasImageCandidate = imageUrlCandidates.length > 0;
+  const renderedMarkdownContent = useMemo(
+    () => (hasImageCandidate ? stripLeadingMarkdownImage(markdownContent) : markdownContent),
+    [hasImageCandidate, markdownContent]
+  );
+  const shouldRenderTopImage = useMemo(() => Boolean(resolvedImageUrl), [resolvedImageUrl]);
 
   // ── Clear content when step changes ───────────────────────────────────────
   useEffect(() => {
@@ -293,21 +443,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     }
   };
 
-  // ── Phase accordion toggle ─────────────────────────────────────────────────
+  // ── Phase accordion: only one phase expanded at a time; click collapses others ─
   const togglePhase = useCallback((phaseId: string) => {
     setExpandedPhaseIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(phaseId)) {
-        next.delete(phaseId);
-      } else {
-        next.add(phaseId);
+      if (prev.has(phaseId) && prev.size === 1) {
+        return new Set<string>();
       }
-      return next;
+      return new Set([phaseId]);
     });
   }, []);
 
-  const handleStepSelect = useCallback((stepId: string) => {
+  const handleStepSelect = useCallback((stepId: string, phaseId: string) => {
     setSelectedStepId(stepId);
+    setExpandedPhaseIds(new Set([phaseId]));
   }, []);
 
   // ── Derived data ───────────────────────────────────────────────────────────
@@ -380,47 +528,39 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
               />
             </svg>
           </span>
-          <button type="button" className="fmp-icon-btn" aria-label="Expand preview">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden
+          <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+            <button
+              type="button"
+              className="app-canvas__view-toggle-pill"
+              role="switch"
+              aria-checked={false}
+              aria-label="Toggle between Preview and Journey"
+              title="Preview (click for Journey)"
+              onClick={onClose}
             >
-              <path
-                d="M10 2H14M14 2V6M14 2L9 7M6 14H2M2 14V10M2 14L7 9"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="fmp-icon-btn"
-            onClick={onClose}
-            aria-label="Close preview"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden
-            >
-              <path
-                d="M12 4L4 12M4 4L12 12"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
+              <span className="app-canvas__view-toggle-track">
+                <span
+                  className="app-canvas__view-toggle-thumb"
+                  style={{
+                    transform: 'translateY(-50%) translateX(0)',
+                  }}
+                >
+                  <img
+                    src={JOURNEY_PREVIEW_ICON}
+                    alt=""
+                    className="app-canvas__view-toggle-thumb-icon"
+                    aria-hidden
+                  />
+                </span>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
+                  <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
+                </span>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right">
+                  <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -439,6 +579,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                   className="fmp-phase-header"
                   onClick={() => togglePhase(phase.id)}
                   aria-expanded={isExpanded}
+                  title={phase.title}
                 >
                   <span className="fmp-phase-title">{phase.title}</span>
                   <svg
@@ -480,7 +621,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                           <button
                             type="button"
                             className={`fmp-step-item${isActive ? ' fmp-step-item--active' : ''}`}
-                            onClick={() => handleStepSelect(step.id)}
+                            onClick={() => handleStepSelect(step.id, step.phaseId)}
                             aria-current={isActive ? 'true' : undefined}
                           >
                             <div className="fmp-step-icon-wrapper">
@@ -589,9 +730,25 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
               </div>
             </div>
           ) : (
-            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeSlug]}>
-              {markdownContent}
-            </ReactMarkdown>
+            <>
+              {shouldRenderTopImage && (
+                <div className="mb-4">
+                  <img
+                    src={resolvedImageUrl}
+                    alt="Visualization Image"
+                    loading="eager"
+                    onError={handleResolvedImageError}
+                    style={{ maxWidth: '25%', height: '25%', borderRadius: '8px' }}
+                  />
+                </div>
+              )}
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeSanitize, rehypeSlug]}
+              >
+                {renderedMarkdownContent}
+              </ReactMarkdown>
+            </>
           )}
         </main>
       </div>

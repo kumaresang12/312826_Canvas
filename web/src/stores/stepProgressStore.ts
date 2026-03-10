@@ -4,6 +4,13 @@ import { useShallow } from 'zustand/react/shallow';
 
 const STORAGE_KEY = 'journey-step-progress-current';
 
+/** Input shape for seeding progress from chat session API (journey_step_statuses). */
+export interface JourneyStepStatusForProgress {
+  step_index: number;
+  status: string;
+  step_uuid?: string;
+}
+
 export interface StepProgressStore {
   completedSteps: string[];
   startedSteps: string[];
@@ -11,6 +18,11 @@ export interface StepProgressStore {
   currentStepId: string | null;
   currentStartedStepKey: string | null;
   resetProgress: () => void;
+  /**
+   * Seed step progress from session API journey_step_statuses (e.g. when opening a recent chat).
+   * Maps step_index to step-N keys; sets completedSteps and currentStartedStepKey.
+   */
+  setProgressFromJourneyStepStatuses: (statuses: JourneyStepStatusForProgress[]) => void;
   /** Internal setters used by the event listener. */
   _setCompletedSteps: (fn: (prev: string[]) => string[]) => void;
   _setStartedSteps: (fn: (prev: string[]) => string[]) => void;
@@ -35,6 +47,29 @@ export const useStepProgressStore = create<StepProgressStore>()(
           stepUuidByStepKey: {},
           currentStepId: null,
           currentStartedStepKey: null,
+        }),
+
+      setProgressFromJourneyStepStatuses: (statuses) =>
+        set((s) => {
+          const completedStepKeys = statuses
+            .filter((item) => String(item.status).toLowerCase() === 'completed')
+            .map((item) => `step-${item.step_index}`);
+          const inProgress = statuses.find(
+            (item) => String(item.status).toLowerCase() === 'in_progress'
+          );
+          const startedStepKey = inProgress ? `step-${inProgress.step_index}` : null;
+          const stepUuidByStepKey = { ...s.stepUuidByStepKey };
+          statuses.forEach((item) => {
+            if (item.step_uuid) {
+              stepUuidByStepKey[`step-${item.step_index}`] = item.step_uuid;
+            }
+          });
+          return {
+            completedSteps: completedStepKeys,
+            startedSteps: startedStepKey ? [startedStepKey] : [],
+            stepUuidByStepKey,
+            currentStartedStepKey: startedStepKey,
+          };
         }),
 
       _setCompletedSteps: (fn) => set((s) => ({ completedSteps: fn(s.completedSteps) })),

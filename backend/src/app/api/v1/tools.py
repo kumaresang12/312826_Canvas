@@ -43,7 +43,7 @@ async def generate_ppt(
         artifact_service.validate_chat_session_exists(str(chat_id))
 
         tools_service = ToolsService()
-        ppt_response = await tools_service.generate_ppt(str(project_id) if project_id else None, str(chat_id), tenant_id)
+        ppt_response = await tools_service.generate_ppt(str(project_id) if project_id else None, str(chat_id), tenant_id, _user_id)
         return ppt_response
 
     except ValueError as e:

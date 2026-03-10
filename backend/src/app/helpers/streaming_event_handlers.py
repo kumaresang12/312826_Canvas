@@ -34,6 +34,144 @@ def _make_sse(event: Dict[str, Any]) -> str:
     return f"data: {json.dumps(event)}\n\n"
 
 
+def _extract_journey_id_from_state_or_event(state: Dict, event_data: Dict[str, Any]) -> UUID | None:
+    for candidate in (
+        event_data.get("journey_id"),
+        (event_data.get("metadata") or {}).get("journey_id"),
+        state.get("journey_building_journey_id"),
+    ):
+        if candidate is None:
+            continue
+        try:
+            return UUID(str(candidate))
+        except Exception:
+            continue
+    return None
+
+
+def _extract_step_identifier(event_type: str | None, event_data: Dict[str, Any]) -> str | int | None:
+    for candidate in (
+        event_data.get("step_id"),
+        event_data.get("stepName"),
+        event_data.get("stepIndex"),
+    ):
+        if candidate is not None and str(candidate).strip() != "":
+            return candidate
+
+    if event_type:
+        m = re.search(r"Step\s*[:]?\s*(\d+)", str(event_type), flags=re.IGNORECASE)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def _has_step_hint(event_data: Dict[str, Any]) -> bool:
+    for candidate in (
+        event_data.get("step_id"),
+        event_data.get("stepIndex"),
+        event_data.get("stepName"),
+        event_data.get("step_index"),
+    ):
+        if candidate is None:
+            continue
+        if isinstance(candidate, str) and not candidate.strip():
+            continue
+        return True
+    return False
+
+
+def _matches_step_lifecycle_event(event_name: str, event_data: Dict[str, Any], lifecycle: str) -> bool:
+    name = str(event_name or "").strip().lower()
+    if not name:
+        return False
+
+    # Accept occasional upstream typo for completed events.
+    if lifecycle == "completed" and name.endswith("_complteed"):
+        return True
+
+    if name == f"step_{lifecycle}":
+        return True
+
+    if name.endswith(f"_{lifecycle}"):
+        if "step" in name:
+            return True
+        # Some integrations emit "<id>_started/_completed/_failed" and include
+        # the real step identity in payload fields.
+        if _has_step_hint(event_data):
+            return True
+
+    return False
+
+
+def _persist_journey_execution_status(
+    event_data: Dict[str, Any],
+    state: Dict,
+    context: Dict,
+    status: str,
+) -> UUID | None:
+    update_fn = context.get("update_journey_execution_status")
+    if not callable(update_fn):
+        return None
+
+    try:
+        journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+        chat_id = _to_uuid(context.get("chat_id"))
+        if chat_id is None:
+            return None
+        persisted_journey_id = update_fn(chat_id=chat_id, status=status, journey_id=journey_id)
+        if persisted_journey_id:
+            try:
+                state["journey_building_journey_id"] = str(persisted_journey_id)
+            except Exception:
+                pass
+        return persisted_journey_id
+    except Exception:
+        logger.exception("Failed to persist journey execution status=%s", status)
+        return None
+
+
+def _persist_step_execution_status(
+    event_type: str | None,
+    event_data: Dict[str, Any],
+    state: Dict,
+    context: Dict,
+    status: str,
+) -> UUID | None:
+    update_fn = context.get("update_journey_step_status")
+    if not callable(update_fn):
+        return None
+
+    step_identifier = _extract_step_identifier(event_type, event_data)
+    if step_identifier is None:
+        logger.debug("Could not resolve step identifier for status=%s event=%s", status, event_type)
+        return None
+
+    try:
+        journey_id = _extract_journey_id_from_state_or_event(state, event_data)
+        chat_id = _to_uuid(context.get("chat_id"))
+        if chat_id is None:
+            return None
+        persisted_journey_id = update_fn(
+            chat_id=chat_id,
+            step_identifier=step_identifier,
+            status=status,
+            journey_id=journey_id,
+        )
+        if persisted_journey_id:
+            try:
+                state["journey_building_journey_id"] = str(persisted_journey_id)
+            except Exception:
+                pass
+        return persisted_journey_id
+    except Exception:
+        logger.exception(
+            "Failed to persist step status=%s for step_identifier=%s",
+            status,
+            step_identifier,
+        )
+        return None
+
+
 def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     # stream_start_event = {"type": "stream_start"}
@@ -53,6 +191,7 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
         "metadata": {"event": "journey_run_started", "message": "Journey run has started"},
     }
     events.append(_make_sse(journey_run_started_event))
+    _persist_journey_execution_status(event_data, state, context, status="execution_started")
     return events, state
 
 
@@ -255,7 +394,29 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
         "metadata": {"event": "journey_run_completed", "message": "Journey run has completed"},
     }
     events.append(_make_sse(journey_run_completed_event))
+    _persist_journey_execution_status(event_data, state, context, status="execution_completed")
     # mark stream end as part of run completion
+    state["stream_ended"] = True
+    state["needs_handleIH"] = True
+    return events, state
+
+
+def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    events: List[str] = []
+    content = event_data.get("message") or "Journey run failed."
+    events.append(_make_sse({"type": "content", "content": f"{content}\n\n"}))
+    events.append(
+        _make_sse(
+            {
+                "type": "system_generated",
+                "metadata": {
+                    "event": "journey_run_failed",
+                    "message": "Journey run has failed",
+                },
+            }
+        )
+    )
+    _persist_journey_execution_status(event_data, state, context, status="execution_failed")
     state["stream_ended"] = True
     state["needs_handleIH"] = True
     return events, state
@@ -277,8 +438,21 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
     return events, state
 
 
-def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+def handle_step_completed_visualization(
+    event_data: Dict[str, Any],
+    state: Dict,
+    context: Dict,
+    event_name: str | None = None,
+) -> Tuple[List[str], Dict]:
     events: List[str] = []
+    emitted_completion_event = False
+    _persist_step_execution_status(
+        event_type=event_name or event_data.get("type") or event_data.get("event"),
+        event_data=event_data,
+        state=state,
+        context=context,
+        status="completed",
+    )
     visualization_output = event_data.get("output")
     logger.debug("handle_step_completed_visualization called for step_id=%s", event_data.get("step_id"))
     if visualization_output and isinstance(visualization_output, str):
@@ -329,11 +503,11 @@ def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict,
                     if saved_flag:
                         try:
                             # prefer explicit event type if present (e.g., "Step: 5_completed")
-                            event_name = event_data.get("type") or event_data.get("event") or f"{event_data.get('step_id')}_completed"
+                            resolved_event_name = event_name or event_data.get("type") or event_data.get("event") or f"{event_data.get('step_id')}_completed"
                             created_event = {
                                 "type": "system_generated",
                                 "metadata": {
-                                    "event": event_name,
+                                    "event": resolved_event_name,
                                     "message_id": str(message_id),
                                     "step_uuid": str(uuid_step) if uuid_step is not None else None,
                                     "step_id": event_data.get("step_id"),
@@ -341,6 +515,7 @@ def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict,
                                 },
                             }
                             events.append(_make_sse(created_event))
+                            emitted_completion_event = True
                         except Exception:
                             logger.exception("Failed to create SSE for step visualization")
                     else:
@@ -349,10 +524,35 @@ def handle_step_completed_visualization(event_data: Dict[str, Any], state: Dict,
                     logger.exception("Failed to save visualization for step")
         except Exception:
             logger.exception("Error handling step completed visualization")
+
+    if not emitted_completion_event:
+        try:
+            step_event = event_name or event_data.get("event") or event_data.get("type")
+            step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+            events.append(
+                _make_sse(
+                    {
+                        "type": "system_generated",
+                        "metadata": {
+                            "event": step_event,
+                            "step_id": step_identifier,
+                            "message": f"{step_identifier} completed",
+                        },
+                    }
+                )
+            )
+        except Exception:
+            logger.exception("Failed to emit generic step completion event")
+
     return events, state
 
 
-def handle_step_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+def handle_step_started(
+    event_data: Dict[str, Any],
+    state: Dict,
+    context: Dict,
+    event_name: str | None = None,
+) -> Tuple[List[str], Dict]:
     """Handle a Step:*_started event and forward a lightweight SSE to the frontend.
 
     This will emit a `step_started` SSE event with the step identifier and any
@@ -360,9 +560,18 @@ def handle_step_started(event_data: Dict[str, Any], state: Dict, context: Dict) 
     """
     events: List[str] = []
     try:
+        _persist_step_execution_status(
+            event_type=event_name or event_data.get("type") or event_data.get("event"),
+            event_data=event_data,
+            state=state,
+            context=context,
+            status="started",
+        )
+
         # Prefer a human readable message field if present
         content = event_data.get("message") or event_data.get("content") or ""
-        step_event = event_data.get("event") or event_data.get("type")
+        step_event = event_name or event_data.get("event") or event_data.get("type")
+        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
 
         # Try to resolve a UUID for the step from in-memory journey_building_flow
         step_uuid = None
@@ -404,8 +613,8 @@ def handle_step_started(event_data: Dict[str, Any], state: Dict, context: Dict) 
             "type": "system_generated",
             "metadata": {
                 "event": step_event,
-                "content": f"{event_data.get('step_id')} has started",
-                "step_id": event_data.get("step_id"),
+                "content": f"{step_identifier} has started",
+                "step_id": step_identifier,
                 "step_uuid": step_uuid,
             },
         }
@@ -415,6 +624,42 @@ def handle_step_started(event_data: Dict[str, Any], state: Dict, context: Dict) 
         state["last_step_started"] = step_event
     except Exception:
         logger.exception("Error handling step started event")
+    return events, state
+
+
+def handle_step_failed(
+    event_data: Dict[str, Any],
+    state: Dict,
+    context: Dict,
+    event_name: str | None = None,
+) -> Tuple[List[str], Dict]:
+    events: List[str] = []
+    try:
+        _persist_step_execution_status(
+            event_type=event_name or event_data.get("type") or event_data.get("event"),
+            event_data=event_data,
+            state=state,
+            context=context,
+            status="failed",
+        )
+
+        step_event = event_name or event_data.get("event") or event_data.get("type")
+        content = event_data.get("message") or event_data.get("content") or ""
+        step_identifier = event_data.get("step_id") or _extract_step_identifier(step_event, event_data)
+        events.append(
+            _make_sse(
+                {
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": step_event,
+                        "content": content,
+                        "step_id": step_identifier,
+                    },
+                }
+            )
+        )
+    except Exception:
+        logger.exception("Error handling step failed event")
     return events, state
 
 
@@ -681,14 +926,29 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     Returns a list of SSE event strings to yield and the updated state.
     """
     # route
+    event_name = str(event_type or "").strip()
+    if isinstance(event_data, dict):
+        payload_event = event_data.get("event")
+        metadata = event_data.get("metadata") if isinstance(event_data.get("metadata"), dict) else {}
+        metadata_event = metadata.get("event") if isinstance(metadata, dict) else None
+
+        if event_name.lower() in {"", "system_generated"}:
+            if isinstance(payload_event, str) and payload_event.strip():
+                event_name = payload_event.strip()
+            elif isinstance(metadata_event, str) and metadata_event.strip():
+                event_name = metadata_event.strip()
+
+    event_name_str = str(event_name or "")
+    event_name_lc = event_name_str.lower()
+
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
         from . import streaming_event_handlers  # local import safe
 
-    if event_type == "project_init_response":
+    if event_name_str == "project_init_response":
         return handle_save_project(event_data, state, context)
 
-    if event_type == "journey_run_started":
+    if event_name_str == "journey_run_started":
         return handle_journey_run_started(event_data, state, context)
 
     # allow runtime preference to choose source of journey flow_json
@@ -701,36 +961,43 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     except Exception:
         prefer_agentic = False
 
-    if event_type == "journey_building_context":
+    if event_name_str == "journey_building_context":
         # if prefer agentic metadata, skip journey_building_context processing
         if prefer_agentic:
             return [], state
         return handle_journey_building_context(event_data, state, context)
 
-    if event_type == "agentic_metadata":
+    if event_name_str == "agentic_metadata":
         # if caller explicitly prefers journey_building_context, skip agentic
         if context.get("prefer_agentic_metadata") is False and isinstance(event_data, dict) and event_data.get("prefer_agentic_metadata") is False:
             return [], state
         return handle_agentic_metadata(event_data, state, context)
 
-    if event_type == "journey_run_completed":
+    if event_name_str == "journey_run_completed":
         return handle_journey_run_completed(event_data, state, context)
+
+    if event_name_str == "journey_run_failed":
+        return handle_journey_run_failed(event_data, state, context)
     
-    if event_type == "conversation_title":
+    if event_name_str == "conversation_title":
         return handle_conversation_title(event_data, state, context)
     
-    if event_type == "workflow_step_generation_complete":
+    if event_name_str == "workflow_step_generation_complete":
         return handle_workflow_step_generation_complete(event_data, state, context)
     
-    if event_type == "content":
+    if event_name_str == "content":
         return handle_content_event(event_data, state, context)
 
-    if event_type and event_type.startswith("Step") and event_type.endswith("_started"):
-        return handle_step_started(event_data, state, context)
+    if _matches_step_lifecycle_event(event_name_str, event_data, lifecycle="started"):
+        return handle_step_started(event_data, state, context, event_name=event_name_str)
 
-    # Accept both "Step: X_completed" and "Step X_completed" formats
-    if event_type and event_type.startswith("Step") and event_type.endswith("_completed") and "output" in event_data:
-        return handle_step_completed_visualization(event_data, state, context)
+    # Accept flexible completed variants including "Step: X_completed" and
+    # payload-driven "<step-id>_completed".
+    if _matches_step_lifecycle_event(event_name_str, event_data, lifecycle="completed"):
+        return handle_step_completed_visualization(event_data, state, context, event_name=event_name_str)
+
+    if _matches_step_lifecycle_event(event_name_str, event_data, lifecycle="failed"):
+        return handle_step_failed(event_data, state, context, event_name=event_name_str)
 
     # handle raw chat.completion.chunk objects if present
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":

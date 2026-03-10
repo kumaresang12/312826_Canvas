@@ -9,6 +9,9 @@ class JourneyStatus(str, Enum):
     DRAFT = "DRAFT"
     PUBLISHED = "PUBLISHED"
     ARCHIVED = "ARCHIVED"
+    EXECUTION_STARTED = "execution_started"
+    EXECUTION_COMPLETED = "execution_completed"
+    EXECUTION_FAILED = "execution_failed"
 
 class JourneyResponse(BaseModel):
     journey_id: UUID
@@ -69,6 +72,15 @@ class JourneyUpdateDraftRequest(BaseModel):
                 "flow_metadata": {}
             }
         }
+
+
+class JourneyUpdateDraftRequiredRequest(BaseModel):
+    flow_json: dict[str, Any]
+    flow_metadata: dict[str, Any] | None = None
+
+
+class JourneyVersionCreateRequest(BaseModel):
+    draft_id: UUID | None = None
 
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
