@@ -492,7 +492,7 @@ async def get_chat_history_handler(
             detail=f"Conversation history retrieval failed: {exc!s}",
         ) from exc
  
-@router.post("/custom", status_code=status.HTTP_201_CREATED)
+@router.post("/{chat_id}/custom", status_code=status.HTTP_201_CREATED)
 async def add_custom_message(
     chat_id: UUID,
     payload: ChatStreamRequest,
@@ -509,7 +509,7 @@ async def add_custom_message(
         payload: ChatStreamRequest with message field
         credentials: Authorization bearer token
     Returns:
-        201 Created if the message was successfully logged  
+        201 Created if the message was successfully logged
     """
     try:
         # Extract and validate access token
