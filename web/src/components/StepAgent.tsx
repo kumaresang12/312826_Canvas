@@ -48,6 +48,8 @@ type AgentViewModel = {
   configureOutputs: ConfigureItem[];
 };
 
+const DEFAULT_TOOL_LABEL = 'Genwizard';
+
 const getString = (value: unknown) =>
   typeof value === 'string' && value.trim().length > 0 ? value : undefined;
 const getStringArray = (value: unknown) =>
@@ -80,6 +82,39 @@ const getConfigureItems = (value: unknown): ConfigureItem[] => {
       return { title, description, options };
     })
     .filter((entry): entry is ConfigureItem => Boolean(entry));
+};
+
+const getToolNameFromAgentMatches = (value: unknown): string | undefined => {
+  const resolveFromRecord = (record: Record<string, unknown>) => {
+    const toolMetadata = record.toolMetadata;
+    if (!toolMetadata || typeof toolMetadata !== 'object') return undefined;
+    return getString((toolMetadata as Record<string, unknown>).tool_name);
+  };
+
+  if (typeof value === 'string') {
+    const normalized = value.trim();
+    if (!normalized) return undefined;
+    try {
+      const parsed = JSON.parse(normalized);
+      if (!parsed || typeof parsed !== 'object') return undefined;
+      return resolveFromRecord(parsed as Record<string, unknown>);
+    } catch {
+      return undefined;
+    }
+  }
+
+  if (value && typeof value === 'object') {
+    return resolveFromRecord(value as Record<string, unknown>);
+  }
+
+  return undefined;
+};
+
+const getToolDisplayName = (toolName: string | undefined): string | undefined => {
+  if (!toolName) return undefined;
+  const normalized = toolName.trim();
+  if (!normalized) return undefined;
+  return normalized.toLowerCase().startsWith('mcp:') ? normalized : `mcp: ${normalized}`;
 };
 
 const buildAgentViewModel = (agentMeta: Record<string, unknown>): AgentViewModel => {
@@ -196,7 +231,16 @@ const AgentCard: FC<{
   isSelected: boolean;
   isMapped?: boolean;
   isPending?: boolean;
-}> = ({ model, onOpen, onMap, isSelected, isMapped = false, isPending = false }) => {
+  toolName?: string;
+}> = ({
+  model,
+  onOpen,
+  onMap,
+  isSelected,
+  isMapped = false,
+  isPending = false,
+  toolName = DEFAULT_TOOL_LABEL,
+}) => {
   const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
@@ -235,14 +279,15 @@ const AgentCard: FC<{
                 </p>
               </div>
               <div className="flex items-center gap-spacing-sm sm:shrink-0">
-                <div className="flex h-10 w-24 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-2">
+                <div className="flex h-10 min-w-0 w-fit max-w-[12rem] items-center gap-2 rounded border border-zinc-200 bg-bg-default px-2">
                   <img src={cpuChipIcon} alt="" width="16" height="16" aria-hidden="true" />
                   <Typography
                     variant="body-sm"
                     as="span"
-                    className="text-zinc-500 text-xs font-normal font-['Inter'] leading-5"
+                    title={toolName}
+                    className="block truncate text-zinc-500 text-xs font-normal font-['Inter'] leading-5"
                   >
-                    Genwizard
+                    {toolName}
                   </Typography>
                 </div>
                 <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
@@ -395,10 +440,11 @@ const AgentDetailsHeader: FC<{
   </div>
 );
 
-const AgentSummaryCard: FC<{ model: AgentViewModel; onMapAgent?: () => void }> = ({
-  model,
-  onMapAgent,
-}) => (
+const AgentSummaryCard: FC<{
+  model: AgentViewModel;
+  onMapAgent?: () => void;
+  toolName?: string;
+}> = ({ model, onMapAgent, toolName = DEFAULT_TOOL_LABEL }) => (
   <div className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between sm:gap-spacing-md">
       <div className="flex items-start gap-spacing-sm">
@@ -412,14 +458,15 @@ const AgentSummaryCard: FC<{ model: AgentViewModel; onMapAgent?: () => void }> =
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-spacing-sm sm:shrink-0">
-        <div className="flex h-10 w-24 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-2">
+        <div className="flex h-10 min-w-0 w-fit max-w-[12rem] items-center gap-2 rounded border border-zinc-200 bg-bg-default px-2">
           <img src={cpuChipIcon} alt="" width="16" height="16" aria-hidden="true" />
           <Typography
             variant="body-sm"
             as="span"
-            className="text-zinc-500 text-xs font-normal font-['Inter'] leading-5"
+            title={toolName}
+            className="block truncate text-zinc-500 text-xs font-normal font-['Inter'] leading-5"
           >
-            Genwizard
+            {toolName}
           </Typography>
         </div>
         <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
@@ -613,11 +660,12 @@ const AgentDetails: FC<{
   onUse?: () => void;
   headerTitle?: string;
   headerSubtitle?: string;
-}> = ({ model, activeTab, onClose, onTabChange, onUse, headerTitle, headerSubtitle }) => (
+  toolName?: string;
+}> = ({ model, activeTab, onClose, onTabChange, onUse, headerTitle, headerSubtitle, toolName }) => (
   <div className="rounded-md border border-border-default bg-bg-elevated shadow-sm">
     <AgentDetailsHeader onClose={onClose} title={headerTitle} subtitle={headerSubtitle} />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
-      <AgentSummaryCard model={model} onMapAgent={onUse} />
+      <AgentSummaryCard model={model} onMapAgent={onUse} toolName={toolName} />
       <div className="mt-spacing-md">
         <AgentTabs activeTab={activeTab} onChange={onTabChange} />
         {activeTab === 'profile' ? (
@@ -736,6 +784,9 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
     () => (agent ? buildAgentViewModel(agent as Record<string, unknown>) : null),
     [agent]
   );
+  const toolDisplayName = getToolDisplayName(
+    getToolNameFromAgentMatches((step as Record<string, unknown> | undefined)?.agent_matches)
+  );
 
   // Note: mapping to document is handled by StepsList via pending selection; no direct document updates here.
 
@@ -777,6 +828,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
       <AgentDetails
         model={selectedSimilarAgent ?? model}
         activeTab={activeTab}
+        toolName={selectedSimilarAgent ? undefined : toolDisplayName}
         onClose={() => {
           setIsDetailOpen(false);
           setSelectedSimilarAgent(null);
@@ -811,6 +863,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
     <div className="space-y-spacing-md">
       <AgentCard
         model={model}
+        toolName={toolDisplayName}
         onOpen={() => {
           setSelectedSimilarAgent(null);
           setIsDetailOpen(true);

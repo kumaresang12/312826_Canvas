@@ -135,6 +135,30 @@ function stripLeadingMarkdownImage(markdown: string): string {
   return markdown.replace(leadingImagePattern, '');
 }
 
+function canLoadImage(url: string, timeoutMs = 5000): Promise<boolean> {
+  if (!url) return Promise.resolve(false);
+
+  return new Promise<boolean>((resolve) => {
+    const image = new Image();
+    let settled = false;
+
+    const finalize = (result: boolean) => {
+      if (settled) return;
+      settled = true;
+      image.onload = null;
+      image.onerror = null;
+      window.clearTimeout(timeoutId);
+      resolve(result);
+    };
+
+    const timeoutId = window.setTimeout(() => finalize(false), timeoutMs);
+
+    image.onload = () => finalize(true);
+    image.onerror = () => finalize(false);
+    image.src = url;
+  });
+}
+
 function resolveStepUuid(
   step: StrategyFlowStep,
   stepUuidByStepKey: Record<string, string>
@@ -259,24 +283,47 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     () => getImageUrlCandidatesFromPreviewResponse(apiMarkdown),
     [apiMarkdown]
   );
-  const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
-  const imageUrl = imageUrlCandidates[imageCandidateIndex] ?? '';
+  const [resolvedImageUrl, setResolvedImageUrl] = useState('');
+
   useEffect(() => {
-    setImageCandidateIndex(0);
-  }, [imageUrlCandidates]);
-  const handleImageError = useCallback(() => {
-    setImageCandidateIndex((prev) => {
-      if (prev < imageUrlCandidates.length - 1) {
-        return prev + 1;
+    let cancelled = false;
+
+    setResolvedImageUrl('');
+
+    if (imageUrlCandidates.length === 0) {
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const resolveFirstRenderableImage = async () => {
+      for (const candidate of imageUrlCandidates) {
+        const isLoadable = await canLoadImage(candidate);
+        if (cancelled) return;
+        if (isLoadable) {
+          setResolvedImageUrl(candidate);
+          return;
+        }
       }
-      return prev;
-    });
+    };
+
+    void resolveFirstRenderableImage();
+
+    return () => {
+      cancelled = true;
+    };
   }, [imageUrlCandidates]);
+
+  const handleResolvedImageError = useCallback(() => {
+    setResolvedImageUrl('');
+  }, []);
+
+  const hasImageCandidate = imageUrlCandidates.length > 0;
   const renderedMarkdownContent = useMemo(
-    () => (imageUrl ? stripLeadingMarkdownImage(markdownContent) : markdownContent),
-    [imageUrl, markdownContent]
+    () => (hasImageCandidate ? stripLeadingMarkdownImage(markdownContent) : markdownContent),
+    [hasImageCandidate, markdownContent]
   );
-  const shouldRenderTopImage = useMemo(() => Boolean(imageUrl), [imageUrl]);
+  const shouldRenderTopImage = useMemo(() => Boolean(resolvedImageUrl), [resolvedImageUrl]);
 
   // ── Clear content when step changes ───────────────────────────────────────
   useEffect(() => {
@@ -693,10 +740,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
               {shouldRenderTopImage && (
                 <div className="mb-4">
                   <img
-                    src={imageUrl}
+                    src={resolvedImageUrl}
                     alt="Visualization Image"
                     loading="eager"
-                    onError={handleImageError}
+                    onError={handleResolvedImageError}
                     style={{ maxWidth: '25%', height: '25%', borderRadius: '8px' }}
                   />
                 </div>
