@@ -60,6 +60,84 @@ function getMarkdownFromPreviewResponse(
   return '';
 }
 
+function extractImageUrlFromJsonBlob(blob: unknown): string {
+  if (typeof blob !== 'string' || blob.trim().length === 0) return '';
+
+  try {
+    const parsed = JSON.parse(blob) as Record<string, unknown>;
+    const parsedImageUrl = parsed?.image_url;
+    if (typeof parsedImageUrl === 'string' && parsedImageUrl.trim().length > 0) {
+      return parsedImageUrl.trim();
+    }
+  } catch {
+    // Ignore JSON parse errors in output blobs.
+  }
+
+  return '';
+}
+
+function getImageUrlCandidatesFromPreviewResponse(
+  response: VisualizationApiResponse | null | undefined
+): string[] {
+  if (!response || typeof response !== 'object') return [];
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+  const result = raw?.result as Record<string, unknown> | undefined;
+  const resultMetadata = result?.metadata as Record<string, unknown> | undefined;
+  const metadata = raw?.metadata as Record<string, unknown> | undefined;
+
+  const candidates = [
+    extractImageUrlFromJsonBlob(raw?.output),
+    extractImageUrlFromJsonBlob(raw?.step_output),
+    extractImageUrlFromJsonBlob(result?.output),
+    typeof data?.image_url === 'string' ? data.image_url : '',
+    typeof raw?.image_url === 'string' ? raw.image_url : '',
+    typeof result?.image_url === 'string' ? result.image_url : '',
+    typeof resultMetadata?.image_url === 'string' ? resultMetadata.image_url : '',
+    typeof metadata?.image_url === 'string' ? metadata.image_url : '',
+  ];
+
+  const normalized = candidates
+    .map((url) => normalizeImageUrl(url))
+    .filter((url): url is string => Boolean(url));
+
+  return Array.from(new Set(normalized));
+}
+
+function normalizeImageUrl(url: string): string {
+  const trimmed = url.trim();
+  const unwrapped =
+    trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1).trim() : trimmed;
+
+  if (!unwrapped) return '';
+
+  // Repair malformed percent sequences before URI normalization.
+  const percentSanitized = unwrapped.replace(/%(?![0-9a-fA-F]{2})/g, '%25');
+
+  let normalized = percentSanitized;
+  try {
+    normalized = new URL(percentSanitized).toString();
+  } catch {
+    normalized = encodeURI(percentSanitized);
+  }
+
+  // RFC3986-safe normalization to avoid markdown/browser-unsafe chars.
+  return normalized.replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+function stripLeadingMarkdownImage(markdown: string): string {
+  if (!markdown || markdown.trim().length === 0) return markdown;
+
+  const leadingImagePattern =
+    /^\s*(?:!\[[^\]]*\]\(<[^>\n]+>\)|!\[[^\]]*\]\([^)\n]+\)|<img[^>]*>)\s*(?:\r?\n){0,2}/i;
+
+  return markdown.replace(leadingImagePattern, '');
+}
+
 function resolveStepUuid(
   step: StrategyFlowStep,
   stepUuidByStepKey: Record<string, string>
@@ -180,6 +258,28 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
 
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
+  const imageUrlCandidates = useMemo(
+    () => getImageUrlCandidatesFromPreviewResponse(apiMarkdown),
+    [apiMarkdown]
+  );
+  const [imageCandidateIndex, setImageCandidateIndex] = useState(0);
+  const imageUrl = imageUrlCandidates[imageCandidateIndex] ?? '';
+  useEffect(() => {
+    setImageCandidateIndex(0);
+  }, [imageUrlCandidates]);
+  const handleImageError = useCallback(() => {
+    setImageCandidateIndex((prev) => {
+      if (prev < imageUrlCandidates.length - 1) {
+        return prev + 1;
+      }
+      return prev;
+    });
+  }, [imageUrlCandidates]);
+  const renderedMarkdownContent = useMemo(
+    () => (imageUrl ? stripLeadingMarkdownImage(markdownContent) : markdownContent),
+    [imageUrl, markdownContent]
+  );
+  const shouldRenderTopImage = useMemo(() => Boolean(imageUrl), [imageUrl]);
 
   // ── Clear content when step changes ───────────────────────────────────────
   useEffect(() => {
@@ -583,9 +683,25 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
               </div>
             </div>
           ) : (
-            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeSlug]}>
-              {markdownContent}
-            </ReactMarkdown>
+            <>
+              {shouldRenderTopImage && (
+                <div className="mb-4">
+                  <img
+                    src={imageUrl}
+                    alt="Visualization Image"
+                    loading="eager"
+                    onError={handleImageError}
+                    style={{ maxWidth: '25%', height: '25%', borderRadius: '8px' }}
+                  />
+                </div>
+              )}
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeSanitize, rehypeSlug]}
+              >
+                {renderedMarkdownContent}
+              </ReactMarkdown>
+            </>
           )}
         </main>
       </div>
