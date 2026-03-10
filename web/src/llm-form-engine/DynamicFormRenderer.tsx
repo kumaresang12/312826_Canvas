@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
+import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../events/chatEvents';
 
 import { validateRequiredFields, type ValidationErrors } from './formValidation';
 import { useLLMForm } from './LLMFormContext';
@@ -242,7 +243,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
             onGeneratePPTFailed?.();
             return;
           }
-          window.dispatchEvent(new CustomEvent('assistant-thinking-start'));
+          emitAssistantThinkingStart(chatSessionId);
           try {
             const params = new URLSearchParams();
             params.set('chat_id', chatSessionId);
@@ -272,7 +273,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           } catch {
             onGeneratePPTFailed?.();
           } finally {
-            window.dispatchEvent(new CustomEvent('assistant-thinking-stop'));
+            emitAssistantThinkingStop(chatSessionId);
           }
         };
 

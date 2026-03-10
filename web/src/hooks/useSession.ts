@@ -14,6 +14,7 @@ import type { FormMetadata } from '../llm-form-engine/types';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useConversationTitleStore } from '../stores/conversationTitleStore';
 import { useStrategyFlowStore } from '../stores/strategyFlowStore';
+import { useChatSessionRuntimeStore } from '../stores/useChatSessionRuntimeStore';
 import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import { processStreamedJSON } from '../utils/streamDecoder';
@@ -91,6 +92,7 @@ export interface ChatMessage {
 
 interface UseSessionOptions {
   activeChatId?: string;
+  isPrimary?: boolean;
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -259,6 +261,8 @@ export const useSession = (
     typeof activeChatIdOrOptions === 'string'
       ? activeChatIdOrOptions
       : activeChatIdOrOptions?.activeChatId;
+  const isPrimarySession =
+    typeof activeChatIdOrOptions === 'string' ? true : (activeChatIdOrOptions?.isPrimary ?? true);
   const params = useParams<{
     sessionId?: string;
     journeyId?: string;
@@ -273,8 +277,16 @@ export const useSession = (
   const [session, setSession] = useState<SessionData | null>(null);
   const [status, setStatus] = useState<SessionStatus>('idle');
   const [error, setError] = useState<Error | null>(null);
-  const [_isUploadStreaming, setIsUploadStreaming] = useState(false);
+  const [isUploadStreaming, setIsUploadStreaming] = useState(false);
   const [activeStreams, setActiveStreams] = useState(0);
+  const ensureChatRuntime = useChatSessionRuntimeStore((s) => s.ensureRuntime);
+  const runtimeByChatId = useChatSessionRuntimeStore((s) => s.runtimeByChatId);
+  const setChatRuntimeActiveStreams = useChatSessionRuntimeStore((s) => s.setActiveStreams);
+  const setChatRuntimeUploadStreaming = useChatSessionRuntimeStore((s) => s.setUploadStreaming);
+  const setChatRuntimeControllerOwner = useChatSessionRuntimeStore(
+    (s) => s.setStreamControllerOwner
+  );
+  const clearChatRuntimeIfOwner = useChatSessionRuntimeStore((s) => s.clearRuntimeIfOwner);
 
   const [isOnline, setIsOnline] = useState(navigator.onLine);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -312,6 +324,10 @@ export const useSession = (
   const isFirstStreamRef = useRef<boolean>(true);
   /** Accumulate all chunks for the first stream */
   const firstStreamChunksRef = useRef<string[]>([]);
+  const workerInstanceIdRef = useRef<string>(
+    `worker-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
+  );
+  const lastHandledStopRequestRef = useRef<number>(0);
   /** Refs for resume/init so main effect does not depend on them (avoids cleanup aborting history fetch) */
   const resumeSessionRef = useRef<(id: string) => Promise<void>>(() => Promise.resolve());
   const initializeSessionRef = useRef<() => Promise<void>>(() => Promise.resolve());
@@ -602,7 +618,11 @@ export const useSession = (
           if (metadataParts.length > 0) {
             window.dispatchEvent(
               new CustomEvent('metadata-detected', {
-                detail: { messageId: msg.id, metadata: metadataParts.map((p) => p.value) },
+                detail: {
+                  messageId: msg.id,
+                  metadata: metadataParts.map((p) => p.value),
+                  chatSessionId: resumedSession.sessionId,
+                },
               })
             );
           }
@@ -614,8 +634,14 @@ export const useSession = (
           if (ev && typeof ev === 'object') {
             Object.values(ev).forEach((payload) => {
               if (payload != null && typeof payload === 'object') {
-                console.log('llm-system-event', payload);
-                window.dispatchEvent(new CustomEvent('llm-system-event', { detail: payload }));
+                window.dispatchEvent(
+                  new CustomEvent('llm-system-event', {
+                    detail: {
+                      ...payload,
+                      chatSessionId: resumedSession.sessionId,
+                    },
+                  })
+                );
               }
             });
           }
@@ -731,17 +757,32 @@ export const useSession = (
 
   // Keep Zustand canvas session store in sync with current session (e.g. after streaming updates journeyId)
   useEffect(() => {
+    if (!isPrimarySession) return;
     if (!session) return;
     useCanvasSessionStore.getState().setSessionIds({
       projectId: session.projectId ?? null,
       chatId: session.sessionId,
       journeyId: session.journeyId ?? null,
     });
-  }, [session?.sessionId, session?.projectId, session?.journeyId]);
+  }, [session?.sessionId, session?.projectId, session?.journeyId, isPrimarySession]);
+
+  // Mirror stream runtime per chat so tab switches can restore loader/stream counters by chatSessionId.
+  useEffect(() => {
+    if (!session?.sessionId) return;
+    ensureChatRuntime(session.sessionId);
+    setChatRuntimeActiveStreams(session.sessionId, activeStreams);
+  }, [session?.sessionId, activeStreams, ensureChatRuntime, setChatRuntimeActiveStreams]);
+
+  useEffect(() => {
+    if (!session?.sessionId) return;
+    ensureChatRuntime(session.sessionId);
+    setChatRuntimeUploadStreaming(session.sessionId, isUploadStreaming);
+  }, [session?.sessionId, isUploadStreaming, ensureChatRuntime, setChatRuntimeUploadStreaming]);
 
   // Sync journey_title into store for app-canvas__doc-tab-title: prefer session.title (API), then ConversationTitle from messages.
   // Do not overwrite with null when session exists (stream may have set title before message with metadata was appended).
   useEffect(() => {
+    if (!isPrimarySession) return;
     const setConversationTitle = useConversationTitleStore.getState().setConversationTitle;
     if (!session) {
       setConversationTitle(null);
@@ -755,7 +796,7 @@ export const useSession = (
       setConversationTitle(journeyTitle);
     }
     // When journeyTitle is null/empty but session exists, leave existing store value (set by stream) unchanged
-  }, [session?.sessionId, session?.title, session?.messages]);
+  }, [session?.sessionId, session?.title, session?.messages, isPrimarySession]);
 
   // Debounced persistence function for streaming updates
   // Persists session to localStorage with a delay to avoid blocking UI during streaming
@@ -922,6 +963,7 @@ export const useSession = (
                 detail: {
                   messageId: streamingMessageIdRef.current,
                   metadata: [meta],
+                  chatSessionId: session.sessionId,
                 },
               })
             );
@@ -1044,6 +1086,7 @@ export const useSession = (
                 detail: {
                   messageId,
                   metadata: result.detectedMetadata,
+                  chatSessionId: session.sessionId,
                 },
               })
             );
@@ -1401,6 +1444,16 @@ export const useSession = (
       // CONTENT STREAM
       // CONTENT STREAM
       if (sseMessage.type === 'content' && sseMessage.content) {
+        // Ignore late chunks after stream completion has started.
+        if (streamCompletionInProgressRef.current || streamEndedRef.current) {
+          return;
+        }
+
+        // Drop orphan chunks that arrive after stream ownership has been cleared.
+        if (!streamingMessageIdRef.current) {
+          return;
+        }
+
         // 🔥 CRITICAL: For first stream, accumulate all chunks without rendering
         if (isFirstStreamRef.current) {
           firstStreamChunksRef.current.push(sseMessage.content);
@@ -1513,6 +1566,7 @@ export const useSession = (
                 detail: {
                   messageId: streamingMessageIdRef.current,
                   metadata: [meta],
+                  chatSessionId: session.sessionId,
                 },
               })
             );
@@ -1600,6 +1654,66 @@ export const useSession = (
     enabled: !!session?.sessionId,
   });
 
+  // Register stream controller ownership for this chat worker while mounted.
+  useEffect(() => {
+    const chatId = session?.sessionId;
+    if (!chatId) return;
+
+    ensureChatRuntime(chatId);
+    setChatRuntimeControllerOwner(chatId, workerInstanceIdRef.current);
+
+    return () => {
+      const runtime = useChatSessionRuntimeStore.getState().runtimeByChatId[chatId];
+      if (runtime?.streamControllerOwnerId === workerInstanceIdRef.current) {
+        setChatRuntimeControllerOwner(chatId, null);
+      }
+      // Worker unmount means chat is no longer active in this session lifecycle.
+      clearChatRuntimeIfOwner(chatId, workerInstanceIdRef.current);
+    };
+  }, [
+    session?.sessionId,
+    ensureChatRuntime,
+    setChatRuntimeControllerOwner,
+    clearChatRuntimeIfOwner,
+  ]);
+
+  const stopRequestVersionForSession = session?.sessionId
+    ? (runtimeByChatId[session.sessionId]?.stopRequestVersion ?? 0)
+    : 0;
+
+  // Consume explicit stop requests for this chat only when this worker owns the controller.
+  useEffect(() => {
+    const chatId = session?.sessionId;
+    if (!chatId) return;
+    if (stopRequestVersionForSession === 0) return;
+    if (lastHandledStopRequestRef.current === stopRequestVersionForSession) return;
+
+    const runtime = useChatSessionRuntimeStore.getState().runtimeByChatId[chatId];
+    if (runtime?.streamControllerOwnerId !== workerInstanceIdRef.current) {
+      return;
+    }
+
+    lastHandledStopRequestRef.current = stopRequestVersionForSession;
+    stopStream();
+    streamingMessageIdRef.current = null;
+    typingQueueRef.current = [];
+    isTypingRef.current = false;
+    streamingBufferRef.current = '';
+    streamingContentRef.current = '';
+    streamingPartsRef.current = [];
+    firstStreamChunksRef.current = [];
+    isFirstStreamRef.current = true;
+    isInsideJsonBlockRef.current = false;
+    streamCompletionInProgressRef.current = false;
+    streamEndedRef.current = false;
+    if (metadataDetectorRef.current) {
+      resetMetadataDetector(metadataDetectorRef.current);
+      metadataDetectorRef.current = null;
+    }
+    setActiveStreams(0);
+    setIsUploadStreaming(false);
+  }, [stopRequestVersionForSession, stopStream, session?.sessionId]);
+
   // Enhanced sendMessage that actually starts the stream
   const sendMessageWithStream = useCallback(
     async (content: string) => {
@@ -1652,6 +1766,9 @@ export const useSession = (
 
       // Start SSE stream (only if session exists)
       if (session?.sessionId) {
+        streamCompletionInProgressRef.current = false;
+        streamEndedRef.current = false;
+        firstStreamChunksRef.current = [];
         setActiveStreams((prev) => prev + 1);
         startStream(content.trim());
       }
@@ -1685,6 +1802,8 @@ export const useSession = (
       }
       isInsideJsonBlockRef.current = false;
       streamEndedRef.current = false;
+      streamCompletionInProgressRef.current = false;
+      firstStreamChunksRef.current = [];
       streamingMessageIdRef.current = assistantMessageId;
       typingQueueRef.current = [];
       isTypingRef.current = false;
@@ -1796,6 +1915,19 @@ export const useSession = (
       // Session ID changed - stop the old stream
       stopStream();
       streamingMessageIdRef.current = null;
+      typingQueueRef.current = [];
+      isTypingRef.current = false;
+      streamingBufferRef.current = '';
+      streamingContentRef.current = '';
+      streamingPartsRef.current = [];
+      firstStreamChunksRef.current = [];
+      isInsideJsonBlockRef.current = false;
+      streamCompletionInProgressRef.current = false;
+      streamEndedRef.current = false;
+      if (metadataDetectorRef.current) {
+        resetMetadataDetector(metadataDetectorRef.current);
+        metadataDetectorRef.current = null;
+      }
     }
 
     previousSessionIdRef.current = currentSessionId;
@@ -1804,6 +1936,19 @@ export const useSession = (
     return () => {
       stopStream();
       streamingMessageIdRef.current = null;
+      typingQueueRef.current = [];
+      isTypingRef.current = false;
+      streamingBufferRef.current = '';
+      streamingContentRef.current = '';
+      streamingPartsRef.current = [];
+      firstStreamChunksRef.current = [];
+      isInsideJsonBlockRef.current = false;
+      streamCompletionInProgressRef.current = false;
+      streamEndedRef.current = false;
+      if (metadataDetectorRef.current) {
+        resetMetadataDetector(metadataDetectorRef.current);
+        metadataDetectorRef.current = null;
+      }
       // Cancel any pending debounced persistence
       if (persistSessionDebouncedRef.current) {
         persistSessionDebouncedRef.current = null;
@@ -1849,6 +1994,7 @@ export const useSession = (
 
   // Journey bootstrap: initial message and/or files from Home — ONLY AFTER session exists
   useEffect(() => {
+    if (!isPrimarySession) return;
     if (chatInitiator === 'new-tab') {
       return;
     }
@@ -1970,6 +2116,7 @@ export const useSession = (
       })();
     }
   }, [
+    isPrimarySession,
     chatInitiator,
     status,
     session,
@@ -2001,8 +2148,11 @@ export const useSession = (
       cancelRequest();
       previousLocationRef.current = locationKey;
       resumeInProgressRef.current = null;
-      // Clear React Flow canvas so we don't show the previous journey when navigating (back, home, or recent session)
-      useStrategyFlowStore.getState().setDocument(null);
+      // Only primary session worker controls global canvas reset behavior.
+      if (isPrimarySession) {
+        // Clear React Flow canvas so we don't show the previous journey when navigating (back, home, or recent session)
+        useStrategyFlowStore.getState().setDocument(null);
+      }
       // Reset trigger flags and loaded session ID on location change  (allows initial message for new session)
       initialMessageTriggeredRef.current = false;
       initialFilesTriggeredRef.current = false;
@@ -2022,7 +2172,9 @@ export const useSession = (
       initializeSessionRef.current();
     } else {
       setStatus('idle');
-      useCanvasSessionStore.getState().clearSession();
+      if (isPrimarySession) {
+        useCanvasSessionStore.getState().clearSession();
+      }
     }
 
     return () => {
@@ -2035,6 +2187,7 @@ export const useSession = (
       }
     };
   }, [
+    isPrimarySession,
     sessionId,
     journeyId,
     projectId,

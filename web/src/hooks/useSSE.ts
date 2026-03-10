@@ -110,9 +110,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
       try {
         // Use fetch with ReadableStream for POST requests
         const streamUrl = `${API_BASE_URL}/v1/chat-sessions/${chatSessionId}/stream`;
-        console.info('[API] POST /v1/chat-sessions/:id/stream -> request', {
-          chatId: chatSessionId,
-        });
         const response = await fetch(streamUrl, {
           method: 'POST',
           headers: {
@@ -139,11 +136,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           onError?.(streamError);
           return;
         }
-
-        console.info('[API] POST /v1/chat-sessions/:id/stream -> connected', {
-          chatId: chatSessionId,
-          status: response.status,
-        });
 
         if (!response.body) {
           const streamError = new Error('Response body is null');
@@ -217,8 +209,6 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   // Handle system_generated events - emit global event and skip chat rendering
                   if (data.type === 'system_generated' && data.metadata) {
                     const meta = data.metadata;
-                    // Debug logging: Log before emitting
-                    console.info('🚀 LLM SYSTEM EVENT EMITTED:', meta);
 
                     // Emit global event for canvas (observer) to handle; chat panel only emits, does not handle
                     window.dispatchEvent(

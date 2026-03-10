@@ -41,7 +41,7 @@ export const LLMFormProvider: React.FC<LLMFormProviderProps> = ({ children }) =>
   // Listen for metadata detected events from stream handler
   React.useEffect(() => {
     const handleMetadataDetected = (
-      event: CustomEvent<{ messageId: string; metadata: FormMetadata[] }>
+      event: CustomEvent<{ messageId: string; metadata: FormMetadata[]; chatSessionId?: string }>
     ) => {
       const { messageId, metadata } = event.detail;
 

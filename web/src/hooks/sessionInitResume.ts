@@ -1,14 +1,11 @@
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
-import type {
-  ChatSessionHistoryMessage,
-  ChatSessionResponse,
-} from '../api/session-api';
+import type { ChatSessionHistoryMessage, ChatSessionResponse } from '../api/session-api';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
-import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
+
 import { historyMessageToChatMessage, isProjectInitHiddenOnlyMessage } from './sessionHelpers';
-import type { MessagePart, SessionData, SessionStatus } from './sessionTypes';
 import type { SessionLocationState } from './sessionRouteParams';
+import type { MessagePart, SessionData, SessionStatus } from './sessionTypes';
 
 export interface SessionInitResumeContext {
   cancelRequest: () => void;
@@ -130,14 +127,8 @@ export async function runResumeSession(
   ctx: SessionInitResumeContext,
   params: RunResumeParams
 ): Promise<void> {
-  const {
-    sessionIdParam,
-    journeyId,
-    projectId,
-    locationState,
-    isOnline,
-    onSessionExpired,
-  } = params;
+  const { sessionIdParam, journeyId, projectId, locationState, isOnline, onSessionExpired } =
+    params;
   const {
     cancelRequest,
     setStatus,
@@ -186,8 +177,7 @@ export async function runResumeSession(
     try {
       sessionResponse = await getChatSessionById(sessionIdParam);
       if (controller.signal.aborted) return;
-      resolvedProjectId =
-        sessionResponse.project_id ?? locationState?.projectId ?? projectId;
+      resolvedProjectId = sessionResponse.project_id ?? locationState?.projectId ?? projectId;
     } catch {
       // If get-by-id fails, keep resolvedProjectId from state/params
     }
@@ -196,15 +186,11 @@ export async function runResumeSession(
     if (controller.signal.aborted) return;
 
     const messages: SessionData['messages'] = (historyResponse.messages ?? [])
-      .filter(
-        (msg) =>
-          !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization'
-      )
+      .filter((msg) => !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization')
       .map(historyMessageToChatMessage);
 
     // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
-    const resolvedJourneyId =
-      journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
+    const resolvedJourneyId = journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
     const resumedSession: SessionData = {
       sessionId: sessionIdParam,
       journeyId: resolvedJourneyId,
@@ -234,7 +220,11 @@ export async function runResumeSession(
       if (metadataParts.length > 0) {
         window.dispatchEvent(
           new CustomEvent('metadata-detected', {
-            detail: { messageId: msg.id, metadata: metadataParts.map((p) => p.value) },
+            detail: {
+              messageId: msg.id,
+              metadata: metadataParts.map((p) => p.value),
+              chatSessionId: resumedSession.sessionId,
+            },
           })
         );
       }
@@ -245,7 +235,14 @@ export async function runResumeSession(
       if (ev && typeof ev === 'object') {
         Object.values(ev).forEach((payload) => {
           if (payload != null && typeof payload === 'object') {
-            window.dispatchEvent(new CustomEvent('llm-system-event', { detail: payload }));
+            window.dispatchEvent(
+              new CustomEvent('llm-system-event', {
+                detail: {
+                  ...payload,
+                  chatSessionId: resumedSession.sessionId,
+                },
+              })
+            );
           }
         });
       }

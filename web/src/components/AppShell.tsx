@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
 import { useCreateChatSession, useGetJourneyDetails } from '../api/session-api';
@@ -9,6 +9,7 @@ import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
 import { useStrategyFlowChannel, useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { useCanvasRuntimeStore } from '../stores/useCanvasRuntimeStore';
+import { useChatSessionRuntimeStore } from '../stores/useChatSessionRuntimeStore';
 import { useTabContentStore } from '../stores/useTabContentStore';
 import { useTabUiStore } from '../stores/useTabUiStore';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
@@ -26,6 +27,89 @@ import Sidebar from './Sidebar';
 import { StepProgressEffects } from './StepProgressEffects';
 import { StrategyFlowChannelEffects } from './StrategyFlowChannelEffects';
 import UserMenu from './UserMenu';
+
+type SessionWorkerData = Pick<
+  ReturnType<typeof useSession>,
+  'session' | 'status' | 'error' | 'isLoading' | 'isStreaming' | 'activeStreams'
+>;
+
+type SessionWorkerActions = Pick<
+  ReturnType<typeof useSession>,
+  | 'retry'
+  | 'initializeSession'
+  | 'sendMessage'
+  | 'handleMetadataSubmit'
+  | 'addFileUploadMessages'
+  | 'startTextStreamOnly'
+  | 'startUploadStream'
+  | 'processSSEMessage'
+  | 'clearUploadStreaming'
+  | 'failUploadStream'
+  | 'appendPPTArtifactMessage'
+  | 'addUserMessageOnly'
+  | 'addAssistantMessageOnly'
+>;
+
+const SessionWorker: React.FC<{
+  chatId: string;
+  isPrimary: boolean;
+  onUpdate: (chatId: string, data: SessionWorkerData, actions: SessionWorkerActions) => void;
+}> = ({ chatId, isPrimary, onUpdate }) => {
+  const worker = useSession({ activeChatId: chatId, isPrimary });
+
+  useEffect(() => {
+    const data: SessionWorkerData = {
+      session: worker.session,
+      status: worker.status,
+      error: worker.error,
+      isLoading: worker.isLoading,
+      isStreaming: worker.isStreaming,
+      activeStreams: worker.activeStreams,
+    };
+
+    const actions: SessionWorkerActions = {
+      retry: worker.retry,
+      initializeSession: worker.initializeSession,
+      sendMessage: worker.sendMessage,
+      handleMetadataSubmit: worker.handleMetadataSubmit,
+      addFileUploadMessages: worker.addFileUploadMessages,
+      startTextStreamOnly: worker.startTextStreamOnly,
+      startUploadStream: worker.startUploadStream,
+      processSSEMessage: worker.processSSEMessage,
+      clearUploadStreaming: worker.clearUploadStreaming,
+      failUploadStream: worker.failUploadStream,
+      appendPPTArtifactMessage: worker.appendPPTArtifactMessage,
+      addUserMessageOnly: worker.addUserMessageOnly,
+      addAssistantMessageOnly: worker.addAssistantMessageOnly,
+    };
+
+    onUpdate(chatId, data, actions);
+  }, [
+    chatId,
+    onUpdate,
+    worker.session,
+    worker.status,
+    worker.error,
+    worker.isLoading,
+    worker.isStreaming,
+    worker.activeStreams,
+    worker.retry,
+    worker.initializeSession,
+    worker.sendMessage,
+    worker.handleMetadataSubmit,
+    worker.addFileUploadMessages,
+    worker.startTextStreamOnly,
+    worker.startUploadStream,
+    worker.processSSEMessage,
+    worker.clearUploadStreaming,
+    worker.failUploadStream,
+    worker.appendPPTArtifactMessage,
+    worker.addUserMessageOnly,
+    worker.addAssistantMessageOnly,
+  ]);
+
+  return null;
+};
 
 /**
  * Emits strategy flow from chat messages to the canvas channel.
@@ -135,31 +219,15 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [currentChatIDState, setCurrentChatIDState] = useState<string | undefined>(currentChatID);
   const [isCreatingChatSession, setIsCreatingChatSession] = useState(false);
   const [pendingNewChatId, setPendingNewChatId] = useState<string | null>(null);
+  const [knownChatIds, setKnownChatIds] = useState<string[]>([]);
+  const [workerDataByChat, setWorkerDataByChat] = useState<Record<string, SessionWorkerData>>({});
+  const workerActionsByChatRef = useRef<Record<string, SessionWorkerActions>>({});
+  const knownChatIdsRef = useRef<string[]>([]);
+  const currentChatIdRef = useRef<string | undefined>(undefined);
   const creatingChatSessionRef = useRef(false);
   const isRestoringCanvasRef = useRef(false);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
-  const {
-    session,
-    status,
-    error,
-    isLoading,
-    retry,
-    initializeSession,
-    sendMessage,
-    isStreaming,
-    activeStreams,
-    handleMetadataSubmit,
-    addFileUploadMessages,
-    startTextStreamOnly,
-    startUploadStream,
-    processSSEMessage,
-    clearUploadStreaming,
-    failUploadStream,
-    appendPPTArtifactMessage,
-    addUserMessageOnly,
-    addAssistantMessageOnly,
-  } = useSession(currentChatIDState);
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   const { document: strategyFlowDocument, setDocument: setStrategyFlowDocument } =
     useStrategyFlowStore();
@@ -170,6 +238,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const getChatHistory = useTabContentStore((state) => state.getChatHistory);
   const setChatHistory = useTabContentStore((state) => state.setChatHistory);
   const removeTabUi = useTabUiStore((state) => state.removeTabUi);
+  const requestStopStreamForChat = useChatSessionRuntimeStore((state) => state.requestStopStream);
   const setActiveRuntimeChatId = useCanvasRuntimeStore((state) => state.setActiveChatId);
   const setActiveRuntimeCanvasDocument = useCanvasRuntimeStore(
     (state) => state.setActiveCanvasDocument
@@ -183,6 +252,115 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
   }, [currentChatID]);
+
+  useEffect(() => {
+    knownChatIdsRef.current = knownChatIds;
+  }, [knownChatIds]);
+
+  useEffect(() => {
+    currentChatIdRef.current = currentChatIDState;
+  }, [currentChatIDState]);
+
+  useEffect(() => {
+    setKnownChatIds((prev) => {
+      const next = new Set(prev);
+      (activeChatIDs ?? []).forEach((id) => {
+        if (id) next.add(id);
+      });
+      if (currentChatIDState) next.add(currentChatIDState);
+      return Array.from(next);
+    });
+  }, [activeChatIDs, currentChatIDState]);
+
+  const workerChatIds = useMemo(() => {
+    const next = new Set<string>();
+    knownChatIds.forEach((id) => {
+      if (id) next.add(id);
+    });
+    if (currentChatIDState) next.add(currentChatIDState);
+    return Array.from(next);
+  }, [knownChatIds, currentChatIDState]);
+
+  const handleSessionWorkerUpdate = useCallback(
+    (chatId: string, data: SessionWorkerData, actions: SessionWorkerActions) => {
+      const hasKnownChats = knownChatIdsRef.current.length > 0 || currentChatIdRef.current != null;
+      const isKnownChat =
+        !hasKnownChats ||
+        knownChatIdsRef.current.includes(chatId) ||
+        currentChatIdRef.current === chatId;
+      if (!isKnownChat) {
+        return;
+      }
+
+      workerActionsByChatRef.current[chatId] = actions;
+      setWorkerDataByChat((prev) => {
+        const existing = prev[chatId];
+        if (
+          existing &&
+          existing.session === data.session &&
+          existing.status === data.status &&
+          existing.error === data.error &&
+          existing.isLoading === data.isLoading &&
+          existing.isStreaming === data.isStreaming &&
+          existing.activeStreams === data.activeStreams
+        ) {
+          return prev;
+        }
+        return {
+          ...prev,
+          [chatId]: data,
+        };
+      });
+    },
+    []
+  );
+
+  useEffect(() => {
+    const allowed = new Set(workerChatIds);
+    setWorkerDataByChat((prev) => {
+      let changed = false;
+      const next: Record<string, SessionWorkerData> = {};
+      Object.entries(prev).forEach(([chatId, data]) => {
+        if (allowed.has(chatId)) {
+          next[chatId] = data;
+        } else {
+          changed = true;
+        }
+      });
+      return changed ? next : prev;
+    });
+
+    const nextActions: Record<string, SessionWorkerActions> = {};
+    Object.entries(workerActionsByChatRef.current).forEach(([chatId, actions]) => {
+      if (allowed.has(chatId)) nextActions[chatId] = actions;
+    });
+    workerActionsByChatRef.current = nextActions;
+  }, [workerChatIds]);
+
+  const activeWorkerData = currentChatIDState ? workerDataByChat[currentChatIDState] : undefined;
+  const activeWorkerActions = currentChatIDState
+    ? workerActionsByChatRef.current[currentChatIDState]
+    : undefined;
+
+  const session = activeWorkerData?.session ?? null;
+  const status = activeWorkerData?.status ?? 'idle';
+  const error = activeWorkerData?.error ?? null;
+  const isLoading = activeWorkerData?.isLoading ?? true;
+  const isStreaming = activeWorkerData?.isStreaming ?? false;
+  const activeStreams = activeWorkerData?.activeStreams ?? 0;
+  const retry = activeWorkerActions?.retry;
+  const initializeSession = activeWorkerActions?.initializeSession;
+  const sendMessage = activeWorkerActions?.sendMessage;
+  const handleMetadataSubmit = activeWorkerActions?.handleMetadataSubmit;
+  const addFileUploadMessages = activeWorkerActions?.addFileUploadMessages;
+  const startTextStreamOnly = activeWorkerActions?.startTextStreamOnly;
+  const startUploadStream = activeWorkerActions?.startUploadStream;
+  const processSSEMessage = activeWorkerActions?.processSSEMessage;
+  const clearUploadStreaming = activeWorkerActions?.clearUploadStreaming;
+  const failUploadStream = activeWorkerActions?.failUploadStream;
+  const appendPPTArtifactMessage = activeWorkerActions?.appendPPTArtifactMessage;
+  const addUserMessageOnly = activeWorkerActions?.addUserMessageOnly;
+  const addAssistantMessageOnly = activeWorkerActions?.addAssistantMessageOnly;
 
   useEffect(() => {
     if (!currentChatIDState) return;
@@ -219,49 +397,52 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setActiveRuntimeCanvasDocument,
   ]);
 
+  const mergeSessionMessagesIntoTabCache = useCallback(
+    (chatId: string, nextMessages: ChatMessage[]) => {
+      ensureTabContent(chatId);
+      const existingMessages = getChatHistory(chatId);
+
+      if (nextMessages.length === 0 && existingMessages.length > 0) {
+        return;
+      }
+
+      if (existingMessages.length === 0) {
+        setChatHistory(chatId, nextMessages);
+        return;
+      }
+
+      const existingById = new Map(existingMessages.map((message) => [message.id, message]));
+      const mergedMessages = nextMessages.map((message) => {
+        const existing = existingById.get(message.id);
+        if (!existing) return message;
+        return {
+          ...existing,
+          ...message,
+        };
+      });
+
+      const mergedIds = new Set(mergedMessages.map((message) => message.id));
+      const preservedOnlyInCache = existingMessages.filter((message) => !mergedIds.has(message.id));
+
+      setChatHistory(
+        chatId,
+        preservedOnlyInCache.length > 0
+          ? [...preservedOnlyInCache, ...mergedMessages]
+          : mergedMessages
+      );
+    },
+    [ensureTabContent, getChatHistory, setChatHistory]
+  );
+
   useEffect(() => {
-    if (!session?.sessionId) return;
-    const nextMessages = session.messages ?? [];
-    ensureTabContent(session.sessionId);
-    const existingMessages = getChatHistory(session.sessionId);
-
-    if (nextMessages.length === 0 && existingMessages.length > 0) {
-      return;
-    }
-
-    if (existingMessages.length === 0) {
-      setChatHistory(session.sessionId, nextMessages);
-      return;
-    }
-
-    const existingById = new Map(existingMessages.map((message) => [message.id, message]));
-    const mergedMessages = nextMessages.map((message) => {
-      const existing = existingById.get(message.id);
-      if (!existing) return message;
-      return {
-        ...existing,
-        ...message,
-      };
+    Object.entries(workerDataByChat).forEach(([chatId, data]) => {
+      const workerSession = data.session;
+      if (!workerSession?.sessionId || workerSession.sessionId !== chatId) {
+        return;
+      }
+      mergeSessionMessagesIntoTabCache(chatId, workerSession.messages ?? []);
     });
-
-    const mergedIds = new Set(mergedMessages.map((message) => message.id));
-    const preservedOnlyInCache = existingMessages.filter((message) => !mergedIds.has(message.id));
-
-    setChatHistory(
-      session.sessionId,
-      preservedOnlyInCache.length > 0
-        ? [...preservedOnlyInCache, ...mergedMessages]
-        : mergedMessages
-    );
-  }, [session?.sessionId, session?.messages, ensureTabContent, getChatHistory, setChatHistory]);
-
-  useEffect(() => {
-    console.info('[AppShell] current chat id:', currentChatIDState);
-  }, [currentChatIDState]);
-
-  useEffect(() => {
-    console.info('[AppShell] active chat ids:', activeChatIDs ?? []);
-  }, [activeChatIDs]);
+  }, [workerDataByChat, mergeSessionMessagesIntoTabCache]);
 
   const handleCreateNewChatTab = async () => {
     if (creatingChatSessionRef.current) {
@@ -282,6 +463,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       setChatHistory(newChatId, []);
       setCanvasDocument(newChatId, null);
       setPendingNewChatId(newChatId);
+      setKnownChatIds((prev) => (prev.includes(newChatId) ? prev : [...prev, newChatId]));
 
       setCurrentChatIDState(newChatId);
       onCurrentChatCreated?.(newChatId, 'new-tab');
@@ -316,11 +498,29 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const handleSelectChatTab = (chatId: string) => {
     if (!chatId || chatId === currentChatIDState) return;
+    setKnownChatIds((prev) => (prev.includes(chatId) ? prev : [...prev, chatId]));
     setCurrentChatIDState(chatId);
   };
 
   const handleCloseChatTab = (chatId: string) => {
     if (!chatId) return;
+    requestStopStreamForChat(chatId);
+    delete workerActionsByChatRef.current[chatId];
+    setWorkerDataByChat((prev) => {
+      if (!(chatId in prev)) return prev;
+      const next = { ...prev };
+      delete next[chatId];
+      return next;
+    });
+
+    if (chatId === currentChatIDState) {
+      const fallbackId =
+        (activeChatIDs ?? []).find((id) => id !== chatId) ??
+        knownChatIdsRef.current.find((id) => id !== chatId);
+      setCurrentChatIDState(fallbackId);
+    }
+
+    setKnownChatIds((prev) => prev.filter((id) => id !== chatId));
     removeTabContent(chatId);
     removeTabUi(chatId);
   };
@@ -385,7 +585,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       // Don't initialize if we're coming from HomePage with a sessionId
       // The useSession hook will handle resuming the session
       const locationState = (location.state as { sessionId?: string } | null)?.sessionId;
-      if (!locationState) {
+      if (!locationState && initializeSession) {
         initializeSession();
       }
     }
@@ -521,6 +721,14 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       <div
         className={`app-shell ${hasGradientBackground ? 'app-shell--gradient-bg' : 'bg-bg-canvas'} ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}
       >
+        {workerChatIds.map((chatId) => (
+          <SessionWorker
+            key={chatId}
+            chatId={chatId}
+            isPrimary={chatId === currentChatIDState}
+            onUpdate={handleSessionWorkerUpdate}
+          />
+        ))}
         {hasGradientBackground && <BackgroundGradient />}
         <Header isFixed={false} />
         {!isCanvasFullscreen && (

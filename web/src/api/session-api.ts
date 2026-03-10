@@ -98,7 +98,6 @@ export function useCreateChatSession() {
     }
 
     const url = `${API_BASE_URL}/v1/chat-sessions`;
-    console.info('[API] POST /v1/chat-sessions -> request');
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -125,10 +124,6 @@ export function useCreateChatSession() {
     }
 
     const data: CreateChatSessionResponse = await response.json();
-    console.info('[API] POST /v1/chat-sessions -> success', {
-      status: response.status,
-      chatId: data.chat_id,
-    });
     return data;
   };
 }
@@ -147,9 +142,6 @@ export function useGetChatSessionById() {
     }
 
     const url = `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`;
-    console.info('[API] GET /v1/chat-sessions/:id -> request', {
-      chatId: chatSessionId,
-    });
     const response = await fetch(url, {
       method: 'GET',
       headers: {
@@ -175,10 +167,6 @@ export function useGetChatSessionById() {
     }
 
     const data: ChatSessionResponse = await response.json();
-    console.info('[API] GET /v1/chat-sessions/:id -> success', {
-      status: response.status,
-      chatId: data.chat_id,
-    });
     return data;
   };
 }

@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
-import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
+import { isEventForActiveChat, type ChatScopedEventDetail } from '../events/chatEvents';
 import type { ChatMessage } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
 import downloadIcon from '../icons/download.svg';
@@ -22,6 +22,7 @@ import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
+import { useConversationTitleStore, useStrategyFlowStore, useTabUiStore } from '../stores';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import BrainModelMenu from './BrainModelMenu';
@@ -90,10 +91,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
   const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
-  const document = useStrategyFlowStore((s) => s.document);
+  const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
   const setDocument = useStrategyFlowStore((s) => s.setDocument);
   const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
-  const storeDocument = document;
+  const storeDocument = strategyFlowDocument;
   const storeDocumentRef = useRef(storeDocument);
   storeDocumentRef.current = storeDocument;
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
@@ -124,6 +125,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
+  const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
+  const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      setInputText('');
+      return;
+    }
+    ensureTabUi(chatSessionId);
+    setInputText(getChatInputDraft(chatSessionId));
+  }, [chatSessionId, ensureTabUi, getChatInputDraft]);
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -191,15 +204,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
-    const start = () => setIsThinkingFromTools(true);
-    const stop = () => setIsThinkingFromTools(false);
+    const start = (event: Event) => {
+      const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
+      if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      setIsThinkingFromTools(true);
+    };
+    const stop = (event: Event) => {
+      const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
+      if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      setIsThinkingFromTools(false);
+    };
     window.addEventListener('assistant-thinking-start', start);
     window.addEventListener('assistant-thinking-stop', stop);
     return () => {
       window.removeEventListener('assistant-thinking-start', start);
       window.removeEventListener('assistant-thinking-stop', stop);
     };
-  }, []);
+  }, [chatSessionId]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -306,6 +327,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     onAddFileUploadMessages(filesToUpload);
     setSelectedFiles([]);
     setInputText('');
+    setChatInputDraft(chatSessionId, '');
     onStartUploadStream();
     try {
       for (const file of filesToUpload) {
@@ -393,6 +415,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         onAddFileUploadMessages(filesToUpload, content, false);
         setSelectedFiles([]);
         setInputText('');
+        if (chatSessionId) {
+          setChatInputDraft(chatSessionId, '');
+        }
         const runUploadAfterStream = () => {
           onStartUploadStream();
           (async () => {
@@ -471,6 +496,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       await onSendMessage(inputText.trim());
       setInputText('');
+      if (chatSessionId) {
+        setChatInputDraft(chatSessionId, '');
+      }
       return;
     }
   };
@@ -492,15 +520,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
     if (message.role !== 'assistant') return false;
     const hasVisibleText =
-      ((message.content ?? '').trim().length > 0) ||
+      (message.content ?? '').trim().length > 0 ||
       (message.parts?.some(
-        (p) => p.type === 'text' && (typeof p.value === 'string' && p.value.trim().length > 0)
-      ) ?? false);
+        (p) => p.type === 'text' && typeof p.value === 'string' && p.value.trim().length > 0
+      ) ??
+        false);
     if (hasVisibleText) return false;
     const metadataParts =
-      message.parts?.filter(
-        (p): p is typeof p & { type: 'metadata' } => p.type === 'metadata'
-      ) ?? [];
+      message.parts?.filter((p): p is typeof p & { type: 'metadata' } => p.type === 'metadata') ??
+      [];
     if (metadataParts.length === 0) return false;
     for (const p of metadataParts) {
       const meta = p.value as { fields?: Array<{ id?: string; name?: string; type?: string }> };
@@ -625,13 +653,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   <EllipseLoader size={18} />
                 </div>
               ) : (
-                <img
-                  src={downloadIcon}
-                  alt=""
-                  width={18}
-                  height={18}
-                  aria-hidden
-                />
+                <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
               )}
             </button>
           </div>
@@ -677,13 +699,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                       aria-label={`Download ${f.fileName}`}
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <img
-                        src={downloadIcon}
-                        alt=""
-                        width={18}
-                        height={18}
-                        aria-hidden
-                      />
+                      <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
                     </a>
                   )}
                 </div>
@@ -1144,7 +1160,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             className="chatTextarea"
             placeholder="Type here"
             value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
+            onChange={(e) => {
+              const nextValue = e.target.value;
+              setInputText(nextValue);
+              if (chatSessionId) {
+                setChatInputDraft(chatSessionId, nextValue);
+              }
+            }}
             onKeyDown={handleInputKeyDown}
             disabled={isLoading || isStreaming || isToolLockActive}
             rows={1}

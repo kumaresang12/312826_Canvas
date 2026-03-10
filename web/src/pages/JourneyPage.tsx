@@ -55,14 +55,6 @@ const JourneyPage: React.FC = () => {
     setPlaygroundChatSessions((prev) => (prev.includes(sessionId) ? prev : [...prev, sessionId]));
   }, []);
 
-  useEffect(() => {
-    console.info('[JourneyPage] active chat id:', currentChatID);
-  }, [currentChatID]);
-
-  useEffect(() => {
-    console.info('[JourneyPage] chat IDs available:', playgroundChatSessions);
-  }, [playgroundChatSessions]);
-
   // Initialize active chat session for playground route.
   // - /playground: create chat session
   // - /playground/:chatSessionId: validate existing session
