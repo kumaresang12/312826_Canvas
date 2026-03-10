@@ -80,8 +80,7 @@ const MAX_VISIBLE_STEPS_WITHOUT_ARROWS = 4;
 const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const steps = doc?.steps ?? [];
   const getAgentPreview = useGetAgentPreview();
-  const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId, resetProgress } =
-    useStepProgress();
+  const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
 
   const [selectedStepIndex, setSelectedStepIndex] = useState<number>(-1);
 
@@ -119,19 +118,14 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
       return;
     }
 
-    const hasWorkflowChanged =
-      prevWorkflowIdRef.current !== undefined && prevWorkflowIdRef.current !== currentWorkflowId;
-
     visualizationCache.current = {};
     attemptedFetchRef.current = new Set();
     failedFetchCount.current = {};
     userHasSelectedRef.current = false;
 
-    // Only reset progress if switching to a different journey (not on first load)
-    if (hasWorkflowChanged && currentWorkflowId) {
-      resetProgress();
-    }
-
+    // Do not reset step progress here: when opening a different session, runResumeSession
+    // already sets progress from journey_step_statuses (or resets if none). Resetting here
+    // would wipe that and hide badges on the second session's diagram.
     prevWorkflowIdRef.current = currentWorkflowId;
 
     setSelectedStepIndex(-1);
@@ -141,7 +135,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
     setStepperOverflowed(false);
     setCanScrollLeft(false);
     setCanScrollRight(false);
-  }, [doc, resetProgress]);
+  }, [doc]);
 
   /* -------------------- Stepper items -------------------- */
 
