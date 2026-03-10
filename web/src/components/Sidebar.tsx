@@ -64,6 +64,15 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
     if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
       setActiveItem('Marketplace');
+      return;
+    }
+    if (pathname.endsWith('/collections')) {
+      setActiveItem('Collection');
+      return;
+    }
+    if (pathname.endsWith('/dashboard')) {
+      setActiveItem('Dashboard');
+      return;
     }
   }, [pathname]);
 
@@ -118,6 +127,20 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/marketplace`, { replace: true });
+      }
+    }
+
+    if (itemId === 'Collection') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-collections', {
+            detail: { tabId: `collections-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/collections`, { replace: true });
       }
     }
 

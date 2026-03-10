@@ -4,6 +4,7 @@ import { MdAdd, MdClose } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
+import Collections from '../pages/CollectionsPage';
 import {
   useConversationTitleStore,
   useRightPanel,
@@ -44,7 +45,13 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type DocTab = { id: string; title: string; isMarketplace?: boolean; isDashboard?: boolean };
+type DocTab = {
+  id: string;
+  title: string;
+  isMarketplace?: boolean;
+  isDashboard?: boolean;
+  isCollections?: boolean;
+};
 type ViewTab = 'journey-canvas' | 'preview';
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
@@ -452,17 +459,35 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenCollections = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if collections tab already exists
+      const existingCollectionsTab = docTabs.find((tab) => tab.isCollections);
+      if (existingCollectionsTab) {
+        setActiveDocTabId(existingCollectionsTab.id);
+        return;
+      }
+      // Create new collections tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Collections', isCollections: true }]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener('open-marketplace', handleOpenMarketplace);
     window.addEventListener('open-dashboard', handleDashboard);
+    window.addEventListener('open-collections', handleOpenCollections);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
       window.removeEventListener('open-dashboard', handleDashboard);
+      window.removeEventListener('open-collections', handleOpenCollections);
     };
   }, [docTabs]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isDashboardActive = activeTab?.isDashboard === true;
+  const isCollectionsActive = activeTab?.isCollections === true;
 
   return (
     <>
@@ -545,6 +570,13 @@ const Canvas: React.FC<CanvasProps> = ({
               style={{ height: 'calc(100vh - var(--size-header-height))' }}
             >
               <MarketplaceDashboard inTab={true} />
+            </div>
+          ) : isCollectionsActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+            >
+              <Collections />
             </div>
           ) : (
             <>
