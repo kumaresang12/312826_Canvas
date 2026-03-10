@@ -110,6 +110,13 @@ const getToolNameFromAgentMatches = (value: unknown): string | undefined => {
   return undefined;
 };
 
+const getToolDisplayName = (toolName: string | undefined): string | undefined => {
+  if (!toolName) return undefined;
+  const normalized = toolName.trim();
+  if (!normalized) return undefined;
+  return normalized.toLowerCase().startsWith('mcp:') ? normalized : `mcp: ${normalized}`;
+};
+
 const buildAgentViewModel = (agentMeta: Record<string, unknown>): AgentViewModel => {
   const name = getString(agentMeta.name) ?? 'Agent';
   const description =
@@ -777,8 +784,8 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
     () => (agent ? buildAgentViewModel(agent as Record<string, unknown>) : null),
     [agent]
   );
-  const toolName = getToolNameFromAgentMatches(
-    (step as Record<string, unknown> | undefined)?.agent_matches
+  const toolDisplayName = getToolDisplayName(
+    getToolNameFromAgentMatches((step as Record<string, unknown> | undefined)?.agent_matches)
   );
 
   // Note: mapping to document is handled by StepsList via pending selection; no direct document updates here.
@@ -821,7 +828,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
       <AgentDetails
         model={selectedSimilarAgent ?? model}
         activeTab={activeTab}
-        toolName={selectedSimilarAgent ? undefined : toolName}
+        toolName={selectedSimilarAgent ? undefined : toolDisplayName}
         onClose={() => {
           setIsDetailOpen(false);
           setSelectedSimilarAgent(null);
@@ -856,7 +863,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
     <div className="space-y-spacing-md">
       <AgentCard
         model={model}
-        toolName={toolName}
+        toolName={toolDisplayName}
         onOpen={() => {
           setSelectedSimilarAgent(null);
           setIsDetailOpen(true);
