@@ -20,6 +20,7 @@ import NotFoundPage from '../pages/NotFoundPage';
 import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
+import WorklistPage from '../pages/WorklistPage';
 
 export const ROUTE_PATHS = {
   HOME: '/home',
@@ -39,6 +40,7 @@ export const ROUTE_PATHS = {
   PROMPT_LIBRARY: '/prompt-library',
   DASHBOARD: '/dashboard',
   COLLECTIONS: '/collections',
+  WORKLIST: '/worklist',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -67,6 +69,7 @@ export const routes: RouteObject[] = [
       { path: 'marketplace', element: <MarketplacePage /> },
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
+      { path: 'worklist', element: <WorklistPage /> },
     ],
   },
   {
@@ -106,4 +109,5 @@ export const routes: RouteObject[] = [
   { path: '*', element: <NotFoundPage /> },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
 ];

@@ -22,6 +22,7 @@ import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramRe
 import Preview from './Preview';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
+import Worklist from './Worklist';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -50,6 +51,7 @@ type DocTab = {
   title: string;
   isMarketplace?: boolean;
   isDashboard?: boolean;
+  isWorklist?: boolean;
   isCollections?: boolean;
 };
 type ViewTab = 'journey-canvas' | 'preview';
@@ -473,14 +475,30 @@ const Canvas: React.FC<CanvasProps> = ({
       setDocTabs((prev) => [...prev, { id: tabId, title: 'Collections', isCollections: true }]);
       setActiveDocTabId(tabId);
     };
+    const handleWorklist = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if worklist tab already exists
+      const existingWorklistTab = docTabs.find((tab) => tab.isWorklist);
+      if (existingWorklistTab) {
+        setActiveDocTabId(existingWorklistTab.id);
+        return;
+      }
+      // Create new worklist tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Worklist', isWorklist: true }]);
+      setActiveDocTabId(tabId);
+    };
 
     window.addEventListener('open-marketplace', handleOpenMarketplace);
     window.addEventListener('open-dashboard', handleDashboard);
     window.addEventListener('open-collections', handleOpenCollections);
+    window.addEventListener('open-worklist', handleWorklist);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
       window.removeEventListener('open-dashboard', handleDashboard);
       window.removeEventListener('open-collections', handleOpenCollections);
+      window.removeEventListener('open-worklist', handleWorklist);
     };
   }, [docTabs]);
 
@@ -488,6 +506,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isDashboardActive = activeTab?.isDashboard === true;
   const isCollectionsActive = activeTab?.isCollections === true;
+  const isWorklistActive = activeTab?.isWorklist === true;
 
   return (
     <>
@@ -577,6 +596,13 @@ const Canvas: React.FC<CanvasProps> = ({
               style={{ height: 'calc(100vh - var(--size-header-height))' }}
             >
               <Collections />
+            </div>
+          ) : isWorklistActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+            >
+              <Worklist />
             </div>
           ) : (
             <>
