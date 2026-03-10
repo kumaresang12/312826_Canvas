@@ -103,9 +103,15 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }, [isUserMenuOpen]);
 
   const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
+  const isCollectionsRoute = pathname.endsWith('/collections');
 
   const hasGradientBackground =
-    isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute || isMarketplace || isDashboardRoute;
+    isHomeRoute ||
+    isPlaygroundRoute ||
+    isPromptLibraryRoute ||
+    isMarketplace ||
+    isDashboardRoute ||
+    isCollectionsRoute;
   // const mainContentClassName = isHomeRoute
   //   ? 'p-0'
   //   : isPromptLibraryRoute
@@ -118,7 +124,11 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     >
       <div
         className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
-          isHomeRoute || isPromptLibraryRoute || isMarketplace || isDashboardRoute
+          isHomeRoute ||
+          isPromptLibraryRoute ||
+          isMarketplace ||
+          isDashboardRoute ||
+          isCollectionsRoute
             ? 'pb-0'
             : 'pb-[80px]'
         }`}
@@ -127,7 +137,8 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isPlaygroundRoute ||
           isPromptLibraryRoute ||
           isMarketplace ||
-          isDashboardRoute) && <BackgroundGradient />}
+          isDashboardRoute ||
+          isCollectionsRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
         <div className="relative z-10 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
           <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
@@ -141,7 +152,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
             className={`flex-1 min-h-0 self-stretch overflow-hidden ${
               isHomeRoute
                 ? 'p-0'
-                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute ? 'pt-0 pb-0' : ''}`
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute ? 'pt-0 pb-0' : ''}`
             }`}
           >
             <Outlet />

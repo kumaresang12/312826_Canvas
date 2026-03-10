@@ -64,6 +64,15 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
     if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
       setActiveItem('Marketplace');
+      return;
+    }
+    if (pathname.endsWith('/collections')) {
+      setActiveItem('Collection');
+      return;
+    }
+    if (pathname.endsWith('/dashboard')) {
+      setActiveItem('Dashboard');
+      return;
     }
   }, [pathname]);
 
