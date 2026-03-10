@@ -14,8 +14,6 @@ import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTy
 const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
 const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 interface Heading {
   id: string;
   text: string;
@@ -24,15 +22,16 @@ interface Heading {
 
 type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
 
-const POLLINATIONS_MAX_RETRIES = 30;
-const POLLINATIONS_RETRY_DELAY_MS = 3000;
-const POLLINATIONS_PRECHECK_TIMEOUT_MS = 6000;
+const POLLINATIONS_MAX_RETRIES = 3;
+// Wait up to 80s per fetch attempt for Pollinations image generation.
+const POLLINATIONS_PRECHECK_TIMEOUT_MS = 80000;
+// Small gap between Pollinations retries; the main wait is timeout per attempt.
+const POLLINATIONS_RETRY_DELAY_MS = 1000;
+const MAX_RENDER_RECHECKS = 1;
 
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined
@@ -225,7 +224,12 @@ function getPrecheckUrlsForImageCandidate(url: string): string[] {
     return [normalizedCandidate];
   }
 
-  return Array.from(new Set([directUrl, normalizedCandidate]));
+  // Prefer rewritten direct URL, but keep original as bounded fallback.
+  const candidates: string[] = [directUrl];
+  if (normalizedCandidate !== directUrl) {
+    candidates.push(normalizedCandidate);
+  }
+  return candidates;
 }
 
 interface ImageRetryConfig {
@@ -235,18 +239,18 @@ interface ImageRetryConfig {
   appendRetryToken: boolean;
 }
 
-function getRetryConfigForUrl(url: string): ImageRetryConfig {
-  if (isPollinationsDirectUrl(url)) {
+function getRetryConfigForUrl(url: string, maxRetriesOverride?: number): ImageRetryConfig {
+  if (isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url)) {
     return {
-      maxRetries: POLLINATIONS_MAX_RETRIES,
+      maxRetries: maxRetriesOverride ?? POLLINATIONS_MAX_RETRIES,
       retryDelayMs: POLLINATIONS_RETRY_DELAY_MS,
       timeoutMs: POLLINATIONS_PRECHECK_TIMEOUT_MS,
-      appendRetryToken: true,
+      appendRetryToken: isPollinationsDirectUrl(url),
     };
   }
 
   return {
-    maxRetries: DEFAULT_MAX_RETRIES,
+    maxRetries: maxRetriesOverride ?? DEFAULT_MAX_RETRIES,
     retryDelayMs: DEFAULT_RETRY_DELAY_MS,
     timeoutMs: DEFAULT_PRECHECK_TIMEOUT_MS,
     appendRetryToken: false,
@@ -440,12 +444,53 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     const resolveFirstRenderableImage = async () => {
       for (const candidate of imageUrlCandidates) {
         const precheckUrls = getPrecheckUrlsForImageCandidate(candidate);
+
+        const hasPollinationsUrl = precheckUrls.some(
+          (url) => isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url)
+        );
+
+        if (hasPollinationsUrl && precheckUrls.length > 1) {
+          const preferredUrl = precheckUrls[0];
+          const fallbackUrl = precheckUrls[1];
+
+          // Keep Pollinations total attempts bounded at 3: 2 on rewritten URL, 1 on original fallback.
+          const preferredConfig = getRetryConfigForUrl(
+            preferredUrl,
+            Math.max(POLLINATIONS_MAX_RETRIES - 1, 1)
+          );
+          const preferredLoadableUrl = await canLoadImageWithRetry(
+            preferredUrl,
+            preferredConfig,
+            shouldCancel
+          );
+          if (shouldCancel()) return;
+          if (preferredLoadableUrl) {
+            setResolvedImageUrl(preferredLoadableUrl);
+            setIsResolvingTopImage(false);
+            return;
+          }
+
+          const fallbackConfig = getRetryConfigForUrl(fallbackUrl, 1);
+          const fallbackLoadableUrl = await canLoadImageWithRetry(
+            fallbackUrl,
+            fallbackConfig,
+            shouldCancel
+          );
+          if (shouldCancel()) return;
+          if (fallbackLoadableUrl) {
+            setResolvedImageUrl(fallbackLoadableUrl);
+            setIsResolvingTopImage(false);
+            return;
+          }
+
+          continue;
+        }
+
         for (const precheckUrl of precheckUrls) {
           const retryConfig = getRetryConfigForUrl(precheckUrl);
           const loadableUrl = await canLoadImageWithRetry(precheckUrl, retryConfig, shouldCancel);
           if (shouldCancel()) return;
           if (loadableUrl) {
-            imageRenderRetryRef.current = 0;
             setResolvedImageUrl(loadableUrl);
             setIsResolvingTopImage(false);
             return;
@@ -466,7 +511,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   }, [imageUrlCandidates, imageResolveRetryKey]);
 
   const handleResolvedImageError = useCallback(() => {
-    if (imageRenderRetryRef.current >= 2) {
+    if (imageRenderRetryRef.current >= MAX_RENDER_RECHECKS) {
       setResolvedImageUrl('');
       setIsResolvingTopImage(false);
       return;
@@ -474,6 +519,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
 
     imageRenderRetryRef.current += 1;
     setResolvedImageUrl('');
+    setIsResolvingTopImage(true);
     setImageResolveRetryKey((prev) => prev + 1);
   }, []);
 
@@ -484,7 +530,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   );
   const shouldRenderTopImage = useMemo(() => Boolean(resolvedImageUrl), [resolvedImageUrl]);
 
-  // ── Clear content when step changes ───────────────────────────────────────
   useEffect(() => {
     _setApiMarkdown(null);
     setHeadings([]);
@@ -494,7 +539,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     lastFetchedUuidRef.current = null;
   }, [selectedStepId]);
 
-  // ── Fetch markdown when UUID is resolved ───────────────────────────────────
   useEffect(() => {
     if (!selectedStepUuid) return;
     // Dedup: skip if already fetched this UUID and have a result
@@ -552,7 +596,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     collectHeadings();
   }, [apiMarkdown, collectHeadings]);
 
-  // ── Scroll spy ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const container = contentRef.current;
     if (!container || headings.length === 0) return;
