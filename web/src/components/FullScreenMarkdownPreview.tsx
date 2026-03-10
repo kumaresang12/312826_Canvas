@@ -14,8 +14,6 @@ import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTy
 const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
 const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
-
 interface Heading {
   id: string;
   text: string;
@@ -24,15 +22,13 @@ interface Heading {
 
 type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
 
-const POLLINATIONS_MAX_RETRIES = 30;
-const POLLINATIONS_RETRY_DELAY_MS = 3000;
-const POLLINATIONS_PRECHECK_TIMEOUT_MS = 6000;
+const POLLINATIONS_MAX_RETRIES = 3;
+const POLLINATIONS_RETRY_DELAY_MS = 1000;
+const POLLINATIONS_PRECHECK_TIMEOUT_MS = 80000;
 
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
 const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
-
-// ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined
@@ -225,7 +221,8 @@ function getPrecheckUrlsForImageCandidate(url: string): string[] {
     return [normalizedCandidate];
   }
 
-  return Array.from(new Set([directUrl, normalizedCandidate]));
+  // For Pollinations, use only rewritten direct URL so retry budget stays bounded.
+  return [directUrl];
 }
 
 interface ImageRetryConfig {
@@ -408,8 +405,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   );
   const [resolvedImageUrl, setResolvedImageUrl] = useState('');
   const [isResolvingTopImage, setIsResolvingTopImage] = useState(false);
-  const [imageResolveRetryKey, setImageResolveRetryKey] = useState(0);
-  const imageRenderRetryRef = useRef(0);
   const hasPollinationsCandidate = useMemo(
     () =>
       imageUrlCandidates.some(
@@ -417,10 +412,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
       ),
     [imageUrlCandidates]
   );
-
-  useEffect(() => {
-    imageRenderRetryRef.current = 0;
-  }, [imageUrlCandidates]);
 
   useEffect(() => {
     let cancelled = false;
@@ -445,7 +436,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
           const loadableUrl = await canLoadImageWithRetry(precheckUrl, retryConfig, shouldCancel);
           if (shouldCancel()) return;
           if (loadableUrl) {
-            imageRenderRetryRef.current = 0;
             setResolvedImageUrl(loadableUrl);
             setIsResolvingTopImage(false);
             return;
@@ -463,18 +453,11 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     return () => {
       cancelled = true;
     };
-  }, [imageUrlCandidates, imageResolveRetryKey]);
+  }, [imageUrlCandidates]);
 
   const handleResolvedImageError = useCallback(() => {
-    if (imageRenderRetryRef.current >= 2) {
-      setResolvedImageUrl('');
-      setIsResolvingTopImage(false);
-      return;
-    }
-
-    imageRenderRetryRef.current += 1;
     setResolvedImageUrl('');
-    setImageResolveRetryKey((prev) => prev + 1);
+    setIsResolvingTopImage(false);
   }, []);
 
   const hasImageCandidate = imageUrlCandidates.length > 0;
@@ -484,7 +467,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   );
   const shouldRenderTopImage = useMemo(() => Boolean(resolvedImageUrl), [resolvedImageUrl]);
 
-  // ── Clear content when step changes ───────────────────────────────────────
   useEffect(() => {
     _setApiMarkdown(null);
     setHeadings([]);
@@ -494,7 +476,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     lastFetchedUuidRef.current = null;
   }, [selectedStepId]);
 
-  // ── Fetch markdown when UUID is resolved ───────────────────────────────────
   useEffect(() => {
     if (!selectedStepUuid) return;
     // Dedup: skip if already fetched this UUID and have a result
@@ -552,7 +533,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     collectHeadings();
   }, [apiMarkdown, collectHeadings]);
 
-  // ── Scroll spy ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const container = contentRef.current;
     if (!container || headings.length === 0) return;
