@@ -1,14 +1,16 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 
-import { useGetJourneyDetails } from '../api/session-api';
+import { useGetJourneyDetails, usePostCustomChatMessage } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
+import { CustomMessageProvider } from '../contexts/CustomMessageContext';
 import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
 import { useStrategyFlowChannel } from '../stores/strategyFlowStore';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
+import { CUSTOM_MESSAGE_EVENT_NAME } from '../utils/customMessageUtils';
 import {
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
@@ -127,6 +129,7 @@ const AppShellInner: React.FC = () => {
   useEmitStrategyFlowFromChat(activeTabMessagesForEmit, session?.projectId);
 
   const getJourneyDetails = useGetJourneyDetails();
+  const postCustomChatMessage = usePostCustomChatMessage();
   const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
 
   // Dev-only: real implementation for window.triggerJourneyEvent (stub is set in main.tsx so it's never "not defined")
@@ -210,6 +213,38 @@ const AppShellInner: React.FC = () => {
     return () => window.removeEventListener('step-agent-assigned-local-chat', handler);
   }, []);
 
+  // Generic: post custom message to conversation (custom API; optionally add user message in chat, no stream)
+  const postCustomMessageImpl = useCallback(
+    async (
+      message: string,
+      options?: { addToChat?: boolean }
+    ) => {
+      const trimmed = message?.trim();
+      if (!trimmed) return;
+      const chatId = session?.sessionId;
+      if (!chatId) return;
+      const addToChat = options?.addToChat !== false;
+      try {
+        await postCustomChatMessage(chatId, trimmed);
+        if (addToChat) addUserMessageOnly(trimmed);
+      } catch (err) {
+        console.warn('[AppShell] Failed to post custom chat message:', err);
+      }
+    },
+    [session?.sessionId, postCustomChatMessage, addUserMessageOnly]
+  );
+
+  // Listen for generic event (for code that can't use usePostCustomMessage hook)
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ message?: string; addToChat?: boolean }>).detail;
+      const message = detail?.message;
+      if (message) void postCustomMessageImpl(message, { addToChat: detail?.addToChat });
+    };
+    window.addEventListener(CUSTOM_MESSAGE_EVENT_NAME, handler);
+    return () => window.removeEventListener(CUSTOM_MESSAGE_EVENT_NAME, handler);
+  }, [postCustomMessageImpl]);
+
   // Resume/hydrate is handled only by useSession's effect (when sessionId in URL/state and not new-chat-from-home).
   // Do not call resumeSession here — it caused duplicate GET /chat-sessions and /history calls.
 
@@ -266,19 +301,20 @@ const AppShellInner: React.FC = () => {
 
   return (
     <>
-      <div
-        className={`app-shell ${hasGradientBackground ? 'app-shell--gradient-bg' : 'bg-bg-canvas'} ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}
-      >
-        {hasGradientBackground && <BackgroundGradient />}
-        <Header isFixed={false} />
-        {!isCanvasFullscreen && (
-          <div className="h-[98%] min-h-0 mr-spacing-md flex flex-col">
-            <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
-          </div>
-        )}
-        <div className="app-shell__main">
-          <Canvas
-            isLoading={isLoading}
+      <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
+        <div
+          className={`app-shell ${hasGradientBackground ? 'app-shell--gradient-bg' : 'bg-bg-canvas'} ${isCanvasFullscreen ? 'app-shell--canvas-fullscreen' : ''}`}
+        >
+          {hasGradientBackground && <BackgroundGradient />}
+          <Header isFixed={false} />
+          {!isCanvasFullscreen && (
+            <div className="h-[98%] min-h-0 mr-spacing-md flex flex-col">
+              <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
+            </div>
+          )}
+          <div className="app-shell__main">
+            <Canvas
+              isLoading={isLoading}
             error={error}
             onRetry={retry}
             onFullscreenToggle={handleFullscreenToggle}
@@ -312,8 +348,9 @@ const AppShellInner: React.FC = () => {
               }}
             />
           )}
+          </div>
         </div>
-      </div>
+      </CustomMessageProvider>
       {isUserMenuOpen && (
         <div ref={userMenuRef}>
           <UserMenu

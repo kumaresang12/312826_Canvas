@@ -447,6 +447,55 @@ export function useGetPresignedArtifactUrl() {
   );
 }
 
+/** Response from POST /v1/chat-sessions/{chat_id}/custom */
+export interface CustomChatMessageResponse {
+  status: boolean;
+  detail: string;
+}
+
+/**
+ * Add a custom message to conversation history (e.g. after agent assignment).
+ * POST /v1/chat-sessions/{chat_id}/custom with body { "message": "..." }.
+ * Does not trigger stream; message is stored and can be shown as user message in chat.
+ */
+export function usePostCustomChatMessage() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string, message: string): Promise<CustomChatMessageResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/custom`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ message }),
+        }
+      );
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      const data: CustomChatMessageResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
 export interface GetProjectResponse {
   project_id: string;
   chat_session_id: string | null;

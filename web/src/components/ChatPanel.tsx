@@ -43,6 +43,22 @@ function getFileTypeLabel(ext: string): string {
   return ext ? ext.toUpperCase() : 'File';
 }
 
+/** Trigger force-download from a URL (fetch → blob → object URL) so file downloads to PC instead of opening in new tab */
+async function forceDownloadFromUrl(url: string, fileName: string): Promise<void> {
+  const res = await fetch(url, { mode: 'cors' });
+  if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+  const blob = await res.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = window.document.createElement('a');
+  a.href = blobUrl;
+  a.download = fileName;
+  a.rel = 'noopener noreferrer';
+  window.document.body.appendChild(a);
+  a.click();
+  window.document.body.removeChild(a);
+  URL.revokeObjectURL(blobUrl);
+}
+
 /** Single file bubble with download: direct URL or MinIO presigned-url on demand */
 const FileBubbleWithDownload: React.FC<{
   file: FileUploadItem;
@@ -51,12 +67,13 @@ const FileBubbleWithDownload: React.FC<{
 }> = ({ file: f, chatSessionId, projectId }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
+  const hasAutoDownloadedRef = React.useRef(false);
 
   const hasDirectDownload = Boolean(f.downloadUrl);
   const hasMinioDownload =
     Boolean(f.minioBucketName && f.documentPath && chatSessionId);
 
-  const handleMinioDownload = useCallback(async () => {
+  const runMinioDownload = useCallback(async () => {
     if (!chatSessionId || !f.minioBucketName || !f.documentPath) return;
     setDownloading(true);
     try {
@@ -66,18 +83,24 @@ const FileBubbleWithDownload: React.FC<{
         document_path: f.documentPath,
         ...(projectId ? { project_id: projectId } : {}),
       });
-      const a = window.document.createElement('a');
-      a.href = presigned_url;
-      a.download = f.fileName;
-      a.rel = 'noopener noreferrer';
-      a.target = '_blank';
-      window.document.body.appendChild(a);
-      a.click();
-      window.document.body.removeChild(a);
+      await forceDownloadFromUrl(presigned_url, f.fileName);
+    } catch (err) {
+      console.warn('[FileBubbleWithDownload] Download failed:', err);
     } finally {
       setDownloading(false);
     }
   }, [chatSessionId, projectId, f.minioBucketName, f.documentPath, f.fileName, getPresignedArtifactUrl]);
+
+  const handleMinioDownload = useCallback(() => {
+    void runMinioDownload();
+  }, [runMinioDownload]);
+
+  // When history document tile is displayed, auto force-download once (no manual click)
+  React.useEffect(() => {
+    if (!hasMinioDownload || hasAutoDownloadedRef.current) return;
+    hasAutoDownloadedRef.current = true;
+    void runMinioDownload();
+  }, [hasMinioDownload, runMinioDownload]);
 
   return (
     <div className="fileBubble" key={`${f.fileName}`}>
@@ -100,13 +123,20 @@ const FileBubbleWithDownload: React.FC<{
         )}
       </div>
       {hasDirectDownload && (
-        <a
-          href={f.downloadUrl}
-          target="_blank"
-          rel="noopener noreferrer"
+        <button
+          type="button"
           className="fileBubble__download"
           aria-label={`Download ${f.fileName}`}
-          onClick={(e) => e.stopPropagation()}
+          onClick={async (e) => {
+            e.stopPropagation();
+            if (f.downloadUrl) {
+              try {
+                await forceDownloadFromUrl(f.downloadUrl, f.fileName);
+              } catch (err) {
+                window.open(f.downloadUrl, '_blank', 'noopener,noreferrer');
+              }
+            }
+          }}
         >
           <img
             src={downloadIcon}
@@ -115,7 +145,7 @@ const FileBubbleWithDownload: React.FC<{
             height={18}
             aria-hidden
           />
-        </a>
+        </button>
       )}
       {hasMinioDownload && !hasDirectDownload && (
         <button
