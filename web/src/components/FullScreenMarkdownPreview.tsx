@@ -26,8 +26,9 @@ const POLLINATIONS_MAX_RETRIES = 3;
 // Wait up to 80s per fetch attempt for Pollinations image generation.
 const POLLINATIONS_PRECHECK_TIMEOUT_MS = 80000;
 // Small gap between Pollinations retries; the main wait is timeout per attempt.
-const POLLINATIONS_RETRY_DELAY_MS = 1000;
+const POLLINATIONS_RETRY_DELAY_MS = 200;
 const MAX_RENDER_RECHECKS = 1;
+const IMAGE_FETCH_START_DELAY_MS = 80;
 
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
@@ -267,6 +268,10 @@ async function canLoadImageWithRetry(
   retryConfig: ImageRetryConfig,
   shouldCancel: () => boolean
 ): Promise<string> {
+  if (shouldCancel()) return '';
+  // Small initial debounce before first URL hit after image_url is resolved.
+  await sleep(IMAGE_FETCH_START_DELAY_MS);
+
   for (let attempt = 1; attempt <= retryConfig.maxRetries; attempt += 1) {
     if (shouldCancel()) return '';
 
@@ -469,6 +474,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
             setIsResolvingTopImage(false);
             return;
           }
+
+          await sleep(POLLINATIONS_RETRY_DELAY_MS);
+          if (shouldCancel()) return;
 
           const fallbackConfig = getRetryConfigForUrl(fallbackUrl, 1);
           const fallbackLoadableUrl = await canLoadImageWithRetry(
