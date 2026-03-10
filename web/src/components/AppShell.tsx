@@ -13,14 +13,14 @@ import {
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
 } from '../utils/journeyFlowTypes';
-import { StepProgressEffects } from './StepProgressEffects';
-import { StrategyFlowChannelEffects } from './StrategyFlowChannelEffects';
 
 import { BackgroundGradient } from './BackgroundGradient';
 import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
+import { StepProgressEffects } from './StepProgressEffects';
+import { StrategyFlowChannelEffects } from './StrategyFlowChannelEffects';
 import UserMenu from './UserMenu';
 
 /**

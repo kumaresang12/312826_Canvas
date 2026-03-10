@@ -189,7 +189,7 @@ const Canvas: React.FC<CanvasProps> = ({
           message?: string;
         }>
       ).detail;
-      
+
       if (!meta?.event) {
         return;
       }
