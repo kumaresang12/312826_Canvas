@@ -68,7 +68,7 @@ class ConversationMessage(BaseModel):
     role: str
     content: str
     type: str
-    source: str
+    source: str | None = None
     system_event: dict | None = None
     model_used: str | None = None
     token_count: int | None = None
