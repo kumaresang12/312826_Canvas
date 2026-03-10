@@ -65,7 +65,9 @@
       }
     ],
     "serialNumber": 1,
-    "similarAgents": [2, 3, 24, 25, 33, 35, 36, 38, 42]
+    "similarAgents": [2, 3, 24, 25, 33, 35, 36, 38, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Grid Operations"
   },
   {
     "agentName": "Load Forecasting Copilot",
@@ -132,7 +134,9 @@
     "rating": 5,
     "userCount": 16349,
     "serialNumber": 2,
-    "similarAgents": [1, 3, 24, 25, 33, 35, 36, 38, 42]
+    "similarAgents": [1, 3, 24, 25, 33, 35, 36, 38, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Grid Operations"
   },
   {
     "agentName": "Distribution Fault Locator",
@@ -199,7 +203,9 @@
     "rating": 5,
     "userCount": 13588,
     "serialNumber": 3,
-    "similarAgents": [1, 2, 24, 25, 33, 35, 36, 38, 42]
+    "similarAgents": [1, 2, 24, 25, 33, 35, 36, 38, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Grid Operations"
   },
   {
     "agentName": "Customer Billing Inquiry Agent",
@@ -267,7 +273,9 @@
     "rating": 5,
     "userCount": 18317,
     "serialNumber": 4,
-    "similarAgents": [5, 53, 54, 55, 61, 1, 2, 3, 6]
+    "similarAgents": [5, 53, 54, 55, 61, 1, 2, 3, 6],
+    "department": "Customer Service",
+    "categoryValue": "Customer Service"
   },
   {
     "agentName": "Outage Communication Bot",
@@ -334,7 +342,9 @@
     "rating": 5,
     "userCount": 19310,
     "serialNumber": 5,
-    "similarAgents": [4, 53, 54, 55, 61, 1, 2, 3, 6]
+    "similarAgents": [4, 53, 54, 55, 61, 1, 2, 3, 6],
+    "department": "Customer Service",
+    "categoryValue": "Customer Service"
   },
   {
     "agentName": "Work Order Dispatch Optimizer",
@@ -402,7 +412,9 @@
     "rating": 5,
     "userCount": 14532,
     "serialNumber": 6,
-    "similarAgents": [7, 23, 29, 30, 34, 41, 44, 47, 48]
+    "similarAgents": [7, 23, 29, 30, 34, 41, 44, 47, 48],
+    "department": "Field Services",
+    "categoryValue": "Field Services"
   },
   {
     "agentName": "Vegetation Management Agent",
@@ -469,7 +481,9 @@
     "rating": 5,
     "userCount": 14042,
     "serialNumber": 7,
-    "similarAgents": [6, 23, 29, 30, 34, 41, 44, 47, 48]
+    "similarAgents": [6, 23, 29, 30, 34, 41, 44, 47, 48],
+    "department": "Field Services",
+    "categoryValue": "Field Services"
   },
   {
     "agentName": "Asset Health Predictor",
@@ -537,7 +551,9 @@
     "rating": 5,
     "userCount": 17296,
     "serialNumber": 8,
-    "similarAgents": [9, 26, 27, 28, 32, 39, 40, 50, 1]
+    "similarAgents": [9, 26, 27, 28, 32, 39, 40, 50, 1],
+    "department": "Engineering",
+    "categoryValue": "Engineering"
   },
   {
     "agentName": "Grid Reliability Analyzer",
@@ -604,7 +620,9 @@
     "rating": 5,
     "userCount": 20894,
     "serialNumber": 9,
-    "similarAgents": [8, 26, 27, 28, 32, 39, 40, 50, 1]
+    "similarAgents": [8, 26, 27, 28, 32, 39, 40, 50, 1],
+    "department": "Engineering",
+    "categoryValue": "Engineering"
   },
   {
     "agentName": "NERC CIP Compliance Monitor",
@@ -672,7 +690,9 @@
     "rating": 5,
     "userCount": 15079,
     "serialNumber": 10,
-    "similarAgents": [45, 46, 1, 2, 3, 4, 5, 6, 7]
+    "similarAgents": [45, 46, 1, 2, 3, 4, 5, 6, 7],
+    "department": "Safety & Compliance",
+    "categoryValue": "Safety & Compliance"
   },
   {
     "agentName": "Cybersecurity Threat Monitor",
@@ -740,7 +760,9 @@
     "rating": 5,
     "userCount": 14531,
     "serialNumber": 11,
-    "similarAgents": [31, 56, 58, 62, 1, 2, 3, 4, 5]
+    "similarAgents": [31, 56, 58, 62, 1, 2, 3, 4, 5],
+    "department": "IT",
+    "categoryValue": "IT"
   },
   {
     "agentName": "Rate Case Analysis Agent",
@@ -808,7 +830,9 @@
     "rating": 5,
     "userCount": 17753,
     "serialNumber": 12,
-    "similarAgents": [37, 51, 52, 57, 59, 60, 63, 64, 65]
+    "similarAgents": [37, 51, 52, 57, 59, 60, 63, 64, 65],
+    "department": "Finance",
+    "categoryValue": "Finance"
   },
   {
     "agentName": "Strategic Problem Framing",
@@ -875,7 +899,9 @@
     "rating": 5,
     "userCount": 21481,
     "serialNumber": 13,
-    "similarAgents": [14, 1, 2, 3, 4, 5, 6, 7, 8]
+    "similarAgents": [14, 1, 2, 3, 4, 5, 6, 7, 8],
+    "department": "Strategy & Consulting",
+    "categoryValue": "Strategy & Consulting"
   },
   {
     "agentName": "Stakeholder Mapping - Alignment",
@@ -942,7 +968,9 @@
     "rating": 5,
     "userCount": 15048,
     "serialNumber": 14,
-    "similarAgents": [13, 1, 2, 3, 4, 5, 6, 7, 8]
+    "similarAgents": [13, 1, 2, 3, 4, 5, 6, 7, 8],
+    "department": "Strategy & Consulting",
+    "categoryValue": "Strategy & Consulting"
   },
   {
     "agentName": "Journey - Experience Mapping",
@@ -1009,7 +1037,9 @@
     "rating": 5,
     "userCount": 17155,
     "serialNumber": 15,
-    "similarAgents": [16, 1, 2, 3, 4, 5, 6, 7, 8]
+    "similarAgents": [16, 1, 2, 3, 4, 5, 6, 7, 8],
+    "department": "Experience Design",
+    "categoryValue": "Experience Design"
   },
   {
     "agentName": "Service Blueprint Design",
@@ -1076,7 +1106,9 @@
     "rating": 5,
     "userCount": 16102,
     "serialNumber": 16,
-    "similarAgents": [15, 1, 2, 3, 4, 5, 6, 7, 8]
+    "similarAgents": [15, 1, 2, 3, 4, 5, 6, 7, 8],
+    "department": "Experience Design",
+    "categoryValue": "Experience Design"
   },
   {
     "agentName": "Solution Architecture",
@@ -1143,7 +1175,9 @@
     "rating": 5,
     "userCount": 18682,
     "serialNumber": 17,
-    "similarAgents": [18, 19, 1, 2, 3, 4, 5, 6, 7]
+    "similarAgents": [18, 19, 1, 2, 3, 4, 5, 6, 7],
+    "department": "Technology & Engineering",
+    "categoryValue": "Technology & Engineering"
   },
   {
     "agentName": "Data - Analytics Design",
@@ -1210,7 +1244,9 @@
     "rating": 5,
     "userCount": 18229,
     "serialNumber": 18,
-    "similarAgents": [17, 19, 1, 2, 3, 4, 5, 6, 7]
+    "similarAgents": [17, 19, 1, 2, 3, 4, 5, 6, 7],
+    "department": "Technology & Engineering",
+    "categoryValue": "Technology & Engineering"
   },
   {
     "agentName": "Rapid Prototyping - Validation",
@@ -1277,7 +1313,9 @@
     "rating": 5,
     "userCount": 15609,
     "serialNumber": 19,
-    "similarAgents": [17, 18, 1, 2, 3, 4, 5, 6, 7]
+    "similarAgents": [17, 18, 1, 2, 3, 4, 5, 6, 7],
+    "department": "Technology & Engineering",
+    "categoryValue": "Technology & Engineering"
   },
   {
     "agentName": "Delivery Planning - Governance",
@@ -1345,7 +1383,9 @@
     "rating": 5,
     "userCount": 18636,
     "serialNumber": 20,
-    "similarAgents": [21, 1, 2, 3, 4, 5, 6, 7, 8]
+    "similarAgents": [21, 1, 2, 3, 4, 5, 6, 7, 8],
+    "department": "Delivery & Operations",
+    "categoryValue": "Delivery & Operations"
   },
   {
     "agentName": "Risk - Issue Management",
@@ -1412,7 +1452,9 @@
     "rating": 5,
     "userCount": 22038,
     "serialNumber": 21,
-    "similarAgents": [20, 1, 2, 3, 4, 5, 6, 7, 8]
+    "similarAgents": [20, 1, 2, 3, 4, 5, 6, 7, 8],
+    "department": "Delivery & Operations",
+    "categoryValue": "Delivery & Operations"
   },
   {
     "agentName": "Change Impact Assessment",
@@ -1479,7 +1521,9 @@
     "rating": 5,
     "userCount": 14600,
     "serialNumber": 22,
-    "similarAgents": [1, 2, 3, 4, 5, 6, 7, 8, 9]
+    "similarAgents": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+    "department": "Change & Transformation",
+    "categoryValue": "Change & Transformation"
   },
   {
     "agentName": "Communications - Enablement",
@@ -1546,7 +1590,9 @@
     "rating": 5,
     "userCount": 15319,
     "serialNumber": 23,
-    "similarAgents": [6, 7, 29, 30, 34, 41, 44, 47, 48]
+    "similarAgents": [6, 7, 29, 30, 34, 41, 44, 47, 48],
+    "department": "Field Services",
+    "categoryValue": "Change & Transformation"
   },
   {
     "agentName": "Feeder Load Balancing Agent",
@@ -1614,7 +1660,9 @@
     "rating": 5,
     "userCount": 18713,
     "serialNumber": 24,
-    "similarAgents": [1, 2, 3, 25, 33, 35, 36, 38, 42]
+    "similarAgents": [1, 2, 3, 25, 33, 35, 36, 38, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Distribution"
   },
   {
     "agentName": "Capacitor Bank Controller",
@@ -1681,7 +1729,9 @@
     "rating": 5,
     "userCount": 18298,
     "serialNumber": 25,
-    "similarAgents": [1, 2, 3, 24, 33, 35, 36, 38, 42]
+    "similarAgents": [1, 2, 3, 24, 33, 35, 36, 38, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Distribution"
   },
   {
     "agentName": "Distribution Transformer Monitor",
@@ -1749,7 +1799,9 @@
     "rating": 5,
     "userCount": 17635,
     "serialNumber": 26,
-    "similarAgents": [8, 9, 27, 28, 32, 39, 40, 50, 1]
+    "similarAgents": [8, 9, 27, 28, 32, 39, 40, 50, 1],
+    "department": "Engineering",
+    "categoryValue": "Distribution"
   },
   {
     "agentName": "Secondary Network Analyzer",
@@ -1815,7 +1867,9 @@
     "rating": 5,
     "userCount": 16468,
     "serialNumber": 27,
-    "similarAgents": [8, 9, 26, 28, 32, 39, 40, 50, 1]
+    "similarAgents": [8, 9, 26, 28, 32, 39, 40, 50, 1],
+    "department": "Engineering",
+    "categoryValue": "Distribution"
   },
   {
     "agentName": "DER Interconnection Manager",
@@ -1883,7 +1937,9 @@
     "rating": 5,
     "userCount": 16640,
     "serialNumber": 28,
-    "similarAgents": [8, 9, 26, 27, 32, 39, 40, 50, 1]
+    "similarAgents": [8, 9, 26, 27, 32, 39, 40, 50, 1],
+    "department": "Engineering",
+    "categoryValue": "Distribution"
   },
   {
     "agentName": "Meter Data Validation Agent",
@@ -1951,7 +2007,9 @@
     "rating": 5,
     "userCount": 20981,
     "serialNumber": 29,
-    "similarAgents": [6, 7, 23, 30, 34, 41, 44, 47, 48]
+    "similarAgents": [6, 7, 23, 30, 34, 41, 44, 47, 48],
+    "department": "Field Services",
+    "categoryValue": "Metering (AMI)"
   },
   {
     "agentName": "Revenue Protection Agent",
@@ -2018,7 +2076,9 @@
     "rating": 5,
     "userCount": 16030,
     "serialNumber": 30,
-    "similarAgents": [6, 7, 23, 29, 34, 41, 44, 47, 48]
+    "similarAgents": [6, 7, 23, 29, 34, 41, 44, 47, 48],
+    "department": "Field Services",
+    "categoryValue": "Metering (AMI)"
   },
   {
     "agentName": "AMI Network Health Monitor",
@@ -2085,7 +2145,9 @@
     "rating": 5,
     "userCount": 15203,
     "serialNumber": 31,
-    "similarAgents": [11, 56, 58, 62, 1, 2, 3, 4, 5]
+    "similarAgents": [11, 56, 58, 62, 1, 2, 3, 4, 5],
+    "department": "IT",
+    "categoryValue": "Metering (AMI)"
   },
   {
     "agentName": "Interval Data Analytics Agent",
@@ -2152,7 +2214,9 @@
     "rating": 5,
     "userCount": 19128,
     "serialNumber": 32,
-    "similarAgents": [8, 9, 26, 27, 28, 39, 40, 50, 1]
+    "similarAgents": [8, 9, 26, 27, 28, 39, 40, 50, 1],
+    "department": "Engineering",
+    "categoryValue": "Metering (AMI)"
   },
   {
     "agentName": "Storm Damage Prediction Agent",
@@ -2220,7 +2284,9 @@
     "rating": 5,
     "userCount": 18518,
     "serialNumber": 33,
-    "similarAgents": [1, 2, 3, 24, 25, 35, 36, 38, 42]
+    "similarAgents": [1, 2, 3, 24, 25, 35, 36, 38, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Storm Response"
   },
   {
     "agentName": "Mutual Aid Coordination Agent",
@@ -2287,7 +2353,9 @@
     "rating": 5,
     "userCount": 15724,
     "serialNumber": 34,
-    "similarAgents": [6, 7, 23, 29, 30, 41, 44, 47, 48]
+    "similarAgents": [6, 7, 23, 29, 30, 41, 44, 47, 48],
+    "department": "Field Services",
+    "categoryValue": "Storm Response"
   },
   {
     "agentName": "Estimated Restoration Time Agent",
@@ -2355,7 +2423,9 @@
     "rating": 5,
     "userCount": 13832,
     "serialNumber": 35,
-    "similarAgents": [1, 2, 3, 24, 25, 33, 36, 38, 42]
+    "similarAgents": [1, 2, 3, 24, 25, 33, 36, 38, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Storm Response"
   },
   {
     "agentName": "Critical Facility Priority Agent",
@@ -2423,7 +2493,9 @@
     "rating": 5,
     "userCount": 17245,
     "serialNumber": 36,
-    "similarAgents": [1, 2, 3, 24, 25, 33, 35, 38, 42]
+    "similarAgents": [1, 2, 3, 24, 25, 33, 35, 38, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Storm Response"
   },
   {
     "agentName": "Storm Cost Tracking Agent",
@@ -2491,7 +2563,9 @@
     "rating": 5,
     "userCount": 21496,
     "serialNumber": 37,
-    "similarAgents": [12, 51, 52, 57, 59, 60, 63, 64, 65]
+    "similarAgents": [12, 51, 52, 57, 59, 60, 63, 64, 65],
+    "department": "Finance",
+    "categoryValue": "Storm Response"
   },
   {
     "agentName": "Substation Monitoring Agent",
@@ -2559,7 +2633,9 @@
     "rating": 5,
     "userCount": 18261,
     "serialNumber": 38,
-    "similarAgents": [1, 2, 3, 24, 25, 33, 35, 36, 42]
+    "similarAgents": [1, 2, 3, 24, 25, 33, 35, 36, 42],
+    "department": "Grid Operations",
+    "categoryValue": "Substations"
   },
   {
     "agentName": "Relay Protection Coordinator",
@@ -2626,7 +2702,9 @@
     "rating": 5,
     "userCount": 16728,
     "serialNumber": 39,
-    "similarAgents": [8, 9, 26, 27, 28, 32, 40, 50, 1]
+    "similarAgents": [8, 9, 26, 27, 28, 32, 40, 50, 1],
+    "department": "Engineering",
+    "categoryValue": "Substations"
   },
   {
     "agentName": "Battery - DC Systems Monitor",
@@ -2693,7 +2771,9 @@
     "rating": 5,
     "userCount": 18643,
     "serialNumber": 40,
-    "similarAgents": [8, 9, 26, 27, 28, 32, 39, 50, 1]
+    "similarAgents": [8, 9, 26, 27, 28, 32, 39, 50, 1],
+    "department": "Engineering",
+    "categoryValue": "Substations"
   },
   {
     "agentName": "Substation Inspection Scheduler",
@@ -2761,7 +2841,9 @@
     "rating": 5,
     "userCount": 22163,
     "serialNumber": 41,
-    "similarAgents": [6, 7, 23, 29, 30, 34, 44, 47, 48]
+    "similarAgents": [6, 7, 23, 29, 30, 34, 44, 47, 48],
+    "department": "Field Services",
+    "categoryValue": "Substations"
   },
   {
     "agentName": "Transmission Line Rating Agent",
@@ -2829,7 +2911,9 @@
     "rating": 5,
     "userCount": 14734,
     "serialNumber": 42,
-    "similarAgents": [1, 2, 3, 24, 25, 33, 35, 36, 38]
+    "similarAgents": [1, 2, 3, 24, 25, 33, 35, 36, 38],
+    "department": "Grid Operations",
+    "categoryValue": "Transmission"
   },
   {
     "agentName": "Congestion Management Agent",
@@ -2896,7 +2980,9 @@
     "rating": 5,
     "userCount": 16481,
     "serialNumber": 43,
-    "similarAgents": [1, 2, 3, 24, 25, 33, 35, 36, 38]
+    "similarAgents": [1, 2, 3, 24, 25, 33, 35, 36, 38],
+    "department": "Grid Operations",
+    "categoryValue": "Transmission"
   },
   {
     "agentName": "Tower - Structure Inspector",
@@ -2964,7 +3050,9 @@
     "rating": 5,
     "userCount": 17640,
     "serialNumber": 44,
-    "similarAgents": [6, 7, 23, 29, 30, 34, 41, 47, 48]
+    "similarAgents": [6, 7, 23, 29, 30, 34, 41, 47, 48],
+    "department": "Field Services",
+    "categoryValue": "Transmission"
   },
   {
     "agentName": "Right-of-Way Encroachment Agent",
@@ -3032,7 +3120,9 @@
     "rating": 5,
     "userCount": 18176,
     "serialNumber": 45,
-    "similarAgents": [10, 46, 1, 2, 3, 4, 5, 6, 7]
+    "similarAgents": [10, 46, 1, 2, 3, 4, 5, 6, 7],
+    "department": "Safety & Compliance",
+    "categoryValue": "Transmission"
   },
   {
     "agentName": "NERC FAC Compliance Agent",
@@ -3100,7 +3190,9 @@
     "rating": 5,
     "userCount": 18188,
     "serialNumber": 46,
-    "similarAgents": [10, 45, 1, 2, 3, 4, 5, 6, 7]
+    "similarAgents": [10, 45, 1, 2, 3, 4, 5, 6, 7],
+    "department": "Safety & Compliance",
+    "categoryValue": "Transmission"
   },
   {
     "agentName": "Trim Cycle Optimizer",
@@ -3168,7 +3260,9 @@
     "rating": 5,
     "userCount": 14589,
     "serialNumber": 47,
-    "similarAgents": [6, 7, 23, 29, 30, 34, 41, 44, 48]
+    "similarAgents": [6, 7, 23, 29, 30, 34, 41, 44, 48],
+    "department": "Field Services",
+    "categoryValue": "Vegetation Mgmt"
   },
   {
     "agentName": "Hazard Tree Identification Agent",
@@ -3236,7 +3330,9 @@
     "rating": 5,
     "userCount": 17583,
     "serialNumber": 48,
-    "similarAgents": [6, 7, 23, 29, 30, 34, 41, 44, 47]
+    "similarAgents": [6, 7, 23, 29, 30, 34, 41, 44, 47],
+    "department": "Field Services",
+    "categoryValue": "Vegetation Mgmt"
   },
   {
     "agentName": "Contractor Performance Tracker",
@@ -3304,7 +3400,9 @@
     "rating": 5,
     "userCount": 19853,
     "serialNumber": 49,
-    "similarAgents": [6, 7, 23, 29, 30, 34, 41, 44, 47]
+    "similarAgents": [6, 7, 23, 29, 30, 34, 41, 44, 47],
+    "department": "Field Services",
+    "categoryValue": "Vegetation Mgmt"
   },
   {
     "agentName": "Vegetation-Caused Outage Analyzer",
@@ -3371,7 +3469,9 @@
     "rating": 5,
     "userCount": 15643,
     "serialNumber": 50,
-    "similarAgents": [8, 9, 26, 27, 28, 32, 39, 40, 1]
+    "similarAgents": [8, 9, 26, 27, 28, 32, 39, 40, 1],
+    "department": "Engineering",
+    "categoryValue": "Vegetation Mgmt"
   },
   {
     "agentName": "O2C Controller Agent",
@@ -3438,7 +3538,9 @@
     "rating": 5,
     "userCount": 16537,
     "serialNumber": 51,
-    "similarAgents": [12, 37, 52, 57, 59, 60, 63, 64, 65]
+    "similarAgents": [12, 37, 52, 57, 59, 60, 63, 64, 65],
+    "department": "Finance",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Core Collection Agent",
@@ -3505,7 +3607,9 @@
     "rating": 5,
     "userCount": 16860,
     "serialNumber": 52,
-    "similarAgents": [12, 37, 51, 57, 59, 60, 63, 64, 65]
+    "similarAgents": [12, 37, 51, 57, 59, 60, 63, 64, 65],
+    "department": "Finance",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Call Preparation Agent",
@@ -3572,7 +3676,9 @@
     "rating": 5,
     "userCount": 19914,
     "serialNumber": 53,
-    "similarAgents": [4, 5, 54, 55, 61, 1, 2, 3, 6]
+    "similarAgents": [4, 5, 54, 55, 61, 1, 2, 3, 6],
+    "department": "Customer Service",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Email Preparation Agent",
@@ -3639,7 +3745,9 @@
     "rating": 5,
     "userCount": 17844,
     "serialNumber": 54,
-    "similarAgents": [4, 5, 53, 55, 61, 1, 2, 3, 6]
+    "similarAgents": [4, 5, 53, 55, 61, 1, 2, 3, 6],
+    "department": "Customer Service",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Escalation Agent",
@@ -3706,7 +3814,9 @@
     "rating": 5,
     "userCount": 15234,
     "serialNumber": 55,
-    "similarAgents": [4, 5, 53, 54, 61, 1, 2, 3, 6]
+    "similarAgents": [4, 5, 53, 54, 61, 1, 2, 3, 6],
+    "department": "Customer Service",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Helpdesk Agent",
@@ -3773,7 +3883,9 @@
     "rating": 5,
     "userCount": 16671,
     "serialNumber": 56,
-    "similarAgents": [11, 31, 58, 62, 1, 2, 3, 4, 5]
+    "similarAgents": [11, 31, 58, 62, 1, 2, 3, 4, 5],
+    "department": "IT",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Dispute Resolver Agent",
@@ -3840,7 +3952,9 @@
     "rating": 5,
     "userCount": 20375,
     "serialNumber": 57,
-    "similarAgents": [12, 37, 51, 52, 59, 60, 63, 64, 65]
+    "similarAgents": [12, 37, 51, 52, 59, 60, 63, 64, 65],
+    "department": "Finance",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Data Steward",
@@ -3907,7 +4021,9 @@
     "rating": 5,
     "userCount": 18422,
     "serialNumber": 58,
-    "similarAgents": [11, 31, 56, 62, 1, 2, 3, 4, 5]
+    "similarAgents": [11, 31, 56, 62, 1, 2, 3, 4, 5],
+    "department": "IT",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Finance Assistance Agent",
@@ -3974,7 +4090,9 @@
     "rating": 5,
     "userCount": 15051,
     "serialNumber": 59,
-    "similarAgents": [12, 37, 51, 52, 57, 60, 63, 64, 65]
+    "similarAgents": [12, 37, 51, 52, 57, 60, 63, 64, 65],
+    "department": "Finance",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Remittance Agent",
@@ -4041,7 +4159,9 @@
     "rating": 5,
     "userCount": 16067,
     "serialNumber": 60,
-    "similarAgents": [12, 37, 51, 52, 57, 59, 63, 64, 65]
+    "similarAgents": [12, 37, 51, 52, 57, 59, 63, 64, 65],
+    "department": "Finance",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Document Dispatcher Agent",
@@ -4108,7 +4228,9 @@
     "rating": 5,
     "userCount": 21361,
     "serialNumber": 61,
-    "similarAgents": [4, 5, 53, 54, 55, 1, 2, 3, 6]
+    "similarAgents": [4, 5, 53, 54, 55, 1, 2, 3, 6],
+    "department": "Customer Service",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Email Categorizer Agent",
@@ -4175,7 +4297,9 @@
     "rating": 5,
     "userCount": 17406,
     "serialNumber": 62,
-    "similarAgents": [11, 31, 56, 58, 1, 2, 3, 4, 5]
+    "similarAgents": [11, 31, 56, 58, 1, 2, 3, 4, 5],
+    "department": "IT",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Refund Processor Agent",
@@ -4242,7 +4366,9 @@
     "rating": 5,
     "userCount": 13407,
     "serialNumber": 63,
-    "similarAgents": [12, 37, 51, 52, 57, 59, 60, 64, 65]
+    "similarAgents": [12, 37, 51, 52, 57, 59, 60, 64, 65],
+    "department": "Finance",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Cash Anomaly Agent",
@@ -4309,7 +4435,9 @@
     "rating": 5,
     "userCount": 19843,
     "serialNumber": 64,
-    "similarAgents": [12, 37, 51, 52, 57, 59, 60, 63, 65]
+    "similarAgents": [12, 37, 51, 52, 57, 59, 60, 63, 65],
+    "department": "Finance",
+    "categoryValue": "SynOps"
   },
   {
     "agentName": "Cash Apps Agent",
@@ -4376,6 +4504,1984 @@
     "rating": 5,
     "userCount": 22124,
     "serialNumber": 65,
-    "similarAgents": [12, 37, 51, 52, 57, 59, 60, 63, 64]
+    "similarAgents": [12, 37, 51, 52, 57, 59, 60, 63, 64],
+    "department": "Finance",
+    "categoryValue": "SynOps"
+  },
+  {
+    "agentName": "Root Cause Analyzer Agent",
+    "stepName": "Root Cause Analyzer Agent",
+    "shortDescription": "Diagnoses and correlates issues across logs, metrics, and traces to find root cause with AI-driven causal inference.",
+    "description": "Diagnoses and correlates issues across logs, metrics, and traces to find root cause with AI-driven causal inference.",
+    "about": "Root Cause Analyzer Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time ServiceNow data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.2s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.0%"
+      }
+    ],
+    "integrations": ["ServiceNow", "Splunk", "Datadog"],
+    "provider": "Anthropic",
+    "model": "Mistral",
+    "tag": ["servicenow", "splunk"],
+    "status": "available",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["ServiceNow", "Splunk", "Datadog"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 20%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["40 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 66,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Scalability & Resiliency Assessment",
+    "stepName": "Scalability & Resiliency Assessment",
+    "shortDescription": "Assesses systems for scalability and resilience through load simulation, architecture review, and bottleneck identification.",
+    "description": "Assesses systems for scalability and resilience through load simulation, architecture review, and bottleneck identification.",
+    "about": "Scalability & Resiliency Assessment is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time AWS data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "99%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.8s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.6%"
+      }
+    ],
+    "integrations": ["AWS", "Azure", "K8s"],
+    "provider": "Google",
+    "model": "Gemini",
+    "tag": ["aws", "azure"],
+    "status": "beta",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["AWS", "Azure", "K8s"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 22%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["430 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 67,
+    "similarAgents": []
+  },
+  {
+    "agentName": "CloudNative QnA",
+    "stepName": "CloudNative QnA",
+    "shortDescription": "Answers cloud-native architecture and design queries using curated knowledge of containerization, microservices, and serverless patterns.",
+    "description": "Answers cloud-native architecture and design queries using curated knowledge of containerization, microservices, and serverless patterns.",
+    "about": "CloudNative QnA is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time AWS data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "2.4s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.4%"
+      }
+    ],
+    "integrations": ["AWS", "Azure", "GCP"],
+    "provider": "Accenture",
+    "model": "GPT-4o",
+    "tag": ["aws", "azure"],
+    "status": "certified",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["AWS", "Azure", "GCP"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 21%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["240 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 68,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Component Risk Analyzer Agent",
+    "stepName": "Component Risk Analyzer Agent",
+    "shortDescription": "Evaluates component-level risks through dependency and impact analysis across the application portfolio.",
+    "description": "Evaluates component-level risks through dependency and impact analysis across the application portfolio.",
+    "about": "Component Risk Analyzer Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time GitHub data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "99%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.0s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.8%"
+      }
+    ],
+    "integrations": ["GitHub", "SonarQube", "JIRA"],
+    "provider": "Microsoft",
+    "model": "Claude 3.5",
+    "tag": ["github", "sonarqube"],
+    "status": "installed",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["GitHub", "SonarQube", "JIRA"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 22%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["10 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 69,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Risk Analyzer Agent",
+    "stepName": "Risk Analyzer Agent",
+    "shortDescription": "Identifies and mitigates system risks using specialized super agents that correlate technical debt, vulnerabilities, and operational hazards.",
+    "description": "Identifies and mitigates system risks using specialized super agents that correlate technical debt, vulnerabilities, and operational hazards.",
+    "about": "Risk Analyzer Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Super",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time ServiceNow data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "96%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.6s"
+      },
+      {
+        "label": "Reliability",
+        "value": "95.0%"
+      }
+    ],
+    "integrations": ["ServiceNow", "JIRA", "Splunk"],
+    "provider": "AWS",
+    "model": "Bedrock",
+    "tag": ["servicenow", "jira"],
+    "status": "available",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["ServiceNow", "JIRA", "Splunk"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 15%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["80 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 70,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Reverse Engineering Agent",
+    "stepName": "Reverse Engineering Agent",
+    "shortDescription": "Converts legacy code to knowledge artifacts and drives modernization by generating documentation, data flows, and migration plans.",
+    "description": "Converts legacy code to knowledge artifacts and drives modernization by generating documentation, data flows, and migration plans.",
+    "about": "Reverse Engineering Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time GitHub data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "99%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.2s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.6%"
+      }
+    ],
+    "integrations": ["GitHub", "GenAI", "JIRA"],
+    "provider": "OpenAI",
+    "model": "Llama 3",
+    "tag": ["github", "genai"],
+    "status": "beta",
+    "cost": "$11 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["GitHub", "GenAI", "JIRA"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 22%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["1,079 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 71,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Workday Foundation Build Agent",
+    "stepName": "Workday Foundation Build Agent",
+    "shortDescription": "Streamlines generation of foundational data and ledger account mapping for Workday implementations.",
+    "description": "Streamlines generation of foundational data and ledger account mapping for Workday implementations.",
+    "about": "Workday Foundation Build Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time Workday data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.8s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.0%"
+      }
+    ],
+    "integrations": ["Workday", "SAP", "Excel"],
+    "provider": "Anthropic",
+    "model": "Mistral",
+    "tag": ["workday", "sap"],
+    "status": "certified",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["Workday", "SAP", "Excel"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 20%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["289 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 72,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Repo Analyzer",
+    "stepName": "Repo Analyzer",
+    "shortDescription": "Generates deep technical reports from a Git repository including code quality, dependency analysis, and architecture diagrams.",
+    "description": "Generates deep technical reports from a Git repository including code quality, dependency analysis, and architecture diagrams.",
+    "about": "Repo Analyzer is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time GitHub data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "2.4s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.0%"
+      }
+    ],
+    "integrations": ["GitHub", "GitLab", "Bitbucket"],
+    "provider": "Google",
+    "model": "Gemini",
+    "tag": ["github", "gitlab"],
+    "status": "installed",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["GitHub", "GitLab", "Bitbucket"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 20%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["50 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 73,
+    "similarAgents": []
+  },
+  {
+    "agentName": "MaximoGenie Agent",
+    "stepName": "MaximoGenie Agent",
+    "shortDescription": "Accelerates Maximo delivery across design, testing, automation, and reporting with GenAI-driven configuration assistance.",
+    "description": "Accelerates Maximo delivery across design, testing, automation, and reporting with GenAI-driven configuration assistance.",
+    "about": "MaximoGenie Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time IBM Maximo data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.0s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.0%"
+      }
+    ],
+    "integrations": ["IBM Maximo", "ServiceNow"],
+    "provider": "Accenture",
+    "model": "GPT-4o",
+    "tag": ["ibm maximo", "servicenow"],
+    "status": "available",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["IBM Maximo", "ServiceNow"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 20%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["172 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 74,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Assessment Agent for SAP",
+    "stepName": "Assessment Agent for SAP",
+    "shortDescription": "Performs SAP system diagnostics and provides recommendations across architecture, integration, security, and performance.",
+    "description": "Performs SAP system diagnostics and provides recommendations across architecture, integration, security, and performance.",
+    "about": "Assessment Agent for SAP is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time SAP data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "99%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.6s"
+      },
+      {
+        "label": "Reliability",
+        "value": "99.0%"
+      }
+    ],
+    "integrations": ["SAP", "Azure", "ServiceNow"],
+    "provider": "Microsoft",
+    "model": "Claude 3.5",
+    "tag": ["sap", "azure"],
+    "status": "beta",
+    "cost": "$11 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["SAP", "Azure", "ServiceNow"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 25%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["1,141 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 75,
+    "similarAgents": []
+  },
+  {
+    "agentName": "SAP Leadership & Value Insights",
+    "stepName": "SAP Leadership & Value Insights",
+    "shortDescription": "Extracts strategic insights from SAP data to support executive decision-making and digital transformation roadmaps.",
+    "description": "Extracts strategic insights from SAP data to support executive decision-making and digital transformation roadmaps.",
+    "about": "SAP Leadership & Value Insights is an enterprise-grade AI agent designed for Strategy & Consulting operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Problem Framing",
+      "Market Analysis",
+      "Strategic Planning",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated strategy & consulting workflow optimization",
+      "Real-time SAP data analysis and alerting",
+      "Cross-functional reporting for Strategy & Consulting leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.2s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.0%"
+      }
+    ],
+    "integrations": ["SAP", "Power BI"],
+    "provider": "AWS",
+    "model": "Bedrock",
+    "tag": ["sap", "power bi"],
+    "status": "certified",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Strategy & Consulting", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["SAP", "Power BI"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Strategy & Consulting performance improved by 20%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["49 actions processed this quarter"]
+      }
+    ],
+    "category": "Strategy & Consulting",
+    "department": "Strategy & Consulting",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 76,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Oracle Knowledge Steward Agent",
+    "stepName": "Oracle Knowledge Steward Agent",
+    "shortDescription": "Transforms organizational knowledge into validated SOPs, SUDs, and contextual assistance for Oracle implementations.",
+    "description": "Transforms organizational knowledge into validated SOPs, SUDs, and contextual assistance for Oracle implementations.",
+    "about": "Oracle Knowledge Steward Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time Oracle data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "99%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.8s"
+      },
+      {
+        "label": "Reliability",
+        "value": "99.0%"
+      }
+    ],
+    "integrations": ["Oracle", "SharePoint", "Confluence"],
+    "provider": "OpenAI",
+    "model": "Llama 3",
+    "tag": ["oracle", "sharepoint"],
+    "status": "installed",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["Oracle", "SharePoint", "Confluence"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 25%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["117 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 77,
+    "similarAgents": []
+  },
+  {
+    "agentName": "CI/CD Orchestrator Agent",
+    "stepName": "CI/CD Orchestrator Agent",
+    "shortDescription": "Orchestrates build and deployment processes across environments with intelligent pipeline management and rollback support.",
+    "description": "Orchestrates build and deployment processes across environments with intelligent pipeline management and rollback support.",
+    "about": "CI/CD Orchestrator Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time Jenkins data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "95%"
+      },
+      {
+        "label": "Speed",
+        "value": "2.4s"
+      },
+      {
+        "label": "Reliability",
+        "value": "94.0%"
+      }
+    ],
+    "integrations": ["Jenkins", "GitHub Actions", "Azure DevOps"],
+    "provider": "Anthropic",
+    "model": "Mistral",
+    "tag": ["jenkins", "github actions"],
+    "status": "available",
+    "cost": "$11 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["Jenkins", "GitHub Actions", "Azure DevOps"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 13%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["536 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 78,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Architecture Agent",
+    "stepName": "Architecture Agent",
+    "shortDescription": "Designs scalable, high-performance, and secure software architectures using best practices and pattern libraries.",
+    "description": "Designs scalable, high-performance, and secure software architectures using best practices and pattern libraries.",
+    "about": "Architecture Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time Confluence data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.0s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.4%"
+      }
+    ],
+    "integrations": ["Confluence", "Miro", "GenAI"],
+    "provider": "Google",
+    "model": "Gemini",
+    "tag": ["confluence", "miro"],
+    "status": "beta",
+    "cost": "$11 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["Confluence", "Miro", "GenAI"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 21%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["1,065 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 79,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Connected Solutions Knowledge Steward Agent",
+    "stepName": "Connected Solutions Knowledge Steward Agent",
+    "shortDescription": "Converts enterprise knowledge into validated SOPs, SUDs, and contextual assistance for connected solution ecosystems.",
+    "description": "Converts enterprise knowledge into validated SOPs, SUDs, and contextual assistance for connected solution ecosystems.",
+    "about": "Connected Solutions Knowledge Steward Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time IoT Hub data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.6s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.0%"
+      }
+    ],
+    "integrations": ["IoT Hub", "SharePoint", "Confluence"],
+    "provider": "Accenture",
+    "model": "GPT-4o",
+    "tag": ["iot hub", "sharepoint"],
+    "status": "certified",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["IoT Hub", "SharePoint", "Confluence"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 20%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["133 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 80,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Architecture Template",
+    "stepName": "Architecture Template",
+    "shortDescription": "Provides base templates for architecture documentation including HLD, LLD, and NFR specifications.",
+    "description": "Provides base templates for architecture documentation including HLD, LLD, and NFR specifications.",
+    "about": "Architecture Template is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time Confluence data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "98%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.2s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.0%"
+      }
+    ],
+    "integrations": ["Confluence", "SharePoint"],
+    "provider": "Microsoft",
+    "model": "Claude 3.5",
+    "tag": ["confluence", "sharepoint"],
+    "status": "installed",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["Confluence", "SharePoint"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 20%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["19 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 81,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Change Impact Analyzer Agent",
+    "stepName": "Change Impact Analyzer Agent",
+    "shortDescription": "Streamlines change requests through GenAI-powered impact analysis across code, configuration, and downstream systems.",
+    "description": "Streamlines change requests through GenAI-powered impact analysis across code, configuration, and downstream systems.",
+    "about": "Change Impact Analyzer Agent is an enterprise-grade AI agent designed for Change & Transformation operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Change Impact Analysis",
+      "Adoption Planning",
+      "Training Design",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated change & transformation workflow optimization",
+      "Real-time JIRA data analysis and alerting",
+      "Cross-functional reporting for Change & Transformation leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "90%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.8s"
+      },
+      {
+        "label": "Reliability",
+        "value": "89.0%"
+      }
+    ],
+    "integrations": ["JIRA", "GitHub", "ServiceNow"],
+    "provider": "AWS",
+    "model": "Bedrock",
+    "tag": ["jira", "github"],
+    "status": "available",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Change & Transformation", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["JIRA", "GitHub", "ServiceNow"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Change & Transformation performance improved by 0%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["0 actions processed this quarter"]
+      }
+    ],
+    "category": "Change & Transformation",
+    "department": "Change & Transformation",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 82,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Functional Analyst Agent",
+    "stepName": "Functional Analyst Agent",
+    "shortDescription": "Creates user stories describing the analyzed change with acceptance criteria, dependencies, and priority recommendations.",
+    "description": "Creates user stories describing the analyzed change with acceptance criteria, dependencies, and priority recommendations.",
+    "about": "Functional Analyst Agent is an enterprise-grade AI agent designed for Delivery & Operations operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Program Governance",
+      "Risk Management",
+      "Quality Assurance",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated delivery & operations workflow optimization",
+      "Real-time JIRA data analysis and alerting",
+      "Cross-functional reporting for Delivery & Operations leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "90%"
+      },
+      {
+        "label": "Speed",
+        "value": "2.4s"
+      },
+      {
+        "label": "Reliability",
+        "value": "89.0%"
+      }
+    ],
+    "integrations": ["JIRA", "Confluence", "GenAI"],
+    "provider": "OpenAI",
+    "model": "Llama 3",
+    "tag": ["jira", "confluence"],
+    "status": "beta",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Delivery & Operations", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["JIRA", "Confluence", "GenAI"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Delivery & Operations performance improved by 0%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["0 actions processed this quarter"]
+      }
+    ],
+    "category": "Delivery & Operations",
+    "department": "Delivery & Operations",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 83,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Technical Analyst Agent",
+    "stepName": "Technical Analyst Agent",
+    "shortDescription": "Performs technical analysis of applications via code inspection, dependency mapping, and complexity assessment.",
+    "description": "Performs technical analysis of applications via code inspection, dependency mapping, and complexity assessment.",
+    "about": "Technical Analyst Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time GitHub data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "90%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.0s"
+      },
+      {
+        "label": "Reliability",
+        "value": "89.0%"
+      }
+    ],
+    "integrations": ["GitHub", "SonarQube", "GenAI"],
+    "provider": "Anthropic",
+    "model": "Mistral",
+    "tag": ["github", "sonarqube"],
+    "status": "certified",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["GitHub", "SonarQube", "GenAI"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 0%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["0 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 84,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Architect Agent",
+    "stepName": "Architect Agent",
+    "shortDescription": "Designs scalable, high-performance, and secure software architectures with automated pattern selection.",
+    "description": "Designs scalable, high-performance, and secure software architectures with automated pattern selection.",
+    "about": "Architect Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time Confluence data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "90%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.6s"
+      },
+      {
+        "label": "Reliability",
+        "value": "89.0%"
+      }
+    ],
+    "integrations": ["Confluence", "GenAI", "Miro"],
+    "provider": "Google",
+    "model": "Gemini",
+    "tag": ["confluence", "genai"],
+    "status": "installed",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["Confluence", "GenAI", "Miro"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 0%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["0 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 85,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Application Architect Reviewer Agent",
+    "stepName": "Application Architect Reviewer Agent",
+    "shortDescription": "Evaluates application architecture for compliance, best practices, and suggests improvements with automated scoring.",
+    "description": "Evaluates application architecture for compliance, best practices, and suggests improvements with automated scoring.",
+    "about": "Application Architect Reviewer Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time Confluence data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "90%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.2s"
+      },
+      {
+        "label": "Reliability",
+        "value": "89.0%"
+      }
+    ],
+    "integrations": ["Confluence", "SonarQube", "GenAI"],
+    "provider": "Accenture",
+    "model": "GPT-4o",
+    "tag": ["confluence", "sonarqube"],
+    "status": "available",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["Confluence", "SonarQube", "GenAI"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 0%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["0 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 86,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Estimator Agent",
+    "stepName": "Estimator Agent",
+    "shortDescription": "Evaluates change impact of affected components for effort and cost estimation using historical project data.",
+    "description": "Evaluates change impact of affected components for effort and cost estimation using historical project data.",
+    "about": "Estimator Agent is an enterprise-grade AI agent designed for Delivery & Operations operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Program Governance",
+      "Risk Management",
+      "Quality Assurance",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated delivery & operations workflow optimization",
+      "Real-time JIRA data analysis and alerting",
+      "Cross-functional reporting for Delivery & Operations leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "90%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.8s"
+      },
+      {
+        "label": "Reliability",
+        "value": "89.0%"
+      }
+    ],
+    "integrations": ["JIRA", "SAP", "Excel"],
+    "provider": "Microsoft",
+    "model": "Claude 3.5",
+    "tag": ["jira", "sap"],
+    "status": "beta",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Delivery & Operations", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["JIRA", "SAP", "Excel"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Delivery & Operations performance improved by 0%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["0 actions processed this quarter"]
+      }
+    ],
+    "category": "Delivery & Operations",
+    "department": "Delivery & Operations",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 87,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Developer Agent",
+    "stepName": "Developer Agent",
+    "shortDescription": "Establishes code branch, implements changes with assisted smart integration, code generation, and PR creation.",
+    "description": "Establishes code branch, implements changes with assisted smart integration, code generation, and PR creation.",
+    "about": "Developer Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time GitHub data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "90%"
+      },
+      {
+        "label": "Speed",
+        "value": "2.4s"
+      },
+      {
+        "label": "Reliability",
+        "value": "89.0%"
+      }
+    ],
+    "integrations": ["GitHub", "VS Code", "GenAI"],
+    "provider": "AWS",
+    "model": "Bedrock",
+    "tag": ["github", "vs code"],
+    "status": "certified",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["GitHub", "VS Code", "GenAI"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 0%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["0 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 88,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Tester Agent",
+    "stepName": "Tester Agent",
+    "shortDescription": "Automatically generates test scripts and executes test cases across unit, integration, and regression suites.",
+    "description": "Automatically generates test scripts and executes test cases across unit, integration, and regression suites.",
+    "about": "Tester Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time Selenium data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "90%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.0s"
+      },
+      {
+        "label": "Reliability",
+        "value": "89.0%"
+      }
+    ],
+    "integrations": ["Selenium", "Jest", "Azure DevOps"],
+    "provider": "OpenAI",
+    "model": "Llama 3",
+    "tag": ["selenium", "jest"],
+    "status": "installed",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["Selenium", "Jest", "Azure DevOps"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 0%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["0 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 89,
+    "similarAgents": []
+  },
+  {
+    "agentName": "DevCon Agent",
+    "stepName": "DevCon Agent",
+    "shortDescription": "End-to-end development agent that connects to user stories, auto-creates feature branches, generates code from requirements, performs code review, and pushes production-ready commits — all driven by your backlog.",
+    "description": "End-to-end development agent that connects to user stories, auto-creates feature branches, generates code from requirements, performs code review, and pushes production-ready commits — all driven by your backlog.",
+    "about": "DevCon Agent is a fully autonomous development copilot that bridges the gap between product management and engineering. It reads user stories from Jira or Azure DevOps, creates feature branches in GitHub, generates implementation code aligned to acceptance criteria, runs static analysis via SonarQube, performs AI-powered code review, and opens pull requests — reducing developer toil by up to 60%.",
+    "capabilities": [
+      "User Story Ingestion",
+      "Branch Creation",
+      "Code Generation",
+      "AI Code Review",
+      "Pull Request Automation",
+      "Static Analysis Integration"
+    ],
+    "useCases": [
+      "Auto-generate feature code from Jira user stories with acceptance criteria",
+      "Create and manage feature branches across multiple repositories",
+      "AI-driven code review with SonarQube quality gate enforcement",
+      "End-to-end sprint automation from backlog to pull request"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "94%"
+      },
+      {
+        "label": "Speed",
+        "value": "3.2min/story"
+      },
+      {
+        "label": "Reliability",
+        "value": "99.1%"
+      }
+    ],
+    "integrations": ["Jira", "GitHub", "Azure DevOps", "SonarQube", "GenAI"],
+    "provider": "Accenture",
+    "model": "GPT-4o",
+    "tag": ["development", "automation", "codegen"],
+    "status": "installed",
+    "cost": "$85 per month",
+    "Inputs": [
+      {
+        "title": "User Story Source",
+        "description": "Backlog tool containing user stories",
+        "options": ["Jira", "Azure DevOps", "Rally"]
+      },
+      {
+        "title": "Repository",
+        "description": "Target Git repository for code generation",
+        "options": ["GitHub", "GitLab", "Bitbucket"]
+      },
+      {
+        "title": "Branch Strategy",
+        "description": "Branching convention to follow",
+        "options": ["feature/*", "dev/*", "custom"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Generated Code",
+        "description": "Production-ready code committed to feature branch",
+        "options": ["TypeScript", "Java", "Python", "C#"]
+      },
+      {
+        "title": "Code Review Report",
+        "description": "AI-powered review with quality scores and suggestions",
+        "options": ["SonarQube report", "Inline PR comments"]
+      },
+      {
+        "title": "Pull Request",
+        "description": "Auto-created PR with description, linked story, and reviewers assigned",
+        "options": ["Ready for merge", "Draft PR"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 90,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Recon Agent",
+    "stepName": "Recon Agent",
+    "shortDescription": "Reverse-engineering agent that accepts a repo link, analyzes the full codebase, and auto-generates business documentation, technical documentation, feature inventories, and architecture diagrams.",
+    "description": "Reverse-engineering agent that accepts a repo link, analyzes the full codebase, and auto-generates business documentation, technical documentation, feature inventories, and architecture diagrams.",
+    "about": "Recon Agent is a reverse-engineering powerhouse that transforms any codebase into comprehensive documentation. Point it at a repository and it will analyze code structure, extract business logic, map dependencies, and produce publication-ready business documentation, technical documentation, feature inventories, and architecture diagrams — essential for modernization, onboarding, and M&A due diligence.",
+    "capabilities": [
+      "Repository Analysis",
+      "Business Documentation Generation",
+      "Technical Documentation Generation",
+      "Feature Inventory Extraction",
+      "Architecture Diagram Generation",
+      "Dependency Mapping"
+    ],
+    "useCases": [
+      "Reverse-engineer legacy codebases for modernization planning",
+      "Auto-generate onboarding documentation for new team members",
+      "Extract feature inventories for application portfolio rationalization",
+      "Create architecture diagrams (C4, sequence, component) from code"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "96%"
+      },
+      {
+        "label": "Speed",
+        "value": "8.5min/repo"
+      },
+      {
+        "label": "Reliability",
+        "value": "99.4%"
+      }
+    ],
+    "integrations": ["GitHub", "Confluence", "GenAI", "Mermaid"],
+    "provider": "Accenture",
+    "model": "Claude 3.5",
+    "tag": ["reverse-engineering", "documentation", "modernization"],
+    "status": "certified",
+    "cost": "$72 per month",
+    "Inputs": [
+      {
+        "title": "Repository Link",
+        "description": "URL of the Git repository to analyze",
+        "options": ["GitHub URL", "GitLab URL", "Bitbucket URL"]
+      },
+      {
+        "title": "Analysis Depth",
+        "description": "Level of code analysis detail",
+        "options": [
+          "Full (all files)",
+          "Core modules only",
+          "Public API surface"
+        ]
+      },
+      {
+        "title": "Output Format",
+        "description": "Documentation format preference",
+        "options": ["Confluence", "Markdown", "PDF"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Business Documentation",
+        "description": "High-level business logic, workflows, and domain model documentation",
+        "options": ["Executive summary", "Process flows", "Domain glossary"]
+      },
+      {
+        "title": "Technical Documentation",
+        "description": "Architecture, API specs, data models, and integration patterns",
+        "options": ["API reference", "Data model diagrams", "Integration map"]
+      },
+      {
+        "title": "Feature Inventory",
+        "description": "Complete catalog of features, modules, and capabilities",
+        "options": [
+          "Feature matrix",
+          "Module dependency graph",
+          "Capability map"
+        ]
+      },
+      {
+        "title": "Architecture Diagrams",
+        "description": "Auto-generated visual diagrams from code analysis",
+        "options": [
+          "C4 diagrams",
+          "Sequence diagrams",
+          "Component diagrams (Mermaid)"
+        ]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 91,
+    "similarAgents": []
+  },
+  {
+    "agentName": "Application Portfolio Rationalization Agent",
+    "stepName": "Application Portfolio Rationalization Agent",
+    "shortDescription": "Analyzes the enterprise application portfolio to identify redundancies, consolidation opportunities, and retirement candidates.",
+    "description": "Analyzes the enterprise application portfolio to identify redundancies, consolidation opportunities, and retirement candidates.",
+    "about": "Application Portfolio Rationalization Agent is an enterprise-grade AI agent designed for Strategy & Consulting operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Problem Framing",
+      "Market Analysis",
+      "Strategic Planning",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated strategy & consulting workflow optimization",
+      "Real-time ServiceNow data analysis and alerting",
+      "Cross-functional reporting for Strategy & Consulting leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "99%"
+      },
+      {
+        "label": "Speed",
+        "value": "1.8s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.8%"
+      }
+    ],
+    "integrations": ["ServiceNow", "SAP", "Power BI"],
+    "provider": "Accenture",
+    "model": "GPT-4o",
+    "tag": ["servicenow", "sap"],
+    "status": "certified",
+    "cost": "$11 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Strategy & Consulting", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["ServiceNow", "SAP", "Power BI"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Strategy & Consulting performance improved by 22%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["510 actions processed this quarter"]
+      }
+    ],
+    "category": "Strategy & Consulting",
+    "department": "Strategy & Consulting",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 92,
+    "similarAgents": []
+  },
+  {
+    "agentName": "C++ Modernization Agent",
+    "stepName": "C++ Modernization Agent",
+    "shortDescription": "Automates modernization of legacy C++ codebases by identifying deprecated patterns, suggesting refactors, and generating migration to modern C++ or cloud-native alternatives.",
+    "description": "Automates modernization of legacy C++ codebases by identifying deprecated patterns, suggesting refactors, and generating migration to modern C++ or cloud-native alternatives.",
+    "about": "C++ Modernization Agent is an enterprise-grade AI agent designed for Technology & Engineering operations. It leverages advanced analytics, automation, and domain-specific intelligence to streamline workflows, reduce manual effort, and deliver measurable outcomes.",
+    "capabilities": [
+      "Architecture Design",
+      "Cloud Migration",
+      "Data Engineering",
+      "Accenture Verified"
+    ],
+    "useCases": [
+      "Automated technology & engineering workflow optimization",
+      "Real-time GitHub data analysis and alerting",
+      "Cross-functional reporting for Technology & Engineering leadership"
+    ],
+    "performanceStats": [
+      {
+        "label": "Accuracy",
+        "value": "99%"
+      },
+      {
+        "label": "Speed",
+        "value": "2.4s"
+      },
+      {
+        "label": "Reliability",
+        "value": "97.6%"
+      }
+    ],
+    "integrations": ["GitHub", "SonarQube", "GenAI"],
+    "provider": "Microsoft",
+    "model": "Claude 3.5",
+    "tag": ["github", "sonarqube"],
+    "status": "installed",
+    "cost": "$10 per month",
+    "Inputs": [
+      {
+        "title": "Department",
+        "description": "Target department or business unit",
+        "options": ["Technology & Engineering", "Enterprise-wide"]
+      },
+      {
+        "title": "Data Source",
+        "description": "Primary data integration",
+        "options": ["GitHub", "SonarQube", "GenAI"]
+      }
+    ],
+    "Outputs": [
+      {
+        "title": "Analytics Report",
+        "description": "Generated insights and recommendations",
+        "options": ["Technology & Engineering performance improved by 22%"]
+      },
+      {
+        "title": "Action Items",
+        "description": "Automated next steps",
+        "options": ["195 actions processed this quarter"]
+      }
+    ],
+    "category": "Technology & Engineering",
+    "department": "Technology & Engineering",
+    "categoryValue": "GenWizard",
+    "rating": 5,
+    "userCount": 0,
+    "serialNumber": 93,
+    "similarAgents": []
   }
 ]
