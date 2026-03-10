@@ -120,6 +120,20 @@ const Sidebar: React.FC<SidebarProps> = ({
       }
     }
 
+    if (itemId === 'Collection') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-collections', {
+            detail: { tabId: `collections-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/collections`, { replace: true });
+      }
+    }
+
     if (itemId === 'Dashboard') {
       const isOnPlayground = location.pathname.includes('/playground/');
 
