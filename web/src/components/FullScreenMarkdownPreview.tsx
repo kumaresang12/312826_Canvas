@@ -6,13 +6,13 @@ import rehypeSlug from 'rehype-slug';
 import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
-
-const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
-const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
 import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores';
 import '../styles/FullScreenMarkdownPreview.scss';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
+
+const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
+const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -23,6 +23,14 @@ interface Heading {
 }
 
 type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
+
+const POLLINATIONS_MAX_RETRIES = 30;
+const POLLINATIONS_RETRY_DELAY_MS = 3000;
+const POLLINATIONS_PRECHECK_TIMEOUT_MS = 6000;
+
+const DEFAULT_MAX_RETRIES = 3;
+const DEFAULT_RETRY_DELAY_MS = 500;
+const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -162,6 +170,118 @@ function canLoadImage(url: string, timeoutMs = 5000): Promise<boolean> {
   });
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+function isPollinationsPromptUrl(url: string): boolean {
+  return /^https?:\/\/image\.pollinations\.ai\/prompt\//i.test(url);
+}
+
+function isPollinationsDirectUrl(url: string): boolean {
+  return /^https?:\/\/gen\.pollinations\.ai\/image\//i.test(url);
+}
+
+function buildPollinationsDirectUrl(url: string): string {
+  const isPromptUrl = isPollinationsPromptUrl(url);
+  const isDirectUrl = isPollinationsDirectUrl(url);
+
+  if (!isPromptUrl && !isDirectUrl) return '';
+
+  const rewritten = isPromptUrl
+    ? url.replace(
+        /^https?:\/\/image\.pollinations\.ai\/prompt\//i,
+        'https://gen.pollinations.ai/image/'
+      )
+    : url;
+
+  try {
+    const parsed = new URL(rewritten);
+    parsed.searchParams.set('model', 'flux');
+    parsed.searchParams.set('nologo', 'true');
+    parsed.searchParams.set('key', 'pk_XpQUSke7ViVshrLo');
+    return normalizeImageUrl(parsed.toString());
+  } catch {
+    const sep = rewritten.includes('?') ? '&' : '?';
+    return normalizeImageUrl(`${rewritten}${sep}model=flux&nologo=true&key=pk_XpQUSke7ViVshrLo`);
+  }
+}
+
+function getPrecheckUrlsForImageCandidate(url: string): string[] {
+  const normalizedCandidate = normalizeImageUrl(url);
+  if (!normalizedCandidate) return [];
+
+  if (
+    !isPollinationsPromptUrl(normalizedCandidate) &&
+    !isPollinationsDirectUrl(normalizedCandidate)
+  ) {
+    return [normalizedCandidate];
+  }
+
+  const directUrl = buildPollinationsDirectUrl(normalizedCandidate);
+  if (!directUrl) {
+    return [normalizedCandidate];
+  }
+
+  return Array.from(new Set([directUrl, normalizedCandidate]));
+}
+
+interface ImageRetryConfig {
+  maxRetries: number;
+  retryDelayMs: number;
+  timeoutMs: number;
+  appendRetryToken: boolean;
+}
+
+function getRetryConfigForUrl(url: string): ImageRetryConfig {
+  if (isPollinationsDirectUrl(url)) {
+    return {
+      maxRetries: POLLINATIONS_MAX_RETRIES,
+      retryDelayMs: POLLINATIONS_RETRY_DELAY_MS,
+      timeoutMs: POLLINATIONS_PRECHECK_TIMEOUT_MS,
+      appendRetryToken: true,
+    };
+  }
+
+  return {
+    maxRetries: DEFAULT_MAX_RETRIES,
+    retryDelayMs: DEFAULT_RETRY_DELAY_MS,
+    timeoutMs: DEFAULT_PRECHECK_TIMEOUT_MS,
+    appendRetryToken: false,
+  };
+}
+
+function appendRetryToken(url: string, attempt: number): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}poll_retry=${attempt}_${Date.now()}`;
+}
+
+async function canLoadImageWithRetry(
+  url: string,
+  retryConfig: ImageRetryConfig,
+  shouldCancel: () => boolean
+): Promise<string> {
+  for (let attempt = 1; attempt <= retryConfig.maxRetries; attempt += 1) {
+    if (shouldCancel()) return '';
+
+    const urlToLoad = retryConfig.appendRetryToken ? appendRetryToken(url, attempt) : url;
+    const isLoadable = await canLoadImage(urlToLoad, retryConfig.timeoutMs);
+
+    if (shouldCancel()) return '';
+    if (isLoadable) {
+      return urlToLoad;
+    }
+
+    if (attempt < retryConfig.maxRetries) {
+      await sleep(retryConfig.retryDelayMs);
+    }
+  }
+
+  return '';
+}
+
 function resolveStepUuid(
   step: StrategyFlowStep,
   stepUuidByStepKey: Record<string, string>
@@ -287,26 +407,54 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     [apiMarkdown]
   );
   const [resolvedImageUrl, setResolvedImageUrl] = useState('');
+  const [isResolvingTopImage, setIsResolvingTopImage] = useState(false);
+  const [imageResolveRetryKey, setImageResolveRetryKey] = useState(0);
+  const imageRenderRetryRef = useRef(0);
+  const hasPollinationsCandidate = useMemo(
+    () =>
+      imageUrlCandidates.some(
+        (url) => isPollinationsPromptUrl(url) || isPollinationsDirectUrl(url)
+      ),
+    [imageUrlCandidates]
+  );
+
+  useEffect(() => {
+    imageRenderRetryRef.current = 0;
+  }, [imageUrlCandidates]);
 
   useEffect(() => {
     let cancelled = false;
+    const shouldCancel = () => cancelled;
 
     setResolvedImageUrl('');
 
     if (imageUrlCandidates.length === 0) {
+      setIsResolvingTopImage(false);
       return () => {
         cancelled = true;
       };
     }
 
+    setIsResolvingTopImage(true);
+
     const resolveFirstRenderableImage = async () => {
       for (const candidate of imageUrlCandidates) {
-        const isLoadable = await canLoadImage(candidate);
-        if (cancelled) return;
-        if (isLoadable) {
-          setResolvedImageUrl(candidate);
-          return;
+        const precheckUrls = getPrecheckUrlsForImageCandidate(candidate);
+        for (const precheckUrl of precheckUrls) {
+          const retryConfig = getRetryConfigForUrl(precheckUrl);
+          const loadableUrl = await canLoadImageWithRetry(precheckUrl, retryConfig, shouldCancel);
+          if (shouldCancel()) return;
+          if (loadableUrl) {
+            imageRenderRetryRef.current = 0;
+            setResolvedImageUrl(loadableUrl);
+            setIsResolvingTopImage(false);
+            return;
+          }
         }
+      }
+
+      if (!shouldCancel()) {
+        setIsResolvingTopImage(false);
       }
     };
 
@@ -315,10 +463,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     return () => {
       cancelled = true;
     };
-  }, [imageUrlCandidates]);
+  }, [imageUrlCandidates, imageResolveRetryKey]);
 
   const handleResolvedImageError = useCallback(() => {
+    if (imageRenderRetryRef.current >= 2) {
+      setResolvedImageUrl('');
+      setIsResolvingTopImage(false);
+      return;
+    }
+
+    imageRenderRetryRef.current += 1;
     setResolvedImageUrl('');
+    setImageResolveRetryKey((prev) => prev + 1);
   }, []);
 
   const hasImageCandidate = imageUrlCandidates.length > 0;
@@ -731,6 +887,9 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
             </div>
           ) : (
             <>
+              {isResolvingTopImage && hasPollinationsCandidate && (
+                <div style={{ marginBottom: '12px', color: '#6b7280', fontSize: '12px' }}></div>
+              )}
               {shouldRenderTopImage && (
                 <div className="mb-4">
                   <img
