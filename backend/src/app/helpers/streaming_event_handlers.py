@@ -172,18 +172,37 @@ def _persist_step_execution_status(
         return None
 
 
+def _append_journey_run_content(state: Dict[str, Any], content: Any) -> None:
+    if not state.get("journey_run_accumulation_active"):
+        return
+    if content is None:
+        return
+    content_str = str(content)
+    if not content_str:
+        return
+    parts = state.get("journey_run_content_parts")
+    if not isinstance(parts, list):
+        parts = []
+        state["journey_run_content_parts"] = parts
+    parts.append(content_str)
+
+
 def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     # stream_start_event = {"type": "stream_start"}
     # events.append(_make_sse(stream_start_event))
     # mark that a stream start was emitted
     state["stream_started"] = True
+    state["journey_run_accumulation_active"] = True
+    state["journey_run_content_parts"] = []
+    state["journey_run_content"] = ""
 
     content = event_data.get("message")
     stream_content_event = {
         "type": "content",
         "content": f"{content}.\n\nPlease switch to the Preview tab to review the output of each step. \n\n",
     }
+    _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
 
     journey_run_started_event = {
@@ -388,6 +407,13 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     state["journey_run_completed_flag"] = True
     content = event_data.get("message")
     stream_content_event = {"type": "content", "content": f"{content}\n\n"}
+    _append_journey_run_content(state, stream_content_event.get("content"))
+    parts = state.get("journey_run_content_parts")
+    if isinstance(parts, list):
+        state["journey_run_content"] = "".join(str(part) for part in parts)
+    else:
+        state["journey_run_content"] = ""
+    state["journey_run_accumulation_active"] = False
     events.append(_make_sse(stream_content_event))
     journey_run_completed_event = {
         "type": "system_generated",
@@ -395,9 +421,9 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     }
     events.append(_make_sse(journey_run_completed_event))
     _persist_journey_execution_status(event_data, state, context, status="execution_completed")
-    # mark stream end as part of run completion
-    state["stream_ended"] = True
-    state["needs_handleIH"] = True
+    # Do not finalize persistence here; some IH providers emit additional
+    # `content` (e.g., post-run prompts/metadata) after journey_run_completed.
+    # Finalization is triggered by terminal content/[DONE] handling.
     return events, state
 
 
@@ -424,17 +450,21 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
 
 def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
+    content = event_data.get("content")
+    if content is not None:
+        state["chatResponse"] = state.get("chatResponse", "") + str(content)
     if state.get("journey_run_completed_flag"):
-        content = event_data.get("content")
         stream_content_event = {"type": "content", "content": f"{content}\n\n"}
+        _append_journey_run_content(state, stream_content_event.get("content"))
         events.append(_make_sse(stream_content_event))
         events.append(_make_sse({"type": "stream_end"}))
         events.append("data: [DONE]\n\n")
         state["stream_ended"] = True
         state["needs_handleIH"] = True
     else:
-        content = event_data.get("content")
-        events.append(_make_sse({"type": "content", "content": f"{content}"}))
+        stream_content_event = {"type": "content", "content": f"{content}"}
+        _append_journey_run_content(state, stream_content_event.get("content"))
+        events.append(_make_sse(stream_content_event))
     return events, state
 
 
@@ -1034,6 +1064,7 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
 
     content = delta.get("content") if delta else None
     if content:
+        _append_journey_run_content(state, content)
         # Start buffering if <metadata> appears
         if "<metadata>" in content:
             state["in_metadata"] = True

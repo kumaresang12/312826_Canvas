@@ -1026,6 +1026,9 @@ async def stream_and_log_chat_completion(
     in_metadata = False
     journey_title = None
     journey_run_completed_flag=False
+    journey_run_accumulation_active = False
+    journey_run_content_parts: list[str] = []
+    journey_run_content = ""
     # Journey-building incremental state (for journey_building_context events)
     journey_building_journey_id: UUID | None = None
     journey_building_flow: dict | None = None
@@ -1043,6 +1046,9 @@ async def stream_and_log_chat_completion(
         "in_metadata": in_metadata,
         "journey_title": journey_title,
         "journey_run_completed_flag": journey_run_completed_flag,
+        "journey_run_accumulation_active": journey_run_accumulation_active,
+        "journey_run_content_parts": journey_run_content_parts,
+        "journey_run_content": journey_run_content,
         "journey_building_journey_id": journey_building_journey_id,
         "journey_building_flow": journey_building_flow,
         "stream_started": False,
@@ -1147,12 +1153,13 @@ async def stream_and_log_chat_completion(
                                         yield _ev
 
                                     # If handler flagged that IH response processing is needed, run it here (awaitable)
-                                    if _stream_state.get("needs_handleIH"):
+                                    if _stream_state.get("needs_handleIH") and not _stream_state.get("ih_handled"):
                                         try:
                                             journey_id, journey_message_id = await handleIHResponse(
                                                 chatResponse=_stream_state.get("chatResponse", ""),
                                                 journeyJson=_stream_state.get("journeyJson", ""),
                                                 raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
+                                                journey_run_content=_stream_state.get("journey_run_content", ""),
                                                 chat_id=chat_id,
                                                 project_id=project_id,
                                                 tenant_id=tenant_id,
@@ -1185,6 +1192,7 @@ async def stream_and_log_chat_completion(
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
                                         finally:
+                                            _stream_state["ih_handled"] = True
                                             _stream_state.pop("needs_handleIH", None)
 
                                 # handlers now own event processing; skip legacy handling
@@ -1209,6 +1217,7 @@ async def stream_and_log_chat_completion(
                         chatResponse=_stream_state.get("chatResponse", ""),
                         journeyJson=_stream_state.get("journeyJson", ""),
                         raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
+                        journey_run_content=_stream_state.get("journey_run_content", ""),
                         chat_id=chat_id,
                         project_id=project_id,
                         tenant_id=tenant_id,
@@ -1292,6 +1301,7 @@ async def handleIHResponse(
     chatResponse: str,
     journeyJson: str,
     raw_journeyJson: str,
+    journey_run_content: str,
     chat_id: UUID,
     project_id: UUID | None,
     tenant_id: str,
@@ -1311,6 +1321,7 @@ async def handleIHResponse(
     Args:
         chatResponse: Accumulated chat message content
         journeyJson: Accumulated journey JSON content (including markers)
+        journey_run_content: Accumulated content between journey_run_started and journey_run_completed
         chat_id: UUID of the chat session
         project_id: UUID of the project (optional, can be None)
         tenant_id: Tenant identifier
@@ -1322,6 +1333,27 @@ async def handleIHResponse(
     """
     journey_id = None
     journey_message_id = None
+
+    if journey_run_content and journey_run_content.strip():
+        try:
+            run_content = journey_run_content.strip()
+            token_count = _estimate_token_count(run_content)
+            log_conversation_message(
+                chat_id=chat_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                message=run_content,
+                raw_message=run_content,
+                role="Assistant",
+                message_type="journey_run_content",
+                model_used=model_used,
+                token_count=token_count,
+                minio_bucket_name=minio_bucket_name,
+                document_path=document_path,
+            )
+        except Exception:
+            logger.exception("Failed to log journey run content")
 
     # Process chatResponse - trim out ```json...``` blocks
     if chatResponse:
