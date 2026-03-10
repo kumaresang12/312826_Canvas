@@ -23,8 +23,11 @@ interface Heading {
 type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
 
 const POLLINATIONS_MAX_RETRIES = 3;
-const POLLINATIONS_RETRY_DELAY_MS = 1000;
+// Wait up to 80s per fetch attempt for Pollinations image generation.
 const POLLINATIONS_PRECHECK_TIMEOUT_MS = 80000;
+// Small gap between Pollinations retries; the main wait is timeout per attempt.
+const POLLINATIONS_RETRY_DELAY_MS = 1000;
+const MAX_RENDER_RECHECKS = 1;
 
 const DEFAULT_MAX_RETRIES = 3;
 const DEFAULT_RETRY_DELAY_MS = 500;
@@ -221,8 +224,12 @@ function getPrecheckUrlsForImageCandidate(url: string): string[] {
     return [normalizedCandidate];
   }
 
-  // For Pollinations, use only rewritten direct URL so retry budget stays bounded.
-  return [directUrl];
+  // Prefer rewritten direct URL, but keep original as bounded fallback.
+  const candidates: string[] = [directUrl];
+  if (normalizedCandidate !== directUrl) {
+    candidates.push(normalizedCandidate);
+  }
+  return candidates;
 }
 
 interface ImageRetryConfig {
@@ -232,18 +239,18 @@ interface ImageRetryConfig {
   appendRetryToken: boolean;
 }
 
-function getRetryConfigForUrl(url: string): ImageRetryConfig {
-  if (isPollinationsDirectUrl(url)) {
+function getRetryConfigForUrl(url: string, maxRetriesOverride?: number): ImageRetryConfig {
+  if (isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url)) {
     return {
-      maxRetries: POLLINATIONS_MAX_RETRIES,
+      maxRetries: maxRetriesOverride ?? POLLINATIONS_MAX_RETRIES,
       retryDelayMs: POLLINATIONS_RETRY_DELAY_MS,
       timeoutMs: POLLINATIONS_PRECHECK_TIMEOUT_MS,
-      appendRetryToken: true,
+      appendRetryToken: isPollinationsDirectUrl(url),
     };
   }
 
   return {
-    maxRetries: DEFAULT_MAX_RETRIES,
+    maxRetries: maxRetriesOverride ?? DEFAULT_MAX_RETRIES,
     retryDelayMs: DEFAULT_RETRY_DELAY_MS,
     timeoutMs: DEFAULT_PRECHECK_TIMEOUT_MS,
     appendRetryToken: false,
@@ -405,6 +412,8 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   );
   const [resolvedImageUrl, setResolvedImageUrl] = useState('');
   const [isResolvingTopImage, setIsResolvingTopImage] = useState(false);
+  const [imageResolveRetryKey, setImageResolveRetryKey] = useState(0);
+  const imageRenderRetryRef = useRef(0);
   const hasPollinationsCandidate = useMemo(
     () =>
       imageUrlCandidates.some(
@@ -412,6 +421,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
       ),
     [imageUrlCandidates]
   );
+
+  useEffect(() => {
+    imageRenderRetryRef.current = 0;
+  }, [imageUrlCandidates]);
 
   useEffect(() => {
     let cancelled = false;
@@ -431,6 +444,48 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     const resolveFirstRenderableImage = async () => {
       for (const candidate of imageUrlCandidates) {
         const precheckUrls = getPrecheckUrlsForImageCandidate(candidate);
+
+        const hasPollinationsUrl = precheckUrls.some(
+          (url) => isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url)
+        );
+
+        if (hasPollinationsUrl && precheckUrls.length > 1) {
+          const preferredUrl = precheckUrls[0];
+          const fallbackUrl = precheckUrls[1];
+
+          // Keep Pollinations total attempts bounded at 3: 2 on rewritten URL, 1 on original fallback.
+          const preferredConfig = getRetryConfigForUrl(
+            preferredUrl,
+            Math.max(POLLINATIONS_MAX_RETRIES - 1, 1)
+          );
+          const preferredLoadableUrl = await canLoadImageWithRetry(
+            preferredUrl,
+            preferredConfig,
+            shouldCancel
+          );
+          if (shouldCancel()) return;
+          if (preferredLoadableUrl) {
+            setResolvedImageUrl(preferredLoadableUrl);
+            setIsResolvingTopImage(false);
+            return;
+          }
+
+          const fallbackConfig = getRetryConfigForUrl(fallbackUrl, 1);
+          const fallbackLoadableUrl = await canLoadImageWithRetry(
+            fallbackUrl,
+            fallbackConfig,
+            shouldCancel
+          );
+          if (shouldCancel()) return;
+          if (fallbackLoadableUrl) {
+            setResolvedImageUrl(fallbackLoadableUrl);
+            setIsResolvingTopImage(false);
+            return;
+          }
+
+          continue;
+        }
+
         for (const precheckUrl of precheckUrls) {
           const retryConfig = getRetryConfigForUrl(precheckUrl);
           const loadableUrl = await canLoadImageWithRetry(precheckUrl, retryConfig, shouldCancel);
@@ -453,11 +508,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     return () => {
       cancelled = true;
     };
-  }, [imageUrlCandidates]);
+  }, [imageUrlCandidates, imageResolveRetryKey]);
 
   const handleResolvedImageError = useCallback(() => {
+    if (imageRenderRetryRef.current >= MAX_RENDER_RECHECKS) {
+      setResolvedImageUrl('');
+      setIsResolvingTopImage(false);
+      return;
+    }
+
+    imageRenderRetryRef.current += 1;
     setResolvedImageUrl('');
-    setIsResolvingTopImage(false);
+    setIsResolvingTopImage(true);
+    setImageResolveRetryKey((prev) => prev + 1);
   }, []);
 
   const hasImageCandidate = imageUrlCandidates.length > 0;
