@@ -3,11 +3,18 @@ import { create } from 'zustand';
 import type { ChatMessage } from '../hooks/useSession';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 
+export type PersistedMetadataFieldValue = string | string[];
+export type PersistedMetadataValuesByInstance = Record<
+  string,
+  Record<string, PersistedMetadataFieldValue>
+>;
+
 export interface TabContentState {
   chatSessionId: string;
   projectId: string | null;
   canvasDocument: StrategyFlowDocument | null;
   chatHistory: ChatMessage[];
+  metadataFormValues: PersistedMetadataValuesByInstance;
   updatedAt: number;
 }
 
@@ -19,6 +26,11 @@ interface TabContentStore {
   getCanvasDocument: (chatSessionId: string) => StrategyFlowDocument | null;
   setChatHistory: (chatSessionId: string, chatHistory: ChatMessage[]) => void;
   getChatHistory: (chatSessionId: string) => ChatMessage[];
+  setMetadataFormValues: (
+    chatSessionId: string,
+    metadataFormValues: PersistedMetadataValuesByInstance
+  ) => void;
+  getMetadataFormValues: (chatSessionId: string) => PersistedMetadataValuesByInstance;
 }
 
 const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
@@ -26,6 +38,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   projectId: null,
   canvasDocument: null,
   chatHistory: [],
+  metadataFormValues: {},
   updatedAt: Date.now(),
 });
 
@@ -89,4 +102,23 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
   },
 
   getChatHistory: (chatSessionId) => get().contentByChatId[chatSessionId]?.chatHistory ?? [],
+
+  setMetadataFormValues: (chatSessionId, metadataFormValues) => {
+    set((state) => {
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: {
+            ...existing,
+            metadataFormValues,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  getMetadataFormValues: (chatSessionId) =>
+    get().contentByChatId[chatSessionId]?.metadataFormValues ?? {},
 }));

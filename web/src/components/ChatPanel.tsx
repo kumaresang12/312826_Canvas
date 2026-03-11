@@ -22,7 +22,13 @@ import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
-import { useConversationTitleStore, useStrategyFlowStore, useTabUiStore } from '../stores';
+import { useMetadataFormStore } from '../llm-form-engine/useMetadataFormStore';
+import {
+  useConversationTitleStore,
+  useStrategyFlowStore,
+  useTabContentStore,
+  useTabUiStore,
+} from '../stores';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import BrainModelMenu from './BrainModelMenu';
@@ -90,6 +96,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
+  const {
+    values: metadataFormValues,
+    getPersistedValues,
+    hydratePersistedValues,
+    reset,
+  } = useMetadataFormStore();
   const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
   const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
   const setDocument = useStrategyFlowStore((s) => s.setDocument);
@@ -128,6 +140,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
   const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
   const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
+  const getMetadataFormValues = useTabContentStore((s) => s.getMetadataFormValues);
+  const setMetadataFormValues = useTabContentStore((s) => s.setMetadataFormValues);
 
   useEffect(() => {
     if (!chatSessionId) {
@@ -137,6 +151,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     ensureTabUi(chatSessionId);
     setInputText(getChatInputDraft(chatSessionId));
   }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      reset();
+      return;
+    }
+
+    hydratePersistedValues(getMetadataFormValues(chatSessionId));
+  }, [chatSessionId, getMetadataFormValues, hydratePersistedValues, reset]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      return;
+    }
+
+    setMetadataFormValues(chatSessionId, getPersistedValues());
+  }, [chatSessionId, metadataFormValues, getPersistedValues, setMetadataFormValues]);
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -794,7 +825,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (message.parts && message.parts.length > 0) {
       // Get all forms for this message from LLMFormContext (formState is from top-level hook)
       const messageForms = formState.forms.filter((f) => f.messageId === message.id);
-      const hasMetadataForms = messageForms.length > 0 && !message.isStreaming;
+      const renderableMessageForms = messageForms.filter((form) =>
+        form.fields.some((field) => String(field.type).toLowerCase() !== 'hidden')
+      );
+      const hasMetadataForms = renderableMessageForms.length > 0 && !message.isStreaming;
 
       const messageContent = (
         <div
@@ -827,6 +861,36 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
 
             if (part.type === 'metadata') {
+              const metadataFields =
+                part.value && Array.isArray(part.value.fields)
+                  ? (part.value.fields as Array<{
+                      id?: string;
+                      name?: string;
+                      type?: string;
+                      value?: string;
+                    }>)
+                  : [];
+
+              const conversationTitleField = metadataFields.find((field) => {
+                const fieldKey = field.id || field.name;
+                return (
+                  fieldKey === 'ConversationTitle' &&
+                  String(field.type || '').toLowerCase() === 'hidden' &&
+                  typeof field.value === 'string' &&
+                  field.value.trim().length > 0
+                );
+              });
+              if (conversationTitleField?.value) {
+                handleConversationTitleDetected(conversationTitleField.value.trim());
+              }
+
+              const hasVisibleMetadataFields = metadataFields.some(
+                (field) => String(field.type || '').toLowerCase() !== 'hidden'
+              );
+              if (!hasVisibleMetadataFields) {
+                return null;
+              }
+
               const instanceId = part.value.instanceId || `form_${message.id}_${index}`;
               const formId = `form-${message.id}-${instanceId}`;
 
@@ -868,7 +932,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {hasMetadataForms && (
             <div key={`global-cta-${message.id}`} className="app-chat__message-form-wrapper">
               <GlobalMetadataSubmit
-                allForms={messageForms}
+                allForms={renderableMessageForms}
                 onFormSubmit={async (responseText) => {
                   if (onSendMessage && responseText.trim()) {
                     try {
