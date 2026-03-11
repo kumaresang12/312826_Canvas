@@ -541,7 +541,7 @@ export function strategyFlowToDiagramFlow(
       stepYs.length > 0 ? Math.max(...stepYs) + DIAGRAM_STEP_HEIGHT : phaseY + DIAGRAM_PHASE_HEIGHT;
     const rowTop = Math.min(phaseY, minStepY);
     const rowBottom = Math.max(phaseY + DIAGRAM_PHASE_HEIGHT, maxStepY);
-    const rowHeight = rowBottom - rowTop;
+    const _rowHeight = rowBottom - rowTop;
     phaseY = rowBottom + DIAGRAM_PHASE_GAP_Y + DIAGRAM_INTER_PHASE_EXTRA_GAP;
 
     if (phaseIndex < sortedPhases.length - 1) {

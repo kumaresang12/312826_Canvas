@@ -7,8 +7,7 @@ import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
-import { useRightPanel, useStrategyFlowStore } from '../stores';
-import { useStepProgress } from '../stores';
+import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores';
 import '../styles/PreviewMarkdown.scss';
 // interface PreviewStepInMarkdownProps {
 //   stepUuid: string;
@@ -129,7 +128,7 @@ const PreviewMarkdown: React.FC = () => {
         setError(null);
         setNoPreview(false);
         const markdown = await getAgentPreviewInMarkdown(effectiveStepId);
-        console.log('Fetched markdown for step', effectiveStepId, markdown);
+        console.info('Fetched markdown for step', effectiveStepId, markdown);
         _setApiMarkdown(markdown);
         const content = getMarkdownFromPreviewResponse(markdown);
         if (!content || content.trim().length === 0) {

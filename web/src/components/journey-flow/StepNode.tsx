@@ -57,7 +57,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   // Prefer dynamic icon from backend flow_json when present; fall back to default.
   const iconFromData =
-    data && typeof (data as any).icon === 'string' ? ((data as any).icon as string) : undefined;
+    data && typeof data.icon === 'string' ? data.icon : undefined;
   const iconSrc =
     iconFromData && iconFromData.startsWith('/')
       ? iconFromData

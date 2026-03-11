@@ -1,7 +1,7 @@
 import React from 'react';
 
-import { useRightPanel } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
+import { useRightPanel } from '../stores';
 
 import ChatPanel from './ChatPanel';
 import StepConfigPanel from './StepConfigPanel';

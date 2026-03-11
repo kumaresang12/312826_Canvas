@@ -4,10 +4,9 @@ import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import type { MetadataDetectionState } from '../llm-form-engine/streamMetadataDetector';
 import { resetMetadataDetector } from '../llm-form-engine/streamMetadataDetector';
-import { storeSessionData } from '../utils/sessionStorage';
 
-import type { SSEMessage } from './useSSE';
 import type { ChatMessage, MessagePart, SessionData } from './sessionTypes';
+import type { SSEMessage } from './useSSE';
 
 /**
  * Context passed to createSessionUploadActions. Contains refs and setters

@@ -6,16 +6,15 @@ import {
   resetMetadataDetector,
   type MetadataDetectionState,
 } from '../llm-form-engine/streamMetadataDetector';
-import { storeSessionData } from '../utils/sessionStorage';
 import { processStreamedJSON } from '../utils/streamDecoder';
 
-import type { SSEMessage } from './useSSE';
 import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
   stripConversationTitleFields,
 } from './sessionHelpers';
 import type { ChatMessage, MessagePart, SessionData, StepItem } from './sessionTypes';
+import type { SSEMessage } from './useSSE';
 
 /** Payload for updating the last user message's file upload bubble (upload_complete) */
 export interface UpdateLastUploadingFileMessagePayload {

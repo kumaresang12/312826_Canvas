@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
 import React, { useEffect } from 'react';
 
-import { isUuid } from '../utils/journeyFlowTypes';
-
 import { useStepProgressStore } from '../stores/stepProgressStore';
+import { isUuid } from '../utils/journeyFlowTypes';
 
 const LLM_SYSTEM_EVENT = 'llm-system-event';
 

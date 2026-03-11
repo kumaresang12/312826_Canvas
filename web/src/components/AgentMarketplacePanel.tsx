@@ -155,7 +155,7 @@ const getRatingFromStats = (stats: PerformanceStat[]): number => {
 const MARKETPLACE_AGENTS: MarketplaceAgent[] = (marketplaceAgentsData as MarketplaceAgentRecord[])
   .filter((agent) => typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0)
   .map((agent, index) => {
-    const name = agent.agentName!.trim();
+    const name = (agent.agentName ?? '').trim();
     const stepName = agent.stepName?.trim() || name;
     const description = (agent.shortDescription || agent.description || '').trim();
     const normalizedDescription = description || `Discover what ${name} can do.`;

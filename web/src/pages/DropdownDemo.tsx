@@ -181,7 +181,7 @@ const DropdownDemo: React.FC = () => {
             placeholder="Select"
             onChange={(val, option) => {
               setFlatValue(val);
-              console.log('Selected:', option);
+              console.info('Selected:', option);
             }}
           />
         </div>
@@ -213,7 +213,7 @@ const DropdownDemo: React.FC = () => {
             placeholder="Select a step type..."
             onChange={(val, option) => {
               setNestedValue(val);
-              console.log('Selected:', option);
+              console.info('Selected:', option);
             }}
           />
         </div>
@@ -245,7 +245,7 @@ const DropdownDemo: React.FC = () => {
             searchable={true}
             onChange={(val, option) => {
               setSearchableValue(val);
-              console.log('Selected:', option);
+              console.info('Selected:', option);
             }}
           />
         </div>
@@ -278,7 +278,7 @@ const DropdownDemo: React.FC = () => {
             searchable={true}
             onChange={(value, option) => {
               setStepValue(value);
-              console.log('Step selected:', {
+              console.info('Step selected:', {
                 value,
                 label: option.label,
                 id: option.id,
@@ -353,7 +353,7 @@ const DropdownDemo: React.FC = () => {
             placeholder="Select"
             onChange={(val, option) => {
               setSingleValue(val);
-              console.log('Selected:', option);
+              console.info('Selected:', option);
             }}
           />
         </div>
