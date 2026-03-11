@@ -198,6 +198,12 @@ def _append_chat_response_content(state: Dict[str, Any], content: Any) -> None:
     parts.append(content_str)
 
 
+def _normalize_content_for_compare(content: Any) -> str:
+    if content is None:
+        return ""
+    return re.sub(r"\s+", " ", str(content)).strip().lower()
+
+
 def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     # stream_start_event = {"type": "stream_start"}
@@ -417,15 +423,19 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     events: List[str] = []
     state["journey_run_completed_flag"] = True
     content = event_data.get("message")
-    stream_content_event = {"type": "content", "content": f"{content}\n\n"}
-    _append_journey_run_content(state, stream_content_event.get("content"))
+    completion_message = str(content or "").strip()
+    state["journey_run_completed_message"] = completion_message
+    if completion_message:
+        _append_chat_response_content(state, completion_message)
+        _append_journey_run_content(state, f"{completion_message}\n\n")
+
     parts = state.get("journey_run_content_parts")
     if isinstance(parts, list):
         state["journey_run_content"] = "".join(str(part) for part in parts)
     else:
         state["journey_run_content"] = ""
     state["journey_run_accumulation_active"] = False
-    events.append(_make_sse(stream_content_event))
+
     journey_run_completed_event = {
         "type": "system_generated",
         "metadata": {"event": "journey_run_completed", "message": "Journey run has completed"},
@@ -466,9 +476,24 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
     if content is None:
         return events, state
 
-    _append_chat_response_content(state, content)
+    content_str = str(content)
+
     if state.get("journey_run_completed_flag"):
-        stream_content_event = {"type": "content", "content": f"{content}\n\n"}
+        completed_message = state.get("journey_run_completed_message")
+        if (
+            isinstance(completed_message, str)
+            and completed_message.strip()
+            and _normalize_content_for_compare(content_str)
+            == _normalize_content_for_compare(completed_message)
+        ):
+            logger.debug("Skipping duplicate post-run content that matches journey_run_completed message")
+            events.append(_make_sse({"type": "stream_end"}))
+            state["needs_handleIH"] = True
+            return events, state
+
+    _append_chat_response_content(state, content_str)
+    if state.get("journey_run_completed_flag"):
+        stream_content_event = {"type": "content", "content": f"{content_str}\n\n"}
         _append_journey_run_content(state, stream_content_event.get("content"))
         events.append(_make_sse(stream_content_event))
         events.append(_make_sse({"type": "stream_end"}))
@@ -477,7 +502,7 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
         # that any journey_created system events are delivered before the stream terminates.
         state["needs_handleIH"] = True
     else:
-        stream_content_event = {"type": "content", "content": f"{content}"}
+        stream_content_event = {"type": "content", "content": f"{content_str}"}
         _append_journey_run_content(state, stream_content_event.get("content"))
         events.append(_make_sse(stream_content_event))
     return events, state

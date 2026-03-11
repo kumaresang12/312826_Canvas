@@ -1384,7 +1384,8 @@ async def stream_and_log_chat_completion(
                                                 yield _ev
 
                                             if _stream_state.get("prioritize_formatted_response"):
-                                                for _ev in _drain_post_format_events(_stream_state):
+                                                queued_events = _drain_post_format_events(_stream_state)
+                                                for _ev in queued_events:
                                                     yield _ev
 
                                             journey_id, journey_message_id = await handleIHResponse(
@@ -1464,7 +1465,8 @@ async def stream_and_log_chat_completion(
                         yield _ev
 
                     if _stream_state.get("prioritize_formatted_response"):
-                        for _ev in _drain_post_format_events(_stream_state):
+                        queued_events = _drain_post_format_events(_stream_state)
+                        for _ev in queued_events:
                             yield _ev
 
                     journey_id, journey_message_id = await handleIHResponse(
