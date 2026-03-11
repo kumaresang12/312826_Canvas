@@ -184,7 +184,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
       const rect = event.currentTarget.getBoundingClientRect();
-      const menuWidth = getCssVarPx('--size-user-menu-width', 192);
+      const menuWidth = getCssVarPx(
+        '--size-user-menu-card-width',
+        getCssVarPx('--size-user-menu-width', 192)
+      );
       const menuGap = getCssVarPx('--size-user-menu-gap', 10);
       const menuOffsetY = getCssVarPx('--size-user-menu-offset-y', 150);
       const position = {

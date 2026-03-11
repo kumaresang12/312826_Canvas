@@ -16,6 +16,16 @@ interface UserMenuProps {
   onHelpSupport: () => void;
 }
 
+const VIEWPORT_PADDING = 12;
+
+const clampToViewport = (value: number, min: number, max: number) => {
+  if (max <= min) {
+    return min;
+  }
+
+  return Math.min(Math.max(value, min), max);
+};
+
 const UserMenu: React.FC<UserMenuProps> = ({
   position,
   onClose,
@@ -25,6 +35,50 @@ const UserMenu: React.FC<UserMenuProps> = ({
 }) => {
   const { user } = useAuth();
   const menuRef = React.useRef<HTMLDivElement>(null);
+  const [resolvedPosition, setResolvedPosition] = React.useState(position);
+
+  React.useLayoutEffect(() => {
+    const updatePosition = () => {
+      if (typeof window === 'undefined') {
+        return;
+      }
+
+      const menuElement = menuRef.current;
+      if (!menuElement) {
+        setResolvedPosition(position);
+        return;
+      }
+
+      const { width, height } = menuElement.getBoundingClientRect();
+      const nextPosition = {
+        x: clampToViewport(
+          position.x,
+          VIEWPORT_PADDING,
+          window.innerWidth - width - VIEWPORT_PADDING
+        ),
+        y: clampToViewport(
+          position.y,
+          VIEWPORT_PADDING,
+          window.innerHeight - height - VIEWPORT_PADDING
+        ),
+      };
+
+      setResolvedPosition((current) => {
+        if (current.x === nextPosition.x && current.y === nextPosition.y) {
+          return current;
+        }
+
+        return nextPosition;
+      });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+    };
+  }, [position]);
 
   React.useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -67,7 +121,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
     <div
       ref={menuRef}
       className="fixed bg-[var(--color-bg-default)] rounded-2xl overflow-hidden z-[100] w-[var(--size-user-menu-card-width)] shadow-dropdown border border-[color:var(--color-border-light)]"
-      style={{ left: position.x, top: position.y, height: 'auto' }}
+      style={{ left: resolvedPosition.x, top: resolvedPosition.y, height: 'auto' }}
       role="menu"
       aria-label="User menu"
     >
