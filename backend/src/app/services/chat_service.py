@@ -86,13 +86,23 @@ def _resolve_stream_event_name(event_type: str | None, event_data: dict[str, Any
     return event_name
 
 
-def _should_bypass_post_format_buffer(event_name: str) -> bool:
+def _should_bypass_post_format_buffer(
+    event_name: str,
+    event_data: dict[str, Any],
+    state: dict[str, Any],
+) -> bool:
     """Return True for events that should always be yielded immediately."""
     name_lc = str(event_name or "").strip().lower()
     if name_lc == "journey_run_started":
         return True
     if name_lc.startswith("step"):
         return True
+
+    if name_lc == "content" and bool(state.get("journey_run_completed_flag")):
+        content = event_data.get("content")
+        if _content_has_metadata_markup(content):
+            return True
+
     return False
 
 
@@ -1337,7 +1347,9 @@ async def stream_and_log_chat_completion(
                             event_type = event_data.get("type")
                             resolved_event_name = _resolve_stream_event_name(event_type, event_data)
                             bypass_queue_for_event = _should_bypass_post_format_buffer(
-                                resolved_event_name
+                                resolved_event_name,
+                                event_data,
+                                _stream_state,
                             )
                             defer_assistant_content = _should_defer_assistant_content(
                                 event_type,
