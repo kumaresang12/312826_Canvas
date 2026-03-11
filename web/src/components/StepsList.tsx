@@ -2,9 +2,9 @@ import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useProjects } from '../contexts/ProjectsContext';
-import { useRightPanel, useStrategyFlowStore } from '../stores';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
+import { useRightPanel, useStrategyFlowStore } from '../stores';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 

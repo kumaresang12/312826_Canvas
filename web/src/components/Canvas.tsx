@@ -11,6 +11,7 @@ import {
   useStepProgress,
   useStrategyFlowChannel,
   useStrategyFlowStore,
+  useTabContentStore,
 } from '../stores';
 import type { TabMetadataStore } from '../stores/useTabMetadataStore';
 import { useTabMetadataStore } from '../stores/useTabMetadataStore';
@@ -135,6 +136,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const setCanvasDocument = useTabMetadataStore(
     (state: TabMetadataStore) => state.setCanvasDocument
   );
+  const getCachedCanvasDocument = useTabContentStore((state) => state.getCanvasDocument);
   const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined
   );
@@ -593,20 +595,39 @@ const Canvas: React.FC<CanvasProps> = ({
     activeChatSessionId,
   ]);
 
-  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids), load draft once and set tab title only from real journey_title
-  const draftLoadedForJourneyIdRef = useRef<string | null>(null);
+  // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
+  // restore from zustand cache first and only fetch draft if cache is missing.
+  const draftLoadedForChatKeyRef = useRef<string | null>(null);
   useEffect(() => {
     if (!sessionJourneyId) {
-      draftLoadedForJourneyIdRef.current = null;
+      draftLoadedForChatKeyRef.current = null;
       return;
     }
-    if (sessionJourneyId === draftLoadedForJourneyIdRef.current) return;
-    draftLoadedForJourneyIdRef.current = sessionJourneyId;
+
+    const draftLoadKey = `${activeChatSessionId ?? 'no-chat'}:${sessionJourneyId}`;
+    if (draftLoadedForChatKeyRef.current === draftLoadKey) {
+      return;
+    }
+    draftLoadedForChatKeyRef.current = draftLoadKey;
+
+    const cachedDocument = activeChatSessionId
+      ? getCachedCanvasDocument(activeChatSessionId)
+      : null;
+
+    if (cachedDocument) {
+      // Use cached canvas document to avoid overwriting user edits with stale draft fetches.
+      loadStrategyFlowFromChat(cachedDocument);
+      return;
+    }
+
     getJourneyDetails(sessionJourneyId, sessionProjectId)
       .then((doc) => {
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {
           loadStrategyFlowFromChat(parsed);
+          if (activeChatSessionId) {
+            setCanvasDocument(activeChatSessionId, parsed);
+          }
           // Set app-canvas__doc-tab-title only when draft has a real journey_title (not generic workflow placeholder)
           const raw =
             typeof parsed.workflow?.title === 'string' ? parsed.workflow.title.trim() : '';
@@ -633,14 +654,16 @@ const Canvas: React.FC<CanvasProps> = ({
       })
       .catch((err) => {
         console.warn('[Canvas] Failed to load journey draft for session:', err);
-        draftLoadedForJourneyIdRef.current = null;
+        draftLoadedForChatKeyRef.current = null;
       });
   }, [
+    activeChatSessionId,
     sessionJourneyId,
     sessionProjectId,
+    getCachedCanvasDocument,
     getJourneyDetails,
     loadStrategyFlowFromChat,
-    activeChatSessionId,
+    setCanvasDocument,
   ]);
 
   // Handle project-configuration event (for programmatic control)
