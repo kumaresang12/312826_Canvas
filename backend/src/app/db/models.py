@@ -75,11 +75,11 @@ class Project(SQLModel, table=True):
 
     # Requirement: Create in "Draft" state
     status: str = Field(default="Draft", nullable=False) 
-    services_in_scope: Optional[str] = Field(default=None)
+    services_in_scope: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     client: Optional[str] = Field(default=None)
-    industry: Optional[str] = Field(default=None)
+    industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     team_members: List[str] = Field(sa_column=Column(JSONB), default_factory=list)
-    models: Optional[str] = Field(default=None)
+    models: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     agent_selection_policy: Optional[str] = Field(default=None)
     attachments: List[dict] = Field(sa_column=Column(JSONB), default_factory=list)
     

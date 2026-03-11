@@ -498,11 +498,11 @@ def create_project(
     user_id: Optional[str],
     project_name: str,
     chat_session_id: Optional[UUID] = None,
-    services_in_scope: Optional[str] = None,
+    services_in_scope: Optional[list[str]] = None,
     client: Optional[str] = None,
-    industry: Optional[str] = None,
+    industry: Optional[list[str]] = None,
     team_members: Optional[list[str]] = None,
-    models: Optional[str] = None,
+    models: Optional[list[str]] = None,
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
     attachments: Optional[list[dict]] = None,
@@ -510,6 +510,7 @@ def create_project(
     classification: Optional[str] = None,
     project_start_date: Optional[datetime] = None,
     project_end_date: Optional[datetime] = None,
+    project_id: Optional[UUID] = None,
     ) -> UUID:
     try:
         with Session(engine) as session:
@@ -527,30 +528,35 @@ def create_project(
             if user_id and not user_exists(session, user_id):
                 create_user(session, user_id)
 
-            if chat_session_id and not chat_session_exists(
-                session,
-                chat_session_id,
-                tenant_id,
-                user_id,
-            ):
-                logger.warning(
-                    "Ignoring unknown or unauthorized chat_session_id %s while creating project for tenant %s",
+            should_create_chat_session = False
+            existing_chat_session = False
+            if chat_session_id:
+                existing_chat_session = chat_session_exists(
+                    session,
                     chat_session_id,
                     tenant_id,
+                    user_id,
                 )
-                chat_session_id = None
+                if not existing_chat_session:
+                    logger.info(
+                        "Creating new chat_session with provided chat_session_id %s for tenant %s",
+                        chat_session_id,
+                        tenant_id,
+                    )
+                    should_create_chat_session = True
 
             # Create Project using ORM
             project = Project(
+                project_id=project_id or uuid4(),
                 tenant_id=tenant_id,
                 user_id=user_id,
-                chat_session_id=chat_session_id,
+                chat_session_id=chat_session_id if existing_chat_session else None,
                 project_name=project_name,
-                services_in_scope=services_in_scope,
+                services_in_scope=services_in_scope or [],
                 client=client,
-                industry=industry,
+                industry=industry or [],
                 team_members=team_members or [],
-                models=models,
+                models=models or [],
                 agent_selection_policy=agent_selection_policy,
                 description=description,
                 attachments=attachments or [],
@@ -566,8 +572,9 @@ def create_project(
             session.add(project)
             session.flush()
 
-            if chat_session_id is None and user_id:
+            if user_id and (chat_session_id is None or should_create_chat_session):
                 generated_chat_session = ChatSession(
+                    chat_id=chat_session_id or uuid4(),
                     tenant_id=tenant_id,
                     user_id=user_id,
                     project_id=project.project_id,
@@ -609,11 +616,11 @@ def update_project(
     project_id: UUID,
     tenant_id: str,
     project_name: Optional[str] = None,
-    services_in_scope: Optional[str] = None,
+    services_in_scope: Optional[list[str]] = None,
     client: Optional[str] = None,
-    industry: Optional[str] = None,
+    industry: Optional[list[str]] = None,
     team_members: Optional[list[str]] = None,
-    models: Optional[str] = None,
+    models: Optional[list[str]] = None,
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
     attachments: Optional[list[dict]] = None,

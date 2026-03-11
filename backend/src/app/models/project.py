@@ -4,17 +4,79 @@ from datetime import datetime
 from typing import Optional
 from uuid import UUID
 
-from pydantic import AliasChoices, BaseModel, ConfigDict, Field
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+
+def _normalize_csv_field(value: str | list[str] | None) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return cleaned or None
+    normalized = [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    return ",".join(normalized) if normalized else None
+
+
+def _normalize_string_list_field(value: str | list[str] | None) -> list[str] | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        parts = [item.strip() for item in value.split(",") if item.strip()]
+        return parts or None
+    normalized = [item.strip() for item in value if isinstance(item, str) and item.strip()]
+    return normalized or None
 
 
 class AttachmentMetadata(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    name: str
-    size: int
-    type: str
-    last_modified: int = Field(
-        validation_alias=AliasChoices("last_modified", "lastModified")
+    filename: str = Field(validation_alias=AliasChoices("filename", "name"))
+    object_path: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("object_path", "objectPath"),
+    )
+    bucket_name: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("bucket_name", "bucket"),
+    )
+    content_type: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("content_type", "type"),
+    )
+    size: Optional[int] = None
+    uploaded_by: Optional[str] = None
+    uploaded_at: Optional[datetime] = None
+    presigned_url: Optional[str] = None
+    last_modified: Optional[int] = Field(
+        default=None,
+        validation_alias=AliasChoices("last_modified", "lastModified"),
+    )
+
+    @model_validator(mode="before")
+    @classmethod
+    def backfill_legacy_fields(cls, value: object) -> object:
+        if not isinstance(value, dict):
+            return value
+
+        copied = dict(value)
+        if "filename" not in copied and "name" in copied:
+            copied["filename"] = copied["name"]
+        if "content_type" not in copied and "type" in copied:
+            copied["content_type"] = copied["type"]
+        if "bucket_name" not in copied and "bucket" in copied:
+            copied["bucket_name"] = copied["bucket"]
+
+        return copied
+
+
+class ProjectAttachmentCreateInput(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    file: str
+    filename: Optional[str] = None
+    content_type: Optional[str] = Field(
+        default=None,
+        validation_alias=AliasChoices("content_type", "contentType", "type"),
     )
 
     
@@ -30,17 +92,17 @@ class ProjectResponse(BaseModel):
     project_name: str = Field(
         validation_alias=AliasChoices("project_name", "projectName")
     )
-    services_in_scope: Optional[str] = Field(
+    services_in_scope: Optional[list[str]] = Field(
         default=None,
         validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
     )
     client: Optional[str] = None
-    industry: Optional[str] = None
+    industry: Optional[list[str]] = None
     team_members: list[str] = Field(
         default_factory=list,
         validation_alias=AliasChoices("team_members", "teamMembers"),
     )
-    models: Optional[str] = None
+    models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices(
@@ -73,24 +135,42 @@ class ProjectGetRequest(BaseModel):
     project_id: UUID
 
 
+class ProjectDropdownOptionResponse(BaseModel):
+    key: str
+    value: str
+
+
+class ProjectUserDropdownResponse(BaseModel):
+    id: str
+    username: str | None = None
+    email: str | None = None
+    first_name: str | None = Field(default=None, alias="firstName")
+    last_name: str | None = Field(default=None, alias="lastName")
+
+
 class ProjectCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
+
+    chat_session_id: Optional[UUID] = Field(
+        default=None,
+        validation_alias=AliasChoices("chat_session_id", "chatSessionId"),
+    )
 
     project_name: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices("project_name", "projectName"),
     )
-    services_in_scope: Optional[str] = Field(
+    services_in_scope: Optional[list[str]] = Field(
         default=None,
         validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
     )
     client: Optional[str] = None
-    industry: Optional[str] = None
+    industry: Optional[list[str]] = None
     team_members: list[str] = Field(
         default_factory=list,
         validation_alias=AliasChoices("team_members", "teamMembers"),
     )
-    models: Optional[str] = None
+    models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices(
@@ -99,9 +179,28 @@ class ProjectCreateRequest(BaseModel):
     )
 
     description: Optional[str] = None
-    attachments: list[AttachmentMetadata] = Field(default_factory=list)
+    attachments: list[ProjectAttachmentCreateInput] = Field(default_factory=list)
     project_start_date: Optional[datetime] = None
     project_end_date: Optional[datetime] = None
+
+    @field_validator("services_in_scope", mode="before")
+    @classmethod
+    def normalize_services_in_scope(
+        cls, value: str | list[str] | None
+    ) -> list[str] | None:
+        return _normalize_string_list_field(value)
+
+    @field_validator("industry", mode="before")
+    @classmethod
+    def normalize_industry(
+        cls, value: str | list[str] | None
+    ) -> list[str] | None:
+        return _normalize_string_list_field(value)
+
+    @field_validator("models", mode="before")
+    @classmethod
+    def normalize_models(cls, value: str | list[str] | None) -> list[str] | None:
+        return _normalize_string_list_field(value)
 
 
 class ProjectUpdateRequest(BaseModel):
@@ -111,17 +210,17 @@ class ProjectUpdateRequest(BaseModel):
         default=None,
         validation_alias=AliasChoices("project_name", "projectName"),
     )
-    services_in_scope: Optional[str] = Field(
+    services_in_scope: Optional[list[str]] = Field(
         default=None,
         validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
     )
     client: Optional[str] = None
-    industry: Optional[str] = None
+    industry: Optional[list[str]] = None
     team_members: Optional[list[str]] = Field(
         default=None,
         validation_alias=AliasChoices("team_members", "teamMembers"),
     )
-    models: Optional[str] = None
+    models: Optional[list[str]] = None
     agent_selection_policy: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices(
@@ -143,3 +242,22 @@ class ProjectUpdateRequest(BaseModel):
     project_start_date: Optional[datetime] = None
     project_end_date: Optional[datetime] = None
     status: Optional[str] = None
+
+    @field_validator("services_in_scope", mode="before")
+    @classmethod
+    def normalize_services_in_scope(
+        cls, value: str | list[str] | None
+    ) -> list[str] | None:
+        return _normalize_string_list_field(value)
+
+    @field_validator("industry", mode="before")
+    @classmethod
+    def normalize_industry(
+        cls, value: str | list[str] | None
+    ) -> list[str] | None:
+        return _normalize_string_list_field(value)
+
+    @field_validator("models", mode="before")
+    @classmethod
+    def normalize_models(cls, value: str | list[str] | None) -> list[str] | None:
+        return _normalize_string_list_field(value)
