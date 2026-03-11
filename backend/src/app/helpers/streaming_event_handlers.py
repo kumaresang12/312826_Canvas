@@ -172,18 +172,48 @@ def _persist_step_execution_status(
         return None
 
 
+def _append_journey_run_content(state: Dict[str, Any], content: Any) -> None:
+    if not state.get("journey_run_accumulation_active"):
+        return
+    if content is None:
+        return
+    content_str = str(content)
+    if not content_str:
+        return
+    parts = state.get("journey_run_content_parts")
+    if not isinstance(parts, list):
+        parts = []
+        state["journey_run_content_parts"] = parts
+    parts.append(content_str)
+
+
+def _append_chat_response_content(state: Dict[str, Any], content: Any) -> None:
+    if content is None:
+        return
+    content_str = str(content)
+    parts = state.get("chat_response_parts")
+    if not isinstance(parts, list):
+        parts = []
+        state["chat_response_parts"] = parts
+    parts.append(content_str)
+
+
 def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     # stream_start_event = {"type": "stream_start"}
     # events.append(_make_sse(stream_start_event))
     # mark that a stream start was emitted
     state["stream_started"] = True
+    state["journey_run_accumulation_active"] = True
+    state["journey_run_content_parts"] = []
+    state["journey_run_content"] = ""
 
     content = event_data.get("message")
     stream_content_event = {
         "type": "content",
         "content": f"{content}.\n\nPlease switch to the Preview tab to review the output of each step. \n\n",
     }
+    _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
 
     journey_run_started_event = {
@@ -388,6 +418,13 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     state["journey_run_completed_flag"] = True
     content = event_data.get("message")
     stream_content_event = {"type": "content", "content": f"{content}\n\n"}
+    _append_journey_run_content(state, stream_content_event.get("content"))
+    parts = state.get("journey_run_content_parts")
+    if isinstance(parts, list):
+        state["journey_run_content"] = "".join(str(part) for part in parts)
+    else:
+        state["journey_run_content"] = ""
+    state["journey_run_accumulation_active"] = False
     events.append(_make_sse(stream_content_event))
     journey_run_completed_event = {
         "type": "system_generated",
@@ -395,9 +432,9 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
     }
     events.append(_make_sse(journey_run_completed_event))
     _persist_journey_execution_status(event_data, state, context, status="execution_completed")
-    # mark stream end as part of run completion
-    state["stream_ended"] = True
-    state["needs_handleIH"] = True
+    # Do not finalize persistence here; some IH providers emit additional
+    # `content` (e.g., post-run prompts/metadata) after journey_run_completed.
+    # Finalization is triggered by terminal content/[DONE] handling.
     return events, state
 
 
@@ -417,24 +454,32 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
         )
     )
     _persist_journey_execution_status(event_data, state, context, status="execution_failed")
-    state["stream_ended"] = True
+    # Do NOT set stream_ended; let the outer loop emit [DONE] after handleIHResponse completes
     state["needs_handleIH"] = True
     return events, state
 
 
 def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
+    content = event_data.get("content")
+    # Return early if there's no content; avoid emitting "None" to the stream
+    if content is None:
+        return events, state
+
+    _append_chat_response_content(state, content)
     if state.get("journey_run_completed_flag"):
-        content = event_data.get("content")
         stream_content_event = {"type": "content", "content": f"{content}\n\n"}
+        _append_journey_run_content(state, stream_content_event.get("content"))
         events.append(_make_sse(stream_content_event))
         events.append(_make_sse({"type": "stream_end"}))
-        events.append("data: [DONE]\n\n")
-        state["stream_ended"] = True
+        # Do NOT emit [DONE] or set stream_ended here; let the outer stream_and_log_chat_completion loop
+        # emit [DONE] after handleIHResponse completes post-processing, ensuring
+        # that any journey_created system events are delivered before the stream terminates.
         state["needs_handleIH"] = True
     else:
-        content = event_data.get("content")
-        events.append(_make_sse({"type": "content", "content": f"{content}"}))
+        stream_content_event = {"type": "content", "content": f"{content}"}
+        _append_journey_run_content(state, stream_content_event.get("content"))
+        events.append(_make_sse(stream_content_event))
     return events, state
 
 
@@ -1017,7 +1062,11 @@ def handle_stream_start(event_data: Dict[str, Any], state: Dict, context: Dict) 
 
 def handle_stream_end(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
+    # mark that the caller should run the async handler to process accumulated response
     state["needs_handleIH"] = True
+    # finally yield stream_end event
+    events.append(_make_sse({"type": "stream_end"}))
+    # Do NOT set stream_ended; let the outer loop emit [DONE] after handleIHResponse completes
     return events, state
 
 
@@ -1029,16 +1078,14 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
         delta = event_data["choices"][0].get("delta", {})
 
     content = delta.get("content") if delta else None
-    chunk_is_metadata = False
     if content:
+        _append_journey_run_content(state, content)
         # Start buffering if <metadata> appears
         if "<metadata>" in content:
             state["in_metadata"] = True
             state["metadata_buffer"] = state.get("metadata_buffer", "")
-            chunk_is_metadata = True
 
         if state.get("in_metadata"):
-            chunk_is_metadata = True
             state["metadata_buffer"] = state.get("metadata_buffer", "") + (content or "")
 
         # Stop buffering and extract if </metadata> appears
@@ -1046,19 +1093,17 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             state["in_metadata"] = False
             buf = state.get("metadata_buffer", "")
             try:
-                # --- legacy flat fields: <field name="X" value="Y"/> ---
-                flat_fields: dict = {
-                    m.group(1): m.group(2)
-                    for m in re.finditer(
+                fields = {
+                    match.group(1): match.group(2)
+                    for match in re.finditer(
                         r'<field\s+[^>]*name="([^"]+)"[^>]*value="([^"]*)"[^>]*/?>',
                         buf,
                         flags=re.IGNORECASE,
                     )
                 }
-                flat_ci = {k.lower(): v for k, v in flat_fields.items()}
+                fields_ci = {str(k).strip().lower(): v for k, v in fields.items()}
 
-                # ConversationTitle — update chat session title
-                journey_title = flat_fields.get("ConversationTitle") or flat_ci.get("conversationtitle")
+                journey_title = fields.get("ConversationTitle") or fields_ci.get("conversationtitle")
                 if journey_title:
                     state["journey_title"] = journey_title
                     update_chat_title = context.get("update_chat_session_title")
@@ -1068,26 +1113,30 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
                         except Exception:
                             logger.exception("Failed to update chat session title from metadata")
 
-                # ProjectInit flag
-                project_init_val = flat_fields.get("ProjectInit") or flat_ci.get("projectinit")
-                if isinstance(project_init_val, str) and project_init_val.strip().lower() == "true":
+                project_init_val = fields.get("ProjectInit") or fields_ci.get("projectinit")
+                if (
+                    isinstance(project_init_val, str)
+                    and project_init_val.strip().lower() == "true"
+                ):
                     state["project_init"] = True
-                    events.append(_make_sse({
+                    system_evt = {
                         "type": "system_generated",
-                        "metadata": {"event": "project_init_response", "message": "User initiated project save"},
-                    }))
-
-                state["chatResponse"] = state.get("chatResponse", "") + "\n\n" + buf.strip()
-
+                        "metadata": {
+                            "event": "project_init_response",
+                            "message": "User initiated project save",
+                        },
+                    }
+                    events.append(_make_sse(system_evt))
             except Exception:
                 logger.exception("Failed to parse metadata buffer")
             state["metadata_buffer"] = ""
 
     # If this chunk is a marker for end of stream
     if isinstance(event_data, dict) and event_data.get("data") == "[DONE]":
-        events.append("data: [DONE]\n\n")
-        # mark end of stream and request post-processing
-        state["stream_ended"] = True
+        # Do NOT emit [DONE] or set stream_ended here; let the outer stream_and_log_chat_completion loop
+        # emit [DONE] after handleIHResponse completes post-processing, ensuring
+        # that any journey_created system events are delivered before the stream terminates.
+        # mark that post-processing is needed
         state["needs_handleIH"] = True
         return events, state
 
@@ -1104,8 +1153,10 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             if content == "-->":
                 state["is_journey_mode"] = False
             return events, state
-        elif not chunk_is_metadata:
-            state["chatResponse"] = state.get("chatResponse", "") + content
+        else:
+            # Regular chat content - yield to frontend
+            _append_chat_response_content(state, content)
+            events.append(_make_sse({"type": "content", "content": content}))
 
     # Track model if present
     if "model" in event_data and not state.get("model_used"):
