@@ -15,8 +15,8 @@ import {
 import { img } from '../utils/assets';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
-const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
-const JOURNEY_ROUTE_ICON = img('journey-route.svg');
+const _JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
+const _JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';

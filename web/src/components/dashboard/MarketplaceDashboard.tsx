@@ -148,7 +148,9 @@ interface MarketplaceDashboardProps {
   inTab?: boolean;
 }
 
-export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTab = false }) => {
+export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
+  inTab: _inTab = false,
+}) => {
   const userData = getStoredUserData();
   const firstName = userData?.given_name || '';
   const lastName = userData?.family_name || '';
