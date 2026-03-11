@@ -159,9 +159,21 @@ class MinioClient:
     def generate_presigned_url(
         self, bucket_name: str, object_name: str, expires_in: int = 3600
     ) -> str:
-        """Generate a presigned URL for the specified object using boto3.
+        """Generate a presigned URL for an existing object using boto3.
+
+        This method validates that both the bucket and object exist before
+        generating the URL. It raises ``ValueError`` for invalid inputs and
+        propagates ``S3Error`` for MinIO-side lookup failures.
         """
         try:
+            if expires_in <= 0 or expires_in > 604800:
+                raise ValueError("expires_in must be between 1 and 604800 seconds")
+
+            if not self.client.bucket_exists(bucket_name):
+                raise ValueError(f"Bucket '{bucket_name}' does not exist")
+
+            self.client.stat_object(bucket_name, object_name)
+
             s3 = boto3.client(
                 "s3",
                 endpoint_url=self.endpoint_url,
@@ -184,6 +196,26 @@ class MinioClient:
                 expires_in,
             )
             return str(url)
+        except ValueError:
+            raise
+        except S3Error as e:
+            if getattr(e, "code", "") in {"NoSuchKey", "NoSuchObject", "NoSuchBucket"}:
+                logger.error(
+                    "Cannot generate presigned URL because '%s/%s' was not found: %s",
+                    bucket_name,
+                    object_name,
+                    e,
+                )
+                raise ValueError(
+                    f"Object '{object_name}' does not exist in bucket '{bucket_name}'"
+                ) from e
+            logger.error(
+                "Error validating object '%s/%s' before presigning: %s",
+                bucket_name,
+                object_name,
+                e,
+            )
+            raise
         except Exception as e:
             logger.error(
                 "Error generating presigned URL for '%s/%s': %s",

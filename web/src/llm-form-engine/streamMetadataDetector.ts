@@ -8,6 +8,12 @@
 import { extractAllMetadataBlocks, parseFormMetadata } from './formMetadataParser';
 import type { FormMetadata } from './types';
 
+/** When metadata has only one field and its type is HIDDEN, do not render (ignore). */
+function isMetadataSingleHiddenOnly(meta: FormMetadata): boolean {
+  const fields = meta.fields;
+  return Array.isArray(fields) && fields.length === 1 && fields[0].type === 'hidden';
+}
+
 export interface MetadataDetectionState {
   buffer: string;
   capturing: boolean;
@@ -68,7 +74,7 @@ export function processStreamChunk(
 
     if (parsed.length > 0) {
       parsed.forEach((block) => {
-        if (block.success && block.metadata) {
+        if (block.success && block.metadata && !isMetadataSingleHiddenOnly(block.metadata)) {
           const metaWithRaw: FormMetadata = { ...block.metadata, rawText: block.rawText };
           detectedMetadata.push(metaWithRaw);
           detector.detectedBlocks.push(metaWithRaw);
@@ -94,13 +100,20 @@ export function processStreamChunk(
       break;
     }
 
-    const metaWithRaw: FormMetadata = { ...parsed.metadata, rawText: parsed.rawText };
-    detectedMetadata.push(metaWithRaw);
-    detector.detectedBlocks.push(metaWithRaw);
-    if (parsed.rawText) {
-      detector.buffer = detector.buffer.replace(parsed.rawText, '');
+    if (isMetadataSingleHiddenOnly(parsed.metadata)) {
+      if (parsed.rawText) {
+        detector.buffer = detector.buffer.replace(parsed.rawText, '');
+      }
+      // continue loop to look for more standalone fields
     } else {
-      break;
+      const metaWithRaw: FormMetadata = { ...parsed.metadata, rawText: parsed.rawText };
+      detectedMetadata.push(metaWithRaw);
+      detector.detectedBlocks.push(metaWithRaw);
+      if (parsed.rawText) {
+        detector.buffer = detector.buffer.replace(parsed.rawText, '');
+      } else {
+        break;
+      }
     }
   }
 

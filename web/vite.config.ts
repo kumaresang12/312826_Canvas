@@ -43,16 +43,16 @@ export default defineConfig({
       ignored: ['**/node_modules/**', '**/dist/**'],
     },
     // Proxy /v1 and /api to backend (backend must be running on port 8000)
-    proxy: {
-      '/v1': {
-        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
-        changeOrigin: true,
-      },
-      '/api': {
-        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
-        changeOrigin: true,
-      },
-    },
+    // proxy: {
+    //   '/v1': {
+    //     target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
+    //     changeOrigin: true,
+    //   },
+    //   '/api': {
+    //     target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
+    //     changeOrigin: true,
+    //   },
+    // },
   },
   build: {
     outDir: 'dist',

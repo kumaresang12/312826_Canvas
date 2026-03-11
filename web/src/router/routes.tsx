@@ -7,6 +7,8 @@ import Loader from '../components/Loader';
 import SuccessToastExample from '../components/successToastExample';
 import AuthLogoutPage from '../pages/AuthLogoutPage';
 import CanvasPage from '../pages/CanvasPage';
+import CollectionsPage from '../pages/CollectionsPage';
+import DashboardPage from '../pages/DashboardPage';
 import DropdownDemo from '../pages/DropdownDemo';
 import ExampleScreen from '../pages/ExampleScreen';
 import HomePage from '../pages/HomePage';
@@ -15,8 +17,10 @@ import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
+import WorklistPage from '../pages/WorklistPage';
 
 export const ROUTE_PATHS = {
   HOME: '/home',
@@ -33,6 +37,10 @@ export const ROUTE_PATHS = {
   LOGOUT: '/auth/logout',
   UNAUTHORIZED: '/unauthorized',
   MARKETPLACE: '/marketplace',
+  PROMPT_LIBRARY: '/prompt-library',
+  DASHBOARD: '/dashboard',
+  COLLECTIONS: '/collections',
+  WORKLIST: '/worklist',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -59,6 +67,9 @@ export const routes: RouteObject[] = [
       { path: 'success-toast', element: <SuccessToastExample /> },
       { path: 'dropdown-demo', element: <DropdownDemo /> },
       { path: 'marketplace', element: <MarketplacePage /> },
+      { path: 'dashboard', element: <DashboardPage /> },
+      { path: 'collections', element: <CollectionsPage /> },
+      { path: 'worklist', element: <WorklistPage /> },
     ],
   },
   {
@@ -83,6 +94,20 @@ export const routes: RouteObject[] = [
       bypassLayout: true,
     },
   },
+  {
+    path: ROUTE_PATHS.PROMPT_LIBRARY,
+    element: (
+      <ProtectedRoute>
+        <Layout app />
+      </ProtectedRoute>
+    ),
+    children: [{ index: true, element: <PromptLibrary /> }],
+    handle: {
+      bypassLayout: true,
+    },
+  },
   { path: '*', element: <NotFoundPage /> },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
+  { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
+  { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
 ];

@@ -3,7 +3,7 @@ import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-rou
 
 import Layout from '../components/Layout';
 
-import { routes } from './routes';
+import { ROUTE_PATHS, routes } from './routes';
 import type { RouteHandle } from './types';
 
 /**
@@ -15,39 +15,42 @@ const shouldBypassLayout = (route: { handle?: RouteHandle }): boolean => {
 };
 
 /**
- * Create the router with layout wrapper
- * Routes with handle.bypassLayout = true use their own layout (e.g., AppShell)
- * instead of the standard Layout wrapper
+ * Routes that use the root Layout (single Header). Excludes HOME so /home
+ * is not wrapped in Layout twice (HOME route already uses Layout app).
  */
 const routesWithLayout = routes
-  .filter((route) => route.path !== '*' && !shouldBypassLayout(route))
+  .filter(
+    (route) =>
+      route.path !== '*' &&
+      !shouldBypassLayout(route) &&
+      route.path !== ROUTE_PATHS.HOME
+  )
   .map((route) => {
-    // Root path '/' must be an index route when nested under parent path '/'
     if (route.path === '/') {
       const { path: _path, ...rest } = route;
       return { index: true as const, ...rest };
     }
     return route;
   }) as RouteObject[];
+
+/** HOME and its children use Layout app (sidebar + header) — render once, no root Layout wrap */
+const homeRoute = routes.find((route) => route.path === ROUTE_PATHS.HOME);
+
 const routesWithoutLayout = routes.filter(
   (route) => route.path !== '*' && shouldBypassLayout(route)
 );
 const catchAllRoute = routes.find((route) => route.path === '*');
 
-const router = createBrowserRouter(
-  [
-    {
-      path: '/',
-      element: <Layout />,
-      children: routesWithLayout,
-    },
-    ...routesWithoutLayout,
-    ...(catchAllRoute ? [catchAllRoute] : []),
-  ],
+const router = createBrowserRouter([
   {
-    basename: import.meta.env.BASE_URL,
-  }
-);
+    path: '/',
+    element: <Layout />,
+    children: routesWithLayout,
+  },
+  ...(homeRoute ? [homeRoute] : []),
+  ...routesWithoutLayout,
+  ...(catchAllRoute ? [catchAllRoute] : []),
+]);
 
 /**
  * App Router Component

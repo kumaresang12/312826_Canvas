@@ -4,6 +4,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth/hooks/useAuth';
 import { ROUTE_PATHS } from '../router/routes';
 
+import { BackgroundGradient } from './BackgroundGradient';
 import Header from './Header';
 import Sidebar from './Sidebar';
 import UserMenu from './UserMenu';
@@ -24,18 +25,29 @@ interface LayoutProps {
  */
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
+  const isHomeRoute = pathname === ROUTE_PATHS.HOME;
+  const isPromptLibraryRoute = pathname === ROUTE_PATHS.PROMPT_LIBRARY;
+  const isPlaygroundRoute =
+    pathname === ROUTE_PATHS.PLAYGROUND || pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const isDashboardRoute = pathname === ROUTE_PATHS.DASHBOARD || pathname.endsWith('/dashboard');
+  const isWorklistRoute = pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist');
   const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const userMenuRef = useRef<HTMLDivElement>(null);
   const { logout } = useAuth();
 
-  // Public routes: Header (logo only, no right icons) + main content
+  // Public routes: Header (logo only, no right icons) + main content.
+  // overflow-y-auto so content (e.g. AuthLogoutPage with min-h-screen) can scroll.
   if (!app && isPublicRoute(pathname)) {
     return (
-      <div className="flex h-screen flex-col">
-        <Header showLogo showRightActions={false} />
-        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
+      <div className="flex h-screen flex-col bg-bg-canvas">
+        {pathname !== ROUTE_PATHS.LOGIN && <Header showLogo showRightActions={false} />}
+        <main
+          className={`flex-1 overflow-y-auto ${
+            pathname !== ROUTE_PATHS.LOGIN ? 'pt-[var(--size-header-height)]' : ''
+          }`}
+        >
           <Outlet />
         </main>
       </div>
@@ -44,9 +56,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   if (!app) {
     return (
-      <div className="flex h-screen flex-col">
+      <div className="flex h-screen flex-col bg-bg-canvas">
         <Header showLogo showRightActions={false} />
-        <main className="flex-1 overflow-auto pt-[var(--size-header-height)]">
+        <main className="flex-1 overflow-hidden">
           <Outlet />
         </main>
       </div>
@@ -92,31 +104,64 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }, [isUserMenuOpen]);
 
   const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
+  const isCollectionsRoute = pathname.endsWith('/collections');
+
+  const hasGradientBackground =
+    isHomeRoute ||
+    isPlaygroundRoute ||
+    isPromptLibraryRoute ||
+    isMarketplace ||
+    isDashboardRoute ||
+    isCollectionsRoute ||
+    isWorklistRoute;
+  // const mainContentClassName = isHomeRoute
+  //   ? 'p-0'
+  //   : isPromptLibraryRoute
+  //     ? 'pt-spacing-sm pb-spacing-xl pl-spacing-md pr-spacing-md'
+  //     : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`;
 
   return (
-    <div className="h-screen max-h-screen flex flex-col overflow-hidden bg-bg-canvas">
-      <Header showLogo showRightActions />
-      {/* Spacer so sidebar + main start below the fixed header */}
-
+    <div
+      className={`h-full min-h-0 flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
+    >
       <div
-        className="flex-1 flex min-h-0 overflow-hidden pb-[80px] items-start"
-        style={{ height: 'calc(100% - var(--size-header-height))' }}
+        className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
+          isHomeRoute ||
+          isPromptLibraryRoute ||
+          isMarketplace ||
+          isDashboardRoute ||
+          isCollectionsRoute ||
+          isWorklistRoute
+            ? 'pb-0'
+            : 'pb-[80px]'
+        }`}
       >
-        <div
-          className="flex-shrink-0 overflow-visible h-[98%] min-h-0"
-          style={{ height: 'calc(100vh - var(--size-header-height))' }}
-        >
-          <Sidebar
-            onToggle={handleSidebarToggle}
-            onUserMenuToggle={handleUserMenuToggle}
-            isUserMenuOpen={isUserMenuOpen}
-          />
+        {(isHomeRoute ||
+          isPlaygroundRoute ||
+          isPromptLibraryRoute ||
+          isMarketplace ||
+          isDashboardRoute ||
+          isCollectionsRoute ||
+          isWorklistRoute) && <BackgroundGradient />}
+        <Header isFixed={false} showLogo showRightActions />
+        <div className="relative z-10 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
+          <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
+            <Sidebar
+              onToggle={handleSidebarToggle}
+              onUserMenuToggle={handleUserMenuToggle}
+              isUserMenuOpen={isUserMenuOpen}
+            />
+          </div>
+          <main
+            className={`flex-1 min-h-0 self-stretch overflow-hidden ${
+              isHomeRoute
+                ? 'p-0'
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute || isWorklistRoute ? 'pt-0 pb-0' : ''}`
+            }`}
+          >
+            <Outlet />
+          </main>
         </div>
-        <main
-          className={`flex-1 min-h-0 overflow-hidden py-spacing-xl pl-[32px] pr-[32px] self-stretch ${isMarketplace ? 'pt-0' : ''}`}
-        >
-          <Outlet />
-        </main>
       </div>
 
       {isUserMenuOpen && (

@@ -4,7 +4,9 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
+import { useProjects } from '../contexts/ProjectsContext';
 import folderCheckIcon from '../icons/folder-check.svg';
+import folderPlusIcon from '../icons/folder-plus.svg';
 import { ROUTE_PATHS } from '../router/routes';
 import { img } from '../utils/assets';
 
@@ -15,6 +17,7 @@ interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
   onUserMenuToggle?: (event: React.MouseEvent, position: { x: number; y: number }) => void;
   isUserMenuOpen?: boolean;
+  disableScroll?: boolean;
 }
 
 const getCssVarPx = (name: string, fallback: number) => {
@@ -30,34 +33,62 @@ const getCssVarPx = (name: string, fallback: number) => {
   return Number.isNaN(parsed) ? fallback : parsed;
 };
 
-const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMenuOpen }) => {
+const Sidebar: React.FC<SidebarProps> = ({
+  onToggle,
+  onUserMenuToggle,
+  isUserMenuOpen,
+  disableScroll = false,
+}) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
-  const [activeItem, setActiveItem] = useState('AI Starters');
+  const [activeItem, setActiveItem] = useState('NewChat');
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const projects = [
-    { project_id: '1', project_name: 'Nexas' },
-    { project_id: '2', project_name: 'British Telecom' },
-    { project_id: '3', project_name: 'Learning' },
-  ];
+  const { projects, refreshProjects } = useProjects();
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const sidebarRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
 
+  useEffect(() => {
+    if (pathname === ROUTE_PATHS.HOME) {
+      setActiveItem('NewChat');
+      return;
+    }
+    if (pathname === ROUTE_PATHS.PROMPT_LIBRARY) {
+      setActiveItem('');
+      return;
+    }
+    if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
+      setActiveItem('Marketplace');
+      return;
+    }
+    if (pathname.endsWith('/collections')) {
+      setActiveItem('Collection');
+      return;
+    }
+    if (pathname.endsWith('/dashboard')) {
+      setActiveItem('Dashboard');
+      return;
+    }
+    if (pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist')) {
+      setActiveItem('Worklist');
+    }
+  }, [pathname]);
+
   const menuItems = [
-    { id: 'New Chat', label: 'New Chat', iconSrc: img('star.svg') },
-    { id: 'Dashboard', label: 'Dashboard', iconSrc: img('home.svg') },
-    { id: 'Worklist', label: 'Worklist', iconSrc: img('clipboard.svg') },
-    // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
-    // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
-    // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
-    { id: 'Marketplace', label: 'Marketplace', iconSrc: img('grid.svg') },
-    { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
+    { id: 'NewChat', label: 'New chat', iconSrc: '/images/star.svg' },
+    { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
+    { id: 'Worklist', label: 'Worklist', iconSrc: '/images/clipboard.svg' },
+    // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
+    // { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
+    // { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
+    { id: 'Marketplace', label: 'Marketplace', iconSrc: '/images/grid.svg' },
+    { id: 'Collection', label: 'Collection', iconSrc: '/images/menu-collection.svg' },
   ];
 
   const handleToggle = () => {
@@ -75,9 +106,14 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
   };
 
   const handleMenuItemClick = (itemId: string) => {
+    if (isCollapsed) {
+      setIsCollapsed(false);
+      onToggle?.(false);
+    }
+
     setActiveItem(itemId);
 
-    if (itemId === 'New Chat') {
+    if (itemId === 'NewChat') {
       if (location.pathname !== ROUTE_PATHS.HOME) {
         navigate(ROUTE_PATHS.HOME, { replace: true });
       }
@@ -95,6 +131,48 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/marketplace`, { replace: true });
+      }
+    }
+
+    if (itemId === 'Collection') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-collections', {
+            detail: { tabId: `collections-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/collections`, { replace: true });
+      }
+    }
+
+    if (itemId === 'Dashboard') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-dashboard', {
+            detail: { tabId: `dashboard-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/dashboard`, { replace: true });
+      }
+    }
+
+    if (itemId === 'Worklist') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-worklist', {
+            detail: { tabId: `worklist-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/worklist`, { replace: true });
       }
     }
   };
@@ -127,27 +205,24 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     };
 
     loadRecentChats();
+    refreshProjects();
 
     return () => {
       isMounted = false;
     };
-  }, [isCollapsed, listChatSessions]);
+  }, [isCollapsed, listChatSessions, refreshProjects]);
 
-  // Collapse sidebar when clicking outside (only when expanded)
+  // Collapse sidebar when base route changes (e.g. /home -> /playground/...); do not close on outside click
+  const prevBaseRouteRef = useRef<string | null>(null);
   useEffect(() => {
-    if (isCollapsed) return;
-
-    const handleClickOutside = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (sidebarRef.current && !sidebarRef.current.contains(target)) {
-        setIsCollapsed(true);
-        onToggle?.(true);
-      }
-    };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isCollapsed, onToggle]);
+    const baseRoute = pathname.split('/').filter(Boolean)[0] ?? '';
+    const prev = prevBaseRouteRef.current;
+    prevBaseRouteRef.current = baseRoute;
+    if (prev !== null && prev !== baseRoute) {
+      setIsCollapsed(true);
+      onToggle?.(true);
+    }
+  }, [pathname, onToggle]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
@@ -163,13 +238,17 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
     }
   };
 
+  const contentScrollClasses = disableScroll
+    ? 'overflow-hidden'
+    : 'overflow-y-auto overflow-x-hidden [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full';
+
   return (
     <div
       ref={sidebarRef}
       data-testid="sidebar-container"
       data-collapsed={isCollapsed}
       className={`
-        sidebar-container group overflow-visible h-[98%] min-h-0
+        sidebar-container group overflow-visible h-full min-h-0
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
         col-[1] row-[2] self-stretch
         transition-all duration-[var(--transition-slow)] ease-in-out
@@ -183,20 +262,19 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
       {/* Main Content */}
       <div
         className={`
-          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-[98%]
+          flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
           ${
             isCollapsed
-              ? 'w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+              ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
               : 'pt-[var(--spacing-sm)] px-[var(--spacing-md)]'
           }
         `}
       >
+        {/* Fixed menu items - not scrollable */}
         <div
           className={`
-            flex-1 flex flex-col w-full min-h-0 overflow-y-auto overflow-x-hidden p-[var(--spacing-sm)]
-            [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent]
-            [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent
-            [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full
+            flex-shrink-0 flex flex-col w-full p-[var(--spacing-sm)]
+            ${isCollapsed ? 'overflow-visible' : ''}
           `}
         >
           {menuItems.map((item) => (
@@ -227,7 +305,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   transition-all duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
                   ${
                     activeItem === item.id
-                      ? 'rounded-full bg-[var(--color-accent-teal)] text-[var(--color-text-inverse)]'
+                      ? 'rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]'
                       : 'text-[var(--color-icon-default)]'
                   }
                 `}
@@ -250,9 +328,18 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               >
                 {item.label}
               </span>
+              {isCollapsed && <span className="sidebar-nav-item__tooltip">{item.label}</span>}
             </button>
           ))}
+        </div>
 
+        {/* Scrollable content - Projects & Recent Chats */}
+        <div
+          className={`
+            flex-1 flex flex-col w-full min-h-0 px-[var(--spacing-sm)]
+            ${isCollapsed ? 'overflow-visible' : contentScrollClasses}
+          `}
+        >
           {!isCollapsed && (
             <>
               <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
@@ -263,7 +350,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="font-normal text-[10px] text-[#74777A] leading-tight pr-[6px]">
+                  <span className="text-tag-label text-[#74777A] leading-[1rem] pr-[6px]">
                     Projects
                   </span>
                   <svg
@@ -287,31 +374,39 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                 </button>
                 {isProjectsOpen && (
                   <div className="mt-[var(--spacing-xs)]">
-                    {projects.length > 0 ? (
-                      <div className="flex flex-col gap-[var(--spacing-2xs)]">
-                        {projects.map((project) => (
-                          <div
-                            key={project.project_id}
-                            className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[14px] text-[var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
-                          >
-                            <img
-                              src={folderCheckIcon}
-                              alt=""
-                              className="flex-shrink-0"
-                              width={14}
-                              height={14}
-                            />
-                            <span className="font-normal truncate block text-[12px] pl-[8px]">
-                              {project.project_name}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
-                        No projects found
-                      </div>
-                    )}
+                    {/* Create Project action */}
+                    <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] cursor-pointer">
+                      <img
+                        src={folderPlusIcon}
+                        alt=""
+                        className="flex-shrink-0"
+                        width={14}
+                        height={14}
+                      />
+                      <span className="font-normal text-[14px] text-[var(--color-text-secondary)] pl-[8px]">
+                        Create Project
+                      </span>
+                    </div>
+                    {/* Project list */}
+                    <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                      {projects.map((project) => (
+                        <div
+                          key={project.project_id}
+                          className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                        >
+                          <img
+                            src={folderCheckIcon}
+                            alt=""
+                            className="flex-shrink-0"
+                            width={14}
+                            height={14}
+                          />
+                          <span className="font-normal text-[14px] text-[var(--color-text-secondary)] truncate pl-[8px]">
+                            {project.project_name}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -325,7 +420,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="font-normal text-[10px] text-[#74777A] leading-tight pr-[6px]">
+                  <span className="text-tag-label text-[#74777A] leading-[1rem] pr-[6px]">
                     Recent Sessions
                   </span>
                   <svg
@@ -384,15 +479,18 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
                               type="button"
                               className="flex flex-col items-start w-full px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
                               onClick={() => {
-                                if (!chat.project_id || !chat.chat_id) return;
-                                navigate(`/playground/${chat.project_id}`, {
+                                if (!chat.chat_id) return;
+                                navigate(`/playground/${chat.chat_id}`, {
                                   state: {
                                     sessionId: chat.chat_id,
+                                    journey_ids: chat.journey_ids ?? [],
+                                    project_id: chat.project_id ?? undefined,
+                                    projectId: chat.project_id,
                                   },
                                 });
                               }}
                             >
-                              <span className="font-normal text-[12px] leading-tight block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
+                              <span className="font-normal text-[12px] leading-[1rem] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
                                 {chat.title || 'Untitled'}
                               </span>
                             </button>
@@ -406,7 +504,11 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           )}
         </div>
 
-        <div className="relative mt-auto pb-[var(--spacing-md)]">
+        <div
+          className={`relative mt-auto pb-[var(--spacing-md)] ${
+            isCollapsed ? 'translate-y-[var(--size-sidebar-avatar-collapsed-offset-y)]' : ''
+          }`}
+        >
           <button
             type="button"
             className={`
@@ -464,14 +566,14 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
               >
                 <Typography
                   variant="body-sm"
-                  className="font-medium text-[var(--color-text-primary)] whitespace-nowrap leading-tight"
+                  className="font-medium text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
                   as="div"
                 >
                   {user?.name || 'Matthew Hogger'}
                 </Typography>
                 <Typography
                   variant="caption"
-                  className="text-[var(--color-text-tertiary)] whitespace-nowrap text-[var(--font-size-caption-sm)] leading-tight"
+                  className="text-[var(--color-text-tertiary)] whitespace-nowrap text-[var(--font-size-caption-sm)] leading-[1rem]"
                   as="div"
                 >
                   Client Account Lead
@@ -492,7 +594,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           transition-all duration-[var(--transition-base)] ease-in-out 
           hover:bg-[#1A2842] hover:text-[var(--color-text-primary)] hover:shadow-lg
           opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto
-          -right-[var(--size-sidebar-collapse-offset)]
+          ${isCollapsed ? '-right-[var(--size-sidebar-collapse-offset)]' : 'right-[var(--spacing-xs)]'}
         `}
         onClick={handleToggle}
         aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
@@ -501,7 +603,7 @@ const Sidebar: React.FC<SidebarProps> = ({ onToggle, onUserMenuToggle, isUserMen
           src={img('side-navbar-arrow.svg')}
           alt=""
           aria-hidden
-          className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? 'scale-x-[-1]' : ''}`}
+          className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? '' : 'scale-x-[-1]'}`}
         />
       </button>
     </div>

@@ -1,9 +1,17 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MdAdd, MdCheck, MdChevronRight, MdMoreVert, MdPriorityHigh } from 'react-icons/md';
+import {
+  MdAdd,
+  MdCheck,
+  MdChevronRight,
+  MdMoreVert,
+  MdOutlineRefresh,
+  MdPriorityHigh,
+} from 'react-icons/md';
 
-import { useRightPanel } from '../../contexts/RightPanelContext';
-import { img } from '../../utils/assets';
+import agentIcon from '../../icons/agent.svg';
+import readyforexecutionIcon from '../../icons/readyforexecution.svg';
+import { useRightPanel } from '../../stores';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
 
@@ -26,13 +34,6 @@ const SHOW_STEP_MENU = false;
 /** Set to true to show the add-step-below button when a step node is selected. */
 const SHOW_ADD_STEP_BELOW = false;
 
-const LABEL_BELOW_MAX_LENGTH = 40;
-
-function truncateLabelBelow(title: string): string {
-  if (title.length <= LABEL_BELOW_MAX_LENGTH) return title;
-  return `${title.slice(0, LABEL_BELOW_MAX_LENGTH)}...`;
-}
-
 /**
  * Step node for horizontal linear flow: icon in center, label below, green border,
  * first node D-shape, green checkmark at top-right. Handles left (target) / right (source).
@@ -44,14 +45,25 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
   const isCurrentStep = data.isCurrentStep === true;
+  const status = typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
+  const isReady = status === 'ready';
+  const isReview = status === 'review';
+  const isFailed = status === 'failed' || (status.length > 0 && status.endsWith('_failed'));
   const [menuOpen, setMenuOpen] = useState(false);
   const { openStepConfig } = useRightPanel();
   const menuRef = useRef<HTMLDivElement>(null);
 
-  const fullTitle = getStepDisplayTitle(data);
-  const displayLabel = truncateLabelBelow(fullTitle);
-  const isTruncated = fullTitle.length > LABEL_BELOW_MAX_LENGTH;
-  const [labelHover, setLabelHover] = useState(false);
+  const displayLabel = getStepDisplayTitle(data);
+
+  // Prefer dynamic icon from backend flow_json when present; fall back to default.
+  const iconFromData =
+    data && typeof (data as any).icon === 'string' ? ((data as any).icon as string) : undefined;
+  const iconSrc =
+    iconFromData && iconFromData.startsWith('/')
+      ? iconFromData
+      : iconFromData
+        ? `/images/${iconFromData}`
+        : JOURNEY_STEPS_ICON;
 
   const closeMenu = useCallback(() => setMenuOpen(false), []);
 
@@ -89,7 +101,7 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
 
   return (
     <div
-      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}`}
+      className={`journey-flow-step-node journey-flow-step-node--linear${isFirst ? ' journey-flow-step-node--first' : ''}${selected ? ' journey-flow-step-node--selected' : ''}${menuOpen ? ' journey-flow-step-node--menu-open' : ''}${isCompleted ? ' journey-flow-step-node--completed' : ''}${isCurrentStep && !isCompleted ? ' journey-flow-step-node--in-progress' : ''}${!isCompleted && !isCurrentStep && isReady ? ' journey-flow-step-node--ready' : ''}${!isCompleted && !isCurrentStep && isReview && !isFailed ? ' journey-flow-step-node--not-ready' : ''}${isFailed ? ' journey-flow-step-node--failed' : ''}`}
       ref={menuRef}
     >
       <Handle
@@ -110,20 +122,77 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           openStepConfig({ stepId: data.id, phaseId: data.phaseId, step: data });
         }}
       >
-        {/* Top-right badges: green tick for completed, orange for step that received Step: N_started (current in progress) when not completed */}
-        {isCompleted && (
+        <div className="journey-flow-step-node__box-inner">
+        {/* Top-center circle: vertical connection point, half above box edge */}
+        <svg
+          className="journey-flow-step-node__top-circle"
+          aria-hidden
+          viewBox="0 0 10 10"
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          <circle cx="5" cy="5" r="5" />
+        </svg>
+        {/* Top-right badges:
+          - Completed: green checkmark
+          - In progress: circular loading icon (orange)
+          - Ready: green right-arrow icon
+          - Review: orange exclamation
+          - Empty/other statuses: no badge
+        */}
+        {isCompleted && !isFailed && (
           <div
             className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
-            aria-hidden
+            aria-label="Journey Executed"
           >
+            <span className="journey-flow-step-node__badge-tooltip">Journey Executed</span>
             <MdCheck size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {isCurrentStep && !isCompleted && (
+        {!isCompleted && isCurrentStep && !isFailed && (
           <div
-            className="journey-flow-step-node__badge journey-flow-step-node__badge--last"
-            aria-hidden
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--in-progress"
+            aria-label="Execution in progress"
           >
+            <span className="journey-flow-step-node__badge-tooltip">Execution in progress</span>
+            <MdOutlineRefresh size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!isCompleted && !isCurrentStep && isReady && !isFailed && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
+            aria-label="Ready for execution"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Ready for execution</span>
+            <img
+              src={readyforexecutionIcon}
+              alt=""
+              width={BADGE_ICON_SIZE}
+              height={BADGE_ICON_SIZE}
+              className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+            />
+          </div>
+        )}
+        {!isCompleted && !isCurrentStep && isReview && !isFailed && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
+            aria-label="Agent Missing"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
+            <img
+              src={agentIcon}
+              alt=""
+              width={BADGE_ICON_SIZE}
+              height={BADGE_ICON_SIZE}
+              className="journey-flow-step-node__badge-icon"
+            />
+          </div>
+        )}
+        {isFailed && (
+          <div
+            className="journey-flow-step-node__badge journey-flow-step-node__badge--failed"
+            aria-label="Cannot Be Executed"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
             <MdPriorityHigh size={BADGE_ICON_SIZE} />
           </div>
         )}
@@ -143,25 +212,19 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
           </button>
         )}
         <img
-          src={JOURNEY_STEPS_ICON}
+          src={iconSrc}
           alt=""
           className="journey-flow-step-node__icon svg-icon"
-          width={20}
-          height={20}
+          width={36}
+          height={36}
           aria-hidden
         />
+        </div>
       </div>
-      <div
-        className="journey-flow-step-node__label-below-wrap"
-        onMouseEnter={() => isTruncated && setLabelHover(true)}
-        onMouseLeave={() => setLabelHover(false)}
-      >
-        <div className="journey-flow-step-node__label-below">{displayLabel}</div>
-        {isTruncated && labelHover && (
-          <div className="journey-flow-step-node__label-tooltip" role="tooltip">
-            {fullTitle}
-          </div>
-        )}
+      <div className="journey-flow-step-node__label-below-wrap">
+        <div className="journey-flow-step-node__label-below">
+          {isFailed ? 'Cannot Be Executed' : displayLabel}
+        </div>
       </div>
       {menuOpen && SHOW_STEP_MENU && (
         <div

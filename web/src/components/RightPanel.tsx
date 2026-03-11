@@ -1,6 +1,6 @@
 import React from 'react';
 
-import { useRightPanel } from '../contexts/RightPanelContext';
+import { useRightPanel } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
 
 import ChatPanel from './ChatPanel';
@@ -14,18 +14,25 @@ interface RightPanelProps {
     messages: ChatMessage[];
     isLoading?: boolean;
     isStreaming?: boolean;
+    activeStreams?: number;
     onSendMessage?: (content: string) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
     projectId?: string;
     chatSessionId?: string;
-    onAddFileUploadMessages?: (files: File[]) => void;
+    onAddFileUploadMessages?: (
+      files: File[],
+      content?: string,
+      isInitialCombined?: boolean
+    ) => void;
+    startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
     onStartUploadStream?: () => void;
     processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
     clearUploadStreaming?: () => void;
     onFailUploadStream?: () => void;
     onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
     onAddUserMessageOnly?: (content: string) => void;
+    onAddAssistantMessageOnly?: (content: string) => void;
   };
 }
 
@@ -56,18 +63,21 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             messages={chatProps.messages}
             isLoading={chatProps.isLoading}
             isStreaming={chatProps.isStreaming}
+            activeStreams={chatProps.activeStreams}
             onSendMessage={chatProps.onSendMessage}
             onCloseChat={chatProps.onCloseChat}
             onMetadataSubmit={chatProps.onMetadataSubmit}
             projectId={chatProps.projectId}
             chatSessionId={chatProps.chatSessionId}
             onAddFileUploadMessages={chatProps.onAddFileUploadMessages}
+            startTextStreamOnly={chatProps.startTextStreamOnly}
             onStartUploadStream={chatProps.onStartUploadStream}
             processSSEMessage={chatProps.processSSEMessage}
             clearUploadStreaming={chatProps.clearUploadStreaming}
             onFailUploadStream={chatProps.onFailUploadStream}
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
+            onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
           />
         );
 

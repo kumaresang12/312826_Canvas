@@ -1,10 +1,105 @@
 import re
 import uuid
 import json
+import os
+import random
+from pathlib import Path
 from typing import Tuple
 from uuid import UUID
+from app.helpers.step_models import normalize_step_dict
 
 from app.helpers.utils import parse_metadata_block
+
+
+# Default icon filenames (used as fallback if Icons folder isn't available).
+DEFAULT_STEP_ICON_FILENAMES: list[str] = [
+    "Icons/agenda.svg",
+    "Icons/apps.svg",
+    "Icons/book.svg",
+    "Icons/brain.svg",
+    "Icons/calendar.svg",
+    "Icons/choice.svg",
+    "Icons/clipboard.svg",
+    "Icons/contract.svg",
+    "Icons/decrease_bar.svg",
+    "Icons/email.svg",
+    "Icons/fast time.svg",
+    "Icons/folder.svg",
+    "Icons/goal.svg",
+    "Icons/idea.svg",
+    "Icons/increase_bar.svg",
+    "Icons/laptop.svg",
+    "Icons/link.svg",
+    "Icons/medal.svg",
+    "Icons/money_bag.svg",
+    "Icons/network.svg",
+    "Icons/online_shop.svg",
+    "Icons/paper_plane.svg",
+    "Icons/person.svg",
+    "Icons/presentation.svg",
+    "Icons/profit.svg",
+    "Icons/puzzle.svg",
+    "Icons/recruitment.svg",
+    "Icons/rocket.svg",
+    "Icons/server.svg",
+    "Icons/setting.svg",
+    "Icons/shield.svg",
+    "Icons/shopping_bag.svg",
+    "Icons/smartphone.svg",
+    "Icons/speedometer.svg",
+    "Icons/target.svg",
+    "Icons/target_goal.svg",
+    "Icons/team.svg",
+    "Icons/time _is_money.svg",
+    "Icons/Vector.svg",
+    "Icons/web.svg",
+    "Icons/workflow.svg",
+]
+
+
+def _load_step_icon_filenames() -> list[str]:
+    """Attempt to read icon filenames from the frontend Icons folder.
+
+    Falls back to `DEFAULT_STEP_ICON_FILENAMES` if the folder is not present
+    or an error occurs.
+    """
+    try:
+        # streaming_helpers.py is at: packages/canvas/backend/src/app/helpers/
+        # the web icons live at: packages/canvas/web/public/images/Icons
+        icons_dir = Path(__file__).resolve().parents[4] / "web" / "public" / "images" / "Icons"
+        if icons_dir.exists() and icons_dir.is_dir():
+            files = [f"Icons/{p.name}" for p in icons_dir.iterdir() if p.is_file() and p.suffix.lower() in {".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"}]
+            if files:
+                # sort for stable ordering
+                return sorted(files)
+    except Exception:
+        # be resilient — fall back to defaults on any error
+        pass
+    return DEFAULT_STEP_ICON_FILENAMES.copy()
+
+
+# List of step icon filenames from the frontend `/images/Icons` folder (or fallback).
+STEP_ICON_FILENAMES: list[str] = _load_step_icon_filenames()
+
+
+def assign_step_icon(step_number: int | None) -> str:
+    """
+    Deterministically assign an icon filename for a given step number.
+
+    For now this is a simple round-robin over STEP_ICON_FILENAMES so that
+    each step in the flow_json has an `icon` field pointing at a filename
+    in the frontend `/images` folder. This can later be replaced with
+    backend-provided icons from IH when available without changing callers.
+    """
+    # If there are no available filenames, fall back to the default list
+    if not STEP_ICON_FILENAMES:
+        return DEFAULT_STEP_ICON_FILENAMES[0] if DEFAULT_STEP_ICON_FILENAMES else "journey-steps.svg"
+
+    # Choose a random icon for each step to provide visual variety.
+    try:
+        return random.choice(STEP_ICON_FILENAMES)
+    except Exception:
+        return STEP_ICON_FILENAMES[0]
 
 
 def handle_metadata_chunk(content: str, in_metadata: bool, metadata_buffer: str) -> Tuple[bool, str, str | None]:
@@ -63,10 +158,16 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         "agent_matches": "",
         # phase details
         "phase": {"phaseNum": None, "phaseName": None},
+        # icon filename from frontend `/images` folder (e.g. "compass.svg")
+        "icon": assign_step_icon(current_step),
     }
 
     if not event_payload:
-        return step
+        # normalize via Pydantic for consistent shape
+        try:
+            return normalize_step_dict(step)
+        except Exception:
+            return step
 
     # extract fields safely
     try:
@@ -122,4 +223,9 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         # be resilient — do not fail building step if payload shape is unexpected
         pass
 
-    return step
+    # Normalize through Pydantic to ensure consistent shape (agent_matches stringified etc.)
+    try:
+        return normalize_step_dict(step)
+    except Exception:
+        return step
+    

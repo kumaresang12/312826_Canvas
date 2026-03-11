@@ -5,7 +5,7 @@ import { MdCheck } from 'react-icons/md';
 
 import type { AgentPreviewResponse } from '../api/session-api';
 import { useGetAgentPreview } from '../api/session-api';
-import { useStepProgress } from '../contexts/StepProgressContext';
+import { useStepProgress } from '../stores';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
 
@@ -80,8 +80,7 @@ const MAX_VISIBLE_STEPS_WITHOUT_ARROWS = 4;
 const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const steps = doc?.steps ?? [];
   const getAgentPreview = useGetAgentPreview();
-  const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId, resetProgress } =
-    useStepProgress();
+  const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
 
   const [selectedStepIndex, setSelectedStepIndex] = useState<number>(-1);
 
@@ -104,16 +103,31 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
+  // Track workflow ID to only reset when switching to a different journey
+  const prevWorkflowIdRef = useRef<string | undefined>(undefined);
+
   const hasSteps = useMemo(() => doc != null && (steps?.length ?? 0) > 0, [doc, steps?.length]);
 
   /* -------------------- Reset refs on document change -------------------- */
 
   useEffect(() => {
+    const currentWorkflowId = doc?.workflow?.id;
+
+    // Skip if doc is null (temporary during navigation)
+    if (!doc) {
+      return;
+    }
+
     visualizationCache.current = {};
     attemptedFetchRef.current = new Set();
     failedFetchCount.current = {};
     userHasSelectedRef.current = false;
-    resetProgress();
+
+    // Do not reset step progress here: when opening a different session, runResumeSession
+    // already sets progress from journey_step_statuses (or resets if none). Resetting here
+    // would wipe that and hide badges on the second session's diagram.
+    prevWorkflowIdRef.current = currentWorkflowId;
+
     setSelectedStepIndex(-1);
     setPreviewHtml(null);
     previewStepIdRef.current = null;
@@ -121,7 +135,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
     setStepperOverflowed(false);
     setCanScrollLeft(false);
     setCanScrollRight(false);
-  }, [doc, resetProgress]);
+  }, [doc]);
 
   /* -------------------- Stepper items -------------------- */
 

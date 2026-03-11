@@ -29,26 +29,28 @@ export interface CreateProjectResponse {
 
 /**
  * Create a new project
- * POST /v1/projects/
+ * POST /v1/projects/create
  */
 export function useCreateProject() {
   const { user } = useAuth();
 
-  return async (): Promise<CreateProjectResponse> => {
+  return async (body?: Record<string, unknown>): Promise<CreateProjectResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/`, {
+    const requestInit: RequestInit = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({}),
-    });
+      body: JSON.stringify(body ?? {}),
+    };
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/create`, requestInit);
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -66,8 +68,152 @@ export function useCreateProject() {
   };
 }
 
+// ── List user projects ────────────────────────────────────────────────
+
+/** Single item returned by GET /v1/projects/ */
+export interface ListProjectItem {
+  project_id: string;
+  tenant_id?: string;
+  chat_session_id?: string | null;
+  chat_session_ids?: string[];
+  journey_id?: string | null;
+  project_name: string;
+  services_in_scope?: string | null;
+  client?: string | null;
+  industry?: string | null;
+  team_members?: string[];
+  models?: string | null;
+  agent_selection_policy?: string | null;
+  description?: string | null;
+  attachments?: unknown[];
+  purpose?: string | null;
+  classification?: string | null;
+  project_start_date?: string | null;
+  project_end_date?: string | null;
+  status?: string | null;
+  current_version?: number;
+  created_at?: string;
+  updated_at?: string | null;
+  deleted_at?: string | null;
+}
+
+/**
+ * Fetch projects for the authenticated user.
+ * GET /v1/projects/
+ */
+export function useListProjects() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ListProjectItem[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ListProjectItem[] = await response.json();
+    return data;
+  }, [user]);
+}
+
+export interface ProjectAttachmentRequest {
+  name: string;
+  size: number;
+  type: string;
+  last_modified: number;
+}
+
+export interface CreateProjectCreateRequest {
+  project_name: string;
+  services_in_scope: string;
+  client: string;
+  industry: string;
+  team_members: string[];
+  models: string;
+  agent_selection_policy: string;
+  description: string;
+  attachments: ProjectAttachmentRequest[];
+  project_start_date: string | null;
+  project_end_date: string | null;
+}
+
+export interface CreateProjectCreateResponse {
+  project_id: string;
+}
+
+/**
+ * Create a new project with full details
+ * POST /v1/projects/create
+ */
+export function useCreateProjectCreate() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (body: CreateProjectCreateRequest): Promise<CreateProjectCreateResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const requestInit: RequestInit = {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      };
+
+      const response = await fetch(`${API_BASE_URL}/v1/projects/create`, requestInit);
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: CreateProjectCreateResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
 export interface CreateChatSessionResponse {
   chat_id: string;
+}
+
+/** Step execution status from GET /v1/chat-sessions (per-session). */
+export interface JourneyStepStatusFromApi {
+  step_uuid: string;
+  step_id: string;
+  step_index: number;
+  step_name: string;
+  status: string;
 }
 
 export interface ChatSessionResponse {
@@ -75,8 +221,15 @@ export interface ChatSessionResponse {
   project_id: string | null;
   tenant_id: string;
   user_id: string;
+  title?: string | null;
   status: string;
   memory_id: string | null;
+  /** Journey IDs linked to this chat, ordered by recency. */
+  journey_ids?: string[];
+  /** Journey status: journey_started, journey_completed, etc. */
+  journey_status?: string;
+  /** Step execution statuses for this chat session (used to show badges when opening recent session). */
+  journey_step_statuses?: JourneyStepStatusFromApi[];
   created_at: string;
   last_activity_at: string;
 }
@@ -161,6 +314,75 @@ export function useGetChatSessionById() {
   };
 }
 
+/** Single message in GET /v1/chat-sessions/{chat_id}/history response */
+export interface ChatSessionHistoryMessage {
+  message_id: string;
+  chat_id: string;
+  project_id: string | null;
+  tenant_id: string;
+  user_id: string;
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  type?: string;
+  /** For type "document": source type (e.g. "url") or the download URL */
+  source?: string;
+  /** For type "document": display file name (e.g. "test1.pdf", "presentation.pptx") */
+  file_name?: string;
+  /** For type "document": download URL when source is "url" */
+  url?: string;
+  system_event?: Record<string, unknown>;
+  model_used?: string | null;
+  token_count?: number | null;
+  created_at: string;
+}
+
+export interface ChatSessionHistoryResponse {
+  messages: ChatSessionHistoryMessage[];
+}
+
+/**
+ * Get chat session history (messages) by chat id. Used to hydrate conversation when resuming.
+ * GET /v1/chat-sessions/{chat_id}/history
+ */
+export function useGetChatSessionHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string): Promise<ChatSessionHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: ChatSessionHistoryResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
 export interface GetProjectResponse {
   project_id: string;
   chat_session_id: string | null;
@@ -228,12 +450,16 @@ export function useGetProject() {
 
 export interface ChatSessionData {
   chat_id: string | null;
-  project_id: string;
+  project_id: string | null;
   tenant_id: string;
   user_id: string;
   title?: string | null;
   status: string;
   memory_id: string | null;
+  /** Journey IDs linked to this chat, ordered by recency. */
+  journey_ids?: string[];
+  /** Step execution statuses for this chat session. */
+  journey_step_statuses?: JourneyStepStatusFromApi[];
   created_at: string;
   last_activity_at: string;
 }
@@ -392,6 +618,76 @@ export function useListChatSessions() {
 }
 
 // ============================================================================
+// CHAT HISTORY API
+// ============================================================================
+
+/** Single message from GET /v1/chat-sessions/{chat_id}/history */
+export interface ConversationHistoryMessage {
+  message_id: string;
+  chat_id: string;
+  project_id: string | null;
+  tenant_id: string;
+  user_id: string;
+  role: string;
+  content: string;
+  type: string;
+  system_event: Record<string, unknown> | null;
+  model_used: string | null;
+  token_count: number | null;
+  created_at: string;
+}
+
+export interface ConversationHistoryResponse {
+  messages: ConversationHistoryMessage[];
+}
+
+/**
+ * Get conversation history for a chat session.
+ * GET /v1/chat-sessions/{chat_id}/history
+ */
+export function useGetChatHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string): Promise<ConversationHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          return { messages: [] };
+        }
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: ConversationHistoryResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
+// ============================================================================
 // JOURNEY API (for chat → canvas: fetch journey details by id)
 // ============================================================================
 
@@ -405,6 +701,60 @@ export interface JourneyDraftApiResponse {
   version?: number;
   status?: string;
   [key: string]: unknown;
+}
+
+function applyDefaultStepStatusesForDraft(doc: StrategyFlowDocument): StrategyFlowDocument {
+  const steps = Array.isArray(doc.steps) ? doc.steps : [];
+  if (steps.length === 0) return doc;
+
+  type StepWithIndex = {
+    idx: number;
+    orderKey: number;
+  };
+
+  const orderedSteps: StepWithIndex[] = steps.map((step, idx) => {
+    const order = typeof step.order === 'number' ? step.order : Number.NaN;
+    const stepIndex = typeof step.stepIndex === 'number' ? step.stepIndex : Number.NaN;
+    const orderKey = Number.isFinite(order)
+      ? order
+      : Number.isFinite(stepIndex)
+        ? stepIndex
+        : idx + 1;
+    return { idx, orderKey };
+  });
+
+  orderedSteps.sort((a, b) => a.orderKey - b.orderKey || a.idx - b.idx);
+  const reviewStepIdx = orderedSteps.length >= 3 ? orderedSteps[2]?.idx : orderedSteps[0]?.idx;
+
+  const updatedSteps = steps.map((step, idx) => {
+    const currentStatus = typeof step.status === 'string' ? step.status.trim() : '';
+    const resolvedStatus =
+      currentStatus.length > 0 ? currentStatus : idx === reviewStepIdx ? 'review' : 'ready';
+    const isReviewStatus = resolvedStatus.toLowerCase() === 'review';
+
+    const needsStatusUpdate = currentStatus !== resolvedStatus;
+    const hasAgent = typeof step.agent === 'object' && step.agent !== null;
+
+    if (!needsStatusUpdate && !(isReviewStatus && hasAgent)) {
+      return step;
+    }
+
+    const nextStep = {
+      ...step,
+      status: resolvedStatus,
+    };
+
+    if (isReviewStatus && hasAgent) {
+      nextStep.agent = null;
+    }
+
+    return nextStep;
+  });
+
+  return {
+    ...doc,
+    steps: updatedSteps,
+  };
 }
 
 /**
@@ -447,7 +797,9 @@ export function useGetJourneyDraft() {
     const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
       ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
       : (raw as unknown as StrategyFlowDocument);
-    return normalizeStrategyFlowDocument(doc);
+    const normalized = normalizeStrategyFlowDocument(doc);
+    const withDefaultStatuses = applyDefaultStepStatusesForDraft(normalized);
+    return withDefaultStatuses;
   };
 }
 

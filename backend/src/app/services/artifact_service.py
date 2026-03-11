@@ -17,7 +17,7 @@ from fastapi import HTTPException, status
 from app.core.config import settings
 from sqlmodel import Session, select
 from app.db.engine import engine
-from app.db.models import ChatSession
+from app.db.models import ChatSession, ConversationHistory
 from app.services.chat_service import stream_and_log_chat_completion
 from app.utils.minio_client import MinioClient, build_object_path
 
@@ -163,7 +163,7 @@ class ArtifactService:
             # --- Enterprise Memory upload (reuse the same temp file) ---
             tmp_file.seek(0)
             em_response = await self._send_to_enterprise_memory(
-                tenant_id=tenant_id,
+                tenant_id=settings.em_tenant_id,
                 file_obj=tmp_file,
                 filename=filename,
                 content_type=content_type,
@@ -322,3 +322,48 @@ class ArtifactService:
             filename,
         )
         return response_data
+
+
+    async def generate_presigned_url(
+        self, bucket_name: str, object_name: str
+    ) -> dict[str, str]:
+        """Generate a presigned URL for an existing artifact object in MinIO."""
+        try:
+            url = self.minio_client.generate_presigned_url(
+                bucket_name=bucket_name,
+                object_name=object_name,
+                expires_in=3600,  # URL valid for 1 hour
+            )
+            logger.info(
+                "Generated presigned URL for bucket=%s, path=%s",
+                bucket_name,
+                object_name,
+            )
+            return {"presigned_url": url, "object_name": object_name}
+        except HTTPException:
+            raise
+        except ValueError as e:
+            message = str(e)
+            logger.warning(
+                "Invalid presigned URL request for bucket=%s, path=%s: %s",
+                bucket_name,
+                object_name,
+                message,
+            )
+            status_code = (
+                status.HTTP_404_NOT_FOUND
+                if "does not exist" in message.lower() or "not found" in message.lower()
+                else status.HTTP_400_BAD_REQUEST
+            )
+            raise HTTPException(status_code=status_code, detail=message) from e
+        except Exception as e:
+            logger.error(
+                "Error generating presigned URL for bucket=%s, path=%s: %s",
+                bucket_name,
+                object_name,
+                e,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Failed to generate presigned URL due to an internal error.",
+            ) from e

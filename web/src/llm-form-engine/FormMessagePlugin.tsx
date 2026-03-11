@@ -7,8 +7,7 @@
 
 import React from 'react';
 
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
@@ -61,8 +60,12 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
 }) => {
   // All hooks must be called at the top level, before any conditional returns
   const { state, getFormsForMessage, getMetadataBlockCount } = useLLMForm();
-  const { setConversationTitle } = useConversationTitle();
-  const { setDocument } = useStrategyFlowStore();
+  const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
+  const storeDocument = useStrategyFlowStore((s) => s.document);
+  const setDocument = useStrategyFlowStore((s) => s.setDocument);
+  const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
+  const storeDocumentRef = React.useRef(storeDocument);
+  storeDocumentRef.current = storeDocument;
   const [showGlobalCTA, setShowGlobalCTA] = React.useState(false);
   const [validationErrors, setValidationErrors] = React.useState<
     Record<string, Record<string, string>>
@@ -110,7 +113,7 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
   // Deduplicate forms before rendering
   const uniqueForms = removeDuplicatesByInstanceId(formsToRender);
 
-  // Session-level handler takes precedence (passed from ChatPanel); otherwise per-message fallback.
+  // Session-level handler takes precedence (passed from ChatPanel); otherwise per-message fallback with same retention.
   const conversationTitleDetectedRef = React.useRef(false);
   const handleConversationTitleDetected = React.useMemo(() => {
     if (onConversationTitleDetectedFromParent) return onConversationTitleDetectedFromParent;
@@ -118,9 +121,27 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
       setConversationTitle(title);
-      setDocument(getInitializingJourneyDocument(title));
+      const current = storeDocumentRef.current;
+      const hasCanvasData =
+        current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
+      if (hasCanvasData) {
+        updateDocument((prev) =>
+          prev
+            ? {
+                ...prev,
+                workflow: {
+                  ...prev.workflow,
+                  id: prev.workflow?.id ?? 'workflow',
+                  title,
+                },
+              }
+            : prev
+        );
+      } else {
+        setDocument(getInitializingJourneyDocument(title));
+      }
     };
-  }, [onConversationTitleDetectedFromParent, setConversationTitle, setDocument]);
+  }, [onConversationTitleDetectedFromParent, setConversationTitle, setDocument, updateDocument]);
 
   // Metadata must come ONLY from event system (stream handler dispatches events)
   // Text parsing fallback removed - metadata is extracted at stream layer

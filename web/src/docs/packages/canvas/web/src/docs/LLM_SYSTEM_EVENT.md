@@ -51,6 +51,19 @@ interface SystemEventMetadata {
 }
 ```
 
+**Save Project (from IH):**
+
+```typescript
+{
+  event: "project_init_response",
+  message: "User initiated project save"
+}
+```
+
+In the current stream implementation, this metadata is emitted as
+`llm-system-event` and also triggers a `project-configuration` custom event with
+`{ action: 'show' }`, which opens the Project Configuration panel in canvas.
+
 ## Usage
 
 ### Basic Subscription

@@ -52,7 +52,7 @@
 }
 
 .app-chat__header-title {
-  font-size: var(--font-size-body-sm);
+  font-size: 16px;
   font-weight: 600;
   color: var(--color-text-primary);
   font-family: var(--font-family-primary);
@@ -138,7 +138,10 @@
 
 .app-chat__messages {
   flex: 1;
-  background-color: white;
+  font-size: 16px;
+  background: #fff;
+  background-image: none;
+  isolation: isolate;
   overflow-y: auto;
   padding: var(--spacing-md) var(--spacing-md);
   display: flex;
@@ -166,6 +169,16 @@
 
 .app-chat__message--user {
   align-items: flex-end;
+  gap:10px !important;
+}
+
+.app-chat__message--user-left {
+  align-items: flex-start !important;
+}
+
+/* Slight spacing tweak so the left user-style bubble sits close to the left edge */
+.app-chat__message--user-left.app-chat__message--custom-event {
+  padding-left: 0;
 }
 
 /* Markdown Content Styles */
@@ -176,7 +189,7 @@
   background: var(--color-bg-muted);
   padding: var(--spacing-chat-message-padding-y) var(--spacing-chat-message-padding-x);
   border-radius: var(--radius-md);
-  font-size: var(--font-size-body-md);
+  font-size: 16px;
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-secondary);
   margin: 0;
@@ -190,7 +203,7 @@
 
 /* Assistant message text styling */
 .app-chat__message--assistant .app-chat__message-text {
-  font-size: var(--font-size-body-md);
+  font-size: 16px;
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   margin: 0;
@@ -201,7 +214,7 @@
 
 /* Fallback for message-text class when not inside role-specific container */
 .app-chat__message-text {
-  font-size: var(--font-size-body-md);
+  font-size: 16px;
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   margin: 0;
@@ -216,6 +229,11 @@
   gap: var(--spacing-md);
   width: 100%;
   max-width: 100%;
+  font-size: 16px;
+
+  p, li, span, div {
+    font-size: 16px;
+  }
 }
 
 /* Assistant message container - ensure proper alignment */
@@ -306,7 +324,7 @@
 }
 
 .app-chat__message-list-item {
-  font-size: var(--font-size-body-md);
+  font-size: 16px;
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md);
@@ -345,7 +363,7 @@
 }
 
 .app-chat__message-phase-title {
-  font-size: var(--font-size-body-md);
+  font-size: 16px;
   font-weight: 500;
   color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md);
@@ -929,6 +947,28 @@
   }
 }
 
+/* Download button for history document type (file/PPT with downloadUrl) */
+.fileBubble__download {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 4px;
+  color: #1D163D;
+  transition: background-color 0.15s ease;
+
+  &:hover {
+    background-color: rgba(0, 0, 0, 0.06);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary, #46afb8);
+    outline-offset: 2px;
+  }
+}
+
 /* Capturing state (file upload in progress) */
 .capturingState {
   display: flex;
@@ -1199,7 +1239,7 @@
 }
 
 .app-chat__step-description {
-  font-size: var(--font-size-body-md);
+  font-size: 16px;
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md-chat);

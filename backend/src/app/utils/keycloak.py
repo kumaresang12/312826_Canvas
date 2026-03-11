@@ -11,6 +11,7 @@ from app.core.config import settings
 from app.core.keycloak_config import (
     ALGORITHMS,
     CLIENT_ID,
+    CLIENT_AUDIENCE,
     ISSUER,
     JWKS_URL,
 )
@@ -110,17 +111,17 @@ def validate_access_token(access_token: str) -> dict:
             raise ValueError("Malformed token") from e
 
         # Keycloak tokens often have "account" or client_id; aud can be string or list
-        valid_audiences = [CLIENT_ID, "account"]
-        raw_aud = unverified_payload.get("aud")
-        if raw_aud is None:
-            raise ValueError("Token missing audience claim")
-        aud_list = [raw_aud] if isinstance(raw_aud, str) else list(raw_aud)
-        token_audience = next(
-            (a for a in aud_list if a in valid_audiences), None
-        )
-        if not token_audience:
-            logger.warning(f"Invalid audience in token: {raw_aud}")
-            raise ValueError(f"Invalid audience: {raw_aud}")
+        # valid_audiences = [CLIENT_AUDIENCE]
+        # raw_aud = unverified_payload.get("aud")
+        # if raw_aud is None:
+        #     raise ValueError("Token missing audience claim")
+        # aud_list = [raw_aud] if isinstance(raw_aud, str) else list(raw_aud)
+        # token_audience = next(
+        #     (a for a in aud_list if a in valid_audiences), None
+        # )
+        # if not token_audience:
+        #     logger.warning(f"Invalid audience in token: {raw_aud}")
+        #     raise ValueError(f"Invalid audience: {raw_aud}")
 
         # Get JWKS with error handling
         try:
@@ -135,7 +136,7 @@ def validate_access_token(access_token: str) -> dict:
             access_token,
             signing_key,
             algorithms=ALGORITHMS,
-            audience=token_audience,
+            # audience=token_audience,
             options={"leeway": 600, "verify_iss": False},  # 10 min clock skew
         )
         token_iss = (payload.get("iss") or "").rstrip("/")

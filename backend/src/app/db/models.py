@@ -2,8 +2,9 @@ from datetime import datetime, timezone
 from typing import Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, TIMESTAMP, ForeignKey, CheckConstraint, text
+from sqlalchemy import Column, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, text
 from sqlalchemy.dialects.postgresql import JSONB
+from pydantic import model_validator
 from sqlalchemy.orm import declared_attr
 
 
@@ -48,21 +49,66 @@ class Project(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:
         return "project"
+    __table_args__ = ( UniqueConstraint("tenant_id", "title", name="uq_project_title_per_tenant"),)
+
 
     project_id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
     tenant_id: str = Field(
-        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
+         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
+         )
+    user_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("user.user_id"), nullable=True),
     )
-    title: Optional[str] = Field(default=None)
+    chat_session_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("chat_session.chat_id", ondelete="SET NULL"), nullable=True),
+    )
+
+    # MaintainingRequirement: 3-100 chars, validation, no spaces b/wn start & end
+    project_name: str = Field(
+        sa_column=Column("title", String(100), nullable=False, index=True),
+        min_length=3,
+        max_length=100,
+        regex=r"^[a-zA-Z0-9._-]([a-zA-Z0-9._ -]*[a-zA-Z0-9._-])?$"
+    )
+
+    # Requirement: Create in "Draft" state
+    status: str = Field(default="Draft", nullable=False) 
+    services_in_scope: Optional[str] = Field(default=None)
+    client: Optional[str] = Field(default=None)
+    industry: Optional[str] = Field(default=None)
+    team_members: List[str] = Field(sa_column=Column(JSONB), default_factory=list)
+    models: Optional[str] = Field(default=None)
+    agent_selection_policy: Optional[str] = Field(default=None)
+    attachments: List[dict] = Field(sa_column=Column(JSONB), default_factory=list)
+    
+    description: Optional[str] = Field(default=None)
+    purpose: Optional[str] = Field(default=None)
+    project_start_date: Optional[datetime] = Field(default=None)
+    project_end_date: Optional[datetime] = Field(default=None)
+    
     classification: Optional[str] = Field(default=None)
     current_version: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
     created_at: datetime = Field(sa_column=Column(TIMESTAMP, server_default=text("now()")))
     updated_at: Optional[datetime] = Field(default=None)
     deleted_at: Optional[datetime] = Field(default=None)
-
     tenant: Optional["Tenant"] = Relationship(back_populates="projects")
+
     versions: List["ProjectVersion"] = Relationship(back_populates="project")
     blocks: List["Block"] = Relationship(back_populates="project")
+    # Requirement: End date later than start date
+
+    @model_validator(mode='after')
+    def check_dates(self):
+        start = self.project_start_date
+        end = self.project_end_date
+        if start and end and end <= start:
+            raise ValueError("project_end_date must be later than project_start_date")
+        return self
+
+
+
 
 
 class ProjectVersion(SQLModel, table=True):
@@ -119,7 +165,8 @@ class Journey(SQLModel, table=True):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('DRAFT', 'PUBLISHED')",
+            "status IN ('DRAFT', 'PUBLISHED', 'ARCHIVED', "
+            "'execution_started', 'execution_completed', 'execution_failed')",
             name="journey_status_check"
         ),
     )
@@ -328,6 +375,8 @@ class ConversationHistory(SQLModel, table=True):
     content: str
     raw_content: Optional[str] = Field(default=None)
     type: str = Field(default="chat_message", max_length=50)
+
+    source: Optional[str] = Field(default=None, max_length=50)
 
     system_event: Optional[dict] = Field(
         default=None,

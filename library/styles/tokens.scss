@@ -40,6 +40,7 @@
   --color-accent-gold-dark: var(--color-brand-gold-dark);
   --color-accent-gold-light: var(--color-brand-gold-light);
   --color-accent-gold-pale: var(--color-brand-gold-pale);
+  --color-accent-purple: #8b5cf6;
 
   /* ======================================================
      TEXT COLORS
@@ -71,8 +72,10 @@
   --color-bg-panel: #f3f4f4;
   --color-bg-white: #ffffff;
 
-  --color-bg-canvas: var(--color-bg-default); /* #FCFCFC */
-  --color-bg-elevated: var(--color-bg-default); /* #FCFCFC */
+  --color-bg-canvas: var(--color-bg-default);
+  /* #FCFCFC */
+  --color-bg-elevated: var(--color-bg-default);
+  /* #FCFCFC */
   --color-bg-overlay: rgba(0, 0, 0, 0.5);
 
   --color-canvas-header-bg: var(--color-bg-default);
@@ -124,6 +127,14 @@
   --color-gradient-start: var(--color-brand-teal);
   --color-gradient-end: #d9a439;
 
+  --color-reinvent-gradient-start: #46afb8;
+  --color-reinvent-gradient-end: #d9a439;
+  --gradient-reinvent: linear-gradient(
+    to right,
+    var(--color-reinvent-gradient-start),
+    var(--color-reinvent-gradient-end)
+  );
+
   --gradient: linear-gradient(to right, var(--color-gradient-start), var(--color-gradient-end));
 
   /* ======================================================
@@ -149,6 +160,21 @@
   --font-line-height-tag-label: 16.278px;
   --font-letter-spacing-tag-label: -0.24px;
   --font-weight-tag-label: 400;
+  /* Phase label (e.g. "Phase 1" in journey flow header) */
+  --font-size-phase-label: 12px;
+  --font-line-height-phase-label: 20px;
+  --font-letter-spacing-phase-label: -0.12px;
+  --font-weight-phase-label: 400;
+  /* Phase title (e.g. phase name in journey flow header) */
+  --font-size-phase-title: 15px;
+  --font-line-height-phase-title: 20px;
+  --font-letter-spacing-phase-title: -0.15px;
+  --font-weight-phase-title: 400;
+  /* Document title first word (e.g. "Technology" in "Technology Reinvention") */
+  --font-size-document-title-first: 29.25px;
+  --font-line-height-document-title-first: normal;
+  --font-letter-spacing-document-title-first: -1.17px;
+  --font-weight-document-title-first: 300;
   --font-size-subheading: 0.95rem;
   --font-size-body-lg: 0.875rem;
   --font-size-body-md: 0.875rem;
@@ -169,7 +195,8 @@
   --font-line-height-subheading: 1.1875rem;
   --font-line-height-body-lg: 1.25rem;
   --font-line-height-body-md: 1rem;
-  --font-line-height-body-md-chat: 1.25rem; /* 20px for chat messages */
+  --font-line-height-body-md-chat: 1.25rem;
+  /* 20px for chat messages */
   --font-line-height-body-sm: 1.25rem;
   --font-line-height-caption: 1.125rem;
   --font-line-height-helper: 1rem;
@@ -215,13 +242,15 @@
   /* rem so sidebar scales with system resolution/zoom */
   --size-sidebar-collapsed: 4rem;
   --size-sidebar-expanded: 15.5rem;
-  --size-right-panel-width: 26.4375rem; /* ~423px at 16px base; scales with root */
+  --size-right-panel-width: 26.4375rem;
+  /* ~423px at 16px base; scales with root */
   --size-sidebar-pill-radius: 2.5rem;
   --size-sidebar-item-collapsed: 1.75rem;
   --size-sidebar-icon-bg: 1.75rem;
   --size-sidebar-icon: 1.25rem;
   --size-sidebar-icon-font: 1.25rem;
   --size-sidebar-avatar: 2rem;
+  --size-sidebar-avatar-collapsed-offset-y: 1.25rem;
   --size-sidebar-status: 0.5rem;
   --size-sidebar-status-border: 1.5px;
   --size-sidebar-collapse: 1.5rem;
@@ -235,26 +264,134 @@
   --size-user-menu-offset-y: 9.375rem;
 
   /* Chat-specific spacing (from Figma) */
-  --spacing-chat-message-padding-x: 0.9375rem; /* 15px */
-  --spacing-chat-message-padding-y: 0.625rem; /* 10px */
+  --spacing-chat-message-padding-x: 0.9375rem;
+  /* 15px */
+  --spacing-chat-message-padding-y: 0.625rem;
+  /* 10px */
 
   /* Chat-specific spacing (from Figma) */
-  --spacing-chat-message-padding-x: 0.9375rem; /* 15px */
-  --spacing-chat-message-padding-y: 0.625rem; /* 10px */
+  --spacing-chat-message-padding-x: 0.9375rem;
+  /* 15px */
+  --spacing-chat-message-padding-y: 0.625rem;
+  /* 10px */
 
   /* ======================================================
      LAYOUT / LOGIN
      ====================================================== */
 
-  --login-card-width: 624px;
-  --login-left-section-max-width: 580px;
-  --login-section-gap: 5rem;
+  --login-card-width: 379px;
+  --login-left-section-max-width: 420px;
+  --login-section-gap: 120px;
 
   --color-login-card-border: var(--color-brand-teal-pale);
   --color-login-card-bg: var(--color-white);
 
   --color-login-btn-bg: rgba(70, 175, 184, 0.15);
   --color-login-btn-text: var(--color-brand-teal);
+
+  --login-bg-base: #fbfdfc;
+  --login-bg-end: #efece5;
+  --login-bg-wash-gold: rgba(217, 164, 57, 0.22);
+  --login-bg-wash-gold-transparent: rgba(217, 164, 57, 0);
+  --login-bg-wash-teal: rgba(70, 175, 184, 0.2);
+  --login-bg-wash-teal-transparent: rgba(70, 175, 184, 0);
+  --login-bg-wash-1-size: 520px 340px;
+  --login-bg-wash-1-pos: 72% 46%;
+  --login-bg-wash-2-size: 560px 380px;
+  --login-bg-wash-2-pos: 62% 40%;
+
+  --login-layout-max-width: 1040px;
+  --login-layout-gap: 120px;
+  --login-left-max-width: 420px;
+
+  --login-brand-logo-height: 28px;
+  --login-brand-text-size: 16.85px;
+  --login-brand-letter-spacing: -0.5055px;
+  --login-brand-text-weight: 300;
+  --login-brand-text-strong-weight: 500;
+
+  --login-hero-title-size: 78px;
+  --login-hero-title-line-height: 81.394px;
+  --login-hero-title-letter-spacing: -3.12px;
+  --login-hero-title-weight: 200;
+
+  --login-hero-subtitle-size: 26px;
+  --login-hero-subtitle-line-height: 42.448px;
+  --login-hero-subtitle-letter-spacing: -1.04px;
+  --login-hero-subtitle-color: var(--color-text-primary);
+
+  --login-ai-badge-height: 41px;
+  --login-ai-badge-width: 162px;
+  --login-ai-badge-radius: 23.5px;
+  --login-ai-badge-font-size: 22px;
+  --login-ai-badge-letter-spacing: 2.42px;
+  --login-ai-badge-line-height: 31.906px;
+  --login-ai-badge-weight: 400;
+  --login-ai-badge-padding-x: 16px;
+
+  --login-hero-stars-offset-x: -16px;
+  --login-hero-stars-offset-y: -8px;
+
+  --login-card-wrapper-width: 761px !important;
+  --login-card-wrapper-min-width: 630px !important;
+  --login-card-wrapper-min-height: 330px;
+  --login-card-wrapper-height: 230px;
+  --login-card-wrapper-radius: 22px;
+  --login-card-wrapper-border-width: 1.8px;
+  --login-card-bg-gradient: linear-gradient(
+    180deg,
+    var(--login-bg-base) 0%,
+    var(--login-bg-end) 100%
+  );
+  --login-card-border-gradient: linear-gradient(
+    57.68deg,
+    var(--color-reinvent-gradient-start) 5.05%,
+    var(--color-reinvent-gradient-end) 97.15%
+  );
+  --login-card-shadow-1: 0 24px 60px rgba(70, 175, 184, 0.1);
+  --login-card-shadow-2: 0 12px 28px rgba(217, 164, 57, 0.08);
+  --login-card-shadow-3: 0 10px 18px rgba(0, 0, 0, 0.04);
+
+  --login-card-content-width: 379px;
+  --login-card-content-padding-top: 36px;
+  --login-card-content-padding-x: 40px;
+  --login-card-content-padding-bottom: 32px;
+  --login-card-content-radius: 16px;
+
+  --login-card-title-size: 32px;
+  --login-card-title-line-height: normal;
+  --login-card-title-letter-spacing: -1.12px;
+  --login-card-title-weight: 300;
+  --login-card-title-color: var(--color-text-primary);
+  --login-card-title-font-family: var(--font-family-primary);
+
+  --login-input-height: 48px;
+  --login-input-radius: 8px;
+  --login-input-padding-x: 14px;
+  --login-input-padding-y: 15px;
+  --login-input-bg: var(--color-white);
+  --login-input-border: #e8e3d7;
+  --login-input-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.02);
+  --login-input-focus-border: var(--color-brand-teal);
+  --login-input-focus-ring: rgba(70, 175, 184, 0.16);
+  --login-input-placeholder-size: 12px;
+  --login-input-placeholder-letter-spacing: -0.36px;
+  --login-input-placeholder-color: rgba(116, 119, 122, 0.6);
+
+  --login-submit-gradient: linear-gradient(90deg, #9fdce1 0%, #e6d4a5 100%);
+  --login-submit-gradient-hover: linear-gradient(90deg, #92d1d6 0%, #ddc88f 100%);
+  --login-submit-text-color: var(--color-white);
+  --login-submit-disabled-opacity: 0.3;
+  --login-submit-height: 48px;
+
+  --login-form-gap: 20px;
+
+  --login-help-text-size: 14px;
+  --login-help-text-line-height: 18px;
+  --login-help-text-letter-spacing: -0.35px;
+
+  --login-footer-bottom: 10px;
+  --login-footer-right: 14px;
 
   /* ======================================================
      BORDER RADIUS

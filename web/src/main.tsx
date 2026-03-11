@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 
 import App from './App';
 import { AuthProvider } from './auth/context/AuthProvider';
+import { ProjectsProvider } from './contexts/ProjectsContext';
 import { ThemeProvider } from './theme';
 
 import './styles/index.scss';
@@ -43,6 +44,14 @@ if (import.meta.env.DEV) {
       globalThis as unknown as Window & { triggerProjectConfiguration: typeof projectConfigStub }
     ).triggerProjectConfiguration = projectConfigStub;
   }
+
+  // Dev-only: stub so loadMockJourneyDraft is never "not defined". Real impl overwrites this when JourneyFlowChannelProvider mounts (e.g. on playground).
+  (window as unknown as Window & { loadMockJourneyDraft: () => void }).loadMockJourneyDraft =
+    () => {
+      console.warn(
+        '[loadMockJourneyDraft] Open the Journey/Strategy (playground) page first so the canvas is mounted, then call window.loadMockJourneyDraft() again.'
+      );
+    };
 }
 
 const rootElement = document.getElementById('root');
@@ -51,7 +60,9 @@ if (rootElement) {
     <React.StrictMode>
       <ThemeProvider initialTenant="default" initialMode="light">
         <AuthProvider>
-          <App />
+          <ProjectsProvider>
+            <App />
+          </ProjectsProvider>
         </AuthProvider>
       </ThemeProvider>
     </React.StrictMode>

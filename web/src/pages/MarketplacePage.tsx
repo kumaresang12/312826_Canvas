@@ -12,8 +12,8 @@ const MarketplacePage: React.FC = () => {
   };
 
   return (
-    <div className="w-full">
-      <AgentMarketplacePanel onBack={handleBack} />
+    <div className="w-full h-full min-h-0">
+      <AgentMarketplacePanel onBack={handleBack} showHeader={true} headerVariant="full" />
     </div>
   );
 };

@@ -1,12 +1,12 @@
-import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
-import { useConversationTitle } from '../contexts/ConversationTitleContext';
-import { useStrategyFlowStore } from '../contexts/JourneyFlowStoreContext';
+import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
+import downloadIcon from '../icons/download.svg';
 import fileIcon from '../icons/file.svg';
 import loaderIcon from '../icons/loader.svg';
 import microphoneIcon from '../icons/microphone.svg';
@@ -28,16 +28,24 @@ import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
 
+const AGENT_OPTIONS: DropdownOption[] = [
+  { id: 'Agent', label: 'Agent', value: 'Agent' },
+  { id: 'Plan', label: 'Plan', value: 'Plan' },
+  { id: 'Ask', label: 'Ask', value: 'Ask' },
+];
+
 interface ChatPanelProps {
   messages: ChatMessage[];
   isLoading?: boolean;
   isStreaming?: boolean;
+  activeStreams?: number;
   onSendMessage?: (content: string) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
   projectId?: string;
   chatSessionId?: string;
-  onAddFileUploadMessages?: (files: File[]) => void;
+  onAddFileUploadMessages?: (files: File[], content?: string, isInitialCombined?: boolean) => void;
+  startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
   onStartUploadStream?: () => void;
   processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
   clearUploadStreaming?: () => void;
@@ -61,12 +69,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   messages,
   isLoading = false,
   isStreaming: isStreamingProp = false,
+  activeStreams: activeStreamsProp = 0,
   onSendMessage,
-  onCloseChat,
+  // onCloseChat,
   onMetadataSubmit,
   projectId,
   chatSessionId,
   onAddFileUploadMessages,
+  startTextStreamOnly,
   onStartUploadStream,
   processSSEMessage,
   clearUploadStreaming,
@@ -76,8 +86,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
-  const { setConversationTitle } = useConversationTitle();
-  const { setDocument } = useStrategyFlowStore();
+  const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
+  const document = useStrategyFlowStore((s) => s.document);
+  const setDocument = useStrategyFlowStore((s) => s.setDocument);
+  const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
+  const storeDocument = document;
+  const storeDocumentRef = useRef(storeDocument);
+  storeDocumentRef.current = storeDocument;
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
     null
   );
@@ -96,15 +111,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const [inputText, setInputText] = useState('');
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [selectedAgent, setSelectedAgent] = useState('Agent');
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
+  const [customEventMessages, setCustomEventMessages] = useState<
+    { id: string; content: string; timestamp: number }[]
+  >([]);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
-    isStreamingProp || messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
+    activeStreamsProp > 0 ||
+    isStreamingProp ||
+    messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
 
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
   const conversationTitleDetectedRef = useRef(false);
@@ -112,17 +134,49 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     conversationTitleDetectedRef.current = false;
   }, [chatSessionId]);
 
-  // Handle ConversationTitle detection - set title and initialize journey flow document
+  // Handle ConversationTitle detection: set tab title; only replace canvas doc when we don't have data yet (retain until next emit)
   const handleConversationTitleDetected = useCallback(
     (title: string) => {
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
 
       setConversationTitle(title);
-      setDocument(getInitializingJourneyDocument(title));
+      const current = storeDocumentRef.current;
+      const hasCanvasData =
+        current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
+      if (hasCanvasData) {
+        updateDocument((prev) =>
+          prev
+            ? {
+                ...prev,
+                workflow: {
+                  ...prev.workflow,
+                  id: prev.workflow?.id ?? 'workflow',
+                  title,
+                },
+              }
+            : prev
+        );
+      } else {
+        setDocument(getInitializingJourneyDocument(title));
+      }
     },
-    [setConversationTitle, setDocument]
+    [setConversationTitle, setDocument, updateDocument]
   );
+
+  useEffect(() => {
+    const handleConversationTitleEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{ title?: string }>;
+      const title = customEvent.detail?.title?.trim();
+      if (!title) return;
+      handleConversationTitleDetected(title);
+    };
+
+    window.addEventListener('conversation-title-detected', handleConversationTitleEvent);
+    return () => {
+      window.removeEventListener('conversation-title-detected', handleConversationTitleEvent);
+    };
+  }, [handleConversationTitleDetected]);
 
   // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
@@ -150,11 +204,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // Always scroll on new messages
     scrollToBottom();
 
-    // Also scroll when streaming (follow bottom during chunks)
+    // Also scroll when streaming (follow bottom during chunks) — but only if user is already near bottom,
+    // so when thinking loader is showing the user can scroll up without being pulled back down
+    const NEAR_BOTTOM_PX = 100;
     if (isStreaming) {
-      const id = setInterval(scrollToBottom, 120);
+      const id = setInterval(() => {
+        const { scrollTop, scrollHeight, clientHeight } = container;
+        const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+        if (distanceFromBottom <= NEAR_BOTTOM_PX) {
+          scrollToBottom();
+        }
+      }, 120);
       return () => clearInterval(id);
     }
+    return undefined;
   }, [messages, isStreaming]);
 
   const handleRefreshChat = () => {
@@ -162,9 +225,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     // TODO: Implement refresh logic if needed
   };
 
-  const handleCloseChat = () => {
-    onCloseChat?.();
-  };
+  // const handleCloseChat = () => {
+  //   onCloseChat?.();
+  // };
 
   const handleFileUploadClick = () => {
     fileInputRef.current?.click();
@@ -262,12 +325,69 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
   }, [inputText]);
 
+  // Listen for step-agent-assigned-stream events and render a hard-coded assistant message (no API)
+  useEffect(() => {
+    // Maintain a small local queue of custom event messages that render as left-side bubbles
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string; message?: string }>)
+        .detail;
+      const stepName = detail?.stepName?.trim();
+      const agentName = detail?.agentName?.trim();
+      const rawMessage = detail?.message?.trim();
+      const content =
+        rawMessage ||
+        (agentName && stepName ? `Agent ${agentName} has been mapped to ${stepName}` : '');
+      if (!content) return;
+
+      // Add a local left-side bubble for this event (keeps it visually distinct from normal chat messages)
+      setCustomEventMessages((prev) => [
+        ...prev,
+        { id: `evt-${Date.now()}`, content, timestamp: Date.now() },
+      ]);
+
+      // NOTE: We no longer append to session via onAddUserMessageOnly or onAddAssistantMessageOnly
+      // so it *only* displays as the custom left-side gray bubble instead of appearing again as a normal chat message.
+    };
+
+    window.addEventListener('step-agent-assigned-stream', handler);
+    return () => window.removeEventListener('step-agent-assigned-stream', handler);
+  }, [onAddUserMessageOnly]);
+
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
 
   const handleSend = async () => {
     if (!canSend || isLoading || isStreaming) return;
 
-    // CORE: File flow takes precedence; text + files NOT supported
+    // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
+    if (selectedFiles.length > 0 && inputText.trim().length > 0) {
+      if (onAddFileUploadMessages && startTextStreamOnly && onStartUploadStream) {
+        const filesToUpload = [...selectedFiles];
+        const content = inputText.trim();
+
+        onAddFileUploadMessages(filesToUpload, content, false);
+        setSelectedFiles([]);
+        setInputText('');
+        const runUploadAfterStream = () => {
+          onStartUploadStream();
+          (async () => {
+            try {
+              for (const file of filesToUpload) {
+                await uploadSingleFile(file);
+              }
+            } catch (error) {
+              console.error('File upload failed', error);
+              onFailUploadStream?.();
+            } finally {
+              clearUploadStreaming?.();
+            }
+          })();
+        };
+        startTextStreamOnly(content, runUploadAfterStream);
+      }
+      return;
+    }
+
+    // File-only flow
     if (selectedFiles.length > 0) {
       await startFileUploadFlow();
       return;
@@ -294,6 +414,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           return;
         }
       }
+
+      // Restrict ```xml pattern in chat box (always blocked)
+      const tripleBacktickXmlRegex = /```\s*xml/i;
+      if (tripleBacktickXmlRegex.test(inputText)) {
+        setToolLockToast({
+          title: 'Pattern not allowed',
+          message: 'The ```xml pattern is not allowed in chat messages.',
+        });
+        return;
+      }
+
+      // Restrict '''xml pattern in chat box, but allow if it contains <metadata>
+      // This exception is intentional: '''xml blocks with <metadata> are used for form submissions
+      const tripleQuoteXmlRegex = /'''\s*xml/i;
+      if (tripleQuoteXmlRegex.test(inputText)) {
+        // Check if the content between '''xml and closing ''' contains <metadata>
+        const tripleQuoteMatch = inputText.match(/'''\s*xml([\s\S]*?)'''/i);
+        const hasMetadata = tripleQuoteMatch && /<metadata>/i.test(tripleQuoteMatch[1]);
+
+        if (!hasMetadata) {
+          setToolLockToast({
+            title: 'Pattern not allowed',
+            message:
+              "The '''xml pattern is not allowed in chat messages unless it contains <metadata>.",
+          });
+          return;
+        }
+      }
+
       await onSendMessage(inputText.trim());
       setInputText('');
       return;
@@ -313,9 +462,40 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
   const isToolLockActive = activeToolLock?.toolName === 'generate_ppt';
 
+  /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
+  const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
+    if (message.role !== 'assistant') return false;
+    const hasVisibleText =
+      ((message.content ?? '').trim().length > 0) ||
+      (message.parts?.some(
+        (p) => p.type === 'text' && (typeof p.value === 'string' && p.value.trim().length > 0)
+      ) ?? false);
+    if (hasVisibleText) return false;
+    const metadataParts =
+      message.parts?.filter(
+        (p): p is typeof p & { type: 'metadata' } => p.type === 'metadata'
+      ) ?? [];
+    if (metadataParts.length === 0) return false;
+    for (const p of metadataParts) {
+      const meta = p.value as { fields?: Array<{ id?: string; name?: string; type?: string }> };
+      const fields = meta?.fields;
+      if (!Array.isArray(fields) || fields.length !== 1) return false;
+      const f = fields[0];
+      const isHidden = f.type === 'hidden' || f.type === 'HIDDEN';
+      const isProjectInit = f.id === 'ProjectInit' || f.name === 'ProjectInit';
+      if (!isHidden || !isProjectInit) return false;
+    }
+    return true;
+  };
+
   // Helper function to determine if reactions should be shown
   const shouldShowReactions = (message: ChatMessage): boolean => {
     if (message.role !== 'assistant') {
+      return false;
+    }
+
+    // No reaction bar for project-init-only messages (save project: no visible content, opens step config)
+    if (isProjectInitOnlyMessage(message)) {
       return false;
     }
 
@@ -393,23 +573,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         ? (String(msgWithKey.key).split('/').pop() ?? 'Generated Presentation.pptx')
         : message.fileName || 'Generated Presentation.pptx';
       const downloading = downloadingPptMessageId === message.id;
-      const downloadIcon = (
-        <svg
-          width="18"
-          height="18"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden
-        >
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-          <polyline points="7 10 12 15 17 10" />
-          <line x1="12" y1="15" x2="12" y2="3" />
-        </svg>
-      );
       return (
         <div
           key={message.id}
@@ -436,7 +599,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   <EllipseLoader size={18} />
                 </div>
               ) : (
-                downloadIcon
+                <img
+                  src={downloadIcon}
+                  alt=""
+                  width={18}
+                  height={18}
+                  aria-hidden
+                />
               )}
             </button>
           </div>
@@ -445,11 +614,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     }
 
     if (message.role === 'user') {
+      const hasFileUploads = message.fileUploads && message.fileUploads.length > 0;
+      const hasContent = message.content && message.content.trim();
+      const fileUploads = message.fileUploads ?? [];
       return (
         <div key={message.id} className={`app-chat__message app-chat__message--${message.role}`}>
-          {message.fileUploads && message.fileUploads.length > 0 ? (
+          {hasContent && <p className="app-chat__message-text">{message.content}</p>}
+          {hasFileUploads && (
             <div className="fileBubbles">
-              {message.fileUploads.map((f, i) => (
+              {fileUploads.map((f, i) => (
                 <div className="fileBubble" key={`${f.fileName}-${i}`}>
                   <img
                     className="fileBubble__icon"
@@ -463,26 +636,33 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     <span className="fileBubble__name">{f.fileName}</span>
                     {f.uploading ? (
                       <span className="fileBubble__status">Capturing...</span>
-                    ) : f.objectPath ? (
-                      <a
-                        href={`${API_BASE_URL}/v1/artifact/download/${encodeURIComponent(f.objectPath)}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="fileBubble__link"
-                      >
-                        {getFileTypeLabel(f.fileName.split('.').pop() || '')} • clickable
-                      </a>
                     ) : (
                       <span className="fileBubble__type">
                         {getFileTypeLabel(f.fileName.split('.').pop() || '')}
                       </span>
                     )}
                   </div>
+                  {f.downloadUrl && (
+                    <a
+                      href={f.downloadUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="fileBubble__download"
+                      aria-label={`Download ${f.fileName}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <img
+                        src={downloadIcon}
+                        alt=""
+                        width={18}
+                        height={18}
+                        aria-hidden
+                      />
+                    </a>
+                  )}
                 </div>
               ))}
             </div>
-          ) : (
-            message.content && <p className="app-chat__message-text">{message.content}</p>
           )}
         </div>
       );
@@ -790,6 +970,22 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     );
   };
 
+  // Memoize the combined and sorted list of messages
+  const allMessages = useMemo(() => {
+    const standardMsgs = messages.map((m) => ({
+      type: 'standard' as const,
+      data: m,
+      ts:
+        m.timestamp instanceof Date ? m.timestamp.getTime() : new Date(m.timestamp || 0).getTime(),
+    }));
+    const customMsgs = customEventMessages.map((m) => ({
+      type: 'custom' as const,
+      data: m,
+      ts: m.timestamp,
+    }));
+    return [...standardMsgs, ...customMsgs].sort((a, b) => a.ts - b.ts);
+  }, [messages, customEventMessages]);
+
   // Get header title
   const headerTitle = 'Chat';
 
@@ -812,8 +1008,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <button
             type="button"
             className="app-chat__header-icon-btn"
-            aria-label="Close chat"
-            onClick={handleCloseChat}
+            aria-label="More options"
+            onClick={() => {}}
           >
             <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
           </button>
@@ -826,11 +1022,23 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <div className="app-chat__messages-loading">
             <EllipseLoader size={102} speed={2} />
           </div>
-        ) : messages.length > 0 ? (
+        ) : allMessages.length > 0 ? (
           <>
-            {messages.map(renderMessage)}
+            {allMessages.map((item) =>
+              item.type === 'standard' ? (
+                renderMessage(item.data)
+              ) : (
+                <div
+                  key={item.data.id}
+                  className="app-chat__message app-chat__message--user app-chat__message--user-left"
+                  role="article"
+                >
+                  <p className="app-chat__message-text">{item.data.content}</p>
+                </div>
+              )
+            )}
             {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
-            {(isStreaming || isThinkingFromTools) && (
+            {(activeStreamsProp > 0 || isThinkingFromTools) && (
               <div
                 className="app-chat__thinking-loader"
                 aria-live="polite"
@@ -912,6 +1120,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           />
           <div className="chatUtilityRow">
             <div className="leftUtilities">
+              <Dropdown
+                options={AGENT_OPTIONS}
+                value={selectedAgent}
+                onChange={(value) => setSelectedAgent(value)}
+                disabled={isLoading || isStreaming || isToolLockActive}
+                size="sm"
+                dropdownDirection="auto"
+                className="w-auto"
+              />
               <BrainModelMenu
                 value={selectedModel}
                 onChange={setSelectedModel}
