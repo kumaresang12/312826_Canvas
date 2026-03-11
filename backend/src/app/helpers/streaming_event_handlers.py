@@ -187,6 +187,17 @@ def _append_journey_run_content(state: Dict[str, Any], content: Any) -> None:
     parts.append(content_str)
 
 
+def _append_chat_response_content(state: Dict[str, Any], content: Any) -> None:
+    if content is None:
+        return
+    content_str = str(content)
+    parts = state.get("chat_response_parts")
+    if not isinstance(parts, list):
+        parts = []
+        state["chat_response_parts"] = parts
+    parts.append(content_str)
+
+
 def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     # stream_start_event = {"type": "stream_start"}
@@ -443,7 +454,7 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
         )
     )
     _persist_journey_execution_status(event_data, state, context, status="execution_failed")
-    state["stream_ended"] = True
+    # Do NOT set stream_ended; let the outer loop emit [DONE] after handleIHResponse completes
     state["needs_handleIH"] = True
     return events, state
 
@@ -451,15 +462,19 @@ def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: 
 def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     events: List[str] = []
     content = event_data.get("content")
-    if content is not None:
-        state["chatResponse"] = state.get("chatResponse", "") + str(content)
+    # Return early if there's no content; avoid emitting "None" to the stream
+    if content is None:
+        return events, state
+
+    _append_chat_response_content(state, content)
     if state.get("journey_run_completed_flag"):
         stream_content_event = {"type": "content", "content": f"{content}\n\n"}
         _append_journey_run_content(state, stream_content_event.get("content"))
         events.append(_make_sse(stream_content_event))
         events.append(_make_sse({"type": "stream_end"}))
-        events.append("data: [DONE]\n\n")
-        state["stream_ended"] = True
+        # Do NOT emit [DONE] or set stream_ended here; let the outer stream_and_log_chat_completion loop
+        # emit [DONE] after handleIHResponse completes post-processing, ensuring
+        # that any journey_created system events are delivered before the stream terminates.
         state["needs_handleIH"] = True
     else:
         stream_content_event = {"type": "content", "content": f"{content}"}
@@ -1051,7 +1066,7 @@ def handle_stream_end(event_data: Dict[str, Any], state: Dict, context: Dict) ->
     state["needs_handleIH"] = True
     # finally yield stream_end event
     events.append(_make_sse({"type": "stream_end"}))
-    state["stream_ended"] = True
+    # Do NOT set stream_ended; let the outer loop emit [DONE] after handleIHResponse completes
     return events, state
 
 
@@ -1118,9 +1133,10 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
 
     # If this chunk is a marker for end of stream
     if isinstance(event_data, dict) and event_data.get("data") == "[DONE]":
-        events.append("data: [DONE]\n\n")
-        # mark end of stream and request post-processing
-        state["stream_ended"] = True
+        # Do NOT emit [DONE] or set stream_ended here; let the outer stream_and_log_chat_completion loop
+        # emit [DONE] after handleIHResponse completes post-processing, ensuring
+        # that any journey_created system events are delivered before the stream terminates.
+        # mark that post-processing is needed
         state["needs_handleIH"] = True
         return events, state
 
@@ -1139,7 +1155,7 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
             return events, state
         else:
             # Regular chat content - yield to frontend
-            state["chatResponse"] = state.get("chatResponse", "") + content
+            _append_chat_response_content(state, content)
             events.append(_make_sse({"type": "content", "content": content}))
 
     # Track model if present

@@ -1011,7 +1011,7 @@ async def stream_and_log_chat_completion(
 
 
     # Accumulate responses separately
-    chatResponse = ""
+    chat_response_parts: list[str] = []
     raw_journeyJson = ""
     journeyJson = ""
     model_used = None
@@ -1035,7 +1035,7 @@ async def stream_and_log_chat_completion(
 
     # central state dict passed to streaming handlers
     _stream_state: dict = {
-        "chatResponse": chatResponse,
+        "chat_response_parts": chat_response_parts,
         "raw_journeyJson": raw_journeyJson,
         "journeyJson": journeyJson,
         "model_used": model_used,
@@ -1155,8 +1155,13 @@ async def stream_and_log_chat_completion(
                                     # If handler flagged that IH response processing is needed, run it here (awaitable)
                                     if _stream_state.get("needs_handleIH") and not _stream_state.get("ih_handled"):
                                         try:
+                                            chat_response_for_persist = "".join(
+                                                str(part)
+                                                for part in (_stream_state.get("chat_response_parts") or [])
+                                            )
+
                                             journey_id, journey_message_id = await handleIHResponse(
-                                                chatResponse=_stream_state.get("chatResponse", ""),
+                                                chatResponse=chat_response_for_persist,
                                                 journeyJson=_stream_state.get("journeyJson", ""),
                                                 raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
                                                 journey_run_content=_stream_state.get("journey_run_content", ""),
@@ -1213,8 +1218,13 @@ async def stream_and_log_chat_completion(
         try:
             if not _stream_state.get("ih_handled"):
                 try:
+                    chat_response_for_persist = "".join(
+                        str(part)
+                        for part in (_stream_state.get("chat_response_parts") or [])
+                    )
+
                     journey_id, journey_message_id = await handleIHResponse(
-                        chatResponse=_stream_state.get("chatResponse", ""),
+                        chatResponse=chat_response_for_persist,
                         journeyJson=_stream_state.get("journeyJson", ""),
                         raw_journeyJson=_stream_state.get("raw_journeyJson", ""),
                         journey_run_content=_stream_state.get("journey_run_content", ""),
