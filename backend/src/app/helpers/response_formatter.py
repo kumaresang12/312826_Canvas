@@ -17,6 +17,8 @@ _FORMATTER_SYSTEM_PROMPT = (
     "You are a strict markdown formatter. "
     "Fix malformed markdown syntax and structure only. "
     "Do not change meaning, facts, numbers, links, or tone. "
+    "Never add markdown headings of any level (no lines starting with '#'). "
+    "Do not add titles, section labels, summaries, or any other extra content. "
     "Do not add new content or commentary. "
     "Return only corrected markdown text."
 )
@@ -96,7 +98,9 @@ async def format_response_markdown(raw_text: str) -> str:
                     "role": "user",
                     "content": (
                         "Fix markdown formatting in the following assistant response. "
-                        "Keep wording and meaning unchanged.\n\n"
+                        "Keep wording and meaning unchanged. "
+                        "Never add markdown headings (no lines starting with '#'). "
+                        "Never add any extra content.\n\n"
                         f"{raw_text}"
                     ),
                 },
