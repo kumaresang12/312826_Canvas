@@ -456,6 +456,55 @@ def update_journey_draft_for_user(
         ) from e
 
 
+def get_journey_draft_context_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> tuple[UUID, UUID | None, dict]:
+    """Return (chat_id, project_id, current_flow_json) for a journey."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            journey_link, chat_session = _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
+
+            statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .order_by(
+                    desc(getattr(JourneyDraft, "updated_at")),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            result = session.exec(statement)
+            draft = result.first()
+
+            current_flow = draft.flow_json if draft and draft.flow_json else {"steps": []}
+
+            return (
+                journey_link.chat_id,
+                journey_link.project_id or chat_session.project_id,
+                current_flow,
+            )
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error building draft context for journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to build journey draft context", details=str(e)
+        ) from e
+
+
 def create_journey_version_for_user(
     journey_id: str,
     tenant_id: str,
