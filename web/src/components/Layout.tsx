@@ -118,7 +118,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isMarketplace ||
           isDashboardRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
-        <div className="relative z-10 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
+        <div className="relative z-20 flex-1 flex min-h-0 overflow-visible flex-row items-stretch">
           <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
             <Sidebar
               onToggle={handleSidebarToggle}

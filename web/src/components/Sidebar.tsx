@@ -197,7 +197,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const contentScrollClasses = disableScroll
     ? 'overflow-hidden'
-    : 'overflow-y-auto overflow-x-hidden [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full';
+    : 'overflow-y-auto overflow-x-visible [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full';
 
   return (
     <div

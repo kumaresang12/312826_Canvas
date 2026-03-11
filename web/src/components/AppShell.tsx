@@ -732,7 +732,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         {hasGradientBackground && <BackgroundGradient />}
         <Header isFixed={false} />
         {!isCanvasFullscreen && (
-          <div className="h-[98%] min-h-0 mr-spacing-md flex flex-col">
+          <div className="app-shell__sidebar relative z-20 h-[98%] min-h-0 mr-spacing-md flex flex-col overflow-visible">
             <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
           </div>
         )}

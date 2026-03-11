@@ -14,6 +14,9 @@
 .app-shell .sidebar-container {
   background: transparent;
   height: 100%;
+  z-index: 20;
+  isolation: isolate;
+  position: relative;
 }
 
 .app-sidebar__content {
@@ -103,7 +106,7 @@
   transition:
     opacity 0.2s ease,
     visibility 0.2s ease;
-  z-index: 99999;
+  z-index: 999999;
   box-shadow:
     0 4px 6px -1px rgb(0 0 0 / 0.1),
     0 2px 4px -2px rgb(0 0 0 / 0.1);

@@ -29,6 +29,11 @@
       position: relative;
       z-index: 1;
     }
+
+    > .app-shell__sidebar {
+      z-index: 2;
+      overflow: visible;
+    }
   }
 
   .app-shell__main {
