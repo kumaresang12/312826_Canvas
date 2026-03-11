@@ -16,6 +16,7 @@ import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useConversationTitleStore } from '../stores/conversationTitleStore';
+import { useRightPanelStore } from '../stores/rightPanelStore';
 import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 
 import { useSSE, type SSEMessage } from './useSSE';
@@ -1318,6 +1319,8 @@ export const useSession = (): UseSessionReturn => {
       resumeInProgressRef.current = null;
       // Clear React Flow canvas so we don't show the previous journey when navigating (back, home, or recent session)
       useStrategyFlowStore.getState().setDocument(null);
+      // Clear step config panel so it doesn't auto-open when the new journey loads
+      useRightPanelStore.getState().setContentProps(undefined);
       // Reset trigger flags and loaded session ID on location change  (allows initial message for new session)
       initialMessageTriggeredRef.current = false;
       initialFilesTriggeredRef.current = false;

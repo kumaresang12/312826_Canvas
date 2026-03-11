@@ -12,15 +12,18 @@ import {
   type EdgeTypes,
   type NodeTypes,
 } from '@xyflow/react';
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useStepProgress, useStrategyFlowStore } from '../../stores';
+import { insertStepAt } from '../../utils/journeyFlowCrud';
 import { strategyFlowToDiagramFlow } from '../../utils/journeyFlowToReactFlow';
 
+import AddNewStepPopover from './AddNewStepPopover';
 import DiagramPhaseNode from './DiagramPhaseNode';
 import DiagramStepNode from './DiagramStepNode';
 import PhaseToPhaseEdge from './PhaseToPhaseEdge';
 import PhaseToStepEdge from './PhaseToStepEdge';
+import StepToStepEdge from './StepToStepEdge';
 
 import '@xyflow/react/dist/style.css';
 
@@ -44,6 +47,7 @@ const nodeTypes: NodeTypes = {
 const edgeTypes: EdgeTypes = {
   phaseToStep: PhaseToStepEdge,
   phaseToPhase: PhaseToPhaseEdge,
+  stepToStep: StepToStepEdge,
 };
 
 export interface JourneyFlowDiagramReactFlowViewProps {
@@ -164,6 +168,12 @@ function DiagramFlowInner({
   );
 }
 
+interface AddStepPopoverState {
+  stepId: string;
+  phaseId: string;
+  anchorEl: HTMLElement;
+}
+
 function JourneyFlowDiagramReactFlowView({
   journeyRunStarted,
   isPreviewSelected,
@@ -171,17 +181,60 @@ function JourneyFlowDiagramReactFlowView({
   onShare,
   onOpenProjectConfig,
 }: JourneyFlowDiagramReactFlowViewProps) {
-  const { document: doc } = useStrategyFlowStore();
+  const { document: doc, updateDocument } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
+  const [addStepPopover, setAddStepPopover] = useState<AddStepPopoverState | null>(null);
   const completedStepKeys = useMemo(() => new Set(completedSteps), [completedSteps]);
+
+  const handleRequestAddStep = useCallback((stepId: string, phaseId: string, anchorEl: HTMLElement) => {
+    setAddStepPopover({ stepId, phaseId, anchorEl });
+  }, []);
+
+  const handleAddStepSubmit = useCallback(
+    (stepName: string) => {
+      if (!addStepPopover) return;
+      const { stepId, phaseId } = addStepPopover;
+      updateDocument((prev) => {
+        try {
+          const step = prev.steps.find((s) => s.id === stepId);
+          if (!step) return prev;
+          const parentStepId = step.parentStepId ?? null;
+          const siblings = prev.steps
+            .filter((s) => s.phaseId === phaseId && (s.parentStepId ?? null) === parentStepId)
+            .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+          const index = siblings.findIndex((s) => s.id === stepId) + 1;
+          if (index < 0) return prev;
+          return insertStepAt(prev, phaseId, parentStepId, index, {
+            title: stepName,
+            phaseId,
+            parentStepId,
+          });
+        } catch {
+          return prev;
+        }
+      });
+      setAddStepPopover(null);
+    },
+    [addStepPopover, updateDocument]
+  );
 
   const { nodes, edges } = useMemo(() => {
     if (!doc) return { nodes: [], edges: [] };
-    return strategyFlowToDiagramFlow(doc, {
+    const result = strategyFlowToDiagramFlow(doc, {
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
     });
-  }, [doc, completedStepKeys, currentStartedStepKey]);
+    const nodesWithAddStep = result.nodes.map((node) => {
+      if (node.type === 'diagramStep' && node.data) {
+        return {
+          ...node,
+          data: { ...node.data, onRequestAddStep: handleRequestAddStep },
+        };
+      }
+      return node;
+    });
+    return { nodes: nodesWithAddStep, edges: result.edges };
+  }, [doc, completedStepKeys, currentStartedStepKey, handleRequestAddStep]);
 
   if (doc === null) {
     return (
@@ -233,6 +286,13 @@ function JourneyFlowDiagramReactFlowView({
         journeyRunStarted={journeyRunStarted}
         isPreviewSelected={isPreviewSelected}
         onTogglePreview={onTogglePreview}
+      />
+      <AddNewStepPopover
+        anchorEl={addStepPopover?.anchorEl ?? null}
+        isOpen={addStepPopover !== null}
+        onClose={() => setAddStepPopover(null)}
+        onSubmit={handleAddStepSubmit}
+        placeholder="Enter the step name"
       />
     </ReactFlowProvider>
   );

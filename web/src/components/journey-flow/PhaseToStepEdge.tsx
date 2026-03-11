@@ -40,13 +40,15 @@ const PhaseToStepEdge: React.FC<EdgeProps> = ({
   const lineEndX = targetX - ARROW_WIDTH;
 
   const dx = targetX - sourceX;
-  // For first step, use shorter horizontal run to create a more direct curve
-  const horizontalRun = isFirstStep 
-    ? MIN_HORIZONTAL_RUN 
+  const dy = Math.abs(targetY - sourceY);
+  const isOnSameLine = dy < 2;
+  const horizontalRun = isFirstStep
+    ? MIN_HORIZONTAL_RUN
     : Math.max(MIN_HORIZONTAL_RUN, dx * SPINE_X_FRACTION);
   const spineX = sourceX + horizontalRun;
 
-  const path = isSingleStep
+  // When phase and step are on the same line, use a clean horizontal edge
+  const path = isSingleStep || isOnSameLine
     ? `M ${sourceX} ${sourceY} L ${lineEndX} ${targetY}`
     : isFirstStep
     ? // First step: straight lines with right angles (no curves)

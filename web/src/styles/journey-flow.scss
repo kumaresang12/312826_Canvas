@@ -410,7 +410,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   pointer-events: none;
 }
 
-.journey-flow-step-node__box-inner > * {
+.journey-flow-step-node__box-inner>* {
   pointer-events: auto;
 }
 
@@ -428,7 +428,8 @@ $journey-flow-step-label-color: var(--color-text-primary);
   flex-shrink: 0;
 
   circle {
-    fill: var(--color-border-default); /* Default neutral color matching default border */
+    fill: var(--color-border-default);
+    /* Default neutral color matching default border */
   }
 }
 
@@ -439,12 +440,14 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 /* Completed step: green circle */
 .journey-flow-step-node--completed .journey-flow-step-node__top-circle circle {
-  fill: var(--color-success); /* Match completed border color */
+  fill: var(--color-success);
+  /* Match completed border color */
 }
 
 /* In-progress step: orange circle */
 .journey-flow-step-node--in-progress .journey-flow-step-node__top-circle circle {
-  fill: var(--color-warning); /* Match in-progress border color */
+  fill: var(--color-warning);
+  /* Match in-progress border color */
 }
 
 /* Failed step: red circle */
@@ -535,6 +538,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   flex-shrink: 0;
   object-fit: contain;
 }
+
 .journey-flow-step-node__badge-icon--white {
   filter: brightness(0) invert(1);
 }
@@ -990,11 +994,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
   touch-action: none;
   /* Dotted background across full journey screen (matches SVG dots, subtle) */
   background-color: var(--color-bg-canvas, #fff);
-  background-image: radial-gradient(
-    circle at 2px 2px,
-    rgba(156, 163, 175, 0.4) 1px,
-    transparent 0
-  );
+  background-image: radial-gradient(circle at 2px 2px,
+      rgba(156, 163, 175, 0.4) 1px,
+      transparent 0);
   background-size: 16px 16px;
   background-position: 0 0;
 }
@@ -1112,6 +1114,33 @@ $journey-flow-step-label-color: var(--color-text-primary);
   }
 }
 
+.journey-flow-diagram__step-node-wrapper {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.journey-flow-diagram__add-step-link {
+  position: absolute;
+  top: 100%;
+  left: 1rem;
+  margin-top: 8px;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font-family-primary), 'Inter', sans-serif;
+  font-size: 12px;
+  font-weight: var(--font-weight-body-sm);
+  color: var(--color-text-primary, #374151);
+  cursor: pointer;
+  white-space: nowrap;
+  appearance: none;
+
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
 .journey-flow-diagram__step-node-rf {
   position: relative;
   display: flex;
@@ -1150,6 +1179,80 @@ $journey-flow-step-label-color: var(--color-text-primary);
   color: var(--color-warning, #e67e22);
 }
 
+/* Sub-step: design – circular lavender nodes with white icon, black text */
+.journey-flow-diagram__step-node-rf--substep {
+  background: none;
+  border: none;
+  padding: 16px 4px;
+
+  .journey-flow-diagram__step-title--substep {
+    color: var(--color-text-primary, #111827);
+    font-weight: var(--font-weight-body-lg, 400);
+  }
+}
+
+.journey-flow-diagram__substep-icon-circle {
+  flex-shrink: 0;
+  display: flex;
+  width: 35px;
+  height: 35px;
+  padding: 16px;
+  justify-content: center;
+
+  border-radius: 7777px;
+  border: 1px solid #B7A8F9;
+
+  background: #FFF;
+  align-items: center;
+  gap: 8px;
+
+}
+
+.journey-flow-diagram__substep-icon {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: #B7A8F9;
+}
+
+.journey-flow-diagram__step-node-rf--substep.journey-flow-diagram__step-node-rf--selected {
+  border-color: #DEB256;
+}
+
+/* Selected diagram step node: thick golden-yellow border, golden-yellow icon */
+.journey-flow-diagram__step-node-rf--selected {
+  border-width: 2.5px;
+  border-color: #DEB256;
+
+  .journey-flow-diagram__step-icon {
+    color: #DEB256;
+  }
+}
+
+.journey-flow-diagram__step-node-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-shrink: 0;
+}
+
+.journey-flow-diagram__step-node-action {
+  padding: 0.25rem;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary, #74777a);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+
+  &:hover {
+    color: var(--color-text-primary);
+    background: var(--color-bg-subtle, #f3f4f6);
+  }
+}
+
 /* Execution detail badges: inside the step as flex items (right side), not absolute */
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge {
   position: static;
@@ -1166,8 +1269,8 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 /* Image 2 exact colors: green check, light blue play, yellow-orange clock, red exclamation, grey i */
 .journey-flow-diagram__step-node-rf .journey-flow-diagram__step-badge--green {
-  background: var(--color-brand-teal)!important;
-  background-color: var(--color-brand-teal)!important;
+  background: var(--color-brand-teal) !important;
+  background-color: var(--color-brand-teal) !important;
   color: var(--color-white) !important;
 }
 
@@ -1319,4 +1422,139 @@ $journey-flow-step-label-color: var(--color-text-primary);
 .journey-flow-diagram__legend-dot--substep {
   background: #8b5cf6;
   border: 1px solid #7c3aed;
+}
+
+/* Add New Step popover (opens on "+ Add Step" click)
+   Design: 331×148px, fill #FAFBFB, stroke 1px #C7D2D4, drop-shadow(0 4px 25px rgba(0,0,0,0.10)) */
+.add-new-step-popover {
+  box-sizing: border-box;
+  width: 331px;
+  height: 148px;
+  padding: 1rem 1.25rem;
+  background: #FAFBFB;
+  border: 1px solid #C7D2D4;
+  border-radius: 12px;
+  box-shadow: 0 4px 25px rgba(0, 0, 0, 0.10);
+  font-family: var(--font-family-primary), 'Inter', sans-serif;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.add-new-step-popover__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.125rem;
+  flex-shrink: 0;
+}
+
+.add-new-step-popover__title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-body-md-large, 16px);
+  font-style: normal;
+  font-weight: var(--font-weight-body-lg, 400);
+  line-height: 21.374px;
+  /* 133.588% */
+  letter-spacing: -0.48px;
+}
+
+.add-new-step-popover__close {
+  padding: 0.25rem;
+  margin: -0.25rem -0.25rem -0.25rem 0;
+  border: none;
+  background: none;
+  color: var(--color-text-secondary, #6b7280);
+  cursor: pointer;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  &:hover {
+    color: var(--color-text-primary);
+    background: var(--color-bg-subtle, #f3f4f6);
+  }
+}
+
+.add-new-step-popover__description {
+  margin: 0 0 0.5rem;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-body-sm, 14px);
+  font-style: normal;
+  font-weight: var(--font-weight-body-lg, 400);
+  line-height: 23px;
+  /* 164.286% */
+  letter-spacing: -0.42px;
+  flex-shrink: 0;
+}
+
+.add-new-step-popover__label {
+  display: block;
+  margin-bottom: 0.375rem;
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-tag-label, 12px);
+  font-style: normal;
+  font-weight: var(--font-weight-body-lg, 400);
+  line-height: 23px;
+  /* 191.667% */
+  letter-spacing: -0.36px;
+  flex-shrink: 0;
+}
+
+.add-new-step-popover__input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-height: 0;
+}
+
+.add-new-step-popover__input {
+  width: 100%;
+  padding: 0.5rem 3rem 0.5rem 0.75rem;
+  font-size: 14px;
+  font-family: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-bg-white, #fff);
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  border-radius: 8px;
+  outline: none;
+  transition: border-color 0.15s;
+
+  &::placeholder {
+    color: var(--color-text-tertiary, #9ca3af);
+  }
+
+  &:focus {
+    border-color: var(--color-brand-teal, #4ab8b3);
+  }
+}
+
+.add-new-step-popover__submit {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #46AFB8 0%, #D9A439 100%);
+  color: var(--color-white, #fff);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+
+  &:hover {
+    opacity: 0.95;
+  }
 }

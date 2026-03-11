@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import { useRightPanelStore } from './rightPanelStore';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   getEmptyStrategyFlowDocument,
@@ -45,7 +46,11 @@ export const useStrategyFlowStore = create<StrategyFlowStore>((set, get) => ({
     if (documentFreeze) return;
     const normalized = normalizeStrategyFlowDocument(doc);
     const validated = parseAndValidateStrategyFlow(normalized);
-    if (validated) setDocument(validated);
+    if (validated) {
+      setDocument(validated);
+      // Do not auto-open step config when loading a journey—only open on explicit step click.
+      useRightPanelStore.getState().setContentProps(undefined);
+    }
   },
 }));
 

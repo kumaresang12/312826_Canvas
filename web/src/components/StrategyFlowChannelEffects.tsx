@@ -3,6 +3,7 @@ import React, { useEffect } from 'react';
 
 import strategyFlowJson from '../data/journey-flow.json';
 import { MOCK_DRAFTS_API_RESPONSE } from '../data/mockDraftsApiResponse';
+import { mockJourneyDraftWithSubsteps } from '../data/mockJourneyDraftWithSubsteps';
 import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
@@ -18,6 +19,8 @@ const defaultStrategyFlowDoc = parseAndValidateStrategyFlow(
 declare global {
   interface Window {
     loadStrategyFlowToCanvas?: (doc?: StrategyFlowDocument) => void;
+    /** Load mock draft with sub-steps (parentStepId hierarchy) to test the design. */
+    loadMockJourneyDraftWithSubsteps?: () => void;
     STRATEGY_FLOW_JSON?: StrategyFlowDocument;
   }
 }
@@ -50,8 +53,19 @@ export const StrategyFlowChannelEffects: React.FC<{ children: ReactNode }> = ({ 
       }
     };
 
+    window.loadMockJourneyDraftWithSubsteps = () => {
+      const validated = parseAndValidateStrategyFlow(mockJourneyDraftWithSubsteps);
+      if (validated) {
+        setDocument(validated);
+        console.info('[loadMockJourneyDraftWithSubsteps] Loaded flow with sub-steps onto canvas.');
+      } else {
+        console.warn('[loadMockJourneyDraftWithSubsteps] Document failed validation.');
+      }
+    };
+
     return () => {
       delete window.loadStrategyFlowToCanvas;
+      delete window.loadMockJourneyDraftWithSubsteps;
       delete window.STRATEGY_FLOW_JSON;
     };
   }, [setDocument]);

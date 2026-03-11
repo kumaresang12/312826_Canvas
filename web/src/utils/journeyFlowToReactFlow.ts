@@ -403,9 +403,12 @@ export const DIAGRAM_PHASE_GAP_Y = 32;
 export const DIAGRAM_INTER_PHASE_EXTRA_GAP = 48;
 export const DIAGRAM_STEP_WIDTH = 255;
 export const DIAGRAM_STEP_HEIGHT = 47;
-export const DIAGRAM_STEP_GAP_Y = 16;
+/** Gap between step nodes so the "+ Add Step" link fits clearly between node, link, and next node. */
+export const DIAGRAM_STEP_GAP_Y = 40;
 export const DIAGRAM_PHASE_STEP_GAP = 28;
 export const DIAGRAM_CONNECTOR_OFFSET_X = 24;
+/** Horizontal offset for sub-steps (to the right of their parent step). Includes gap between parent and sub-steps. */
+export const DIAGRAM_SUBSTEP_OFFSET_X = DIAGRAM_STEP_WIDTH + 48;
 
 /** Step Y position: 1 = centered on phase; 2 = top & bottom; 3+ = middle aligned with phase. */
 export function getStepYForDiagram(
@@ -438,6 +441,8 @@ export type DiagramStepNodeData = StrategyFlowStep & {
   isCompleted?: boolean;
   /** True when this step last received Step: N_started / in_progress (show orange badge). */
   isCurrentStep?: boolean;
+  /** True when this is a sub-step (child of another step); can be styled differently. */
+  isSubStep?: boolean;
 } & Record<string, unknown>;
 
 export interface StrategyFlowToDiagramFlowResult {
@@ -445,7 +450,14 @@ export interface StrategyFlowToDiagramFlowResult {
   edges: Edge[];
 }
 
-/** Build React Flow nodes and edges for diagram view: phases left column, steps right column, phase→step edges. */
+/** Get direct children of a step (sub-steps) in order. */
+function getStepChildren(doc: StrategyFlowDocument, parentStepId: string): StrategyFlowStep[] {
+  return doc.steps
+    .filter((s) => s.parentStepId === parentStepId)
+    .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+}
+
+/** Build React Flow nodes and edges for diagram view: phases left, steps right, sub-steps to the right of parent. */
 export function strategyFlowToDiagramFlow(
   doc: StrategyFlowDocument,
   options?: StrategyFlowToReactFlowOptions
@@ -470,6 +482,10 @@ export function strategyFlowToDiagramFlow(
     (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
   );
 
+  const stepX =
+    DIAGRAM_PHASE_WIDTH + DIAGRAM_CONNECTOR_OFFSET_X + DIAGRAM_PHASE_STEP_GAP;
+  const subStepX = stepX + DIAGRAM_SUBSTEP_OFFSET_X;
+
   const nodes: Node[] = [];
   const edges: Edge[] = [];
   let phaseY = 0;
@@ -477,7 +493,6 @@ export function strategyFlowToDiagramFlow(
 
   sortedPhases.forEach((phase, phaseIndex) => {
     const steps = stepsByPhase.get(phase.id) ?? [];
-    const phaseCenterY = phaseY + DIAGRAM_PHASE_HEIGHT / 2;
 
     nodes.push({
       id: phase.id,
@@ -489,31 +504,32 @@ export function strategyFlowToDiagramFlow(
       draggable: false,
     });
 
-    let stepYs = steps.map((_, stepIndex) =>
-      getStepYForDiagram(stepIndex, steps.length, phaseCenterY)
-    );
-    const phaseTop = phaseY;
-    const firstStepTop = stepYs.length > 0 ? Math.min(...stepYs) : phaseTop;
-    if (firstStepTop < phaseTop) {
-      const shift = phaseTop - firstStepTop;
-      stepYs = stepYs.map((y) => y + shift);
-    }
+    const phaseCenterY = phaseY + DIAGRAM_PHASE_HEIGHT / 2;
+    let blockY = phaseY;
 
     steps.forEach((step, stepIndex) => {
+      const children = getStepChildren(doc, step.id);
+      const hasChildren = children.length > 0;
+
+      const blockHeight = hasChildren
+        ? children.length * DIAGRAM_STEP_HEIGHT + (children.length - 1) * DIAGRAM_STEP_GAP_Y
+        : DIAGRAM_STEP_HEIGHT;
+      const mainStepY =
+        stepIndex === 0
+          ? phaseCenterY - DIAGRAM_STEP_HEIGHT / 2
+          : hasChildren
+            ? blockY + blockHeight / 2 - DIAGRAM_STEP_HEIGHT / 2
+            : blockY;
+
       globalStepIndex += 1;
       const stepKey = `step-${globalStepIndex}`;
       const isCompleted = completedStepKeys?.has(stepKey) ?? false;
       const isCurrentStep = startedStepKey !== null && startedStepKey === stepKey;
 
-      const stepY = stepYs[stepIndex];
-      const stepX =
-        DIAGRAM_PHASE_WIDTH +
-        DIAGRAM_CONNECTOR_OFFSET_X +
-        DIAGRAM_PHASE_STEP_GAP;
       nodes.push({
         id: step.id,
         type: 'diagramStep',
-        position: { x: stepX, y: stepY },
+        position: { x: stepX, y: mainStepY },
         data: {
           ...step,
           type: 'diagramStep',
@@ -521,11 +537,13 @@ export function strategyFlowToDiagramFlow(
           displayTitle: getStepDisplayTitle(step),
           isCompleted,
           isCurrentStep,
+          isSubStep: false,
         } as DiagramStepNodeData,
         style: { width: DIAGRAM_STEP_WIDTH, height: DIAGRAM_STEP_HEIGHT },
         measured: { width: DIAGRAM_STEP_WIDTH, height: DIAGRAM_STEP_HEIGHT },
         draggable: false,
       });
+
       edges.push({
         id: `diagram-e-${phase.id}-${step.id}`,
         source: phase.id,
@@ -535,14 +553,54 @@ export function strategyFlowToDiagramFlow(
         targetHandle: 'left',
         data: { isSingleStep: steps.length === 1, isFirstStep: stepIndex === 0 },
       });
+
+      if (hasChildren) {
+        const parentRightX = stepX + DIAGRAM_STEP_WIDTH;
+        const spineX = parentRightX + (subStepX - parentRightX) / 2;
+
+        children.forEach((child, childIndex) => {
+          globalStepIndex += 1;
+          const childStepKey = `step-${globalStepIndex}`;
+          const childCompleted = completedStepKeys?.has(childStepKey) ?? false;
+          const childCurrent = startedStepKey !== null && startedStepKey === childStepKey;
+          const childY = blockY + childIndex * (DIAGRAM_STEP_HEIGHT + DIAGRAM_STEP_GAP_Y);
+
+          nodes.push({
+            id: child.id,
+            type: 'diagramStep',
+            position: { x: subStepX, y: childY },
+            data: {
+              ...child,
+              type: 'diagramStep',
+              phaseId: phase.id,
+              displayTitle: getStepDisplayTitle(child),
+              isCompleted: childCompleted,
+              isCurrentStep: childCurrent,
+              isSubStep: true,
+            } as DiagramStepNodeData,
+            style: { width: DIAGRAM_STEP_WIDTH, height: DIAGRAM_STEP_HEIGHT },
+            measured: { width: DIAGRAM_STEP_WIDTH, height: DIAGRAM_STEP_HEIGHT },
+            draggable: false,
+          });
+
+          edges.push({
+            id: `diagram-step-${step.id}-${child.id}`,
+            source: step.id,
+            target: child.id,
+            type: 'stepToStep',
+            sourceHandle: 'right',
+            targetHandle: 'left',
+            data: { variant: 'parentToSubstep', spineX },
+          });
+        });
+      }
+
+      blockY += blockHeight + DIAGRAM_STEP_GAP_Y;
     });
-    const minStepY = stepYs.length > 0 ? Math.min(...stepYs) : phaseY;
-    const maxStepY =
-      stepYs.length > 0 ? Math.max(...stepYs) + DIAGRAM_STEP_HEIGHT : phaseY + DIAGRAM_PHASE_HEIGHT;
-    const rowTop = Math.min(phaseY, minStepY);
-    const rowBottom = Math.max(phaseY + DIAGRAM_PHASE_HEIGHT, maxStepY);
-    const rowHeight = rowBottom - rowTop;
-    phaseY = rowBottom + DIAGRAM_PHASE_GAP_Y + DIAGRAM_INTER_PHASE_EXTRA_GAP;
+
+    const minStepY = phaseY;
+    const maxStepY = Math.max(blockY - DIAGRAM_STEP_GAP_Y + DIAGRAM_STEP_HEIGHT, phaseY + DIAGRAM_PHASE_HEIGHT);
+    phaseY = maxStepY + DIAGRAM_PHASE_GAP_Y + DIAGRAM_INTER_PHASE_EXTRA_GAP;
 
     if (phaseIndex < sortedPhases.length - 1) {
       const nextPhaseId = sortedPhases[phaseIndex + 1].id;
