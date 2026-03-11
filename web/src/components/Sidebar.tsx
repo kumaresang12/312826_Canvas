@@ -107,7 +107,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
 
     if (itemId === 'Marketplace') {
-      const isOnPlayground = location.pathname.includes('/playground/');
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
         window.dispatchEvent(
@@ -121,7 +123,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
 
     if (itemId === 'Dashboard') {
-      const isOnPlayground = location.pathname.includes('/playground/');
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
         window.dispatchEvent(
@@ -428,7 +432,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                               className="flex flex-col items-start w-full px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
                               onClick={() => {
                                 if (!chat.chat_id) return;
-                                navigate('/playground', {
+                                navigate(ROUTE_PATHS.PLAYGROUND, {
                                   state: {
                                     sessionId: chat.chat_id,
                                     conversationTitle: chat.title,

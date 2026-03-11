@@ -1,5 +1,7 @@
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
+import { ROUTE_PATHS } from '../router/routes';
+
 export interface SessionRouteParamsState {
   sessionId?: string;
   initialMessage?: string;
@@ -39,8 +41,9 @@ export function useSessionRouteParams(): {
     undefined;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
-  const pathnameSessionId = location.pathname.startsWith('/playground/')
-    ? location.pathname.replace(/^\/playground\/?/, '').split('/')[0] || undefined
+  const playgroundPrefix = `${ROUTE_PATHS.PLAYGROUND}/`;
+  const pathnameSessionId = location.pathname.startsWith(playgroundPrefix)
+    ? location.pathname.slice(playgroundPrefix.length).split('/')[0] || undefined
     : undefined;
   const sessionId =
     params.chatSessionId ||

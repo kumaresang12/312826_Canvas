@@ -4,6 +4,7 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import { useCreateChatSession, useGetChatSessionById } from '../api/session-api';
 import AppShell from '../components/AppShell';
+import { ROUTE_PATHS } from '../router/routes';
 
 /**
  * Strategy Page (Playground)
@@ -180,7 +181,7 @@ const JourneyPage: React.FC = () => {
             ? 'home'
             : 'journey-page';
 
-        navigateRef.current('/playground', {
+        navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
           replace: true,
           state: {
             sessionId: resolvedSessionId,
@@ -222,7 +223,7 @@ const JourneyPage: React.FC = () => {
       setCurrentChatID(chatId);
       trackPlaygroundChatSession(chatId);
 
-      navigateRef.current('/playground', {
+      navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
         replace: true,
         state: {
           sessionId: chatId,
