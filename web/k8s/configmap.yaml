@@ -16,6 +16,8 @@ data:
       VITE_KEYCLOAK_URL: "${VITE_KEYCLOAK_URL}",
       VITE_KEYCLOAK_REALM: "${VITE_KEYCLOAK_REALM}",
       VITE_KEYCLOAK_CLIENT_ID: "${VITE_KEYCLOAK_CLIENT_ID}",
-      VITE_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/auth/callback",
-      VITE_POST_LOGOUT_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/auth/logout"
+      VITE_KEYCLOAK_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/auth/callback",
+      VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI: "${ENVIRONMENT_URL}/riai/canvas-web/auth/logout",
+      VITE_USE_PKCE:false
+      VITE_KEYCLOAK_IDENTITY_PROVIDER:"accenture-oidc"
     };
