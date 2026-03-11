@@ -3,7 +3,7 @@ import { IoChevronForward, IoEyeOutline } from 'react-icons/io5';
 
 import { getStoredUserData } from '../../auth/authUtils';
 import DashboardIcon from '../../icons/dashboard-icon.svg';
-import LessIcon from '../../icons/less.svg';
+import ChevronRightSmallIcon from '../../icons/less.svg';
 
 const SparkleIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg viewBox="0 0 14 14" fill="currentColor" className={className}>
@@ -170,13 +170,16 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
       </div>
 
       {/* Main Content */}
-      <div className="flex flex-col gap-2 md:gap-3 min-h-0 overflow-y-auto">
+      <div className="flex flex-col flex-1 gap-2 md:gap-3 min-h-0 overflow-y-auto">
         {/* Row 1: Action Pending + Calendar — same height */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 md:gap-3 shrink-0">
           {/* Action Pending Banner — no outer border */}
           <div className="lg:col-span-2 bg-gradient-to-r from-transparent to-[#F3FAFDF5] rounded-lg px-0 py-0 md:px-5 md:py-0 border border-primary flex items-center justify-between gap-4 overflow-hidden relative">
             {/* Top gradient glow line */}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-1 opacity-40 bg-gradient-to-r from-white via-orange-400 to-white border border-teal-400 blur-sm" />
+            <div
+              aria-hidden="true"
+              className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-1 opacity-40 bg-gradient-to-r from-white via-orange-400 to-white border border-teal-400 blur-sm pointer-events-none"
+            />
             {/* Left: Text content */}
             <div className="flex-1 min-w-0 py-2">
               <div>
@@ -319,7 +322,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
             {/* Active Opportunities and Key Tasks */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3 flex-1">
               {/* Active Opportunities */}
-              <div className="bg-white border border-border-default rounded-xl p-3 flex flex-col">
+              <div className="bg-white border border-border-default rounded-xl px-3 pb-3 pt-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold flex items-center gap-2 ml-4">
                     Active Opportunities{' '}
@@ -334,7 +337,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
                     className="text-text-primary text-xs font-medium font-['Graphik'] flex items-center gap-1"
                   >
                     View all
-                    <img src={LessIcon} alt="" className="w-[6px] h-[10px]" />
+                    <img src={ChevronRightSmallIcon} alt="" className="w-[6px] h-[10px]" />
                   </a>
                 </div>
                 <div className="flex flex-col gap-1 flex-1 justify-evenly">
@@ -400,7 +403,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
               </div>
 
               {/* Key Tasks */}
-              <div className="bg-white border border-border-default rounded-xl p-3 flex flex-col">
+              <div className="bg-white border border-border-default rounded-xl px-3 pb-3 pt-4 flex flex-col">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold flex items-center gap-2">
                     <CheckCircleIcon className="w-4 h-4 text-accent-teal" /> Key Tasks{' '}
@@ -415,7 +418,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
                     className="text-text-primary text-xs font-medium font-['Graphik'] flex items-center gap-1"
                   >
                     View all
-                    <img src={LessIcon} alt="" className="w-[6px] h-[10px]" />
+                    <img src={ChevronRightSmallIcon} alt="" className="w-[6px] h-[10px]" />
                   </a>
                 </div>
                 <div className="flex flex-col gap-1 flex-1 justify-evenly">
@@ -535,13 +538,6 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
                     client: 'Disney Corporation',
                     time: '6:00 PM',
                   },
-                  // {
-                  //   task: 'Review Disney contract terms',
-                  //   priority: 'High',
-                  //   color: 'text-[#FB7C7C]',
-                  //   client: 'Disney Corporation',
-                  //   time: '6:00 PM',
-                  // },
                 ].map((item, idx) => (
                   <div key={idx} className="border border-border-default rounded-lg p-3">
                     <div className="flex items-center gap-2 mb-2">
