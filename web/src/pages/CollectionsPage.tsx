@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 
-import BarChart3Icon from '../icons/bar-chart3.svg';
-import BookOpenIcon from '../icons/book-open.svg';
+import collectionItemsData from '../data/collections-items.json';
+import FileIcon from '../icons/file.svg';
 import FolderOpenIcon from '../icons/folderOpen.svg';
 import GlobeIcon from '../icons/globe.svg';
 import GridIcon from '../icons/grid.svg';
@@ -14,12 +14,12 @@ import UsersIcon from '../icons/users.svg';
 import WrenchIcon from '../icons/wrench.svg';
 import ZapIcon from '../icons/zap.svg';
 
-// search icon replaced by project SVG (imported above)
+type CollectionItemType = 'agent' | 'project' | 'tool';
 
 interface CollectionItem {
   id: string;
-  type: 'agent' | 'project' | 'content';
-  icon: React.ReactNode;
+  type: CollectionItemType;
+  icon: ReactNode;
   title: string;
   description: string;
   tags: string[];
@@ -27,94 +27,46 @@ interface CollectionItem {
   timeInfo: string;
 }
 
-const collectionItems: CollectionItem[] = [
-  {
-    id: '1',
-    type: 'agent',
-    icon: <img src={GlobeIcon} className="w-5 h-5" alt="globe" />,
-    title: 'Strategy Co-Pilot',
-    description:
-      'AI agent that assists with strategic planning, competitive analysis, and market research.',
-    tags: ['Strategy', 'AI'],
-    metadata: 'Used 24 times',
-    timeInfo: '2 days ago',
-  },
-  {
-    id: '2',
-    type: 'project',
-    icon: <img src={FolderOpenIcon} className="w-5 h-5" alt="folder" />,
-    title: 'Cloud Transformation',
-    description: 'Enterprise cloud migration initiative for legacy systems modernization.',
-    tags: ['Cloud', 'Infrastructure'],
-    metadata: 'Phase 3 of 5',
-    timeInfo: '1 week ago',
-  },
-  {
-    id: '3',
-    type: 'content',
-    icon: <img src={BarChart3Icon} className="w-5 h-5" alt="bar chart" />,
-    title: 'Q4 Market Analysis Report',
-    description: 'Comprehensive analysis of market trends and competitor movements.',
-    tags: ['Report', 'Analytics'],
-    metadata: '12 pages',
-    timeInfo: '3 days ago',
-  },
-  {
-    id: '4',
-    type: 'agent',
-    icon: <img src={ZapIcon} className="w-5 h-5" alt="zap" />,
-    title: 'Data Pipeline Agent',
-    description: 'Automates ETL workflows and data quality checks across environments.',
-    tags: ['Data', 'Automation'],
-    metadata: 'Used 18 times',
-    timeInfo: '5 days ago',
-  },
-  {
-    id: '5',
-    type: 'project',
-    icon: <img src={UsersIcon} className="w-5 h-5" alt="users" />,
-    title: 'Workforce Transformation',
-    description: 'Org-wide talent strategy and digital skills development program.',
-    tags: ['HR', 'Transformation'],
-    metadata: '8 team members',
-    timeInfo: '1 day ago',
-  },
-  {
-    id: '6',
-    type: 'content',
-    icon: <img src={BookOpenIcon} className="w-5 h-5" alt="book" />,
-    title: 'Best Practices: API Design',
-    description: 'Curated guide on RESTful API design patterns and standards.',
-    tags: ['Guide', 'Engineering'],
-    metadata: '5 min read',
-    timeInfo: '2 weeks ago',
-  },
-  {
-    id: '7',
-    type: 'agent',
-    icon: <img src={ShieldIcon} className="w-5 h-5" alt="shield" />,
-    title: 'Compliance Guardian',
-    description: 'Monitors regulatory changes and flags compliance risks across projects.',
-    tags: ['Compliance', 'Risk'],
-    metadata: 'Used 11 times',
-    timeInfo: '4 days ago',
-  },
-  {
-    id: '8',
-    type: 'project',
-    icon: <img src={WrenchIcon} className="w-5 h-5" alt="wrench" />,
-    title: 'Technology Reinvention',
-    description: 'Full-stack modernization of core platform services.',
-    tags: ['Innovation', 'Platform'],
-    metadata: 'Phase 2 of 4',
-    timeInfo: '6 days ago',
-  },
-];
+interface CollectionItemRecord {
+  id: string;
+  type: CollectionItemType;
+  iconKey: string;
+  title: string;
+  description: string;
+  tags: string[];
+  metadata: string;
+  timeInfo: string;
+}
+
+const ICON_BY_KEY: Record<string, { src: string; alt: string }> = {
+  globe: { src: GlobeIcon, alt: 'globe' },
+  zap: { src: ZapIcon, alt: 'zap' },
+  folder: { src: FolderOpenIcon, alt: 'folder' },
+  users: { src: UsersIcon, alt: 'users' },
+  wrench: { src: WrenchIcon, alt: 'wrench' },
+  file: { src: FileIcon, alt: 'file' },
+  shield: { src: ShieldIcon, alt: 'shield' },
+};
+
+const collectionItems: CollectionItem[] = (collectionItemsData as CollectionItemRecord[]).map(
+  (item) => {
+    const iconAsset = ICON_BY_KEY[item.iconKey] ?? ICON_BY_KEY.folder;
+
+    return {
+      id: item.id,
+      type: item.type,
+      icon: <img src={iconAsset.src} className="w-5 h-5" alt={iconAsset.alt} />,
+      title: item.title,
+      description: item.description,
+      tags: item.tags,
+      metadata: item.metadata,
+      timeInfo: item.timeInfo,
+    };
+  }
+);
 
 export default function Collections() {
-  const [activeFilter, setActiveFilter] = useState<'all' | 'agents' | 'projects' | 'content'>(
-    'all'
-  );
+  const [activeFilter, setActiveFilter] = useState<'all' | 'agents' | 'projects' | 'tools'>('all');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -124,7 +76,7 @@ export default function Collections() {
       // filter by type
       if (activeFilter === 'agents' && item.type !== 'agent') return false;
       if (activeFilter === 'projects' && item.type !== 'project') return false;
-      if (activeFilter === 'content' && item.type !== 'content') return false;
+      if (activeFilter === 'tools' && item.type !== 'tool') return false;
 
       // if no search query, include the item
       if (!q) return true;
@@ -143,7 +95,7 @@ export default function Collections() {
   const totalCount = collectionItems.length;
   const agentCount = collectionItems.filter((i) => i.type === 'agent').length;
   const projectCount = collectionItems.filter((i) => i.type === 'project').length;
-  const contentCount = collectionItems.filter((i) => i.type === 'content').length;
+  const toolCount = collectionItems.filter((i) => i.type === 'tool').length;
 
   const getTypeColor = (type: string) => {
     switch (type) {
@@ -151,7 +103,7 @@ export default function Collections() {
         return 'text-[var(--color-brand-teal)]';
       case 'project':
         return 'text-[var(--color-warning)]';
-      case 'content':
+      case 'tool':
         return 'text-[var(--color-accent-purple)]';
       default:
         return 'text-[var(--color-text-secondary)]';
@@ -220,16 +172,15 @@ export default function Collections() {
             )}
           </button>
           <button
-            onClick={() => setActiveFilter('content')}
+            onClick={() => setActiveFilter('tools')}
             className={`relative pb-4 text-[15px] font-medium transition-colors ${
-              activeFilter === 'content'
+              activeFilter === 'tools'
                 ? 'text-[var(--color-text-primary)]'
                 : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
             }`}
           >
-            Content{' '}
-            <span className="ml-1.5 text-[var(--color-text-secondary)]">{contentCount}</span>
-            {activeFilter === 'content' && (
+            Tools <span className="ml-1.5 text-[var(--color-text-secondary)]">{toolCount}</span>
+            {activeFilter === 'tools' && (
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--color-brand-teal)]" />
             )}
           </button>
@@ -315,7 +266,7 @@ export default function Collections() {
                 </p>
 
                 {/* Tags */}
-                <div className="flex flex-wrap gap-2 mb-4">
+                {/* <div className="flex flex-wrap gap-2 mb-4">
                   {item.tags.map((tag, index) => (
                     <span
                       key={index}
@@ -324,15 +275,15 @@ export default function Collections() {
                       {tag}
                     </span>
                   ))}
-                </div>
+                </div> */}
 
                 {/* Footer */}
-                <div className="flex items-center justify-between mt-auto border-t border-[#DFE7E8] pt-4 text-[14px]">
+                {/* <div className="flex items-center justify-between mt-auto border-t border-[#DFE7E8] pt-4 text-[14px]">
                   <span className="text-[var(--color-text-primary)] font-medium">
                     {item.metadata}
                   </span>
                   <span className="text-[var(--color-text-secondary)]">{item.timeInfo}</span>
-                </div>
+                </div> */}
               </div>
             ))}
           </div>
