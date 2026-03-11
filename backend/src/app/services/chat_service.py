@@ -192,6 +192,25 @@ def _normalize_chunk_for_dedupe(chunk: str) -> str:
     return re.sub(r"\s+", " ", chunk).strip().lower()
 
 
+def _extract_metadata_blocks_from_content(content: str) -> str:
+    """Extract and return all metadata XML blocks from content as concatenated string."""
+    if not isinstance(content, str) or not content:
+        return ""
+    
+    # Pattern matches <metadata ...>.*?</metadata> (case-insensitive, greedy)
+    metadata_pattern = re.compile(
+        r"<metadata\b[^>]*>.*?</metadata>",
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    
+    blocks = metadata_pattern.findall(content)
+    if not blocks:
+        return ""
+    
+    # Join metadata blocks with newlines
+    return "\n\n".join(block.strip() for block in blocks if block.strip())
+
+
 def _join_chat_response_parts(
     parts: list[Any] | None,
     dedupe_adjacent: bool = False,
@@ -1189,19 +1208,10 @@ async def stream_and_log_chat_completion(
     if settings.ih_api_key:
         headers["x-api-key"] = settings.ih_api_key
 
-    # Construct URL properly, removing trailing slash from base URL if present
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
 
-    # Emit a stream start event immediately so frontend knows streaming began
-    # ensure _stream_state exists before we try to use it
     _stream_state = {}
-    # try:
-    #     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
-    #     _stream_state["stream_started"] = True
-    # except Exception:
-    #     # non-fatal if client disconnects immediately
-    #     logger.debug("Failed to yield initial stream_start event")
 
 
     # Accumulate responses separately
@@ -1655,6 +1665,11 @@ async def handleIHResponse(
                     except Exception:
                         # fallback to original remaining_content if serialization fails
                         content_to_log = remaining_content
+
+                # to append any extracted metadata blocks from the chat response (<metadata>...</metadata>)
+                extracted_metadata = _extract_metadata_blocks_from_content(raw_chat_response)
+                if extracted_metadata:
+                    content_to_log = f"{content_to_log}\n\n{extracted_metadata}"
 
                 token_count = _estimate_token_count(content_to_log)
                 msg_id = log_conversation_message(
