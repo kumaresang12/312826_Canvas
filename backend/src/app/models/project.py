@@ -79,6 +79,18 @@ class ProjectAttachmentCreateInput(BaseModel):
         validation_alias=AliasChoices("content_type", "contentType", "type"),
     )
 
+
+class ProjectAttachmentResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    filename: str = Field(validation_alias=AliasChoices("filename", "name"))
+    size: Optional[int] = None
+    uploaded_at: Optional[datetime] = None
+    last_modified: Optional[int] = Field(
+        default=None,
+        validation_alias=AliasChoices("last_modified", "lastModified"),
+    )
+
     
 class ProjectResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
@@ -92,13 +104,9 @@ class ProjectResponse(BaseModel):
     project_name: str = Field(
         validation_alias=AliasChoices("project_name", "projectName")
     )
-    services_in_scope: Optional[list[str]] = Field(
-        default=None,
-        validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
-    )
     client: Optional[str] = None
     industry: Optional[list[str]] = None
-    team_members: list[str] = Field(
+    team_members: list[ProjectTeamMember] = Field(
         default_factory=list,
         validation_alias=AliasChoices("team_members", "teamMembers"),
     )
@@ -111,7 +119,7 @@ class ProjectResponse(BaseModel):
     )
 
     description: Optional[str] = None
-    attachments: list[AttachmentMetadata] = Field(default_factory=list)
+    attachments: list[ProjectAttachmentResponse] = Field(default_factory=list)
     purpose: Optional[str] = None
     classification: str | None = None
 
@@ -140,6 +148,56 @@ class ProjectDropdownOptionResponse(BaseModel):
     value: str
 
 
+class ProjectClientDropdownResponse(BaseModel):
+    client_id: int
+    client_name: str
+
+
+class ProjectIndustryDropdownResponse(BaseModel):
+    id: int
+    key: str
+    value: str
+    description: str
+    code: str
+    is_active: bool
+
+
+class ProjectModelDropdownResponse(BaseModel):
+    id: int
+    key: str
+    value: str
+    provider: str
+    description: str
+    max_tokens: int
+    is_active: bool
+
+
+class ProjectRoleDropdownResponse(BaseModel):
+    role_id: int
+    role_name: str
+    description: str
+
+
+class ProjectAgentSelectionPolicyDropdownResponse(BaseModel):
+    id: int
+    key: str
+    value: str
+    description: str
+
+
+class ProjectTeamMember(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    id: str
+    first_name: str = Field(validation_alias=AliasChoices("first_name", "firstName"))
+    last_name: str = Field(validation_alias=AliasChoices("last_name", "lastName"))
+    role: str
+
+
+class ProjectTeamMemberDropdownResponse(ProjectTeamMember):
+    pass
+
+
 class ProjectUserDropdownResponse(BaseModel):
     id: str
     username: str | None = None
@@ -160,13 +218,9 @@ class ProjectCreateRequest(BaseModel):
         default=None,
         validation_alias=AliasChoices("project_name", "projectName"),
     )
-    services_in_scope: Optional[list[str]] = Field(
-        default=None,
-        validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
-    )
     client: Optional[str] = None
     industry: Optional[list[str]] = None
-    team_members: list[str] = Field(
+    team_members: list[ProjectTeamMember] = Field(
         default_factory=list,
         validation_alias=AliasChoices("team_members", "teamMembers"),
     )
@@ -182,13 +236,6 @@ class ProjectCreateRequest(BaseModel):
     attachments: list[ProjectAttachmentCreateInput] = Field(default_factory=list)
     project_start_date: Optional[datetime] = None
     project_end_date: Optional[datetime] = None
-
-    @field_validator("services_in_scope", mode="before")
-    @classmethod
-    def normalize_services_in_scope(
-        cls, value: str | list[str] | None
-    ) -> list[str] | None:
-        return _normalize_string_list_field(value)
 
     @field_validator("industry", mode="before")
     @classmethod
@@ -210,13 +257,9 @@ class ProjectUpdateRequest(BaseModel):
         default=None,
         validation_alias=AliasChoices("project_name", "projectName"),
     )
-    services_in_scope: Optional[list[str]] = Field(
-        default=None,
-        validation_alias=AliasChoices("services_in_scope", "servicesInScope"),
-    )
     client: Optional[str] = None
     industry: Optional[list[str]] = None
-    team_members: Optional[list[str]] = Field(
+    team_members: Optional[list[ProjectTeamMember]] = Field(
         default=None,
         validation_alias=AliasChoices("team_members", "teamMembers"),
     )
@@ -242,13 +285,6 @@ class ProjectUpdateRequest(BaseModel):
     project_start_date: Optional[datetime] = None
     project_end_date: Optional[datetime] = None
     status: Optional[str] = None
-
-    @field_validator("services_in_scope", mode="before")
-    @classmethod
-    def normalize_services_in_scope(
-        cls, value: str | list[str] | None
-    ) -> list[str] | None:
-        return _normalize_string_list_field(value)
 
     @field_validator("industry", mode="before")
     @classmethod

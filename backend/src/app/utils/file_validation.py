@@ -108,6 +108,14 @@ def _is_plain_text(data: bytes) -> bool:
 
 _MIME_VALIDATORS["text/plain"] = _is_plain_text
 
+_EXTENSION_TO_VALIDATION_MIME: dict[str, str] = {
+    ".pdf": "application/pdf",
+    ".csv": "text/csv",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".txt": "text/plain",
+}
+
 
 def validate_file_count(file_count: int) -> None:
     """Validate number of uploaded files against configured max."""
@@ -152,8 +160,9 @@ def resolve_content_type_for_validation(
     if declared_type in _MIME_VALIDATORS:
         return declared_type
 
-    if extension == ".txt":
-        return "text/plain"
+    mapped_type = _EXTENSION_TO_VALIDATION_MIME.get(extension)
+    if mapped_type:
+        return mapped_type
 
     return declared_type
 

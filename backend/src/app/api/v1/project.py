@@ -8,6 +8,7 @@ Endpoints:
 """
 
 import logging
+import json
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -16,15 +17,22 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from minio.error import S3Error
+from starlette.concurrency import run_in_threadpool
 
 from app.api.exceptions import NotFoundError, ValidationError
 from app.core.config import settings
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user, require_any_role
 from app.models.project import (
+    ProjectAgentSelectionPolicyDropdownResponse,
+    ProjectClientDropdownResponse,
     ProjectCreateRequest,
     ProjectCreateResponse,
-    ProjectDropdownOptionResponse,
+    ProjectIndustryDropdownResponse,
+    ProjectModelDropdownResponse,
+    ProjectRoleDropdownResponse,
     ProjectResponse,
+    ProjectTeamMember,
+    ProjectTeamMemberDropdownResponse,
     ProjectUpdateRequest,
     ProjectUserDropdownResponse,
 )
@@ -52,67 +60,112 @@ security = HTTPBearer(auto_error=False)
 
 router = APIRouter()
 
+KEYCLOAK_USERS_ALLOWED_ROLES = {"admin", "manager"}
+
+
 CLIENT_DROPDOWN_VALUES = [
-    "Acme Corporation",
-    "Globex Corporation",
-    "Initech",
-    "Umbrella Corporation",
-    "Stark Industries",
+    {"client_id": 101, "client_name": "Acme Corporation"},
+    {"client_id": 102, "client_name": "Globex Corporation"},
+    {"client_id": 103, "client_name": "Initech"},
+    {"client_id": 104, "client_name": "Umbrella Corporation"},
+    {"client_id": 105, "client_name": "Stark Industries"},
 ]
 
 INDUSTRY_DROPDOWN_VALUES = [
-    "Banking",
-    "Healthcare",
-    "Retail",
-    "Manufacturing",
-    "Technology",
+    {"id": 1, "key": "BANKING", "value": "Banking", "description": "Financial institutions providing banking and financial services", "code": "BNK", "is_active": True},
+    {"id": 2, "key": "HEALTHCARE", "value": "Healthcare", "description": "Organizations providing medical care, pharmaceuticals, and health services", "code": "HLT", "is_active": True},
+    {"id": 3, "key": "RETAIL", "value": "Retail", "description": "Businesses selling consumer goods directly to customers", "code": "RTL", "is_active": True},
+    {"id": 4, "key": "MANUFACTURING", "value": "Manufacturing", "description": "Industries involved in the production of goods and equipment", "code": "MFG", "is_active": True},
+    {"id": 5, "key": "TECHNOLOGY", "value": "Technology", "description": "Companies developing software, hardware, and digital services", "code": "TECH", "is_active": True},
 ]
 
 TEAM_MEMBERS_DROPDOWN_VALUES = [
-    "Product Manager",
-    "Business Analyst",
-    "Solution Architect",
-    "Data Engineer",
-    "QA Lead",
+    {"id": "tm-001", "first_name": "Aarav", "last_name": "Mehta", "role": "Product Manager"},
+    {"id": "tm-002", "first_name": "Priya", "last_name": "Rao", "role": "Business Analyst"},
+    {"id": "tm-003", "first_name": "Daniel", "last_name": "Kim", "role": "Solution Architect"},
+    {"id": "tm-004", "first_name": "Neha", "last_name": "Patel", "role": "Data Engineer"},
+    {"id": "tm-005", "first_name": "Marcus", "last_name": "Lee", "role": "QA Lead"},
 ]
 
 MODELS_DROPDOWN_VALUES = [
-    "gpt-4o",
-    "gpt-4.1",
-    "claude-3.5-sonnet",
-    "gemini-1.5-pro",
-    "llama-3.1-70b",
+    {
+        "id": 1,
+        "key": "GPT_4O",
+        "value": "gpt-4o",
+        "provider": "OpenAI",
+        "description": "Fast multimodal GPT-4 level model",
+        "max_tokens": 128000,
+        "is_active": True,
+    },
+    {
+        "id": 2,
+        "key": "GPT_4_1",
+        "value": "gpt-4.1",
+        "provider": "OpenAI",
+        "description": "Improved GPT-4 model for reasoning and coding",
+        "max_tokens": 128000,
+        "is_active": True,
+    },
+    {
+        "id": 3,
+        "key": "CLAUDE_3_5_SONNET",
+        "value": "claude-3.5-sonnet",
+        "provider": "Anthropic",
+        "description": "High performance Claude model for reasoning",
+        "max_tokens": 200000,
+        "is_active": True,
+    },
+    {
+        "id": 4,
+        "key": "GEMINI_1_5_PRO",
+        "value": "gemini-1.5-pro",
+        "provider": "Google",
+        "description": "Large context window multimodal model",
+        "max_tokens": 1000000,
+        "is_active": True,
+    },
+    {
+        "id": 5,
+        "key": "LLAMA_3_1_70B",
+        "value": "llama-3.1-70b",
+        "provider": "Meta",
+        "description": "Open-source large language model",
+        "max_tokens": 128000,
+        "is_active": True,
+    },
 ]
 
 AGENT_SELECTION_POLICY_DROPDOWN_VALUES = [
-    "Automatic",
-    "Manual",
-    "Hybrid",
+    {"id": 1, "key": "AUTOMATIC", "value": "Automatic", "description": "System automatically selects the best option"},
+    {"id": 2, "key": "MANUAL", "value": "Manual", "description": "User manually selects the desired option"},
+    {"id": 3, "key": "HYBRID", "value": "Hybrid", "description": "System suggests options but allows the user to override"},
 ]
 
 ROLE_DROPDOWN_VALUES = [
-    "Admin",
-    "Manager",
-    "Contributor",
-    "Reviewer",
-    "Viewer",
+    {"role_id": 1, "role_name": "Admin", "description": "Full system access"},
+    {"role_id": 2, "role_name": "Manager", "description": "Manages projects and users"},
+    {"role_id": 3, "role_name": "Contributor", "description": "Can create and edit content"},
+    {"role_id": 4, "role_name": "Reviewer", "description": "Reviews and approves work"},
+    {"role_id": 5, "role_name": "Viewer", "description": "Read-only access"},
 ]
 
 
+def _parse_team_members_form(team_members: str | None) -> list[dict]:
+    if team_members is None or not team_members.strip():
+        return []
 
+    try:
+        parsed = json.loads(team_members)
+    except json.JSONDecodeError as e:
+        raise ValidationError("team_members must be a valid JSON array") from e
 
-def _normalize_text_or_list(value: list[str] | str | None) -> str | None:
-    if value is None:
-        return None
-    if isinstance(value, list):
-        cleaned_items = [item.strip() for item in value if isinstance(item, str) and item.strip()]
-        return ", ".join(cleaned_items) if cleaned_items else None
-    stripped = value.strip()
-    return stripped or None
+    if not isinstance(parsed, list):
+        raise ValidationError("team_members must be a JSON array")
 
+    if not all(isinstance(item, dict) for item in parsed):
+        raise ValidationError("team_members must contain objects with id, first_name, last_name, and role")
 
-def _to_dropdown_options(values: list[str]) -> list[ProjectDropdownOptionResponse]:
-    return [ProjectDropdownOptionResponse(key=value, value=value) for value in values]
+    return parsed
 
 
 def _get_minio_client() -> MinioClient:
@@ -223,10 +276,9 @@ def _create_project_from_request(
         user_id=str(user_id),
         chat_session_id=payload.chat_session_id,
         project_name=payload.project_name,
-        services_in_scope=payload.services_in_scope,
         client=payload.client,
         industry=payload.industry,
-        team_members=payload.team_members,
+        team_members=[member.model_dump(by_alias=True) for member in payload.team_members],
         models=payload.models,
         agent_selection_policy=payload.agent_selection_policy,
         description=payload.description,
@@ -243,16 +295,15 @@ def _create_project_from_request(
 async def create(
     chat_session_id: str | None = Form(None),
     project_name: str = Form(...),
-    services_in_scope: str | None = Form(None),
     client: str | None = Form(None),
     industry: str | None = Form(None),
-    team_members: list[str] = Form(default_factory=list),
+    team_members: str | None = Form(None),
     models: str | None = Form(None),
     agent_selection_policy: str | None = Form(None),
     description: str | None = Form(None),
     project_start_date: datetime | None = Form(None),
     project_end_date: datetime | None = Form(None),
-    files: list[UploadFile] = File(default_factory=list),
+    files: list[UploadFile] | None = File(None),
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
@@ -265,23 +316,20 @@ async def create(
             except ValueError as e:
                 raise ValidationError("chat_session_id must be a valid UUID") from e
 
-        normalized_files = [f for f in files if f.filename and f.filename.strip()]
+        normalized_files = [f for f in (files or []) if f.filename and f.filename.strip()]
+        normalized_team_members = _parse_team_members_form(team_members)
+        typed_team_members = [ProjectTeamMember.model_validate(member) for member in normalized_team_members]
 
         payload = ProjectCreateRequest(
             chat_session_id=normalized_chat_session_id,
             project_name=project_name,
-            services_in_scope=(
-                [item.strip() for item in services_in_scope.split(",") if item.strip()]
-                if services_in_scope
-                else None
-            ),
             client=client,
             industry=(
                 [item.strip() for item in industry.split(",") if item.strip()]
                 if industry
                 else None
             ),
-            team_members=team_members,
+            team_members=typed_team_members,
             models=(
                 [item.strip() for item in models.split(",") if item.strip()]
                 if models
@@ -380,12 +428,12 @@ async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | No
             detail="Failed to list user projects",
         ) from e
 
-@router.get("/clients", response_model=list[ProjectDropdownOptionResponse])
+@router.get("/clients", response_model=list[ProjectClientDropdownResponse])
 async def get_clients(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     try:
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
-        return _to_dropdown_options(CLIENT_DROPDOWN_VALUES)
+        return [ProjectClientDropdownResponse(**client) for client in CLIENT_DROPDOWN_VALUES]
     except HTTPException:
         raise
     except Exception as e:
@@ -396,12 +444,12 @@ async def get_clients(credentials: HTTPAuthorizationCredentials | None = Depends
         ) from e
 
 
-@router.get("/industries", response_model=list[ProjectDropdownOptionResponse])
+@router.get("/industries", response_model=list[ProjectIndustryDropdownResponse])
 async def get_industries(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     try:
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
-        return _to_dropdown_options(INDUSTRY_DROPDOWN_VALUES)
+        return [ProjectIndustryDropdownResponse(**industry) for industry in INDUSTRY_DROPDOWN_VALUES]
     except HTTPException:
         raise
     except Exception as e:
@@ -412,12 +460,12 @@ async def get_industries(credentials: HTTPAuthorizationCredentials | None = Depe
         ) from e
 
 
-@router.get("/team-members", response_model=list[ProjectDropdownOptionResponse])
+@router.get("/team-members", response_model=list[ProjectTeamMemberDropdownResponse])
 async def get_team_members(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     try:
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
-        return _to_dropdown_options(TEAM_MEMBERS_DROPDOWN_VALUES)
+        return [ProjectTeamMemberDropdownResponse(**member) for member in TEAM_MEMBERS_DROPDOWN_VALUES]
     except HTTPException:
         raise
     except Exception as e:
@@ -428,12 +476,12 @@ async def get_team_members(credentials: HTTPAuthorizationCredentials | None = De
         ) from e
 
 
-@router.get("/models", response_model=list[ProjectDropdownOptionResponse])
+@router.get("/models", response_model=list[ProjectModelDropdownResponse])
 async def get_models(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     try:
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
-        return _to_dropdown_options(MODELS_DROPDOWN_VALUES)
+        return [ProjectModelDropdownResponse(**model) for model in MODELS_DROPDOWN_VALUES]
     except HTTPException:
         raise
     except Exception as e:
@@ -444,14 +492,17 @@ async def get_models(credentials: HTTPAuthorizationCredentials | None = Depends(
         ) from e
 
 
-@router.get("/agent_selection_policies", response_model=list[ProjectDropdownOptionResponse])
+@router.get("/agent_selection_policies", response_model=list[ProjectAgentSelectionPolicyDropdownResponse])
 async def get_agent_selection_policies(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
-        return _to_dropdown_options(AGENT_SELECTION_POLICY_DROPDOWN_VALUES)
+        return [
+            ProjectAgentSelectionPolicyDropdownResponse(**policy)
+            for policy in AGENT_SELECTION_POLICY_DROPDOWN_VALUES
+        ]
     except HTTPException:
         raise
     except Exception as e:
@@ -462,12 +513,12 @@ async def get_agent_selection_policies(
         ) from e
 
 
-@router.get("/roles", response_model=list[ProjectDropdownOptionResponse])
+@router.get("/roles", response_model=list[ProjectRoleDropdownResponse])
 async def get_roles(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     try:
         _tenant_id, _user_id = extract_tenant_and_user(credentials)
 
-        return _to_dropdown_options(ROLE_DROPDOWN_VALUES)
+        return [ProjectRoleDropdownResponse(**role) for role in ROLE_DROPDOWN_VALUES]
     except HTTPException:
         raise
     except Exception as e:
@@ -483,9 +534,12 @@ async def get_keycloak_users(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
-        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+        _tenant_id, _user_id = require_any_role(
+            credentials,
+            KEYCLOAK_USERS_ALLOWED_ROLES,
+        )
 
-        return list_all_keycloak_users()
+        return await run_in_threadpool(list_all_keycloak_users)
     except KeycloakAdminError as e:
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
@@ -547,10 +601,13 @@ async def update_project_by_id(
             project_id=project_id,
             tenant_id=tenant_id,
             project_name=request.project_name,
-            services_in_scope=request.services_in_scope,
             client=request.client,
             industry=request.industry,
-            team_members=request.team_members,
+            team_members=(
+                [member.model_dump(by_alias=True) for member in request.team_members]
+                if request.team_members is not None
+                else None
+            ),
             models=request.models,
             agent_selection_policy=request.agent_selection_policy,
             description=request.description,
