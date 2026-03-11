@@ -126,15 +126,13 @@ interface MarketplaceDashboardProps {
   inTab?: boolean;
 }
 
-export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
-  inTab: _inTab = false,
-}) => {
+export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTab = false }) => {
   const userData = getStoredUserData();
   const firstName = userData?.given_name || '';
   const lastName = userData?.family_name || '';
 
   // If we have both first and last name, use them; otherwise fall back to full name or split it
-  const displayGreeting = (() => {
+  const _displayGreeting = (() => {
     if (firstName && lastName) {
       return `${firstName} ${lastName}`;
     }
@@ -153,15 +151,6 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
     <div className="p-3 md:p-4 bg-transparent font-sans text-text-primary h-full flex flex-col overflow-hidden">
       {/* Header */}
       <div className="flex justify-between items-center mb-2 shrink-0">
-        <div>
-          <p className="text-[16px] leading-[21.37px] tracking-[-0.02em] font-light text-text-secondary mb-3">
-            Hello {displayGreeting}
-          </p>
-          <h1 className="text-[24px] leading-[21.37px] tracking-[-0.04em] text-text-primary">
-            <span className="font-normal">Dashboard</span>{' '}
-            <span className="font-light">Overview</span>
-          </h1>
-        </div>
         <button className="h-10 px-4 py-3 rounded-lg outline outline-1 outline-offset-[-1px] outline-accent-teal inline-flex justify-center items-center gap-2 hover:bg-bg-hover transition-colors">
           <span className="text-right justify-start text-text-primary text-xs font-medium font-['Graphik']">
             Manage Widgets
@@ -572,67 +561,43 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({
                   &lt;
                 </button>
                 <div className="flex-1 min-w-0">
-                  {/* Show Sun to Sat */}
-                  <div className="grid grid-cols-7 gap-1 text-center">
-                    <div className="min-w-0">
-                      <div className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                        Sun
+                  {/* Show Sun–Sat (7 days) on dashboard, 4 days when in tab */}
+                  {(() => {
+                    const allDays = [
+                      { day: 'Sun', date: '04', active: false },
+                      { day: 'Mon', date: '05', active: false },
+                      { day: 'Tue', date: '06', active: false },
+                      { day: 'Wed', date: '07', active: false },
+                      { day: 'Thu', date: '08', active: true },
+                      { day: 'Fri', date: '23', active: false },
+                      { day: 'Sat', date: '23', active: false },
+                    ];
+                    const days = inTab ? allDays.slice(2, 6) : allDays;
+                    return (
+                      <div
+                        className={`grid ${inTab ? 'grid-cols-4' : 'grid-cols-7'} gap-1 text-center`}
+                      >
+                        {days.map((d) => (
+                          <div key={d.day} className="min-w-0">
+                            <div
+                              className={`text-xs font-['Graphik'] leading-5 ${d.active ? 'text-text-primary font-semibold' : 'text-text-secondary font-normal'}`}
+                            >
+                              {d.day}
+                            </div>
+                            <div
+                              className={`text-base font-['Graphik'] leading-5 ${d.active ? 'text-text-primary font-semibold' : 'text-text-secondary font-normal'}`}
+                            >
+                              {d.date}
+                            </div>
+                          </div>
+                        ))}
                       </div>
-                      <div className="text-text-secondary text-base font-normal font-['Graphik'] leading-5">
-                        04
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                        Mon
-                      </div>
-                      <div className="text-text-secondary text-base font-normal font-['Graphik'] leading-5">
-                        05
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                        Tue
-                      </div>
-                      <div className="text-text-secondary text-base font-normal font-['Graphik'] leading-5">
-                        06
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                        Wed
-                      </div>
-                      <div className="text-text-secondary text-base font-normal font-['Graphik'] leading-5">
-                        07
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-text-primary text-xs font-semibold font-['Graphik'] leading-5">
-                        Thu
-                      </div>
-                      <div className="text-text-primary text-base font-semibold font-['Graphik'] leading-5">
-                        08
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                        Fri
-                      </div>
-                      <div className="text-text-secondary text-base font-normal font-['Graphik'] leading-5">
-                        23
-                      </div>
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                        Sat
-                      </div>
-                      <div className="text-text-secondary text-base font-normal font-['Graphik'] leading-5">
-                        23
-                      </div>
-                    </div>
-                  </div>
+                    );
+                  })()}
                   <div className="relative mt-3 h-[1px] bg-border-default">
-                    <div className="absolute top-[-2px] left-[64.3%] -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-primary to-[#D5A12E]" />
+                    <div
+                      className={`absolute top-[-2px] ${inTab ? 'left-[87.5%]' : 'left-[64.3%]'} -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-primary to-[#D5A12E]`}
+                    />
                   </div>
                 </div>
                 <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-white/50 shrink-0 text-sm">
