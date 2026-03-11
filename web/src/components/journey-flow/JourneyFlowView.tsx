@@ -139,9 +139,13 @@ function FitViewAfterLoad({
             const maxX = Math.max(
               ...nodes.map((n) => (n.position.x ?? 0) + (n.width ?? LINEAR_SLOT_WIDTH))
             );
+            const nodeHeight = (n: Node) =>
+              (n as Node & { measured?: { height?: number }; height?: number }).measured?.height ??
+              (n as Node & { height?: number }).height ??
+              100;
             const minY = Math.min(...nodes.map((n) => n.position.y ?? 0));
             const maxY = Math.max(
-              ...nodes.map((n) => (n.position.y ?? 0) + (('height' in n && (n as any).height) || 100))
+              ...nodes.map((n) => (n.position.y ?? 0) + nodeHeight(n))
             );
             const layoutSignature = `${nodeCount},${phaseCount},${phaseRightmost},${maxPhaseHeight},${isStepConfigOpen},${minX},${maxX},${minY},${maxY}`;
             if (layoutSignature === lastFittedLayoutRef.current) return;
@@ -153,7 +157,9 @@ function FitViewAfterLoad({
             const requiredWidth = Math.max(nodesWidth, phaseWidth);
             const effectiveWidth = containerWidth * (1 - 2 * HORIZONTAL_MARGIN_RATIO);
             const zoomForWidth = effectiveWidth / Math.max(1, requiredWidth);
-            const requiredHeight = Math.max(maxPhaseHeight, firstPhaseHeight, 1);
+            // Use full content bounds (all nodes including steps) so fit works with many steps
+            const contentHeight = maxY - minY + INITIAL_VIEW_PADDING * 2;
+            const requiredHeight = Math.max(contentHeight, maxPhaseHeight, firstPhaseHeight, 1);
             const availableHeight = containerHeight - viewportTop - INITIAL_VIEW_PADDING;
             const zoomForHeight = availableHeight / Math.max(1, requiredHeight);
             const zoom = Math.max(0.25, Math.min(1, zoomForWidth, zoomForHeight));
@@ -307,12 +313,18 @@ function PhaseBackgroundsPortal({
           >
             <div
               className="journey-flow-phase-node__header"
-              style={{ backgroundColor: '#fff', borderColor: headerBorderColor }}
+              style={{
+                backgroundColor: '#fff',
+                borderColor: headerBorderColor,
+                pointerEvents: 'auto',
+              }}
             >
               <div className="journey-flow-phase-node__label-row">
                 <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
               </div>
-              <span className="journey-flow-phase-node__title">{p.phaseName ?? p.title}</span>
+              <span className="journey-flow-phase-node__title" title={p.phaseName ?? p.title ?? undefined}>
+                {p.phaseName ?? p.title}
+              </span>
             </div>
             <div className="journey-flow-phase-node__body" style={{ flex: 1, minHeight: 0 }} />
           </div>

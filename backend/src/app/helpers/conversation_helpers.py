@@ -46,6 +46,7 @@ def log_conversation_message(
     raw_message: str,
     role: str,
     message_type: str = "chat_message",
+    source: str | None = None,
     model_used: str | None = None,
     token_count: int | None = None,
     minio_bucket_name: str | None = None,
@@ -79,6 +80,7 @@ def log_conversation_message(
                 token_count=token_count,
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
+                source=source,
                 created_at=datetime.now(timezone.utc),
             )
 

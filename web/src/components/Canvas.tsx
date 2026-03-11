@@ -4,6 +4,7 @@ import { MdAdd, MdClose } from 'react-icons/md';
 import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
+import Collections from '../pages/CollectionsPage';
 import {
   useConversationTitleStore,
   useRightPanel,
@@ -21,6 +22,7 @@ import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramRe
 import Preview from './Preview';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
 import StepsList from './StepsList';
+import Worklist from './Worklist';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -32,6 +34,8 @@ interface CanvasProps {
   /** From session (avoids duplicate useSession() which caused stream to fire twice) */
   sessionJourneyId?: string;
   sessionProjectId?: string;
+  /** Journey status from session API (journey_started, journey_completed, etc.) */
+  journeyStatus?: string;
 }
 
 /**
@@ -42,7 +46,14 @@ interface CanvasProps {
  * - Error state with retry option
  * - Default placeholder content when ready
  */
-type DocTab = { id: string; title: string; isMarketplace?: boolean; isDashboard?: boolean };
+type DocTab = {
+  id: string;
+  title: string;
+  isMarketplace?: boolean;
+  isDashboard?: boolean;
+  isWorklist?: boolean;
+  isCollections?: boolean;
+};
 type ViewTab = 'journey-canvas' | 'preview';
 
 const BOTTOM_PANEL_HEIGHT_DEFAULT_VH = 45;
@@ -62,6 +73,7 @@ const Canvas: React.FC<CanvasProps> = ({
   onFullscreenToggle,
   sessionJourneyId,
   sessionProjectId,
+  journeyStatus,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || 'New Tab';
@@ -87,6 +99,13 @@ const Canvas: React.FC<CanvasProps> = ({
   // journey_title for app-canvas__doc-tab-title: from draft workflow.title, session.title, or ConversationTitle in messages
   const conversationTitle = useConversationTitleStore((s) => s.conversationTitle);
   const { resetProgress } = useStepProgress();
+
+  // Check journey_status from session API to enable preview
+  useEffect(() => {
+    if (journeyStatus === 'execution_started' || journeyStatus === 'execution_completed') {
+      setJourneyRunStarted(true);
+    }
+  }, [journeyStatus]);
 
   /** After run: preview = content panel only in canvas. Before run: preview = Preview.tsx (toggle disabled). */
   const isPreviewSelected = viewTab === 'preview' || (journeyRunStarted && contentPanelOnly);
@@ -179,7 +198,7 @@ const Canvas: React.FC<CanvasProps> = ({
           message?: string;
         }>
       ).detail;
-      
+
       if (!meta?.event) {
         return;
       }
@@ -442,17 +461,52 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenCollections = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if collections tab already exists
+      const existingCollectionsTab = docTabs.find((tab) => tab.isCollections);
+      if (existingCollectionsTab) {
+        setActiveDocTabId(existingCollectionsTab.id);
+        return;
+      }
+      // Create new collections tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Collections', isCollections: true }]);
+      setActiveDocTabId(tabId);
+    };
+    const handleWorklist = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if worklist tab already exists
+      const existingWorklistTab = docTabs.find((tab) => tab.isWorklist);
+      if (existingWorklistTab) {
+        setActiveDocTabId(existingWorklistTab.id);
+        return;
+      }
+      // Create new worklist tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Worklist', isWorklist: true }]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener('open-marketplace', handleOpenMarketplace);
     window.addEventListener('open-dashboard', handleDashboard);
+    window.addEventListener('open-collections', handleOpenCollections);
+    window.addEventListener('open-worklist', handleWorklist);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
       window.removeEventListener('open-dashboard', handleDashboard);
+      window.removeEventListener('open-collections', handleOpenCollections);
+      window.removeEventListener('open-worklist', handleWorklist);
     };
   }, [docTabs]);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isDashboardActive = activeTab?.isDashboard === true;
+  const isCollectionsActive = activeTab?.isCollections === true;
+  const isWorklistActive = activeTab?.isWorklist === true;
 
   return (
     <>
@@ -535,6 +589,20 @@ const Canvas: React.FC<CanvasProps> = ({
               style={{ height: 'calc(100vh - var(--size-header-height))' }}
             >
               <MarketplaceDashboard inTab={true} />
+            </div>
+          ) : isCollectionsActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+            >
+              <Collections />
+            </div>
+          ) : isWorklistActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+            >
+              <Worklist />
             </div>
           ) : (
             <>

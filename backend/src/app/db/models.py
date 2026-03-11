@@ -165,7 +165,8 @@ class Journey(SQLModel, table=True):
 
     __table_args__ = (
         CheckConstraint(
-            "status IN ('DRAFT', 'PUBLISHED')",
+            "status IN ('DRAFT', 'PUBLISHED', 'ARCHIVED', "
+            "'execution_started', 'execution_completed', 'execution_failed')",
             name="journey_status_check"
         ),
     )
@@ -374,6 +375,8 @@ class ConversationHistory(SQLModel, table=True):
     content: str
     raw_content: Optional[str] = Field(default=None)
     type: str = Field(default="chat_message", max_length=50)
+
+    source: Optional[str] = Field(default=None, max_length=50)
 
     system_event: Optional[dict] = Field(
         default=None,

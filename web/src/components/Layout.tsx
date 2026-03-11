@@ -29,6 +29,8 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const isPromptLibraryRoute = pathname === ROUTE_PATHS.PROMPT_LIBRARY;
   const isPlaygroundRoute =
     pathname === ROUTE_PATHS.PLAYGROUND || pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+  const isDashboardRoute = pathname === ROUTE_PATHS.DASHBOARD || pathname.endsWith('/dashboard');
+  const isWorklistRoute = pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist');
   const [_isSidebarCollapsed, setIsSidebarCollapsed] = useState(true);
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
@@ -102,8 +104,16 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   }, [isUserMenuOpen]);
 
   const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
+  const isCollectionsRoute = pathname.endsWith('/collections');
+
   const hasGradientBackground =
-    isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute || isMarketplace;
+    isHomeRoute ||
+    isPlaygroundRoute ||
+    isPromptLibraryRoute ||
+    isMarketplace ||
+    isDashboardRoute ||
+    isCollectionsRoute ||
+    isWorklistRoute;
   // const mainContentClassName = isHomeRoute
   //   ? 'p-0'
   //   : isPromptLibraryRoute
@@ -116,12 +126,23 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     >
       <div
         className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
-          isHomeRoute || isPromptLibraryRoute ? 'pb-0' : 'pb-[80px]'
+          isHomeRoute ||
+          isPromptLibraryRoute ||
+          isMarketplace ||
+          isDashboardRoute ||
+          isCollectionsRoute ||
+          isWorklistRoute
+            ? 'pb-0'
+            : 'pb-[80px]'
         }`}
       >
-        {(isHomeRoute || isPlaygroundRoute || isPromptLibraryRoute || isMarketplace) && (
-          <BackgroundGradient />
-        )}
+        {(isHomeRoute ||
+          isPlaygroundRoute ||
+          isPromptLibraryRoute ||
+          isMarketplace ||
+          isDashboardRoute ||
+          isCollectionsRoute ||
+          isWorklistRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
         <div className="relative z-10 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
           <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
@@ -132,12 +153,10 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
             />
           </div>
           <main
-            className={`flex-1 min-h-0 self-stretch ${
-              isMarketplace ? 'overflow-auto' : 'overflow-hidden'
-            } ${
+            className={`flex-1 min-h-0 self-stretch overflow-hidden ${
               isHomeRoute
                 ? 'p-0'
-                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`
+                : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute || isWorklistRoute ? 'pt-0 pb-0' : ''}`
             }`}
           >
             <Outlet />

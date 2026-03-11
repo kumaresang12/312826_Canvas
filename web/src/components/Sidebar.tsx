@@ -6,6 +6,7 @@ import { useListChatSessions, type ChatSessionData } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { useProjects } from '../contexts/ProjectsContext';
 import folderCheckIcon from '../icons/folder-check.svg';
+import folderPlusIcon from '../icons/folder-plus.svg';
 import { ROUTE_PATHS } from '../router/routes';
 
 const AVATAR_IMAGE = '/images/user_avatar.svg';
@@ -44,7 +45,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects } = useProjects();
+  const { projects, refreshProjects } = useProjects();
   const { user } = useAuth();
   const listChatSessions = useListChatSessions();
   const navigate = useNavigate();
@@ -63,6 +64,18 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
     if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
       setActiveItem('Marketplace');
+      return;
+    }
+    if (pathname.endsWith('/collections')) {
+      setActiveItem('Collection');
+      return;
+    }
+    if (pathname.endsWith('/dashboard')) {
+      setActiveItem('Dashboard');
+      return;
+    }
+    if (pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist')) {
+      setActiveItem('Worklist');
     }
   }, [pathname]);
 
@@ -120,6 +133,20 @@ const Sidebar: React.FC<SidebarProps> = ({
       }
     }
 
+    if (itemId === 'Collection') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-collections', {
+            detail: { tabId: `collections-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/collections`, { replace: true });
+      }
+    }
+
     if (itemId === 'Dashboard') {
       const isOnPlayground = location.pathname.includes('/playground/');
 
@@ -131,6 +158,20 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/dashboard`, { replace: true });
+      }
+    }
+
+    if (itemId === 'Worklist') {
+      const isOnPlayground = location.pathname.includes('/playground/');
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-worklist', {
+            detail: { tabId: `worklist-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/worklist`, { replace: true });
       }
     }
   };
@@ -163,11 +204,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
 
     loadRecentChats();
+    refreshProjects();
 
     return () => {
       isMounted = false;
     };
-  }, [isCollapsed, listChatSessions]);
+  }, [isCollapsed, listChatSessions, refreshProjects]);
 
   // Collapse sidebar when base route changes (e.g. /home -> /playground/...); do not close on outside click
   const prevBaseRouteRef = useRef<string | null>(null);
@@ -227,10 +269,11 @@ const Sidebar: React.FC<SidebarProps> = ({
           }
         `}
       >
+        {/* Fixed menu items - not scrollable */}
         <div
           className={`
-            flex-1 flex flex-col w-full min-h-0 p-[var(--spacing-sm)]
-            ${isCollapsed ? 'overflow-visible' : contentScrollClasses}
+            flex-shrink-0 flex flex-col w-full p-[var(--spacing-sm)]
+            ${isCollapsed ? 'overflow-visible' : ''}
           `}
         >
           {menuItems.map((item) => (
@@ -287,7 +330,15 @@ const Sidebar: React.FC<SidebarProps> = ({
               {isCollapsed && <span className="sidebar-nav-item__tooltip">{item.label}</span>}
             </button>
           ))}
+        </div>
 
+        {/* Scrollable content - Projects & Recent Chats */}
+        <div
+          className={`
+            flex-1 flex flex-col w-full min-h-0 px-[var(--spacing-sm)]
+            ${isCollapsed ? 'overflow-visible' : contentScrollClasses}
+          `}
+        >
           {!isCollapsed && (
             <>
               <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
@@ -322,31 +373,39 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </button>
                 {isProjectsOpen && (
                   <div className="mt-[var(--spacing-xs)]">
-                    {projects.length > 0 ? (
-                      <div className="flex flex-col gap-[var(--spacing-2xs)]">
-                        {projects.map((project) => (
-                          <div
-                            key={project.project_id}
-                            className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[14px] text-[var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
-                          >
-                            <img
-                              src={folderCheckIcon}
-                              alt=""
-                              className="flex-shrink-0"
-                              width={14}
-                              height={14}
-                            />
-                            <span className="font-normal truncate block text-[12px] pl-[8px]">
-                              {project.project_name}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[var(--font-size-body-sm)] text-[var(--color-text-tertiary)]">
-                        No projects found
-                      </div>
-                    )}
+                    {/* Create Project action */}
+                    <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] cursor-pointer">
+                      <img
+                        src={folderPlusIcon}
+                        alt=""
+                        className="flex-shrink-0"
+                        width={14}
+                        height={14}
+                      />
+                      <span className="font-normal text-[14px] text-[var(--color-text-secondary)] pl-[8px]">
+                        Create Project
+                      </span>
+                    </div>
+                    {/* Project list */}
+                    <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                      {projects.map((project) => (
+                        <div
+                          key={project.project_id}
+                          className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                        >
+                          <img
+                            src={folderCheckIcon}
+                            alt=""
+                            className="flex-shrink-0"
+                            width={14}
+                            height={14}
+                          />
+                          <span className="font-normal text-[14px] text-[var(--color-text-secondary)] truncate pl-[8px]">
+                            {project.project_name}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>

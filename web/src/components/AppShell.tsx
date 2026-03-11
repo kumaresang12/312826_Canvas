@@ -4,12 +4,10 @@ import { useLocation } from 'react-router-dom';
 import { useGetJourneyDetails } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
-import { useStrategyFlowChannel } from '../stores/strategyFlowStore';
-import { StrategyFlowChannelEffects } from './StrategyFlowChannelEffects';
-import { StepProgressEffects } from './StepProgressEffects';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
+import { useStrategyFlowChannel } from '../stores/strategyFlowStore';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 import {
   normalizeStrategyFlowDocument,
@@ -21,6 +19,8 @@ import Canvas from './Canvas';
 import Header from './Header';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
+import { StepProgressEffects } from './StepProgressEffects';
+import { StrategyFlowChannelEffects } from './StrategyFlowChannelEffects';
 import UserMenu from './UserMenu';
 
 /**
@@ -286,6 +286,7 @@ const AppShellInner: React.FC = () => {
             sessionTitle={session?.title ?? undefined}
             sessionJourneyId={session?.journeyId}
             sessionProjectId={session?.projectId}
+            journeyStatus={session?.journeyStatus}
           />
           {!isCanvasFullscreen && (
             <RightPanel
