@@ -1,7 +1,9 @@
 import React from 'react';
-import { IoChevronForward, IoEyeOutline, IoSettingsOutline, IoTimeOutline } from 'react-icons/io5';
+import { IoChevronForward, IoEyeOutline } from 'react-icons/io5';
 
 import { getStoredUserData } from '../../auth/authUtils';
+import DashboardIcon from '../../icons/dashboard-icon.svg';
+import ChevronRightSmallIcon from '../../icons/less.svg';
 
 const SparkleIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
   <svg viewBox="0 0 14 14" fill="currentColor" className={className}>
@@ -20,20 +22,6 @@ const CalendarIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' 
     className={className}
   >
     <path d="M15.6499 7.31657H0.649902M11.4832 0.649902V3.98324M4.81657 0.649902V3.98324M4.6499 17.3166H11.6499C13.05 17.3166 13.7501 17.3166 14.2849 17.0441C14.7553 16.8044 15.1377 16.4219 15.3774 15.9515C15.6499 15.4168 15.6499 14.7167 15.6499 13.3166V6.31657C15.6499 4.91644 15.6499 4.21637 15.3774 3.68159C15.1377 3.21119 14.7553 2.82874 14.2849 2.58905C13.7501 2.31657 13.05 2.31657 11.6499 2.31657H4.6499C3.24977 2.31657 2.54971 2.31657 2.01493 2.58905C1.54452 2.82874 1.16207 3.21119 0.922386 3.68159C0.649902 4.21637 0.649902 4.91644 0.649902 6.31657V13.3166C0.649902 14.7167 0.649902 15.4168 0.922386 15.9515C1.16207 16.4219 1.54452 16.8044 2.01493 17.0441C2.54971 17.3166 3.24977 17.3166 4.6499 17.3166Z" />
-  </svg>
-);
-
-const BuildingIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-  <svg
-    viewBox="0 0 18 17"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M5.23324 7.58917H2.81657C2.34986 7.58917 2.1165 7.58917 1.93824 7.6837C1.78144 7.76686 1.65396 7.89954 1.57406 8.06275C1.48324 8.24828 1.48324 8.49116 1.48324 8.97692V16.2626M12.7332 7.58917H15.1499C15.6166 7.58917 15.85 7.58917 16.0282 7.6837C16.185 7.76686 16.3125 7.89954 16.3924 8.06275C16.4832 8.24828 16.4832 8.49116 16.4832 8.97692V16.2626M12.7332 16.2626V3.4259C12.7332 2.45438 12.7332 1.96862 12.5516 1.59755C12.3918 1.27115 12.1368 1.00577 11.8232 0.839461C11.4667 0.650391 11 0.650391 10.0666 0.650391H7.8999C6.96648 0.650391 6.49977 0.650391 6.14325 0.839461C5.82965 1.00577 5.57468 1.27115 5.41489 1.59755C5.23324 1.96862 5.23324 2.45438 5.23324 3.4259V16.2626M17.3166 16.2626H0.649902M8.1499 4.11978H9.81657M8.1499 7.58917H9.81657M8.1499 11.0586H9.81657" />
   </svg>
 );
 
@@ -84,33 +72,8 @@ const GridIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) =
   </svg>
 );
 
-const TrendUpIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-2' }) => (
-  <svg
-    viewBox="0 0 15 8"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.33333"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M14.0001 0.666504L8.75433 5.91226C8.49032 6.17627 8.35831 6.30827 8.20609 6.35773C8.0722 6.40124 7.92797 6.40124 7.79407 6.35773C7.64185 6.30827 7.50985 6.17627 7.24583 5.91226L5.42099 4.08742C5.15698 3.82341 5.02498 3.6914 4.87276 3.64194C4.73886 3.59844 4.59463 3.59844 4.46074 3.64194C4.30852 3.6914 4.17651 3.82341 3.9125 4.08742L0.666748 7.33317M14.0001 0.666504H9.33341M14.0001 0.666504V5.33317" />
-  </svg>
-);
-
-const TrendDownIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-2' }) => (
-  <svg
-    viewBox="0 0 15 8"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.33333"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M14.0001 7.3335L8.75433 2.08774C8.49032 1.82373 8.35831 1.69173 8.20609 1.64227C8.0722 1.59876 7.92797 1.59876 7.79407 1.64227C7.64185 1.69173 7.50985 1.82373 7.24583 2.08774L5.42099 3.91258C5.15698 4.17659 5.02498 4.3086 4.87276 4.35806C4.73886 4.40156 4.59463 4.40156 4.46074 4.35806C4.30852 4.3086 4.17651 4.17659 3.9125 3.91258L0.666748 0.666829M14.0001 7.3335H9.33341M14.0001 7.3335V2.66683" />
-  </svg>
-);
+/* Removed unused inline icon components (BuildingIcon, TrendUpIcon, TrendDownIcon)
+   to satisfy ESLint. Re-add if needed in future. */
 
 const ProgressRing: React.FC<{ value: number; className?: string }> = ({
   value,
@@ -122,22 +85,37 @@ const ProgressRing: React.FC<{ value: number; className?: string }> = ({
   const dashOffset = circumference - (safeValue / 100) * circumference;
 
   return (
-    <div className={`relative ${className}`}>
-      <svg viewBox="0 0 40 40" className="w-full h-full -rotate-90">
-        <circle cx="20" cy="20" r={radius} fill="none" stroke="#DFE7E8" strokeWidth="3" />
+    <div
+      className={`relative flex-shrink-0 ${className}`}
+      style={{ minWidth: 40, minHeight: 40, maxWidth: 40, maxHeight: 40 }}
+    >
+      <svg
+        viewBox="0 0 40 40"
+        width="40"
+        height="40"
+        style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}
+      >
         <circle
           cx="20"
           cy="20"
           r={radius}
           fill="none"
-          stroke="#46AFB8"
+          stroke="var(--color-border-default)"
+          strokeWidth="3"
+        />
+        <circle
+          cx="20"
+          cy="20"
+          r={radius}
+          fill="none"
+          stroke="var(--color-brand-teal)"
           strokeWidth="3"
           strokeLinecap="round"
           strokeDasharray={circumference}
           strokeDashoffset={dashOffset}
         />
       </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-[12px] leading-none font-medium text-[#74777A]">
+      <span className="absolute inset-0 flex items-center justify-center text-[12px] leading-none font-medium text-text-secondary">
         {safeValue}%
       </span>
     </div>
@@ -154,7 +132,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
   const lastName = userData?.family_name || '';
 
   // If we have both first and last name, use them; otherwise fall back to full name or split it
-  const displayGreeting = (() => {
+  const _displayGreeting = (() => {
     if (firstName && lastName) {
       return `${firstName} ${lastName}`;
     }
@@ -173,126 +151,102 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
     <div className="p-3 md:p-4 bg-transparent font-sans text-text-primary h-full flex flex-col overflow-hidden">
       {/* Header */}
       <div className="flex justify-between items-center mb-2 shrink-0">
-        <div>
-          <p
-            className="text-[16px] leading-[21.37px] tracking-[-0.02em] font-light text-[#74777A]"
-            style={{ marginBottom: '12px' }}
-          >
-            Hello {displayGreeting}
-          </p>
-          <h1 className="text-[24px] leading-[21.37px] tracking-[-0.04em] text-[#1D163D]">
-            <span className="font-normal">Dashboard</span>{' '}
-            <span className="font-light">Overview</span>
-          </h1>
-        </div>
-        <button className="flex items-center gap-2 border border-border-default px-4 py-2 rounded-md hover:bg-bg-hover transition-colors">
-          <IoSettingsOutline />
-          <span className="text-body-sm font-medium">Manage Widgets</span>
+        <button className="h-10 px-4 py-3 rounded-lg outline outline-1 outline-offset-[-1px] outline-accent-teal inline-flex justify-center items-center gap-2 hover:bg-bg-hover transition-colors">
+          <span className="text-right justify-start text-text-primary text-xs font-medium font-['Graphik']">
+            Manage Widgets
+          </span>
         </button>
       </div>
 
       {/* Main Content */}
-      <div className="flex flex-col gap-2 md:gap-3 flex-1 min-h-0 overflow-y-auto">
+      <div className="flex flex-col flex-1 gap-2 md:gap-3 min-h-0 overflow-y-auto">
         {/* Row 1: Action Pending + Calendar — same height */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 md:gap-3 shrink-0">
           {/* Action Pending Banner — no outer border */}
-          <div className="lg:col-span-2 bg-gradient-to-r from-transparent to-[#F3FAFDF5] rounded-lg px-4 py-3 md:px-5 md:py-4 border border-[#46AFB8] flex flex-col justify-between gap-2 overflow-y-auto">
-            <div>
-              <div className="inline-flex flex-col items-center gap-1 mb-2">
-                <div className="flex items-center justify-center gap-[8px] px-[8px] py-[1px]">
-                  <SparkleIcon className="w-3 h-3 text-[#FF8B8B]" />
-                  <span className="text-[12px] leading-[16px] tracking-[-0.02em] font-normal text-[#74777A]">
-                    Action Pending
+          <div className="lg:col-span-2 bg-gradient-to-r from-transparent to-[#F3FAFDF5] rounded-lg px-0 py-0 md:px-5 md:py-0 border border-primary flex items-center justify-between gap-4 overflow-hidden relative">
+            {/* Top gradient glow line */}
+            <div
+              aria-hidden="true"
+              className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-1 opacity-40 bg-gradient-to-r from-white via-orange-400 to-white border border-teal-400 blur-sm pointer-events-none"
+            />
+            {/* Left: Text content */}
+            <div className="flex-1 min-w-0 py-2">
+              <div>
+                <div className="inline-flex flex-col items-center gap-1 mb-3">
+                  <div className="flex items-center justify-center gap-[8px] px-[8px] py-[1px]">
+                    <SparkleIcon className="w-3 h-3 text-[#FF8B8B]" />
+                    <span className="text-[12px] leading-[16px] tracking-[-0.02em] font-normal text-text-secondary">
+                      My Active Projects
+                    </span>
+                  </div>
+                  <div className="h-[1px] bg-primary w-full mb-3" />
+                </div>
+                <div className="justify-start">
+                  <span className="text-text-primary text-lg font-normal font-['Graphik'] leading-5">
+                    The{' '}
+                  </span>
+                  <span className="text-text-primary text-lg font-medium font-['Graphik'] leading-5">
+                    Unilever transformational project
+                  </span>
+                  <span className="text-text-primary text-lg font-normal font-['Graphik'] leading-5">
+                    {' '}
+                    is due for closure soon.
                   </span>
                 </div>
-                <div className="h-[1px] bg-[#46AFB8] w-full" />
+                <div className="justify-start text-text-primary text-lg font-normal font-['Graphik'] leading-5">
+                  Please start completing the next steps.
+                </div>
+                <div className="mt-4">
+                  <button className="bg-primary hover:bg-primary-hover text-white h-[32px] px-[16px] rounded-md flex items-center gap-[6px] font-medium transition-colors text-[12px] leading-[16px]">
+                    Go To Project &gt;
+                  </button>
+                </div>
               </div>
-              <p className="max-w-[620px] text-[16px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D]">
-                You have an{' '}
-                <span className="font-medium">unfinished solution / process task awaiting</span>{' '}
-                your input.
-                <br />
-                Let's review what's pending and decide the next move.
-              </p>
             </div>
-            <div>
-              <button className="bg-[#46AFB8] hover:bg-[#3A9DA5] text-white h-[32px] px-[16px] rounded-[8px] flex items-center gap-[6px] font-medium transition-colors text-[12px] leading-[16px]">
-                Continue with Agent
-                <IoChevronForward className="w-3.5 h-3.5" />
-              </button>
+            {/* Right: Dashboard icon + carousel dots */}
+            <div className="flex flex-col items-end justify-between flex-shrink-0 self-stretch">
+              <img src={DashboardIcon} alt="" />
+              <div className="inline-flex justify-start items-center gap-1 mb-4">
+                <div className="w-5 h-[3.04px] bg-primary rounded-[759.24px]" />
+                <div className="w-1.5 h-[3.04px] opacity-20 bg-zinc-500 rounded-[759.24px]" />
+                <div className="w-1.5 h-[3.04px] opacity-20 bg-zinc-500 rounded-[759.24px]" />
+              </div>
             </div>
           </div>
 
-          {/* Calendar Widget — stretches to match Action Pending height */}
-          <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-2 sm:p-3 md:p-4 flex flex-col justify-between">
-            <div className="flex items-center gap-1 sm:gap-2 mb-2 sm:mb-4 font-medium">
-              <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-accent-teal shrink-0" />
-              <span className="text-[12px] sm:text-[14px] md:text-[16px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D] truncate">
-                January 2026
-              </span>
+          {/* Marketplace Mini Widget */}
+          <div className="bg-white border border-border-default rounded-xl p-4">
+            <div className="flex justify-between items-center mb-3">
+              <h3 className="font-semibold flex items-center gap-2">
+                <GridIcon className="w-4 h-4 text-accent-teal" /> Marketplace
+              </h3>
+              <a
+                href="#"
+                className="text-body-sm font-semibold text-text-primary hover:text-text-primary flex items-center"
+              >
+                View all <IoChevronForward />
+              </a>
             </div>
-            <div className="h-[1px] bg-[#DFE7E8] mb-2 sm:mb-4" />
-            <div className="flex items-center gap-2">
-              <button className="w-8 h-8 flex items-center justify-center border border-[#DFE7E8] rounded-lg hover:bg-white/50 shrink-0 text-sm">
-                &lt;
-              </button>
-              <div className="flex-1 min-w-0">
-                {/* Show 4 days always */}
-                <div className="grid grid-cols-4 gap-1 text-center">
-                  {/* Day data */}
-                  <div className="min-w-0">
-                    <p className="text-[10px] sm:text-xs text-text-secondary truncate leading-tight">
-                      Mon
-                    </p>
-                    <p className="text-sm sm:text-base md:text-lg font-normal text-[#2A254B] mt-0.5 truncate">
-                      05
-                    </p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] sm:text-xs text-text-secondary truncate leading-tight">
-                      Tue
-                    </p>
-                    <p className="text-sm sm:text-base md:text-lg font-normal text-[#2A254B] mt-0.5 truncate">
-                      06
-                    </p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] sm:text-xs text-text-secondary truncate leading-tight">
-                      Wed
-                    </p>
-                    <p className="text-sm sm:text-base md:text-lg font-normal text-[#2A254B] mt-0.5 truncate">
-                      07
-                    </p>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="text-[10px] sm:text-xs text-[#1D163D] font-semibold truncate leading-tight">
-                      Thu
-                    </p>
-                    <p className="text-sm sm:text-base md:text-lg font-semibold text-[#2A254B] mt-0.5 truncate">
-                      08
-                    </p>
-                  </div>
-                </div>
-                <div className="relative mt-3 h-[1px] bg-[#DFE7E8]">
-                  <div className="absolute top-[-2px] left-[87.5%] -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-[#46AFB8] to-[#D5A12E]" />
-                </div>
+            <div className="grid grid-cols-2 gap-4">
+              <div className="border border-border-default rounded-lg p-4 flex-1 flex items-center gap-2">
+                <p className="font-semibold text-h4">250+</p>
+                <p className="text-helper text-text-secondary">AI Agents</p>
               </div>
-              <button className="w-8 h-8 flex items-center justify-center border border-[#DFE7E8] rounded-lg hover:bg-white/50 shrink-0 text-sm">
-                &gt;
-              </button>
-            </div>
-            <div className="mb-5" />
-            <div className="border border-[#46AFB8] rounded-[16px] px-5 py-4 flex justify-between items-center">
-              <div>
-                <p className="text-[12px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#74777A]">
-                  Today's Schedule
-                </p>
-                <p className="text-[14px] leading-[21.37px] tracking-[-0.02em] font-normal text-[#1D163D]">
-                  4 meetings, 2 calls
-                </p>
+              <div className="border border-border-default rounded-lg p-4 flex-1 flex items-center gap-2">
+                <p className="font-semibold text-h4">20+</p>
+                <p className="text-helper text-text-secondary">Industries</p>
               </div>
-              <div className="text-text-secondary cursor-pointer hover:text-text-primary">
-                <IoEyeOutline size={18} />
+              <div className="border border-border-default rounded-lg p-4 flex-1 flex items-center gap-2">
+                <p className="font-semibold text-h4">81%</p>
+                <p className="text-helper text-text-secondary">Workflow Automation</p>
+              </div>
+              <div className="border border-border-default rounded-lg p-4 flex-1 flex items-center gap-2">
+                <p className="font-semibold text-h4">44</p>
+                <p className="text-helper text-text-secondary">
+                  New Agents
+                  <br />
+                  (In Last 30 Days)
+                </p>
               </div>
             </div>
           </div>
@@ -303,69 +257,79 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
           {/* Left 2/3 */}
           <div className="lg:col-span-2 flex flex-col gap-2 md:gap-3">
             {/* Metrics */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 md:gap-3">
-              <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-4">
-                <div className="flex items-start justify-between mb-1">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 md:gap-3 min-h-[120px]">
+              <div className="bg-white border border-border-default rounded-md p-6">
+                <div className="flex items-start justify-between mb-2">
                   <p className="text-body-sm text-text-secondary">Revenue Target</p>
-                  <CheckCircleIcon className="w-5 h-5 text-accent-teal shrink-0" />
                 </div>
                 <p className="text-h3 font-semibold mb-2">
                   $24M <span className="text-body-md text-text-secondary font-normal">/ $40M</span>
                 </p>
-                <div className="border-t border-[#DFE7E8] my-2" />
-                <div className="flex items-center text-[#27D590] text-body-sm font-medium gap-1">
-                  <TrendUpIcon className="w-4 h-2" /> +12%
+                <div className="border-t border-border-default my-5" />
+                <div className="flex items-center text-black text-body-sm font-medium gap-1 ml-4">
+                  +12%
                 </div>
               </div>
-              <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-4">
-                <div className="flex items-start justify-between mb-1">
+              <div className="bg-white border border-border-default rounded-md p-6">
+                <div className="flex items-start justify-between mb-2">
                   <p className="text-body-sm text-text-secondary">Active Deals</p>
-                  <CheckCircleIcon className="w-5 h-5 text-accent-teal shrink-0" />
                 </div>
                 <p className="text-h3 font-semibold mb-2">
                   18 <span className="text-body-md text-text-secondary font-normal">/ 25</span>
                 </p>
-                <div className="border-t border-[#DFE7E8] my-2" />
-                <div className="flex items-center text-[#27D590] text-body-sm font-medium gap-1">
-                  <TrendUpIcon className="w-4 h-2" /> +8%
+                <div className="border-t border-border-default my-5" />
+                <div className="flex items-center text-black text-body-sm font-medium gap-1 ml-4">
+                  +8%
                 </div>
               </div>
-              <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-4">
-                <div className="flex items-start justify-between mb-1">
+              <div className="bg-white border border-border-default rounded-md p-6">
+                <div className="flex items-start justify-between mb-2">
                   <p className="text-body-sm text-text-secondary">Win Rate</p>
-                  <CheckCircleIcon className="w-5 h-5 text-accent-teal shrink-0" />
                 </div>
                 <p className="text-h3 font-semibold mb-2">
                   68% <span className="text-body-md text-text-secondary font-normal">/ 75%</span>
                 </p>
-                <div className="border-t border-[#DFE7E8] my-2" />
-                <div className="flex items-center text-[#FB7C7C] text-body-sm font-medium gap-1">
-                  <TrendDownIcon className="w-4 h-2" /> -3%
+                <div className="border-t border-border-default my-5" />
+                <div className="flex items-center text-black text-body-sm font-medium gap-1 ml-4">
+                  -3%
                 </div>
               </div>
-              <div className="bg-white border border-[#DFE7E8] rounded-[8px] p-4">
-                <div className="flex items-start justify-between mb-1">
+              <div className="bg-white border border-border-default rounded-md p-6">
+                <div className="flex items-start justify-between mb-2">
                   <p className="text-body-sm text-text-secondary">Avg Deal Size</p>
-                  <CheckCircleIcon className="w-5 h-5 text-accent-teal shrink-0" />
                 </div>
                 <p className="text-h3 font-semibold mb-2">
                   $8M <span className="text-body-md text-text-secondary font-normal">/ $10M</span>
                 </p>
-                <div className="border-t border-[#DFE7E8] my-2" />
-                <div className="flex items-center text-[#27D590] text-body-sm font-medium gap-1">
-                  <TrendUpIcon className="w-4 h-2" /> +15%
+                <div className="border-t border-border-default my-5" />
+                <div className="flex items-center text-black text-body-sm font-medium gap-1 ml-4">
+                  +15%
                 </div>
               </div>
             </div>
 
             {/* Active Opportunities and Key Tasks */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3 flex-1">
               {/* Active Opportunities */}
-              <div className="bg-white border border-border-default rounded-xl p-4">
-                <h3 className="font-semibold mb-3 flex items-center gap-2">
-                  <BuildingIcon className="w-5 h-5 text-accent-teal" /> Active Opportunities
-                </h3>
-                <div className="space-y-3">
+              <div className="bg-white border border-border-default rounded-xl px-3 pb-3 pt-4 flex flex-col">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="font-semibold flex items-center gap-2 ml-4">
+                    Active Opportunities{' '}
+                    <span className="opacity-30 bg-zinc-200 rounded-full px-2 py-0.5 inline-flex items-center justify-center">
+                      <span className="text-text-secondary text-[10px] font-normal font-['Graphik'] leading-5">
+                        07
+                      </span>
+                    </span>
+                  </h3>
+                  <a
+                    href="#"
+                    className="text-text-primary text-xs font-medium font-['Graphik'] flex items-center gap-1"
+                  >
+                    View all
+                    <img src={ChevronRightSmallIcon} alt="" className="w-[6px] h-[10px]" />
+                  </a>
+                </div>
+                <div className="flex flex-col gap-1 flex-1 justify-evenly">
                   {[
                     {
                       id: 'N',
@@ -402,22 +366,22 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                   ].map((opp) => (
                     <div
                       key={opp.name}
-                      className="bg-white border border-[#DFE7E8] rounded-[12px] px-4 py-3 flex items-center justify-between gap-3"
+                      className="bg-white border border-border-default rounded-lg px-3 py-2 flex items-center justify-between gap-2"
                     >
                       <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-[6px] bg-[#EEF5F5] flex items-center justify-center font-medium text-[#2A254B]">
+                        <div className="w-8 h-8 rounded-[6px] bg-[#EEF5F5] flex items-center justify-center font-medium text-[#2A254B] text-sm">
                           {opp.id}
                         </div>
                         <div>
                           <p className="font-medium text-body-sm text-[#2A254B]">
                             {opp.name}{' '}
-                            <span className="text-[#74777A] font-normal">• {opp.type}</span>
+                            <span className="text-text-secondary font-normal">• {opp.type}</span>
                           </p>
-                          <p className="text-helper text-[#74777A]">{opp.val}</p>
+                          <p className="text-helper text-text-secondary">{opp.val}</p>
                         </div>
                       </div>
                       <div className="flex items-center gap-3">
-                        <span className="text-helper border border-[#DFE7E8] rounded-full px-3 py-1 text-[#74777A] bg-white">
+                        <span className="text-helper border border-border-default rounded-full px-3 py-1 text-text-secondary bg-white">
                           {opp.status}
                         </span>
                         <ProgressRing value={opp.pct} />
@@ -428,31 +392,46 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
               </div>
 
               {/* Key Tasks */}
-              <div className="bg-white border border-border-default rounded-xl p-4">
-                <h3 className="font-semibold mb-3 flex items-center gap-2">
-                  <CheckCircleIcon className="w-4 h-4 text-accent-teal" /> Key Tasks
-                </h3>
-                <div className="space-y-2">
-                  <div className="border border-border-default rounded-lg p-3">
-                    <div className="flex items-center gap-2 mb-1">
+              <div className="bg-white border border-border-default rounded-xl px-3 pb-3 pt-4 flex flex-col">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="font-semibold flex items-center gap-2">
+                    <CheckCircleIcon className="w-4 h-4 text-accent-teal" /> Key Tasks{' '}
+                    <span className="opacity-30 bg-zinc-200 rounded-full px-2 py-0.5 inline-flex items-center justify-center">
+                      <span className="text-text-secondary text-[10px] font-normal font-['Graphik'] leading-5">
+                        09
+                      </span>
+                    </span>
+                  </h3>
+                  <a
+                    href="#"
+                    className="text-text-primary text-xs font-medium font-['Graphik'] flex items-center gap-1"
+                  >
+                    View all
+                    <img src={ChevronRightSmallIcon} alt="" className="w-[6px] h-[10px]" />
+                  </a>
+                </div>
+                <div className="flex flex-col gap-1 flex-1 justify-evenly">
+                  <div className="border border-border-default rounded-lg p-2">
+                    <div className="flex items-center gap-2 mb-0.5">
                       <p className="font-medium text-body-sm text-text-primary">
                         Complete competitive analysis
                       </p>
-                      <span className="text-helper text-[#D5A12E] flex items-center gap-1">
-                        <SparkleIcon className="w-2.5 h-2.5" /> In-Progress
+                      <span className="flex items-center gap-1">
+                        <SparkleIcon className="w-2.5 h-2.5 text-[#D5A12E]" />{' '}
+                        <span className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
+                          In-Progress
+                        </span>
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">
-                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> Nike Strategy
-                      </span>
+                      <span className="flex items-center gap-1">Nike Strategy</span>
                       <span className="flex items-center gap-1">
                         <CalendarIcon className="w-3.5 h-3.5" /> Today
                       </span>
                     </div>
                   </div>
-                  <div className="border border-border-default rounded-lg p-3">
-                    <div className="flex items-center gap-2 mb-1">
+                  <div className="border border-border-default rounded-lg p-2">
+                    <div className="flex items-center gap-2 mb-0.5">
                       <p className="font-medium text-body-sm text-text-primary">
                         Update pricing model
                       </p>
@@ -461,16 +440,14 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">
-                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> Unilever RFP
-                      </span>
+                      <span className="flex items-center gap-1">Unilever RFP</span>
                       <span className="flex items-center gap-1">
                         <CalendarIcon className="w-3.5 h-3.5" /> Tomorrow
                       </span>
                     </div>
                   </div>
-                  <div className="border border-border-default rounded-lg p-3">
-                    <div className="flex items-center gap-2 mb-1">
+                  <div className="border border-border-default rounded-lg p-2">
+                    <div className="flex items-center gap-2 mb-0.5">
                       <p className="font-medium text-body-sm text-text-primary">
                         Schedule stakeholder meeting
                       </p>
@@ -479,27 +456,26 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">
-                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> Google Cloud
-                      </span>
+                      <span className="flex items-center gap-1">Google Cloud</span>
                       <span className="flex items-center gap-1">
                         <CalendarIcon className="w-3.5 h-3.5" /> Jan 20, 2026
                       </span>
                     </div>
                   </div>
-                  <div className="border border-border-default rounded-lg p-3">
+                  <div className="border border-border-default rounded-lg p-2">
                     <div className="flex items-center gap-2 mb-1">
                       <p className="font-medium text-body-sm text-text-primary">
                         Finalize SOW document
                       </p>
-                      <span className="text-helper text-[#27D590] flex items-center gap-1">
-                        <SparkleIcon className="w-2.5 h-2.5" /> Completed
+                      <span className="flex items-center gap-1">
+                        <SparkleIcon className="w-2.5 h-2.5 text-[#27D590]" />{' '}
+                        <span className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
+                          Completed
+                        </span>
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">
-                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> Nike Strategy
-                      </span>
+                      <span className="flex items-center gap-1">Nike Strategy</span>
                       <span className="flex items-center gap-1">
                         <CalendarIcon className="w-3.5 h-3.5" /> Jan 26, 2026
                       </span>
@@ -523,7 +499,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                 </h3>
                 <a
                   href="#"
-                  className="text-body-sm font-semibold text-[#1D163D] hover:text-text-primary flex items-center"
+                  className="text-body-sm font-semibold text-text-primary hover:text-text-primary flex items-center"
                 >
                   View all <IoChevronForward />
                 </a>
@@ -551,55 +527,95 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                     client: 'Disney Corporation',
                     time: '6:00 PM',
                   },
-                  {
-                    task: 'Review Disney contract terms',
-                    priority: 'High',
-                    color: 'text-[#FB7C7C]',
-                    client: 'Disney Corporation',
-                    time: '6:00 PM',
-                  },
                 ].map((item, idx) => (
                   <div key={idx} className="border border-border-default rounded-lg p-3">
                     <div className="flex items-center gap-2 mb-2">
                       <p className="font-medium text-body-sm">{item.task}</p>
-                      <span className={`text-helper flex items-center gap-1 ${item.color}`}>
-                        <SparkleIcon className="w-2.5 h-2.5" /> {item.priority}
+                      <span className="flex items-center gap-1">
+                        <SparkleIcon className={`w-2.5 h-2.5 ${item.color}`} />{' '}
+                        <span className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
+                          {item.priority}
+                        </span>
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">
-                        <BuildingIcon className="w-3.5 h-3.5 text-text-secondary" /> {item.client}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <IoTimeOutline /> {item.time}
-                      </span>
+                      <span className="flex items-center gap-1 ml-4">{item.client}</span>
+                      <span className="flex items-center gap-1 ml-4">{item.time}</span>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            {/* Marketplace Mini Widget */}
-            <div className="bg-white border border-border-default rounded-xl p-4">
-              <div className="flex justify-between items-center mb-3">
-                <h3 className="font-semibold flex items-center gap-2">
-                  <GridIcon className="w-4 h-4 text-accent-teal" /> Marketplace
-                </h3>
-                <a
-                  href="#"
-                  className="text-body-sm font-semibold text-[#1D163D] hover:text-text-primary flex items-center"
-                >
-                  View all <IoChevronForward />
-                </a>
+            {/* Calendar Widget */}
+            <div className="bg-white border border-border-default rounded-md p-2 sm:p-3 md:p-4 flex flex-col justify-between">
+              <div className="flex items-center gap-1 sm:gap-2 mb-2 sm:mb-4 font-medium">
+                <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-accent-teal shrink-0" />
+                <span className="text-[12px] sm:text-[14px] md:text-[16px] leading-[21.37px] tracking-[-0.02em] font-normal text-text-primary truncate">
+                  January 2026
+                </span>
               </div>
-              <div className="flex gap-4">
-                <div className="border border-border-default rounded-lg p-4 flex-1 text-center">
-                  <p className="font-semibold text-h4 mb-1">250+</p>
-                  <p className="text-helper text-text-secondary">AI Agents</p>
+              <div className="h-[1px] bg-border-default mb-2 sm:mb-4" />
+              <div className="flex items-center gap-2">
+                <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-white/50 shrink-0 text-sm">
+                  &lt;
+                </button>
+                <div className="flex-1 min-w-0">
+                  {/* Show Sun–Sat (7 days) on dashboard, 4 days when in tab */}
+                  {(() => {
+                    const allDays = [
+                      { day: 'Sun', date: '04', active: false },
+                      { day: 'Mon', date: '05', active: false },
+                      { day: 'Tue', date: '06', active: false },
+                      { day: 'Wed', date: '07', active: false },
+                      { day: 'Thu', date: '08', active: true },
+                      { day: 'Fri', date: '23', active: false },
+                      { day: 'Sat', date: '23', active: false },
+                    ];
+                    const days = inTab ? allDays.slice(2, 6) : allDays;
+                    return (
+                      <div
+                        className={`grid ${inTab ? 'grid-cols-4' : 'grid-cols-7'} gap-1 text-center`}
+                      >
+                        {days.map((d) => (
+                          <div key={d.day} className="min-w-0">
+                            <div
+                              className={`text-xs font-['Graphik'] leading-5 ${d.active ? 'text-text-primary font-semibold' : 'text-text-secondary font-normal'}`}
+                            >
+                              {d.day}
+                            </div>
+                            <div
+                              className={`text-base font-['Graphik'] leading-5 ${d.active ? 'text-text-primary font-semibold' : 'text-text-secondary font-normal'}`}
+                            >
+                              {d.date}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                  <div className="relative mt-3 h-[1px] bg-border-default">
+                    <div
+                      className={`absolute top-[-2px] ${inTab ? 'left-[87.5%]' : 'left-[64.3%]'} -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-primary to-[#D5A12E]`}
+                    />
+                  </div>
                 </div>
-                <div className="border border-border-default rounded-lg p-4 flex-1 text-center">
-                  <p className="font-semibold text-h4 mb-1">20+</p>
-                  <p className="text-helper text-text-secondary">Industries</p>
+                <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-white/50 shrink-0 text-sm">
+                  &gt;
+                </button>
+              </div>
+              <div className="mb-5" />
+              <div className="border border-primary rounded-xl px-5 py-4 flex justify-between items-center">
+                <div>
+                  <p className="text-[12px] leading-[21.37px] tracking-[-0.02em] font-normal text-text-secondary">
+                    Today's Schedule
+                  </p>
+                  <p className="text-[14px] leading-[21.37px] tracking-[-0.02em] font-normal text-text-primary">
+                    4 meetings, 2 calls
+                  </p>
+                </div>
+                <div className="text-text-secondary cursor-pointer hover:text-text-primary">
+                  <IoEyeOutline size={18} />
                 </div>
               </div>
             </div>
