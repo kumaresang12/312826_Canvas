@@ -98,7 +98,7 @@ const JourneyPage: React.FC = () => {
       const stateProjectId = (locationStateRef.current as { project_id?: string | null } | null)
         ?.project_id;
       const filesToPass = initialFilesRef.current?.length ? initialFilesRef.current : undefined;
-      const preservedState = {
+      const _preservedState = {
         sessionId: chatSessionIdParam,
         initialMessage: currentInitialMessage,
         initialFiles: filesToPass,

@@ -1,5 +1,6 @@
 import type { ChatSessionHistoryMessage } from '../api/session-api';
 import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
+
 import type { ChatMessage, MessagePart } from './sessionTypes';
 
 // -----------------------------------------------------------------------------

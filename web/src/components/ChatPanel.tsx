@@ -3,7 +3,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
-import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
 import downloadIcon from '../icons/download.svg';
@@ -22,6 +21,7 @@ import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
+import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import BrainModelMenu from './BrainModelMenu';

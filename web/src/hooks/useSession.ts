@@ -557,7 +557,7 @@ export const useSession = (): UseSessionReturn => {
           if (ev && typeof ev === 'object') {
             Object.values(ev).forEach((payload) => {
               if (payload != null && typeof payload === 'object') {
-                console.log('llm-system-event', payload);
+                console.info('llm-system-event', payload);
                 window.dispatchEvent(new CustomEvent('llm-system-event', { detail: payload }));
               }
             });

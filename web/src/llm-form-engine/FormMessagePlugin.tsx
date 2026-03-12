@@ -7,8 +7,8 @@
 
 import React from 'react';
 
-import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
+import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import { DynamicFormRenderer } from './DynamicFormRenderer';
