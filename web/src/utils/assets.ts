@@ -23,9 +23,8 @@ export function getAssetUrl(path: string): string {
   // Remove leading slash if present
   const cleanPath = path.replace(/^\/+/, '');
   // Ensure BASE_URL ends with a slash
-  const base = import.meta.env.BASE_URL.endsWith('/')
-    ? import.meta.env.BASE_URL
-    : `${import.meta.env.BASE_URL}/`;
+  const baseUrl = import.meta.env.BASE_URL || '/';
+  const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   return `${base}${cleanPath}`;
 }
 
@@ -51,8 +50,7 @@ export function getRouteUrl(routePath: string): string {
   // Remove leading slash from route path
   const cleanPath = routePath.replace(/^\/+/, '');
   // Ensure BASE_URL ends with a slash
-  const base = import.meta.env.BASE_URL.endsWith('/')
-    ? import.meta.env.BASE_URL
-    : `${import.meta.env.BASE_URL}/`;
+  const baseUrl = import.meta.env.BASE_URL || '/';
+  const base = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
   return `${base}${cleanPath}`;
 }
