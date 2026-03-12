@@ -365,7 +365,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="text-tag-label text-[#74777A] leading-[1rem] pr-[6px]">
+                  <span className="text-tag-label text-text-secondary leading-[1rem] pr-[6px]">
                     Projects
                   </span>
                   <svg
@@ -435,7 +435,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="text-tag-label text-[#74777A] leading-[1rem] pr-[6px]">
+                  <span className="text-tag-label text-text-secondary leading-[1rem] pr-[6px]">
                     Recent Sessions
                   </span>
                   <svg
