@@ -15,6 +15,7 @@ import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useConversationTitleStore } from '../stores/conversationTitleStore';
 import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { useChatSessionRuntimeStore } from '../stores/useChatSessionRuntimeStore';
+import { useTabContentStore } from '../stores/useTabContentStore';
 import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import { processStreamedJSON } from '../utils/streamDecoder';
@@ -103,25 +104,6 @@ interface UseSessionOptions {
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
-
-const CONVERSATION_TITLE_FIELD_PATTERN =
-  /<field\b[^>]*name="ConversationTitle"[^>]*value="([^"]+)"[^>]*\/?>(?:<\/field>)?/gi;
-
-
-const _extractConversationTitleValues = (chunk: string): string[] => {
-  if (!chunk) return [];
-  const titles: string[] = [];
-  for (const match of chunk.matchAll(CONVERSATION_TITLE_FIELD_PATTERN)) {
-    const title = match[1]?.trim();
-    if (title) titles.push(title);
-  }
-  return titles;
-};
-
-const _stripConversationTitleFields = (chunk: string): string => {
-  if (!chunk) return chunk;
-  return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, '');
-};
 
 /**
  * True when the history message is only the ProjectInit HIDDEN metadata (no visible content).
@@ -371,8 +353,6 @@ export const useSession = (
       abortControllerRef.current = null;
     }
   }, []);
-
-  const _getChatHistory = getChatSessionHistory;
 
   // Initialize new session (legacy path - kept for reference)
   const initializeSessionLegacy = useCallback(
@@ -703,6 +683,45 @@ export const useSession = (
 
   const resumeSession = useCallback(
     async (sessionIdParam: string) => {
+      const cachedTab = useTabContentStore.getState().contentByChatId[sessionIdParam];
+      if (cachedTab?.historyHydrated) {
+        const hydratedSession: SessionData = {
+          sessionId: sessionIdParam,
+          journeyId: cachedTab.journeyId ?? journeyId,
+          projectId: cachedTab.projectId ?? projectId,
+          title: cachedTab.title,
+          journeyStatus: cachedTab.journeyStatus ?? undefined,
+          messages: cachedTab.chatHistory ?? [],
+          canvasState:
+            sessionRef.current?.sessionId === sessionIdParam
+              ? (sessionRef.current.canvasState ?? null)
+              : null,
+        };
+
+        setSession(hydratedSession);
+        setStatus('ready');
+        setError(null);
+        lastLoadedSessionIdRef.current = sessionIdParam;
+        isFirstStreamRef.current = true;
+        firstStreamChunksRef.current = [];
+
+        useCanvasSessionStore.getState().setSessionIds({
+          projectId: hydratedSession.projectId ?? null,
+          chatId: hydratedSession.sessionId,
+          journeyId: hydratedSession.journeyId ?? null,
+          journeyIds: locationState?.journey_ids ?? [],
+        });
+
+        storeActiveSession({
+          sessionId: hydratedSession.sessionId,
+          journeyId: hydratedSession.journeyId,
+          projectId: hydratedSession.projectId,
+          timestamp: Date.now(),
+        });
+        storeSessionData(hydratedSession.sessionId, hydratedSession);
+        return;
+      }
+
       await runResumeSession(initResumeCtx, {
         sessionIdParam,
         journeyId,
@@ -731,6 +750,29 @@ export const useSession = (
       journeyId: session.journeyId ?? null,
     });
   }, [session?.sessionId, session?.projectId, session?.journeyId, isPrimarySession]);
+
+  // Keep per-tab chat cache hydrated in Zustand so tab switches can restore without API calls.
+  useEffect(() => {
+    if (!session?.sessionId) return;
+
+    const tabContent = useTabContentStore.getState();
+    tabContent.ensureTabContent(session.sessionId);
+    tabContent.setChatHistory(session.sessionId, session.messages ?? []);
+    tabContent.setSessionSnapshot(session.sessionId, {
+      projectId: session.projectId ?? null,
+      journeyId: session.journeyId ?? null,
+      title: session.title ?? null,
+      journeyStatus: session.journeyStatus ?? null,
+      historyHydrated: true,
+    });
+  }, [
+    session?.sessionId,
+    session?.messages,
+    session?.projectId,
+    session?.journeyId,
+    session?.title,
+    session?.journeyStatus,
+  ]);
 
   // Mirror stream runtime per chat so tab switches can restore loader/stream counters by chatSessionId.
   useEffect(() => {

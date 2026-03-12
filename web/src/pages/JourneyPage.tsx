@@ -2,7 +2,7 @@ import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useCreateChatSession, useGetChatSessionById } from '../api/session-api';
+import { useCreateChatSession } from '../api/session-api';
 import AppShell from '../components/AppShell';
 import { ROUTE_PATHS } from '../router/routes';
 
@@ -20,7 +20,6 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
-  const getChatSessionById = useGetChatSessionById();
 
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
   const [playgroundChatSessions, setPlaygroundChatSessions] = useState<string[]>([]);
@@ -29,7 +28,6 @@ const JourneyPage: React.FC = () => {
 
   const locationStateRef = useRef(location.state);
   const createChatSessionRef = useRef(createChatSession);
-  const getChatSessionByIdRef = useRef(getChatSessionById);
   const navigateRef = useRef(navigate);
   const initInFlightRef = useRef(false);
   const initKeyRef = useRef<string | null>(null);
@@ -42,10 +40,6 @@ const JourneyPage: React.FC = () => {
   useEffect(() => {
     createChatSessionRef.current = createChatSession;
   }, [createChatSession]);
-
-  useEffect(() => {
-    getChatSessionByIdRef.current = getChatSessionById;
-  }, [getChatSessionById]);
 
   useEffect(() => {
     navigateRef.current = navigate;
@@ -152,9 +146,7 @@ const JourneyPage: React.FC = () => {
       try {
         let resolvedSessionId = requestedSessionId || createdSessionIdRef.current;
 
-        if (requestedSessionId) {
-          await getChatSessionByIdRef.current(requestedSessionId);
-        } else if (!resolvedSessionId) {
+        if (!resolvedSessionId) {
           const created = await createChatSessionRef.current();
           resolvedSessionId = created.chat_id;
           createdSessionIdRef.current = resolvedSessionId;

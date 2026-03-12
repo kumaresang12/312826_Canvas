@@ -12,10 +12,26 @@ export type PersistedMetadataValuesByInstance = Record<
 export interface TabContentState {
   chatSessionId: string;
   projectId: string | null;
+  journeyId: string | null;
+  title: string | null;
+  journeyStatus: string | null;
+  /** True after chat history for this tab has been loaded at least once (API or local bootstrap). */
+  historyHydrated: boolean;
+  /** True after journey draft for this tab has been loaded or explicitly restored from cache. */
+  draftHydrated: boolean;
   canvasDocument: StrategyFlowDocument | null;
   chatHistory: ChatMessage[];
   metadataFormValues: PersistedMetadataValuesByInstance;
   updatedAt: number;
+}
+
+export interface TabSessionSnapshot {
+  projectId?: string | null;
+  journeyId?: string | null;
+  title?: string | null;
+  journeyStatus?: string | null;
+  historyHydrated?: boolean;
+  draftHydrated?: boolean;
 }
 
 interface TabContentStore {
@@ -26,6 +42,8 @@ interface TabContentStore {
   getCanvasDocument: (chatSessionId: string) => StrategyFlowDocument | null;
   setChatHistory: (chatSessionId: string, chatHistory: ChatMessage[]) => void;
   getChatHistory: (chatSessionId: string) => ChatMessage[];
+  setSessionSnapshot: (chatSessionId: string, snapshot: TabSessionSnapshot) => void;
+  getSessionSnapshot: (chatSessionId: string) => TabSessionSnapshot | null;
   setMetadataFormValues: (
     chatSessionId: string,
     metadataFormValues: PersistedMetadataValuesByInstance
@@ -36,6 +54,11 @@ interface TabContentStore {
 const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   chatSessionId,
   projectId: null,
+  journeyId: null,
+  title: null,
+  journeyStatus: null,
+  historyHydrated: false,
+  draftHydrated: false,
   canvasDocument: null,
   chatHistory: [],
   metadataFormValues: {},
@@ -75,6 +98,7 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
           [chatSessionId]: {
             ...existing,
             canvasDocument,
+            draftHydrated: existing.draftHydrated || canvasDocument !== null,
             updatedAt: Date.now(),
           },
         },
@@ -102,6 +126,49 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
   },
 
   getChatHistory: (chatSessionId) => get().contentByChatId[chatSessionId]?.chatHistory ?? [],
+
+  setSessionSnapshot: (chatSessionId, snapshot) => {
+    set((state) => {
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: {
+            ...existing,
+            projectId: snapshot.projectId !== undefined ? snapshot.projectId : existing.projectId,
+            journeyId: snapshot.journeyId !== undefined ? snapshot.journeyId : existing.journeyId,
+            title: snapshot.title !== undefined ? snapshot.title : existing.title,
+            journeyStatus:
+              snapshot.journeyStatus !== undefined
+                ? snapshot.journeyStatus
+                : existing.journeyStatus,
+            historyHydrated:
+              snapshot.historyHydrated !== undefined
+                ? snapshot.historyHydrated
+                : existing.historyHydrated,
+            draftHydrated:
+              snapshot.draftHydrated !== undefined
+                ? snapshot.draftHydrated
+                : existing.draftHydrated,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  getSessionSnapshot: (chatSessionId) => {
+    const existing = get().contentByChatId[chatSessionId];
+    if (!existing) return null;
+    return {
+      projectId: existing.projectId,
+      journeyId: existing.journeyId,
+      title: existing.title,
+      journeyStatus: existing.journeyStatus,
+      historyHydrated: existing.historyHydrated,
+      draftHydrated: existing.draftHydrated,
+    };
+  },
 
   setMetadataFormValues: (chatSessionId, metadataFormValues) => {
     set((state) => {
