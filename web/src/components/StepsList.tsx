@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { useProjects } from '../contexts/ProjectsContext';
 import { useRightPanel, useStrategyFlowStore } from '../stores';
 import dataflowIcon from '../icons/dataflow-01.svg';
@@ -40,6 +41,7 @@ const StepsList: FC<StepsListProps> = ({
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
   const { hasCreatedProject } = useProjects();
+  const postCustomMessage = usePostCustomMessage();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
 
@@ -230,6 +232,9 @@ const StepsList: FC<StepsListProps> = ({
           },
         })
       );
+      // Call custom API so message is stored in conversation history; do not add to chat UI (grey bubble only)
+      const customMessage = `Assigned ${assignedAgentName} to step "${stepName}"`;
+      void postCustomMessage(customMessage, { addToChat: false });
     }
 
     setContentProps?.(undefined);
@@ -241,6 +246,7 @@ const StepsList: FC<StepsListProps> = ({
     pendingMappedAgent,
     updateDocument,
     setContentProps,
+    postCustomMessage,
   ]);
 
   const handleMapAgentFromMarketplace = useCallback((agent: StrategyFlowStep['agent']) => {

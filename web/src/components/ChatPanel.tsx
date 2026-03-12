@@ -1,10 +1,10 @@
 import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { API_BASE_URL } from '../api/session-api';
+import { API_BASE_URL, useGetPresignedArtifactUrl } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
-import type { ChatMessage } from '../hooks/useSession';
+import type { ChatMessage, FileUploadItem } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
 import downloadIcon from '../icons/download.svg';
 import fileIcon from '../icons/file.svg';
@@ -33,6 +33,154 @@ const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Plan', label: 'Plan', value: 'Plan' },
   { id: 'Ask', label: 'Ask', value: 'Ask' },
 ];
+
+function getFileTypeLabel(ext: string): string {
+  const lower = ext.toLowerCase();
+  if (['pdf'].includes(lower)) return 'PDF';
+  if (['doc', 'docx'].includes(lower)) return 'Word';
+  if (['xls', 'xlsx'].includes(lower)) return 'Excel';
+  if (['ppt', 'pptx'].includes(lower)) return 'PowerPoint';
+  return ext ? ext.toUpperCase() : 'File';
+}
+
+/** Trigger force-download from a URL (fetch → blob → object URL) so file downloads to PC instead of opening in new tab */
+async function forceDownloadFromUrl(url: string, fileName: string): Promise<void> {
+  const res = await fetch(url, { mode: 'cors' });
+  if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+  const blob = await res.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = window.document.createElement('a');
+  a.href = blobUrl;
+  a.download = fileName;
+  a.rel = 'noopener noreferrer';
+  window.document.body.appendChild(a);
+  a.click();
+  window.document.body.removeChild(a);
+  URL.revokeObjectURL(blobUrl);
+}
+
+/** Single file bubble with download: direct URL or MinIO presigned-url on demand */
+const FileBubbleWithDownload: React.FC<{
+  file: FileUploadItem;
+  chatSessionId?: string;
+  projectId?: string;
+}> = ({ file: f, chatSessionId, projectId }) => {
+  const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
+  const [downloading, setDownloading] = useState(false);
+  const hasAutoDownloadedRef = React.useRef(false);
+
+  const hasDirectDownload = Boolean(f.downloadUrl);
+  const hasMinioDownload =
+    Boolean(f.minioBucketName && f.documentPath && chatSessionId);
+
+  const runMinioDownload = useCallback(async () => {
+    if (!chatSessionId || !f.minioBucketName || !f.documentPath) return;
+    setDownloading(true);
+    try {
+      const { presigned_url } = await getPresignedArtifactUrl({
+        chat_id: chatSessionId,
+        bucket_name: f.minioBucketName,
+        document_path: f.documentPath,
+        ...(projectId ? { project_id: projectId } : {}),
+      });
+      await forceDownloadFromUrl(presigned_url, f.fileName);
+    } catch (err) {
+      console.warn('[FileBubbleWithDownload] Download failed:', err);
+    } finally {
+      setDownloading(false);
+    }
+  }, [chatSessionId, projectId, f.minioBucketName, f.documentPath, f.fileName, getPresignedArtifactUrl]);
+
+  const handleMinioDownload = useCallback(() => {
+    void runMinioDownload();
+  }, [runMinioDownload]);
+
+  // When history document tile is displayed, auto force-download once (no manual click)
+  React.useEffect(() => {
+    if (!hasMinioDownload || hasAutoDownloadedRef.current) return;
+    hasAutoDownloadedRef.current = true;
+    void runMinioDownload();
+  }, [hasMinioDownload, runMinioDownload]);
+
+  return (
+    <div className="fileBubble" key={`${f.fileName}`}>
+      <img
+        className="fileBubble__icon"
+        src={fileIcon}
+        alt=""
+        width={24}
+        height={24}
+        aria-hidden
+      />
+      <div className="fileBubble__meta">
+        <span className="fileBubble__name">{f.fileName}</span>
+        {f.uploading ? (
+          <span className="fileBubble__status">Capturing...</span>
+        ) : (
+          <span className="fileBubble__type">
+            {getFileTypeLabel(f.fileName.split('.').pop() || '')}
+          </span>
+        )}
+      </div>
+      {hasDirectDownload && (
+        <button
+          type="button"
+          className="fileBubble__download"
+          aria-label={`Download ${f.fileName}`}
+          onClick={async (e) => {
+            e.stopPropagation();
+            if (f.downloadUrl) {
+              try {
+                await forceDownloadFromUrl(f.downloadUrl, f.fileName);
+              } catch (err) {
+                window.open(f.downloadUrl, '_blank', 'noopener,noreferrer');
+              }
+            }
+          }}
+        >
+          <img
+            src={downloadIcon}
+            alt=""
+            width={18}
+            height={18}
+            aria-hidden
+          />
+        </button>
+      )}
+      {hasMinioDownload && !hasDirectDownload && (
+        <button
+          type="button"
+          className="fileBubble__download"
+          aria-label={`Download ${f.fileName}`}
+          disabled={downloading}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleMinioDownload();
+          }}
+        >
+          {downloading ? (
+            <img
+              src={loaderIcon}
+              alt=""
+              width={18}
+              height={18}
+              aria-hidden
+              className="spin"
+            />
+          ) : (
+            <img
+              src={downloadIcon}
+              alt=""
+              width={18}
+              height={18}
+              aria-hidden
+            />
+          )}
+        </button>
+      )}
+    </div>
+  );
+};
 
 interface ChatPanelProps {
   messages: ChatMessage[];
@@ -519,15 +667,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return true;
   };
 
-  const getFileTypeLabel = (extOrMime: string) => {
-    if (!extOrMime) return 'File';
-    const lower = extOrMime.toLowerCase();
-    if (lower === 'pdf') return 'PDF';
-    if (['xlsx', 'xls'].includes(lower)) return 'Excel';
-    if (lower === 'csv') return 'CSV';
-    return lower.toUpperCase();
-  };
-
   const handleDownloadPPT = useCallback(
     async (url: string, fileName: string, messageId: string) => {
       setDownloadingPptMessageId(messageId);
@@ -547,7 +686,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
         const blob = await res.blob();
         const blobUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
+        const a = window.document.createElement('a');
         a.href = blobUrl;
         a.download = fileName.endsWith('.pptx')
           ? fileName
@@ -623,44 +762,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {hasFileUploads && (
             <div className="fileBubbles">
               {fileUploads.map((f, i) => (
-                <div className="fileBubble" key={`${f.fileName}-${i}`}>
-                  <img
-                    className="fileBubble__icon"
-                    src={fileIcon}
-                    alt=""
-                    width={24}
-                    height={24}
-                    aria-hidden
-                  />
-                  <div className="fileBubble__meta">
-                    <span className="fileBubble__name">{f.fileName}</span>
-                    {f.uploading ? (
-                      <span className="fileBubble__status">Capturing...</span>
-                    ) : (
-                      <span className="fileBubble__type">
-                        {getFileTypeLabel(f.fileName.split('.').pop() || '')}
-                      </span>
-                    )}
-                  </div>
-                  {f.downloadUrl && (
-                    <a
-                      href={f.downloadUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="fileBubble__download"
-                      aria-label={`Download ${f.fileName}`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <img
-                        src={downloadIcon}
-                        alt=""
-                        width={18}
-                        height={18}
-                        aria-hidden
-                      />
-                    </a>
-                  )}
-                </div>
+                <FileBubbleWithDownload
+                  key={`${f.fileName}-${i}`}
+                  file={f}
+                  chatSessionId={chatSessionId}
+                  projectId={projectId}
+                />
               ))}
             </div>
           )}
