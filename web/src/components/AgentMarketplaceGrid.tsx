@@ -759,7 +759,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto bg-bg-default px-spacing-lg py-spacing-lg">
-          {agentsLoading ? (
+          {agentsLoading && marketplaceAgentsData.length === 0 ? (
             <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
               Loading marketplace agents...
             </div>
@@ -881,7 +881,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
       </div>
 
       <div className="flex-1 overflow-y-auto px-spacing-md py-spacing-md min-h-0">
-        {agentsLoading ? (
+        {agentsLoading && marketplaceAgentsData.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
             Loading marketplace agents...
           </div>

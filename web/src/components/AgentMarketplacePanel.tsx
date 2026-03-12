@@ -1068,7 +1068,7 @@ const AgentMarketplacePanel: FC<{
             <div className="pl-0 pr-spacing-md py-spacing-md">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Installed Agent</h3>
               <div className="space-y-spacing-sm">
-                {agentsLoading ? (
+                {agentsLoading && marketplaceAgentsData.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
                     Loading marketplace agents...
                   </div>
@@ -1098,7 +1098,7 @@ const AgentMarketplacePanel: FC<{
             <div className="pl-0 pr-spacing-md py-spacing-md border-t border-border-muted">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Recommended Agents</h3>
               <div className="space-y-spacing-sm">
-                {agentsLoading ? (
+                {agentsLoading && marketplaceAgentsData.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
                     Loading marketplace agents...
                   </div>
@@ -1138,7 +1138,7 @@ const AgentMarketplacePanel: FC<{
               onTabChange={setActiveDetailTab}
               onInstall={() => handleInstall(selectedAgent.id)}
               onUninstall={() => handleUninstall(selectedAgent.id)}
-              isLoading={agentsLoading}
+              isLoading={agentsLoading && marketplaceAgentsData.length === 0}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-text-secondary">
