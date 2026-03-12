@@ -85,15 +85,13 @@ const ProgressRing: React.FC<{ value: number; className?: string }> = ({
   const dashOffset = circumference - (safeValue / 100) * circumference;
 
   return (
-    <div
-      className={`relative flex-shrink-0 ${className}`}
-      style={{ minWidth: 40, minHeight: 40, maxWidth: 40, maxHeight: 40 }}
-    >
+    <div className={`relative flex-shrink-0 w-10 h-10 ${className}`}>
       <svg
         viewBox="0 0 40 40"
         width="40"
         height="40"
-        style={{ width: '100%', height: '100%', transform: 'rotate(-90deg)' }}
+        className="w-full h-full"
+        style={{ transform: 'rotate(-90deg)' }}
       >
         <circle
           cx="20"
@@ -108,7 +106,7 @@ const ProgressRing: React.FC<{ value: number; className?: string }> = ({
           cy="20"
           r={radius}
           fill="none"
-          stroke="var(--color-brand-teal)"
+          stroke="var(--color-primary)"
           strokeWidth="3"
           strokeLinecap="round"
           strokeDasharray={circumference}
@@ -164,11 +162,11 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
         {/* Row 1: Action Pending + Calendar — same height */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 md:gap-3 shrink-0">
           {/* Action Pending Banner — no outer border */}
-          <div className="lg:col-span-2 bg-gradient-to-r from-transparent to-[#F3FAFDF5] rounded-lg px-0 py-0 md:px-5 md:py-0 border border-primary flex items-center justify-between gap-4 overflow-hidden relative">
+          <div className="lg:col-span-2 bg-gradient-to-r from-transparent to-primary/10 rounded-lg px-0 py-0 md:px-5 md:py-0 border border-primary flex items-center justify-between gap-4 overflow-hidden relative">
             {/* Top gradient glow line */}
             <div
               aria-hidden="true"
-              className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-1 opacity-40 bg-gradient-to-r from-white via-orange-400 to-white border border-teal-400 blur-sm pointer-events-none"
+              className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-1 opacity-40 bg-gradient-to-r from-bg-default via-accent-gold to-bg-default border border-primary blur-sm pointer-events-none"
             />
             {/* Left: Text content */}
             <div className="flex-1 min-w-0 py-2">
@@ -198,7 +196,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                   Please start completing the next steps.
                 </div>
                 <div className="mt-4">
-                  <button className="bg-primary hover:bg-primary-hover text-white h-[32px] px-[16px] rounded-md flex items-center gap-[6px] font-medium transition-colors text-[12px] leading-[16px]">
+                  <button className="bg-primary hover:bg-primary-hover text-text-inverse h-8 px-4 rounded-md flex items-center gap-1.5 font-medium transition-colors text-helper">
                     Go To Project &gt;
                   </button>
                 </div>
@@ -216,14 +214,14 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
               <img src={DashboardIcon} alt="" />
               <div className="inline-flex justify-start items-center gap-1 mb-4">
                 <div className="w-5 h-[3.04px] bg-primary rounded-[759.24px]" />
-                <div className="w-1.5 h-[3.04px] opacity-20 bg-zinc-500 rounded-[759.24px]" />
-                <div className="w-1.5 h-[3.04px] opacity-20 bg-zinc-500 rounded-[759.24px]" />
+                <div className="w-1.5 h-[3.04px] opacity-20 bg-text-secondary rounded-[759.24px]" />
+                <div className="w-1.5 h-[3.04px] opacity-20 bg-text-secondary rounded-[759.24px]" />
               </div>
             </div>
           </div>
 
           {/* Marketplace Mini Widget */}
-          <div className="bg-white border border-border-default rounded-xl p-4">
+          <div className="bg-bg-default border border-border-default rounded-xl p-4">
             <div className="flex justify-between items-center mb-3">
               <h3 className="font-semibold flex items-center gap-2">
                 <GridIcon className="w-4 h-4 text-accent-teal" /> Marketplace
@@ -274,7 +272,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                   $24M <span className="text-body-md text-text-secondary font-normal">/ $40M</span>
                 </p>
                 <div className="border-t border-border-default my-5" />
-                <div className="flex items-center text-black text-body-sm font-medium gap-1 ml-4">
+                <div className="flex items-center text-text-primary text-body-sm font-medium gap-1 ml-4">
                   +12%
                 </div>
               </div>
@@ -286,7 +284,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                   18 <span className="text-body-md text-text-secondary font-normal">/ 25</span>
                 </p>
                 <div className="border-t border-border-default my-5" />
-                <div className="flex items-center text-black text-body-sm font-medium gap-1 ml-4">
+                <div className="flex items-center text-text-primary text-body-sm font-medium gap-1 ml-4">
                   +8%
                 </div>
               </div>
@@ -298,7 +296,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                   68% <span className="text-body-md text-text-secondary font-normal">/ 75%</span>
                 </p>
                 <div className="border-t border-border-default my-5" />
-                <div className="flex items-center text-black text-body-sm font-medium gap-1 ml-4">
+                <div className="flex items-center text-text-primary text-body-sm font-medium gap-1 ml-4">
                   -3%
                 </div>
               </div>
@@ -310,7 +308,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                   $8M <span className="text-body-md text-text-secondary font-normal">/ $10M</span>
                 </p>
                 <div className="border-t border-border-default my-5" />
-                <div className="flex items-center text-black text-body-sm font-medium gap-1 ml-4">
+                <div className="flex items-center text-text-primary text-body-sm font-medium gap-1 ml-4">
                   +15%
                 </div>
               </div>
@@ -323,8 +321,8 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold flex items-center gap-2 ml-4">
                     Active Opportunities{' '}
-                    <span className="opacity-30 bg-zinc-200 rounded-full px-2 py-0.5 inline-flex items-center justify-center">
-                      <span className="text-text-secondary text-[10px] font-normal font-['Graphik'] leading-5">
+                    <span className="opacity-30 bg-bg-muted rounded-full px-2 py-0.5 inline-flex items-center justify-center">
+                      <span className="text-text-primary text-helper font-normal font-['Graphik'] leading-5">
                         07
                       </span>
                     </span>
@@ -334,7 +332,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                     className="text-text-primary text-xs font-medium font-['Graphik'] flex items-center gap-1"
                   >
                     View all
-                    <img src={ChevronRightSmallIcon} alt="" className="w-[6px] h-[10px]" />
+                    <img src={ChevronRightSmallIcon} alt="" className="w-1.5 h-2.5" />
                   </a>
                 </div>
                 <div className="flex flex-col gap-1 flex-1 justify-evenly">
@@ -404,8 +402,8 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="font-semibold flex items-center gap-2">
                     <CheckCircleIcon className="w-4 h-4 text-accent-teal" /> Key Tasks{' '}
-                    <span className="opacity-30 bg-zinc-200 rounded-full px-2 py-0.5 inline-flex items-center justify-center">
-                      <span className="text-text-secondary text-[10px] font-normal font-['Graphik'] leading-5">
+                    <span className="opacity-30 bg-bg-muted rounded-full px-2 py-0.5 inline-flex items-center justify-center">
+                      <span className="text-text-primary text-helper font-normal font-['Graphik'] leading-5">
                         09
                       </span>
                     </span>
@@ -415,7 +413,7 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                     className="text-text-primary text-xs font-medium font-['Graphik'] flex items-center gap-1"
                   >
                     View all
-                    <img src={ChevronRightSmallIcon} alt="" className="w-[6px] h-[10px]" />
+                    <img src={ChevronRightSmallIcon} alt="" className="w-1.5 h-2.5" />
                   </a>
                 </div>
                 <div className="flex flex-col gap-1 flex-1 justify-evenly">
@@ -559,13 +557,13 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
             <div className="bg-bg-default border border-border-default rounded-md p-2 sm:p-3 md:p-4 flex flex-col justify-between">
               <div className="flex items-center gap-1 sm:gap-2 mb-2 sm:mb-4 font-medium">
                 <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-accent-teal shrink-0" />
-                <span className="text-[12px] sm:text-[14px] md:text-[16px] leading-[21.37px] tracking-[-0.02em] font-normal text-text-primary truncate">
+                <span className="text-helper sm:text-body-sm md:text-body-md font-normal text-text-primary truncate">
                   January 2026
                 </span>
               </div>
               <div className="h-[1px] bg-border-default mb-2 sm:mb-4" />
               <div className="flex items-center gap-2">
-                <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-white/50 shrink-0 text-sm">
+                <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-bg-hover shrink-0 text-sm">
                   &lt;
                 </button>
                 <div className="flex-1 min-w-0">
@@ -604,23 +602,19 @@ export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTa
                   })()}
                   <div className="relative mt-3 h-[1px] bg-border-default">
                     <div
-                      className={`absolute top-[-2px] ${inTab ? 'left-[87.5%]' : 'left-[64.3%]'} -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-primary to-[#D5A12E]`}
+                      className={`absolute top-[-2px] ${inTab ? 'left-[87.5%]' : 'left-[64.3%]'} -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-primary to-accent-gold-dark`}
                     />
                   </div>
                 </div>
-                <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-white/50 shrink-0 text-sm">
+                <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-bg-hover shrink-0 text-sm">
                   &gt;
                 </button>
               </div>
               <div className="mb-5" />
               <div className="border border-primary rounded-xl px-5 py-4 flex justify-between items-center">
                 <div>
-                  <p className="text-[12px] leading-[21.37px] tracking-[-0.02em] font-normal text-text-secondary">
-                    Today's Schedule
-                  </p>
-                  <p className="text-[14px] leading-[21.37px] tracking-[-0.02em] font-normal text-text-primary">
-                    4 meetings, 2 calls
-                  </p>
+                  <p className="text-helper font-normal text-text-secondary">Today's Schedule</p>
+                  <p className="text-body-sm font-normal text-text-primary">4 meetings, 2 calls</p>
                 </div>
                 <div className="text-text-secondary cursor-pointer hover:text-text-primary">
                   <IoEyeOutline size={18} />

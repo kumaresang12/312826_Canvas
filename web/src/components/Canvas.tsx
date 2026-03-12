@@ -122,6 +122,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
   const closingActiveChatSessionIdRef = useRef<string | null>(null);
+  const lastActiveChatSessionIdRef = useRef<string | undefined>(activeChatSessionId);
   const isRestoringStepPanelRef = useRef(false);
   const lastRestoredStepPanelChatRef = useRef<string | undefined>(undefined);
   const dragStartRef = useRef<
@@ -129,6 +130,7 @@ const Canvas: React.FC<CanvasProps> = ({
     | { panel: 'step'; y: number; heightVh: number }
     | null
   >(null);
+  const docTabsRef = useRef(docTabs);
   const { document: journeyDocument } = useStrategyFlowStore();
   const ensureTabMetadata = useTabMetadataStore(
     (state: TabMetadataStore) => state.ensureTabMetadata
@@ -240,8 +242,22 @@ const Canvas: React.FC<CanvasProps> = ({
     });
   }, [defaultTitle, activeChatSessionId]);
 
+  // Keep docTabsRef in sync with docTabs state for use in event listeners
   useEffect(() => {
-    if (!activeChatSessionId) return;
+    docTabsRef.current = docTabs;
+  }, [docTabs]);
+
+  useEffect(() => {
+    if (!activeChatSessionId) {
+      lastActiveChatSessionIdRef.current = undefined;
+      return;
+    }
+
+    const didActiveChatChange = lastActiveChatSessionIdRef.current !== activeChatSessionId;
+    lastActiveChatSessionIdRef.current = activeChatSessionId;
+    const currentActiveTab = docTabs.find((tab) => tab.id === activeDocTabId);
+    const isSpecialTabActive =
+      currentActiveTab !== undefined && currentActiveTab.chatSessionId === undefined;
 
     // Clear close-transition guard once parent active chat has switched away.
     if (
@@ -290,6 +306,9 @@ const Canvas: React.FC<CanvasProps> = ({
 
     const existingTab = docTabs.find((tab) => tab.chatSessionId === activeChatSessionId);
     if (existingTab) {
+      if (!didActiveChatChange && isSpecialTabActive) {
+        return;
+      }
       if (activeDocTabId !== existingTab.id) {
         setActiveDocTabId(existingTab.id);
       }
@@ -848,7 +867,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const tabId = customEvent.detail.tabId;
 
       // Check if marketplace tab already exists
-      const existingMarketplaceTab = docTabs.find((tab) => tab.isMarketplace);
+      const existingMarketplaceTab = docTabsRef.current.find((tab) => tab.isMarketplace);
       if (existingMarketplaceTab) {
         setActiveDocTabId(existingMarketplaceTab.id);
         return;
@@ -862,7 +881,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const tabId = customEvent.detail.tabId;
 
       // Check if dashboard tab already exists
-      const existingDashboardTab = docTabs.find((tab) => tab.isDashboard);
+      const existingDashboardTab = docTabsRef.current.find((tab) => tab.isDashboard);
       if (existingDashboardTab) {
         setActiveDocTabId(existingDashboardTab.id);
         return;
@@ -877,7 +896,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const tabId = customEvent.detail.tabId;
 
       // Check if collections tab already exists
-      const existingCollectionsTab = docTabs.find((tab) => tab.isCollections);
+      const existingCollectionsTab = docTabsRef.current.find((tab) => tab.isCollections);
       if (existingCollectionsTab) {
         setActiveDocTabId(existingCollectionsTab.id);
         return;
@@ -891,7 +910,7 @@ const Canvas: React.FC<CanvasProps> = ({
       const tabId = customEvent.detail.tabId;
 
       // Check if worklist tab already exists
-      const existingWorklistTab = docTabs.find((tab) => tab.isWorklist);
+      const existingWorklistTab = docTabsRef.current.find((tab) => tab.isWorklist);
       if (existingWorklistTab) {
         setActiveDocTabId(existingWorklistTab.id);
         return;
@@ -911,7 +930,7 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener('open-collections', handleOpenCollections);
       window.removeEventListener('open-worklist', handleWorklist);
     };
-  }, [docTabs]);
+  }, []);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const isMarketplaceActive = activeTab?.isMarketplace === true;
