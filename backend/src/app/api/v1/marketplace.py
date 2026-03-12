@@ -8,7 +8,6 @@ from app.api.exceptions import ExternalServiceError
 
 from app.core.security import extract_tenant_and_user
 from app.services.marketplace_service import get_marketplace_access_token, get_list_tools, get_marketplace_agents
-from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 

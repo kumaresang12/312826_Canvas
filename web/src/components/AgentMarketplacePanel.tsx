@@ -14,6 +14,7 @@ import {
 import { LuUsers } from 'react-icons/lu';
 
 import { useGetMarketplaceAgents } from '../api/session-api';
+import { DUMMY_PANEL_SIMILAR_AGENTS } from '../mocks/marketplaceFixtures';
 import {
   useMarketplaceAgentsStore,
   type MarketplaceConfigureItem as ConfigureItem,
@@ -105,10 +106,12 @@ const normalizeRating = (value: number | undefined, fallback: number): number =>
 
 const normalizeUserCount = (value: number | undefined): number => {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return Math.max(0, Math.round(value));
+    // return Math.max(0, Math.round(value));
+    return 15419; // Temporarily return 15419 for all agents until user count data is available from the backend
   }
 
-  return 15410; // Default to 15410 users if not provided
+  // return 0;
+  return 15419; // Temporarily return 15419 for all agents until user count data is available from the backend
 };
 
 const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgent[] =>
@@ -135,7 +138,7 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
         name,
         description: normalizedDescription,
         category: agent.category?.trim() || normalizeCategory(tags),
-        rating: normalizeRating(agent.rating, 0),
+        rating: normalizeRating(agent.rating, 4.8), // Temporarily default to 4.8 for all agents until rating data is available from the backend
         userCount: normalizeUserCount(agent.userCount),
         price: agent.cost?.trim() || 'FREE',
         isInstalled: status === 'installed',
@@ -159,169 +162,11 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       };
     });
 
-const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = [
-  {
-    id: 'dummy-outage-detection-response-agent',
-    serialNumber: 10001,
-    name: 'Dummy Similar Agent',
-    description:
-      'Automatically detect, classify, and prioritize outages using smart meter data and weather feeds.',
-    category: 'HR',
-    rating: 4.8,
-    userCount: 28400,
-    price: '$38 per month',
-    isInstalled: false,
-    similarAgents: [],
-    details: {
-      stepName: 'Outage Detection & Response Agent',
-      description:
-        'Automatically detect, classify, and prioritize outages using smart meter data and weather feeds.',
-      about:
-        'Enterprise-grade outage response agent for faster triage and restoration coordination.',
-      capabilities: ['Real-time Monitoring', 'Predictive Analytics', 'SCADA Integration'],
-      useCases: ['Outage classification', 'Priority restoration planning'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '1.2s' },
-        { label: 'Reliability', value: '98.8%' },
-      ],
-      integrations: ['SCADA', 'OMS', 'Weather API'],
-      tags: ['scada', 'oms'],
-      configureInputs: [],
-      configureOutputs: [],
-      provider: 'Google',
-      model: 'Gemini',
-    },
-  },
-  {
-    id: 'dummy-load-forecasting-copilot',
-    serialNumber: 10002,
-    name: 'Load Forecasting Copilot',
-    description:
-      'Generate 24-hour and seasonal load forecasts using historical demand, temperature, and event data.',
-    category: 'Sales',
-    rating: 4.7,
-    userCount: 15200,
-    price: '$25 per month',
-    isInstalled: false,
-    similarAgents: [],
-    details: {
-      stepName: 'Load Forecasting Copilot',
-      description:
-        'Generate 24-hour and seasonal load forecasts using historical demand, temperature, and event data.',
-      about: 'Forecast assistant for better grid balancing and peak preparedness.',
-      capabilities: ['Predictive Analytics', 'Demand Forecasting', 'Weather-Aware Modeling'],
-      useCases: ['Day-ahead planning', 'Seasonal demand outlook'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '1.8s' },
-        { label: 'Reliability', value: '98.6%' },
-      ],
-      integrations: ['EMS', 'Weather API'],
-      tags: ['ems', 'weather'],
-      configureInputs: [],
-      configureOutputs: [],
-      provider: 'Accenture',
-      model: 'GPT-4o',
-    },
-  },
-  {
-    id: 'dummy-distribution-fault-locator',
-    serialNumber: 10003,
-    name: 'Distribution Fault Locator',
-    description:
-      'Pinpoint fault locations on distribution feeders using impedance analysis and sensor telemetry.',
-    category: 'Finance',
-    rating: 4.6,
-    userCount: 11800,
-    price: '$22 per month',
-    isInstalled: false,
-    similarAgents: [],
-    details: {
-      stepName: 'Distribution Fault Locator',
-      description:
-        'Pinpoint fault locations on distribution feeders using impedance analysis and sensor telemetry.',
-      about: 'Speeds up field dispatch by narrowing likely fault locations in near real-time.',
-      capabilities: ['Fault Analytics', 'Telemetry Correlation', 'Grid Event Detection'],
-      useCases: ['Feeder fault localization', 'Dispatch prioritization'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '2.4s' },
-        { label: 'Reliability', value: '98.4%' },
-      ],
-      integrations: ['SCADA', 'GIS'],
-      tags: ['scada', 'gis'],
-      configureInputs: [],
-      configureOutputs: [],
-      provider: 'Microsoft',
-      model: 'Claude 3.5',
-    },
-  },
-  {
-    id: 'dummy-customer-billing-inquiry-agent',
-    serialNumber: 10004,
-    name: 'Customer Billing Inquiry Agent',
-    description:
-      'Resolve billing questions, payment arrangements, and account disputes with intelligent case routing.',
-    category: 'HR',
-    rating: 4.9,
-    userCount: 42300,
-    price: '$52 per month',
-    isInstalled: false,
-    similarAgents: [],
-    details: {
-      stepName: 'Customer Billing Inquiry Agent',
-      description:
-        'Resolve billing questions, payment arrangements, and account disputes with intelligent case routing.',
-      about: 'Improves customer issue resolution with guided workflows and context-aware routing.',
-      capabilities: ['Case Routing', 'Sentiment Analysis', 'NLP'],
-      useCases: ['Billing inquiry handling', 'Dispute management'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '3.0s' },
-        { label: 'Reliability', value: '98.8%' },
-      ],
-      integrations: ['CIS', 'IVR', 'Salesforce'],
-      tags: ['cis', 'ivr'],
-      configureInputs: [],
-      configureOutputs: [],
-      provider: 'AWS',
-      model: 'Bedrock',
-    },
-  },
-  {
-    id: 'dummy-outage-communication-bot',
-    serialNumber: 10005,
-    name: 'Outage Communication Bot',
-    description:
-      'Send proactive ETR updates, restoration notifications, and safety alerts to affected customers.',
-    category: 'Sales',
-    rating: 4.7,
-    userCount: 35600,
-    price: '$46 per month',
-    isInstalled: false,
-    similarAgents: [],
-    details: {
-      stepName: 'Outage Communication Bot',
-      description:
-        'Send proactive ETR updates, restoration notifications, and safety alerts to affected customers.',
-      about: 'Automates timely outage communication across channels to reduce call volume.',
-      capabilities: ['Multi-channel Notifications', 'Customer Segmentation', 'Status Broadcasting'],
-      useCases: ['Proactive outage messaging', 'Restoration updates'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '3.6s' },
-        { label: 'Reliability', value: '98.6%' },
-      ],
-      integrations: ['OMS', 'CIS', 'SMS Gateway'],
-      tags: ['oms', 'cis'],
-      configureInputs: [],
-      configureOutputs: [],
-      provider: 'OpenAI',
-      model: 'Llama 3',
-    },
-  },
-];
+// DEV-only fallback for similar agents — excluded from production bundles by Vite tree-shaking.
+// Full fixture data lives in src/mocks/marketplaceFixtures.ts.
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = import.meta.env.DEV
+  ? (DUMMY_PANEL_SIMILAR_AGENTS as unknown as MarketplaceAgent[])
+  : [];
 
 const MarketplaceChip: FC<{ label: string; className?: string }> = ({ label, className = '' }) => (
   <span

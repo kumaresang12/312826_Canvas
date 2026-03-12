@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 
-const MARKETPLACE_AGENTS_CACHE_TTL_MS = 1 * 60 * 1000;
+const MARKETPLACE_AGENTS_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export type MarketplacePerformanceStat = {
   label: string;
@@ -26,6 +26,7 @@ export type MarketplaceAgentRecord = {
   integrations?: string[];
   provider?: string;
   model?: string;
+  type?: string;
   rating?: number;
   userCount?: number;
   category?: string;

@@ -7,6 +7,7 @@ import { MdFilterList } from 'react-icons/md';
 
 import { useGetMarketplaceAgents } from '../api/session-api';
 import GridIcon from '../icons/grid-01.svg';
+import { DUMMY_GRID_SIMILAR_AGENTS } from '../mocks/marketplaceFixtures';
 import {
   useMarketplaceAgentsStore,
   type MarketplaceConfigureItem as ConfigureItem,
@@ -137,10 +138,11 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
         name,
         description,
         category: agent.category || 'General',
-        rating: normalizeRating(agent.rating, 4.8), // TODO: 0
+        rating: normalizeRating(agent.rating, 4.8), // Adding a default rating of 4.8 for better UX until actual ratings are available from the backend
         status: agent.status || 'available',
         price: agent.cost || 'FREE',
         model: agent.model,
+        type: agent.type,
         similarAgents: Array.isArray(agent.similarAgents)
           ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
           : [],
@@ -149,134 +151,11 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
-const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = [
-  {
-    id: 'dummy-grid-outage-detection-response-agent',
-    serialNumber: 20001,
-    name: 'Dummy Similar Agent',
-    description:
-      'Automatically detect, classify, and prioritize outages using smart meter data and weather feeds.',
-    category: 'Grid Operations',
-    rating: 4.8,
-    status: 'available',
-    price: '$38 per month',
-    similarAgents: [],
-    details: {
-      about:
-        'Enterprise-grade outage response agent for faster triage and restoration coordination.',
-      capabilities: ['Real-time Monitoring', 'Predictive Analytics', 'SCADA Integration'],
-      useCases: ['Outage classification', 'Priority restoration planning'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '1.2s' },
-        { label: 'Reliability', value: '98.8%' },
-      ],
-      integrations: ['SCADA', 'OMS', 'Weather API'],
-      configureInputs: [],
-      configureOutputs: [],
-    },
-  },
-  {
-    id: 'dummy-grid-load-forecasting-copilot',
-    serialNumber: 20002,
-    name: 'Load Forecasting Copilot',
-    description:
-      'Generate 24-hour and seasonal load forecasts using historical demand, temperature, and event data.',
-    category: 'Grid Operations',
-    rating: 4.7,
-    status: 'available',
-    price: '$25 per month',
-    similarAgents: [],
-    details: {
-      about: 'Forecast assistant for better grid balancing and peak preparedness.',
-      capabilities: ['Predictive Analytics', 'Demand Forecasting', 'Weather-Aware Modeling'],
-      useCases: ['Day-ahead planning', 'Seasonal demand outlook'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '1.8s' },
-        { label: 'Reliability', value: '98.6%' },
-      ],
-      integrations: ['EMS', 'Weather API'],
-      configureInputs: [],
-      configureOutputs: [],
-    },
-  },
-  {
-    id: 'dummy-grid-distribution-fault-locator',
-    serialNumber: 20003,
-    name: 'Distribution Fault Locator',
-    description:
-      'Pinpoint fault locations on distribution feeders using impedance analysis and sensor telemetry.',
-    category: 'Grid Operations',
-    rating: 4.6,
-    status: 'available',
-    price: '$22 per month',
-    similarAgents: [],
-    details: {
-      about: 'Speeds up field dispatch by narrowing likely fault locations in near real-time.',
-      capabilities: ['Fault Analytics', 'Telemetry Correlation', 'Grid Event Detection'],
-      useCases: ['Feeder fault localization', 'Dispatch prioritization'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '2.4s' },
-        { label: 'Reliability', value: '98.4%' },
-      ],
-      integrations: ['SCADA', 'GIS'],
-      configureInputs: [],
-      configureOutputs: [],
-    },
-  },
-  {
-    id: 'dummy-grid-customer-billing-inquiry-agent',
-    serialNumber: 20004,
-    name: 'Customer Billing Inquiry Agent',
-    description:
-      'Resolve billing questions, payment arrangements, and account disputes with intelligent case routing.',
-    category: 'Customer Service',
-    rating: 4.9,
-    status: 'available',
-    price: '$52 per month',
-    similarAgents: [],
-    details: {
-      about: 'Improves customer issue resolution with guided workflows and context-aware routing.',
-      capabilities: ['Case Routing', 'Sentiment Analysis', 'NLP'],
-      useCases: ['Billing inquiry handling', 'Dispute management'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '3.0s' },
-        { label: 'Reliability', value: '98.8%' },
-      ],
-      integrations: ['CIS', 'IVR', 'Salesforce'],
-      configureInputs: [],
-      configureOutputs: [],
-    },
-  },
-  {
-    id: 'dummy-grid-outage-communication-bot',
-    serialNumber: 20005,
-    name: 'Outage Communication Bot',
-    description:
-      'Send proactive ETR updates, restoration notifications, and safety alerts to affected customers.',
-    category: 'Customer Service',
-    rating: 4.7,
-    status: 'available',
-    price: '$46 per month',
-    similarAgents: [],
-    details: {
-      about: 'Automates timely outage communication across channels to reduce call volume.',
-      capabilities: ['Multi-channel Notifications', 'Customer Segmentation', 'Status Broadcasting'],
-      useCases: ['Proactive outage messaging', 'Restoration updates'],
-      performanceStats: [
-        { label: 'Accuracy', value: '99%' },
-        { label: 'Speed', value: '3.6s' },
-        { label: 'Reliability', value: '98.6%' },
-      ],
-      integrations: ['OMS', 'CIS', 'SMS Gateway'],
-      configureInputs: [],
-      configureOutputs: [],
-    },
-  },
-];
+// DEV-only fallback for similar agents — excluded from production bundles by Vite tree-shaking.
+// Full fixture data lives in src/mocks/marketplaceFixtures.ts.
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = import.meta.env.DEV
+  ? (DUMMY_GRID_SIMILAR_AGENTS as unknown as MarketplaceAgent[])
+  : [];
 
 const MarketplaceChip: FC<{ label: string }> = ({ label }) => (
   <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">

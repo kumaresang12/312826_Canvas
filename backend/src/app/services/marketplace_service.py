@@ -110,6 +110,34 @@ def _normalize_mcp_tool_response(payload: Any) -> dict[str, Any]:
     return payload
 
 
+def _extract_agents_list(payload: dict[str, Any]) -> list[Any]:
+    """Extract the agents list from a normalized MCP payload.
+
+    _normalize_mcp_tool_response can return several different shapes depending
+    on the MCP transport (structuredContent, content[].text, raw result, etc.).
+    This helper resolves them all to a plain list so the API endpoint can always
+    return a stable ``{"result": [...]}`` envelope to the frontend.
+
+    Resolution order:
+    1. ``payload["result"]``  – already the expected envelope key.
+    2. ``payload["data"]``    – produced when the MCP response is a bare list.
+    3. First ``list`` value found among all top-level dict values – covers
+       arbitrary structuredContent shapes (e.g. ``{"agents": [...]}``,
+       ``{"items": [...]}``, …).
+    4. Empty list as a safe fallback.
+    """
+    for key in ("result", "data"):
+        candidate = payload.get(key)
+        if isinstance(candidate, list):
+            return candidate
+
+    for value in payload.values():
+        if isinstance(value, list):
+            return value
+
+    return []
+
+
 def _build_headers(access_token: str | None = None) -> dict[str, str]:
     """Build base headers for marketplace MCP requests."""
     headers: dict[str, str] = {
@@ -291,7 +319,8 @@ async def get_marketplace_agents(
                     "arguments": {},
                 },
             )
-            return _parse_marketplace_response(response, normalize_tool_response=True)
+            normalized = _parse_marketplace_response(response, normalize_tool_response=True)
+            return {"result": _extract_agents_list(normalized)}
 
     except httpx.HTTPStatusError as exc:
         logger.error(
