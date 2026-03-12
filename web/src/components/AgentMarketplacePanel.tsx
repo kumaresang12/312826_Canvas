@@ -13,7 +13,13 @@ import {
 } from 'react-icons/io5';
 import { LuUsers } from 'react-icons/lu';
 
-import marketplaceAgentsData from '../data/marketplace-agents.json';
+import { useGetMarketplaceAgents } from '../api/session-api';
+import {
+  useMarketplaceAgentsStore,
+  type MarketplaceConfigureItem as ConfigureItem,
+  type MarketplaceAgentRecord,
+  type MarketplacePerformanceStat as PerformanceStat,
+} from '../stores/marketplaceAgentsStore';
 
 type MarketplaceAgent = {
   id: string;
@@ -29,15 +35,6 @@ type MarketplaceAgent = {
   details: MarketplaceAgentDetails;
 };
 type MarketplaceDetailsTab = 'profile' | 'model';
-type PerformanceStat = {
-  label: string;
-  value: string;
-};
-type ConfigureItem = {
-  title: string;
-  description: string;
-  options: string[];
-};
 type MarketplaceAgentDetails = {
   stepName: string;
   description: string;
@@ -51,30 +48,6 @@ type MarketplaceAgentDetails = {
   configureOutputs: ConfigureItem[];
   provider: string;
   model: string;
-};
-
-type MarketplaceAgentRecord = {
-  serialNumber?: number;
-  agentName?: string;
-  stepName?: string;
-  shortDescription?: string;
-  description?: string;
-  about?: string;
-  capabilities?: string[];
-  useCases?: string[];
-  performanceStats?: PerformanceStat[];
-  integrations?: string[];
-  provider?: string;
-  model?: string;
-  rating?: number;
-  userCount?: number;
-  category?: string;
-  tag?: string[];
-  similarAgents?: number[];
-  status?: string;
-  cost?: string;
-  Inputs?: ConfigureItem[];
-  Outputs?: ConfigureItem[];
 };
 
 const slugify = (value: string): string =>
@@ -135,65 +108,220 @@ const normalizeUserCount = (value: number | undefined): number => {
     return Math.max(0, Math.round(value));
   }
 
-  return 0;
+  return 15410; // Default to 15410 users if not provided
 };
 
-const getRatingFromStats = (stats: PerformanceStat[]): number => {
-  const accuracy = stats.find((stat) => stat.label.toLowerCase() === 'accuracy');
-  if (!accuracy) {
-    return 4.8;
-  }
+const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgent[] =>
+  records
+    .filter(
+      (agent) =>
+        (typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0) ||
+        (typeof agent?.stepName === 'string' && agent.stepName.trim().length > 0)
+    )
+    .map((agent, index) => {
+      const name = (agent.agentName || agent.stepName || '').trim();
+      const stepName = agent.stepName?.trim() || name;
+      const description = (agent.shortDescription || agent.description || '').trim();
+      const normalizedDescription = description || `Discover what ${name} can do.`;
+      const performanceStats = normalizePerformanceStats(agent.performanceStats);
+      const status = agent.status?.toLowerCase().trim();
+      const tags = Array.isArray(agent.tag)
+        ? agent.tag.filter((tag) => typeof tag === 'string' && tag.trim().length > 0)
+        : [];
 
-  const numeric = Number.parseFloat(accuracy.value.replace('%', '').trim());
-  if (Number.isNaN(numeric)) {
-    return 4.8;
-  }
+      return {
+        id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
+        serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
+        name,
+        description: normalizedDescription,
+        category: agent.category?.trim() || normalizeCategory(tags),
+        rating: normalizeRating(agent.rating, 0),
+        userCount: normalizeUserCount(agent.userCount),
+        price: agent.cost?.trim() || 'FREE',
+        isInstalled: status === 'installed',
+        similarAgents: Array.isArray(agent.similarAgents)
+          ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
+          : [],
+        details: {
+          stepName,
+          description: agent.description?.trim() || normalizedDescription,
+          about: agent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
+          capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : [],
+          useCases: Array.isArray(agent.useCases) ? agent.useCases : [],
+          performanceStats,
+          integrations: Array.isArray(agent.integrations) ? agent.integrations : [],
+          tags,
+          configureInputs: normalizeConfigureItems(agent.Inputs),
+          configureOutputs: normalizeConfigureItems(agent.Outputs),
+          provider: agent.provider?.trim() || 'Unknown',
+          model: agent.model?.trim() || 'Unknown',
+        },
+      };
+    });
 
-  return Math.max(0, Math.min(5, numeric / 20));
-};
-
-const MARKETPLACE_AGENTS: MarketplaceAgent[] = (marketplaceAgentsData as MarketplaceAgentRecord[])
-  .filter((agent) => typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0)
-  .map((agent, index) => {
-    const name = agent.agentName!.trim();
-    const stepName = agent.stepName?.trim() || name;
-    const description = (agent.shortDescription || agent.description || '').trim();
-    const normalizedDescription = description || `Discover what ${name} can do.`;
-    const performanceStats = normalizePerformanceStats(agent.performanceStats);
-    const status = agent.status?.toLowerCase().trim();
-    const tags = Array.isArray(agent.tag)
-      ? agent.tag.filter((tag) => typeof tag === 'string' && tag.trim().length > 0)
-      : [];
-
-    return {
-      id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
-      serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
-      name,
-      description: normalizedDescription,
-      category: agent.category?.trim() || normalizeCategory(tags),
-      rating: normalizeRating(agent.rating, getRatingFromStats(performanceStats)),
-      userCount: normalizeUserCount(agent.userCount),
-      price: agent.cost?.trim() || 'FREE',
-      isInstalled: status === 'installed',
-      similarAgents: Array.isArray(agent.similarAgents)
-        ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
-        : [],
-      details: {
-        stepName,
-        description: agent.description?.trim() || normalizedDescription,
-        about: agent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
-        capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : [],
-        useCases: Array.isArray(agent.useCases) ? agent.useCases : [],
-        performanceStats,
-        integrations: Array.isArray(agent.integrations) ? agent.integrations : [],
-        tags,
-        configureInputs: normalizeConfigureItems(agent.Inputs),
-        configureOutputs: normalizeConfigureItems(agent.Outputs),
-        provider: agent.provider?.trim() || 'Unknown',
-        model: agent.model?.trim() || 'Unknown',
-      },
-    };
-  });
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = [
+  {
+    id: 'dummy-outage-detection-response-agent',
+    serialNumber: 10001,
+    name: 'Dummy Similar Agent',
+    description:
+      'Automatically detect, classify, and prioritize outages using smart meter data and weather feeds.',
+    category: 'HR',
+    rating: 4.8,
+    userCount: 28400,
+    price: '$38 per month',
+    isInstalled: false,
+    similarAgents: [],
+    details: {
+      stepName: 'Outage Detection & Response Agent',
+      description:
+        'Automatically detect, classify, and prioritize outages using smart meter data and weather feeds.',
+      about:
+        'Enterprise-grade outage response agent for faster triage and restoration coordination.',
+      capabilities: ['Real-time Monitoring', 'Predictive Analytics', 'SCADA Integration'],
+      useCases: ['Outage classification', 'Priority restoration planning'],
+      performanceStats: [
+        { label: 'Accuracy', value: '99%' },
+        { label: 'Speed', value: '1.2s' },
+        { label: 'Reliability', value: '98.8%' },
+      ],
+      integrations: ['SCADA', 'OMS', 'Weather API'],
+      tags: ['scada', 'oms'],
+      configureInputs: [],
+      configureOutputs: [],
+      provider: 'Google',
+      model: 'Gemini',
+    },
+  },
+  {
+    id: 'dummy-load-forecasting-copilot',
+    serialNumber: 10002,
+    name: 'Load Forecasting Copilot',
+    description:
+      'Generate 24-hour and seasonal load forecasts using historical demand, temperature, and event data.',
+    category: 'Sales',
+    rating: 4.7,
+    userCount: 15200,
+    price: '$25 per month',
+    isInstalled: false,
+    similarAgents: [],
+    details: {
+      stepName: 'Load Forecasting Copilot',
+      description:
+        'Generate 24-hour and seasonal load forecasts using historical demand, temperature, and event data.',
+      about: 'Forecast assistant for better grid balancing and peak preparedness.',
+      capabilities: ['Predictive Analytics', 'Demand Forecasting', 'Weather-Aware Modeling'],
+      useCases: ['Day-ahead planning', 'Seasonal demand outlook'],
+      performanceStats: [
+        { label: 'Accuracy', value: '99%' },
+        { label: 'Speed', value: '1.8s' },
+        { label: 'Reliability', value: '98.6%' },
+      ],
+      integrations: ['EMS', 'Weather API'],
+      tags: ['ems', 'weather'],
+      configureInputs: [],
+      configureOutputs: [],
+      provider: 'Accenture',
+      model: 'GPT-4o',
+    },
+  },
+  {
+    id: 'dummy-distribution-fault-locator',
+    serialNumber: 10003,
+    name: 'Distribution Fault Locator',
+    description:
+      'Pinpoint fault locations on distribution feeders using impedance analysis and sensor telemetry.',
+    category: 'Finance',
+    rating: 4.6,
+    userCount: 11800,
+    price: '$22 per month',
+    isInstalled: false,
+    similarAgents: [],
+    details: {
+      stepName: 'Distribution Fault Locator',
+      description:
+        'Pinpoint fault locations on distribution feeders using impedance analysis and sensor telemetry.',
+      about: 'Speeds up field dispatch by narrowing likely fault locations in near real-time.',
+      capabilities: ['Fault Analytics', 'Telemetry Correlation', 'Grid Event Detection'],
+      useCases: ['Feeder fault localization', 'Dispatch prioritization'],
+      performanceStats: [
+        { label: 'Accuracy', value: '99%' },
+        { label: 'Speed', value: '2.4s' },
+        { label: 'Reliability', value: '98.4%' },
+      ],
+      integrations: ['SCADA', 'GIS'],
+      tags: ['scada', 'gis'],
+      configureInputs: [],
+      configureOutputs: [],
+      provider: 'Microsoft',
+      model: 'Claude 3.5',
+    },
+  },
+  {
+    id: 'dummy-customer-billing-inquiry-agent',
+    serialNumber: 10004,
+    name: 'Customer Billing Inquiry Agent',
+    description:
+      'Resolve billing questions, payment arrangements, and account disputes with intelligent case routing.',
+    category: 'HR',
+    rating: 4.9,
+    userCount: 42300,
+    price: '$52 per month',
+    isInstalled: false,
+    similarAgents: [],
+    details: {
+      stepName: 'Customer Billing Inquiry Agent',
+      description:
+        'Resolve billing questions, payment arrangements, and account disputes with intelligent case routing.',
+      about: 'Improves customer issue resolution with guided workflows and context-aware routing.',
+      capabilities: ['Case Routing', 'Sentiment Analysis', 'NLP'],
+      useCases: ['Billing inquiry handling', 'Dispute management'],
+      performanceStats: [
+        { label: 'Accuracy', value: '99%' },
+        { label: 'Speed', value: '3.0s' },
+        { label: 'Reliability', value: '98.8%' },
+      ],
+      integrations: ['CIS', 'IVR', 'Salesforce'],
+      tags: ['cis', 'ivr'],
+      configureInputs: [],
+      configureOutputs: [],
+      provider: 'AWS',
+      model: 'Bedrock',
+    },
+  },
+  {
+    id: 'dummy-outage-communication-bot',
+    serialNumber: 10005,
+    name: 'Outage Communication Bot',
+    description:
+      'Send proactive ETR updates, restoration notifications, and safety alerts to affected customers.',
+    category: 'Sales',
+    rating: 4.7,
+    userCount: 35600,
+    price: '$46 per month',
+    isInstalled: false,
+    similarAgents: [],
+    details: {
+      stepName: 'Outage Communication Bot',
+      description:
+        'Send proactive ETR updates, restoration notifications, and safety alerts to affected customers.',
+      about: 'Automates timely outage communication across channels to reduce call volume.',
+      capabilities: ['Multi-channel Notifications', 'Customer Segmentation', 'Status Broadcasting'],
+      useCases: ['Proactive outage messaging', 'Restoration updates'],
+      performanceStats: [
+        { label: 'Accuracy', value: '99%' },
+        { label: 'Speed', value: '3.6s' },
+        { label: 'Reliability', value: '98.6%' },
+      ],
+      integrations: ['OMS', 'CIS', 'SMS Gateway'],
+      tags: ['oms', 'cis'],
+      configureInputs: [],
+      configureOutputs: [],
+      provider: 'OpenAI',
+      model: 'Llama 3',
+    },
+  },
+];
 
 const MarketplaceChip: FC<{ label: string; className?: string }> = ({ label, className = '' }) => (
   <span
@@ -574,7 +702,17 @@ const MarketplaceDetailsPanel: FC<{
   onClose?: () => void;
   onInstall?: () => void;
   onUninstall?: () => void;
-}> = ({ agent, details, similarAgents, activeTab, onTabChange, onInstall, onUninstall }) => {
+  isLoading?: boolean;
+}> = ({
+  agent,
+  details,
+  similarAgents,
+  activeTab,
+  onTabChange,
+  onInstall,
+  onUninstall,
+  isLoading = false,
+}) => {
   const handleUninstall = () => {
     if (onUninstall) {
       onUninstall();
@@ -588,7 +726,18 @@ const MarketplaceDetailsPanel: FC<{
   };
 
   return (
-    <div id={MARKETPLACE_AGENT_DETAILS_PANEL_ID} className="flex h-full flex-col bg-bg-default">
+    <div
+      id={MARKETPLACE_AGENT_DETAILS_PANEL_ID}
+      className="flex h-full flex-col bg-bg-default relative"
+    >
+      {isLoading && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-bg-default/50 backdrop-blur-sm">
+          <div className="text-center">
+            <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-border-default border-t-accent-teal"></div>
+            <p className="mt-spacing-md text-body-sm text-text-secondary">Refreshing data...</p>
+          </div>
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto">
         <div className="sticky top-0 z-10 bg-bg-default px-spacing-md py-spacing-lg">
           {/* Top Section: Category, Installed Badge, Rating, Price */}
@@ -862,25 +1011,48 @@ const AgentMarketplacePanel: FC<{
   showHeader?: boolean;
   headerVariant?: 'full' | 'compact';
 }> = ({ onBack, embedded = false, showHeader = true, headerVariant = 'compact' }) => {
+  const getMarketplaceAgents = useGetMarketplaceAgents();
+  const marketplaceAgentsData = useMarketplaceAgentsStore((state) => state.records);
+  const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
+  const agentsError = useMarketplaceAgentsStore((state) => state.error);
+  const fetchMarketplaceAgents = useMarketplaceAgentsStore((state) => state.fetchAgents);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
-    MARKETPLACE_AGENTS[0]?.id ?? null
-  );
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<MarketplaceDetailsTab>('profile');
-  const [installedAgentIds, setInstalledAgentIds] = useState<Set<string>>(
-    new Set(MARKETPLACE_AGENTS.filter((agent) => agent.isInstalled).map((agent) => agent.id))
+  const [installedAgentIds, setInstalledAgentIds] = useState<Set<string>>(new Set());
+
+  const marketplaceAgents = useMemo(
+    () => toMarketplaceAgents(marketplaceAgentsData),
+    [marketplaceAgentsData]
   );
+
+  useEffect(() => {
+    const loadMarketplaceAgents = async () => {
+      await fetchMarketplaceAgents(async () => {
+        const response = await getMarketplaceAgents();
+        return { result: (response.result ?? []) as MarketplaceAgentRecord[] };
+      });
+    };
+
+    void loadMarketplaceAgents();
+  }, [getMarketplaceAgents, fetchMarketplaceAgents]);
+
+  useEffect(() => {
+    setInstalledAgentIds(
+      new Set(marketplaceAgents.filter((agent) => agent.isInstalled).map((agent) => agent.id))
+    );
+  }, [marketplaceAgents]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   // Update agents with dynamic installation status
   const agentsWithInstallStatus = useMemo(
     () =>
-      MARKETPLACE_AGENTS.map((agent) => ({
+      marketplaceAgents.map((agent) => ({
         ...agent,
         isInstalled: installedAgentIds.has(agent.id),
       })),
-    [installedAgentIds]
+    [installedAgentIds, marketplaceAgents]
   );
 
   const installedAgents = useMemo(() => {
@@ -921,31 +1093,40 @@ const AgentMarketplacePanel: FC<{
       return [];
     }
 
-    const sourceAgentRecord = (marketplaceAgentsData as MarketplaceAgentRecord[]).find(
+    const sourceAgentRecord = marketplaceAgentsData.find(
       (agent) => agent.serialNumber === selectedAgent.serialNumber
     );
     const sourceSimilarSerials = Array.isArray(sourceAgentRecord?.similarAgents)
       ? sourceAgentRecord.similarAgents
       : [];
 
-    const bySerial = new Map(MARKETPLACE_AGENTS.map((agent) => [agent.serialNumber, agent]));
+    const bySerial = new Map(marketplaceAgents.map((agent) => [agent.serialNumber, agent]));
     const seenSerials = new Set<number>();
 
-    return sourceSimilarSerials.reduce<MarketplaceAgent[]>((acc, serialNumber) => {
-      if (seenSerials.has(serialNumber) || serialNumber === selectedAgent.serialNumber) {
-        return acc;
-      }
+    const mappedSimilarAgents = sourceSimilarSerials.reduce<MarketplaceAgent[]>(
+      (acc, serialNumber) => {
+        if (seenSerials.has(serialNumber) || serialNumber === selectedAgent.serialNumber) {
+          return acc;
+        }
 
-      seenSerials.add(serialNumber);
-      const candidate = bySerial.get(serialNumber);
-      if (!candidate) {
-        return acc;
-      }
+        seenSerials.add(serialNumber);
+        const candidate = bySerial.get(serialNumber);
+        if (!candidate) {
+          return acc;
+        }
 
-      acc.push(candidate);
-      return acc;
-    }, []);
-  }, [selectedAgent]);
+        acc.push(candidate);
+        return acc;
+      },
+      []
+    );
+
+    if (mappedSimilarAgents.length > 0) {
+      return mappedSimilarAgents;
+    }
+
+    return DUMMY_SIMILAR_AGENTS.filter((agent) => agent.id !== selectedAgent.id);
+  }, [selectedAgent, marketplaceAgentsData, marketplaceAgents]);
 
   useEffect(() => {
     const allAgents = [...installedAgents, ...recommendedAgents];
@@ -1043,7 +1224,15 @@ const AgentMarketplacePanel: FC<{
             <div className="pl-0 pr-spacing-md py-spacing-md">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Installed Agent</h3>
               <div className="space-y-spacing-sm">
-                {installedAgents.length === 0 ? (
+                {agentsLoading ? (
+                  <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+                    Loading marketplace agents...
+                  </div>
+                ) : agentsError ? (
+                  <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+                    {agentsError}
+                  </div>
+                ) : installedAgents.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
                     No installed agents match your search.
                   </div>
@@ -1065,7 +1254,15 @@ const AgentMarketplacePanel: FC<{
             <div className="pl-0 pr-spacing-md py-spacing-md border-t border-border-muted">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Recommended Agents</h3>
               <div className="space-y-spacing-sm">
-                {recommendedAgents.length === 0 ? (
+                {agentsLoading ? (
+                  <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+                    Loading marketplace agents...
+                  </div>
+                ) : agentsError ? (
+                  <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+                    {agentsError}
+                  </div>
+                ) : recommendedAgents.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
                     No recommended agents match your search.
                   </div>
@@ -1097,6 +1294,7 @@ const AgentMarketplacePanel: FC<{
               onTabChange={setActiveDetailTab}
               onInstall={() => handleInstall(selectedAgent.id)}
               onUninstall={() => handleUninstall(selectedAgent.id)}
+              isLoading={agentsLoading}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-text-secondary">
