@@ -104,47 +104,9 @@ interface UseSessionOptions {
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
 
-const BULLET_LINE_START_TOKENS = new Set(['- ', '-- ', '— ']);
-const PHASE_HEADING_START_PATTERN = /^\*\*Phase\b/i;
 const CONVERSATION_TITLE_FIELD_PATTERN =
   /<field\b[^>]*name="ConversationTitle"[^>]*value="([^"]+)"[^>]*\/?>(?:<\/field>)?/gi;
 
-const _ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): string => {
-  let formattedChunk = chunk;
-
-  if (BULLET_LINE_START_TOKENS.has(formattedChunk)) {
-    if (!existingText || existingText.endsWith('\n')) {
-      return formattedChunk;
-    }
-    formattedChunk = `\n${formattedChunk}`;
-  }
-
-  // Add newline before double underscore (markdown bold with __)
-  // Check if chunk starts with __ and existing text doesn't end with newline
-  if (
-    formattedChunk.trimStart().startsWith('\u2014') &&
-    existingText &&
-    !existingText.endsWith('\n')
-  ) {
-    formattedChunk = `\n${formattedChunk}`;
-  }
-
-  const trimmedChunk = formattedChunk.trimStart();
-  if (!PHASE_HEADING_START_PATTERN.test(trimmedChunk)) {
-    return formattedChunk;
-  }
-
-  if (!existingText) {
-    return formattedChunk;
-  }
-
-  const endsWithBlankLine = /\n\s*\n\s*$/.test(existingText);
-  if (endsWithBlankLine) {
-    return formattedChunk;
-  }
-
-  return existingText.endsWith('\n') ? `\n${formattedChunk}` : `\n\n${formattedChunk}`;
-};
 
 const _extractConversationTitleValues = (chunk: string): string[] => {
   if (!chunk) return [];
