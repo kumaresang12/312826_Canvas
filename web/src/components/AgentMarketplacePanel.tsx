@@ -162,11 +162,10 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       };
     });
 
-// DEV-only fallback for similar agents — excluded from production bundles by Vite tree-shaking.
+// Fallback for similar agents until backend supplies this data.
 // Full fixture data lives in src/mocks/marketplaceFixtures.ts.
-const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = import.meta.env.DEV
-  ? (DUMMY_PANEL_SIMILAR_AGENTS as unknown as MarketplaceAgent[])
-  : [];
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] =
+  DUMMY_PANEL_SIMILAR_AGENTS as unknown as MarketplaceAgent[];
 
 const MarketplaceChip: FC<{ label: string; className?: string }> = ({ label, className = '' }) => (
   <span

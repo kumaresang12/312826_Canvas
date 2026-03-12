@@ -151,11 +151,10 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
-// DEV-only fallback for similar agents — excluded from production bundles by Vite tree-shaking.
+// Fallback for similar agents until backend supplies this data.
 // Full fixture data lives in src/mocks/marketplaceFixtures.ts.
-const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = import.meta.env.DEV
-  ? (DUMMY_GRID_SIMILAR_AGENTS as unknown as MarketplaceAgent[])
-  : [];
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] =
+  DUMMY_GRID_SIMILAR_AGENTS as unknown as MarketplaceAgent[];
 
 const MarketplaceChip: FC<{ label: string }> = ({ label }) => (
   <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">
