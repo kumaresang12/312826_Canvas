@@ -1,10 +1,10 @@
-import { IconButton, Typography } from '@reinvention-ai/canvas-core';
+import { Dropdown, type DropdownOption, IconButton, Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
-import chevronDownIcon from '../../icons/chevron-down.svg';
+import type { ProjectClientOption, ProjectIndustryOption } from '../../api/session-api';
 import { validateFiles } from '../../utils/validation';
 
 const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
@@ -25,7 +25,6 @@ const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
 };
 
 export interface ProjectContextData {
-  servicesInScope: string;
   client: string;
   industry: string;
   attachments?: File[];
@@ -34,19 +33,43 @@ export interface ProjectContextData {
 interface ProjectContextProps {
   data?: ProjectContextData;
   onChange?: (data: Partial<ProjectContextData>) => void;
+  clientOptions?: ProjectClientOption[];
+  industryOptions?: ProjectIndustryOption[];
 }
 
 const ProjectContext: FC<ProjectContextProps> = ({
   data = {
-    servicesInScope: 'Service 1, Service 2, Service 3, +2',
-    client: 'Blue Wave',
-    industry: 'Industry1, Industry 2, Industry 3, +5',
+    client: '',
+    industry: '',
   },
   onChange,
+  clientOptions = [],
+  industryOptions = [],
 }) => {
-  const servicesInScope = data.servicesInScope;
   const client = data.client;
   const industry = data.industry;
+
+  const clientDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      clientOptions.map((c) => ({
+        id: String(c.client_id),
+        label: c.client_name,
+        value: c.client_name,
+      })),
+    [clientOptions]
+  );
+
+  const industryDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      industryOptions
+        .filter((i) => i.is_active)
+        .map((i) => ({
+          id: String(i.id),
+          label: i.value,
+          value: i.value,
+        })),
+    [industryOptions]
+  );
   const [uploadedFiles, setUploadedFiles] = useState<File[]>(data.attachments || []);
   const [uploadError, setUploadError] = useState<string>('');
   const [isDragOver, setIsDragOver] = useState(false);
@@ -160,34 +183,22 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
   return (
     <div className="flex flex-col gap-6 w-full">
-      {/* Row 1: Services in Scope & Client */}
+      {/* Row 1: Client */}
       <div className="flex gap-6">
-        {/* Services in Scope */}
-        <div className="flex flex-col">
-          <label className="text-xs text-text-secondary font-normal font-sans leading-6">
-            Services in Scope
-          </label>
-          <button
-            type="button"
-            className="w-96 h-10 bg-bg-white rounded-md border border-border-default flex items-center justify-between px-3 text-sm text-left hover:border-border-focus transition-colors"
-          >
-            <span className="flex-1 truncate text-text-primary">{servicesInScope}</span>
-            <img src={chevronDownIcon} alt="" aria-hidden className="w-4 h-4 shrink-0 ml-2" />
-          </button>
-        </div>
-
         {/* Client */}
         <div className="flex flex-col">
           <label className="text-xs text-text-secondary font-normal font-sans leading-6">
             Client
           </label>
-          <button
-            type="button"
-            className="w-96 h-10 bg-bg-white rounded-md border border-border-default flex items-center justify-between px-3 text-sm text-left hover:border-border-focus transition-colors"
-          >
-            <span className="flex-1 truncate text-text-primary">{client}</span>
-            <img src={chevronDownIcon} alt="" aria-hidden className="w-4 h-4 shrink-0 ml-2" />
-          </button>
+          <div className="w-96">
+            <Dropdown
+              options={clientDropdownOptions}
+              value={client}
+              onChange={(value) => onChange?.({ client: value })}
+              placeholder="Select client"
+              className="w-full"
+            />
+          </div>
         </div>
       </div>
 
@@ -196,13 +207,15 @@ const ProjectContext: FC<ProjectContextProps> = ({
         <label className="text-xs text-text-secondary font-normal font-sans leading-6">
           Industry
         </label>
-        <button
-          type="button"
-          className="w-96 h-10 bg-bg-white rounded-md border border-border-default flex items-center justify-between px-3 text-sm text-left hover:border-border-focus transition-colors"
-        >
-          <span className="flex-1 truncate text-text-primary">{industry}</span>
-          <img src={chevronDownIcon} alt="" aria-hidden className="w-4 h-4 shrink-0 ml-2" />
-        </button>
+        <div className="w-96">
+          <Dropdown
+            options={industryDropdownOptions}
+            value={industry}
+            onChange={(value) => onChange?.({ industry: value })}
+            placeholder="Select industry"
+            className="w-full"
+          />
+        </div>
       </div>
 
       {/* Row 3: Add attachments */}
