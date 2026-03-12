@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
     ih_api_key: str = Field(default="", description="Integration Hub API key")
+
+    # Docs/OpenAPI protection settings
+    valid_api_keys: str = Field(
+        default="",
+        description="Comma-separated API keys allowed for docs and OpenAPI access",
+    )
     
     # MinIO settings
     minio_endpoint: str = Field(
