@@ -3,6 +3,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 import type { ChatSessionHistoryMessage, ChatSessionResponse } from '../api/session-api';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useStepProgressStore } from '../stores/stepProgressStore';
+import { useTabContentStore } from '../stores/useTabContentStore';
 
 import { historyMessageToChatMessage, isProjectInitHiddenOnlyMessage } from './sessionHelpers';
 import type { SessionLocationState } from './sessionRouteParams';
@@ -217,17 +218,21 @@ export async function runResumeSession(
 
     // Seed step execution status so the journey diagram shows completed/in-progress badges when opening a recent session. Reset first so we don't show another session's badges when this session has no journey_step_statuses.
     const stepStatuses = sessionResponse?.journey_step_statuses;
-    if (Array.isArray(stepStatuses) && stepStatuses.length > 0) {
-      useStepProgressStore.getState().setProgressFromJourneyStepStatuses(
-        stepStatuses.map((s) => ({
-          step_index: s.step_index,
-          status: s.status,
-          step_uuid: s.step_uuid,
-        }))
-      );
+    const mappedStepStatuses =
+      Array.isArray(stepStatuses) && stepStatuses.length > 0
+        ? stepStatuses.map((s) => ({
+            step_index: s.step_index,
+            status: s.status,
+            step_uuid: s.step_uuid,
+          }))
+        : null;
+    if (mappedStepStatuses) {
+      useStepProgressStore.getState().setProgressFromJourneyStepStatuses(mappedStepStatuses);
     } else {
       useStepProgressStore.getState().resetProgress();
     }
+    // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
+    useTabContentStore.getState().setJourneyStepStatuses(sessionIdParam, mappedStepStatuses);
 
     resumedSession.messages.forEach((msg) => {
       const metadataParts =

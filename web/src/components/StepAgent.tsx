@@ -308,9 +308,7 @@ const AgentCard: FC<{
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (isPending && !isMapped) {
-                          onMap?.();
-                        }
+                        onMap?.();
                       }}
                       className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
                     >
@@ -369,9 +367,7 @@ const AgentCard: FC<{
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (isPending && !isMapped) {
-                    onMap?.();
-                  }
+                  onMap?.();
                 }}
                 className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
               >
@@ -869,8 +865,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
           setIsDetailOpen(true);
         }}
         onMap={() => {
-          if (isPending && onSelectPendingAgent) {
-            // Remove mapping action on a pending state should cancel the selection
+          if (onSelectPendingAgent) {
             onSelectPendingAgent(null);
           }
         }}

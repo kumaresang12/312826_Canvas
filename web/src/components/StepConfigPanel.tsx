@@ -154,7 +154,25 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
           />
         );
       case 'agent':
-        return <StepAgent step={step} />;
+        return (
+          <StepAgent
+            step={step}
+            committedAgent={step?.agent ?? null}
+            onSelectPendingAgent={(newAgent) => {
+              const currentStepId = step?.id;
+              if (!currentStepId) return;
+              const resolvedAgent = (newAgent as StrategyFlowStep['agent']) ?? null;
+              updateDocument((prev) => ({
+                ...prev,
+                steps: prev.steps.map((s) =>
+                  s.id === currentStepId
+                    ? { ...s, agent: resolvedAgent, status: resolvedAgent ? 'ready' : 'review' }
+                    : s
+                ),
+              }));
+            }}
+          />
+        );
       case 'users':
         return (
           <StepUsers

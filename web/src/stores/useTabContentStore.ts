@@ -21,6 +21,12 @@ export interface TabContentState {
   draftHydrated: boolean;
   canvasDocument: StrategyFlowDocument | null;
   chatHistory: ChatMessage[];
+  /** Step execution statuses from the session API; used to restore step progress badges on tab switch. */
+  journeyStepStatuses: ReadonlyArray<{
+    step_index: number;
+    status: string;
+    step_uuid?: string;
+  }> | null;
   metadataFormValues: PersistedMetadataValuesByInstance;
   updatedAt: number;
 }
@@ -49,6 +55,10 @@ interface TabContentStore {
     metadataFormValues: PersistedMetadataValuesByInstance
   ) => void;
   getMetadataFormValues: (chatSessionId: string) => PersistedMetadataValuesByInstance;
+  setJourneyStepStatuses: (
+    chatSessionId: string,
+    statuses: ReadonlyArray<{ step_index: number; status: string; step_uuid?: string }> | null
+  ) => void;
 }
 
 const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
@@ -61,6 +71,7 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   draftHydrated: false,
   canvasDocument: null,
   chatHistory: [],
+  journeyStepStatuses: null,
   metadataFormValues: {},
   updatedAt: Date.now(),
 });
@@ -188,4 +199,20 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
 
   getMetadataFormValues: (chatSessionId) =>
     get().contentByChatId[chatSessionId]?.metadataFormValues ?? {},
+
+  setJourneyStepStatuses: (chatSessionId, statuses) => {
+    set((state) => {
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: {
+            ...existing,
+            journeyStepStatuses: statuses,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
 }));

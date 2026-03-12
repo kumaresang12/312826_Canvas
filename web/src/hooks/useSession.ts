@@ -13,6 +13,7 @@ import {
 import type { FormMetadata } from '../llm-form-engine/types';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useConversationTitleStore } from '../stores/conversationTitleStore';
+import { useStepProgressStore } from '../stores/stepProgressStore';
 import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { useChatSessionRuntimeStore } from '../stores/useChatSessionRuntimeStore';
 import { useTabContentStore } from '../stores/useTabContentStore';
@@ -719,6 +720,13 @@ export const useSession = (
           timestamp: Date.now(),
         });
         storeSessionData(hydratedSession.sessionId, hydratedSession);
+        // Restore step progress for this session so status badges remain correct after switching tabs.
+        const cachedStepStatuses = cachedTab.journeyStepStatuses;
+        if (Array.isArray(cachedStepStatuses) && cachedStepStatuses.length > 0) {
+          useStepProgressStore.getState().setProgressFromJourneyStepStatuses(cachedStepStatuses);
+        } else {
+          useStepProgressStore.getState().resetProgress();
+        }
         return;
       }
 
