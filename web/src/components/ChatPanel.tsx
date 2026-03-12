@@ -21,6 +21,7 @@ import thumbsUpIcon from '../icons/thumbs-up.svg';
 import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
+import { isMetadataSingleHiddenOnly } from '../llm-form-engine/streamMetadataDetector';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
@@ -859,7 +860,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (message.parts && message.parts.length > 0) {
       // Get all forms for this message from LLMFormContext (formState is from top-level hook)
       const messageForms = formState.forms.filter((f) => f.messageId === message.id);
-      const hasMetadataForms = messageForms.length > 0 && !message.isStreaming;
+      const visibleMessageForms = messageForms.filter((f) => !isMetadataSingleHiddenOnly(f));
+      const hasMetadataForms = visibleMessageForms.length > 0 && !message.isStreaming;
 
       const messageContent = (
         <div
@@ -892,6 +894,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
 
             if (part.type === 'metadata') {
+              // ConversationTitle-only (single HIDDEN field): do not render any form block in chat — title is synced via session effect
+              if (isMetadataSingleHiddenOnly(part.value)) {
+                return null;
+              }
               const instanceId = part.value.instanceId || `form_${message.id}_${index}`;
               const formId = `form-${message.id}-${instanceId}`;
 
@@ -933,7 +939,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {hasMetadataForms && (
             <div key={`global-cta-${message.id}`} className="app-chat__message-form-wrapper">
               <GlobalMetadataSubmit
-                allForms={messageForms}
+                allForms={visibleMessageForms}
                 onFormSubmit={async (responseText) => {
                   if (onSendMessage && responseText.trim()) {
                     try {

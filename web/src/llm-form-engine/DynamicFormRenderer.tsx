@@ -191,6 +191,12 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     });
   }, [form.fields, instanceId, setFieldValue]);
 
+  // When form has only hidden fields (e.g. ConversationTitle only), render nothing in chat — no card/div
+  const visibleFields = form.fields.filter((f) => f.type !== 'hidden');
+  if (visibleFields.length === 0) {
+    return null;
+  }
+
   const renderField = (field: FormField) => {
     // Handle unsupported field types - render only label
     if (field.type === 'unsupported') {
@@ -603,7 +609,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
   return (
     <>
-      <div className="mock-form-client">{form.fields.map(renderField)}</div>
+      <div className="mock-form-client">{visibleFields.map(renderField)}</div>
     </>
   );
 };

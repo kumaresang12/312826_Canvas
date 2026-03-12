@@ -524,6 +524,7 @@ export const useSession = (): UseSessionReturn => {
           sessionId: sessionIdParam,
           journeyId,
           projectId: resolvedProjectId,
+          title: sessionResponse?.title ?? undefined,
           messages,
           canvasState: currentSession?.canvasState || null,
         };
