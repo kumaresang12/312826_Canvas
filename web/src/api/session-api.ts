@@ -140,12 +140,19 @@ export interface ProjectAttachmentRequest {
   last_modified: number;
 }
 
+export interface CreateProjectCreateTeamMember {
+  id: string;
+  first_name: string;
+  last_name: string;
+  role: string;
+}
+
 export interface CreateProjectCreateRequest {
   project_name: string;
-  services_in_scope: string;
+  chat_session_id: string | null;
   client: string;
   industry: string;
-  team_members: string[];
+  team_members: CreateProjectCreateTeamMember[];
   models: string;
   agent_selection_policy: string;
   description: string;
@@ -160,7 +167,7 @@ export interface CreateProjectCreateResponse {
 
 /**
  * Create a new project with full details
- * POST /v1/projects/create
+ * POST /v1/projects/create  (multipart/form-data)
  */
 export function useCreateProjectCreate() {
   const { user } = useAuth();
@@ -172,14 +179,43 @@ export function useCreateProjectCreate() {
         throw new Error('User not authenticated');
       }
 
+      const formData = new FormData();
+      formData.append('project_name', body.project_name);
+      if (body.chat_session_id) {
+        formData.append('chat_session_id', body.chat_session_id);
+      }
+      if (body.client) {
+        formData.append('client', body.client);
+      }
+      if (body.industry) {
+        formData.append('industry', body.industry);
+      }
+      if (body.team_members && body.team_members.length > 0) {
+        formData.append('team_members', JSON.stringify(body.team_members));
+      }
+      if (body.models) {
+        formData.append('models', body.models);
+      }
+      if (body.agent_selection_policy) {
+        formData.append('agent_selection_policy', body.agent_selection_policy);
+      }
+      if (body.description) {
+        formData.append('description', body.description);
+      }
+      if (body.project_start_date) {
+        formData.append('project_start_date', body.project_start_date);
+      }
+      if (body.project_end_date) {
+        formData.append('project_end_date', body.project_end_date);
+      }
+
       const requestInit: RequestInit = {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json',
           Accept: 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(body),
+        body: formData,
       };
 
       const response = await fetch(`${API_BASE_URL}/v1/projects/create`, requestInit);
@@ -200,6 +236,187 @@ export function useCreateProjectCreate() {
     },
     [user]
   );
+}
+
+// ── Project dropdown APIs ────────────────────────────────────────────
+
+export interface ProjectClientOption {
+  client_id: number;
+  client_name: string;
+}
+
+/**
+ * Fetch available clients for the project client dropdown.
+ * GET /v1/projects/clients
+ */
+export function useGetProjectClients() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ProjectClientOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/clients`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ProjectClientOption[] = await response.json();
+    return data;
+  }, [user]);
+}
+
+export interface ProjectIndustryOption {
+  id: number;
+  key: string;
+  value: string;
+  description: string;
+  code: string;
+  is_active: boolean;
+}
+
+/**
+ * Fetch available industries for the project industry dropdown.
+ * GET /v1/projects/industries
+ */
+export function useGetProjectIndustries() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ProjectIndustryOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/industries`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ProjectIndustryOption[] = await response.json();
+    return data;
+  }, [user]);
+}
+
+export interface ProjectModelOption {
+  id: number;
+  key: string;
+  value: string;
+  provider: string;
+  description: string;
+  max_tokens: number;
+  is_active: boolean;
+}
+
+/**
+ * Fetch available models for the project models dropdown.
+ * GET /v1/projects/models
+ */
+export function useGetProjectModels() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ProjectModelOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/models`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ProjectModelOption[] = await response.json();
+    return data;
+  }, [user]);
+}
+
+export interface ProjectAgentSelectionPolicyOption {
+  id: number;
+  key: string;
+  value: string;
+  description: string;
+}
+
+/**
+ * Fetch available agent selection policies for the dropdown.
+ * GET /v1/projects/agent_selection_policies
+ */
+export function useGetAgentSelectionPolicies() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ProjectAgentSelectionPolicyOption[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/agent_selection_policies`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ProjectAgentSelectionPolicyOption[] = await response.json();
+    return data;
+  }, [user]);
 }
 
 export interface CreateChatSessionResponse {
