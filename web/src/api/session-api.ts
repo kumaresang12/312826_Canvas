@@ -1185,3 +1185,79 @@ export function useGetAgentPreviewInMarkdown() {
     return getMarkdownVisualizationByStepId(stepId);
   };
 }
+
+/**
+ * Get Marketplace agents using the endpoint GET /v1/marketplace/get-marketplace-agents.
+ * Returns a list of agents available in the marketplace.
+ */
+export interface MarketplacePerformanceStat {
+  label: string;
+  value: string;
+}
+
+export interface MarketplaceIOItem {
+  title: string;
+  description: string;
+  options: string[];
+}
+
+export interface MarketplaceAgentResponse {
+  stepName: string;
+  description: string;
+  department: string;
+  category: string;
+  categoryValue: string;
+  about: string;
+  capabilities: string[];
+  useCases: string[];
+  performanceStats: MarketplacePerformanceStat[];
+  integrations: string[];
+  provider: string;
+  model: string;
+  tag: string[];
+  status: string;
+  cost: string;
+  Inputs: MarketplaceIOItem[];
+  Outputs: MarketplaceIOItem[];
+}
+
+export interface GetMarketplaceAgentsResponse {
+  result: MarketplaceAgentResponse[];
+}
+
+/**
+ * Get Marketplace agents using the endpoint GET /v1/marketplace/get-marketplace-agents.
+ * Returns a list of agents available in the marketplace.
+ */
+export function useGetMarketplaceAgents() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<GetMarketplaceAgentsResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/marketplace/get-marketplace-agents`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: GetMarketplaceAgentsResponse = await response.json();
+    return data;
+  }, [user]);
+}
