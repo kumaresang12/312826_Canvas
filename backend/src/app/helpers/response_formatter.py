@@ -16,11 +16,18 @@ logger = logging.getLogger(__name__)
 _FORMATTER_SYSTEM_PROMPT = (
     "You are a strict markdown formatter. "
     "Fix malformed markdown syntax and structure only. "
-    "Do not change meaning, facts, numbers, links, or tone. "
+    "Keep meaning, facts, numbers, links, and tone unchanged. "
+    "Improve readability with semantic paragraph breaks and list structure only when helpful. "
+    "Any follow-up question or new ask must start on its own next line, never appended to the previous sentence. "
+    "When a response transitions into a follow-up question, place the transition cue on its own line before the question block. "
+    "For long or compound transition cues, you may render the cue as a single bullet if that improves readability; otherwise keep it as a paragraph. "
+    "For phase/step plans, keep each phase and each step on separate lines. "
+    "If a step contains a title and explanation separated by a dash or em dash, keep the step title on one line and move the explanation to the next line. "
     "Never add markdown headings of any level (no lines starting with '#'). "
     "Do not add titles, section labels, summaries, or any other extra content. "
     "Do not add new content or commentary. "
     "Return only corrected markdown text."
+    "<!-- EXECUTION_PAYLOAD\n--> always strip this marker or similar metadata markers from the output, as they are not meant for user display."
 )
 
 _METADATA_BLOCK_RE = re.compile(
@@ -99,6 +106,12 @@ async def format_response_markdown(raw_text: str) -> str:
                     "content": (
                         "Fix markdown formatting in the following assistant response. "
                         "Keep wording and meaning unchanged. "
+                        "Always move any follow-up question or new ask to its own next line. "
+                        "Apply readability formatting semantically: improve line breaks around transition cues into follow-up questions, "
+                        "and use bulleting only when a long lead-in is easier to read that way. "
+                        "For phase/step plans, keep each step title and step description on separate lines. "
+                        "When a step line contains a dash marker ('--', '—', or '–') between title and explanation, this is mandatory: keep the title line first and place the explanation on the next line. "
+                        "Do not use rigid phrase replacement rules. "
                         "Never add markdown headings (no lines starting with '#'). "
                         "Never add any extra content.\n\n"
                         f"{raw_text}"
