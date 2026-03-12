@@ -1,7 +1,10 @@
 """Journey endpoints."""
 import logging
+import json
+import difflib
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.models.journey import (
     JourneyCreateRequest,
@@ -19,10 +22,12 @@ from app.services.journey_service import (
     get_journey_for_user,
     get_journey_draft_for_user,
     update_journey_draft_for_user,
+    get_journey_draft_context_for_user,
     create_journey_version_for_user,
     list_journey_versions_for_user,
     get_journey_version_for_user,
 )
+from app.services.chat_service import stream_and_log_chat_completion
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -202,28 +207,49 @@ async def api_get_journey_draft(
         ) from e
 
 
-@router.put("/{journey_id}/draft", response_model=dict)
+@router.put("/{journey_id}/draft")
 async def api_update_journey_draft(
     journey_id: UUID,
     request: JourneyUpdateDraftRequiredRequest,
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
-    """Update the active draft for a journey.
-
-    Updates flow_json (and optional flow_metadata) for the latest draft.
-    """
+    """Update the active draft for a journey using IH streaming."""
     try:
         tenant_id, user_id = _require_tenant_and_user(credentials)
-
-        draft = update_journey_draft_for_user(
+        chat_id, project_id, current_flow = get_journey_draft_context_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
             user_id=user_id,
-            flow_json=request.flow_json,
-            flow_metadata=request.flow_metadata,
         )
 
-        return draft
+        current_json = json.dumps(current_flow, indent=2, sort_keys=True)
+        incoming_json = json.dumps(request.flow_json, indent=2, sort_keys=True)
+        diff_lines = difflib.unified_diff(
+            current_json.splitlines(),
+            incoming_json.splitlines(),
+            fromfile="current_draft",
+            tofile="incoming_draft",
+            lineterm="",
+        )
+        diff_text = "\n".join(diff_lines) or "(no changes detected)"
+
+        message = (
+            "Update the current journey draft using the incoming draft. "
+            "Preserve existing fields unless explicitly changed.\n\n"
+            "CURRENT_DRAFT:\n" + current_json + "\n\n"
+            "INCOMING_DRAFT:\n" + incoming_json + "\n\n"
+            "DIFF_SUMMARY:\n" + diff_text + "\n"
+        )
+
+        stream = stream_and_log_chat_completion(
+            message=message,
+            chat_id=chat_id,
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+        )
+
+        return StreamingResponse(stream, media_type="text/event-stream")
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
