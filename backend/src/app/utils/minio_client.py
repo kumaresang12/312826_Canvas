@@ -33,26 +33,30 @@ class MinioClient:
         """Initialize the MinIO client."""
         # Strip scheme and trailing slashes — MinIO SDK expects bare host:port
         clean_endpoint = endpoint.strip()
-        scheme = "https" if secure else "http"
+        effective_secure = secure
         bare_host = clean_endpoint
         for prefix in ("https://", "http://"):
             if bare_host.lower().startswith(prefix):
-                scheme = prefix.rstrip(":/")
+                effective_secure = prefix.lower().startswith("https://")
                 bare_host = bare_host[len(prefix) :]
                 break
         bare_host = bare_host.rstrip("/")
+        scheme = "https" if effective_secure else "http"
+
+        normalized_access_key = access_key.strip()
+        normalized_secret_key = secret_key.strip()
 
         # Store credentials & endpoint for boto3 presigned-URL generation
-        self._access_key = access_key
-        self._secret_key = secret_key
+        self._access_key = normalized_access_key
+        self._secret_key = normalized_secret_key
         self.endpoint_url = f"{scheme}://{bare_host}"
 
         logger.info("Initializing MinIO client with endpoint: %s", self.endpoint_url)
         self.client = Minio(
             bare_host,
-            access_key=access_key,
-            secret_key=secret_key,
-            secure=secure,
+            access_key=normalized_access_key,
+            secret_key=normalized_secret_key,
+            secure=effective_secure,
         )
 
     def ensure_bucket(self, bucket_name: str) -> None:
@@ -62,6 +66,13 @@ class MinioClient:
                 self.client.make_bucket(bucket_name)
                 logger.info("Created bucket '%s'", bucket_name)
         except S3Error as e:
+            if getattr(e, "code", None) == "AccessDenied":
+                logger.warning(
+                    "Access denied while checking bucket '%s'. "
+                    "Skipping bucket-existence check and continuing with direct object operations.",
+                    bucket_name,
+                )
+                return
             logger.error("Error ensuring bucket '%s': %s", bucket_name, e)
             raise
 
@@ -73,9 +84,10 @@ class MinioClient:
         content_type: str = "application/octet-stream",
     ) -> None:
         """Upload in-memory bytes to the specified bucket."""
-        try:
-            self.ensure_bucket(bucket_name)
-            stream = io.BytesIO(data)
+        stream = io.BytesIO(data)
+
+        def _put() -> None:
+            stream.seek(0)
             self.client.put_object(
                 bucket_name,
                 object_name,
@@ -83,6 +95,9 @@ class MinioClient:
                 length=len(data),
                 content_type=content_type,
             )
+
+        try:
+            _put()
             logger.info(
                 "Stream uploaded to bucket '%s' as '%s' (%d bytes).",
                 bucket_name,
@@ -90,6 +105,20 @@ class MinioClient:
                 len(data),
             )
         except S3Error as e:
+            if getattr(e, "code", None) in {"NoSuchBucket", "NotFound"}:
+                logger.warning(
+                    "Bucket '%s' missing during upload; attempting to create and retry.",
+                    bucket_name,
+                )
+                self.ensure_bucket(bucket_name)
+                _put()
+                logger.info(
+                    "Stream uploaded to bucket '%s' as '%s' (%d bytes) after bucket create.",
+                    bucket_name,
+                    object_name,
+                    len(data),
+                )
+                return
             logger.error(
                 "Error uploading stream to '%s/%s': %s", bucket_name, object_name, e
             )
@@ -104,15 +133,20 @@ class MinioClient:
         content_type: str = "application/octet-stream",
     ) -> None:
         """Upload a seekable file-like object to the specified bucket."""
-        try:
-            self.ensure_bucket(bucket_name)
+        binary_file_obj = cast(BinaryIO, file_obj)
+
+        def _put() -> None:
+            binary_file_obj.seek(0)
             self.client.put_object(
                 bucket_name,
                 object_name,
-                cast(BinaryIO, file_obj),
+                binary_file_obj,
                 length=length,
                 content_type=content_type,
             )
+
+        try:
+            _put()
             logger.info(
                 "File object uploaded to bucket '%s' as '%s' (%d bytes).",
                 bucket_name,
@@ -120,6 +154,20 @@ class MinioClient:
                 length,
             )
         except S3Error as e:
+            if getattr(e, "code", None) in {"NoSuchBucket", "NotFound"}:
+                logger.warning(
+                    "Bucket '%s' missing during upload; attempting to create and retry.",
+                    bucket_name,
+                )
+                self.ensure_bucket(bucket_name)
+                _put()
+                logger.info(
+                    "File object uploaded to bucket '%s' as '%s' (%d bytes) after bucket create.",
+                    bucket_name,
+                    object_name,
+                    length,
+                )
+                return
             logger.error(
                 "Error uploading file object to '%s/%s': %s",
                 bucket_name,

@@ -12,12 +12,49 @@ from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
 from app.db.models import ChatSession, JourneyChatSession, Project, Tenant, User
 from app.db.postgres import get_connection
 from app.db.engine import engine
-from app.models.project import ProjectResponse
+from app.models.project import ProjectResponse, ProjectTeamMember
 from datetime import datetime, timezone
 from typing import Optional
 
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_team_members_for_response(team_members: object) -> list[ProjectTeamMember]:
+    if not isinstance(team_members, list):
+        return []
+
+    normalized: list[ProjectTeamMember] = []
+    for index, member in enumerate(team_members, start=1):
+        if isinstance(member, dict):
+            member_id = str(member.get("id") or f"legacy-{index}")
+            first_name = str(member.get("first_name") or member.get("firstName") or "")
+            last_name = str(member.get("last_name") or member.get("lastName") or "")
+            role = str(member.get("role") or "")
+            normalized.append(
+                ProjectTeamMember(
+                    id=member_id,
+                    first_name=first_name,
+                    last_name=last_name,
+                    role=role,
+                )
+            )
+            continue
+
+        if isinstance(member, str):
+            parts = [part for part in member.strip().split(" ") if part]
+            first_name = parts[0] if parts else member.strip()
+            last_name = " ".join(parts[1:]) if len(parts) > 1 else ""
+            normalized.append(
+                ProjectTeamMember(
+                    id=f"legacy-{index}",
+                    first_name=first_name,
+                    last_name=last_name,
+                    role="",
+                )
+            )
+
+    return normalized
 
 
 def _is_duplicate_project_title_error(error: IntegrityError) -> bool:
@@ -144,7 +181,6 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                     csa.chat_session_ids,
                     ljcs.journey_id::text AS journey_id,
                     p.title AS project_name,
-                    p.services_in_scope AS services_in_scope,
                     p.client,
                     p.industry,
                     p.team_members AS team_members,
@@ -197,10 +233,9 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                 chat_session_ids=row.get("chat_session_ids") or [],
                 journey_id=row["journey_id"],
                 project_name=row["project_name"],
-                services_in_scope=row["services_in_scope"],
                 client=row["client"],
                 industry=row["industry"],
-                team_members=row["team_members"] or [],
+                team_members=_normalize_team_members_for_response(row["team_members"]),
                 models=row["models"],
                 agent_selection_policy=row["agent_selection_policy"],
                 description=row["description"],
@@ -245,7 +280,6 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                     csa.chat_session_ids,
                     ljcs.journey_id::text AS journey_id,
                     p.title AS project_name,
-                    p.services_in_scope AS services_in_scope,
                     p.client,
                     p.industry,
                     p.team_members AS team_members,
@@ -288,11 +322,22 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                   AND p.deleted_at IS NULL
                   AND (
                       lcs.chat_id IS NOT NULL
-                      OR p.team_members ? %s
+                      OR EXISTS (
+                          SELECT 1
+                          FROM jsonb_array_elements(COALESCE(p.team_members, '[]'::jsonb)) tm
+                          WHERE (
+                              jsonb_typeof(tm) = 'string'
+                              AND trim(both '"' from tm::text) = %s
+                          )
+                          OR (
+                              jsonb_typeof(tm) = 'object'
+                              AND tm->>'id' = %s
+                          )
+                      )
                   )
                 ORDER BY p.created_at DESC
                 """,
-                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id),
+                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id),
             )
             rows = cur.fetchall()
 
@@ -304,10 +349,9 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                 chat_session_ids=row.get("chat_session_ids") or [],
                 journey_id=row["journey_id"],
                 project_name=row["project_name"],
-                services_in_scope=row["services_in_scope"],
                 client=row["client"],
                 industry=row["industry"],
-                team_members=row["team_members"] or [],
+                team_members=_normalize_team_members_for_response(row["team_members"]),
                 models=row["models"],
                 agent_selection_policy=row["agent_selection_policy"],
                 description=row["description"],
@@ -357,7 +401,6 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
                     project_id::text AS project_id,
                     tenant_id,
                     title AS project_name,
-                    services_in_scope AS services_in_scope,
                     client,
                     industry,
                     team_members AS team_members,
@@ -395,7 +438,7 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
         return ProjectResponse.model_validate(
             {
                 **row,
-                "team_members": row.get("team_members") or [],
+                "team_members": _normalize_team_members_for_response(row.get("team_members")),
                 "attachments": row.get("attachments") or [],
                 "chat_session_id": chat_id,
                 "chat_session_ids": chat_session_ids,
@@ -491,6 +534,11 @@ def chat_session_exists(
     return session.exec(statement).first() is not None
 
 
+def chat_session_id_exists(session: Session, chat_session_id: UUID) -> bool:
+    statement = select(ChatSession).where(ChatSession.chat_id == chat_session_id)
+    return session.exec(statement).first() is not None
+
+
 
 
 def create_project(
@@ -498,11 +546,10 @@ def create_project(
     user_id: Optional[str],
     project_name: str,
     chat_session_id: Optional[UUID] = None,
-    services_in_scope: Optional[str] = None,
     client: Optional[str] = None,
-    industry: Optional[str] = None,
-    team_members: Optional[list[str]] = None,
-    models: Optional[str] = None,
+    industry: Optional[list[str]] = None,
+    team_members: Optional[list[dict]] = None,
+    models: Optional[list[str]] = None,
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
     attachments: Optional[list[dict]] = None,
@@ -510,6 +557,7 @@ def create_project(
     classification: Optional[str] = None,
     project_start_date: Optional[datetime] = None,
     project_end_date: Optional[datetime] = None,
+    project_id: Optional[UUID] = None,
     ) -> UUID:
     try:
         with Session(engine) as session:
@@ -527,30 +575,48 @@ def create_project(
             if user_id and not user_exists(session, user_id):
                 create_user(session, user_id)
 
-            if chat_session_id and not chat_session_exists(
-                session,
-                chat_session_id,
-                tenant_id,
-                user_id,
-            ):
-                logger.warning(
-                    "Ignoring unknown or unauthorized chat_session_id %s while creating project for tenant %s",
+            should_create_chat_session = False
+            existing_chat_session = False
+            if chat_session_id:
+                exists_for_tenant = chat_session_exists(
+                    session,
                     chat_session_id,
                     tenant_id,
                 )
-                chat_session_id = None
+                if exists_for_tenant:
+                    if user_id and not chat_session_exists(
+                        session,
+                        chat_session_id,
+                        tenant_id,
+                        user_id,
+                    ):
+                        raise ValidationError(
+                            "chat_session_id does not belong to the authenticated user"
+                        )
+                    existing_chat_session = True
+                else:
+                    if chat_session_id_exists(session, chat_session_id):
+                        raise ValidationError(
+                            "chat_session_id already exists for a different tenant"
+                        )
+                    logger.info(
+                        "Creating new chat_session with provided chat_session_id %s for tenant %s",
+                        chat_session_id,
+                        tenant_id,
+                    )
+                    should_create_chat_session = True
 
             # Create Project using ORM
             project = Project(
+                project_id=project_id or uuid4(),
                 tenant_id=tenant_id,
                 user_id=user_id,
-                chat_session_id=chat_session_id,
+                chat_session_id=chat_session_id if existing_chat_session else None,
                 project_name=project_name,
-                services_in_scope=services_in_scope,
                 client=client,
-                industry=industry,
+                industry=industry or [],
                 team_members=team_members or [],
-                models=models,
+                models=models or [],
                 agent_selection_policy=agent_selection_policy,
                 description=description,
                 attachments=attachments or [],
@@ -566,8 +632,9 @@ def create_project(
             session.add(project)
             session.flush()
 
-            if chat_session_id is None and user_id:
+            if user_id and (chat_session_id is None or should_create_chat_session):
                 generated_chat_session = ChatSession(
+                    chat_id=chat_session_id or uuid4(),
                     tenant_id=tenant_id,
                     user_id=user_id,
                     project_id=project.project_id,
@@ -609,11 +676,10 @@ def update_project(
     project_id: UUID,
     tenant_id: str,
     project_name: Optional[str] = None,
-    services_in_scope: Optional[str] = None,
     client: Optional[str] = None,
-    industry: Optional[str] = None,
-    team_members: Optional[list[str]] = None,
-    models: Optional[str] = None,
+    industry: Optional[list[str]] = None,
+    team_members: Optional[list[dict]] = None,
+    models: Optional[list[str]] = None,
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
     attachments: Optional[list[dict]] = None,
@@ -641,7 +707,6 @@ def update_project(
                 value is None
                 for value in [
                     project_name,
-                    services_in_scope,
                     client,
                     industry,
                     team_members,
@@ -674,8 +739,6 @@ def update_project(
 
             if project_name is not None:
                 project.project_name = project_name
-            if services_in_scope is not None:
-                project.services_in_scope = services_in_scope
             if client is not None:
                 project.client = client
             if industry is not None:
