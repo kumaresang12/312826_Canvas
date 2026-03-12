@@ -247,6 +247,10 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            draft_update_context={
+                "requested_flow": request.flow_json,
+                "update_source": "journey_put_draft",
+            },
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")
