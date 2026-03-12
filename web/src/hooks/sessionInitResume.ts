@@ -2,6 +2,7 @@ import type { Dispatch, MutableRefObject, SetStateAction } from 'react';
 
 import type { ChatSessionHistoryMessage, ChatSessionResponse } from '../api/session-api';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+import { useStepProgressStore } from '../stores/stepProgressStore';
 
 import { historyMessageToChatMessage, isProjectInitHiddenOnlyMessage } from './sessionHelpers';
 import type { SessionLocationState } from './sessionRouteParams';
@@ -196,6 +197,7 @@ export async function runResumeSession(
       journeyId: resolvedJourneyId,
       projectId: resolvedProjectId,
       title: sessionResponse?.title ?? null,
+      journeyStatus: sessionResponse?.journey_status,
       messages,
       canvasState: currentSession?.canvasState || null,
     };
@@ -212,6 +214,20 @@ export async function runResumeSession(
       journeyId: resumedSession.journeyId ?? null,
       journeyIds: sessionResponse?.journey_ids ?? locationState?.journey_ids ?? [],
     });
+
+    // Seed step execution status so the journey diagram shows completed/in-progress badges when opening a recent session. Reset first so we don't show another session's badges when this session has no journey_step_statuses.
+    const stepStatuses = sessionResponse?.journey_step_statuses;
+    if (Array.isArray(stepStatuses) && stepStatuses.length > 0) {
+      useStepProgressStore.getState().setProgressFromJourneyStepStatuses(
+        stepStatuses.map((s) => ({
+          step_index: s.step_index,
+          status: s.status,
+          step_uuid: s.step_uuid,
+        }))
+      );
+    } else {
+      useStepProgressStore.getState().resetProgress();
+    }
 
     resumedSession.messages.forEach((msg) => {
       const metadataParts =

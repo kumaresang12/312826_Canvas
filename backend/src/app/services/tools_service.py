@@ -3,14 +3,18 @@
 import json
 import logging
 import uuid
+from urllib.parse import unquote, urlparse
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
 
 from fastapi import HTTPException, status
 
 from app.core.config import settings
-from app.services.chat_service import get_conversation_history
 from app.utils.minio_client import MinioClient
+from app.helpers.conversation_helpers import (
+    get_conversation_history,
+    log_conversation_message,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -30,7 +34,7 @@ class ToolsService:
     def __init__(self):
         self.minio_client = _get_minio_client()
 
-    async def generate_ppt(self, project_id: str | None, chat_id: str, tenant_id: str) -> dict:
+    async def generate_ppt(self, project_id: str | None, chat_id: str, tenant_id: str, user_id: str) -> dict:
         """Generate a PowerPoint presentation from a conversation.
 
         `project_id` is optional; conversation history is retrieved using
@@ -72,10 +76,37 @@ class ToolsService:
             
             # Extract PPT URL from tool response
             ppt_url = None
+            resolved_bucket = None
+            resolved_key = None
             if isinstance(tools_response, dict):
                 artifact_refs = tools_response.get("artifact_refs", [])
                 if artifact_refs and len(artifact_refs) > 0:
                     ppt_url = artifact_refs[0]
+                resolved_bucket = tools_response.get("bucket")
+                resolved_key = tools_response.get("key")
+
+            # Fallback: derive bucket/key from URL if tool did not return explicit values
+            if (not resolved_bucket or not resolved_key) and ppt_url:
+                parsed = urlparse(ppt_url)
+                path_parts = [p for p in parsed.path.split("/") if p]
+                if path_parts:
+                    resolved_bucket = resolved_bucket or path_parts[0]
+                    if len(path_parts) > 1:
+                        resolved_key = resolved_key or unquote("/".join(path_parts[1:]))
+
+            log_conversation_message(
+                chat_id=chat_id,
+                project_id=project_id if project_id else None,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                message="Generated PPT presentation",
+                raw_message=json.dumps(tools_response, default=str),
+                role="System",
+                message_type="document",
+                source="tools",
+                minio_bucket_name=resolved_bucket,
+                document_path=resolved_key,
+            )
 
             return {"presigned_url": ppt_url, "message": "PPT generation successful", "tools_response": tools_response} if ppt_url else {"message": "PPT generation initiated, but no URL returned from tools service"}
 

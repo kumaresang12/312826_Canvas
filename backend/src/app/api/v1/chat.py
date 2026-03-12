@@ -76,6 +76,8 @@ async def create_chat_session_handler(
             status=row["status"],
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),
+            journey_status=row.get("journey_status"),
+            journey_step_statuses=row.get("journey_step_statuses", []),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )
@@ -164,6 +166,8 @@ async def update_chat_session_handler(
             title=row.get("title"),
             status=row["status"],
             journey_ids=row.get("journey_ids", []),
+            journey_status=row.get("journey_status"),
+            journey_step_statuses=row.get("journey_step_statuses", []),
             memory_id=row["memory_id"],
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
@@ -211,6 +215,8 @@ async def list_chat_sessions_handler(
                 status=row["status"],
                 memory_id=row["memory_id"],
                 journey_ids=row.get("journey_ids", []),
+                journey_status=row.get("journey_status"),
+                journey_step_statuses=row.get("journey_step_statuses", []),
                 created_at=row["created_at"],
                 last_activity_at=row["last_activity_at"],
             )
@@ -285,6 +291,8 @@ async def get_chat_session_by_id_handler(
             status=row["status"],
             memory_id=row["memory_id"],
             journey_ids=row.get("journey_ids", []),
+            journey_status=row.get("journey_status"),
+            journey_step_statuses=row.get("journey_step_statuses", []),
             created_at=row["created_at"],
             last_activity_at=row["last_activity_at"],
         )
@@ -461,9 +469,12 @@ async def get_chat_history_handler(
                 role=msg["role"],
                 content=msg["content"],
                 type=msg["type"],
+                source=msg["source"],
                 system_event=msg["system_event"],
                 model_used=msg["model_used"],
                 token_count=msg["token_count"],
+                minio_bucket_name=msg["minio_bucket_name"],
+                document_path=msg["document_path"],
                 created_at=msg["created_at"],
             )
             for msg in messages_data
@@ -489,3 +500,71 @@ async def get_chat_history_handler(
             detail=f"Conversation history retrieval failed: {exc!s}",
         ) from exc
  
+@router.post("/{chat_id}/custom", status_code=status.HTTP_201_CREATED)
+async def add_custom_message(
+    chat_id: UUID,
+    payload: ChatStreamRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Add a custom message to the conversation history.
+
+    This endpoint allows adding a custom message (e.g., from a tool or system event)
+    to the conversation history of a chat session. The message is logged with role "System"
+    and type "custom_message". User and tenant are validated from the access token.
+
+    Args:
+        chat_id: UUID of the chat session (from URL path)
+        payload: ChatStreamRequest with message field
+        credentials: Authorization bearer token
+    Returns:
+        201 Created if the message was successfully logged
+    """
+    try:
+        # Extract and validate access token
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        # Verify ownership before adding message
+        chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not chat_session:
+            logger.warning(
+                "Unauthorized custom message add attempt or chat not found: chat_id=%s, tenant=%s, user=%s",
+                chat_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
+
+        # Log custom message to conversation history
+        log_conversation_message(
+            chat_id=chat_id,
+            project_id=chat_session.get("project_id"),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            message=payload.message,
+            raw_message=payload.message,
+            role="User",
+            message_type="chat_message",
+        )
+
+        return {"status": True, "detail": "Custom message added to conversation history"}
+
+    except HTTPException:
+        # Re-raise HTTPException as-is
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to add custom message: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Adding custom message failed: {exc!s}",
+        ) from exc

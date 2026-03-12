@@ -11,7 +11,8 @@ import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores'
 import '../styles/FullScreenMarkdownPreview.scss';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
 
-// ─── Types ────────────────────────────────────────────────────────────────────
+const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
+const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
 
 interface Heading {
   id: string;
@@ -21,7 +22,17 @@ interface Heading {
 
 type StepStatus = 'completed' | 'in_progress' | 'error' | 'default';
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+const POLLINATIONS_MAX_RETRIES = 3;
+// Wait up to 80s per fetch attempt for Pollinations image generation.
+const POLLINATIONS_PRECHECK_TIMEOUT_MS = 80000;
+// Small gap between Pollinations retries; the main wait is timeout per attempt.
+const POLLINATIONS_RETRY_DELAY_MS = 200;
+const MAX_RENDER_RECHECKS = 1;
+const IMAGE_FETCH_START_DELAY_MS = 80;
+
+const DEFAULT_MAX_RETRIES = 3;
+const DEFAULT_RETRY_DELAY_MS = 500;
+const DEFAULT_PRECHECK_TIMEOUT_MS = 5000;
 
 function getMarkdownFromPreviewResponse(
   response: VisualizationApiResponse | null | undefined
@@ -53,6 +64,229 @@ function getMarkdownFromPreviewResponse(
     (response as Record<string, unknown>)?.markdown ??
     (response as Record<string, unknown>)?.content;
   if (typeof fromRoot === 'string' && fromRoot.length > 0) return fromRoot;
+
+  return '';
+}
+
+function extractImageUrlFromJsonBlob(blob: unknown): string {
+  if (typeof blob !== 'string' || blob.trim().length === 0) return '';
+
+  try {
+    const parsed = JSON.parse(blob) as Record<string, unknown>;
+    const parsedImageUrl = parsed?.image_url;
+    if (typeof parsedImageUrl === 'string' && parsedImageUrl.trim().length > 0) {
+      return parsedImageUrl.trim();
+    }
+  } catch {
+    // Ignore JSON parse errors in output blobs.
+  }
+
+  return '';
+}
+
+function getImageUrlCandidatesFromPreviewResponse(
+  response: VisualizationApiResponse | null | undefined
+): string[] {
+  if (!response || typeof response !== 'object') return [];
+
+  const data = response.data as Record<string, unknown> | undefined;
+  const raw = response.raw_output as Record<string, unknown> | undefined;
+  const result = raw?.result as Record<string, unknown> | undefined;
+  const resultMetadata = result?.metadata as Record<string, unknown> | undefined;
+  const metadata = raw?.metadata as Record<string, unknown> | undefined;
+
+  const candidates = [
+    extractImageUrlFromJsonBlob(raw?.output),
+    extractImageUrlFromJsonBlob(raw?.step_output),
+    extractImageUrlFromJsonBlob(result?.output),
+    typeof data?.image_url === 'string' ? data.image_url : '',
+    typeof raw?.image_url === 'string' ? raw.image_url : '',
+    typeof result?.image_url === 'string' ? result.image_url : '',
+    typeof resultMetadata?.image_url === 'string' ? resultMetadata.image_url : '',
+    typeof metadata?.image_url === 'string' ? metadata.image_url : '',
+  ];
+
+  const normalized = candidates
+    .map((url) => normalizeImageUrl(url))
+    .filter((url): url is string => Boolean(url));
+
+  return Array.from(new Set(normalized));
+}
+
+function normalizeImageUrl(url: string): string {
+  const trimmed = url.trim();
+  const unwrapped =
+    trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1).trim() : trimmed;
+
+  if (!unwrapped) return '';
+
+  // Repair malformed percent sequences before URI normalization.
+  const percentSanitized = unwrapped.replace(/%(?![0-9a-fA-F]{2})/g, '%25');
+
+  let normalized = percentSanitized;
+  try {
+    normalized = new URL(percentSanitized).toString();
+  } catch {
+    normalized = encodeURI(percentSanitized);
+  }
+
+  // RFC3986-safe normalization to avoid markdown/browser-unsafe chars.
+  return normalized.replace(
+    /[!'()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+function stripLeadingMarkdownImage(markdown: string): string {
+  if (!markdown || markdown.trim().length === 0) return markdown;
+
+  const leadingImagePattern =
+    /^\s*(?:!\[[^\]]*\]\(<[^>\n]+>\)|!\[[^\]]*\]\([^)\n]+\)|<img[^>]*>)\s*(?:\r?\n){0,2}/i;
+
+  return markdown.replace(leadingImagePattern, '');
+}
+
+function canLoadImage(url: string, timeoutMs = 5000): Promise<boolean> {
+  if (!url) return Promise.resolve(false);
+
+  return new Promise<boolean>((resolve) => {
+    const image = new Image();
+    let settled = false;
+
+    const finalize = (result: boolean) => {
+      if (settled) return;
+      settled = true;
+      image.onload = null;
+      image.onerror = null;
+      window.clearTimeout(timeoutId);
+      resolve(result);
+    };
+
+    const timeoutId = window.setTimeout(() => finalize(false), timeoutMs);
+
+    image.onload = () => finalize(true);
+    image.onerror = () => finalize(false);
+    image.src = url;
+  });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    window.setTimeout(resolve, ms);
+  });
+}
+
+function isPollinationsPromptUrl(url: string): boolean {
+  return /^https?:\/\/image\.pollinations\.ai\/prompt\//i.test(url);
+}
+
+function isPollinationsDirectUrl(url: string): boolean {
+  return /^https?:\/\/gen\.pollinations\.ai\/image\//i.test(url);
+}
+
+function buildPollinationsDirectUrl(url: string): string {
+  const isPromptUrl = isPollinationsPromptUrl(url);
+  const isDirectUrl = isPollinationsDirectUrl(url);
+
+  if (!isPromptUrl && !isDirectUrl) return '';
+
+  const rewritten = isPromptUrl
+    ? url.replace(
+        /^https?:\/\/image\.pollinations\.ai\/prompt\//i,
+        'https://gen.pollinations.ai/image/'
+      )
+    : url;
+
+  try {
+    const parsed = new URL(rewritten);
+    parsed.searchParams.set('model', 'flux');
+    parsed.searchParams.set('nologo', 'true');
+    parsed.searchParams.set('key', 'pk_XpQUSke7ViVshrLo');
+    return normalizeImageUrl(parsed.toString());
+  } catch {
+    const sep = rewritten.includes('?') ? '&' : '?';
+    return normalizeImageUrl(`${rewritten}${sep}model=flux&nologo=true&key=pk_XpQUSke7ViVshrLo`);
+  }
+}
+
+function getPrecheckUrlsForImageCandidate(url: string): string[] {
+  const normalizedCandidate = normalizeImageUrl(url);
+  if (!normalizedCandidate) return [];
+
+  if (
+    !isPollinationsPromptUrl(normalizedCandidate) &&
+    !isPollinationsDirectUrl(normalizedCandidate)
+  ) {
+    return [normalizedCandidate];
+  }
+
+  const directUrl = buildPollinationsDirectUrl(normalizedCandidate);
+  if (!directUrl) {
+    return [normalizedCandidate];
+  }
+
+  // Prefer rewritten direct URL, but keep original as bounded fallback.
+  const candidates: string[] = [directUrl];
+  if (normalizedCandidate !== directUrl) {
+    candidates.push(normalizedCandidate);
+  }
+  return candidates;
+}
+
+interface ImageRetryConfig {
+  maxRetries: number;
+  retryDelayMs: number;
+  timeoutMs: number;
+  appendRetryToken: boolean;
+}
+
+function getRetryConfigForUrl(url: string, maxRetriesOverride?: number): ImageRetryConfig {
+  if (isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url)) {
+    return {
+      maxRetries: maxRetriesOverride ?? POLLINATIONS_MAX_RETRIES,
+      retryDelayMs: POLLINATIONS_RETRY_DELAY_MS,
+      timeoutMs: POLLINATIONS_PRECHECK_TIMEOUT_MS,
+      appendRetryToken: isPollinationsDirectUrl(url),
+    };
+  }
+
+  return {
+    maxRetries: maxRetriesOverride ?? DEFAULT_MAX_RETRIES,
+    retryDelayMs: DEFAULT_RETRY_DELAY_MS,
+    timeoutMs: DEFAULT_PRECHECK_TIMEOUT_MS,
+    appendRetryToken: false,
+  };
+}
+
+function appendRetryToken(url: string, attempt: number): string {
+  const sep = url.includes('?') ? '&' : '?';
+  return `${url}${sep}poll_retry=${attempt}_${Date.now()}`;
+}
+
+async function canLoadImageWithRetry(
+  url: string,
+  retryConfig: ImageRetryConfig,
+  shouldCancel: () => boolean
+): Promise<string> {
+  if (shouldCancel()) return '';
+  // Small initial debounce before first URL hit after image_url is resolved.
+  await sleep(IMAGE_FETCH_START_DELAY_MS);
+
+  for (let attempt = 1; attempt <= retryConfig.maxRetries; attempt += 1) {
+    if (shouldCancel()) return '';
+
+    const urlToLoad = retryConfig.appendRetryToken ? appendRetryToken(url, attempt) : url;
+    const isLoadable = await canLoadImage(urlToLoad, retryConfig.timeoutMs);
+
+    if (shouldCancel()) return '';
+    if (isLoadable) {
+      return urlToLoad;
+    }
+
+    if (attempt < retryConfig.maxRetries) {
+      await sleep(retryConfig.retryDelayMs);
+    }
+  }
 
   return '';
 }
@@ -177,8 +411,133 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
 
   const markdownContent = useMemo(() => getMarkdownFromPreviewResponse(apiMarkdown), [apiMarkdown]);
+  const imageUrlCandidates = useMemo(
+    () => getImageUrlCandidatesFromPreviewResponse(apiMarkdown),
+    [apiMarkdown]
+  );
+  const [resolvedImageUrl, setResolvedImageUrl] = useState('');
+  const [isResolvingTopImage, setIsResolvingTopImage] = useState(false);
+  const [imageResolveRetryKey, setImageResolveRetryKey] = useState(0);
+  const imageRenderRetryRef = useRef(0);
+  const hasPollinationsCandidate = useMemo(
+    () =>
+      imageUrlCandidates.some(
+        (url) => isPollinationsPromptUrl(url) || isPollinationsDirectUrl(url)
+      ),
+    [imageUrlCandidates]
+  );
 
-  // ── Clear content when step changes ───────────────────────────────────────
+  useEffect(() => {
+    imageRenderRetryRef.current = 0;
+  }, [imageUrlCandidates]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const shouldCancel = () => cancelled;
+
+    setResolvedImageUrl('');
+
+    if (imageUrlCandidates.length === 0) {
+      setIsResolvingTopImage(false);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setIsResolvingTopImage(true);
+
+    const resolveFirstRenderableImage = async () => {
+      for (const candidate of imageUrlCandidates) {
+        const precheckUrls = getPrecheckUrlsForImageCandidate(candidate);
+
+        const hasPollinationsUrl = precheckUrls.some(
+          (url) => isPollinationsDirectUrl(url) || isPollinationsPromptUrl(url)
+        );
+
+        if (hasPollinationsUrl && precheckUrls.length > 1) {
+          const preferredUrl = precheckUrls[0];
+          const fallbackUrl = precheckUrls[1];
+
+          // Keep Pollinations total attempts bounded at 3: 2 on rewritten URL, 1 on original fallback.
+          const preferredConfig = getRetryConfigForUrl(
+            preferredUrl,
+            Math.max(POLLINATIONS_MAX_RETRIES - 1, 1)
+          );
+          const preferredLoadableUrl = await canLoadImageWithRetry(
+            preferredUrl,
+            preferredConfig,
+            shouldCancel
+          );
+          if (shouldCancel()) return;
+          if (preferredLoadableUrl) {
+            setResolvedImageUrl(preferredLoadableUrl);
+            setIsResolvingTopImage(false);
+            return;
+          }
+
+          await sleep(POLLINATIONS_RETRY_DELAY_MS);
+          if (shouldCancel()) return;
+
+          const fallbackConfig = getRetryConfigForUrl(fallbackUrl, 1);
+          const fallbackLoadableUrl = await canLoadImageWithRetry(
+            fallbackUrl,
+            fallbackConfig,
+            shouldCancel
+          );
+          if (shouldCancel()) return;
+          if (fallbackLoadableUrl) {
+            setResolvedImageUrl(fallbackLoadableUrl);
+            setIsResolvingTopImage(false);
+            return;
+          }
+
+          continue;
+        }
+
+        for (const precheckUrl of precheckUrls) {
+          const retryConfig = getRetryConfigForUrl(precheckUrl);
+          const loadableUrl = await canLoadImageWithRetry(precheckUrl, retryConfig, shouldCancel);
+          if (shouldCancel()) return;
+          if (loadableUrl) {
+            setResolvedImageUrl(loadableUrl);
+            setIsResolvingTopImage(false);
+            return;
+          }
+        }
+      }
+
+      if (!shouldCancel()) {
+        setIsResolvingTopImage(false);
+      }
+    };
+
+    void resolveFirstRenderableImage();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [imageUrlCandidates, imageResolveRetryKey]);
+
+  const handleResolvedImageError = useCallback(() => {
+    if (imageRenderRetryRef.current >= MAX_RENDER_RECHECKS) {
+      setResolvedImageUrl('');
+      setIsResolvingTopImage(false);
+      return;
+    }
+
+    imageRenderRetryRef.current += 1;
+    setResolvedImageUrl('');
+    setIsResolvingTopImage(true);
+    setImageResolveRetryKey((prev) => prev + 1);
+  }, []);
+
+  const hasImageCandidate = imageUrlCandidates.length > 0;
+  const renderedMarkdownContent = useMemo(
+    () => (hasImageCandidate ? stripLeadingMarkdownImage(markdownContent) : markdownContent),
+    [hasImageCandidate, markdownContent]
+  );
+  const shouldRenderTopImage = useMemo(() => Boolean(resolvedImageUrl), [resolvedImageUrl]);
+
   useEffect(() => {
     _setApiMarkdown(null);
     setHeadings([]);
@@ -188,7 +547,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     lastFetchedUuidRef.current = null;
   }, [selectedStepId]);
 
-  // ── Fetch markdown when UUID is resolved ───────────────────────────────────
   useEffect(() => {
     if (!selectedStepUuid) return;
     // Dedup: skip if already fetched this UUID and have a result
@@ -246,7 +604,6 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     collectHeadings();
   }, [apiMarkdown, collectHeadings]);
 
-  // ── Scroll spy ─────────────────────────────────────────────────────────────
   useEffect(() => {
     const container = contentRef.current;
     if (!container || headings.length === 0) return;
@@ -293,21 +650,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
     }
   };
 
-  // ── Phase accordion toggle ─────────────────────────────────────────────────
+  // ── Phase accordion: only one phase expanded at a time; click collapses others ─
   const togglePhase = useCallback((phaseId: string) => {
     setExpandedPhaseIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(phaseId)) {
-        next.delete(phaseId);
-      } else {
-        next.add(phaseId);
+      if (prev.has(phaseId) && prev.size === 1) {
+        return new Set<string>();
       }
-      return next;
+      return new Set([phaseId]);
     });
   }, []);
 
-  const handleStepSelect = useCallback((stepId: string) => {
+  const handleStepSelect = useCallback((stepId: string, phaseId: string) => {
     setSelectedStepId(stepId);
+    setExpandedPhaseIds(new Set([phaseId]));
   }, []);
 
   // ── Derived data ───────────────────────────────────────────────────────────
@@ -380,47 +735,39 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
               />
             </svg>
           </span>
-          <button type="button" className="fmp-icon-btn" aria-label="Expand preview">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden
+          <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+            <button
+              type="button"
+              className="app-canvas__view-toggle-pill"
+              role="switch"
+              aria-checked={false}
+              aria-label="Toggle between Preview and Journey"
+              title="Preview (click for Journey)"
+              onClick={onClose}
             >
-              <path
-                d="M10 2H14M14 2V6M14 2L9 7M6 14H2M2 14V10M2 14L7 9"
-                stroke="currentColor"
-                strokeWidth="1.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
-          <button
-            type="button"
-            className="fmp-icon-btn"
-            onClick={onClose}
-            aria-label="Close preview"
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 16 16"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-              aria-hidden
-            >
-              <path
-                d="M12 4L4 12M4 4L12 12"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-            </svg>
-          </button>
+              <span className="app-canvas__view-toggle-track">
+                <span
+                  className="app-canvas__view-toggle-thumb"
+                  style={{
+                    transform: 'translateY(-50%) translateX(0)',
+                  }}
+                >
+                  <img
+                    src={JOURNEY_PREVIEW_ICON}
+                    alt=""
+                    className="app-canvas__view-toggle-thumb-icon"
+                    aria-hidden
+                  />
+                </span>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
+                  <img src={JOURNEY_PREVIEW_ICON} alt="" aria-hidden />
+                </span>
+                <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--right">
+                  <img src={JOURNEY_ROUTE_ICON} alt="" aria-hidden />
+                </span>
+              </span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -439,6 +786,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                   className="fmp-phase-header"
                   onClick={() => togglePhase(phase.id)}
                   aria-expanded={isExpanded}
+                  title={phase.title}
                 >
                   <span className="fmp-phase-title">{phase.title}</span>
                   <svg
@@ -480,7 +828,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
                           <button
                             type="button"
                             className={`fmp-step-item${isActive ? ' fmp-step-item--active' : ''}`}
-                            onClick={() => handleStepSelect(step.id)}
+                            onClick={() => handleStepSelect(step.id, step.phaseId)}
                             aria-current={isActive ? 'true' : undefined}
                           >
                             <div className="fmp-step-icon-wrapper">
@@ -589,9 +937,28 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
               </div>
             </div>
           ) : (
-            <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeSanitize, rehypeSlug]}>
-              {markdownContent}
-            </ReactMarkdown>
+            <>
+              {isResolvingTopImage && hasPollinationsCandidate && (
+                <div style={{ marginBottom: '12px', color: '#6b7280', fontSize: '12px' }}></div>
+              )}
+              {shouldRenderTopImage && (
+                <div className="mb-4">
+                  <img
+                    src={resolvedImageUrl}
+                    alt="Visualization Image"
+                    loading="eager"
+                    onError={handleResolvedImageError}
+                    style={{ maxWidth: '25%', height: '25%', borderRadius: '8px' }}
+                  />
+                </div>
+              )}
+              <ReactMarkdown
+                remarkPlugins={[remarkGfm]}
+                rehypePlugins={[rehypeSanitize, rehypeSlug]}
+              >
+                {renderedMarkdownContent}
+              </ReactMarkdown>
+            </>
           )}
         </main>
       </div>

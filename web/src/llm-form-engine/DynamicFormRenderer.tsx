@@ -229,7 +229,10 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
         const handleGeneratePPTClick = async (optionValue: string) => {
           handleSelect(optionValue);
-          if (optionValue !== 'yes' || !chatSessionId || !onAppendPPTArtifact) return;
+          if (optionValue !== 'yes' || !chatSessionId || !onAppendPPTArtifact) {
+            onReleaseToolLock?.();
+            return;
+          }
 
           // 1) First: display as user message in chat (no stream API for this generate-ppt flow)
           onAddUserMessageOnly?.('Yes, Generate PPT');

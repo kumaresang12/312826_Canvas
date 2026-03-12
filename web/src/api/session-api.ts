@@ -28,26 +28,28 @@ export interface CreateProjectResponse {
 
 /**
  * Create a new project
- * POST /v1/projects/
+ * POST /v1/projects/create
  */
 export function useCreateProject() {
   const { user } = useAuth();
 
-  return async (): Promise<CreateProjectResponse> => {
+  return async (body?: Record<string, unknown>): Promise<CreateProjectResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/`, {
+    const requestInit: RequestInit = {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({}),
-    });
+      body: JSON.stringify(body ?? {}),
+    };
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/create`, requestInit);
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -65,8 +67,152 @@ export function useCreateProject() {
   };
 }
 
+// ── List user projects ────────────────────────────────────────────────
+
+/** Single item returned by GET /v1/projects/ */
+export interface ListProjectItem {
+  project_id: string;
+  tenant_id?: string;
+  chat_session_id?: string | null;
+  chat_session_ids?: string[];
+  journey_id?: string | null;
+  project_name: string;
+  services_in_scope?: string | null;
+  client?: string | null;
+  industry?: string | null;
+  team_members?: string[];
+  models?: string | null;
+  agent_selection_policy?: string | null;
+  description?: string | null;
+  attachments?: unknown[];
+  purpose?: string | null;
+  classification?: string | null;
+  project_start_date?: string | null;
+  project_end_date?: string | null;
+  status?: string | null;
+  current_version?: number;
+  created_at?: string;
+  updated_at?: string | null;
+  deleted_at?: string | null;
+}
+
+/**
+ * Fetch projects for the authenticated user.
+ * GET /v1/projects/
+ */
+export function useListProjects() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ListProjectItem[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/projects/`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: ListProjectItem[] = await response.json();
+    return data;
+  }, [user]);
+}
+
+export interface ProjectAttachmentRequest {
+  name: string;
+  size: number;
+  type: string;
+  last_modified: number;
+}
+
+export interface CreateProjectCreateRequest {
+  project_name: string;
+  services_in_scope: string;
+  client: string;
+  industry: string;
+  team_members: string[];
+  models: string;
+  agent_selection_policy: string;
+  description: string;
+  attachments: ProjectAttachmentRequest[];
+  project_start_date: string | null;
+  project_end_date: string | null;
+}
+
+export interface CreateProjectCreateResponse {
+  project_id: string;
+}
+
+/**
+ * Create a new project with full details
+ * POST /v1/projects/create
+ */
+export function useCreateProjectCreate() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (body: CreateProjectCreateRequest): Promise<CreateProjectCreateResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const requestInit: RequestInit = {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      };
+
+      const response = await fetch(`${API_BASE_URL}/v1/projects/create`, requestInit);
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: CreateProjectCreateResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
 export interface CreateChatSessionResponse {
   chat_id: string;
+}
+
+/** Step execution status from GET /v1/chat-sessions (per-session). */
+export interface JourneyStepStatusFromApi {
+  step_uuid: string;
+  step_id: string;
+  step_index: number;
+  step_name: string;
+  status: string;
 }
 
 export interface ChatSessionResponse {
@@ -79,6 +225,10 @@ export interface ChatSessionResponse {
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
+  /** Journey status: journey_started, journey_completed, etc. */
+  journey_status?: string;
+  /** Step execution statuses for this chat session (used to show badges when opening recent session). */
+  journey_step_statuses?: JourneyStepStatusFromApi[];
   created_at: string;
   last_activity_at: string;
 }
@@ -315,6 +465,8 @@ export interface ChatSessionData {
   memory_id: string | null;
   /** Journey IDs linked to this chat, ordered by recency. */
   journey_ids?: string[];
+  /** Step execution statuses for this chat session. */
+  journey_step_statuses?: JourneyStepStatusFromApi[];
   created_at: string;
   last_activity_at: string;
 }

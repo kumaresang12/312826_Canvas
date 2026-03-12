@@ -1,4 +1,5 @@
 import type { FormMetadata } from '../llm-form-engine/types';
+
 import type { SSEMessage } from './useSSE';
 
 /**
@@ -11,6 +12,8 @@ export interface SessionData {
   projectId?: string;
   /** Journey/conversation title (e.g. from GET chat-session or draft); used for app-canvas__doc-tab-title. */
   title?: string | null;
+  /** Journey status: journey_started, journey_completed, etc. */
+  journeyStatus?: string;
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;

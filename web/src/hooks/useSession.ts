@@ -19,7 +19,12 @@ import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import { processStreamedJSON } from '../utils/streamDecoder';
 
-import { getConversationTitleFromSessionMessages } from './sessionHelpers';
+import {
+  ensureChunkFormattingForMarkdown,
+  extractConversationTitleValues,
+  getConversationTitleFromSessionMessages,
+  stripConversationTitleFields,
+} from './sessionHelpers';
 import {
   runInitializeSession,
   runResumeSession,
@@ -38,6 +43,8 @@ export interface SessionData {
   projectId?: string;
   /** Conversation title (e.g. from API or derived from messages) */
   title?: string | null;
+  /** Journey status: journey_started, journey_completed, etc. */
+  journeyStatus?: string;
   messages: ChatMessage[];
   canvasState?: unknown;
   metadata?: Record<string, unknown>;
@@ -102,7 +109,7 @@ const PHASE_HEADING_START_PATTERN = /^\*\*Phase\b/i;
 const CONVERSATION_TITLE_FIELD_PATTERN =
   /<field\b[^>]*name="ConversationTitle"[^>]*value="([^"]+)"[^>]*\/?>(?:<\/field>)?/gi;
 
-const ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): string => {
+const _ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): string => {
   let formattedChunk = chunk;
 
   if (BULLET_LINE_START_TOKENS.has(formattedChunk)) {
@@ -139,7 +146,7 @@ const ensureChunkFormattingForMarkdown = (chunk: string, existingText: string): 
   return existingText.endsWith('\n') ? `\n${formattedChunk}` : `\n\n${formattedChunk}`;
 };
 
-const extractConversationTitleValues = (chunk: string): string[] => {
+const _extractConversationTitleValues = (chunk: string): string[] => {
   if (!chunk) return [];
   const titles: string[] = [];
   for (const match of chunk.matchAll(CONVERSATION_TITLE_FIELD_PATTERN)) {
@@ -149,7 +156,7 @@ const extractConversationTitleValues = (chunk: string): string[] => {
   return titles;
 };
 
-const stripConversationTitleFields = (chunk: string): string => {
+const _stripConversationTitleFields = (chunk: string): string => {
   if (!chunk) return chunk;
   return chunk.replace(CONVERSATION_TITLE_FIELD_PATTERN, '');
 };
@@ -348,6 +355,9 @@ export const useSession = (
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
   const currentLocationKeyRef = useRef<string>('');
+
+  // const { sessionId, journeyId, projectId, initialMessage, initialFiles, locationState } =
+  //   getSessionRouteParams(location, params, searchParams);
   const sessionId =
     activeChatId ||
     params.chatSessionId ||
@@ -359,14 +369,6 @@ export const useSession = (
     locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
-  // const {
-  //   sessionId,
-  //   journeyId,
-  //   projectId,
-  //   initialMessage,
-  //   initialFiles,
-  //   locationState,
-  // } = getSessionRouteParams(location, params, searchParams);
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -407,6 +409,8 @@ export const useSession = (
       abortControllerRef.current = null;
     }
   }, []);
+
+  const _getChatHistory = getChatSessionHistory;
 
   // Initialize new session (legacy path - kept for reference)
   const initializeSessionLegacy = useCallback(
@@ -511,7 +515,7 @@ export const useSession = (
   );
 
   // Resume existing session (legacy path - kept for reference)
-  const resumeSessionLegacy = useCallback(
+  const _resumeSessionLegacy = useCallback(
     async (sessionIdParam: string) => {
       const currentSession = sessionRef.current;
       const currentStatus = statusRef.current;
@@ -701,7 +705,7 @@ export const useSession = (
     },
     [journeyId, projectId, locationState?.projectId]
   );
-  void resumeSessionLegacy;
+  void _resumeSessionLegacy;
 
   const initResumeCtx = useMemo(
     (): SessionInitResumeContext => ({
@@ -1366,6 +1370,9 @@ export const useSession = (
     }),
     [handleSSEComplete, processTypingQueue, updateLastUploadingFileMessage, setSession]
   );
+  // const handleSSEMessage = useMemo(() => createHandleSSEMessage(streamingCtx), [streamingCtx]);
+  //   [handleSSEComplete, processTypingQueue, updateLastUploadingFileMessage, setSession]
+
   void streamingCtx;
   // const handleSSEMessage = useMemo(
   //   () => createHandleSSEMessage(streamingCtx),    [streamingCtx]

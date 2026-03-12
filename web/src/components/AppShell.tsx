@@ -753,6 +753,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             }}
             onSelectChatTab={handleSelectChatTab}
             onCloseChatTab={handleCloseChatTab}
+            journeyStatus={session?.journeyStatus}
           />
           {!isCanvasFullscreen && (
             <RightPanel

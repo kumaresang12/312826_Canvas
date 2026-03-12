@@ -1,6 +1,7 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useCreateProjectCreate } from '../../api/session-api';
 import { useProjects } from '../../contexts/ProjectsContext';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
@@ -10,8 +11,10 @@ import type { TeamMember } from '../TeamMembersManager';
 import ProjectActivityLog from './ProjectActivityLog';
 import type { ProjectContextData } from './ProjectContext';
 import ProjectContext from './ProjectContext';
-import type { ProjectGeneralErrors } from './ProjectGeneral';
-import ProjectGeneral from './ProjectGeneral';
+import ProjectGeneral, {
+  validateProjectGeneral,
+  type ProjectGeneralErrors,
+} from './ProjectGeneral';
 import type { ProjectPropertiesData } from './ProjectProperties';
 import ProjectProperties from './ProjectProperties';
 import ProjectTeamMembers from './ProjectTeamMembers';
@@ -38,6 +41,21 @@ interface ProjectConfigurationTabsProps {
   chatSessionId?: string;
 }
 
+function toIsoDateTimeOrNull(ddmmyyyy: string): string | null {
+  const raw = ddmmyyyy.trim();
+  if (!raw) return null;
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(raw);
+  if (!match) return null;
+  const [, dd, mm, yyyy] = match;
+  const d = Number(dd);
+  const m = Number(mm);
+  const y = Number(yyyy);
+  if (!Number.isFinite(d) || !Number.isFinite(m) || !Number.isFinite(y)) return null;
+  const date = new Date(Date.UTC(y, m - 1, d, 0, 0, 0, 0));
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
+}
+
 const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   className = '',
   onSave,
@@ -52,6 +70,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [heightPx, setHeightPx] = useState(DEFAULT_HEIGHT_PX);
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const createProjectCreate = useCreateProjectCreate();
 
   // --- Centralized form state ---
   const [projectName, setProjectName] = useState('');
@@ -69,17 +88,14 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     agentSelectionPolicy: 'Policy 1',
   });
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
-  const { addProject } = useProjects();
-
-  // --- Validation ---
-  const DATE_REGEX = /^\d{2}\/\d{2}\/\d{4}$/;
+  const { addProject, projects } = useProjects();
 
   const validate = (): boolean => {
-    const errors: ProjectGeneralErrors = {};
-    if (!projectName.trim()) errors.projectName = 'Project name is required';
-    if (!description.trim()) errors.description = 'Description is required';
-    if (startDate && !DATE_REGEX.test(startDate)) errors.startDate = 'Use DD/MM/YYYY format';
-    if (endDate && !DATE_REGEX.test(endDate)) errors.endDate = 'Use DD/MM/YYYY format';
+    const existingProjectNames = projects.map((p) => p.project_name);
+    const errors = validateProjectGeneral(
+      { projectName, description, startDate, endDate },
+      existingProjectNames
+    );
     setGeneralErrors(errors);
     if (Object.keys(errors).length > 0) {
       setActiveTab('general');
@@ -102,8 +118,31 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
+
+    // Call create API then immediately add to sidebar with real project_id
+    createProjectCreate({
+      project_name: formData.projectName,
+      services_in_scope: formData.servicesInScope,
+      client: formData.client,
+      industry: formData.industry,
+      team_members: formData.teamMembers,
+      models: formData.models,
+      agent_selection_policy: formData.agentSelectionPolicy,
+      description: formData.description,
+      attachments: [],
+      project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
+      project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
+    })
+      .then((res) => {
+        addProject(formData.projectName, res.project_id);
+      })
+      .catch((err) => {
+        console.error('[ProjectConfigurationTabs] Failed to create project', err);
+        // Optimistic fallback – add locally even if the backend call failed
+        addProject(formData.projectName);
+      });
+
     console.info(JSON.stringify(formData, null, 2));
-    addProject(formData.projectName);
     onSave?.();
     // Notify app to send this message to chat (render in UI + stream API)
     window.dispatchEvent(
