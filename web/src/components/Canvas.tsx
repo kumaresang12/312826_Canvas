@@ -144,6 +144,8 @@ const Canvas: React.FC<CanvasProps> = ({
     (state: TabMetadataStore) => state.setCanvasDocument
   );
   const getCachedCanvasDocument = useTabContentStore((state) => state.getCanvasDocument);
+  const getCachedSessionSnapshot = useTabContentStore((state) => state.getSessionSnapshot);
+  const setTabSessionSnapshot = useTabContentStore((state) => state.setSessionSnapshot);
   const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined
   );
@@ -157,6 +159,7 @@ const Canvas: React.FC<CanvasProps> = ({
     sessionId?: string;
     conversationTitle?: string;
   } | null;
+  const requestedSidebarChatId = locationState?.sessionId;
 
   // Check journey_status from session API to enable preview
   useEffect(() => {
@@ -242,6 +245,12 @@ const Canvas: React.FC<CanvasProps> = ({
 
   useEffect(() => {
     if (!activeChatSessionId) return;
+
+    // Sidebar-driven switch can set the target tab before activeChatSessionId updates.
+    // Avoid forcing selection back to the previous active chat in that brief transition.
+    if (requestedSidebarChatId && requestedSidebarChatId !== activeChatSessionId) {
+      return;
+    }
 
     // Clear close-transition guard once parent active chat has switched away.
     if (
@@ -334,7 +343,14 @@ const Canvas: React.FC<CanvasProps> = ({
     if (activeDocTabId !== newTabId) {
       setActiveDocTabId(newTabId);
     }
-  }, [activeChatSessionId, activeDocTabId, docTabs, getConversationTitle, locationState]);
+  }, [
+    activeChatSessionId,
+    activeDocTabId,
+    docTabs,
+    getConversationTitle,
+    locationState,
+    requestedSidebarChatId,
+  ]);
 
   // Sidebar recent-session clicks should resolve to a tab action exactly once per navigation.
   // This prevents close-tab flicker caused by repeatedly replaying the same location.state intent.
@@ -627,11 +643,24 @@ const Canvas: React.FC<CanvasProps> = ({
     const cachedDocument = activeChatSessionId
       ? getCachedCanvasDocument(activeChatSessionId)
       : null;
+    const cachedSessionSnapshot = activeChatSessionId
+      ? getCachedSessionSnapshot(activeChatSessionId)
+      : null;
 
     if (cachedDocument) {
       // Use cached canvas document to avoid overwriting user edits with stale draft fetches.
       loadStrategyFlowFromChat(cachedDocument);
       return;
+    }
+
+    // Draft was already fetched once for this open tab session and there is no cached document to restore.
+    // Avoid repeat /draft requests when switching away and back to the same tab.
+    if (cachedSessionSnapshot?.draftHydrated) {
+      return;
+    }
+
+    if (activeChatSessionId) {
+      setTabSessionSnapshot(activeChatSessionId, { draftHydrated: true });
     }
 
     getJourneyDetails(sessionJourneyId, sessionProjectId)
@@ -675,6 +704,8 @@ const Canvas: React.FC<CanvasProps> = ({
     sessionJourneyId,
     sessionProjectId,
     getCachedCanvasDocument,
+    getCachedSessionSnapshot,
+    setTabSessionSnapshot,
     getJourneyDetails,
     loadStrategyFlowFromChat,
     setCanvasDocument,
