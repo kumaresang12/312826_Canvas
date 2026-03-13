@@ -1108,16 +1108,15 @@ export function useGetJourneyDraft() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(
-      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
+    const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
+
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;

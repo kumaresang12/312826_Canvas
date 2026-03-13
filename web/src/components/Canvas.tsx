@@ -598,11 +598,13 @@ const Canvas: React.FC<CanvasProps> = ({
         return;
       }
 
-      if (
+      const isJourneyEvent = meta.event === 'journey_created' || meta.event === 'journey_updated';
+      const isChatMismatch =
         meta.chatSessionId != null &&
         activeChatSessionId != null &&
-        meta.chatSessionId !== activeChatSessionId
-      ) {
+        meta.chatSessionId !== activeChatSessionId;
+
+      if (isChatMismatch && !isJourneyEvent) {
         return;
       }
 
@@ -615,8 +617,17 @@ const Canvas: React.FC<CanvasProps> = ({
 
       // Load journey document when journey_created or journey_updated
       if (meta.event === 'journey_created' || meta.event === 'journey_updated') {
-        setDocumentFreeze(false);
-        if (meta.event === 'journey_created') {
+        const journeyId = meta.journey_id ?? meta.journeyId;
+        const effectiveProjectId = meta.project_id ?? meta.projectId ?? sessionProjectId;
+        const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
+        const shouldRenderInActiveCanvas =
+          targetChatSessionId == null || targetChatSessionId === activeChatSessionId;
+
+        if (shouldRenderInActiveCanvas) {
+          setDocumentFreeze(false);
+        }
+
+        if (meta.event === 'journey_created' && shouldRenderInActiveCanvas) {
           // Only reset journeyRunStarted if it hasn't been started yet
           // If journey_run_started already happened, keep it true
           setJourneyRunStarted((prev) => {
@@ -628,18 +639,17 @@ const Canvas: React.FC<CanvasProps> = ({
           // Reset progress for new journey to clear badges/localStorage from previous journey
           resetProgress();
         }
-        const journeyId = meta.journey_id ?? meta.journeyId;
-        const effectiveProjectId = meta.project_id ?? meta.projectId ?? sessionProjectId;
-        const targetChatSessionId = meta.chatSessionId ?? activeChatSessionId;
 
         if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
           getJourneyDetails(journeyId, effectiveProjectId)
             .then((doc) => {
               const parsed = parseAndValidateStrategyFlow(doc);
               if (parsed) {
-                loadStrategyFlowFromChat(parsed);
                 if (targetChatSessionId) {
                   setCanvasDocument(targetChatSessionId, parsed);
+                }
+                if (shouldRenderInActiveCanvas) {
+                  loadStrategyFlowFromChat(parsed);
                 }
               }
             })
