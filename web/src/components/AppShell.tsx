@@ -1,4 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+
+/** Breakpoint by viewport width (px). >= 1440: large desktop; 1200–<1440: desktop. */
+function getPanelLimits(viewportWidth: number): { min: number; max: number; default: number } {
+  if (viewportWidth >= 1440) return { min: 20, max: 30, default: 25 };
+  if (viewportWidth >= 1200) return { min: 25, max: 35, default: 30 };
+  return { min: 25, max: 35, default: 30 };
+}
+
+function getDefaultPanelPercent(viewportWidth: number): number {
+  return getPanelLimits(viewportWidth).default;
+}
+
 import { useLocation } from 'react-router-dom';
 
 import { useGetJourneyDetails, usePostCustomChatMessage } from '../api/session-api';
@@ -123,6 +135,63 @@ const AppShellInner: React.FC = () => {
     addAssistantMessageOnly,
   } = useSession();
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+  const mainContentRef = useRef<HTMLDivElement>(null);
+  const [mainContentWidth, setMainContentWidth] = useState<number | null>(null);
+  const mainContentWidthRef = useRef<number | null>(null);
+  const [panelWidthPercent, setPanelWidthPercent] = useState(() =>
+    typeof window !== 'undefined' ? getDefaultPanelPercent(window.innerWidth) : 25
+  );
+  const resizeStartX = useRef(0);
+  const resizeStartPercent = useRef(0);
+
+  useEffect(() => {
+    const el = mainContentRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const { width } = entries[0]?.contentRect ?? {};
+      if (typeof width === 'number' && width > 0) {
+        mainContentWidthRef.current = width;
+        setMainContentWidth(width);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const limits = getPanelLimits(viewportW);
+    setPanelWidthPercent((p) => Math.min(limits.max, Math.max(limits.min, p)));
+  }, [mainContentWidth]);
+
+  const handleResizeStart = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+    const containerWidth = mainContentWidthRef.current ?? mainContentWidth ?? 0;
+    if (containerWidth <= 0) return;
+    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const limits = getPanelLimits(viewportW);
+    resizeStartX.current = e.clientX;
+    const clampedPercent = Math.min(limits.max, Math.max(limits.min, panelWidthPercent));
+    resizeStartPercent.current = clampedPercent;
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const delta = moveEvent.clientX - resizeStartX.current;
+      const startPx = (containerWidth * resizeStartPercent.current) / 100;
+      const newPx = startPx - delta;
+      const newPercent = (newPx / containerWidth) * 100;
+      const next = Math.min(limits.max, Math.max(limits.min, newPercent));
+      setPanelWidthPercent(next);
+    };
+    const onMouseUp = () => {
+      document.removeEventListener('mousemove', onMouseMove);
+      document.removeEventListener('mouseup', onMouseUp);
+      document.body.style.cursor = '';
+      document.body.style.userSelect = '';
+    };
+    document.body.style.cursor = 'col-resize';
+    document.body.style.userSelect = 'none';
+    document.addEventListener('mousemove', onMouseMove);
+    document.addEventListener('mouseup', onMouseUp);
+  }, [panelWidthPercent, mainContentWidth]);
 
   // Messages for emitting strategy flow from chat → canvas (incl. journey events → API → canvas)
   const activeTabMessagesForEmit = session?.messages || [];
@@ -299,6 +368,16 @@ const AppShellInner: React.FC = () => {
     location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
   const hasGradientBackground = isPlaygroundRoute;
 
+  const rightPanelWrapperWidth =
+    !isCanvasFullscreen &&
+    (() => {
+      const containerW = mainContentWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1200);
+      const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+      const limits = getPanelLimits(viewportW);
+      const clampedPercent = Math.min(limits.max, Math.max(limits.min, panelWidthPercent));
+      return (containerW * clampedPercent) / 100;
+    })();
+
   return (
     <>
       <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
@@ -312,7 +391,7 @@ const AppShellInner: React.FC = () => {
               <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
             </div>
           )}
-          <div className="app-shell__main">
+          <div ref={mainContentRef} className="app-shell__main">
             <Canvas
               isLoading={isLoading}
             error={error}
@@ -324,29 +403,43 @@ const AppShellInner: React.FC = () => {
             sessionProjectId={session?.projectId}
             journeyStatus={session?.journeyStatus}
           />
-          {!isCanvasFullscreen && (
-            <RightPanel
-              chatProps={{
-                messages,
-                isLoading,
-                isStreaming,
-                activeStreams: activeStreams,
-                onSendMessage: sendMessage,
-                onCloseChat: handleCloseChat,
-                onMetadataSubmit: handleMetadataSubmit,
-                projectId: session?.projectId,
-                chatSessionId: session?.sessionId,
-                onAddFileUploadMessages: addFileUploadMessages,
-                startTextStreamOnly,
-                onStartUploadStream: startUploadStream,
-                processSSEMessage,
-                clearUploadStreaming,
-                onFailUploadStream: failUploadStream,
-                onAppendPPTArtifact: appendPPTArtifactMessage,
-                onAddUserMessageOnly: addUserMessageOnly,
-                onAddAssistantMessageOnly: addAssistantMessageOnly,
-              }}
-            />
+          {typeof rightPanelWrapperWidth === 'number' && (
+            <div
+              className="app-right-panel-resize-wrapper"
+              style={{ width: rightPanelWrapperWidth }}
+            >
+              <div
+                className="app-right-panel-resize-handle"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize chat panel"
+                onMouseDown={handleResizeStart}
+              />
+              <div className="app-right-panel-resize-panel">
+                <RightPanel
+                  chatProps={{
+                    messages,
+                    isLoading,
+                    isStreaming,
+                    activeStreams: activeStreams,
+                    onSendMessage: sendMessage,
+                    onCloseChat: handleCloseChat,
+                    onMetadataSubmit: handleMetadataSubmit,
+                    projectId: session?.projectId,
+                    chatSessionId: session?.sessionId,
+                    onAddFileUploadMessages: addFileUploadMessages,
+                    startTextStreamOnly,
+                    onStartUploadStream: startUploadStream,
+                    processSSEMessage,
+                    clearUploadStreaming,
+                    onFailUploadStream: failUploadStream,
+                    onAppendPPTArtifact: appendPPTArtifactMessage,
+                    onAddUserMessageOnly: addUserMessageOnly,
+                    onAddAssistantMessageOnly: addAssistantMessageOnly,
+                  }}
+                />
+              </div>
+            </div>
           )}
           </div>
         </div>

@@ -1254,6 +1254,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 dropdownDirection="auto"
               />
             </div>
+            <div className="chatUtilityRow__spacer" aria-hidden="true" />
             <div className="rightUtilities">
               <button
                 type="button"

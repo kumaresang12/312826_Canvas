@@ -1,5 +1,46 @@
 /**
+ * Resizable chat panel: wrapper + invisible handle (overlay) + panel.
+ * No gap, no grip, no color change; cursor alone indicates draggable. Border stays on panel.
+ */
+.app-right-panel-resize-wrapper {
+  position: relative;
+  display: flex;
+  flex-shrink: 0;
+  height: 100%;
+  min-height: 0;
+  transition: width 0.12s ease-out;
+}
+
+.app-right-panel-resize-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--size-right-panel-resize-handle-width, 6px);
+  z-index: 1;
+  cursor: col-resize;
+  background: transparent;
+}
+
+.app-right-panel-resize-panel {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+
+  .app-right-panel {
+    width: 100% !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    
+  }
+}
+
+/**
  * Right panel (properties, history, settings, chat container)
+ * When not inside resize wrapper, uses fixed width from token.
  */
 .app-right-panel {
   grid-column: 3;
