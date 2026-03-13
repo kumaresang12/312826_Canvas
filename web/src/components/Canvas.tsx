@@ -993,7 +993,6 @@ const Canvas: React.FC<CanvasProps> = ({
                       role="tab"
                       aria-selected={activeDocTabId === tab.id}
                       aria-label={`Document: ${tabDisplayTitle}`}
-                      title={tabDisplayTitle}
                       tabIndex={0}
                       className={`app-canvas__doc-tab app-canvas__doc-tab--selectable ${activeDocTabId === tab.id ? 'app-canvas__doc-tab--active' : ''}`}
                       onClick={() => handleSelectDocTab(tab.id)}
@@ -1005,6 +1004,9 @@ const Canvas: React.FC<CanvasProps> = ({
                       }}
                     >
                       <span className="app-canvas__doc-tab-title">{tabDisplayTitle}</span>
+                      <span className="app-canvas__doc-tab-hover-tooltip" aria-hidden>
+                        {tabDisplayTitle}
+                      </span>
                       {docTabs.length > 1 && tab.id !== 'default' && (
                         <button
                           type="button"
