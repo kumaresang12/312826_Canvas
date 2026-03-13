@@ -31,8 +31,9 @@ RUN pnpm install --no-frozen-lockfile
 FROM dependencies AS build
 
 # Build-time configuration for base path (used by Vite)
-ARG VITE_BASE_PATH=/
+ARG VITE_BASE_PATH=/riai/canvas-web
 ENV VITE_BASE_PATH=${VITE_BASE_PATH}
+RUN echo "VITE_BASE_PATH=${VITE_BASE_PATH}"
 
 # Copy source code
 COPY packages/canvas/library ./packages/canvas/library
