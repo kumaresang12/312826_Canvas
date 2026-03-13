@@ -65,8 +65,8 @@ def create_app() -> FastAPI:
         description="Backend BFF (Backend for Frontend) API",
         debug=settings.debug,
         lifespan=lifespan,
-        docs_url="/riai/canvas-backend/docs",
-        openapi_url="/riai/canvas-backend/openapi.json",
+        docs_url="/canvas-backend-docs",
+        openapi_url="/canvas-backend-openapi.json",
         redoc_url="/redoc",
     )
 
