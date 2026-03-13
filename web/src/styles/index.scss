@@ -2,9 +2,9 @@
 
 /* Shared design system (tokens, fonts) - single source of truth */
 /* Use tokens and fonts directly to ensure they load */
-/* Path: from web/src/styles/ go up three levels (../../../) to canvas/, then into src/styles/ */
-@use '../../../library/styles/tokens.scss' as *;
-@use '../../../library/styles/fonts.scss' as *;
+/* Path: from web/src/styles/ go up two levels (../../) to canvas/, then into src/styles/ */
+@use '../../library/styles/tokens.scss' as *;
+@use '../../library/styles/fonts.scss' as *;
 
 /* Application shell layout (grid, header, sidebar, panels, chat) */
 @use './app-shell.scss' as *;
@@ -24,20 +24,29 @@
    system scale & resolution). Layout uses rem-based tokens so the UI scales with
    the user's display and zoom. */
 @layer base {
-
   html,
   body {
-    font-family: 'Inter', var(--font-family-primary, system-ui), -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family:
+      'Inter',
+      var(--font-family-primary, system-ui),
+      -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     height: 100%;
     width: 100%;
     margin: 0;
     overflow: hidden;
+    background: var(--color-bg-default);
   }
 
   html {
     /* Respect OS display scale and browser zoom; rem-based layout scales with this */
+    --os-scale-inverse: 1;
+    --os-scale-compensation: 1;
+    --os-vh: 1vh;
+    --os-vw: 1vw;
     font-size: 100%;
     height: 100dvh;
     height: 100vh;
@@ -47,7 +56,88 @@
     height: 100%;
     overflow: hidden;
     min-height: 0;
+    background: var(--color-bg-default);
   }
+}
+
+/* Global scrollbar styles - applies to all scrollable elements */
+* {
+  /* Firefox */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+}
+
+/* Chrome/Safari scrollbar */
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 6px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* Dark mode global scrollbar */
+.dark * {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.dark *::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dark *::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+html.os-scale-normalized {
+  --os-vh: calc(1vh * var(--os-scale-compensation));
+  --os-vw: calc(1vw * var(--os-scale-compensation));
+}
+
+html.os-scale-normalized body {
+  width: calc(100% * var(--os-scale-compensation));
+  height: calc(100% * var(--os-scale-compensation));
+}
+
+html.os-scale-normalized #root {
+  width: 100%;
+  height: 100%;
+  transform: scale(var(--os-scale-inverse));
+  transform-origin: top left;
+}
+
+html.os-scale-normalized .h-screen {
+  height: calc(var(--os-vh) * 100);
+}
+
+html.os-scale-normalized .min-h-screen {
+  min-height: calc(var(--os-vh) * 100);
+}
+
+html.os-scale-normalized .max-h-screen {
+  max-height: calc(var(--os-vh) * 100);
+}
+
+html.os-scale-normalized .w-screen {
+  width: calc(var(--os-vw) * 100);
+}
+
+html.os-scale-normalized .min-w-screen {
+  min-width: calc(var(--os-vw) * 100);
+}
+
+html.os-scale-normalized .max-w-screen {
+  max-width: calc(var(--os-vw) * 100);
 }
 
 html.home-no-scroll,
@@ -81,12 +171,16 @@ body.login-no-scroll::-webkit-scrollbar {
 .login-page {
   background-color: var(--login-bg-base);
   background-image:
-    radial-gradient(var(--login-bg-wash-1-size) at var(--login-bg-wash-1-pos),
+    radial-gradient(
+      var(--login-bg-wash-1-size) at var(--login-bg-wash-1-pos),
       var(--login-bg-wash-gold) 0%,
-      var(--login-bg-wash-gold-transparent) 70%),
-    radial-gradient(var(--login-bg-wash-2-size) at var(--login-bg-wash-2-pos),
+      var(--login-bg-wash-gold-transparent) 70%
+    ),
+    radial-gradient(
+      var(--login-bg-wash-2-size) at var(--login-bg-wash-2-pos),
       var(--login-bg-wash-teal) 0%,
-      var(--login-bg-wash-teal-transparent) 70%),
+      var(--login-bg-wash-teal-transparent) 70%
+    ),
     linear-gradient(180deg, var(--login-bg-base) 0%, var(--login-bg-end) 100%);
   background-size: auto;
   background-position: center;
@@ -148,10 +242,7 @@ body.login-no-scroll::-webkit-scrollbar {
   background:
     var(--login-card-bg-gradient) padding-box,
     var(--login-card-border-gradient) border-box;
-  box-shadow:
-    var(--login-card-shadow-1),
-    var(--login-card-shadow-2),
-    var(--login-card-shadow-3);
+  box-shadow: var(--login-card-shadow-1), var(--login-card-shadow-2), var(--login-card-shadow-3);
 }
 
 /* Inner card content: centered within wrapper */
@@ -299,8 +390,6 @@ body.login-no-scroll::-webkit-scrollbar {
   height: 20px;
 }
 
-
-
 /* Sidebar nav item: fixed size when collapsed so hover/active/focus don’t shift layout */
 .sidebar-container[data-collapsed='true'] .sidebar-nav-item {
   width: 2.375rem;
@@ -349,6 +438,19 @@ body.login-no-scroll::-webkit-scrollbar {
 
 .home-chat-input textarea::-webkit-scrollbar-thumb:hover {
   background: var(--color-text-tertiary, #9ca3af);
+}
+
+/* Dark mode scrollbar for home chat input */
+.dark .home-chat-input textarea {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.dark .home-chat-input textarea::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dark .home-chat-input textarea::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
 }
 
 /* Hide scrollbar arrows (Chrome) so it looks slimmer */

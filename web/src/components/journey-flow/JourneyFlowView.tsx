@@ -144,9 +144,7 @@ function FitViewAfterLoad({
               (n as Node & { height?: number }).height ??
               100;
             const minY = Math.min(...nodes.map((n) => n.position.y ?? 0));
-            const maxY = Math.max(
-              ...nodes.map((n) => (n.position.y ?? 0) + nodeHeight(n))
-            );
+            const maxY = Math.max(...nodes.map((n) => (n.position.y ?? 0) + nodeHeight(n)));
             const layoutSignature = `${nodeCount},${phaseCount},${phaseRightmost},${maxPhaseHeight},${isStepConfigOpen},${minX},${maxX},${minY},${maxY}`;
             if (layoutSignature === lastFittedLayoutRef.current) return;
             lastFittedLayoutRef.current = layoutSignature;
@@ -182,7 +180,10 @@ function FitViewAfterLoad({
               const viewportTop =
                 topOffsetPx + ch * PHASES_TOP_PADDING_VH + PHASES_VIEWPORT_TOP_PADDING_PX;
               setViewport({
-                x: Math.max(INITIAL_VIEW_PADDING, cw / 2 - (phaseRightmost + INITIAL_VIEW_PADDING * 2) / 2),
+                x: Math.max(
+                  INITIAL_VIEW_PADDING,
+                  cw / 2 - (phaseRightmost + INITIAL_VIEW_PADDING * 2) / 2
+                ),
                 y: viewportTop,
                 zoom: 1,
               });
@@ -217,7 +218,7 @@ function FitViewAfterLoad({
             const maxX = Math.max(
               ...nodesList.map((n) => (n.position.x ?? 0) + (n.width ?? LINEAR_SLOT_WIDTH))
             );
-           
+
             const maxY = Math.max(...nodesList.map((n) => (n.position.y ?? 0) + (n.height ?? 100)));
 
             const flowW = maxX - minX + INITIAL_VIEW_PADDING * 2;
@@ -234,7 +235,7 @@ function FitViewAfterLoad({
             if (layoutSignature === lastFittedLayoutRef.current) return;
             lastFittedLayoutRef.current = layoutSignature;
             lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
-              setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
+            setViewport({ x: INITIAL_VIEW_PADDING, y: INITIAL_VIEW_PADDING, zoom: 1 });
           }
           lastFittedLayoutRef.current = '';
           lastFittedFlowLayoutKeyRef.current = flowLayoutKey;
@@ -247,7 +248,17 @@ function FitViewAfterLoad({
       }
     }, 100);
     return () => clearTimeout(id);
-  }, [flowLayoutKey, nodeCount, phaseCount, isStepConfigOpen, firstPhaseHeight, phaseRightmost, maxPhaseHeight, getNodes, setViewport]);
+  }, [
+    flowLayoutKey,
+    nodeCount,
+    phaseCount,
+    isStepConfigOpen,
+    firstPhaseHeight,
+    phaseRightmost,
+    maxPhaseHeight,
+    getNodes,
+    setViewport,
+  ]);
 
   useEffect(() => {
     const cleanup = runFit();
@@ -322,7 +333,10 @@ function PhaseBackgroundsPortal({
               <div className="journey-flow-phase-node__label-row">
                 <span className="journey-flow-phase-node__label">Phase {p.phaseIndex}</span>
               </div>
-              <span className="journey-flow-phase-node__title" title={p.phaseName ?? p.title ?? undefined}>
+              <span
+                className="journey-flow-phase-node__title"
+                title={p.phaseName ?? p.title ?? undefined}
+              >
                 {p.phaseName ?? p.title}
               </span>
             </div>

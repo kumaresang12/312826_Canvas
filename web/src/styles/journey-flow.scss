@@ -162,7 +162,6 @@
   z-index: 2;
 }
 
-
 /* Start and Finish nodes: top offset so vertical center aligns with edge line (LINEAR_EDGE_Y = 45px; node height 70px → top 10px) */
 .journey-flow-react-flow .react-flow__node.react-flow__node-startNode,
 .journey-flow-react-flow .react-flow__node.react-flow__node-finishNode {
@@ -335,10 +334,10 @@ $journey-flow-step-label-color: var(--color-text-primary);
 .journey-flow-step-node__outer-wrap--selected {
   box-shadow: var(--shadow-card);
   border-radius: var(--radius-md);
-  fill: #FFF;
+  fill: #fff;
   stroke-width: 1px;
-  stroke: #DFE7E8;
-  filter: drop-shadow(0 4px 21px rgba(0, 0, 0, 0.10));
+  stroke: #dfe7e8;
+  filter: drop-shadow(0 4px 21px rgba(0, 0, 0, 0.1));
 }
 
 /* Completed step: inner box border with success green */
@@ -356,7 +355,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 /* Ready step: inner box border with success green */
 .journey-flow-step-node--ready .journey-flow-step-node__box {
   border-width: 1.829px;
-  border-color: #27D58F;
+  border-color: #27d58f;
 }
 
 /* Failed step: inner box border with red (e.g. step1_failed, 2_failed, failed) */
@@ -403,7 +402,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   position: absolute;
   inset: 6px;
   border-radius: 14px 14px 0 0;
-  background: #F5F8F8;
+  background: #f5f8f8;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -434,7 +433,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 /* Ready step: green circle */
 .journey-flow-step-node--ready .journey-flow-step-node__top-circle circle {
-  fill: #27D58F;
+  fill: #27d58f;
 }
 
 /* Completed step: green circle */
@@ -520,7 +519,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.15s ease, visibility 0.15s ease;
+  transition:
+    opacity 0.15s ease,
+    visibility 0.15s ease;
   z-index: 10;
   box-shadow: var(--shadow-sm);
 }
@@ -789,8 +790,12 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 /* Start node: edge starts from right center (same logic as step nodes). */
-.journey-flow-react-flow .react-flow__node-startNode .journey-flow-step-handle.react-flow__handle-right,
-.journey-flow-react-flow .react-flow__node-startNode .journey-flow-step-handle.xyflow__handle-right {
+.journey-flow-react-flow
+  .react-flow__node-startNode
+  .journey-flow-step-handle.react-flow__handle-right,
+.journey-flow-react-flow
+  .react-flow__node-startNode
+  .journey-flow-step-handle.xyflow__handle-right {
   left: 100% !important;
   right: auto !important;
   top: calc(50% + 5px) !important;
@@ -799,8 +804,12 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 /* Finish node: edge connects to left center (same logic as step nodes). */
-.journey-flow-react-flow .react-flow__node-finishNode .journey-flow-step-handle.react-flow__handle-left,
-.journey-flow-react-flow .react-flow__node-finishNode .journey-flow-step-handle.xyflow__handle-left {
+.journey-flow-react-flow
+  .react-flow__node-finishNode
+  .journey-flow-step-handle.react-flow__handle-left,
+.journey-flow-react-flow
+  .react-flow__node-finishNode
+  .journey-flow-step-handle.xyflow__handle-left {
   left: 0 !important;
   right: auto !important;
   top: calc(50% + 5px) !important;

@@ -3,9 +3,9 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { useProjects } from '../contexts/ProjectsContext';
-import { useRightPanel, useStrategyFlowStore } from '../stores';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
+import { useRightPanel, useStrategyFlowStore } from '../stores';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
@@ -25,6 +25,7 @@ interface StepsListProps {
   onStepSelect?: (step: StrategyFlowStep) => void;
   /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
   collapsed?: boolean;
+  chatSessionId?: string;
 }
 
 /**
@@ -34,9 +35,10 @@ interface StepsListProps {
  * Shows step titles and allows selection.
  */
 const StepsList: FC<StepsListProps> = ({
-  selectedStepId: _selectedStepId,
+  selectedStepId,
   onStepSelect: _onStepSelect,
   collapsed = false,
+  chatSessionId,
 }: StepsListProps) => {
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
@@ -44,13 +46,14 @@ const StepsList: FC<StepsListProps> = ({
   const postCustomMessage = usePostCustomMessage();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
+  const resolvedActiveStepId = selectedStepId ?? activeStepId;
 
   // --- Begin embedded StepConfigPanel logic ---
   // Resolve current step from central store (mirrors StepConfigPanel behavior)
   const step = useMemo(() => {
-    if (!activeStepId || !storeDocument) return null;
-    return storeDocument.steps.find((s) => s.id === activeStepId) ?? null;
-  }, [storeDocument, activeStepId]);
+    if (!resolvedActiveStepId || !storeDocument) return null;
+    return storeDocument.steps.find((s) => s.id === resolvedActiveStepId) ?? null;
+  }, [storeDocument, resolvedActiveStepId]);
 
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
@@ -229,6 +232,7 @@ const StepsList: FC<StepsListProps> = ({
           detail: {
             stepName,
             agentName: assignedAgentName,
+            chatSessionId,
           },
         })
       );
@@ -244,6 +248,7 @@ const StepsList: FC<StepsListProps> = ({
     overviewFormData,
     stepUsers,
     pendingMappedAgent,
+    chatSessionId,
     updateDocument,
     setContentProps,
     postCustomMessage,
@@ -291,11 +296,11 @@ const StepsList: FC<StepsListProps> = ({
   }, [handlePointerMove, handlePointerUp]);
 
   const headerBlock = (
-    <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-white shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
+    <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-white)] shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
       <div className="flex items-center justify-between gap-2 pt-2">
         <div className="flex items-center gap-2">
           <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-          <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-4">
+          <div className="justify-start text-[var(--color-text-primary)] text-sm font-medium font-['Inter'] leading-4">
             {overviewFormData?.stepName?.trim()
               ? overviewFormData.stepName
               : step
@@ -309,7 +314,7 @@ const StepsList: FC<StepsListProps> = ({
             <button
               type="button"
               onClick={() => setShowAgentMarketplace(true)}
-              className="w-[116px] h-[32px] rounded-[4px] bg-white border border-[var(--color-border-default)] flex items-center justify-center text-[var(--color-text-primary)] text-[12px] font-normal leading-normal tracking-[-0.12px]"
+              className="h-[var(--size-control-md)] px-[var(--spacing-lg)] py-[var(--spacing-sm)] rounded-md bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)] flex items-center justify-center text-[color:var(--color-text-primary)] text-[length:var(--font-size-body-sm)] font-normal leading-normal transition-colors hover:bg-[var(--color-bg-hover-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[var(--color-primary)]"
               style={{ fontFamily: 'Graphik' }}
             >
               Explore Agents
@@ -320,7 +325,7 @@ const StepsList: FC<StepsListProps> = ({
             <button
               type="button"
               onClick={handleSave}
-              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px]"
+              className="h-[var(--size-control-md)] px-[var(--spacing-lg)] py-[var(--spacing-sm)] rounded-md bg-[var(--color-bg-elevated)] border border-[var(--color-primary)] flex items-center justify-center text-[color:var(--color-primary)] font-medium text-[length:var(--font-size-body-sm)] leading-normal transition-colors hover:bg-[var(--color-bg-hover-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[var(--color-primary)]"
             >
               Save
             </button>
@@ -332,7 +337,7 @@ const StepsList: FC<StepsListProps> = ({
               setContentProps?.(undefined);
             }}
             aria-label="Close step list"
-            className="flex items-center justify-center w-8 h-8 rounded-[4px] border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+            className="flex items-center justify-center w-8 h-8 rounded-sm border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
           >
             <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
           </button>
@@ -342,12 +347,16 @@ const StepsList: FC<StepsListProps> = ({
   );
 
   if (collapsed) {
-    return <div className="flex flex-col h-full w-full bg-white flex-1">{headerBlock}</div>;
+    return (
+      <div className="flex flex-col h-full w-full bg-[var(--color-bg-white)] flex-1">
+        {headerBlock}
+      </div>
+    );
   }
 
   return (
     <div
-      className="flex flex-col h-full w-full bg-white flex-1"
+      className="flex flex-col h-full w-full bg-[var(--color-bg-white)] flex-1"
       // style={{ height: `${stepsListHeightVh}vh` }}
     >
       <div
@@ -373,7 +382,7 @@ const StepsList: FC<StepsListProps> = ({
         <div className="flex-1 relative overflow-hidden">
           <div
             ref={scrollContainerRef}
-            className="h-full overflow-y-auto py-3 px-[40px] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+            className="h-full overflow-y-auto py-3 px-[var(--spacing-xxl)] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">
@@ -387,7 +396,7 @@ const StepsList: FC<StepsListProps> = ({
             )}
           </div>
           <div
-            className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"
+            className="absolute right-0 w-[var(--size-hairline)] bg-[var(--color-border-default)] pointer-events-none"
             style={{
               top: `${scrollIndicatorTop}px`,
               height: INDICATOR_HEIGHT,

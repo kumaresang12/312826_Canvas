@@ -49,6 +49,7 @@ interface ProjectConfigurationTabsProps {
   className?: string;
   onSave?: () => void;
   onClose?: () => void;
+  chatSessionId?: string;
 }
 
 function toIsoDateTimeOrNull(ddmmyyyy: string): string | null {
@@ -70,6 +71,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   className = '',
   onSave,
   onClose,
+  chatSessionId,
 }) => {
   const [activeTab, setActiveTab] = useState<TabId>('general');
   const DEFAULT_HEIGHT_PX = 340;
@@ -211,7 +213,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     // Notify app to send this message to chat (render in UI + stream API)
     window.dispatchEvent(
       new CustomEvent('project-saved-send-to-chat', {
-        detail: { message: 'The project has been successfully saved.' },
+        detail: { message: 'The project has been successfully saved.', chatSessionId },
       })
     );
   };
@@ -221,7 +223,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     // Notify app to send this message to chat (render in UI + stream API)
     window.dispatchEvent(
       new CustomEvent('project-saved-send-to-chat', {
-        detail: { message: 'The user has decided not to save this chat session as a project.' },
+        detail: {
+          message: 'The user has decided not to save this chat session as a project.',
+          chatSessionId,
+        },
       })
     );
   };
@@ -316,7 +321,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   return (
     <div
       ref={containerRef}
-      className={`bg-white border border-zinc-200 flex flex-col relative ${className}`}
+      className={`bg-[var(--color-bg-white)] border border-[var(--color-border-default)] flex flex-col relative ${className}`}
       style={{
         height: `${heightPx}px`,
       }}
@@ -333,8 +338,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       />
 
       {/* Header Section */}
-      <div className="flex justify-between items-center px-4 py-3 border-b border-[var(--color-border-default)] bg-white shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
-        <div className="flex items-center gap-2 text-indigo-950 text-base font-medium font-['Graphik'] leading-4">
+      <div className="flex justify-between items-center px-4 py-3 border-b border-[var(--color-border-default)] bg-bg-default shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
+        <div className="flex items-center gap-2 text-[color:var(--color-text-primary)] text-base font-medium font-['Graphik'] leading-4">
           <img src={saveIcon} alt="" aria-hidden className="w-5 h-5" />
           <span>Save as Project</span>
         </div>
@@ -342,9 +347,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           <button
             type="button"
             onClick={handleSaveClick}
-            className="w-14 h-8 rounded flex items-center justify-center cursor-pointer transition-colors bg-[#46AFB8] hover:brightness-95"
+            className="w-14 h-8 rounded flex items-center justify-center cursor-pointer transition-colors bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)]"
           >
-            <div className="justify-start text-white text-xs font-medium font-['Graphik']">
+            <div className="justify-start text-[color:var(--color-white)] text-xs font-medium font-['Graphik']">
               Save
             </div>
           </button>
@@ -352,7 +357,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             type="button"
             onClick={handleCloseClick}
             aria-label="Close"
-            className="w-7 h-7 flex items-center justify-center rounded border border-zinc-200 bg-white hover:bg-[var(--color-bg-muted)] transition-colors"
+            className="w-7 h-7 flex items-center justify-center rounded border border-[var(--color-border-default)] bg-[var(--color-bg-white)] hover:bg-[var(--color-bg-muted)] transition-colors"
           >
             <img src={closeIcon} alt="" aria-hidden className="w-3.5 h-3.5" />
           </button>
@@ -362,7 +367,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       {/* Body Section */}
       <div className="flex flex-1 overflow-hidden min-h-0">
         {/* Left Side - Vertical Tabs (Same as StepTabs) */}
-        <div className="flex flex-col relative flex-shrink-0 w-48 border-r border-zinc-200 h-full overflow-hidden">
+        <div className="flex flex-col relative flex-shrink-0 w-48 border-r border-[var(--color-border-default)] h-full overflow-hidden">
           {TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -373,13 +378,13 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 className={`w-48 h-14 flex-shrink-0 relative flex items-center justify-between pl-4 pr-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 hover:bg-[var(--color-bg-muted)] focus:outline-none focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)] ${
                   isActive
                     ? '!bg-[var(--color-bg-muted)] z-10'
-                    : 'text-[var(--color-text-secondary)] font-normal'
+                    : 'text-[color:var(--color-text-secondary)] font-normal'
                 }`}
                 aria-pressed={isActive}
                 aria-label={`${tab.label} tab`}
               >
                 {isActive ? (
-                  <div className="justify-start text-indigo-950 text-sm font-medium font-['Graphik'] leading-6">
+                  <div className="justify-start text-[color:var(--color-text-primary)] text-sm font-medium font-['Graphik'] leading-6">
                     {tab.label}
                   </div>
                 ) : (

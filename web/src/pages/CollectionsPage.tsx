@@ -100,30 +100,30 @@ export default function Collections() {
   const getTypeColor = (type: string) => {
     switch (type) {
       case 'agent':
-        return 'text-[var(--color-brand-teal)]';
+        return 'text-primary';
       case 'project':
-        return 'text-[var(--color-warning)]';
+        return 'text-warning';
       case 'tool':
-        return 'text-[var(--color-accent-purple)]';
+        return 'text-info';
       default:
-        return 'text-[var(--color-text-secondary)]';
+        return 'text-text-secondary';
     }
   };
 
   return (
     <div className="w-full h-full min-h-0">
-      <div className="h-full w-full min-h-0 flex flex-col overflow-hidden bg-bg-default font-sans pt-[32px] pl-[20px] pr-[32px] pb-[10px] border border-[var(--color-border-light)] rounded-[12px]">
+      <div className="h-full w-full min-h-0 flex flex-col overflow-hidden rounded-[12px] border border-border-light bg-bg-default pb-[10px] pl-[20px] pr-[32px] pt-[32px] font-sans">
         {/* Header */}
         <div className="flex items-center justify-between px-8 py-5">
           <div>
-            <p className="text-sm text-[var(--color-text-secondary)] tracking-[-0.14px] mb-1.5">
+            <p className="mb-1.5 text-sm tracking-[-0.14px] text-text-secondary">
               Your saved items
             </p>
-            <h1 className="text-[28px] font-medium text-[var(--color-text-primary)] tracking-[-0.56px] leading-tight">
+            <h1 className="text-[28px] font-medium leading-tight tracking-[-0.56px] text-text-primary">
               Collections
             </h1>
           </div>
-          <button className="flex items-center gap-2.5 rounded-lg border border-[#DFE7E8] bg-white px-5 py-2.5 text-[15px] font-medium text-[var(--color-text-primary)] hover:bg-gray-50 transition-colors">
+          <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-bg-default px-5 py-2.5 text-[15px] font-medium text-text-primary transition-colors hover:bg-bg-muted">
             <img src={PlusIcon} className="w-4 h-4" alt="plus" />
             Add to Collection
           </button>
@@ -135,53 +135,52 @@ export default function Collections() {
             onClick={() => setActiveFilter('all')}
             className={`relative pb-4 text-[15px] font-medium transition-colors ${
               activeFilter === 'all'
-                ? 'text-[var(--color-text-primary)]'
-                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                ? 'text-text-primary'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            All <span className="ml-1.5 text-[var(--color-text-secondary)]">{totalCount}</span>
+            All <span className="ml-1.5 text-text-secondary">{totalCount}</span>
             {activeFilter === 'all' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--color-brand-teal)]" />
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
           </button>
           <button
             onClick={() => setActiveFilter('agents')}
             className={`relative pb-4 text-[15px] font-medium transition-colors ${
               activeFilter === 'agents'
-                ? 'text-[var(--color-text-primary)]'
-                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                ? 'text-text-primary'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Agents <span className="ml-1.5 text-[var(--color-text-secondary)]">{agentCount}</span>
+            Agents <span className="ml-1.5 text-text-secondary">{agentCount}</span>
             {activeFilter === 'agents' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--color-brand-teal)]" />
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
           </button>
           <button
             onClick={() => setActiveFilter('projects')}
             className={`relative pb-4 text-[15px] font-medium transition-colors ${
               activeFilter === 'projects'
-                ? 'text-[var(--color-text-primary)]'
-                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                ? 'text-text-primary'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Projects{' '}
-            <span className="ml-1.5 text-[var(--color-text-secondary)]">{projectCount}</span>
+            Projects <span className="ml-1.5 text-text-secondary">{projectCount}</span>
             {activeFilter === 'projects' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--color-brand-teal)]" />
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
           </button>
           <button
             onClick={() => setActiveFilter('tools')}
             className={`relative pb-4 text-[15px] font-medium transition-colors ${
               activeFilter === 'tools'
-                ? 'text-[var(--color-text-primary)]'
-                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                ? 'text-text-primary'
+                : 'text-text-secondary hover:text-text-primary'
             }`}
           >
-            Tools <span className="ml-1.5 text-[var(--color-text-secondary)]">{toolCount}</span>
+            Tools <span className="ml-1.5 text-text-secondary">{toolCount}</span>
             {activeFilter === 'tools' && (
-              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[var(--color-brand-teal)]" />
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
           </button>
         </div>
@@ -200,7 +199,7 @@ export default function Collections() {
                 placeholder="Search collections..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-lg border border-[#DFE7E8] bg-white py-2.5 pl-11 pr-4 text-[15px] text-[var(--color-text-primary)] placeholder-[var(--color-text-secondary)] focus:border-[#46AFB8] focus:outline-none focus:ring-2 focus:ring-[#46AFB8]/20"
+                className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>
           </div>
@@ -209,8 +208,8 @@ export default function Collections() {
               onClick={() => setViewMode('grid')}
               className={`flex size-9 items-center justify-center rounded-lg border transition-colors ${
                 viewMode === 'grid'
-                  ? 'border-[var(--color-brand-teal)] bg-[color:var(--color-brand-teal)/0.05] text-[var(--color-brand-teal)]'
-                  : 'border-[#DFE7E8] bg-white text-[var(--color-text-secondary)] hover:bg-gray-50'
+                  ? 'border-primary bg-primary/5 text-primary'
+                  : 'border-border-default bg-bg-default text-text-secondary hover:bg-bg-muted'
               }`}
             >
               <img src={GridIcon} className="w-4 h-4" alt="grid" />
@@ -219,8 +218,8 @@ export default function Collections() {
               onClick={() => setViewMode('list')}
               className={`flex size-9 items-center justify-center rounded-lg border transition-colors ${
                 viewMode === 'list'
-                  ? 'border-[var(--color-brand-teal)] bg-[color:var(--color-brand-teal)/0.05] text-[var(--color-brand-teal)]'
-                  : 'border-[#DFE7E8] bg-white text-[var(--color-text-secondary)] hover:bg-gray-50'
+                  ? 'border-primary bg-primary/5 text-primary'
+                  : 'border-border-default bg-bg-default text-text-secondary hover:bg-bg-muted'
               }`}
             >
               <img src={ListIcon} className="w-4 h-4" alt="list" />
@@ -234,7 +233,7 @@ export default function Collections() {
             {filteredItems.map((item) => (
               <div
                 key={item.id}
-                className="group relative flex flex-col rounded-lg border border-[#DFE7E8] bg-white p-6 transition-all hover:[box-shadow:0_6px_18px_rgba(70,175,184,0.12)] cursor-pointer"
+                className="group relative flex cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:shadow-card"
               >
                 <img
                   src={threeDotsIcon}
@@ -244,11 +243,11 @@ export default function Collections() {
                 {/* Header */}
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex items-center gap-3">
-                    <div className="flex size-11 items-center justify-center rounded-lg bg-gray-50">
+                    <div className="flex size-11 items-center justify-center rounded-lg bg-bg-muted">
                       {item.icon}
                     </div>
                     <div className="flex flex-col">
-                      <h3 className="text-[16px] font-semibold text-[var(--color-text-primary)] tracking-[-0.16px] leading-tight mb-0.5">
+                      <h3 className="mb-0.5 text-[16px] font-semibold leading-tight tracking-[-0.16px] text-text-primary">
                         {item.title}
                       </h3>
                       <span
@@ -261,7 +260,7 @@ export default function Collections() {
                 </div>
 
                 {/* Description */}
-                <p className="text-[14px] text-[var(--color-text-secondary)] leading-relaxed mb-4 line-clamp-2">
+                <p className="mb-4 line-clamp-2 text-[14px] leading-relaxed text-text-secondary">
                   {item.description}
                 </p>
 
@@ -270,7 +269,7 @@ export default function Collections() {
                   {item.tags.map((tag, index) => (
                     <span
                       key={index}
-                      className="rounded-md bg-gray-50 px-3 py-1.5 text-[13px] font-medium text-[var(--color-text-secondary)]"
+                      className="rounded-md bg-bg-muted px-3 py-1.5 text-[13px] font-medium text-text-secondary"
                     >
                       {tag}
                     </span>
@@ -278,11 +277,11 @@ export default function Collections() {
                 </div> */}
 
                 {/* Footer */}
-                {/* <div className="flex items-center justify-between mt-auto border-t border-[#DFE7E8] pt-4 text-[14px]">
-                  <span className="text-[var(--color-text-primary)] font-medium">
+                {/* <div className="mt-auto flex items-center justify-between border-t border-border-default pt-4 text-[14px]">
+                  <span className="font-medium text-text-primary">
                     {item.metadata}
                   </span>
-                  <span className="text-[var(--color-text-secondary)]">{item.timeInfo}</span>
+                  <span className="text-text-secondary">{item.timeInfo}</span>
                 </div> */}
               </div>
             ))}
@@ -290,8 +289,8 @@ export default function Collections() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-[#DFE7E8] px-8 pt-[20px] pb-[10px]">
-          <p className="text-[15px] text-[var(--color-text-secondary)] tracking-[-0.15px]">
+        <div className="flex items-center justify-between border-t border-border-default px-8 pb-[10px] pt-[20px]">
+          <p className="text-[15px] tracking-[-0.15px] text-text-secondary">
             Showing {filteredItems.length} of {totalCount} items
           </p>
         </div>

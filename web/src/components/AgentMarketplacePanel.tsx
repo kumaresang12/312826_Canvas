@@ -122,7 +122,7 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
         (typeof agent?.stepName === 'string' && agent.stepName.trim().length > 0)
     )
     .map((agent, index) => {
-      const name = (agent.agentName || agent.stepName || '').trim();
+      const name = typeof agent.agentName === 'string' ? agent.agentName.trim() : '';
       const stepName = agent.stepName?.trim() || name;
       const description = (agent.shortDescription || agent.description || '').trim();
       const normalizedDescription = description || `Discover what ${name} can do.`;
@@ -588,25 +588,15 @@ const MarketplaceDetailsPanel: FC<{
           <div className="flex items-center justify-between mb-spacing-md">
             <div className="flex items-center gap-spacing-sm">
               <span
-                className="inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium"
-                style={{
-                  backgroundColor:
-                    agent.category === 'HR'
-                      ? '#E8F5F3'
-                      : agent.category === 'Sales'
-                        ? '#FFF4E6'
-                        : agent.category === 'Finance'
-                          ? '#F3E8FF'
-                          : '#E8F5F3',
-                  color:
-                    agent.category === 'HR'
-                      ? '#115E59'
-                      : agent.category === 'Sales'
-                        ? '#92400E'
-                        : agent.category === 'Finance'
-                          ? '#5B21B6'
-                          : '#115E59',
-                }}
+                className={`inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium border ${
+                  agent.category === 'HR'
+                    ? 'border-accent-teal text-accent-teal bg-bg-elevated'
+                    : agent.category === 'Sales'
+                      ? 'border-accent-gold text-accent-gold bg-bg-elevated'
+                      : agent.category === 'Finance'
+                        ? 'border-accent-teal text-accent-teal bg-bg-elevated'
+                        : 'border-accent-teal text-accent-teal bg-bg-elevated'
+                }`}
               >
                 {agent.category}
               </span>
@@ -615,7 +605,7 @@ const MarketplaceDetailsPanel: FC<{
             <div className="flex items-center gap-spacing-md">
               {agent.isInstalled && (
                 <div className="flex items-center gap-spacing-xs text-success">
-                  <IoCheckmarkCircle className="h-4 w-4" aria-hidden="true" />
+                  <IoCheckmarkCircle className="h-size-16 w-size-16" aria-hidden="true" />
                   <span className="text-body-sm font-medium">Installed</span>
                 </div>
               )}
@@ -636,8 +626,8 @@ const MarketplaceDetailsPanel: FC<{
           <div className="flex items-center justify-between border-b border-b-border-default pb-spacing-md">
             <div className="flex items-center gap-spacing-md">
               <div className="flex items-center gap-spacing-xs text-text-secondary">
-                <LuUsers className="h-4 w-4" aria-hidden="true" />
-                <span className="text-body-sm">{agent.userCount.toLocaleString()}</span>
+                <LuUsers className="h-size-16 w-size-16" aria-hidden="true" />
+                <span className="text-body-sm">18,240</span>
               </div>
               {details.tags.slice(0, 2).map((tag) => (
                 <span
@@ -653,10 +643,10 @@ const MarketplaceDetailsPanel: FC<{
               <button
                 type="button"
                 onClick={handleUninstall}
-                className="flex items-center gap-spacing-xs rounded-md border border-border-default bg-white px-spacing-md py-spacing-sm text-body-sm font-medium text-text-primary hover:bg-bg-hover transition-colors"
+                className="flex items-center gap-spacing-xs rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-sm text-body-sm font-medium text-text-primary hover:bg-bg-hover transition-colors"
               >
                 Uninstall
-                <IoArrowDown className="h-4 w-4 text-accent-teal" aria-hidden="true" />
+                <IoArrowDown className="h-size-16 w-size-16 text-accent-teal" aria-hidden="true" />
               </button>
             ) : (
               <button
@@ -665,7 +655,7 @@ const MarketplaceDetailsPanel: FC<{
                 className="flex items-center gap-spacing-xs rounded-md bg-accent-teal px-spacing-md py-spacing-sm text-body-sm font-medium text-white hover:bg-accent-teal-hover transition-colors"
               >
                 Install
-                <IoArrowUp className="h-4 w-4" aria-hidden="true" />
+                <IoArrowUp className="h-size-16 w-size-16" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -781,7 +771,7 @@ const AgentMarketplaceCompactCard: FC<{
 
   return (
     <div
-      className={`rounded-lg border bg-white p-spacing-md transition-all ${
+      className={`rounded-lg border bg-bg-elevated p-spacing-md transition-all ${
         isSelected ? 'border-accent-teal shadow-sm' : 'border-border-default'
       } ${onSelect ? 'cursor-pointer hover:border-accent-teal hover:shadow-sm' : ''}`}
       role={onSelect ? 'button' : undefined}
@@ -793,25 +783,15 @@ const AgentMarketplaceCompactCard: FC<{
       {/* Category Chip at top */}
       <div className="mb-spacing-sm">
         <span
-          className="inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium"
-          style={{
-            backgroundColor:
-              agent.category === 'HR'
-                ? '#E8F5F3'
-                : agent.category === 'Sales'
-                  ? '#FFF4E6'
-                  : agent.category === 'Finance'
-                    ? '#F3E8FF'
-                    : '#E8F5F3',
-            color:
-              agent.category === 'HR'
-                ? '#115E59'
-                : agent.category === 'Sales'
-                  ? '#92400E'
-                  : agent.category === 'Finance'
-                    ? '#5B21B6'
-                    : '#115E59',
-          }}
+          className={`inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium border ${
+            agent.category === 'HR'
+              ? 'border-accent-teal text-accent-teal bg-bg-elevated'
+              : agent.category === 'Sales'
+                ? 'border-accent-gold text-accent-gold bg-bg-elevated'
+                : agent.category === 'Finance'
+                  ? 'border-accent-teal text-accent-teal bg-bg-elevated'
+                  : 'border-accent-teal text-accent-teal bg-bg-elevated'
+          }`}
         >
           {agent.category}
         </span>
@@ -841,7 +821,7 @@ const AgentMarketplaceCompactCard: FC<{
             className="flex items-center gap-spacing-xs text-body-sm font-medium text-accent-teal hover:text-accent-teal-hover transition-colors"
           >
             Install
-            <IoArrowUp className="h-4 w-4" aria-hidden="true" />
+            <IoArrowUp className="h-size-16 w-size-16" aria-hidden="true" />
           </button>
         )}
       </div>
@@ -1003,8 +983,8 @@ const AgentMarketplacePanel: FC<{
 
   return (
     <div
-      className={`h-full w-full min-h-0 flex flex-col overflow-hidden bg-bg-default font-sans p-[32px] ${
-        embedded ? '' : 'border border-[var(--color-border-light)] rounded-[12px]'
+      className={`h-full w-full min-h-0 flex flex-col overflow-hidden bg-bg-default font-sans p-[var(--spacing-xl)] ${
+        embedded ? '' : 'border border-[var(--color-border-light)] rounded-lg'
       }`}
     >
       {showHeader && headerVariant === 'full' && (
@@ -1018,9 +998,9 @@ const AgentMarketplacePanel: FC<{
                 onBack();
               }}
               aria-label="Back"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
+              className="flex h-size-40 w-size-40 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
             >
-              <IoArrowBackOutline className="h-5 w-5" aria-hidden />
+              <IoArrowBackOutline className="h-size-20 w-size-20" aria-hidden />
             </button>
             <h1 className="heading-section">Marketplace</h1>
           </div>
@@ -1036,9 +1016,11 @@ const AgentMarketplacePanel: FC<{
         </div>
       )}
 
-      <div className={`flex flex-1 min-h-0 overflow-hidden ${showHeader ? 'pt-[16px]' : ''}`}>
+      <div
+        className={`flex flex-1 min-h-0 overflow-hidden ${showHeader ? 'pt-[var(--spacing-md)]' : ''}`}
+      >
         {/* Left Panel - Agent List */}
-        <div className="flex w-[380px] shrink-0 min-h-0 flex-col border-r border-border-muted bg-bg-muted/30">
+        <div className="flex w-96 shrink-0 min-h-0 flex-col border-r border-border-muted bg-bg-muted/30">
           {/* Search and Filter Bar */}
           <div className="border-b border-border-muted pl-0 pr-spacing-md py-spacing-sm bg-bg-default">
             <div className="flex items-center gap-spacing-sm">

@@ -126,6 +126,11 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         if (!response.ok) {
           const errorText = await response.text();
           const streamError = new Error(`HTTP error ${response.status}: ${errorText}`);
+          console.error('[API] POST /v1/chat-sessions/:id/stream -> failed', {
+            chatId: chatSessionId,
+            status: response.status,
+            message: errorText,
+          });
           setError(streamError);
           setIsStreaming(false);
           onError?.(streamError);
@@ -204,13 +209,14 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   // Handle system_generated events - emit global event and skip chat rendering
                   if (data.type === 'system_generated' && data.metadata) {
                     const meta = data.metadata;
-                    // Debug logging: Log before emitting
-                    console.info('🚀 LLM SYSTEM EVENT EMITTED:', meta);
 
                     // Emit global event for canvas (observer) to handle; chat panel only emits, does not handle
                     window.dispatchEvent(
                       new CustomEvent('llm-system-event', {
-                        detail: meta,
+                        detail: {
+                          ...meta,
+                          chatSessionId,
+                        },
                       })
                     );
 

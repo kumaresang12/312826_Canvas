@@ -1,5 +1,3 @@
-import React from 'react';
-
 /**
  * Step Item Interface
  * Matches the JSON structure from the streaming API

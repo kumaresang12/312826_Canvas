@@ -88,9 +88,16 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
     <div className="flex flex-col gap-4">
       {/* Project Name */}
       <div className="flex flex-col">
-        <label htmlFor="project-name" className="text-xs text-zinc-500 mb-1 whitespace-nowrap">
+        <label
+          htmlFor="project-name"
+          className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
+        >
           Project Name
-          <span title="Required to save project" aria-hidden className="text-black">
+          <span
+            title="Required to save project"
+            aria-hidden
+            className="text-[color:var(--color-text-primary)]"
+          >
             *
           </span>
           <span className="sr-only"> (required)</span>
@@ -103,14 +110,16 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           placeholder="Enter project name"
           required
           aria-required="true"
-          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
+          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
             errors.projectName
-              ? 'border-red-400 focus:ring-red-300'
-              : 'border-zinc-200 focus:ring-zinc-300'
+              ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+              : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
           }`}
         />
         {errors.projectName && (
-          <span className="text-xs text-red-500 mt-0.5">{errors.projectName}</span>
+          <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+            {errors.projectName}
+          </span>
         )}
       </div>
 
@@ -118,7 +127,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
       <div className="flex flex-col">
         <label
           htmlFor="project-description"
-          className="text-xs text-zinc-500 mb-1 whitespace-nowrap"
+          className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
         >
           Description
           <span className="sr-only"> (required)</span>
@@ -131,14 +140,16 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           rows={3}
           required
           aria-required="true"
-          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none ${
+          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
             errors.description
-              ? 'border-red-400 focus:ring-red-300'
-              : 'border-zinc-200 focus:ring-zinc-300'
+              ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+              : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
           }`}
         />
         {errors.description && (
-          <span className="text-xs text-red-500 mt-0.5">{errors.description}</span>
+          <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+            {errors.description}
+          </span>
         )}
       </div>
 
@@ -146,7 +157,10 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
       <div className="flex gap-4">
         {/* Start Date */}
         <div className="flex flex-col flex-1">
-          <label htmlFor="start-date" className="text-xs text-zinc-500 mb-1">
+          <label
+            htmlFor="start-date"
+            className="text-xs text-[color:var(--color-text-secondary)] mb-1"
+          >
             Start date
           </label>
           <div className="relative">
@@ -167,10 +181,10 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               placeholder="DD/MM/YYYY"
               onClick={openStartDatePicker}
               onKeyDown={(e) => onDateFieldKeyDown(e, openStartDatePicker)}
-              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer ${
+              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
                 errors.startDate
-                  ? 'border-red-400 focus:ring-red-300'
-                  : 'border-zinc-200 focus:ring-zinc-300'
+                  ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+                  : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
               }`}
             />
             <img
@@ -181,13 +195,18 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             />
           </div>
           {errors.startDate && (
-            <span className="text-xs text-red-500 mt-0.5">{errors.startDate}</span>
+            <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+              {errors.startDate}
+            </span>
           )}
         </div>
 
         {/* End Date */}
         <div className="flex flex-col flex-1">
-          <label htmlFor="end-date" className="text-xs text-zinc-500 mb-1">
+          <label
+            htmlFor="end-date"
+            className="text-xs text-[color:var(--color-text-secondary)] mb-1"
+          >
             End date
           </label>
           <div className="relative">
@@ -208,10 +227,10 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               placeholder="DD/MM/YYYY"
               onClick={openEndDatePicker}
               onKeyDown={(e) => onDateFieldKeyDown(e, openEndDatePicker)}
-              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer ${
+              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
                 errors.endDate
-                  ? 'border-red-400 focus:ring-red-300'
-                  : 'border-zinc-200 focus:ring-zinc-300'
+                  ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+                  : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
               }`}
             />
             <img
@@ -221,7 +240,11 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
             />
           </div>
-          {errors.endDate && <span className="text-xs text-red-500 mt-0.5">{errors.endDate}</span>}
+          {errors.endDate && (
+            <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+              {errors.endDate}
+            </span>
+          )}
         </div>
       </div>
     </div>

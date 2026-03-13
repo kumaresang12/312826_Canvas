@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
+import { useTheme } from '../contexts/ThemeProvider';
 import { ROUTE_PATHS } from '../router/routes';
 import Logo from '/images/reinventLogo.svg';
 interface HeaderProps {
@@ -18,16 +19,22 @@ const Header: React.FC<HeaderProps> = ({
   showLogo = true,
   showRightActions = true,
 }) => {
+  const { mode, setMode } = useTheme();
+
+  const handleToggleTheme = () => {
+    setMode(mode === 'dark' ? 'light' : 'dark');
+  };
+
   const baseClassName = isFixed
-    ? 'fixed top-0 left-0 right-0 z-50 w-full bg-transparent'
-    : 'app-header w-full bg-transparent';
+    ? 'fixed top-0 left-0 right-0 z-50 bg-bg-default w-full'
+    : 'app-header w-full';
   const mergedClassName = [baseClassName, className].filter(Boolean).join(' ');
 
   const containerClassName = isFixed
     ? 'flex items-center justify-between h-[var(--size-header-height)] px-spacing-xl w-full'
     : 'flex items-center justify-between h-[var(--size-header-height)] w-full';
   const actionButtonClassName =
-    'h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] border border-border-light text-text-footer hover:border-accent-teal hover:text-accent-teal rounded-full flex items-center justify-center';
+    'h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] text-[var(--color-icon-default)] hover:text-accent-teal rounded-full flex items-center justify-center transition-colors duration-200';
 
   return (
     <nav className={mergedClassName} aria-label="Primary navigation">
@@ -35,7 +42,7 @@ const Header: React.FC<HeaderProps> = ({
         {showLogo ? (
           <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
             <img src={Logo} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />
-            <span className="text-[var(--font-size-h3)] font-normal text-text-primary">
+            <span className="font-normal text-text-primary">
               <span className="font-semibold">RE</span>INVENTION.AI
             </span>
           </Link>
@@ -69,23 +76,21 @@ const Header: React.FC<HeaderProps> = ({
                 />
               </svg>
             </button>
-            <button type="button" aria-label="Toggle dark mode" className={actionButtonClassName}>
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
+            <button
+              type="button"
+              aria-label="Toggle dark mode"
+              aria-pressed={mode === 'dark'}
+              className={actionButtonClassName}
+              onClick={handleToggleTheme}
+            >
+              <img
+                src={mode === 'dark' ? '/images/sun.svg' : '/images/moon.svg'}
+                alt=""
+                aria-hidden="true"
                 className="svg-icon"
                 width={20}
                 height={20}
-                aria-hidden="true"
-              >
-                <path
-                  d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"
-                  stroke="currentColor"
-                  strokeWidth="var(--size-header-icon-stroke)"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              />
             </button>
             <button type="button" aria-label="Notifications" className={actionButtonClassName}>
               <svg

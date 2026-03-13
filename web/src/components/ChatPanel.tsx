@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { API_BASE_URL, useGetPresignedArtifactUrl } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
-import { useConversationTitleStore, useStrategyFlowStore } from '../stores';
+import { isEventForActiveChat, type ChatScopedEventDetail } from '../events/chatEvents';
 import type { ChatMessage, FileUploadItem } from '../hooks/useSession';
 import copyIcon from '../icons/copy.svg';
 import downloadIcon from '../icons/download.svg';
@@ -22,6 +22,13 @@ import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
+import { useMetadataFormStore } from '../llm-form-engine/useMetadataFormStore';
+import {
+  useConversationTitleStore,
+  useStrategyFlowStore,
+  useTabContentStore,
+  useTabUiStore,
+} from '../stores';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import BrainModelMenu from './BrainModelMenu';
@@ -200,6 +207,8 @@ interface ChatPanelProps {
   onFailUploadStream?: () => void;
   onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
   onAddUserMessageOnly?: (content: string) => void;
+  onAddAssistantMessageOnly?: (content: string) => void;
+  showEmptyStateMessage?: boolean;
 }
 
 /**
@@ -231,14 +240,21 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onFailUploadStream,
   onAppendPPTArtifact,
   onAddUserMessageOnly,
+  showEmptyStateMessage = true,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
+  const {
+    values: metadataFormValues,
+    getPersistedValues,
+    hydratePersistedValues,
+    reset,
+  } = useMetadataFormStore();
   const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
-  const document = useStrategyFlowStore((s) => s.document);
+  const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
   const setDocument = useStrategyFlowStore((s) => s.setDocument);
   const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
-  const storeDocument = document;
+  const storeDocument = strategyFlowDocument;
   const storeDocumentRef = useRef(storeDocument);
   storeDocumentRef.current = storeDocument;
   const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
@@ -263,12 +279,43 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
-  const [customEventMessages, setCustomEventMessages] = useState<
-    { id: string; content: string; timestamp: number }[]
-  >([]);
+  const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
+    Record<string, { id: string; content: string; timestamp: number }[]>
+  >({});
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
+  const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
+  const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
+  const getMetadataFormValues = useTabContentStore((s) => s.getMetadataFormValues);
+  const setMetadataFormValues = useTabContentStore((s) => s.setMetadataFormValues);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      setInputText('');
+      return;
+    }
+    ensureTabUi(chatSessionId);
+    setInputText(getChatInputDraft(chatSessionId));
+  }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      reset();
+      return;
+    }
+
+    hydratePersistedValues(getMetadataFormValues(chatSessionId));
+  }, [chatSessionId, getMetadataFormValues, hydratePersistedValues, reset]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      return;
+    }
+
+    setMetadataFormValues(chatSessionId, getPersistedValues());
+  }, [chatSessionId, metadataFormValues, getPersistedValues, setMetadataFormValues]);
 
   // Check if there's a streaming message (from prop or message state)
   const isStreaming =
@@ -288,7 +335,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
 
-      setConversationTitle(title);
+      setConversationTitle(title, chatSessionId);
       const current = storeDocumentRef.current;
       const hasCanvasData =
         current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
@@ -309,12 +356,20 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         setDocument(getInitializingJourneyDocument(title));
       }
     },
-    [setConversationTitle, setDocument, updateDocument]
+    [setConversationTitle, chatSessionId, setDocument, updateDocument]
   );
 
   useEffect(() => {
     const handleConversationTitleEvent = (event: Event) => {
-      const customEvent = event as CustomEvent<{ title?: string }>;
+      const customEvent = event as CustomEvent<{ title?: string; chatSessionId?: string }>;
+      const targetChatSessionId = customEvent.detail?.chatSessionId;
+      if (
+        targetChatSessionId != null &&
+        chatSessionId != null &&
+        targetChatSessionId !== chatSessionId
+      ) {
+        return;
+      }
       const title = customEvent.detail?.title?.trim();
       if (!title) return;
       handleConversationTitleDetected(title);
@@ -324,19 +379,27 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return () => {
       window.removeEventListener('conversation-title-detected', handleConversationTitleEvent);
     };
-  }, [handleConversationTitleDetected]);
+  }, [handleConversationTitleDetected, chatSessionId]);
 
   // Global thinking loader when Generate PPT (or other tools) is running
   useEffect(() => {
-    const start = () => setIsThinkingFromTools(true);
-    const stop = () => setIsThinkingFromTools(false);
+    const start = (event: Event) => {
+      const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
+      if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      setIsThinkingFromTools(true);
+    };
+    const stop = (event: Event) => {
+      const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
+      if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      setIsThinkingFromTools(false);
+    };
     window.addEventListener('assistant-thinking-start', start);
     window.addEventListener('assistant-thinking-stop', stop);
     return () => {
       window.removeEventListener('assistant-thinking-start', start);
       window.removeEventListener('assistant-thinking-stop', stop);
     };
-  }, []);
+  }, [chatSessionId]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -443,6 +506,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     onAddFileUploadMessages(filesToUpload);
     setSelectedFiles([]);
     setInputText('');
+    setChatInputDraft(chatSessionId, '');
     onStartUploadStream();
     try {
       for (const file of filesToUpload) {
@@ -477,8 +541,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   useEffect(() => {
     // Maintain a small local queue of custom event messages that render as left-side bubbles
     const handler = (e: Event) => {
-      const detail = (e as CustomEvent<{ stepName?: string; agentName?: string; message?: string }>)
-        .detail;
+      const detail = (
+        e as CustomEvent<{
+          stepName?: string;
+          agentName?: string;
+          message?: string;
+          chatSessionId?: string;
+        }>
+      ).detail;
+      const targetChatSessionId = detail?.chatSessionId ?? chatSessionId;
+      if (!targetChatSessionId) return;
+
       const stepName = detail?.stepName?.trim();
       const agentName = detail?.agentName?.trim();
       const rawMessage = detail?.message?.trim();
@@ -488,10 +561,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       if (!content) return;
 
       // Add a local left-side bubble for this event (keeps it visually distinct from normal chat messages)
-      setCustomEventMessages((prev) => [
-        ...prev,
-        { id: `evt-${Date.now()}`, content, timestamp: Date.now() },
-      ]);
+      setCustomEventMessagesByChat((prev) => {
+        const existing = prev[targetChatSessionId] ?? [];
+        return {
+          ...prev,
+          [targetChatSessionId]: [
+            ...existing,
+            { id: `evt-${Date.now()}`, content, timestamp: Date.now() },
+          ],
+        };
+      });
 
       // NOTE: We no longer append to session via onAddUserMessageOnly or onAddAssistantMessageOnly
       // so it *only* displays as the custom left-side gray bubble instead of appearing again as a normal chat message.
@@ -499,7 +578,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
     window.addEventListener('step-agent-assigned-stream', handler);
     return () => window.removeEventListener('step-agent-assigned-stream', handler);
-  }, [onAddUserMessageOnly]);
+  }, [onAddUserMessageOnly, chatSessionId]);
 
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
 
@@ -515,6 +594,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         onAddFileUploadMessages(filesToUpload, content, false);
         setSelectedFiles([]);
         setInputText('');
+        if (chatSessionId) {
+          setChatInputDraft(chatSessionId, '');
+        }
         const runUploadAfterStream = () => {
           onStartUploadStream();
           (async () => {
@@ -593,6 +675,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       await onSendMessage(inputText.trim());
       setInputText('');
+      if (chatSessionId) {
+        setChatInputDraft(chatSessionId, '');
+      }
       return;
     }
   };
@@ -614,15 +699,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
     if (message.role !== 'assistant') return false;
     const hasVisibleText =
-      ((message.content ?? '').trim().length > 0) ||
+      (message.content ?? '').trim().length > 0 ||
       (message.parts?.some(
-        (p) => p.type === 'text' && (typeof p.value === 'string' && p.value.trim().length > 0)
-      ) ?? false);
+        (p) => p.type === 'text' && typeof p.value === 'string' && p.value.trim().length > 0
+      ) ??
+        false);
     if (hasVisibleText) return false;
     const metadataParts =
-      message.parts?.filter(
-        (p): p is typeof p & { type: 'metadata' } => p.type === 'metadata'
-      ) ?? [];
+      message.parts?.filter((p): p is typeof p & { type: 'metadata' } => p.type === 'metadata') ??
+      [];
     if (metadataParts.length === 0) return false;
     for (const p of metadataParts) {
       const meta = p.value as { fields?: Array<{ id?: string; name?: string; type?: string }> };
@@ -738,13 +823,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   <EllipseLoader size={18} />
                 </div>
               ) : (
-                <img
-                  src={downloadIcon}
-                  alt=""
-                  width={18}
-                  height={18}
-                  aria-hidden
-                />
+                <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
               )}
             </button>
           </div>
@@ -859,7 +938,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (message.parts && message.parts.length > 0) {
       // Get all forms for this message from LLMFormContext (formState is from top-level hook)
       const messageForms = formState.forms.filter((f) => f.messageId === message.id);
-      const hasMetadataForms = messageForms.length > 0 && !message.isStreaming;
+      const renderableMessageForms = messageForms.filter((form) =>
+        form.fields.some((field) => String(field.type).toLowerCase() !== 'hidden')
+      );
+      const hasMetadataForms = renderableMessageForms.length > 0 && !message.isStreaming;
 
       const messageContent = (
         <div
@@ -892,6 +974,36 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
 
             if (part.type === 'metadata') {
+              const metadataFields =
+                part.value && Array.isArray(part.value.fields)
+                  ? (part.value.fields as Array<{
+                      id?: string;
+                      name?: string;
+                      type?: string;
+                      value?: string;
+                    }>)
+                  : [];
+
+              const conversationTitleField = metadataFields.find((field) => {
+                const fieldKey = field.id || field.name;
+                return (
+                  fieldKey === 'ConversationTitle' &&
+                  String(field.type || '').toLowerCase() === 'hidden' &&
+                  typeof field.value === 'string' &&
+                  field.value.trim().length > 0
+                );
+              });
+              if (conversationTitleField?.value) {
+                handleConversationTitleDetected(conversationTitleField.value.trim());
+              }
+
+              const hasVisibleMetadataFields = metadataFields.some(
+                (field) => String(field.type || '').toLowerCase() !== 'hidden'
+              );
+              if (!hasVisibleMetadataFields) {
+                return null;
+              }
+
               const instanceId = part.value.instanceId || `form_${message.id}_${index}`;
               const formId = `form-${message.id}-${instanceId}`;
 
@@ -933,7 +1045,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {hasMetadataForms && (
             <div key={`global-cta-${message.id}`} className="app-chat__message-form-wrapper">
               <GlobalMetadataSubmit
-                allForms={messageForms}
+                allForms={renderableMessageForms}
                 onFormSubmit={async (responseText) => {
                   if (onSendMessage && responseText.trim()) {
                     try {
@@ -1077,6 +1189,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     );
   };
 
+  const customEventMessages = useMemo(() => {
+    if (!chatSessionId) return [];
+    return customEventMessagesByChat[chatSessionId] ?? [];
+  }, [customEventMessagesByChat, chatSessionId]);
+
   // Memoize the combined and sorted list of messages
   const allMessages = useMemo(() => {
     const standardMsgs = messages.map((m) => ({
@@ -1164,14 +1281,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             {/* Scroll anchor for auto-scroll */}
             <div ref={messagesEndRef} />
           </>
-        ) : (
+        ) : showEmptyStateMessage ? (
           <div className="app-chat__message app-chat__message--assistant">
             <p className="app-chat__message-text">
               I see you're currently working with the Citibank account. Would you like help
               identifying the next best strategic move for this client?
             </p>
           </div>
-        )}
+        ) : null}
       </div>
 
       {/* Input area */}
@@ -1220,7 +1337,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             className="chatTextarea"
             placeholder="Type here"
             value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
+            onChange={(e) => {
+              const nextValue = e.target.value;
+              setInputText(nextValue);
+              if (chatSessionId) {
+                setChatInputDraft(chatSessionId, nextValue);
+              }
+            }}
             onKeyDown={handleInputKeyDown}
             disabled={isLoading || isStreaming || isToolLockActive}
             rows={1}
