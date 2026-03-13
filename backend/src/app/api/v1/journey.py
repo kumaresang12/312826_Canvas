@@ -235,7 +235,8 @@ async def api_update_journey_draft(
 
         message = (
             "Update the current journey draft using the incoming draft. "
-            "Preserve existing fields unless explicitly changed.\n\n"
+            "You have to identify the changes in the draft and only update the changed parts.\n\n"
+            "Do NOT execute the journey. Only check for updates and return the updated journey.\n\n"
             "CURRENT_DRAFT:\n" + current_json + "\n\n"
             "INCOMING_DRAFT:\n" + incoming_json + "\n\n"
             "DIFF_SUMMARY:\n" + diff_text + "\n"
@@ -247,6 +248,10 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            draft_update_context={
+                "requested_flow": request.flow_json,
+                "update_source": "journey_put_draft",
+            },
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")
