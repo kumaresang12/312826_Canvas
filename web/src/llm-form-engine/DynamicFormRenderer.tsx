@@ -9,6 +9,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { API_BASE_URL } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
+import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../events/chatEvents';
 
 import { validateRequiredFields, type ValidationErrors } from './formValidation';
@@ -56,6 +57,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 }) => {
   const { state } = useLLMForm();
   const { getInstanceValues, setFieldValue } = useMetadataFormStore();
+  const postCustomMessage = usePostCustomMessage();
 
   // Find the form matching this formId (check both activeForm and forms array)
   const form =
@@ -227,17 +229,21 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           setFieldValue(instanceId, field.id, optionValue);
         };
 
-        const handleGeneratePPTClick = async (optionValue: string) => {
+        const handleGeneratePPTClick = async (optionValue: string, optionLabel: string) => {
           handleSelect(optionValue);
+          // Call custom API so choice is stored in conversation history (addToChat: false to avoid double-add when we show user message below for Yes)
+          const messageText = (optionLabel || (optionValue === 'yes' ? 'Yes, Generate PPT' : 'No')).trim();
+          if (messageText) void postCustomMessage(messageText, { addToChat: false });
+
           if (optionValue !== 'yes' || !chatSessionId || !onAppendPPTArtifact) {
             onReleaseToolLock?.();
             return;
           }
 
-          // 1) First: display as user message in chat (no stream API for this generate-ppt flow)
+          // Display as user message in chat (no stream API for this generate-ppt flow)
           onAddUserMessageOnly?.('Yes, Generate PPT');
 
-          // 2) Immediately release tool lock
+          // Immediately release tool lock
           onReleaseToolLock?.();
 
           // 3) Then: trigger tools API directly (no stream)
@@ -295,7 +301,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
                     key={opt.value}
                     className={`button-group__option ${isActive ? 'active' : ''}`}
                     onClick={() =>
-                      isGeneratePPT ? handleGeneratePPTClick(opt.value) : handleSelect(opt.value)
+                      isGeneratePPT
+                        ? handleGeneratePPTClick(opt.value, opt.label ?? opt.value)
+                        : handleSelect(opt.value)
                     }
                   >
                     <div className="button-group__title">{opt.label}</div>

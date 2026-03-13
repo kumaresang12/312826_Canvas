@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
     ih_api_key: str = Field(default="", description="Integration Hub API key")
+
+    # Docs/OpenAPI protection settings
+    valid_api_keys: str = Field(
+        default="",
+        description="Comma-separated API keys allowed for docs and OpenAPI access",
+    )
     
     # MinIO settings
     minio_endpoint: str = Field(
@@ -124,6 +130,14 @@ class Settings(BaseSettings):
     azure_openai_endpoint: str = Field(default="", description="Azure OpenAI endpoint e.g. https://<resource>.openai.azure.com")
     azure_openai_deployment: str = Field(default="", description="Azure OpenAI deployment/model name")
     azure_openai_api_version: str = Field(default="2024-02-01", description="Azure OpenAI API version")
+
+    # Marketplace settings
+    marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
+    # Marketplace access token generation settings
+    marketplace_access_token_generation_url: str = Field(default="", description="Marketplace access token generation URL")
+    mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
+    mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
+    mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
 
     class Config:
         env_file = ".env"

@@ -10,17 +10,49 @@ import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 export type TeamMemberRole = 'Owner' | 'Reviewer' | 'Editor';
 
 export interface TeamMember extends StrategyFlowStepUser {
+  first_name: string;
+  last_name: string;
   role?: TeamMemberRole;
   email?: string;
 }
 
 // Available users to add to the team
 const AVAILABLE_USERS = [
-  { id: 'u1', name: 'Christo Roven', email: 'christo.roven@example.com' },
-  { id: 'u2', name: 'Roven Christo', email: 'roven.christo@example.com' },
-  { id: 'u3', name: 'Rachel Lynn', email: 'rachel.lynn@example.com' },
-  { id: 'u4', name: 'Kaylynn Saris', email: 'kaylynn.saris@example.com' },
-  { id: 'u5', name: 'Martin Hogger', email: 'martin.hogger@example.com' },
+  {
+    id: 'u1',
+    name: 'Christo Roven',
+    first_name: 'Christo',
+    last_name: 'Roven',
+    email: 'christo.roven@example.com',
+  },
+  {
+    id: 'u2',
+    name: 'Roven Christo',
+    first_name: 'Roven',
+    last_name: 'Christo',
+    email: 'roven.christo@example.com',
+  },
+  {
+    id: 'u3',
+    name: 'Rachel Lynn',
+    first_name: 'Rachel',
+    last_name: 'Lynn',
+    email: 'rachel.lynn@example.com',
+  },
+  {
+    id: 'u4',
+    name: 'Kaylynn Saris',
+    first_name: 'Kaylynn',
+    last_name: 'Saris',
+    email: 'kaylynn.saris@example.com',
+  },
+  {
+    id: 'u5',
+    name: 'Martin Hogger',
+    first_name: 'Martin',
+    last_name: 'Hogger',
+    email: 'martin.hogger@example.com',
+  },
 ];
 
 const AVATAR_STYLES: Record<string, string> = {
@@ -74,9 +106,16 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
       return initialMembers;
     }
 
+    const fullName = currentUser?.name ?? 'Current User';
+    const nameParts = fullName.trim().split(/\s+/);
+    const firstName = nameParts[0] ?? '';
+    const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
+
     const owner: TeamMember = {
       id: 'current-user',
-      name: currentUser?.name ?? 'Current User',
+      name: fullName,
+      first_name: firstName,
+      last_name: lastName,
       email: currentUser?.email,
       role: 'Owner',
     };
@@ -125,8 +164,14 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
   };
 
   const handleAddSelectedUsers = () => {
-    const usersToAdd = AVAILABLE_USERS.filter((u) => selectedUserIds.includes(u.id)).map((u) => ({
-      ...u,
+    const usersToAdd: TeamMember[] = AVAILABLE_USERS.filter((u) =>
+      selectedUserIds.includes(u.id)
+    ).map((u) => ({
+      id: u.id,
+      name: u.name,
+      first_name: u.first_name,
+      last_name: u.last_name,
+      email: u.email,
       role: 'Editor' as TeamMemberRole,
     }));
 

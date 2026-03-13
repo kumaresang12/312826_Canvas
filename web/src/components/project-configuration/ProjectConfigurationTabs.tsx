@@ -1,11 +1,22 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 
-import { useCreateProjectCreate } from '../../api/session-api';
+import {
+  useCreateProjectCreate,
+  useGetAgentSelectionPolicies,
+  useGetProjectClients,
+  useGetProjectIndustries,
+  useGetProjectModels,
+  type ProjectAgentSelectionPolicyOption,
+  type ProjectClientOption,
+  type ProjectIndustryOption,
+  type ProjectModelOption,
+} from '../../api/session-api';
 import { useProjects } from '../../contexts/ProjectsContext';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
+import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import type { TeamMember } from '../TeamMembersManager';
 
 import ProjectActivityLog from './ProjectActivityLog';
@@ -71,6 +82,43 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const createProjectCreate = useCreateProjectCreate();
+  const getProjectClients = useGetProjectClients();
+  const getProjectIndustries = useGetProjectIndustries();
+  const getProjectModels = useGetProjectModels();
+  const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
+  const chatId = useCanvasSessionStore((s) => s.chatId);
+
+  // --- Dropdown data from API ---
+  const [clientOptions, setClientOptions] = useState<ProjectClientOption[]>([]);
+  const [industryOptions, setIndustryOptions] = useState<ProjectIndustryOption[]>([]);
+  const [modelOptions, setModelOptions] = useState<ProjectModelOption[]>([]);
+  const [agentSelectionPolicyOptions, setAgentSelectionPolicyOptions] = useState<
+    ProjectAgentSelectionPolicyOption[]
+  >([]);
+  const dropdownsFetchedRef = useRef(false);
+
+  useEffect(() => {
+    if (dropdownsFetchedRef.current) return;
+    dropdownsFetchedRef.current = true;
+
+    getProjectClients()
+      .then((clients) => setClientOptions(clients))
+      .catch((err) => console.error('[ProjectConfigurationTabs] Failed to fetch clients', err));
+
+    getProjectIndustries()
+      .then((industries) => setIndustryOptions(industries))
+      .catch((err) => console.error('[ProjectConfigurationTabs] Failed to fetch industries', err));
+
+    getProjectModels()
+      .then((models) => setModelOptions(models))
+      .catch((err) => console.error('[ProjectConfigurationTabs] Failed to fetch models', err));
+
+    getAgentSelectionPolicies()
+      .then((policies) => setAgentSelectionPolicyOptions(policies))
+      .catch((err) =>
+        console.error('[ProjectConfigurationTabs] Failed to fetch agent selection policies', err)
+      );
+  }, [getProjectClients, getProjectIndustries, getProjectModels, getAgentSelectionPolicies]);
 
   // --- Centralized form state ---
   const [projectName, setProjectName] = useState('');
@@ -78,17 +126,16 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [contextData, setContextData] = useState<ProjectContextData>({
-    servicesInScope: 'Service 1, Service 2, Service 3, +2',
-    client: 'Blue Wave',
-    industry: 'Industry1, Industry 2, Industry 3, +5',
+    client: '',
+    industry: '',
   });
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [propertiesData, setPropertiesData] = useState<ProjectPropertiesData>({
-    models: 'Model 1, Model 2, +3',
-    agentSelectionPolicy: 'Policy 1',
+    models: '',
+    agentSelectionPolicy: '',
   });
   const [generalErrors, setGeneralErrors] = useState<ProjectGeneralErrors>({});
-  const { addProject, projects } = useProjects();
+  const { addProject, projects, refreshProjects } = useProjects();
 
   const validate = (): boolean => {
     const existingProjectNames = projects.map((p) => p.project_name);
@@ -111,10 +158,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       description: description.trim(),
       startDate: startDate || null,
       endDate: endDate || null,
-      servicesInScope: contextData.servicesInScope,
       client: contextData.client,
       industry: contextData.industry,
-      teamMembers: teamMembers.map((member) => member.id),
+      // Pass full team member objects expected by the backend (id, first_name, last_name, role)
+      teamMembers: teamMembers.map((member) => ({
+        id: member.id,
+        first_name: member.first_name,
+        last_name: member.last_name,
+        role: member.role ?? '',
+      })),
       models: propertiesData.models,
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
@@ -122,10 +174,15 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     // Call create API then immediately add to sidebar with real project_id
     createProjectCreate({
       project_name: formData.projectName,
-      services_in_scope: formData.servicesInScope,
+      chat_session_id: chatId ?? null,
       client: formData.client,
       industry: formData.industry,
-      team_members: formData.teamMembers,
+      team_members: formData.teamMembers.map((m) => ({
+        id: m.id,
+        first_name: m.first_name,
+        last_name: m.last_name,
+        role: m.role,
+      })),
       models: formData.models,
       agent_selection_policy: formData.agentSelectionPolicy,
       description: formData.description,
@@ -134,7 +191,16 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
     })
       .then((res) => {
+        // Add project optimistically for immediate UI update
         addProject(formData.projectName, res.project_id);
+        console.log(
+          '[ProjectConfigurationTabs] Project added optimistically:',
+          formData.projectName,
+          res.project_id
+        );
+        // Refresh projects list from backend to sync with server
+        // The refresh will merge with optimistic updates, so the project won't disappear
+        refreshProjects();
       })
       .catch((err) => {
         console.error('[ProjectConfigurationTabs] Failed to create project', err);
@@ -374,6 +440,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               <ProjectContext
                 data={contextData}
                 onChange={(partial) => setContextData((prev) => ({ ...prev, ...partial }))}
+                clientOptions={clientOptions}
+                industryOptions={industryOptions}
               />
             )}
             {activeTab === 'team-members' && (
@@ -383,6 +451,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               <ProjectProperties
                 data={propertiesData}
                 onChange={(partial) => setPropertiesData((prev) => ({ ...prev, ...partial }))}
+                modelOptions={modelOptions}
+                agentSelectionPolicyOptions={agentSelectionPolicyOptions}
               />
             )}
             {activeTab === 'activity-log' && <ProjectActivityLog />}

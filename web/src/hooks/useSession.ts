@@ -70,6 +70,10 @@ export interface FileUploadItem {
   objectPath?: string;
   /** When set (e.g. from history type=document), show download button using this URL */
   downloadUrl?: string;
+  /** History document from MinIO: bucket name for presigned-url API */
+  minioBucketName?: string;
+  /** History document from MinIO: document path for presigned-url API */
+  documentPath?: string;
 }
 
 export interface ChatMessage {
@@ -120,28 +124,29 @@ function isProjectInitHiddenOnlyMessage(apiMessage: ChatSessionHistoryMessage): 
 }
 
 /**
- * Resolve download URL for history message type "document". Backend may send url or source (as URL).
+ * Derive display file name from document_path (last segment after /).
+ * Example: "eng-sandbox1/1430882e-.../Aviation_PHP_Legacy_Architecture_Document.xlsx" -> "Aviation_PHP_Legacy_Architecture_Document.xlsx"
  */
-function getDocumentDownloadUrl(apiMessage: ChatSessionHistoryMessage): string | undefined {
-  if (apiMessage.url && apiMessage.url.startsWith('http')) return apiMessage.url;
-  if (apiMessage.source && apiMessage.source.startsWith('http')) return apiMessage.source;
-  return undefined;
+function fileNameFromDocumentPath(documentPath: string | undefined): string {
+  if (!documentPath || !documentPath.trim()) return 'document';
+  const segments = documentPath.trim().split('/').filter(Boolean);
+  return segments.length > 0 ? segments[segments.length - 1]! : 'document';
 }
 
 /**
  * Map a history API message to ChatMessage for display. Uses extractMetadataFromText
  * so content with metadata blocks is split into text + metadata parts (same as stream flow).
- * When type is "document", maps to user message with fileUploads (file/PPT card with download).
+ * When type is "document", maps to user message with fileUploads using minio_bucket_name and document_path;
+ * file name is derived from document_path (last segment). Download is via presigned-url API on demand.
  */
 function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): ChatMessage {
   const content = apiMessage.content ?? '';
 
-  // History document type (file or PPT): same design as normal flow. Download button only for PPT.
+  // History document type: MinIO bucket + document_path; file name from document_path; download via presigned-url API.
   if (apiMessage.type === 'document') {
-    const fileName =
-      apiMessage.file_name ?? (content.replace(/^Uploaded document:\s*/i, '').trim() || 'document');
-    const isPpt = /\.(pptx?|ppt)$/i.test(fileName);
-    const downloadUrl = isPpt ? getDocumentDownloadUrl(apiMessage) : undefined;
+    const documentPath = apiMessage.document_path ?? '';
+    const fileName = fileNameFromDocumentPath(documentPath || undefined);
+    const bucketName = apiMessage.minio_bucket_name ?? '';
     return {
       id: apiMessage.message_id,
       role: apiMessage.role as 'user' | 'assistant' | 'system',
@@ -150,7 +155,9 @@ function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): Cha
         {
           fileName,
           uploading: false,
-          downloadUrl,
+          ...(bucketName && documentPath
+            ? { minioBucketName: bucketName, documentPath }
+            : {}),
         },
       ],
       parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,

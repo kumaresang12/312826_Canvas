@@ -35,6 +35,12 @@ export interface FileUploadItem {
   fileName: string;
   uploading: boolean;
   objectPath?: string;
+  /** When set (e.g. from history type=document), show download button using this URL */
+  downloadUrl?: string;
+  /** History document from MinIO: bucket name for presigned-url API */
+  minioBucketName?: string;
+  /** History document from MinIO: document path for presigned-url API; used with minioBucketName for on-demand download */
+  documentPath?: string;
 }
 
 export interface ChatMessage {
