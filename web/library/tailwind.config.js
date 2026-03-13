@@ -88,6 +88,45 @@ export default {
             lineHeight: 'var(--font-line-height-helper)',
           },
         ],
+        'body-md-large': 'var(--font-size-body-md-large)',
+        'caption-sm': 'var(--font-size-caption-sm)',
+        'sidebar-section': 'var(--font-size-sidebar-section)',
+        'sidebar-item': 'var(--font-size-sidebar-item)',
+        'heading-section': [
+          'var(--font-size-heading-section)',
+          {
+            lineHeight: 'var(--font-line-height-heading-section)',
+            letterSpacing: 'var(--font-letter-spacing-heading-section)',
+          },
+        ],
+        'tag-label': [
+          'var(--font-size-tag-label)',
+          {
+            lineHeight: 'var(--font-line-height-tag-label)',
+            letterSpacing: 'var(--font-letter-spacing-tag-label)',
+          },
+        ],
+        'phase-label': [
+          'var(--font-size-phase-label)',
+          {
+            lineHeight: 'var(--font-line-height-phase-label)',
+            letterSpacing: 'var(--font-letter-spacing-phase-label)',
+          },
+        ],
+        'phase-title': [
+          'var(--font-size-phase-title)',
+          {
+            lineHeight: 'var(--font-line-height-phase-title)',
+            letterSpacing: 'var(--font-letter-spacing-phase-title)',
+          },
+        ],
+        'document-title-first': [
+          'var(--font-size-document-title-first)',
+          {
+            lineHeight: 'var(--font-line-height-document-title-first)',
+            letterSpacing: 'var(--font-letter-spacing-document-title-first)',
+          },
+        ],
       },
 
       /* =====================================================
@@ -133,13 +172,19 @@ export default {
           default: 'var(--color-bg-default)',
           canvas: 'var(--color-bg-canvas)',
           muted: 'var(--color-bg-muted)',
+          'muted-alt': 'var(--color-bg-muted-alt)',
           elevated: 'var(--color-bg-elevated)',
           overlay: 'var(--color-bg-overlay)',
           hover: 'var(--color-bg-hover)',
+          'hover-light': 'var(--color-bg-hover-light)',
+          accordion: 'var(--color-bg-accordion)',
+          panel: 'var(--color-bg-panel)',
+          white: 'var(--color-bg-white)',
         },
 
         border: {
           default: 'var(--color-border-default)',
+          'default-alt': 'var(--color-border-default-alt)',
           light: 'var(--color-border-light)',
           muted: 'var(--color-border-muted)',
           focus: 'var(--color-border-focus)',
@@ -177,6 +222,32 @@ export default {
           light: 'var(--color-info-light)',
           text: 'var(--color-info-text)',
         },
+
+        white: 'var(--color-white)',
+        black: 'var(--color-black)',
+
+        brand: {
+          teal: 'var(--color-brand-teal)',
+          'teal-hover': 'var(--color-brand-teal-hover)',
+          'teal-light': 'var(--color-brand-teal-light)',
+          'teal-pale': 'var(--color-brand-teal-pale)',
+          gold: 'var(--color-brand-gold)',
+          'gold-dark': 'var(--color-brand-gold-dark)',
+          'gold-light': 'var(--color-brand-gold-light)',
+          'gold-pale': 'var(--color-brand-gold-pale)',
+        },
+
+        shadow: {
+          weak: 'var(--color-shadow-weak)',
+          'feature-card': 'var(--color-shadow-feature-card)',
+        },
+
+        gradient: {
+          start: 'var(--color-gradient-start)',
+          end: 'var(--color-gradient-end)',
+          'reinvent-start': 'var(--color-reinvent-gradient-start)',
+          'reinvent-end': 'var(--color-reinvent-gradient-end)',
+        },
       },
 
       /* =====================================================
@@ -184,6 +255,7 @@ export default {
          ===================================================== */
       backgroundImage: {
         'gradient-horizontal': 'var(--gradient)',
+        'reinvent-gradient': 'var(--gradient-reinvent)',
         'login-glow': 'var(--color-bg-glow)',
       },
 
@@ -207,6 +279,7 @@ export default {
         'spacing-80': 'var(--spacing-80)',
         'spacing-96': 'var(--spacing-96)',
         'spacing-xs': 'var(--spacing-xs)',
+        'spacing-2xs': 'var(--spacing-2xs)',
         'spacing-sm': 'var(--spacing-sm)',
         'spacing-md': 'var(--spacing-md)',
         'spacing-lg': 'var(--spacing-lg)',
@@ -216,6 +289,8 @@ export default {
         default: 'var(--spacing-default)',
         large: 'var(--spacing-large)',
         xlarge: 'var(--spacing-xlarge)',
+        'chat-message-padding-x': 'var(--spacing-chat-message-padding-x)',
+        'chat-message-padding-y': 'var(--spacing-chat-message-padding-y)',
       },
 
       /* =====================================================
@@ -243,6 +318,34 @@ export default {
         'size-48': 'var(--size-48)',
         'size-64': 'var(--size-64)',
         'size-80': 'var(--size-80)',
+        'size-header-logo': 'var(--size-header-logo)',
+        'size-header-action-button': 'var(--size-header-action-button)',
+        'size-header-action-icon': 'var(--size-header-action-icon)',
+        'size-header-height': 'var(--size-header-height)',
+        'size-sidebar-collapsed': 'var(--size-sidebar-collapsed)',
+        'size-sidebar-expanded': 'var(--size-sidebar-expanded)',
+        'size-right-panel-width': 'var(--size-right-panel-width)',
+        'size-sidebar-pill-radius': 'var(--size-sidebar-pill-radius)',
+        'size-sidebar-item-collapsed': 'var(--size-sidebar-item-collapsed)',
+        'size-sidebar-icon-bg': 'var(--size-sidebar-icon-bg)',
+        'size-sidebar-icon': 'var(--size-sidebar-icon)',
+        'size-sidebar-icon-font': 'var(--size-sidebar-icon-font)',
+        'size-sidebar-avatar': 'var(--size-sidebar-avatar)',
+        'size-sidebar-status': 'var(--size-sidebar-status)',
+        'size-sidebar-collapse': 'var(--size-sidebar-collapse)',
+        'size-sidebar-collapse-icon': 'var(--size-sidebar-collapse-icon)',
+        'size-sidebar-collapse-offset': 'var(--size-sidebar-collapse-offset)',
+        'size-user-menu-avatar': 'var(--size-user-menu-avatar)',
+        'size-user-menu-status': 'var(--size-user-menu-status)',
+        'size-user-menu-width': 'var(--size-user-menu-width)',
+        'size-user-menu-gap': 'var(--size-user-menu-gap)',
+        'size-user-menu-offset-y': 'var(--size-user-menu-offset-y)',
+        'size-user-menu-card-width': 'var(--size-user-menu-card-width)',
+        'size-avatar-outer': 'var(--size-avatar-outer)',
+        'size-avatar-ring': 'var(--size-avatar-ring)',
+        'size-avatar-inner': 'var(--size-avatar-inner)',
+        'size-hairline': 'var(--size-hairline)',
+        'size-sidebar-avatar-collapsed-offset-y': 'var(--size-sidebar-avatar-collapsed-offset-y)',
       },
 
       height: {
@@ -255,6 +358,32 @@ export default {
         'size-48': 'var(--size-48)',
         'size-64': 'var(--size-64)',
         'size-80': 'var(--size-80)',
+        'size-header-logo': 'var(--size-header-logo)',
+        'size-header-action-button': 'var(--size-header-action-button)',
+        'size-header-action-icon': 'var(--size-header-action-icon)',
+        'size-header-height': 'var(--size-header-height)',
+        'size-sidebar-collapsed': 'var(--size-sidebar-collapsed)',
+        'size-sidebar-expanded': 'var(--size-sidebar-expanded)',
+        'size-sidebar-pill-radius': 'var(--size-sidebar-pill-radius)',
+        'size-sidebar-item-collapsed': 'var(--size-sidebar-item-collapsed)',
+        'size-sidebar-icon-bg': 'var(--size-sidebar-icon-bg)',
+        'size-sidebar-icon': 'var(--size-sidebar-icon)',
+        'size-sidebar-icon-font': 'var(--size-sidebar-icon-font)',
+        'size-sidebar-avatar': 'var(--size-sidebar-avatar)',
+        'size-sidebar-status': 'var(--size-sidebar-status)',
+        'size-sidebar-collapse': 'var(--size-sidebar-collapse)',
+        'size-sidebar-collapse-icon': 'var(--size-sidebar-collapse-icon)',
+        'size-sidebar-collapse-offset': 'var(--size-sidebar-collapse-offset)',
+        'size-user-menu-avatar': 'var(--size-user-menu-avatar)',
+        'size-user-menu-status': 'var(--size-user-menu-status)',
+        'size-user-menu-width': 'var(--size-user-menu-width)',
+        'size-user-menu-gap': 'var(--size-user-menu-gap)',
+        'size-user-menu-offset-y': 'var(--size-user-menu-offset-y)',
+        'size-avatar-outer': 'var(--size-avatar-outer)',
+        'size-avatar-ring': 'var(--size-avatar-ring)',
+        'size-avatar-inner': 'var(--size-avatar-inner)',
+        'size-hairline': 'var(--size-hairline)',
+        'size-sidebar-avatar-collapsed-offset-y': 'var(--size-sidebar-avatar-collapsed-offset-y)',
       },
 
       /* =====================================================
@@ -293,6 +422,7 @@ export default {
         dropdown: 'var(--z-dropdown)',
         sticky: 'var(--z-sticky)',
         fixed: 'var(--z-fixed)',
+        'modal-backdrop': 'var(--z-modal-backdrop)',
         modal: 'var(--z-modal)',
         popover: 'var(--z-popover)',
         tooltip: 'var(--z-tooltip)',

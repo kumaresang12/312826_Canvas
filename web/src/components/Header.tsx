@@ -34,7 +34,7 @@ const Header: React.FC<HeaderProps> = ({
     ? 'flex items-center justify-between h-[var(--size-header-height)] px-spacing-xl w-full'
     : 'flex items-center justify-between h-[var(--size-header-height)] w-full';
   const actionButtonClassName =
-    'h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] border border-[var(--color-border-default)] text-[var(--color-icon-default)] hover:border-accent-teal hover:text-accent-teal rounded-full flex items-center justify-center transition-colors duration-200';
+    'h-[var(--size-header-action-button)] w-[var(--size-header-action-button)] text-[var(--color-icon-default)] hover:text-accent-teal rounded-full flex items-center justify-center transition-colors duration-200';
 
   return (
     <nav className={mergedClassName} aria-label="Primary navigation">
@@ -83,22 +83,14 @@ const Header: React.FC<HeaderProps> = ({
               className={actionButtonClassName}
               onClick={handleToggleTheme}
             >
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
+              <img
+                src={mode === 'dark' ? '/images/sun.svg' : '/images/moon.svg'}
+                alt=""
+                aria-hidden="true"
                 className="svg-icon"
                 width={20}
                 height={20}
-                aria-hidden="true"
-              >
-                <path
-                  d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79Z"
-                  stroke="currentColor"
-                  strokeWidth="var(--size-header-icon-stroke)"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
+              />
             </button>
             <button type="button" aria-label="Notifications" className={actionButtonClassName}>
               <svg

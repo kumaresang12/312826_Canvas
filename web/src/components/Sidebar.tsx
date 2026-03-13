@@ -398,7 +398,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         width={14}
                         height={14}
                       />
-                      <span className="font-normal text-[14px] text-[var(--color-text-secondary)] pl-[8px]">
+                      <span className="font-normal text-[14px] text-text-secondary pl-[8px]">
                         Create Project
                       </span>
                     </div>
@@ -435,7 +435,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="text-tag-label text-text-secondary leading-[1rem] pr-[6px]">
+                  <span className="font-normal text-[16px] text-text-secondary leading-[1rem] pr-[6px]">
                     Recent Sessions
                   </span>
                   <svg
