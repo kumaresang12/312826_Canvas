@@ -1107,6 +1107,7 @@ async def stream_and_log_chat_completion(
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
     user_message_id: str | None = None,
+    draft_update_context: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1289,6 +1290,7 @@ async def stream_and_log_chat_completion(
         "build_step_obj": build_step_obj,
         "update_chat_session_title": update_chat_session_title,
         "prefer_agentic_metadata": True,
+        "draft_update_context": draft_update_context,
     }
 
     try:
