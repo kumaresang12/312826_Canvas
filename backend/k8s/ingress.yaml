@@ -38,13 +38,6 @@ spec:
     # - host: api.example.com  # Replace with your domain
     - http:
         paths:
-          - path: /riai/canvas-backend/docs(/|$)(.*)
-            pathType: ImplementationSpecific
-            backend:
-              service:
-                name: canvas-backend
-                port:
-                  name: http
           - path: /riai/canvas-backend(/|$)(.*)
             pathType: ImplementationSpecific
             backend:
