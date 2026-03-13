@@ -553,7 +553,6 @@ def create_project(
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
     attachments: Optional[list[dict]] = None,
-    purpose: Optional[str] = None,
     classification: Optional[str] = None,
     project_start_date: Optional[datetime] = None,
     project_end_date: Optional[datetime] = None,
@@ -620,7 +619,6 @@ def create_project(
                 agent_selection_policy=agent_selection_policy,
                 description=description,
                 attachments=attachments or [],
-                purpose=purpose,
                 classification=classification,
                 project_start_date=project_start_date,
                 project_end_date=project_end_date,
@@ -683,7 +681,6 @@ def update_project(
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
     attachments: Optional[list[dict]] = None,
-    purpose: Optional[str] = None,
     classification: Optional[str] = None,
     project_start_date: Optional[datetime] = None,
     project_end_date: Optional[datetime] = None,
@@ -714,7 +711,6 @@ def update_project(
                     agent_selection_policy,
                     description,
                     attachments,
-                    purpose,
                     classification,
                     project_start_date,
                     project_end_date,
@@ -753,8 +749,6 @@ def update_project(
                 project.description = description
             if attachments is not None:
                 project.attachments = attachments
-            if purpose is not None:
-                project.purpose = purpose
             if classification is not None:
                 project.classification = classification
             if project_start_date is not None:

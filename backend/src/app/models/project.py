@@ -120,7 +120,6 @@ class ProjectResponse(BaseModel):
 
     description: Optional[str] = None
     attachments: list[ProjectAttachmentResponse] = Field(default_factory=list)
-    purpose: Optional[str] = None
     classification: str | None = None
 
 
@@ -273,7 +272,6 @@ class ProjectUpdateRequest(BaseModel):
 
     description: Optional[str] = None
     attachments: Optional[list[AttachmentMetadata]] = None
-    purpose: Optional[str] = None
     classification: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices(
