@@ -162,11 +162,10 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       };
     });
 
-// DEV-only fallback for similar agents — excluded from production bundles by Vite tree-shaking.
+// Fallback for similar agents until backend supplies this data.
 // Full fixture data lives in src/mocks/marketplaceFixtures.ts.
-const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = import.meta.env.DEV
-  ? (DUMMY_PANEL_SIMILAR_AGENTS as unknown as MarketplaceAgent[])
-  : [];
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] =
+  DUMMY_PANEL_SIMILAR_AGENTS as unknown as MarketplaceAgent[];
 
 const MarketplaceChip: FC<{ label: string; className?: string }> = ({ label, className = '' }) => (
   <span
@@ -1069,7 +1068,7 @@ const AgentMarketplacePanel: FC<{
             <div className="pl-0 pr-spacing-md py-spacing-md">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Installed Agent</h3>
               <div className="space-y-spacing-sm">
-                {agentsLoading ? (
+                {agentsLoading && marketplaceAgentsData.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
                     Loading marketplace agents...
                   </div>
@@ -1099,7 +1098,7 @@ const AgentMarketplacePanel: FC<{
             <div className="pl-0 pr-spacing-md py-spacing-md border-t border-border-muted">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Recommended Agents</h3>
               <div className="space-y-spacing-sm">
-                {agentsLoading ? (
+                {agentsLoading && marketplaceAgentsData.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
                     Loading marketplace agents...
                   </div>
@@ -1139,7 +1138,7 @@ const AgentMarketplacePanel: FC<{
               onTabChange={setActiveDetailTab}
               onInstall={() => handleInstall(selectedAgent.id)}
               onUninstall={() => handleUninstall(selectedAgent.id)}
-              isLoading={agentsLoading}
+              isLoading={agentsLoading && marketplaceAgentsData.length === 0}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-text-secondary">
