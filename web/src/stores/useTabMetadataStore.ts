@@ -14,6 +14,7 @@ export interface TabMetadata {
   chatHistory: ChatMessage[];
   ui: {
     isProjectConfigOpen: boolean;
+    isPreviewPanelOpen: boolean;
     stepConfig?: RightPanelContentProps;
   };
   updatedAt: number;
@@ -28,6 +29,7 @@ export interface TabMetadataStore {
   setChatHistory: (chatSessionId: string, chatHistory: ChatMessage[]) => void;
   getChatHistory: (chatSessionId: string) => ChatMessage[];
   setProjectConfigOpen: (chatSessionId: string, isProjectConfigOpen: boolean) => void;
+  setPreviewPanelOpen: (chatSessionId: string, isPreviewPanelOpen: boolean) => void;
   setStepConfig: (chatSessionId: string, stepConfig?: RightPanelContentProps) => void;
 }
 
@@ -38,6 +40,7 @@ const createEmptyTabMetadata = (chatSessionId: string): TabMetadata => ({
   chatHistory: [],
   ui: {
     isProjectConfigOpen: false,
+    isPreviewPanelOpen: false,
     stepConfig: undefined,
   },
   updatedAt: Date.now(),
@@ -125,6 +128,26 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
             ui: {
               ...existing.ui,
               isProjectConfigOpen,
+            },
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  setPreviewPanelOpen: (chatSessionId, isPreviewPanelOpen) => {
+    useTabUiStore.getState().setPreviewPanelOpen(chatSessionId, isPreviewPanelOpen);
+    set((state) => {
+      const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
+      return {
+        tabs: {
+          ...state.tabs,
+          [chatSessionId]: {
+            ...existing,
+            ui: {
+              ...existing.ui,
+              isPreviewPanelOpen,
             },
             updatedAt: Date.now(),
           },

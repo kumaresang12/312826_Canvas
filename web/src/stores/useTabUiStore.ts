@@ -5,6 +5,7 @@ import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 export interface TabUiState {
   chatSessionId: string;
   isProjectConfigOpen: boolean;
+  isPreviewPanelOpen: boolean;
   stepConfig?: RightPanelContentProps;
   chatInputDraft: string;
   updatedAt: number;
@@ -15,6 +16,8 @@ interface TabUiStore {
   ensureTabUi: (chatSessionId: string) => void;
   removeTabUi: (chatSessionId: string) => void;
   setProjectConfigOpen: (chatSessionId: string, isProjectConfigOpen: boolean) => void;
+  setPreviewPanelOpen: (chatSessionId: string, isPreviewPanelOpen: boolean) => void;
+  getPreviewPanelOpen: (chatSessionId: string) => boolean;
   setStepConfig: (chatSessionId: string, stepConfig?: RightPanelContentProps) => void;
   setChatInputDraft: (chatSessionId: string, chatInputDraft: string) => void;
   getChatInputDraft: (chatSessionId: string) => string;
@@ -23,6 +26,7 @@ interface TabUiStore {
 const createEmptyTabUi = (chatSessionId: string): TabUiState => ({
   chatSessionId,
   isProjectConfigOpen: false,
+  isPreviewPanelOpen: false,
   stepConfig: undefined,
   chatInputDraft: '',
   updatedAt: Date.now(),
@@ -66,6 +70,26 @@ export const useTabUiStore = create<TabUiStore>((set, get) => ({
         },
       };
     });
+  },
+
+  setPreviewPanelOpen: (chatSessionId, isPreviewPanelOpen) => {
+    set((state) => {
+      const existing = state.uiByChatId[chatSessionId] ?? createEmptyTabUi(chatSessionId);
+      return {
+        uiByChatId: {
+          ...state.uiByChatId,
+          [chatSessionId]: {
+            ...existing,
+            isPreviewPanelOpen,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  getPreviewPanelOpen: (chatSessionId) => {
+    return get().uiByChatId[chatSessionId]?.isPreviewPanelOpen ?? false;
   },
 
   setStepConfig: (chatSessionId, stepConfig) => {

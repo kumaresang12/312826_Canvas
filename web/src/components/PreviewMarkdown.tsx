@@ -7,7 +7,12 @@ import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
-import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores';
+import {
+  useRightPanel,
+  useStepProgress,
+  useStrategyFlowStore,
+  useTabContentStore,
+} from '../stores';
 import '../styles/PreviewMarkdown.scss';
 // interface PreviewStepInMarkdownProps {
 //   stepUuid: string;
@@ -17,6 +22,10 @@ interface Heading {
   id: string;
   text: string;
   level: number;
+}
+
+interface PreviewMarkdownProps {
+  chatSessionId?: string;
 }
 
 function getMarkdownFromPreviewResponse(
@@ -61,7 +70,7 @@ function getMarkdownFromPreviewResponse(
   return '';
 }
 
-const PreviewMarkdown: React.FC = () => {
+const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   const [apiMarkdown, _setApiMarkdown] = useState<VisualizationApiResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isFetchingPreview, setIsFetchingPreview] = useState(false);
@@ -75,6 +84,10 @@ const PreviewMarkdown: React.FC = () => {
   const { currentStepId, stepUuidByStepKey } = useStepProgress();
   const { activeStepId } = useRightPanel();
   const { document: journeyDocument } = useStrategyFlowStore();
+  const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
+  const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
+  const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
+  const setNoMarkdownPreviewForStep = useTabContentStore((s) => s.setNoMarkdownPreviewForStep);
 
   // When user clicks a step in the canvas, use that step's UUID.
   // Fall back to the last completed step UUID from StepProgress when no step is actively selected.
@@ -115,6 +128,28 @@ const PreviewMarkdown: React.FC = () => {
       return;
     }
 
+    if (!chatSessionId) {
+      return;
+    }
+
+    const cachedMarkdown = getMarkdownPreviewForStep(chatSessionId, effectiveStepId);
+    if (cachedMarkdown) {
+      _setApiMarkdown(cachedMarkdown);
+      setNoPreview(false);
+      setError(null);
+      lastFetchedStepIdRef.current = effectiveStepId;
+      return;
+    }
+
+    const cachedNoPreview = getNoMarkdownPreviewForStep(chatSessionId, effectiveStepId);
+    if (cachedNoPreview) {
+      _setApiMarkdown(null);
+      setNoPreview(true);
+      setError(null);
+      lastFetchedStepIdRef.current = effectiveStepId;
+      return;
+    }
+
     // Avoid refetching the same step repeatedly (prevents infinite loop when the hook function changes identity)
     if (lastFetchedStepIdRef.current === effectiveStepId && (apiMarkdown || noPreview || error)) {
       return;
@@ -128,11 +163,13 @@ const PreviewMarkdown: React.FC = () => {
         setError(null);
         setNoPreview(false);
         const markdown = await getAgentPreviewInMarkdown(effectiveStepId);
-        console.log('Fetched markdown for step', effectiveStepId, markdown);
         _setApiMarkdown(markdown);
+        setMarkdownPreviewForStep(chatSessionId, effectiveStepId, markdown);
+        setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, false);
         const content = getMarkdownFromPreviewResponse(markdown);
         if (!content || content.trim().length === 0) {
           setNoPreview(true);
+          setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, true);
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unable to load markdown';
@@ -140,6 +177,7 @@ const PreviewMarkdown: React.FC = () => {
         if (message.toLowerCase().includes('no markdown visualization')) {
           setNoPreview(true);
           setError(null);
+          setNoMarkdownPreviewForStep(chatSessionId, effectiveStepId, true);
         } else {
           setError(message);
         }
@@ -148,7 +186,15 @@ const PreviewMarkdown: React.FC = () => {
       }
     };
     fetchData();
-  }, [effectiveStepId, getAgentPreviewInMarkdown]);
+  }, [
+    effectiveStepId,
+    chatSessionId,
+    getAgentPreviewInMarkdown,
+    getMarkdownPreviewForStep,
+    setMarkdownPreviewForStep,
+    getNoMarkdownPreviewForStep,
+    setNoMarkdownPreviewForStep,
+  ]);
 
   const collectHeadings = useCallback(() => {
     if (!contentRef.current) return;

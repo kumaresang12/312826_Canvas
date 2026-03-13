@@ -141,6 +141,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const setProjectConfigOpen = useTabMetadataStore(
     (state: TabMetadataStore) => state.setProjectConfigOpen
   );
+  const setPreviewPanelOpen = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setPreviewPanelOpen
+  );
   const setStepConfig = useTabMetadataStore((state: TabMetadataStore) => state.setStepConfig);
   const setCanvasDocument = useTabMetadataStore(
     (state: TabMetadataStore) => state.setCanvasDocument
@@ -452,6 +455,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const { projectId } = useParams<{ projectId?: string }>();
   const { openStepConfig, serializePanelState, contentProps, setContentProps } = useRightPanel();
   const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
+  const isPreviewPanelOpenForCurrentChat = activeTabMetadata?.ui.isPreviewPanelOpen ?? false;
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
   const activeStepIdForCurrentChat = activeStepConfigForCurrentChat?.stepId ?? undefined;
 
@@ -467,6 +471,34 @@ const Canvas: React.FC<CanvasProps> = ({
     },
     [activeChatSessionId, setProjectConfigOpen]
   );
+
+  const setPreviewPanelForActiveChat = useCallback(
+    (isOpen: boolean) => {
+      if (!activeChatSessionId) {
+        setContentPanelOnly(isOpen);
+        return;
+      }
+      setPreviewPanelOpen(activeChatSessionId, isOpen);
+      setContentPanelOnly(isOpen);
+    },
+    [activeChatSessionId, setPreviewPanelOpen]
+  );
+
+  useEffect(() => {
+    if (!activeChatSessionId) {
+      setContentPanelOnly(false);
+      return;
+    }
+
+    if (isPreviewPanelOpenForCurrentChat) {
+      setContentPanelOnly(true);
+      // Per requirement: restore panel open state only, not prior in-panel interactions.
+      setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
+      return;
+    }
+
+    setContentPanelOnly(false);
+  }, [activeChatSessionId, isPreviewPanelOpenForCurrentChat]);
 
   // Cache the active step configuration per chat id so it disappears on tab switch
   // and reappears when switching back to that tab.
@@ -881,16 +913,19 @@ const Canvas: React.FC<CanvasProps> = ({
     void navigator.clipboard?.writeText(url);
   }, [searchParams, location.pathname, serializePanelState]);
 
-  const handleTogglePreview = useCallback((toPreview: boolean) => {
-    if (toPreview) {
-      setViewTab('journey-canvas');
-      setContentPanelOnly(true);
-      setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
-    } else {
-      setContentPanelOnly(false);
-      setViewTab('journey-canvas');
-    }
-  }, []);
+  const handleTogglePreview = useCallback(
+    (toPreview: boolean) => {
+      if (toPreview) {
+        setViewTab('journey-canvas');
+        setPreviewPanelForActiveChat(true);
+        setContentPanelHeightVh(CONTENT_PANEL_HEIGHT_MIN_VH);
+      } else {
+        setPreviewPanelForActiveChat(false);
+        setViewTab('journey-canvas');
+      }
+    },
+    [setPreviewPanelForActiveChat]
+  );
 
   useEffect(() => {
     const handleOpenMarketplace = (e: Event) => {
@@ -1142,7 +1177,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                   </div>
                                   <button
                                     type="button"
-                                    onClick={() => setContentPanelOnly(false)}
+                                    onClick={() => setPreviewPanelForActiveChat(false)}
                                     aria-label="Close content panel"
                                     className="flex h-8 w-8 shrink-0 items-center justify-center rounded text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-border-default)]"
                                   >
@@ -1151,7 +1186,7 @@ const Canvas: React.FC<CanvasProps> = ({
                                 </div>
                                 <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-16">
                                   <div className="w-full h-full flex items-center justify-center overflow-auto rounded-lg px-spacing-16 py-spacing-12 text-[var(--color-text-secondary)]">
-                                    <PreviewMarkdown />
+                                    <PreviewMarkdown chatSessionId={activeChatSessionId} />
                                   </div>
                                 </div>
                               </div>
@@ -1218,7 +1253,10 @@ const Canvas: React.FC<CanvasProps> = ({
                         zIndex: 10,
                       }}
                     >
-                      <FullScreenMarkdownPreview onClose={() => setContentPanelOnly(false)} />
+                      <FullScreenMarkdownPreview
+                        chatSessionId={activeChatSessionId}
+                        onClose={() => setPreviewPanelForActiveChat(false)}
+                      />
                     </div>
                   )}
                 </div>

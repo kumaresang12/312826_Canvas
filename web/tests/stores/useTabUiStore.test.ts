@@ -33,4 +33,31 @@ describe('useTabUiStore chat input drafts', () => {
 
     expect(store.getChatInputDraft('chat-1')).toBe('');
   });
+
+  it('stores preview panel open state per chat session', () => {
+    const store = useTabUiStore.getState();
+
+    store.setPreviewPanelOpen('chat-1', true);
+    store.setPreviewPanelOpen('chat-2', false);
+
+    expect(store.getPreviewPanelOpen('chat-1')).toBe(true);
+    expect(store.getPreviewPanelOpen('chat-2')).toBe(false);
+  });
+
+  it('returns closed preview panel by default for unknown chat', () => {
+    const store = useTabUiStore.getState();
+
+    expect(store.getPreviewPanelOpen('missing-chat')).toBe(false);
+  });
+
+  it('clears preview panel state when tab UI is removed', () => {
+    const store = useTabUiStore.getState();
+
+    store.setPreviewPanelOpen('chat-1', true);
+    expect(store.getPreviewPanelOpen('chat-1')).toBe(true);
+
+    store.removeTabUi('chat-1');
+
+    expect(store.getPreviewPanelOpen('chat-1')).toBe(false);
+  });
 });

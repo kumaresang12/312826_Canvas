@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import type { VisualizationApiResponse } from '../api/session-api';
 import type { ChatMessage } from '../hooks/useSession';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 
@@ -28,6 +29,8 @@ export interface TabContentState {
     step_uuid?: string;
   }> | null;
   metadataFormValues: PersistedMetadataValuesByInstance;
+  markdownPreviewByStepUuid: Record<string, VisualizationApiResponse>;
+  markdownNoPreviewByStepUuid: Record<string, boolean>;
   updatedAt: number;
 }
 
@@ -59,6 +62,21 @@ interface TabContentStore {
     chatSessionId: string,
     statuses: ReadonlyArray<{ step_index: number; status: string; step_uuid?: string }> | null
   ) => void;
+  setMarkdownPreviewForStep: (
+    chatSessionId: string,
+    stepUuid: string,
+    markdownPreview: VisualizationApiResponse
+  ) => void;
+  getMarkdownPreviewForStep: (
+    chatSessionId: string,
+    stepUuid: string
+  ) => VisualizationApiResponse | null;
+  setNoMarkdownPreviewForStep: (
+    chatSessionId: string,
+    stepUuid: string,
+    noPreview: boolean
+  ) => void;
+  getNoMarkdownPreviewForStep: (chatSessionId: string, stepUuid: string) => boolean;
 }
 
 const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
@@ -73,6 +91,8 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
   chatHistory: [],
   journeyStepStatuses: null,
   metadataFormValues: {},
+  markdownPreviewByStepUuid: {},
+  markdownNoPreviewByStepUuid: {},
   updatedAt: Date.now(),
 });
 
@@ -214,5 +234,59 @@ export const useTabContentStore = create<TabContentStore>((set, get) => ({
         },
       };
     });
+  },
+
+  setMarkdownPreviewForStep: (chatSessionId, stepUuid, markdownPreview) => {
+    set((state) => {
+      if (!stepUuid) return state;
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: {
+            ...existing,
+            markdownPreviewByStepUuid: {
+              ...existing.markdownPreviewByStepUuid,
+              [stepUuid]: markdownPreview,
+            },
+            markdownNoPreviewByStepUuid: {
+              ...existing.markdownNoPreviewByStepUuid,
+              [stepUuid]: false,
+            },
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  getMarkdownPreviewForStep: (chatSessionId, stepUuid) => {
+    if (!stepUuid) return null;
+    return get().contentByChatId[chatSessionId]?.markdownPreviewByStepUuid[stepUuid] ?? null;
+  },
+
+  setNoMarkdownPreviewForStep: (chatSessionId, stepUuid, noPreview) => {
+    set((state) => {
+      if (!stepUuid) return state;
+      const existing = state.contentByChatId[chatSessionId] ?? createEmptyTabContent(chatSessionId);
+      return {
+        contentByChatId: {
+          ...state.contentByChatId,
+          [chatSessionId]: {
+            ...existing,
+            markdownNoPreviewByStepUuid: {
+              ...existing.markdownNoPreviewByStepUuid,
+              [stepUuid]: noPreview,
+            },
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  getNoMarkdownPreviewForStep: (chatSessionId, stepUuid) => {
+    if (!stepUuid) return false;
+    return get().contentByChatId[chatSessionId]?.markdownNoPreviewByStepUuid[stepUuid] ?? false;
   },
 }));
