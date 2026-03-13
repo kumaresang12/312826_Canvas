@@ -137,40 +137,6 @@
   border-bottom-right-radius: 0;
   margin-bottom: -1px;
   z-index: 3;
-
-  // Concave outer-corner effect — left
-  &::before {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    left: calc(-1 * var(--chrome-corner-size));
-    width: var(--chrome-corner-size);
-    height: var(--chrome-corner-size);
-    background: radial-gradient(
-      circle at 100% 100%,
-      transparent var(--chrome-corner-size),
-      var(--color-bg-default) var(--chrome-corner-size)
-    );
-    pointer-events: none;
-    z-index: 4;
-  }
-
-  // Concave outer-corner effect — right
-  &::after {
-    content: '';
-    position: absolute;
-    bottom: 0;
-    right: calc(-1 * var(--chrome-corner-size));
-    width: var(--chrome-corner-size);
-    height: var(--chrome-corner-size);
-    background: radial-gradient(
-      circle at 0% 100%,
-      transparent var(--chrome-corner-size),
-      var(--color-bg-default) var(--chrome-corner-size)
-    );
-    pointer-events: none;
-    z-index: 4;
-  }
 }
 
 .app-canvas__doc-tab-title {

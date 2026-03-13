@@ -283,8 +283,8 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
   if (!effectiveStepId || !apiMarkdown) {
     if (noPreview && effectiveStepId) {
       return (
-        <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-[var(--spacing-xxl)]">
-          <div className="font-graphik font-normal text-body-sm flex items-center gap-2 rounded-lg border border-[var(--color-border-gold-soft)] bg-[var(--color-bg-gold-soft)] px-spacing-md py-spacing-xl text-[var(--color-text-primary)] w-full justify-center">
+        <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-xxl">
+          <div className="font-graphik font-normal text-body-sm flex items-center gap-2 rounded-lg border border-accent-gold-light bg-accent-gold-pale px-spacing-md py-spacing-xl text-text-primary w-full justify-center">
             <span className="text-xl leading-none" aria-hidden>
               <svg
                 width="18"
@@ -320,8 +320,8 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
       );
     }
     return (
-      <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-[var(--spacing-xxl)]">
-        <div className="font-graphik font-normal text-body-sm flex items-center gap-2 rounded-lg border border-[var(--color-border-gold-soft)] bg-[var(--color-bg-gold-soft)] px-spacing-md py-spacing-xl text-[var(--color-text-primary)] w-full justify-center">
+      <div className="flex-1 min-h-0 overflow-auto flex items-center justify-center p-spacing-xxl">
+        <div className="font-graphik font-normal text-body-sm flex items-center gap-2 rounded-lg border border-accent-gold-light bg-accent-gold-pale px-spacing-md py-spacing-xl text-text-primary w-full justify-center">
           <span className="text-xl leading-none" aria-hidden>
             <svg
               width="18"
@@ -365,7 +365,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
     <div className="h-full w-full overflow-hidden px-spacing-md">
       <div className="grid grid-cols-12 gap-4 h-full">
         {/* Sidebar */}
-        <aside className="col-span-3 border-r border-gray-100 pr-4 h-full min-h-0 flex flex-col">
+        <aside className="col-span-3 border-r border-border-light pr-4 h-full min-h-0 flex flex-col">
           <div className="md-toc-title">Table of Contents</div>
 
           <nav className="flex-1 min-h-0 overflow-y-auto">
@@ -395,7 +395,7 @@ const PreviewMarkdown: React.FC<PreviewMarkdownProps> = ({ chatSessionId }) => {
                         >
                           <path
                             d="M2.6665 7.9601H13.3332M13.3332 7.9601L9.33317 3.98047M13.3332 7.9601L9.33317 11.9397"
-                            stroke="#74777A"
+                            stroke="var(--color-text-secondary)"
                             strokeWidth="1.2"
                             strokeLinecap="round"
                             strokeLinejoin="round"

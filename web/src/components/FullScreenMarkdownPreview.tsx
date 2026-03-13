@@ -985,7 +985,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           ) : (
             <>
               {isResolvingTopImage && hasPollinationsCandidate && (
-                <div style={{ marginBottom: '12px', color: '#6b7280', fontSize: '12px' }}></div>
+                <div
+                  style={{
+                    marginBottom: '12px',
+                    color: 'var(--color-text-secondary)',
+                    fontSize: '12px',
+                  }}
+                ></div>
               )}
               {shouldRenderTopImage && (
                 <div className="mb-4">
