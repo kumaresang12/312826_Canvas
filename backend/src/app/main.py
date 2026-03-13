@@ -13,9 +13,15 @@ from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
 from app.db.init_db import init_db
+from app.middleware.auth_api_key import APIKeyMiddleware
 
 init_logging()  # Reads log level from settings
 logger = logging.getLogger(__name__)
+
+
+def _parse_valid_api_keys(raw_keys: str) -> set[str]:
+    """Parse comma-separated VALID_API_KEYS into a normalized set."""
+    return {key.strip() for key in raw_keys.split(",") if key.strip()}
 
 
 @asynccontextmanager
@@ -69,6 +75,19 @@ def create_app() -> FastAPI:
         openapi_url="/openapi.json",
         redoc_url="/redoc",
     )
+
+    auth_api_keys = _parse_valid_api_keys(settings.valid_api_keys)
+    if auth_api_keys:
+        logger.info(
+            "Docs API key protection enabled with %d configured keys",
+            len(auth_api_keys),
+        )
+    else:
+        logger.warning(
+            "VALID_API_KEYS is empty; docs endpoints will reject all requests"
+        )
+
+    app.add_middleware(APIKeyMiddleware, valid_keys=auth_api_keys)
 
     @app.get("/", tags=["Health"])
     async def root():

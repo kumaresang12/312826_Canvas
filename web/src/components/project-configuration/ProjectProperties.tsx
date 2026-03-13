@@ -1,6 +1,8 @@
+import { Dropdown, type DropdownOption } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
+import { useMemo } from 'react';
 
-import chevronDownIcon from '../../icons/chevron-down.svg';
+import type { ProjectAgentSelectionPolicyOption, ProjectModelOption } from '../../api/session-api';
 
 export interface ProjectPropertiesData {
   models: string;
@@ -10,14 +12,40 @@ export interface ProjectPropertiesData {
 interface ProjectPropertiesProps {
   data?: ProjectPropertiesData;
   onChange?: (data: Partial<ProjectPropertiesData>) => void;
+  modelOptions?: ProjectModelOption[];
+  agentSelectionPolicyOptions?: ProjectAgentSelectionPolicyOption[];
 }
 
 const ProjectProperties: FC<ProjectPropertiesProps> = ({
-  data = { models: 'Model 1, Model 2, +3', agentSelectionPolicy: 'Policy 1' },
-  onChange: _onChange,
+  data = { models: '', agentSelectionPolicy: '' },
+  onChange,
+  modelOptions = [],
+  agentSelectionPolicyOptions = [],
 }) => {
   const models = data.models;
   const agentSelectionPolicy = data.agentSelectionPolicy;
+
+  const modelDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      modelOptions
+        .filter((m) => m.is_active)
+        .map((m) => ({
+          id: String(m.id),
+          label: m.value,
+          value: m.value,
+        })),
+    [modelOptions]
+  );
+
+  const policyDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      agentSelectionPolicyOptions.map((p) => ({
+        id: String(p.id),
+        label: p.value,
+        value: p.value,
+      })),
+    [agentSelectionPolicyOptions]
+  );
 
   return (
     <div className="flex flex-col gap-6 w-full">
@@ -28,13 +56,15 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
           <label className="text-xs text-text-secondary font-normal font-sans leading-6">
             Models
           </label>
-          <button
-            type="button"
-            className="w-96 h-10 bg-bg-white rounded-md border border-border-default flex items-center justify-between px-3 text-sm text-left hover:border-border-focus transition-colors"
-          >
-            <span className="flex-1 truncate text-text-primary">{models}</span>
-            <img src={chevronDownIcon} alt="" aria-hidden className="w-4 h-4 shrink-0 ml-2" />
-          </button>
+          <div className="w-96">
+            <Dropdown
+              options={modelDropdownOptions}
+              value={models}
+              onChange={(value) => onChange?.({ models: value })}
+              placeholder="Select model"
+              className="w-full"
+            />
+          </div>
         </div>
 
         {/* Agent selection policy */}
@@ -42,13 +72,15 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
           <label className="text-xs text-text-secondary font-normal font-sans leading-6">
             Agent selection policy
           </label>
-          <button
-            type="button"
-            className="w-96 h-10 bg-bg-white rounded-md border border-border-default flex items-center justify-between px-3 text-sm text-left hover:border-border-focus transition-colors"
-          >
-            <span className="flex-1 truncate text-text-primary">{agentSelectionPolicy}</span>
-            <img src={chevronDownIcon} alt="" aria-hidden className="w-4 h-4 shrink-0 ml-2" />
-          </button>
+          <div className="w-96">
+            <Dropdown
+              options={policyDropdownOptions}
+              value={agentSelectionPolicy}
+              onChange={(value) => onChange?.({ agentSelectionPolicy: value })}
+              placeholder="Select policy"
+              className="w-full"
+            />
+          </div>
         </div>
       </div>
     </div>

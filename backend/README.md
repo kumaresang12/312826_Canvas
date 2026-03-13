@@ -130,8 +130,13 @@ Configuration section.
 poetry run uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Visit `http://localhost:8000/docs` for interactive API documentation (Swagger
-UI).
+OpenAPI and docs endpoints are protected with `X-API-Key`.
+
+```bash
+curl -H "X-API-Key: <your-docs-key>" http://localhost:8000/openapi.json
+```
+
+Swagger UI endpoint: `http://localhost:8000/docs` (requires `X-API-Key`).
 
 ## Configuration
 
@@ -161,6 +166,9 @@ AWS_DEFAULT_REGION=us-east-1
 
 # Keycloak (optional, for auth testing)
 KEYCLOAK_URL=http://localhost:8080
+
+# Docs/OpenAPI protection
+VALID_API_KEYS=local-docs-key
 ```
 
 ## API Endpoints

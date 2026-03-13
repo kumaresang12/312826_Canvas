@@ -925,6 +925,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                 project_id=context.get("project_id"),
                 flow_json=flow,
                 existing_journey_id=existing_jid_uuid,
+                draft_update_context=context.get("draft_update_context"),
             )
 
             if isinstance(res, (list, tuple)) and len(res) >= 2:

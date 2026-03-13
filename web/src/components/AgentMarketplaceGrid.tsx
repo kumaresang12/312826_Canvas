@@ -5,13 +5,21 @@ import { HiOutlineChartBar } from 'react-icons/hi';
 import { IoArrowBackOutline, IoEyeOutline, IoSearchOutline, IoStar } from 'react-icons/io5';
 import { MdFilterList } from 'react-icons/md';
 
-import marketplaceAgentsData from '../data/marketplace-agents.json';
+import { useGetMarketplaceAgents } from '../api/session-api';
 import GridIcon from '../icons/grid-01.svg';
+import { DUMMY_GRID_SIMILAR_AGENTS } from '../mocks/marketplaceFixtures';
+import {
+  useMarketplaceAgentsStore,
+  type MarketplaceConfigureItem as ConfigureItem,
+  type MarketplaceAgentRecord,
+  type MarketplacePerformanceStat as PerformanceStat,
+} from '../stores/marketplaceAgentsStore';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
 type MarketplaceTabId = 'all' | 'tenants' | 'mine';
 type MarketplaceAgent = {
   id: string;
+  serialNumber: number;
   name: string;
   description: string;
   category: string;
@@ -20,18 +28,10 @@ type MarketplaceAgent = {
   price?: string;
   model?: string;
   type?: string;
+  similarAgents: number[];
   details: MarketplaceAgentDetails;
 };
 type MarketplaceDetailsTab = 'profile' | 'configure';
-type PerformanceStat = {
-  label: string;
-  value: string;
-};
-type ConfigureItem = {
-  title: string;
-  description: string;
-  options: string[];
-};
 type MarketplaceAgentDetails = {
   about: string;
   capabilities: string[];
@@ -40,27 +40,6 @@ type MarketplaceAgentDetails = {
   integrations: string[];
   configureInputs: ConfigureItem[];
   configureOutputs: ConfigureItem[];
-};
-
-type MarketplaceAgentData = {
-  agentName?: string;
-  stepName?: string;
-  shortDescription?: string;
-  description?: string;
-  category?: string;
-  rating?: number;
-  status?: string;
-  cost?: string;
-  model?: string;
-  type?: string;
-  about?: string;
-  capabilities?: string[];
-  useCases?: string[];
-  performanceStats?: PerformanceStat[];
-  integrations?: string[];
-  Inputs?: ConfigureItem[];
-  Outputs?: ConfigureItem[];
-  serialNumber?: number;
 };
 
 const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string }[] = [
@@ -123,7 +102,7 @@ const toPerformanceStats = (value: unknown): PerformanceStat[] => {
     .map((item) => ({ label: item.label, value: item.value }));
 };
 
-const toMarketplaceDetails = (agent: MarketplaceAgentData): MarketplaceAgentDetails => ({
+const toMarketplaceDetails = (agent: MarketplaceAgentRecord): MarketplaceAgentDetails => ({
   about: agent.about || agent.description || agent.shortDescription || 'No details available.',
   capabilities: toStringArray(agent.capabilities),
   useCases: toStringArray(agent.useCases),
@@ -133,26 +112,50 @@ const toMarketplaceDetails = (agent: MarketplaceAgentData): MarketplaceAgentDeta
   configureOutputs: toConfigureItems(agent.Outputs),
 });
 
-const MARKETPLACE_AGENTS: MarketplaceAgent[] = (marketplaceAgentsData as MarketplaceAgentData[])
-  .map((agent, index) => {
-    const name = agent.agentName || agent.stepName || `Agent ${index + 1}`;
-    const description =
-      agent.shortDescription?.trim() || agent.description || 'No description available.';
+const normalizeRating = (value: number | undefined, fallback: number): number => {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Math.max(0, Math.min(5, value));
+  }
 
-    return {
-      id: String(agent.serialNumber ?? `${name.toLowerCase().replace(/\s+/g, '-')}-${index}`),
-      name,
-      description,
-      category: agent.category || 'General',
-      rating: typeof agent.rating === 'number' ? agent.rating : 0,
-      status: agent.status || 'available',
-      price: agent.cost || 'FREE',
-      model: agent.model,
-      type: agent.type,
-      details: toMarketplaceDetails(agent),
-    };
-  })
-  .sort((a, b) => a.name.localeCompare(b.name));
+  return fallback;
+};
+
+const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgent[] =>
+  records
+    .filter(
+      (agent) =>
+        (typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0) ||
+        (typeof agent?.stepName === 'string' && agent.stepName.trim().length > 0)
+    )
+    .map((agent, index) => {
+      const name = agent.agentName || agent.stepName || `Agent ${index + 1}`;
+      const description =
+        agent.shortDescription?.trim() || agent.description || 'No description available.';
+
+      return {
+        id: String(agent.serialNumber ?? `${name.toLowerCase().replace(/\s+/g, '-')}-${index}`),
+        serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
+        name,
+        description,
+        category: agent.category || 'General',
+        rating: normalizeRating(agent.rating, 4.8), // Adding a default rating of 4.8 for better UX until actual ratings are available from the backend
+        status: agent.status || 'available',
+        price: agent.cost || 'FREE',
+        model: agent.model,
+        type: agent.type,
+        similarAgents: Array.isArray(agent.similarAgents)
+          ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
+          : [],
+        details: toMarketplaceDetails(agent),
+      };
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+// DEV-only fallback for similar agents — excluded from production bundles by Vite tree-shaking.
+// Full fixture data lives in src/mocks/marketplaceFixtures.ts.
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = import.meta.env.DEV
+  ? (DUMMY_GRID_SIMILAR_AGENTS as unknown as MarketplaceAgent[])
+  : [];
 
 const MarketplaceChip: FC<{ label: string }> = ({ label }) => (
   <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">
@@ -328,11 +331,12 @@ const MarketplaceConfigureTab: FC<{ details: MarketplaceAgentDetails }> = ({ det
 const MarketplaceDetailsPanel: FC<{
   agent: MarketplaceAgent;
   details: MarketplaceAgentDetails;
+  similarAgents: MarketplaceAgent[];
   activeTab: MarketplaceDetailsTab;
   onTabChange: (tab: MarketplaceDetailsTab) => void;
   onClose?: () => void;
   onUseAgent?: () => void;
-}> = ({ agent, details, activeTab, onTabChange, onClose, onUseAgent }) => (
+}> = ({ agent, details, similarAgents, activeTab, onTabChange, onClose, onUseAgent }) => (
   <div id={MARKETPLACE_AGENT_DETAILS_PANEL_ID} className="flex h-full flex-col bg-bg-default">
     {onClose && (
       <div className="border-b border-border-muted px-spacing-md py-spacing-md">
@@ -409,31 +413,40 @@ const MarketplaceDetailsPanel: FC<{
       )}
       <div className="mt-spacing-lg border-t border-border-muted pt-spacing-md">
         <p className="text-body-sm text-text-caption">Similar Agents</p>
-        <div className="mt-spacing-sm rounded-md border border-border-default bg-bg-muted p-spacing-sm">
-          <div className="flex items-start justify-between gap-spacing-sm">
-            <div className="flex min-w-0 items-start gap-spacing-sm">
-              <div className="flex h-spacing-xl w-spacing-xl items-center justify-center rounded-md border border-border-default bg-bg-elevated text-text-secondary">
-                <HiOutlineChartBar className="h-spacing-md w-spacing-md" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <p className="text-body-sm font-semibold text-text-primary">{agent.name}</p>
-                <p className="mt-spacing-xs truncate text-helper text-text-secondary">
-                  Turn insights into decisive actions...
-                </p>
-              </div>
-            </div>
-            <IconButton
-              icon={IoEyeOutline}
-              aria-label="Preview similar agent"
-              size="sm"
-              className="flex h-spacing-lg w-spacing-lg items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
-            />
+        {similarAgents.length === 0 ? (
+          <div className="mt-spacing-sm rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+            No similar agents available.
           </div>
-          <div className="mt-spacing-sm flex items-center gap-spacing-sm">
-            <MarketplaceChip label={agent.category} />
-            <MarketplaceRating value={agent.rating} />
+        ) : (
+          <div className="mt-spacing-sm space-y-spacing-sm">
+            {similarAgents.map((similarAgent) => (
+              <div
+                key={similarAgent.id}
+                className="rounded-md border border-border-default bg-bg-muted p-spacing-sm"
+              >
+                <div className="flex items-start justify-between gap-spacing-sm">
+                  <div className="flex min-w-0 items-start gap-spacing-sm">
+                    <div className="flex h-spacing-xl w-spacing-xl items-center justify-center rounded-md border border-border-default bg-bg-elevated text-text-secondary">
+                      <HiOutlineChartBar className="h-spacing-md w-spacing-md" aria-hidden="true" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-body-sm font-semibold text-text-primary">
+                        {similarAgent.name}
+                      </p>
+                      <p className="mt-spacing-xs truncate text-helper text-text-secondary">
+                        {similarAgent.description}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-spacing-sm flex items-center gap-spacing-sm">
+                  <MarketplaceChip label={similarAgent.category} />
+                  <MarketplaceRating value={similarAgent.rating} />
+                </div>
+              </div>
+            ))}
           </div>
-        </div>
+        )}
       </div>
     </div>
   </div>
@@ -506,44 +519,55 @@ interface AgentMarketplaceGridProps {
 }
 
 const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgent }) => {
+  const getMarketplaceAgents = useGetMarketplaceAgents();
+  const marketplaceAgentsData = useMarketplaceAgentsStore((state) => state.records);
+  const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
+  const agentsError = useMarketplaceAgentsStore((state) => state.error);
+  const fetchMarketplaceAgents = useMarketplaceAgentsStore((state) => state.fetchAgents);
+
   const [activeTab, setActiveTab] = useState<MarketplaceTabId>('all');
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [isExpanded, setIsExpanded] = useState(false);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(() => {
-    const installed = MARKETPLACE_AGENTS.filter(isInstalledAgent);
-    return installed[0]?.id ?? null;
-  });
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<MarketplaceDetailsTab>('profile');
   const normalizedQuery = searchQuery.trim().toLowerCase();
+  const marketplaceAgents = useMemo(
+    () => toMarketplaceAgents(marketplaceAgentsData),
+    [marketplaceAgentsData]
+  );
 
-  // Get all installed agents
-  const installedAgents = useMemo(() => MARKETPLACE_AGENTS.filter(isInstalledAgent), []);
+  useEffect(() => {
+    const loadMarketplaceAgents = async () => {
+      await fetchMarketplaceAgents(async () => {
+        const response = await getMarketplaceAgents();
+        return { result: (response.result ?? []) as MarketplaceAgentRecord[] };
+      });
+    };
 
-  // Randomly select 2 recommended agents from installed agents
-  const recommendedAgents = useMemo(() => {
-    if (installedAgents.length === 0) return [];
-    if (installedAgents.length <= 2) return [...installedAgents];
+    void loadMarketplaceAgents();
+  }, [getMarketplaceAgents, fetchMarketplaceAgents]);
 
-    // Create a shuffled copy and take first 2
-    const shuffled = [...installedAgents].sort(() => Math.random() - 0.5);
-    return shuffled.slice(0, 2);
-  }, [installedAgents]);
+  // Get all installed agents (By Tenant tab)
+  const installedAgents = useMemo(
+    () => marketplaceAgents.filter(isInstalledAgent),
+    [marketplaceAgents]
+  );
 
-  // Get tenant agents (installed minus recommended)
-  const tenantAgents = useMemo(() => {
-    const recommendedIds = new Set(recommendedAgents.map((agent) => agent.id));
-    return installedAgents.filter((agent) => !recommendedIds.has(agent.id));
-  }, [installedAgents, recommendedAgents]);
+  // Recommended agents = not yet installed (same logic as AgentMarketplacePanel)
+  const recommendedAgents = useMemo(
+    () => marketplaceAgents.filter((agent) => !isInstalledAgent(agent)),
+    [marketplaceAgents]
+  );
 
   const tabCounts = useMemo<Record<MarketplaceTabId, number>>(
     () => ({
-      all: installedAgents.length,
-      tenants: tenantAgents.length,
+      all: marketplaceAgents.length,
+      tenants: installedAgents.length,
       mine: recommendedAgents.length,
     }),
-    [installedAgents.length, tenantAgents.length, recommendedAgents.length]
+    [marketplaceAgents.length, installedAgents.length, recommendedAgents.length]
   );
 
   const filteredAgents = useMemo(() => {
@@ -551,11 +575,11 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
 
     // Filter by tab
     if (activeTab === 'all') {
-      agents = installedAgents;
+      agents = marketplaceAgents;
     } else if (activeTab === 'mine') {
       agents = recommendedAgents;
     } else if (activeTab === 'tenants') {
-      agents = tenantAgents;
+      agents = installedAgents;
     } else {
       agents = [];
     }
@@ -569,13 +593,52 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
     }
 
     return agents;
-  }, [activeTab, normalizedQuery, installedAgents, recommendedAgents, tenantAgents]);
+  }, [activeTab, normalizedQuery, marketplaceAgents, installedAgents, recommendedAgents]);
 
   const selectedAgent = useMemo(
-    () => MARKETPLACE_AGENTS.find((agent) => agent.id === selectedAgentId) ?? null,
-    [selectedAgentId]
+    () => marketplaceAgents.find((agent) => agent.id === selectedAgentId) ?? null,
+    [selectedAgentId, marketplaceAgents]
   );
   const selectedDetails = useMemo(() => selectedAgent?.details ?? null, [selectedAgent]);
+  const selectedSimilarAgents = useMemo(() => {
+    if (!selectedAgent) {
+      return [];
+    }
+
+    const sourceAgentRecord = marketplaceAgentsData.find(
+      (agent) => agent.serialNumber === selectedAgent.serialNumber
+    );
+    const sourceSimilarSerials = Array.isArray(sourceAgentRecord?.similarAgents)
+      ? sourceAgentRecord.similarAgents
+      : [];
+
+    const bySerial = new Map(marketplaceAgents.map((agent) => [agent.serialNumber, agent]));
+    const seenSerials = new Set<number>();
+
+    const mappedSimilarAgents = sourceSimilarSerials.reduce<MarketplaceAgent[]>(
+      (acc, serialNumber) => {
+        if (seenSerials.has(serialNumber) || serialNumber === selectedAgent.serialNumber) {
+          return acc;
+        }
+
+        seenSerials.add(serialNumber);
+        const candidate = bySerial.get(serialNumber);
+        if (!candidate) {
+          return acc;
+        }
+
+        acc.push(candidate);
+        return acc;
+      },
+      []
+    );
+
+    if (mappedSimilarAgents.length > 0) {
+      return mappedSimilarAgents;
+    }
+
+    return DUMMY_SIMILAR_AGENTS.filter((agent) => agent.id !== selectedAgent.id);
+  }, [selectedAgent, marketplaceAgentsData, marketplaceAgents]);
 
   useEffect(() => {
     if (filteredAgents.length === 0) {
@@ -697,7 +760,15 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto bg-bg-default px-spacing-lg py-spacing-lg">
-          {filteredAgents.length === 0 ? (
+          {agentsLoading ? (
+            <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+              Loading marketplace agents...
+            </div>
+          ) : agentsError ? (
+            <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+              {agentsError}
+            </div>
+          ) : filteredAgents.length === 0 ? (
             <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
               No agents match your search.
             </div>
@@ -728,6 +799,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
               <MarketplaceDetailsPanel
                 agent={selectedAgent}
                 details={selectedDetails}
+                similarAgents={selectedSimilarAgents}
                 activeTab={activeDetailTab}
                 onTabChange={setActiveDetailTab}
                 onClose={handleCloseDetails}
@@ -810,7 +882,15 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
       </div>
 
       <div className="flex-1 overflow-y-auto px-spacing-md py-spacing-md min-h-0">
-        {filteredAgents.length === 0 ? (
+        {agentsLoading ? (
+          <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+            Loading marketplace agents...
+          </div>
+        ) : agentsError ? (
+          <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+            {agentsError}
+          </div>
+        ) : filteredAgents.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
             No agents match your search.
           </div>
@@ -841,6 +921,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
             <MarketplaceDetailsPanel
               agent={selectedAgent}
               details={selectedDetails}
+              similarAgents={selectedSimilarAgents}
               activeTab={activeDetailTab}
               onTabChange={setActiveDetailTab}
               onClose={handleCloseDetails}
