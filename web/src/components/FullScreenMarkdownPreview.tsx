@@ -9,10 +9,11 @@ import type { VisualizationApiResponse } from '../api/session-api';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
 import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores';
 import '../styles/FullScreenMarkdownPreview.scss';
+import { img } from '../utils/assets';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
 
-const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
-const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
+const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
+const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
 interface Heading {
   id: string;

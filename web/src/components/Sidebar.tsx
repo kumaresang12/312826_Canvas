@@ -81,14 +81,14 @@ const Sidebar: React.FC<SidebarProps> = ({
   }, [pathname]);
 
   const menuItems = [
-    { id: 'NewChat', label: 'New chat', iconSrc: '/images/star.svg' },
-    { id: 'Dashboard', label: 'Dashboard', iconSrc: '/images/home.svg' },
-    { id: 'Worklist', label: 'Worklist', iconSrc: '/images/clipboard.svg' },
-    // { id: 'Reinvent', label: 'Reinvent', iconSrc: '/images/lightbulb.svg' },
-    // { id: 'Discover', label: 'Discover', iconSrc: '/images/compass.svg' },
-    // { id: 'AI Build', label: 'AI Build', iconSrc: '/images/code-circle.svg' },
-    { id: 'Marketplace', label: 'Marketplace', iconSrc: '/images/grid.svg' },
-    { id: 'Collection', label: 'Collection', iconSrc: '/images/menu-collection.svg' },
+    { id: 'NewChat', label: 'New chat', iconSrc: img('star.svg') },
+    { id: 'Dashboard', label: 'Dashboard', iconSrc: img('home.svg') },
+    { id: 'Worklist', label: 'Worklist', iconSrc: img('clipboard.svg') },
+    // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
+    // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
+    // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
+    { id: 'Marketplace', label: 'Marketplace', iconSrc: img('grid.svg') },
+    { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
   const handleToggle = () => {
