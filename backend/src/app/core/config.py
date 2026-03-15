@@ -101,6 +101,7 @@ class Settings(BaseSettings):
     # Enterprise Memory settings
     em_api_url: str = Field(default="", description="Enterprise Memory API URL")
     em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
+    em_api_key: str = Field(default="",description="Enterprise Memory API key")
 
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")

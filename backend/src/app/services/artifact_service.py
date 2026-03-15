@@ -298,6 +298,7 @@ class ArtifactService:
             "classification-context": "sop",  # TODO: Make this dynamic based on the use case (e.g. sop, rfp, etc.)
             "language": language,
             "x-productCaller": "canvas-backend",
+            "x-api-key":settings.em_api_key
             # "x-transactionId": "07b5ec60-cc6f-4062-bdd9-857ac93306fd", # TODO: Generate and pass a unique transaction ID for better traceability in logs across systems, Currently Optional since EM can also accept requests without it
         }
         files = cast(Any, {"files": (filename, file_obj, content_type)})
