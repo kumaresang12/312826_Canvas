@@ -30,6 +30,17 @@ class KeycloakAdminError(Exception):
     """Raised when Keycloak admin API interaction fails."""
 
 
+def _response_error_context(response: requests.Response | None) -> str:
+    if response is None:
+        return ""
+
+    text = (response.text or "").strip()
+    if len(text) > 300:
+        text = f"{text[:300]}..."
+
+    return f" (status={response.status_code}, body={text})" if text else f" (status={response.status_code})"
+
+
 def _request_admin_token() -> tuple[str, int]:
     token_url = f"{KEYCLOAK_URL}/realms/{REALM}/protocol/openid-connect/token"
 
@@ -56,6 +67,12 @@ def _request_admin_token() -> tuple[str, int]:
     try:
         response = requests.post(token_url, data=payload, timeout=15, verify=verify_ssl)
         response.raise_for_status()
+    except requests.HTTPError as e:
+        logger.error("Failed to fetch Keycloak admin token: %s", e)
+        raise KeycloakAdminError(
+            "Unable to authenticate with Keycloak admin API"
+            + _response_error_context(getattr(e, "response", None))
+        ) from e
     except requests.RequestException as e:
         logger.error("Failed to fetch Keycloak admin token: %s", e)
         raise KeycloakAdminError("Unable to authenticate with Keycloak admin API") from e
@@ -114,9 +131,16 @@ def _fetch_keycloak_users_page(
             _TOKEN_CACHE["access_token"] = None
             _TOKEN_CACHE["expires_at"] = 0
             raise KeycloakAdminError(
-                "Keycloak admin API denied access. Ensure service account has realm-management view-users permission."
+                "Keycloak admin API denied access. Ensure service account has realm-management view-users/query-users permissions."
+                + _response_error_context(response)
             )
         response.raise_for_status()
+    except requests.HTTPError as e:
+        logger.error("Failed to fetch users from Keycloak admin API: %s", e)
+        raise KeycloakAdminError(
+            "Unable to fetch users from Keycloak"
+            + _response_error_context(getattr(e, "response", None))
+        ) from e
     except requests.RequestException as e:
         logger.error("Failed to fetch users from Keycloak admin API: %s", e)
         raise KeycloakAdminError("Unable to fetch users from Keycloak") from e
