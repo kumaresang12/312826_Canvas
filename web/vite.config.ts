@@ -24,9 +24,9 @@ export default defineConfig({
     alias: {
       '@': resolve(__dirname, './src'),
       // Use source files directly for canvas-core during development
-      '@reinvention-ai/canvas-core': resolve(__dirname, '../library/index.ts'),
+      '@reinvention-ai/canvas-core': resolve(__dirname, './library/index.ts'),
       // Resolve CSS imports from canvas-core
-      '@reinvention-ai/canvas-core/styles': resolve(__dirname, '../library/styles/index.css'),
+      '@reinvention-ai/canvas-core/styles': resolve(__dirname, './library/styles/index.css'),
     },
     dedupe: ['react', 'react-dom'],
   },

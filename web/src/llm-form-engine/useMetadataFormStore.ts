@@ -7,11 +7,56 @@
 
 import { useCallback, useEffect, useState } from 'react';
 
+export type MetadataFieldValue = string | string[] | File[];
+export type MetadataInstanceValues = Record<string, MetadataFieldValue>;
+export type MetadataValuesByInstance = Record<string, MetadataInstanceValues>;
+export type PersistedMetadataFieldValue = string | string[];
+export type PersistedMetadataValuesByInstance = Record<
+  string,
+  Record<string, PersistedMetadataFieldValue>
+>;
+
+const clonePersistedValues = (
+  values: PersistedMetadataValuesByInstance
+): PersistedMetadataValuesByInstance => {
+  const next: PersistedMetadataValuesByInstance = {};
+  Object.entries(values).forEach(([instanceId, fields]) => {
+    const clonedFields: Record<string, PersistedMetadataFieldValue> = {};
+    Object.entries(fields).forEach(([fieldId, value]) => {
+      clonedFields[fieldId] = Array.isArray(value) ? [...value] : value;
+    });
+    next[instanceId] = clonedFields;
+  });
+  return next;
+};
+
+const toPersistedValues = (values: MetadataValuesByInstance): PersistedMetadataValuesByInstance => {
+  const persisted: PersistedMetadataValuesByInstance = {};
+
+  Object.entries(values).forEach(([instanceId, fields]) => {
+    const persistedFields: Record<string, PersistedMetadataFieldValue> = {};
+    Object.entries(fields).forEach(([fieldId, value]) => {
+      if (typeof value === 'string') {
+        persistedFields[fieldId] = value;
+      }
+      if (Array.isArray(value) && value.every((item) => typeof item === 'string')) {
+        persistedFields[fieldId] = [...value];
+      }
+    });
+
+    persisted[instanceId] = persistedFields;
+  });
+
+  return persisted;
+};
+
 interface MetadataFormStore {
-  values: Record<string, Record<string, string | string[] | File[]>>; // instanceId -> fieldId -> value
-  setFieldValue: (instanceId: string, fieldName: string, value: string | string[] | File[]) => void;
-  getInstanceValues: (instanceId: string) => Record<string, string | string[] | File[]>;
-  getAllValues: () => Record<string, string | string[] | File[]>;
+  values: MetadataValuesByInstance; // instanceId -> fieldId -> value
+  setFieldValue: (instanceId: string, fieldName: string, value: MetadataFieldValue) => void;
+  getInstanceValues: (instanceId: string) => MetadataInstanceValues;
+  getAllValues: () => Record<string, MetadataFieldValue>;
+  getPersistedValues: () => PersistedMetadataValuesByInstance;
+  hydratePersistedValues: (values: PersistedMetadataValuesByInstance) => void;
   resetInstance: (instanceId: string) => void;
   reset: () => void;
 }
@@ -21,7 +66,7 @@ interface MetadataFormStore {
  * Scoped by instanceId: { instanceId: { fieldId: value } }
  */
 const globalStore: {
-  values: Record<string, Record<string, string | string[] | File[]>>;
+  values: MetadataValuesByInstance;
   listeners: Set<() => void>;
 } = {
   values: {},
@@ -35,7 +80,7 @@ export function useMetadataFormStore(): MetadataFormStore {
   const [, forceUpdate] = useState({});
 
   const setFieldValue = useCallback(
-    (instanceId: string, fieldName: string, value: string | string[] | File[]) => {
+    (instanceId: string, fieldName: string, value: MetadataFieldValue) => {
       // Initialize instance if it doesn't exist
       if (!globalStore.values[instanceId]) {
         globalStore.values[instanceId] = {};
@@ -74,6 +119,16 @@ export function useMetadataFormStore(): MetadataFormStore {
     return flattened;
   }, []);
 
+  const getPersistedValues = useCallback(() => {
+    return toPersistedValues(globalStore.values);
+  }, []);
+
+  const hydratePersistedValues = useCallback((values: PersistedMetadataValuesByInstance) => {
+    globalStore.values = clonePersistedValues(values);
+    globalStore.listeners.forEach((listener) => listener());
+    forceUpdate({});
+  }, []);
+
   const resetInstance = useCallback((instanceId: string) => {
     // Reset values for a specific instance
     globalStore.values = {
@@ -104,6 +159,8 @@ export function useMetadataFormStore(): MetadataFormStore {
     setFieldValue,
     getInstanceValues,
     getAllValues,
+    getPersistedValues,
+    hydratePersistedValues,
     resetInstance,
     reset,
   };

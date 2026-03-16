@@ -267,7 +267,7 @@ const PromptLibrary: React.FC = () => {
     setErrorToast(null);
     try {
       const response = await createChatSession();
-      navigate(`/playground/${response.chat_id}`, {
+      navigate(`${ROUTE_PATHS.PLAYGROUND}/${response.chat_id}`, {
         state: {
           sessionId: response.chat_id,
           initialMessage: prompt.title,

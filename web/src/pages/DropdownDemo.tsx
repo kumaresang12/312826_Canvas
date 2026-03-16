@@ -158,9 +158,9 @@ const DropdownDemo: React.FC = () => {
   const [singleValue, setSingleValue] = useState<string>('');
 
   return (
-    <div className="space-y-12 p-8 max-w-4xl">
+    <div className="space-y-12 p-spacing-32 max-w-4xl">
       <div>
-        <Typography variant="h1" className="mb-2">
+        <Typography variant="h1" className="mb-spacing-8">
           Dropdown Component Demo
         </Typography>
         <Typography variant="body-md" className="text-text-secondary">
@@ -315,22 +315,22 @@ const DropdownDemo: React.FC = () => {
             onChange={(val) => setControlledValue(val)}
           />
         </div>
-        <div className="flex gap-2">
+        <div className="flex gap-[var(--spacing-8)]">
           <button
             onClick={() => setControlledValue('option1')}
-            className="px-4 py-2 bg-primary text-text-inverse rounded-lg hover:bg-primary-hover transition-colors"
+            className="px-spacing-16 py-spacing-8 bg-primary text-text-inverse rounded-lg hover:bg-primary-hover transition-colors"
           >
             Set to Option 1
           </button>
           <button
             onClick={() => setControlledValue('option4')}
-            className="px-4 py-2 bg-primary text-text-inverse rounded-lg hover:bg-primary-hover transition-colors"
+            className="px-spacing-16 py-spacing-8 bg-primary text-text-inverse rounded-lg hover:bg-primary-hover transition-colors"
           >
             Set to Option 4
           </button>
           <button
             onClick={() => setControlledValue('')}
-            className="px-4 py-2 bg-bg-muted text-text-primary rounded-lg hover:bg-bg-hover transition-colors"
+            className="px-spacing-16 py-spacing-8 bg-bg-muted text-text-primary rounded-lg hover:bg-bg-hover transition-colors"
           >
             Clear Selection
           </button>

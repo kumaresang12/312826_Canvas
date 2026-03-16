@@ -187,13 +187,13 @@ export default function Worklist() {
   const getPriorityColor = (priority: string) => {
     switch (priority) {
       case 'High':
-        return 'text-[#EF4444]';
+        return 'text-danger';
       case 'Medium':
-        return 'text-[#F59E0B]';
+        return 'text-warning';
       case 'Low':
-        return 'text-[#10B981]';
+        return 'text-success';
       default:
-        return 'text-[#74777A]';
+        return 'text-text-secondary';
     }
   };
 
@@ -217,13 +217,13 @@ export default function Worklist() {
       {/* Header */}
       <div className="flex items-center justify-between px-8 py-5">
         <div>
-          <p className="text-sm text-[#74777A] tracking-[-0.14px] mb-1.5">Manage & track</p>
-          <h1 className="text-[28px] font-medium text-[#1D163D] tracking-[-0.56px] leading-tight">
-            Worklist <span className="font-normal text-[#74777A]">Overview</span>
+          <p className="text-sm text-text-secondary tracking-[-0.14px] mb-1.5">Manage & track</p>
+          <h1 className="text-[28px] font-medium text-text-primary tracking-[-0.56px] leading-tight">
+            Worklist <span className="font-normal text-text-secondary">Overview</span>
           </h1>
         </div>
-        <button className="flex items-center gap-2.5 rounded-lg border border-[#DFE7E8] bg-bg-default px-5 py-2.5 text-[15px] font-medium text-[#1D163D] hover:bg-gray-50 transition-colors">
-          <LuUser size={18} className="text-[#74777A]" />
+        <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-bg-default px-5 py-2.5 text-[15px] font-medium text-text-primary hover:bg-bg-muted transition-colors">
+          <LuUser size={18} className="text-text-secondary" />
           Assign Task
         </button>
       </div>
@@ -231,9 +231,12 @@ export default function Worklist() {
       {/* Stats Cards */}
       <div className="grid grid-cols-4 gap-5 px-8 py-6">
         {stats.map((stat, index) => (
-          <div key={index} className={`rounded-xl border border-[#DFE7E8] p-5 ${stat.bgColor}`}>
+          <div
+            key={index}
+            className={`rounded-xl border border-border-default p-5 ${stat.bgColor}`}
+          >
             <div className="flex items-start justify-between mb-3">
-              <p className="text-[13px] font-medium text-[#74777A] tracking-[-0.13px]">
+              <p className="text-[13px] font-medium text-text-secondary tracking-[-0.13px]">
                 {stat.label}
               </p>
               <div className={`rounded-full p-1.5 ${stat.bgColor}`}>
@@ -246,7 +249,7 @@ export default function Worklist() {
             <div className={`text-[36px] font-semibold ${stat.color} mb-1.5 leading-none`}>
               {stat.value}
             </div>
-            <p className="text-[13px] text-[#74777A] tracking-[-0.13px]">{stat.subtext}</p>
+            <p className="text-[13px] text-text-secondary tracking-[-0.13px]">{stat.subtext}</p>
           </div>
         ))}
       </div>
@@ -256,34 +259,42 @@ export default function Worklist() {
         <button
           onClick={() => setActiveTab('all')}
           className={`relative pb-4 text-[15px] font-medium transition-colors ${
-            activeTab === 'all' ? 'text-[#1D163D]' : 'text-[#74777A] hover:text-[#1D163D]'
+            activeTab === 'all'
+              ? 'text-text-primary'
+              : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          All Tasks <span className="ml-1.5 text-[#74777A]">{totalTasks}</span>
+          All Tasks <span className="ml-1.5 text-text-secondary">{totalTasks}</span>
           {activeTab === 'all' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#46AFB8]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
         <button
           onClick={() => setActiveTab('assignedToMe')}
           className={`relative pb-4 text-[15px] font-medium transition-colors ${
-            activeTab === 'assignedToMe' ? 'text-[#1D163D]' : 'text-[#74777A] hover:text-[#1D163D]'
+            activeTab === 'assignedToMe'
+              ? 'text-text-primary'
+              : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          Assigned to Me <span className="ml-1.5 text-[#74777A]">{assignedToMeTasks.length}</span>
+          Assigned to Me{' '}
+          <span className="ml-1.5 text-text-secondary">{assignedToMeTasks.length}</span>
           {activeTab === 'assignedToMe' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#46AFB8]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
         <button
           onClick={() => setActiveTab('assignedByMe')}
           className={`relative pb-4 text-[15px] font-medium transition-colors ${
-            activeTab === 'assignedByMe' ? 'text-[#1D163D]' : 'text-[#74777A] hover:text-[#1D163D]'
+            activeTab === 'assignedByMe'
+              ? 'text-text-primary'
+              : 'text-text-secondary hover:text-text-primary'
           }`}
         >
-          Assigned by Me <span className="ml-1.5 text-[#74777A]">{assignedByMeTasks.length}</span>
+          Assigned by Me{' '}
+          <span className="ml-1.5 text-text-secondary">{assignedByMeTasks.length}</span>
           {activeTab === 'assignedByMe' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#46AFB8]" />
+            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
           )}
         </button>
       </div>
@@ -294,19 +305,19 @@ export default function Worklist() {
           <div className="relative flex-1">
             <LuSearch
               size={18}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#74777A]"
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-secondary"
             />
             <input
               type="text"
               placeholder="Search tasks..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-[#DFE7E8] bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-[#1D163D] placeholder-[#74777A] focus:border-[#46AFB8] focus:outline-none focus:ring-2 focus:ring-[#46AFB8]/20"
+              className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
             />
           </div>
         </div>
-        <button className="flex items-center gap-2.5 rounded-lg border border-[#DFE7E8] bg-bg-default px-5 py-2.5 text-[15px] font-medium text-[#1D163D] hover:bg-gray-50 transition-colors">
-          <LuSlidersHorizontal size={18} className="text-[#74777A]" />
+        <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-bg-default px-5 py-2.5 text-[15px] font-medium text-text-primary hover:bg-bg-muted transition-colors">
+          <LuSlidersHorizontal size={18} className="text-text-secondary" />
           Filter
         </button>
       </div>
@@ -314,30 +325,30 @@ export default function Worklist() {
       {/* Table */}
       <div className="flex-1 overflow-auto px-8">
         <table className="w-full">
-          <thead className="sticky top-0 bg-bg-default z-10 border-b border-[#DFE7E8]">
+          <thead className="sticky top-0 bg-bg-default z-10 border-b border-border-default">
             <tr>
               <th className="w-12 py-4 text-left">
                 <input
                   type="checkbox"
-                  className="size-4 rounded border-[#DFE7E8] text-[#46AFB8] focus:ring-[#46AFB8]"
+                  className="size-4 rounded border-border-default text-primary focus:ring-primary"
                 />
               </th>
-              <th className="py-4 text-left text-[13px] font-semibold text-[#74777A] tracking-[-0.13px] uppercase">
+              <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
                 Task
               </th>
-              <th className="py-4 text-left text-[13px] font-semibold text-[#74777A] tracking-[-0.13px] uppercase">
+              <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
                 Journey / Phase
               </th>
-              <th className="py-4 text-left text-[13px] font-semibold text-[#74777A] tracking-[-0.13px] uppercase">
+              <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
                 Assignee
               </th>
-              <th className="py-4 text-left text-[13px] font-semibold text-[#74777A] tracking-[-0.13px] uppercase">
+              <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
                 Due Date
               </th>
-              <th className="py-4 text-left text-[13px] font-semibold text-[#74777A] tracking-[-0.13px] uppercase">
+              <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
                 Priority
               </th>
-              <th className="py-4 text-left text-[13px] font-semibold text-[#74777A] tracking-[-0.13px] uppercase">
+              <th className="py-4 text-left text-[13px] font-semibold text-text-secondary tracking-[-0.13px] uppercase">
                 Status
               </th>
             </tr>
@@ -346,43 +357,45 @@ export default function Worklist() {
             {filteredTasks.map((task) => (
               <tr
                 key={task.id}
-                className="border-b border-[#DFE7E8] hover:bg-gray-50/50 transition-colors"
+                className="border-b border-border-default hover:bg-bg-hover transition-colors"
               >
                 <td className="py-4">
                   <input
                     type="checkbox"
-                    className="size-4 rounded border-[#DFE7E8] text-[#46AFB8] focus:ring-[#46AFB8]"
+                    className="size-4 rounded border-border-default text-primary focus:ring-primary"
                   />
                 </td>
                 <td className="py-4">
                   <div className="flex flex-col gap-1">
-                    <p className="text-[15px] font-medium text-[#1D163D] tracking-[-0.15px]">
+                    <p className="text-[15px] font-medium text-text-primary tracking-[-0.15px]">
                       {task.title}
                     </p>
-                    <p className="text-[13px] text-[#74777A] tracking-[-0.13px]">
+                    <p className="text-[13px] text-text-secondary tracking-[-0.13px]">
                       {task.code} · {task.phase}
                     </p>
                   </div>
                 </td>
                 <td className="py-4">
                   <div className="flex flex-col gap-1">
-                    <p className="text-[15px] text-[#1D163D] tracking-[-0.15px]">{task.journey}</p>
-                    <p className="text-[13px] text-[#74777A] tracking-[-0.13px]">
+                    <p className="text-[15px] text-text-primary tracking-[-0.15px]">
+                      {task.journey}
+                    </p>
+                    <p className="text-[13px] text-text-secondary tracking-[-0.13px]">
                       {task.journeyPhase}
                     </p>
                   </div>
                 </td>
                 <td className="py-4">
                   <div className="flex items-center gap-2.5">
-                    <div className="flex size-7 items-center justify-center rounded-full bg-[#46AFB8]/10 text-[13px] font-semibold text-[#46AFB8]">
+                    <div className="flex size-7 items-center justify-center rounded-full bg-[#46AFB8]/10 text-[13px] font-semibold text-primary">
                       {task.assignee.charAt(0)}
                     </div>
                     <div className="flex flex-col">
-                      <p className="text-[15px] text-[#1D163D] tracking-[-0.15px]">
+                      <p className="text-[15px] text-text-primary tracking-[-0.15px]">
                         {task.assignee}
                       </p>
                       {task.assigneeRole && (
-                        <p className="text-[13px] text-[#74777A] tracking-[-0.13px]">
+                        <p className="text-[13px] text-text-secondary tracking-[-0.13px]">
                           {task.assigneeRole}
                         </p>
                       )}
@@ -390,8 +403,8 @@ export default function Worklist() {
                   </div>
                 </td>
                 <td className="py-4">
-                  <div className="flex items-center gap-2 text-[15px] text-[#1D163D] tracking-[-0.15px]">
-                    <LuCalendar size={16} className="text-[#74777A]" />
+                  <div className="flex items-center gap-2 text-[15px] text-text-primary tracking-[-0.15px]">
+                    <LuCalendar size={16} className="text-text-secondary" />
                     {task.dueDate}
                   </div>
                 </td>
@@ -415,7 +428,7 @@ export default function Worklist() {
             ))}
             {filteredTasks.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-8 text-center text-[14px] text-[#74777A]">
+                <td colSpan={7} className="py-8 text-center text-[14px] text-text-secondary">
                   No tasks match your search.
                 </td>
               </tr>
@@ -425,18 +438,18 @@ export default function Worklist() {
       </div>
 
       {/* Pagination Footer */}
-      <div className="flex items-center justify-between border-t border-[#DFE7E8] px-8 py-5">
-        <p className="text-[15px] text-[#74777A] tracking-[-0.15px]">
+      <div className="flex items-center justify-between border-t border-border-default px-8 py-5">
+        <p className="text-[15px] text-text-secondary tracking-[-0.15px]">
           Showing {filteredTasks.length} of {currentTasks.length} tasks
         </p>
         <div className="flex items-center gap-2">
-          <button className="rounded-lg border border-[#DFE7E8] bg-bg-default px-4 py-2 text-[15px] font-medium text-[#74777A] hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+          <button className="rounded-lg border border-border-default bg-bg-default px-4 py-2 text-[15px] font-medium text-text-secondary hover:bg-bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
             Previous
           </button>
-          <button className="flex size-9 items-center justify-center rounded-lg bg-[#46AFB8] text-[15px] font-medium text-white">
+          <button className="flex size-9 items-center justify-center rounded-lg bg-primary text-[15px] font-medium text-text-inverse">
             1
           </button>
-          <button className="rounded-lg border border-[#DFE7E8] bg-bg-default px-4 py-2 text-[15px] font-medium text-[#74777A] hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+          <button className="rounded-lg border border-border-default bg-bg-default px-4 py-2 text-[15px] font-medium text-text-secondary hover:bg-bg-muted transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
             Next
           </button>
         </div>

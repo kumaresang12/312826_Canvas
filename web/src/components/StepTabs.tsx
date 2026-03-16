@@ -32,7 +32,7 @@ const StepTabs: FC<StepTabsProps> = ({
     return (
       <div className="flex flex-col relative">
         {activeTab && (
-          <div className="absolute w-96 h-[920px] origin-top-left rotate-180 bg-white border border-zinc-200 pointer-events-none -z-10" />
+          <div className="absolute w-96 h-[var(--layout-step-tabs-height)] origin-top-left rotate-180 bg-[var(--color-bg-white)] border border-[var(--color-border-default)] pointer-events-none -z-10" />
         )}
         {tabs.map((tab) => {
           const disabled = isTabDisabled(tab.id);
@@ -57,7 +57,7 @@ const StepTabs: FC<StepTabsProps> = ({
               aria-pressed={activeTab === tab.id}
             >
               {activeTab === tab.id ? (
-                <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-6">
+                <div className="justify-start text-[var(--color-text-primary)] text-sm font-medium font-['Inter'] leading-6">
                   {tab.label}
                 </div>
               ) : (
@@ -81,7 +81,7 @@ const StepTabs: FC<StepTabsProps> = ({
   }
 
   return (
-    <div className="flex items-center justify-between border-b border-zinc-200/40 gap-6">
+    <div className="flex items-center justify-between border-b border-[var(--color-border-default)] gap-6">
       <div className="flex gap-6">
         {tabs.map((tab) => {
           const disabled = isTabDisabled(tab.id);
@@ -101,12 +101,12 @@ const StepTabs: FC<StepTabsProps> = ({
                 disabled
                   ? 'cursor-not-allowed opacity-60 border-b-transparent text-[var(--color-text-secondary)]'
                   : activeTab === tab.id
-                    ? '!bg-[var(--color-bg-muted)] !border-b-sky-500 z-10 cursor-pointer'
+                    ? '!bg-[var(--color-bg-muted)] !border-b-[var(--color-primary)] z-10 cursor-pointer'
                     : 'border-b-transparent text-[var(--color-text-secondary)] font-normal cursor-pointer'
               }`}
             >
               {activeTab === tab.id ? (
-                <div className="justify-start text-indigo-950 text-sm font-medium font-['Inter'] leading-6">
+                <div className="justify-start text-[var(--color-text-primary)] text-sm font-medium font-['Inter'] leading-6">
                   {tab.label}
                 </div>
               ) : (

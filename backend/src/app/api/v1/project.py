@@ -8,15 +8,35 @@ Endpoints:
 """
 
 import logging
-from uuid import UUID
+import json
+import re
+from datetime import datetime, timezone
+from pathlib import Path
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from minio.error import S3Error
+from starlette.concurrency import run_in_threadpool
 
 from app.api.exceptions import NotFoundError, ValidationError
-from app.core.security import extract_tenant_and_user
-from app.models.project import( ProjectCreateResponse, ProjectResponse,
-    ProjectUpdateRequest,ProjectCreateRequest)
+from app.core.config import settings
+from app.core.security import extract_tenant_and_user, require_any_role
+from app.models.project import (
+    ProjectAgentSelectionPolicyDropdownResponse,
+    ProjectClientDropdownResponse,
+    ProjectCreateRequest,
+    ProjectCreateResponse,
+    ProjectIndustryDropdownResponse,
+    ProjectModelDropdownResponse,
+    ProjectRoleDropdownResponse,
+    ProjectResponse,
+    ProjectTeamMember,
+    ProjectTeamMemberDropdownResponse,
+    ProjectUpdateRequest,
+    ProjectUserDropdownResponse,
+)
+from app.services.keycloak_admin_service import KeycloakAdminError, list_all_keycloak_users
 from app.services.project_service import (
     create_project ,
     get_project ,
@@ -25,30 +45,244 @@ from app.services.project_service import (
     update_project ,
     delete_project ,
 )
+from app.utils.file_validation import (
+    read_upload_file_bytes,
+    resolve_content_type_for_validation,
+    validate_file_content,
+    validate_file_count,
+    validate_file_type_allowed,
+)
+from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
 
-security = HTTPBearer()
+security = HTTPBearer(auto_error=False)
 
 router = APIRouter()
 
+KEYCLOAK_USERS_ALLOWED_ROLES = {"admin", "manager"}
+
+
+CLIENT_DROPDOWN_VALUES = [
+    {"client_id": 101, "client_name": "Acme Corporation"},
+    {"client_id": 102, "client_name": "Globex Corporation"},
+    {"client_id": 103, "client_name": "Initech"},
+    {"client_id": 104, "client_name": "Umbrella Corporation"},
+    {"client_id": 105, "client_name": "Stark Industries"},
+]
+
+INDUSTRY_DROPDOWN_VALUES = [
+    {"id": 1, "key": "BANKING", "value": "Banking", "description": "Financial institutions providing banking and financial services", "code": "BNK", "is_active": True},
+    {"id": 2, "key": "HEALTHCARE", "value": "Healthcare", "description": "Organizations providing medical care, pharmaceuticals, and health services", "code": "HLT", "is_active": True},
+    {"id": 3, "key": "RETAIL", "value": "Retail", "description": "Businesses selling consumer goods directly to customers", "code": "RTL", "is_active": True},
+    {"id": 4, "key": "MANUFACTURING", "value": "Manufacturing", "description": "Industries involved in the production of goods and equipment", "code": "MFG", "is_active": True},
+    {"id": 5, "key": "TECHNOLOGY", "value": "Technology", "description": "Companies developing software, hardware, and digital services", "code": "TECH", "is_active": True},
+]
+
+TEAM_MEMBERS_DROPDOWN_VALUES = [
+    {"id": "tm-001", "first_name": "Aarav", "last_name": "Mehta", "role": "Product Manager"},
+    {"id": "tm-002", "first_name": "Priya", "last_name": "Rao", "role": "Business Analyst"},
+    {"id": "tm-003", "first_name": "Daniel", "last_name": "Kim", "role": "Solution Architect"},
+    {"id": "tm-004", "first_name": "Neha", "last_name": "Patel", "role": "Data Engineer"},
+    {"id": "tm-005", "first_name": "Marcus", "last_name": "Lee", "role": "QA Lead"},
+]
+
+MODELS_DROPDOWN_VALUES = [
+    {
+        "id": 1,
+        "key": "GPT_4O",
+        "value": "gpt-4o",
+        "provider": "OpenAI",
+        "description": "Fast multimodal GPT-4 level model",
+        "max_tokens": 128000,
+        "is_active": True,
+    },
+    {
+        "id": 2,
+        "key": "GPT_4_1",
+        "value": "gpt-4.1",
+        "provider": "OpenAI",
+        "description": "Improved GPT-4 model for reasoning and coding",
+        "max_tokens": 128000,
+        "is_active": True,
+    },
+    {
+        "id": 3,
+        "key": "CLAUDE_3_5_SONNET",
+        "value": "claude-3.5-sonnet",
+        "provider": "Anthropic",
+        "description": "High performance Claude model for reasoning",
+        "max_tokens": 200000,
+        "is_active": True,
+    },
+    {
+        "id": 4,
+        "key": "GEMINI_1_5_PRO",
+        "value": "gemini-1.5-pro",
+        "provider": "Google",
+        "description": "Large context window multimodal model",
+        "max_tokens": 1000000,
+        "is_active": True,
+    },
+    {
+        "id": 5,
+        "key": "LLAMA_3_1_70B",
+        "value": "llama-3.1-70b",
+        "provider": "Meta",
+        "description": "Open-source large language model",
+        "max_tokens": 128000,
+        "is_active": True,
+    },
+]
+
+AGENT_SELECTION_POLICY_DROPDOWN_VALUES = [
+    {"id": 1, "key": "AUTOMATIC", "value": "Automatic", "description": "System automatically selects the best option"},
+    {"id": 2, "key": "MANUAL", "value": "Manual", "description": "User manually selects the desired option"},
+    {"id": 3, "key": "HYBRID", "value": "Hybrid", "description": "System suggests options but allows the user to override"},
+]
+
+ROLE_DROPDOWN_VALUES = [
+    {"role_id": 1, "role_name": "Admin", "description": "Full system access"},
+    {"role_id": 2, "role_name": "Manager", "description": "Manages projects and users"},
+    {"role_id": 3, "role_name": "Contributor", "description": "Can create and edit content"},
+    {"role_id": 4, "role_name": "Reviewer", "description": "Reviews and approves work"},
+    {"role_id": 5, "role_name": "Viewer", "description": "Read-only access"},
+]
+
+
+def _parse_team_members_form(team_members: str | None) -> list[dict]:
+    if team_members is None or not team_members.strip():
+        return []
+
+    try:
+        parsed = json.loads(team_members)
+    except json.JSONDecodeError as e:
+        raise ValidationError("team_members must be a valid JSON array") from e
+
+    if not isinstance(parsed, list):
+        raise ValidationError("team_members must be a JSON array")
+
+    if not all(isinstance(item, dict) for item in parsed):
+        raise ValidationError("team_members must contain objects with id, first_name, last_name, and role")
+
+    return parsed
+
+
+def _get_minio_client() -> MinioClient:
+    return MinioClient(
+        endpoint=settings.minio_endpoint,
+        access_key=settings.minio_access_key,
+        secret_key=settings.minio_secret_key,
+        secure=settings.minio_secure,
+    )
+
+
+def _build_project_attachment_path(
+    tenant_id: str,
+    project_id: UUID,
+    filename: str,
+) -> str:
+    normalized_filename = filename.replace("\\", "/").split("/")[-1].strip()
+    base_name = Path(normalized_filename).name or "unnamed"
+    stem = Path(base_name).stem or "file"
+    suffix = Path(base_name).suffix
+
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-") or "file"
+    safe_suffix = re.sub(r"[^A-Za-z0-9.]", "", suffix)
+    safe_filename = f"{safe_stem}{safe_suffix}" if safe_suffix else safe_stem
+
+    unique_filename = f"{uuid4()}_{safe_filename}"
+    return f"{tenant_id}/{project_id}/attachments/{unique_filename}"
+
+
+async def _upload_documents_to_minio(
+    tenant_id: str,
+    project_id: UUID,
+    uploaded_files: list[UploadFile] | None,
+) -> list[dict]:
+    if not uploaded_files:
+        return []
+
+    try:
+        validate_file_count(len(uploaded_files))
+    except ValueError as e:
+        raise ValidationError(str(e)) from e
+
+    if not settings.minio_bucket_name:
+        raise ValidationError("minio_bucket_name is not configured")
+
+    minio_client = _get_minio_client()
+    uploaded_attachments: list[dict] = []
+
+    for uploaded_file in uploaded_files:
+        content_type = uploaded_file.content_type or "application/octet-stream"
+        file_name = uploaded_file.filename or "unnamed"
+        validation_content_type = resolve_content_type_for_validation(
+            file_name,
+            content_type,
+        )
+
+        try:
+            validate_file_type_allowed(file_name, content_type)
+            file_bytes = await read_upload_file_bytes(uploaded_file)
+        except ValueError as e:
+            raise ValidationError(str(e)) from e
+
+        validate_file_content(file_bytes, validation_content_type)
+
+        object_path = _build_project_attachment_path(tenant_id, project_id, file_name)
+
+        minio_client.upload_stream(
+            bucket_name=settings.minio_bucket_name,
+            object_name=object_path,
+            data=file_bytes,
+            content_type=content_type,
+        )
+
+        uploaded_at = datetime.now(timezone.utc)
+        uploaded_attachments.append(
+            {
+                "file_name": file_name,
+                "name": file_name,
+                "object_path": object_path,
+                "bucket": settings.minio_bucket_name,
+                "size": len(file_bytes),
+                "type": validation_content_type,
+                "uploaded_at": uploaded_at.isoformat(),
+                "last_modified": int(uploaded_at.timestamp() * 1000),
+            }
+        )
+
+    return uploaded_attachments
+
 
 def _create_project_from_request(
+    project_id: UUID,
     tenant_id: str,
     user_id: str,
-    request: ProjectCreateRequest | None,
+    request: ProjectCreateRequest,
+    uploaded_attachments: list[dict] | None = None,
 ) -> UUID:
-    payload = request or ProjectCreateRequest()
+    payload = request
     if not payload.project_name:
         raise ValidationError("project_name is required")
+
+    request_attachments = [attachment.model_dump(by_alias=True) for attachment in payload.attachments]
+    attachments = request_attachments + (uploaded_attachments or [])
+
     return create_project(
+        project_id=project_id,
         tenant_id=tenant_id,
         user_id=str(user_id),
+        chat_session_id=payload.chat_session_id,
         project_name=payload.project_name,
-        services_in_scope=payload.services_in_scope,
         client=payload.client,
         industry=payload.industry,
+        team_members=[member.model_dump(by_alias=True) for member in payload.team_members],
+        models=payload.models,
+        agent_selection_policy=payload.agent_selection_policy,
         description=payload.description,
+        attachments=attachments,
         project_start_date=payload.project_start_date,
         project_end_date=payload.project_end_date,
     )
@@ -59,19 +293,95 @@ def _create_project_from_request(
     response_model=ProjectCreateResponse,
 )
 async def create(
-    request: ProjectCreateRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    chat_session_id: str | None = Form(None),
+    project_name: str = Form(...),
+    client: str | None = Form(None),
+    industry: str | None = Form(None),
+    team_members: str | None = Form(None),
+    models: str | None = Form(None),
+    agent_selection_policy: str | None = Form(None),
+    description: str | None = Form(None),
+    project_start_date: datetime | None = Form(None),
+    project_end_date: datetime | None = Form(None),
+    files: list[UploadFile] | None = File(None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
-        project_id = _create_project_from_request(tenant_id, str(user_id), request)
 
-        return ProjectCreateResponse(project_id=project_id)
+        normalized_chat_session_id: UUID | None = None
+        if chat_session_id is not None and chat_session_id.strip():
+            try:
+                normalized_chat_session_id = UUID(chat_session_id.strip())
+            except ValueError as e:
+                raise ValidationError("chat_session_id must be a valid UUID") from e
+
+        normalized_files = [f for f in (files or []) if f.filename and f.filename.strip()]
+        normalized_team_members = _parse_team_members_form(team_members)
+        typed_team_members = [ProjectTeamMember.model_validate(member) for member in normalized_team_members]
+
+        payload = ProjectCreateRequest(
+            chat_session_id=normalized_chat_session_id,
+            project_name=project_name,
+            client=client,
+            industry=(
+                [item.strip() for item in industry.split(",") if item.strip()]
+                if industry
+                else None
+            ),
+            team_members=typed_team_members,
+            models=(
+                [item.strip() for item in models.split(",") if item.strip()]
+                if models
+                else None
+            ),
+            agent_selection_policy=agent_selection_policy,
+            description=description,
+            attachments=[],
+            project_start_date=project_start_date,
+            project_end_date=project_end_date,
+        )
+
+        project_id = uuid4()
+        uploaded_attachments = await _upload_documents_to_minio(
+            tenant_id=tenant_id,
+            project_id=project_id,
+            uploaded_files=normalized_files,
+        )
+
+        created_project_id = _create_project_from_request(
+            project_id=project_id,
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            request=payload,
+            uploaded_attachments=uploaded_attachments,
+        )
+
+        return ProjectCreateResponse(project_id=created_project_id)
 
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=e.message,
+        ) from e
+    except S3Error as e:
+        code = getattr(e, "code", "Unknown")
+        if code in {"SignatureDoesNotMatch", "InvalidAccessKeyId"}:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail=(
+                    "Object storage signature validation failed. "
+                    "Check MINIO_ENDPOINT/MINIO_SECURE and MINIO_ACCESS_KEY/MINIO_SECRET_KEY configuration."
+                ),
+            ) from e
+        if code in {"AccessDenied"}:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Object storage access denied. Check bucket policy and credentials.",
+            ) from e
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Object storage upload failed ({code}).",
         ) from e
     except HTTPException:
         raise
@@ -84,7 +394,7 @@ async def create(
 
 
 @router.get("/all", response_model=list[ProjectResponse])
-async def get_all_projects(credentials: HTTPAuthorizationCredentials = Depends(security)):
+async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     """Return all projects that belong to the authenticated tenant."""
     try:
         tenant_id, _user_id = extract_tenant_and_user(credentials)
@@ -102,7 +412,7 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials = Depends(s
 
 
 @router.get("/", response_model=list[ProjectResponse])
-async def get_login_user_projects(credentials: HTTPAuthorizationCredentials = Depends(security)):
+async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     """Return projects associated with the authenticated user in the tenant."""
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
@@ -118,10 +428,136 @@ async def get_login_user_projects(credentials: HTTPAuthorizationCredentials = De
             detail="Failed to list user projects",
         ) from e
 
+@router.get("/clients", response_model=list[ProjectClientDropdownResponse])
+async def get_clients(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return [ProjectClientDropdownResponse(**client) for client in CLIENT_DROPDOWN_VALUES]
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list clients: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list clients",
+        ) from e
+
+
+@router.get("/industries", response_model=list[ProjectIndustryDropdownResponse])
+async def get_industries(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return [ProjectIndustryDropdownResponse(**industry) for industry in INDUSTRY_DROPDOWN_VALUES]
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list industries: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list industries",
+        ) from e
+
+
+@router.get("/team-members", response_model=list[ProjectTeamMemberDropdownResponse])
+async def get_team_members(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return [ProjectTeamMemberDropdownResponse(**member) for member in TEAM_MEMBERS_DROPDOWN_VALUES]
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list team members: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list team members",
+        ) from e
+
+
+@router.get("/models", response_model=list[ProjectModelDropdownResponse])
+async def get_models(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return [ProjectModelDropdownResponse(**model) for model in MODELS_DROPDOWN_VALUES]
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list models: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list models",
+        ) from e
+
+
+@router.get("/agent_selection_policies", response_model=list[ProjectAgentSelectionPolicyDropdownResponse])
+async def get_agent_selection_policies(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return [
+            ProjectAgentSelectionPolicyDropdownResponse(**policy)
+            for policy in AGENT_SELECTION_POLICY_DROPDOWN_VALUES
+        ]
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list agent selection policies: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list agent selection policies",
+        ) from e
+
+
+@router.get("/roles", response_model=list[ProjectRoleDropdownResponse])
+async def get_roles(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return [ProjectRoleDropdownResponse(**role) for role in ROLE_DROPDOWN_VALUES]
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list roles: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list roles",
+        ) from e
+
+
+@router.get("/keycloak_users", response_model=list[ProjectUserDropdownResponse])
+async def get_keycloak_users(
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    try:
+        _tenant_id, _user_id = require_any_role(
+            credentials,
+            KEYCLOAK_USERS_ALLOWED_ROLES,
+        )
+
+        return await run_in_threadpool(list_all_keycloak_users)
+    except KeycloakAdminError as e:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(e),
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list users: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list users",
+        ) from e
+
 
 @router.get("/{project_id}", response_model=ProjectResponse)
 async def api_get_project(
-    project_id: UUID, credentials: HTTPAuthorizationCredentials = Depends(security)
+    project_id: UUID, credentials: HTTPAuthorizationCredentials | None = Depends(security)
 ):
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
@@ -156,7 +592,7 @@ async def api_get_project(
 async def update_project_by_id(
     project_id: UUID,
     request: ProjectUpdateRequest,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
@@ -165,10 +601,21 @@ async def update_project_by_id(
             project_id=project_id,
             tenant_id=tenant_id,
             project_name=request.project_name,
-            services_in_scope=request.services_in_scope,
             client=request.client,
             industry=request.industry,
+            team_members=(
+                [member.model_dump(by_alias=True) for member in request.team_members]
+                if request.team_members is not None
+                else None
+            ),
+            models=request.models,
+            agent_selection_policy=request.agent_selection_policy,
             description=request.description,
+            attachments=(
+                [attachment.model_dump(by_alias=True) for attachment in request.attachments]
+                if request.attachments is not None
+                else None
+            ),
             purpose=request.purpose,
             classification=request.classification,
             project_start_date=request.project_start_date,
@@ -207,7 +654,7 @@ async def update_project_by_id(
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project_by_id(
     project_id: UUID,
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
         tenant_id, _user_id = extract_tenant_and_user(credentials)

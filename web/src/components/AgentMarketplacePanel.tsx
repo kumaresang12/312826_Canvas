@@ -13,7 +13,14 @@ import {
 } from 'react-icons/io5';
 import { LuUsers } from 'react-icons/lu';
 
-import marketplaceAgentsData from '../data/marketplace-agents.json';
+import { useGetMarketplaceAgents } from '../api/session-api';
+import { DUMMY_PANEL_SIMILAR_AGENTS } from '../mocks/marketplaceFixtures';
+import {
+  useMarketplaceAgentsStore,
+  type MarketplaceConfigureItem as ConfigureItem,
+  type MarketplaceAgentRecord,
+  type MarketplacePerformanceStat as PerformanceStat,
+} from '../stores/marketplaceAgentsStore';
 
 type MarketplaceAgent = {
   id: string;
@@ -29,15 +36,6 @@ type MarketplaceAgent = {
   details: MarketplaceAgentDetails;
 };
 type MarketplaceDetailsTab = 'profile' | 'model';
-type PerformanceStat = {
-  label: string;
-  value: string;
-};
-type ConfigureItem = {
-  title: string;
-  description: string;
-  options: string[];
-};
 type MarketplaceAgentDetails = {
   stepName: string;
   description: string;
@@ -51,30 +49,6 @@ type MarketplaceAgentDetails = {
   configureOutputs: ConfigureItem[];
   provider: string;
   model: string;
-};
-
-type MarketplaceAgentRecord = {
-  serialNumber?: number;
-  agentName?: string;
-  stepName?: string;
-  shortDescription?: string;
-  description?: string;
-  about?: string;
-  capabilities?: string[];
-  useCases?: string[];
-  performanceStats?: PerformanceStat[];
-  integrations?: string[];
-  provider?: string;
-  model?: string;
-  rating?: number;
-  userCount?: number;
-  category?: string;
-  tag?: string[];
-  similarAgents?: number[];
-  status?: string;
-  cost?: string;
-  Inputs?: ConfigureItem[];
-  Outputs?: ConfigureItem[];
 };
 
 const slugify = (value: string): string =>
@@ -132,68 +106,66 @@ const normalizeRating = (value: number | undefined, fallback: number): number =>
 
 const normalizeUserCount = (value: number | undefined): number => {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    return Math.max(0, Math.round(value));
+    // return Math.max(0, Math.round(value));
+    return 15419; // Temporarily return 15419 for all agents until user count data is available from the backend
   }
 
-  return 0;
+  // return 0;
+  return 15419; // Temporarily return 15419 for all agents until user count data is available from the backend
 };
 
-const getRatingFromStats = (stats: PerformanceStat[]): number => {
-  const accuracy = stats.find((stat) => stat.label.toLowerCase() === 'accuracy');
-  if (!accuracy) {
-    return 4.8;
-  }
+const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgent[] =>
+  records
+    .filter(
+      (agent) =>
+        (typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0) ||
+        (typeof agent?.stepName === 'string' && agent.stepName.trim().length > 0)
+    )
+    .map((agent, index) => {
+      const name = typeof agent.agentName === 'string' ? agent.agentName.trim() : '';
+      const stepName = agent.stepName?.trim() || name;
+      const description = (agent.shortDescription || agent.description || '').trim();
+      const normalizedDescription = description || `Discover what ${name} can do.`;
+      const performanceStats = normalizePerformanceStats(agent.performanceStats);
+      const status = agent.status?.toLowerCase().trim();
+      const tags = Array.isArray(agent.tag)
+        ? agent.tag.filter((tag) => typeof tag === 'string' && tag.trim().length > 0)
+        : [];
 
-  const numeric = Number.parseFloat(accuracy.value.replace('%', '').trim());
-  if (Number.isNaN(numeric)) {
-    return 4.8;
-  }
+      return {
+        id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
+        serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
+        name,
+        description: normalizedDescription,
+        category: agent.category?.trim() || normalizeCategory(tags),
+        rating: normalizeRating(agent.rating, 4.8), // Temporarily default to 4.8 for all agents until rating data is available from the backend
+        userCount: normalizeUserCount(agent.userCount),
+        price: agent.cost?.trim() || 'FREE',
+        isInstalled: status === 'installed',
+        similarAgents: Array.isArray(agent.similarAgents)
+          ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
+          : [],
+        details: {
+          stepName,
+          description: agent.description?.trim() || normalizedDescription,
+          about: agent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
+          capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : [],
+          useCases: Array.isArray(agent.useCases) ? agent.useCases : [],
+          performanceStats,
+          integrations: Array.isArray(agent.integrations) ? agent.integrations : [],
+          tags,
+          configureInputs: normalizeConfigureItems(agent.Inputs),
+          configureOutputs: normalizeConfigureItems(agent.Outputs),
+          provider: agent.provider?.trim() || 'Unknown',
+          model: agent.model?.trim() || 'Unknown',
+        },
+      };
+    });
 
-  return Math.max(0, Math.min(5, numeric / 20));
-};
-
-const MARKETPLACE_AGENTS: MarketplaceAgent[] = (marketplaceAgentsData as MarketplaceAgentRecord[])
-  .filter((agent) => typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0)
-  .map((agent, index) => {
-    const name = agent.agentName!.trim();
-    const stepName = agent.stepName?.trim() || name;
-    const description = (agent.shortDescription || agent.description || '').trim();
-    const normalizedDescription = description || `Discover what ${name} can do.`;
-    const performanceStats = normalizePerformanceStats(agent.performanceStats);
-    const status = agent.status?.toLowerCase().trim();
-    const tags = Array.isArray(agent.tag)
-      ? agent.tag.filter((tag) => typeof tag === 'string' && tag.trim().length > 0)
-      : [];
-
-    return {
-      id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
-      serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
-      name,
-      description: normalizedDescription,
-      category: agent.category?.trim() || normalizeCategory(tags),
-      rating: normalizeRating(agent.rating, getRatingFromStats(performanceStats)),
-      userCount: normalizeUserCount(agent.userCount),
-      price: agent.cost?.trim() || 'FREE',
-      isInstalled: status === 'installed',
-      similarAgents: Array.isArray(agent.similarAgents)
-        ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
-        : [],
-      details: {
-        stepName,
-        description: agent.description?.trim() || normalizedDescription,
-        about: agent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
-        capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : [],
-        useCases: Array.isArray(agent.useCases) ? agent.useCases : [],
-        performanceStats,
-        integrations: Array.isArray(agent.integrations) ? agent.integrations : [],
-        tags,
-        configureInputs: normalizeConfigureItems(agent.Inputs),
-        configureOutputs: normalizeConfigureItems(agent.Outputs),
-        provider: agent.provider?.trim() || 'Unknown',
-        model: agent.model?.trim() || 'Unknown',
-      },
-    };
-  });
+// Fallback for similar agents until backend supplies this data.
+// Full fixture data lives in src/mocks/marketplaceFixtures.ts.
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] =
+  DUMMY_PANEL_SIMILAR_AGENTS as unknown as MarketplaceAgent[];
 
 const MarketplaceChip: FC<{ label: string; className?: string }> = ({ label, className = '' }) => (
   <span
@@ -574,7 +546,17 @@ const MarketplaceDetailsPanel: FC<{
   onClose?: () => void;
   onInstall?: () => void;
   onUninstall?: () => void;
-}> = ({ agent, details, similarAgents, activeTab, onTabChange, onInstall, onUninstall }) => {
+  isLoading?: boolean;
+}> = ({
+  agent,
+  details,
+  similarAgents,
+  activeTab,
+  onTabChange,
+  onInstall,
+  onUninstall,
+  isLoading = false,
+}) => {
   const handleUninstall = () => {
     if (onUninstall) {
       onUninstall();
@@ -588,32 +570,33 @@ const MarketplaceDetailsPanel: FC<{
   };
 
   return (
-    <div id={MARKETPLACE_AGENT_DETAILS_PANEL_ID} className="flex h-full flex-col bg-bg-default">
+    <div
+      id={MARKETPLACE_AGENT_DETAILS_PANEL_ID}
+      className="flex h-full flex-col bg-bg-default relative"
+    >
+      {isLoading && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center bg-bg-default/50 backdrop-blur-sm">
+          <div className="text-center">
+            <div className="inline-block h-8 w-8 animate-spin rounded-full border-4 border-border-default border-t-accent-teal"></div>
+            <p className="mt-spacing-md text-body-sm text-text-secondary">Refreshing data...</p>
+          </div>
+        </div>
+      )}
       <div className="flex-1 overflow-y-auto">
         <div className="sticky top-0 z-10 bg-bg-default px-spacing-md py-spacing-lg">
           {/* Top Section: Category, Installed Badge, Rating, Price */}
           <div className="flex items-center justify-between mb-spacing-md">
             <div className="flex items-center gap-spacing-sm">
               <span
-                className="inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium"
-                style={{
-                  backgroundColor:
-                    agent.category === 'HR'
-                      ? '#E8F5F3'
-                      : agent.category === 'Sales'
-                        ? '#FFF4E6'
-                        : agent.category === 'Finance'
-                          ? '#F3E8FF'
-                          : '#E8F5F3',
-                  color:
-                    agent.category === 'HR'
-                      ? '#115E59'
-                      : agent.category === 'Sales'
-                        ? '#92400E'
-                        : agent.category === 'Finance'
-                          ? '#5B21B6'
-                          : '#115E59',
-                }}
+                className={`inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium border ${
+                  agent.category === 'HR'
+                    ? 'border-accent-teal text-accent-teal bg-bg-elevated'
+                    : agent.category === 'Sales'
+                      ? 'border-accent-gold text-accent-gold bg-bg-elevated'
+                      : agent.category === 'Finance'
+                        ? 'border-accent-teal text-accent-teal bg-bg-elevated'
+                        : 'border-accent-teal text-accent-teal bg-bg-elevated'
+                }`}
               >
                 {agent.category}
               </span>
@@ -622,7 +605,7 @@ const MarketplaceDetailsPanel: FC<{
             <div className="flex items-center gap-spacing-md">
               {agent.isInstalled && (
                 <div className="flex items-center gap-spacing-xs text-success">
-                  <IoCheckmarkCircle className="h-4 w-4" aria-hidden="true" />
+                  <IoCheckmarkCircle className="h-size-16 w-size-16" aria-hidden="true" />
                   <span className="text-body-sm font-medium">Installed</span>
                 </div>
               )}
@@ -643,8 +626,8 @@ const MarketplaceDetailsPanel: FC<{
           <div className="flex items-center justify-between border-b border-b-border-default pb-spacing-md">
             <div className="flex items-center gap-spacing-md">
               <div className="flex items-center gap-spacing-xs text-text-secondary">
-                <LuUsers className="h-4 w-4" aria-hidden="true" />
-                <span className="text-body-sm">{agent.userCount.toLocaleString()}</span>
+                <LuUsers className="h-size-16 w-size-16" aria-hidden="true" />
+                <span className="text-body-sm">18,240</span>
               </div>
               {details.tags.slice(0, 2).map((tag) => (
                 <span
@@ -660,10 +643,10 @@ const MarketplaceDetailsPanel: FC<{
               <button
                 type="button"
                 onClick={handleUninstall}
-                className="flex items-center gap-spacing-xs rounded-md border border-border-default bg-white px-spacing-md py-spacing-sm text-body-sm font-medium text-text-primary hover:bg-bg-hover transition-colors"
+                className="flex items-center gap-spacing-xs rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-sm text-body-sm font-medium text-text-primary hover:bg-bg-hover transition-colors"
               >
                 Uninstall
-                <IoArrowDown className="h-4 w-4 text-accent-teal" aria-hidden="true" />
+                <IoArrowDown className="h-size-16 w-size-16 text-accent-teal" aria-hidden="true" />
               </button>
             ) : (
               <button
@@ -672,7 +655,7 @@ const MarketplaceDetailsPanel: FC<{
                 className="flex items-center gap-spacing-xs rounded-md bg-accent-teal px-spacing-md py-spacing-sm text-body-sm font-medium text-white hover:bg-accent-teal-hover transition-colors"
               >
                 Install
-                <IoArrowUp className="h-4 w-4" aria-hidden="true" />
+                <IoArrowUp className="h-size-16 w-size-16" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -788,7 +771,7 @@ const AgentMarketplaceCompactCard: FC<{
 
   return (
     <div
-      className={`rounded-lg border bg-white p-spacing-md transition-all ${
+      className={`rounded-lg border bg-bg-elevated p-spacing-md transition-all ${
         isSelected ? 'border-accent-teal shadow-sm' : 'border-border-default'
       } ${onSelect ? 'cursor-pointer hover:border-accent-teal hover:shadow-sm' : ''}`}
       role={onSelect ? 'button' : undefined}
@@ -800,25 +783,15 @@ const AgentMarketplaceCompactCard: FC<{
       {/* Category Chip at top */}
       <div className="mb-spacing-sm">
         <span
-          className="inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium"
-          style={{
-            backgroundColor:
-              agent.category === 'HR'
-                ? '#E8F5F3'
-                : agent.category === 'Sales'
-                  ? '#FFF4E6'
-                  : agent.category === 'Finance'
-                    ? '#F3E8FF'
-                    : '#E8F5F3',
-            color:
-              agent.category === 'HR'
-                ? '#115E59'
-                : agent.category === 'Sales'
-                  ? '#92400E'
-                  : agent.category === 'Finance'
-                    ? '#5B21B6'
-                    : '#115E59',
-          }}
+          className={`inline-block rounded-md px-spacing-sm py-spacing-xs text-helper font-medium border ${
+            agent.category === 'HR'
+              ? 'border-accent-teal text-accent-teal bg-bg-elevated'
+              : agent.category === 'Sales'
+                ? 'border-accent-gold text-accent-gold bg-bg-elevated'
+                : agent.category === 'Finance'
+                  ? 'border-accent-teal text-accent-teal bg-bg-elevated'
+                  : 'border-accent-teal text-accent-teal bg-bg-elevated'
+          }`}
         >
           {agent.category}
         </span>
@@ -848,7 +821,7 @@ const AgentMarketplaceCompactCard: FC<{
             className="flex items-center gap-spacing-xs text-body-sm font-medium text-accent-teal hover:text-accent-teal-hover transition-colors"
           >
             Install
-            <IoArrowUp className="h-4 w-4" aria-hidden="true" />
+            <IoArrowUp className="h-size-16 w-size-16" aria-hidden="true" />
           </button>
         )}
       </div>
@@ -862,25 +835,48 @@ const AgentMarketplacePanel: FC<{
   showHeader?: boolean;
   headerVariant?: 'full' | 'compact';
 }> = ({ onBack, embedded = false, showHeader = true, headerVariant = 'compact' }) => {
+  const getMarketplaceAgents = useGetMarketplaceAgents();
+  const marketplaceAgentsData = useMarketplaceAgentsStore((state) => state.records);
+  const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
+  const agentsError = useMarketplaceAgentsStore((state) => state.error);
+  const fetchMarketplaceAgents = useMarketplaceAgentsStore((state) => state.fetchAgents);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(
-    MARKETPLACE_AGENTS[0]?.id ?? null
-  );
+  const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
   const [activeDetailTab, setActiveDetailTab] = useState<MarketplaceDetailsTab>('profile');
-  const [installedAgentIds, setInstalledAgentIds] = useState<Set<string>>(
-    new Set(MARKETPLACE_AGENTS.filter((agent) => agent.isInstalled).map((agent) => agent.id))
+  const [installedAgentIds, setInstalledAgentIds] = useState<Set<string>>(new Set());
+
+  const marketplaceAgents = useMemo(
+    () => toMarketplaceAgents(marketplaceAgentsData),
+    [marketplaceAgentsData]
   );
+
+  useEffect(() => {
+    const loadMarketplaceAgents = async () => {
+      await fetchMarketplaceAgents(async () => {
+        const response = await getMarketplaceAgents();
+        return { result: (response.result ?? []) as MarketplaceAgentRecord[] };
+      });
+    };
+
+    void loadMarketplaceAgents();
+  }, [getMarketplaceAgents, fetchMarketplaceAgents]);
+
+  useEffect(() => {
+    setInstalledAgentIds(
+      new Set(marketplaceAgents.filter((agent) => agent.isInstalled).map((agent) => agent.id))
+    );
+  }, [marketplaceAgents]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
   // Update agents with dynamic installation status
   const agentsWithInstallStatus = useMemo(
     () =>
-      MARKETPLACE_AGENTS.map((agent) => ({
+      marketplaceAgents.map((agent) => ({
         ...agent,
         isInstalled: installedAgentIds.has(agent.id),
       })),
-    [installedAgentIds]
+    [installedAgentIds, marketplaceAgents]
   );
 
   const installedAgents = useMemo(() => {
@@ -921,31 +917,40 @@ const AgentMarketplacePanel: FC<{
       return [];
     }
 
-    const sourceAgentRecord = (marketplaceAgentsData as MarketplaceAgentRecord[]).find(
+    const sourceAgentRecord = marketplaceAgentsData.find(
       (agent) => agent.serialNumber === selectedAgent.serialNumber
     );
     const sourceSimilarSerials = Array.isArray(sourceAgentRecord?.similarAgents)
       ? sourceAgentRecord.similarAgents
       : [];
 
-    const bySerial = new Map(MARKETPLACE_AGENTS.map((agent) => [agent.serialNumber, agent]));
+    const bySerial = new Map(marketplaceAgents.map((agent) => [agent.serialNumber, agent]));
     const seenSerials = new Set<number>();
 
-    return sourceSimilarSerials.reduce<MarketplaceAgent[]>((acc, serialNumber) => {
-      if (seenSerials.has(serialNumber) || serialNumber === selectedAgent.serialNumber) {
-        return acc;
-      }
+    const mappedSimilarAgents = sourceSimilarSerials.reduce<MarketplaceAgent[]>(
+      (acc, serialNumber) => {
+        if (seenSerials.has(serialNumber) || serialNumber === selectedAgent.serialNumber) {
+          return acc;
+        }
 
-      seenSerials.add(serialNumber);
-      const candidate = bySerial.get(serialNumber);
-      if (!candidate) {
-        return acc;
-      }
+        seenSerials.add(serialNumber);
+        const candidate = bySerial.get(serialNumber);
+        if (!candidate) {
+          return acc;
+        }
 
-      acc.push(candidate);
-      return acc;
-    }, []);
-  }, [selectedAgent]);
+        acc.push(candidate);
+        return acc;
+      },
+      []
+    );
+
+    if (mappedSimilarAgents.length > 0) {
+      return mappedSimilarAgents;
+    }
+
+    return DUMMY_SIMILAR_AGENTS.filter((agent) => agent.id !== selectedAgent.id);
+  }, [selectedAgent, marketplaceAgentsData, marketplaceAgents]);
 
   useEffect(() => {
     const allAgents = [...installedAgents, ...recommendedAgents];
@@ -978,8 +983,8 @@ const AgentMarketplacePanel: FC<{
 
   return (
     <div
-      className={`h-full w-full min-h-0 flex flex-col overflow-hidden bg-bg-default font-sans p-[32px] ${
-        embedded ? '' : 'border border-[var(--color-border-light)] rounded-[12px]'
+      className={`h-full w-full min-h-0 flex flex-col overflow-hidden bg-bg-default font-sans p-[var(--spacing-xl)] ${
+        embedded ? '' : 'border border-[var(--color-border-light)] rounded-lg'
       }`}
     >
       {showHeader && headerVariant === 'full' && (
@@ -993,9 +998,9 @@ const AgentMarketplacePanel: FC<{
                 onBack();
               }}
               aria-label="Back"
-              className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
+              className="flex h-size-40 w-size-40 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
             >
-              <IoArrowBackOutline className="h-5 w-5" aria-hidden />
+              <IoArrowBackOutline className="h-size-20 w-size-20" aria-hidden />
             </button>
             <h1 className="heading-section">Marketplace</h1>
           </div>
@@ -1011,9 +1016,11 @@ const AgentMarketplacePanel: FC<{
         </div>
       )}
 
-      <div className={`flex flex-1 min-h-0 overflow-hidden ${showHeader ? 'pt-[16px]' : ''}`}>
+      <div
+        className={`flex flex-1 min-h-0 overflow-hidden ${showHeader ? 'pt-[var(--spacing-md)]' : ''}`}
+      >
         {/* Left Panel - Agent List */}
-        <div className="flex w-[380px] shrink-0 min-h-0 flex-col border-r border-border-muted bg-bg-muted/30">
+        <div className="flex w-96 shrink-0 min-h-0 flex-col border-r border-border-muted bg-bg-muted/30">
           {/* Search and Filter Bar */}
           <div className="border-b border-border-muted pl-0 pr-spacing-md py-spacing-sm bg-bg-default">
             <div className="flex items-center gap-spacing-sm">
@@ -1043,7 +1050,15 @@ const AgentMarketplacePanel: FC<{
             <div className="pl-0 pr-spacing-md py-spacing-md">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Installed Agent</h3>
               <div className="space-y-spacing-sm">
-                {installedAgents.length === 0 ? (
+                {agentsLoading && marketplaceAgentsData.length === 0 ? (
+                  <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+                    Loading marketplace agents...
+                  </div>
+                ) : agentsError ? (
+                  <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+                    {agentsError}
+                  </div>
+                ) : installedAgents.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
                     No installed agents match your search.
                   </div>
@@ -1065,7 +1080,15 @@ const AgentMarketplacePanel: FC<{
             <div className="pl-0 pr-spacing-md py-spacing-md border-t border-border-muted">
               <h3 className="text-body-sm text-text-primary mb-spacing-sm">Recommended Agents</h3>
               <div className="space-y-spacing-sm">
-                {recommendedAgents.length === 0 ? (
+                {agentsLoading && marketplaceAgentsData.length === 0 ? (
+                  <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+                    Loading marketplace agents...
+                  </div>
+                ) : agentsError ? (
+                  <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
+                    {agentsError}
+                  </div>
+                ) : recommendedAgents.length === 0 ? (
                   <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
                     No recommended agents match your search.
                   </div>
@@ -1097,6 +1120,7 @@ const AgentMarketplacePanel: FC<{
               onTabChange={setActiveDetailTab}
               onInstall={() => handleInstall(selectedAgent.id)}
               onUninstall={() => handleUninstall(selectedAgent.id)}
+              isLoading={agentsLoading && marketplaceAgentsData.length === 0}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-text-secondary">

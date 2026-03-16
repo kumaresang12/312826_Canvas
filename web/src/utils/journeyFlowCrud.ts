@@ -2,12 +2,7 @@
  * CRUD helpers for journey-flow.json.
  * Insert at specific location, remove, reorder — each returns a validated document.
  */
-import type {
-  StrategyFlowDocument,
-  StrategyFlowPhase,
-  StrategyFlowStep,
-  InsertStepPayload,
-} from './journeyFlowTypes';
+import type { InsertStepPayload, StrategyFlowDocument, StrategyFlowPhase, StrategyFlowStep } from './journeyFlowTypes';
 import { validateStrategyFlow } from './journeyFlowTypes';
 
 function nextStepId(prefix: string, existingIds: Set<string>): string {
@@ -546,9 +541,10 @@ export function copyStep(doc: StrategyFlowDocument, stepId: string): StrategyFlo
 }
 
 function getTopLevelAncestorId(doc: StrategyFlowDocument, stepId: string): string | null {
-  let step = doc.steps.find((s) => s.id === stepId);
-  while (step?.parentStepId != null) {
-    step = doc.steps.find((s) => s.id === step.parentStepId);
+  let step: StrategyFlowStep | undefined = doc.steps.find((s) => s.id === stepId);
+  while (step && step.parentStepId != null) {
+    const parentStepId = step.parentStepId;
+    step = parentStepId ? doc.steps.find((s) => s.id === parentStepId) : undefined;
   }
   return step?.id ?? null;
 }
@@ -773,7 +769,7 @@ export function getSeriesRenumberReplace(
 export function renumberSeriesAfterMove(
   doc: StrategyFlowDocument,
   movedStepId: string,
-  targetPhaseId: string,
+  _targetPhaseId: string,
   targetParentStepId: string | null,
   _targetIndex: number
 ): StrategyFlowDocument {
@@ -847,7 +843,7 @@ export function renumberSeriesAfterMove(
  */
 export function renumberNestedAfterMove(
   doc: StrategyFlowDocument,
-  movedStepId: string,
+  _movedStepId: string,
   targetPhaseId: string,
   targetParentStepId: string | null,
   _targetIndex: number
