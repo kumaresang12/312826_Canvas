@@ -120,7 +120,7 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
     return (title: string) => {
       if (conversationTitleDetectedRef.current) return;
       conversationTitleDetectedRef.current = true;
-      setConversationTitle(title);
+      setConversationTitle(title, chatSessionId);
       const current = storeDocumentRef.current;
       const hasCanvasData =
         current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
@@ -141,7 +141,13 @@ export const FormMessagePlugin: React.FC<FormMessagePluginProps> = ({
         setDocument(getInitializingJourneyDocument(title));
       }
     };
-  }, [onConversationTitleDetectedFromParent, setConversationTitle, setDocument, updateDocument]);
+  }, [
+    onConversationTitleDetectedFromParent,
+    setConversationTitle,
+    chatSessionId,
+    setDocument,
+    updateDocument,
+  ]);
 
   // Metadata must come ONLY from event system (stream handler dispatches events)
   // Text parsing fallback removed - metadata is extracted at stream layer

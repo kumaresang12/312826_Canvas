@@ -102,12 +102,44 @@ export function isProjectInitHiddenOnlyMessage(apiMessage: ChatSessionHistoryMes
   );
 }
 
+/** Derive display file name from document_path (last segment after /). */
+function fileNameFromDocumentPath(documentPath: string | undefined): string {
+  if (!documentPath || !documentPath.trim()) return 'document';
+  const segments = documentPath.trim().split('/').filter(Boolean);
+  return segments.length > 0 ? segments[segments.length - 1]! : 'document';
+}
+
 /**
  * Map a history API message to ChatMessage for display. Uses extractMetadataFromText
  * so content with metadata blocks is split into text + metadata parts (same as stream flow).
+ * When type is "document", maps to user message with fileUploads using minio_bucket_name and document_path.
  */
 export function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): ChatMessage {
   const content = apiMessage.content ?? '';
+
+  if (apiMessage.type === 'document') {
+    const documentPath = apiMessage.document_path ?? '';
+    const fileName = fileNameFromDocumentPath(documentPath || undefined);
+    const bucketName = apiMessage.minio_bucket_name ?? '';
+    return {
+      id: apiMessage.message_id,
+      role: apiMessage.role as 'user' | 'assistant' | 'system',
+      content,
+      fileUploads: [
+        {
+          fileName,
+          uploading: false,
+          ...(bucketName && documentPath
+            ? { minioBucketName: bucketName, documentPath }
+            : {}),
+        },
+      ],
+      parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,
+      timestamp: new Date(apiMessage.created_at),
+      isFinal: true,
+    };
+  }
+
   const { cleanText, metadata } = extractMetadataFromText(content);
   const parts: MessagePart[] = [];
   if (cleanText.trim()) {

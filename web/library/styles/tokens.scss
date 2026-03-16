@@ -40,7 +40,6 @@
   --color-accent-gold-dark: var(--color-brand-gold-dark);
   --color-accent-gold-light: var(--color-brand-gold-light);
   --color-accent-gold-pale: var(--color-brand-gold-pale);
-  --color-accent-purple: #8b5cf6;
 
   /* ======================================================
      TEXT COLORS
@@ -229,9 +228,37 @@
   --spacing-large: 4rem;
   --spacing-xlarge: 6rem;
 
+  /* Generalized spacing tokens (8px grid) */
+  --spacing-0: 0;
+  --spacing-4: 0.25rem;
+  --spacing-6: 0.375rem;
+  --spacing-8: 0.5rem;
+  --spacing-10: 0.625rem;
+  --spacing-12: 0.75rem;
+  --spacing-16: 1rem;
+  --spacing-20: 1.25rem;
+  --spacing-24: 1.5rem;
+  --spacing-32: 2rem;
+  --spacing-40: 2.5rem;
+  --spacing-48: 3rem;
+  --spacing-64: 4rem;
+  --spacing-80: 5rem;
+  --spacing-96: 6rem;
+
   /* ======================================================
      COMPONENT SIZES
      ====================================================== */
+
+  /* Generalized size tokens (for width/height) */
+  --size-4: 0.25rem;
+  --size-8: 0.5rem;
+  --size-16: 1rem;
+  --size-20: 1.25rem;
+  --size-32: 2rem;
+  --size-40: 2.5rem;
+  --size-48: 3rem;
+  --size-64: 4rem;
+  --size-80: 5rem;
 
   --size-header-logo: 1.5rem;
   --size-header-action-button: 2.25rem;
@@ -250,7 +277,6 @@
   --size-sidebar-icon: 1.25rem;
   --size-sidebar-icon-font: 1.25rem;
   --size-sidebar-avatar: 2rem;
-  --size-sidebar-avatar-collapsed-offset-y: 1.25rem;
   --size-sidebar-status: 0.5rem;
   --size-sidebar-status-border: 1.5px;
   --size-sidebar-collapse: 1.5rem;
@@ -262,6 +288,15 @@
   --size-user-menu-width: 12rem;
   --size-user-menu-gap: 0.625rem;
   --size-user-menu-offset-y: 9.375rem;
+  --size-user-menu-card-width: 15rem;
+  --size-user-menu-card-height: auto;
+
+  /* Avatar sizing (used in both sidebar and user menu) */
+  --size-avatar-outer: 2.5rem;
+  --size-avatar-ring: 2.5rem;
+  --size-avatar-inner: 2rem;
+  --size-hairline: 1px;
+  --size-sidebar-avatar-collapsed-offset-y: 0.5rem;
 
   /* Chat-specific spacing (from Figma) */
   --spacing-chat-message-padding-x: 0.9375rem;
@@ -458,4 +493,68 @@
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-size: 100% 100%;
+}
+
+/* ======================================================
+   DARK MODE OVERRIDES
+   Applied when <html> has class="dark"
+   ====================================================== */
+
+.dark {
+  /* Base colors */
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  /* Text colors - light text on dark background */
+  --color-text-primary: #ffffff;
+  --color-text-secondary: #a7adb4;
+  --color-text-tertiary: #6b7280;
+  --color-text-caption: var(--color-text-secondary);
+  --color-text-inverse: #1d163d;
+
+  /* Icon colors */
+  --color-icon-default: #9ca3af;
+  --color-icon-primary: #e5e7eb;
+
+  /* Background colors - dark theme */
+  --color-bg-default: #14141f;
+  --color-bg-muted: #1a1a27;
+  --color-bg-hover: #232332;
+  --color-bg-hover-light: #2a2a3a;
+  --color-bg-accordion: #2a2a3a;
+  --color-bg-panel: #1f1f2e;
+  --color-bg-white: #14141f;
+  --color-bg-canvas: #14141f;
+  --color-bg-elevated: #1a1a27;
+  --color-bg-overlay: rgba(0, 0, 0, 0.7);
+
+  --color-canvas-header-bg: #14141f;
+  --color-avatar-bg: #2a2a3a;
+
+  /* Border colors - subtle on dark */
+  --color-border-default: #2a3137;
+  --color-border-light: #353945;
+  --color-border-muted: #1f242a;
+  --color-border-special: #2d4449;
+
+  /* Shadows - softer, darker */
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 6px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 10px 15px rgba(0, 0, 0, 0.5);
+  --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-dropdown: 0 4px 12px rgba(0, 0, 0, 0.5);
+
+  /* Login specific - dark mode adjustments */
+  --login-card-bg: #1a1a27;
+  --login-bg-base: #14141f;
+  --login-bg-end: #1a1a27;
+  --login-input-bg: #232332;
+  --login-input-border: #353945;
+  --color-login-card-bg: #1a1a27;
+  --color-login-card-border: var(--color-brand-teal);
+
+  /* Keep brand colors (teal/gold) and status colors consistent in dark mode */
+  /* Brand teal/gold remain unchanged for consistency */
+  /* Status colors remain unchanged for accessibility */
 }

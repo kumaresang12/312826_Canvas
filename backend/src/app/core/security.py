@@ -5,12 +5,46 @@ For Keycloak-based auth, see app/api/v1/auth.py and app/utils/keycloak.py
 """
 
 import logging
+from collections.abc import Iterable
 
 from fastapi import HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
+
+
+def _normalize_roles(raw_roles: object) -> set[str]:
+    if isinstance(raw_roles, str):
+        cleaned = raw_roles.strip().lower()
+        return {cleaned} if cleaned else set()
+
+    if isinstance(raw_roles, Iterable):
+        normalized: set[str] = set()
+        for role in raw_roles:
+            if isinstance(role, str) and role.strip():
+                normalized.add(role.strip().lower())
+        return normalized
+
+    return set()
+
+
+def extract_roles_from_token_payload(payload: dict) -> set[str]:
+    roles = set()
+
+    roles.update(_normalize_roles(payload.get("roles")))
+
+    realm_access = payload.get("realm_access")
+    if isinstance(realm_access, dict):
+        roles.update(_normalize_roles(realm_access.get("roles")))
+
+    resource_access = payload.get("resource_access")
+    if isinstance(resource_access, dict):
+        for client_access in resource_access.values():
+            if isinstance(client_access, dict):
+                roles.update(_normalize_roles(client_access.get("roles")))
+
+    return roles
 
 
 def get_current_user(_token: str | None = None) -> None:
@@ -34,7 +68,7 @@ def get_current_user(_token: str | None = None) -> None:
 
 
 def extract_tenant_and_user(
-    credentials: HTTPAuthorizationCredentials,
+    credentials: HTTPAuthorizationCredentials | None,
 ) -> tuple[str, str | None]:
     """Extract tenant_id and user_id from bearer credentials.
 
@@ -84,6 +118,60 @@ def extract_tenant_and_user(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="user_id not found in token payload",
+        )
+
+    return tenant_id, user_id
+
+
+def require_any_role(
+    credentials: HTTPAuthorizationCredentials | None,
+    allowed_roles: set[str],
+) -> tuple[str, str | None]:
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authorization header is required",
+        )
+
+    token = credentials.credentials.strip()
+
+    try:
+        payload = validate_access_token(token)
+    except ValueError as e:
+        logger.warning(f"Token validation failed: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid access token: {e}",
+        ) from e
+
+    issuer = payload.get("iss", "")
+    tenant_id = (
+        payload.get("tenant_id")
+        or payload.get("tenant")
+        or payload.get("tid")
+        or payload.get("realm")
+        or (issuer.rstrip("/").split("/realms/")[-1] if "/realms/" in issuer else None)
+    )
+    user_id = payload.get("sub") or payload.get("user_id") or payload.get("uid")
+
+    if not tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="tenant_id not found in token payload",
+        )
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="user_id not found in token payload",
+        )
+
+    token_roles = extract_roles_from_token_payload(payload)
+    normalized_allowed_roles = {role.strip().lower() for role in allowed_roles if role and role.strip()}
+
+    if not token_roles.intersection(normalized_allowed_roles):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Insufficient permissions to list Keycloak users",
         )
 
     return tenant_id, user_id

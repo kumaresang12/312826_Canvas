@@ -7,7 +7,12 @@ actual binary signature of the uploaded file.
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Callable
+
+from fastapi import UploadFile
+
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +90,114 @@ _MIME_VALIDATORS["application/pdf"] = _is_pdf
 _MIME_VALIDATORS["application/vnd.ms-excel"] = _is_ole2
 _MIME_VALIDATORS["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] = _is_zip
 _MIME_VALIDATORS["text/csv"] = _is_csv
+
+
+def _is_plain_text(data: bytes) -> bool:
+    """Heuristic check for plain text files."""
+    sample = data[:8192]
+    try:
+        sample.decode("utf-8")
+    except UnicodeDecodeError:
+        return False
+
+    if b"\x00" in sample:
+        return False
+
+    return True
+
+
+_MIME_VALIDATORS["text/plain"] = _is_plain_text
+
+_EXTENSION_TO_VALIDATION_MIME: dict[str, str] = {
+    ".pdf": "application/pdf",
+    ".csv": "text/csv",
+    ".xls": "application/vnd.ms-excel",
+    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ".txt": "text/plain",
+}
+
+
+def validate_file_count(file_count: int) -> None:
+    """Validate number of uploaded files against configured max."""
+    max_files = settings.upload_max_files
+    if file_count > max_files:
+        raise ValueError(
+            f"Too many files uploaded. Maximum allowed files per request is {max_files}."
+        )
+
+
+def _format_allowed_types_for_error() -> str:
+    allowed_types = sorted(settings.allowed_upload_file_types_set)
+    return ", ".join(allowed_types) if allowed_types else "<none configured>"
+
+
+def validate_file_type_allowed(filename: str | None, declared_content_type: str | None) -> None:
+    """Validate uploaded file type (MIME and extension) against configured policy."""
+    if settings.upload_allow_all_file_types:
+        return
+
+    declared_type = (declared_content_type or "application/octet-stream").lower().strip()
+    extension = Path(filename or "").suffix.lower().strip()
+    allowed_types = settings.allowed_upload_file_types_set
+
+    if declared_type in allowed_types or (extension and extension in allowed_types):
+        return
+
+    raise ValueError(
+        f"File type '{declared_type}' is not allowed for file '{filename or 'unnamed'}'. "
+        f"Allowed types: {_format_allowed_types_for_error()}"
+    )
+
+
+def resolve_content_type_for_validation(
+    filename: str | None,
+    declared_content_type: str | None,
+) -> str:
+    """Resolve effective MIME type used for content validation."""
+    declared_type = (declared_content_type or "application/octet-stream").lower().strip()
+    extension = Path(filename or "").suffix.lower().strip()
+
+    if declared_type in _MIME_VALIDATORS:
+        return declared_type
+
+    mapped_type = _EXTENSION_TO_VALIDATION_MIME.get(extension)
+    if mapped_type:
+        return mapped_type
+
+    return declared_type
+
+
+def validate_file_size(file_size_bytes: int) -> None:
+    """Validate file size against configured max size."""
+    max_upload_bytes = settings.effective_max_upload_size_bytes
+    if file_size_bytes > max_upload_bytes:
+        raise ValueError(
+            f"File exceeds the maximum allowed size of {max_upload_bytes} bytes."
+        )
+
+
+async def read_upload_file_bytes(uploaded_file: UploadFile) -> bytes:
+    """Read UploadFile safely with configured max-size enforcement."""
+    max_upload_bytes = settings.effective_max_upload_size_bytes
+    chunks: list[bytes] = []
+    bytes_read = 0
+
+    while True:
+        chunk = await uploaded_file.read(1024 * 1024)
+        if not chunk:
+            break
+        bytes_read += len(chunk)
+        if bytes_read > max_upload_bytes:
+            raise ValueError(
+                f"File exceeds the maximum allowed size of {max_upload_bytes} bytes."
+            )
+        chunks.append(chunk)
+
+    file_bytes = b"".join(chunks)
+    if not file_bytes:
+        raise ValueError("Uploaded file is empty")
+
+    return file_bytes
 
 
 def validate_file_content(data: bytes, declared_content_type: str) -> None:

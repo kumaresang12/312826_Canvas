@@ -2,12 +2,14 @@ import type { ReactNode } from 'react';
 import React, { useEffect } from 'react';
 
 import { useStepProgressStore } from '../stores/stepProgressStore';
+import { useCanvasRuntimeStore } from '../stores/useCanvasRuntimeStore';
 import { isUuid } from '../utils/journeyFlowTypes';
 
 const LLM_SYSTEM_EVENT = 'llm-system-event';
 
 type LLMSystemEventDetail = {
   event?: string;
+  chatSessionId?: string;
   step_id?: string;
   step_uuid?: string;
   stepUuid?: string;
@@ -24,6 +26,15 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({ childre
     const handler = (e: Event) => {
       const detail = (e as CustomEvent<LLMSystemEventDetail>).detail;
       if (!detail?.event) return;
+
+      const activeChatSessionId = useCanvasRuntimeStore.getState().activeChatId ?? undefined;
+      if (
+        detail.chatSessionId != null &&
+        activeChatSessionId != null &&
+        detail.chatSessionId !== activeChatSessionId
+      ) {
+        return;
+      }
 
       const eventString = detail.event;
       const match = eventString.match(/step\s*[:_]?\s*(\d+)_(started|in_progress|completed)/i);

@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
     ih_api_key: str = Field(default="", description="Integration Hub API key")
+
+    # Docs/OpenAPI protection settings
+    valid_api_keys: str = Field(
+        default="",
+        description="Comma-separated API keys allowed for docs and OpenAPI access",
+    )
     
     # MinIO settings
     minio_endpoint: str = Field(
@@ -67,14 +73,35 @@ class Settings(BaseSettings):
     minio_bucket_name: str = Field(default="", description="Default MinIO bucket name")
 
     # Upload limits
+    upload_max_files: int = Field(
+        default=10,
+        description="Maximum number of files allowed in a single upload request",
+    )
+    upload_allow_all_file_types: bool = Field(
+        default=False,
+        description="Allow all file types when true; otherwise enforce upload_allowed_file_types",
+    )
+    upload_allowed_file_types: str = Field(
+        default=(
+            "application/pdf,application/vnd.ms-excel,"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,"
+            ".pdf,.xls,.xlsx,.csv,.txt"
+        ),
+        description="Comma-separated allowed MIME types and/or extensions (e.g. application/pdf,.pdf)",
+    )
     max_upload_size_mb: int = Field(
         default=50,
         description="Maximum allowed upload file size in megabytes",
+    )
+    max_upload_size_bytes: int | None = Field(
+        default=None,
+        description="Optional max upload size in bytes. If set, overrides max_upload_size_mb.",
     )
 
     # Enterprise Memory settings
     em_api_url: str = Field(default="", description="Enterprise Memory API URL")
     em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
+    em_api_key: str = Field(default="",description="Enterprise Memory API key")
 
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
@@ -87,6 +114,31 @@ class Settings(BaseSettings):
     tool_synthesis_model: str = Field(default="", description="Model to use for synthesis in tools")
     tool_extract_model: str = Field(default="", description="Model to use for information extraction in tools")
     tool_fallback_model: str = Field(default="", description="Fallback model to use in tools if primary models fail")
+
+    # Canvas LLM layer — proxy backend (mirrors IH MCPConnector pattern)
+    llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
+    llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
+    llm_model_name: str = Field(default="", description="Default model name sent to the proxy")
+    llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
+
+    # Canvas LLM layer — backend selector
+    # 'proxy' (default): call LiteLLM proxy via httpx  |  'azure': call Azure OpenAI via litellm
+    # The primary backend automatically falls back to the other on failure.
+    llm_backend: str = Field(default="proxy", description="Primary LLM backend: 'proxy' or 'azure'")
+
+    # Canvas LLM layer — Azure OpenAI backend
+    azure_openai_api_key: str = Field(default="", description="Azure OpenAI API key")
+    azure_openai_endpoint: str = Field(default="", description="Azure OpenAI endpoint e.g. https://<resource>.openai.azure.com")
+    azure_openai_deployment: str = Field(default="", description="Azure OpenAI deployment/model name")
+    azure_openai_api_version: str = Field(default="2024-02-01", description="Azure OpenAI API version")
+
+    # Marketplace settings
+    marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
+    # Marketplace access token generation settings
+    marketplace_access_token_generation_url: str = Field(default="", description="Marketplace access token generation URL")
+    mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
+    mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
+    mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
 
     class Config:
         env_file = ".env"
@@ -109,6 +161,27 @@ class Settings(BaseSettings):
     def is_dev(self) -> bool:
         """Check if running in development."""
         return self.environment == Environment.DEV
+
+    @property
+    def effective_max_upload_size_bytes(self) -> int:
+        """Return effective max upload size in bytes."""
+        if self.max_upload_size_bytes is not None and self.max_upload_size_bytes > 0:
+            return self.max_upload_size_bytes
+        return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def allowed_upload_file_types_set(self) -> set[str]:
+        """Return normalized allowed MIME types/extensions from settings."""
+        entries = [item.strip().lower() for item in self.upload_allowed_file_types.split(",")]
+        normalized: set[str] = set()
+        for entry in entries:
+            if not entry:
+                continue
+            if "/" in entry:
+                normalized.add(entry)
+                continue
+            normalized.add(entry if entry.startswith(".") else f".{entry}")
+        return normalized
 
 
 settings = Settings()

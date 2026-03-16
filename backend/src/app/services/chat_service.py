@@ -3,6 +3,7 @@ import logging
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
+from typing import Any
 from uuid import UUID
 import re
 import httpx
@@ -30,6 +31,11 @@ from app.helpers.journey_helpers import (
     create_journey_from_flow,
     append_or_create_draft,
 )
+from app.helpers.response_formatter import (
+    chunk_text_for_sse,
+    format_response_markdown,
+    strip_metadata_markup,
+)
 from app.helpers.streaming_event_handlers import handle_stream_event
 
 logger = logging.getLogger(__name__)
@@ -43,6 +49,213 @@ _VALID_JOURNEY_EXECUTION_STATUSES = {
     JOURNEY_STATUS_EXECUTION_FAILED,
 }
 _VALID_STEP_EXECUTION_STATUSES = {"started", "completed", "failed"}
+
+
+def _parse_sse_payload(sse_event: str) -> dict[str, Any] | None:
+    """Parse a single SSE event string and return JSON payload when available."""
+    if not isinstance(sse_event, str) or not sse_event.startswith("data: "):
+        return None
+
+    payload_raw = sse_event[6:].strip()
+    if not payload_raw or payload_raw == "[DONE]":
+        return None
+
+    try:
+        payload = json.loads(payload_raw)
+    except json.JSONDecodeError:
+        return None
+
+    if isinstance(payload, dict):
+        return payload
+    return None
+
+
+def _resolve_stream_event_name(event_type: str | None, event_data: dict[str, Any]) -> str:
+    """Resolve event name using the same precedence as stream handler routing."""
+    event_name = str(event_type or "").strip()
+    payload_event = event_data.get("event")
+    metadata = event_data.get("metadata") if isinstance(event_data.get("metadata"), dict) else {}
+    metadata_event = metadata.get("event") if isinstance(metadata, dict) else None
+
+    if event_name.lower() in {"", "system_generated"}:
+        if isinstance(payload_event, str) and payload_event.strip():
+            event_name = payload_event.strip()
+        elif isinstance(metadata_event, str) and metadata_event.strip():
+            event_name = metadata_event.strip()
+
+    return event_name
+
+
+def _should_bypass_post_format_buffer(event_name: str) -> bool:
+    """Return True for events that should always be yielded immediately."""
+    name_lc = str(event_name or "").strip().lower()
+    if name_lc == "journey_run_started":
+        return True
+    if name_lc.startswith("step"):
+        return True
+    return False
+
+
+def _content_has_metadata_markup(content: str | None) -> bool:
+    if not isinstance(content, str):
+        return False
+    content_lc = content.lower()
+    return (
+        "<metadata" in content_lc
+        or "</metadata>" in content_lc
+        or "<field " in content_lc
+        or "</field>" in content_lc
+    )
+
+
+def _should_defer_assistant_content(
+    event_type: str | None,
+    event_data: dict[str, Any],
+    state: dict[str, Any],
+) -> bool:
+    """Return True when raw assistant `content` SSE should be deferred.
+
+    We suppress raw assistant content chunks during IH streaming and emit a
+    formatted version at stream finalization. Metadata-markup chunks are not
+    deferred because frontend metadata parsers rely on them.
+    """
+    pre_in_metadata = bool(state.get("in_metadata"))
+    event_type_lc = str(event_type or "").strip().lower()
+
+    if event_data.get("object") == "chat.completion.chunk":
+        delta = None
+        if event_data.get("choices"):
+            delta = event_data["choices"][0].get("delta", {})
+        content = delta.get("content") if isinstance(delta, dict) else None
+        if not isinstance(content, str) or not content:
+            return False
+        if pre_in_metadata or _content_has_metadata_markup(content):
+            return False
+        return True
+
+    if event_type_lc == "content":
+        content = event_data.get("content")
+        if _content_has_metadata_markup(content):
+            return False
+        return True
+
+    return False
+
+
+def _filter_deferred_sse_events(sse_events: list[str], defer_content: bool) -> list[str]:
+    """Remove raw assistant content/stream_end events when deferred mode is on."""
+    if not defer_content:
+        return sse_events
+
+    filtered: list[str] = []
+    for sse_event in sse_events:
+        payload = _parse_sse_payload(sse_event)
+        if not payload:
+            filtered.append(sse_event)
+            continue
+
+        event_name = str(payload.get("type") or "").strip().lower()
+        if event_name in {"content", "stream_end"}:
+            continue
+        filtered.append(sse_event)
+
+    return filtered
+
+
+def _queue_post_format_events(state: dict[str, Any], sse_events: list[str]) -> None:
+    """Queue events that should be emitted only after formatted content is sent."""
+    queued = state.get("post_format_event_queue")
+    if not isinstance(queued, list):
+        queued = []
+        state["post_format_event_queue"] = queued
+
+    for sse_event in sse_events:
+        payload = _parse_sse_payload(sse_event)
+        event_name = str((payload or {}).get("type") or "").strip().lower()
+        if event_name in {"stream_start", "stream_end"}:
+            continue
+        queued.append(sse_event)
+
+
+def _drain_post_format_events(state: dict[str, Any]) -> list[str]:
+    """Drain and clear queued post-format SSE events."""
+    queued = state.get("post_format_event_queue")
+    if not isinstance(queued, list) or not queued:
+        return []
+
+    drained = [event for event in queued if isinstance(event, str) and event]
+    state["post_format_event_queue"] = []
+    return drained
+
+
+def _normalize_chunk_for_dedupe(chunk: str) -> str:
+    return re.sub(r"\s+", " ", chunk).strip().lower()
+
+
+def _extract_metadata_blocks_from_content(content: str) -> str:
+    """Extract and return all metadata XML blocks from content as concatenated string."""
+    if not isinstance(content, str) or not content:
+        return ""
+    
+    # Pattern matches <metadata ...>.*?</metadata> (case-insensitive, greedy)
+    metadata_pattern = re.compile(
+        r"<metadata\b[^>]*>.*?</metadata>",
+        flags=re.IGNORECASE | re.DOTALL,
+    )
+    
+    blocks = metadata_pattern.findall(content)
+    if not blocks:
+        return ""
+    
+    # Join metadata blocks with newlines
+    return "\n\n".join(block.strip() for block in blocks if block.strip())
+
+
+def _join_chat_response_parts(
+    parts: list[Any] | None,
+    dedupe_adjacent: bool = False,
+) -> str:
+    """Join chat content parts with optional adjacent duplicate suppression."""
+    if not isinstance(parts, list):
+        return ""
+
+    merged: list[str] = []
+    prev_norm: str | None = None
+    for part in parts:
+        chunk = str(part or "")
+        if not chunk:
+            continue
+
+        if dedupe_adjacent:
+            chunk_norm = _normalize_chunk_for_dedupe(chunk)
+            if chunk_norm and chunk_norm == prev_norm:
+                continue
+            prev_norm = chunk_norm
+
+        merged.append(chunk)
+
+    return "".join(merged)
+
+
+async def _build_formatted_chat_sse_events(raw_chat_response: str) -> tuple[str, list[str]]:
+    """Format raw assistant text and convert it to SSE `content` events."""
+    formatter_input = strip_metadata_markup(raw_chat_response)
+    # Keep parity with existing persistence behavior that excludes journey json blocks.
+    formatter_input = re.sub(r"```json\s*.*?\s*```", "", formatter_input, flags=re.DOTALL).strip()
+
+    if not formatter_input:
+        return "", []
+
+    formatted_chat_response = await format_response_markdown(formatter_input)
+    if not formatted_chat_response:
+        return "", []
+
+    sse_events = [
+        "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+        for chunk in chunk_text_for_sse(formatted_chat_response)
+        if chunk
+    ]
+    return formatted_chat_response, sse_events
 
 
 def _extract_numeric_step_index(step_identifier: str | int | None) -> int | None:
@@ -894,6 +1107,7 @@ async def stream_and_log_chat_completion(
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
     user_message_id: str | None = None,
+    draft_update_context: dict | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -995,19 +1209,10 @@ async def stream_and_log_chat_completion(
     if settings.ih_api_key:
         headers["x-api-key"] = settings.ih_api_key
 
-    # Construct URL properly, removing trailing slash from base URL if present
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
 
-    # Emit a stream start event immediately so frontend knows streaming began
-    # ensure _stream_state exists before we try to use it
     _stream_state = {}
-    # try:
-    #     yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
-    #     _stream_state["stream_started"] = True
-    # except Exception:
-    #     # non-fatal if client disconnects immediately
-    #     logger.debug("Failed to yield initial stream_start event")
 
 
     # Accumulate responses separately
@@ -1054,6 +1259,8 @@ async def stream_and_log_chat_completion(
         "stream_started": False,
         "needs_handleIH": False,
         "ih_handled": False,
+        "prioritize_formatted_response": True,
+        "post_format_event_queue": [],
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -1083,6 +1290,7 @@ async def stream_and_log_chat_completion(
         "build_step_obj": build_step_obj,
         "update_chat_session_title": update_chat_session_title,
         "prefer_agentic_metadata": True,
+        "draft_update_context": draft_update_context,
     }
 
     try:
@@ -1095,6 +1303,13 @@ async def stream_and_log_chat_completion(
                 async for line in response.aiter_lines():
                     if line.startswith("data: "):
                         data_str = line[6:]
+
+                        if data_str == "[DONE]":
+                            # Defer terminal markers until post-processing is complete so
+                            # formatted assistant content can be emitted first.
+                            _stream_state["needs_handleIH"] = True
+                            break
+
                         # Parse the JSON
                         # event stream logger
                         
@@ -1129,36 +1344,61 @@ async def stream_and_log_chat_completion(
                                     update_chat_session_title(str(chat_id), journey_title)
                                 metadata_buffer = ""
                         
-                        if data_str == "[DONE]":
-                                # let handlers or normal flow emit [DONE]; if we reach this marker
-                                # ensure we yield it once
-                                if not _stream_state.get("stream_ended"):
-                                    yield "data: [DONE]\n\n"
-                                    _stream_state["stream_ended"] = True
-                                else:
-                                    # already marked ended by handlers
-                                    pass
-                                break
-
                         try:
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
+                            resolved_event_name = _resolve_stream_event_name(event_type, event_data)
+                            bypass_queue_for_event = _should_bypass_post_format_buffer(
+                                resolved_event_name
+                            )
+                            defer_assistant_content = _should_defer_assistant_content(
+                                event_type,
+                                event_data,
+                                _stream_state,
+                            )
                             # update dynamic context
                             _stream_context["model_used"] = model_used
                             # Give handlers first chance to handle the event
                             try:
                                 sse_events, _stream_state = handle_stream_event(event_type, event_data, _stream_state, _stream_context)
                                 if sse_events:
-                                    for _ev in sse_events:
-                                        yield _ev
+                                    emit_events = _filter_deferred_sse_events(
+                                        sse_events,
+                                        defer_assistant_content,
+                                    )
+
+                                    if (
+                                        _stream_state.get("prioritize_formatted_response")
+                                        and not bypass_queue_for_event
+                                    ):
+                                        _queue_post_format_events(_stream_state, emit_events)
+                                    else:
+                                        for _ev in emit_events:
+                                            yield _ev
 
                                     # If handler flagged that IH response processing is needed, run it here (awaitable)
                                     if _stream_state.get("needs_handleIH") and not _stream_state.get("ih_handled"):
                                         try:
-                                            chat_response_for_persist = "".join(
-                                                str(part)
-                                                for part in (_stream_state.get("chat_response_parts") or [])
+                                            parts_for_response = _stream_state.get("chat_response_parts")
+                                            chat_response_for_persist = _join_chat_response_parts(
+                                                parts_for_response,
+                                                dedupe_adjacent=False,
                                             )
+                                            chat_response_for_formatting = _join_chat_response_parts(
+                                                parts_for_response,
+                                                dedupe_adjacent=True,
+                                            )
+
+                                            formatted_chat_response, formatted_sse_events = await _build_formatted_chat_sse_events(
+                                                chat_response_for_formatting
+                                            )
+                                            for _ev in formatted_sse_events:
+                                                yield _ev
+
+                                            if _stream_state.get("prioritize_formatted_response"):
+                                                queued_events = _drain_post_format_events(_stream_state)
+                                                for _ev in queued_events:
+                                                    yield _ev
 
                                             journey_id, journey_message_id = await handleIHResponse(
                                                 chatResponse=chat_response_for_persist,
@@ -1175,6 +1415,8 @@ async def stream_and_log_chat_completion(
                                                 minio_bucket_name=minio_bucket_name,
                                                 document_path=document_path,
                                                 workflow_event=_stream_state.get("workflow_step_generation_complete"),
+                                                formattedChatResponse=formatted_chat_response,
+                                                rawChatResponse=chat_response_for_persist,
                                             )
 
                                             if journey_id:
@@ -1218,10 +1460,26 @@ async def stream_and_log_chat_completion(
         try:
             if not _stream_state.get("ih_handled"):
                 try:
-                    chat_response_for_persist = "".join(
-                        str(part)
-                        for part in (_stream_state.get("chat_response_parts") or [])
+                    parts_for_response = _stream_state.get("chat_response_parts")
+                    chat_response_for_persist = _join_chat_response_parts(
+                        parts_for_response,
+                        dedupe_adjacent=False,
                     )
+                    chat_response_for_formatting = _join_chat_response_parts(
+                        parts_for_response,
+                        dedupe_adjacent=True,
+                    )
+
+                    formatted_chat_response, formatted_sse_events = await _build_formatted_chat_sse_events(
+                        chat_response_for_formatting
+                    )
+                    for _ev in formatted_sse_events:
+                        yield _ev
+
+                    if _stream_state.get("prioritize_formatted_response"):
+                        queued_events = _drain_post_format_events(_stream_state)
+                        for _ev in queued_events:
+                            yield _ev
 
                     journey_id, journey_message_id = await handleIHResponse(
                         chatResponse=chat_response_for_persist,
@@ -1238,6 +1496,8 @@ async def stream_and_log_chat_completion(
                         minio_bucket_name=minio_bucket_name,
                         document_path=document_path,
                         workflow_event=_stream_state.get("workflow_step_generation_complete"),
+                        formattedChatResponse=formatted_chat_response,
+                        rawChatResponse=chat_response_for_persist,
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -1322,6 +1582,8 @@ async def handleIHResponse(
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
     workflow_event: dict | None = None,
+    formattedChatResponse: str | None = None,
+    rawChatResponse: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -1329,7 +1591,7 @@ async def handleIHResponse(
     logs them to conversation history, and creates journey if applicable.
 
     Args:
-        chatResponse: Accumulated chat message content
+        chatResponse: Accumulated raw assistant chat content from IH
         journeyJson: Accumulated journey JSON content (including markers)
         journey_run_content: Accumulated content between journey_run_started and journey_run_completed
         chat_id: UUID of the chat session
@@ -1337,6 +1599,8 @@ async def handleIHResponse(
         tenant_id: Tenant identifier
         user_id: User identifier from auth context (JWT)
         model_used: Model used for the response
+        formattedChatResponse: Optional formatted assistant content for FE/history display
+        rawChatResponse: Optional raw assistant content for backend context replay
 
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
@@ -1365,9 +1629,22 @@ async def handleIHResponse(
         except Exception:
             logger.exception("Failed to log journey run content")
 
-    # Process chatResponse - trim out ```json...``` blocks
-    if chatResponse:
-        remaining_content = chatResponse
+    # Process assistant chat content for display/history lane.
+    # - content: formatted assistant text (for FE/history API)
+    # - raw_content: raw IH assistant text (for backend context/payload)
+    display_chat_response = (
+        formattedChatResponse
+        if formattedChatResponse is not None
+        else chatResponse
+    )
+    raw_chat_response = (
+        rawChatResponse
+        if isinstance(rawChatResponse, str) and rawChatResponse
+        else chatResponse
+    )
+
+    if display_chat_response:
+        remaining_content = display_chat_response
 
         # Pattern to match ```json...``` blocks
         pattern = r"```json\s*.*?\s*```"
@@ -1391,6 +1668,11 @@ async def handleIHResponse(
                         # fallback to original remaining_content if serialization fails
                         content_to_log = remaining_content
 
+                # to append any extracted metadata blocks from the chat response (<metadata>...</metadata>)
+                extracted_metadata = _extract_metadata_blocks_from_content(raw_chat_response)
+                if extracted_metadata:
+                    content_to_log = f"{content_to_log}\n\n{extracted_metadata}"
+
                 token_count = _estimate_token_count(content_to_log)
                 msg_id = log_conversation_message(
                     chat_id=chat_id,
@@ -1398,7 +1680,7 @@ async def handleIHResponse(
                     tenant_id=tenant_id,
                     user_id=user_id,
                     message=content_to_log,
-                    raw_message=raw_journeyJson,
+                    raw_message=raw_chat_response or remaining_content,
                     role="Assistant",
                     message_type="chat_message",
                     model_used=model_used,

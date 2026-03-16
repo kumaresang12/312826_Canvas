@@ -46,7 +46,18 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
   const fetchProjects = useCallback(() => {
     setLoading(true);
     listProjects()
-      .then((items) => setProjects(items.map(toProject)))
+      .then((items) => {
+        const backendProjects = items.map(toProject);
+        // Merge with existing projects to preserve optimistic updates that might not be in backend yet
+        setProjects((prev) => {
+          const backendProjectIds = new Set(backendProjects.map((p) => p.project_id));
+          // Keep optimistic projects that aren't in backend response yet (by project_id)
+          const optimisticProjects = prev.filter((p) => !backendProjectIds.has(p.project_id));
+          // Combine: backend projects first (authoritative), then optimistic ones that aren't in backend yet
+          // This prevents duplicates and ensures backend data takes precedence
+          return [...backendProjects, ...optimisticProjects];
+        });
+      })
       .catch((err) => console.error('[ProjectsContext] Failed to fetch projects', err))
       .finally(() => setLoading(false));
   }, [listProjects]);

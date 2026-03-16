@@ -24,18 +24,19 @@
   --size-doc-tab-height: 36px;
   --size-doc-tab-min-width: 120px;
   --size-doc-tab-max-width: 240px;
-  --size-doc-tab-padding-active: 8px 12px;
   --size-tab-action-button: 32px;
+  --chrome-tab-radius: 8px;
+  --chrome-corner-size: 8px;
 
   display: flex;
   align-items: flex-end;
   gap: 0;
   height: var(--size-tab-bar-height);
   padding: 0;
-  background: transparent;
-  border-bottom: none;
+  background: var(--color-bg-default);
   flex-shrink: 0;
   min-width: 0;
+  overflow: visible;
 }
 
 .app-canvas__doc-tabs {
@@ -44,23 +45,22 @@
   gap: 0;
   min-width: 0;
   overflow: visible;
+  position: relative;
 }
 
 .app-canvas__doc-tab {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--spacing-sm);
-  padding: var(--spacing-sm);
+  gap: var(--spacing-xs);
+  padding: 0 var(--spacing-sm) 0 var(--spacing-md);
   max-width: var(--size-doc-tab-max-width);
   min-width: var(--size-doc-tab-min-width);
-  min-height: 40px;
-  border: 1px solid var(--color-border-default);
-  border-bottom: none;
-  border-top-left-radius: var(--radius-md);
-  border-top-right-radius: var(--radius-md);
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-  background: var(--color-bg-muted);
+  height: calc(var(--size-doc-tab-height) - 2px);
+  align-self: flex-end;
+  border-top-left-radius: var(--chrome-tab-radius);
+  border-top-right-radius: var(--chrome-tab-radius);
+  background: var(--color-bg-default);
   color: var(--color-text-secondary);
   font-size: var(--font-size-helper);
   font-weight: var(--font-weight-helper);
@@ -68,28 +68,75 @@
   line-height: var(--font-line-height-body-md-chat);
   font-family: var(--font-family-primary);
   cursor: default;
-  transition: background 0.15s, color 0.15s;
+  z-index: 1;
+  transition:
+    background 0.15s,
+    color 0.15s;
 
   &.app-canvas__doc-tab--selectable {
     cursor: pointer;
   }
 
-  &:hover {
-    background: var(--color-bg-hover-light);
+  &:hover:not(.app-canvas__doc-tab--active),
+  &:focus-visible:not(.app-canvas__doc-tab--active) {
     color: var(--color-text-primary);
+  }
+
+  // Keep text/buttons above the inset hover background layer.
+  > * {
+    position: relative;
+    z-index: 1;
   }
 }
 
+.app-canvas__doc-tab:not(.app-canvas__doc-tab--active)::after {
+  content: '';
+  position: absolute;
+  inset: 2px 4px 3px;
+  border-radius: calc(var(--chrome-tab-radius) - 1px);
+  background: transparent;
+  transition: background 0.15s;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.app-canvas__doc-tab:not(.app-canvas__doc-tab--active):hover::after,
+.app-canvas__doc-tab:not(.app-canvas__doc-tab--active):focus-visible::after {
+  background: var(--color-bg-muted);
+}
+
+// Thin vertical separator between adjacent inactive tabs
+.app-canvas__doc-tab + .app-canvas__doc-tab:not(.app-canvas__doc-tab--active) {
+  &::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 20%;
+    height: 60%;
+    width: 1px;
+    background: var(--color-border-default);
+    opacity: 0.6;
+  }
+}
+
+// Remove separator while tab is hovered so the hover block looks continuous.
+.app-canvas__doc-tab:not(.app-canvas__doc-tab--active):hover::before,
+.app-canvas__doc-tab:not(.app-canvas__doc-tab--active):focus-visible::before {
+  opacity: 0;
+}
+
 .app-canvas__doc-tab--active {
-  background: var(--color-bg-white);
+  height: var(--size-doc-tab-height);
+  background: var(--color-bg-default);
   color: var(--color-text-primary);
-  border-color: var(--color-border-default);
-  margin-bottom: -1px;
-  padding: var(--spacing-sm);
-  border-top-left-radius: var(--radius-md);
-  border-top-right-radius: var(--radius-md);
+  border: 1px solid var(--color-border-default);
+  border-bottom-color: var(--color-bg-default);
+  border-top-left-radius: var(--chrome-tab-radius);
+  border-top-right-radius: var(--chrome-tab-radius);
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
+  margin-bottom: -1px;
+  z-index: 3;
 }
 
 .app-canvas__doc-tab-title {
@@ -100,20 +147,55 @@
   white-space: nowrap;
 }
 
+.app-canvas__doc-tab-hover-tooltip {
+  position: absolute;
+  left: 50%;
+  top: calc(100% + 6px);
+  transform: translateX(-50%) translateY(-2px);
+  opacity: 0;
+  pointer-events: none;
+  max-width: min(420px, 72vw);
+  padding: 5px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-default);
+  box-shadow: var(--shadow-sm);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-helper);
+  line-height: var(--font-line-height-body-md-chat);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  z-index: 20;
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+
+.app-canvas__doc-tab:hover .app-canvas__doc-tab-hover-tooltip,
+.app-canvas__doc-tab:focus-visible .app-canvas__doc-tab-hover-tooltip {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
 .app-canvas__doc-tab-close {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: var(--size-icon-md);
-  height: var(--size-icon-md);
+  width: 16px;
+  height: 16px;
   padding: 0;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: 50%;
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.15s, color 0.15s;
+  margin-left: 2px;
+  transition:
+    background 0.15s,
+    color 0.15s;
 
   &:hover {
     background: var(--color-bg-hover);
@@ -121,8 +203,8 @@
   }
 
   > * {
-    width: var(--size-icon-sm);
-    height: var(--size-icon-sm);
+    width: 10px;
+    height: 10px;
   }
 }
 
@@ -133,25 +215,26 @@
   width: var(--size-tab-action-button);
   height: var(--size-tab-action-button);
   margin-left: var(--spacing-2xs);
-  padding: 0 0 var(--spacing-sm) 0;
+  margin-bottom: 3px;
+  padding: 0;
   border: none;
-  border-top-left-radius: var(--radius-md);
-  border-top-right-radius: var(--radius-md);
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
+  border-radius: 50%;
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background 0.15s, color 0.15s;
+  flex-shrink: 0;
+  transition:
+    background 0.15s,
+    color 0.15s;
 
   &:hover {
-    background: var(--color-bg-hover-light);
+    background: color-mix(in srgb, var(--color-bg-default) 60%, transparent);
     color: var(--color-text-primary);
   }
 
   > * {
-    width: var(--size-icon-md);
-    height: var(--size-icon-md);
+    width: 16px;
+    height: 16px;
   }
 }
 
@@ -175,7 +258,9 @@
   background: transparent;
   color: var(--color-text-secondary);
   cursor: pointer;
-  transition: background 0.15s, opacity 0.15s;
+  transition:
+    background 0.15s,
+    opacity 0.15s;
 
   &:hover {
     background: var(--color-bg-hover-light);
