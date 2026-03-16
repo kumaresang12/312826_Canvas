@@ -36,7 +36,7 @@ data:
   DB_PORT: '${DB_PORT}'
   DB_USER: '${DB_USER}'
   DB_PASSWORD: '${DB_PASSWORD}'
-  DB_SSLMODE: 'disable'
+  DB_SSLMODE: 'require'
 
   # ==========================================================================
   # Keycloak configuration (substituted from SSM during deployment)
