@@ -58,6 +58,24 @@ export const reinventionTheme: ThemeConfig = {
     infoLight: '#dbeafe',
     infoText: '#1e40af',
   },
+  darkColors: {
+    // Text colors for dark mode
+    textPrimary: '#ffffff',
+    textSecondary: '#a7adb4',
+    textTertiary: '#6b7280',
+    textInverse: '#1d163d',
+
+    // Background colors for dark mode
+    bgDefault: '#14141f',
+    bgMuted: '#1a1a27',
+    bgElevated: '#1a1a27',
+    bgOverlay: 'rgba(0, 0, 0, 0.7)',
+
+    // Border colors for dark mode
+    borderDefault: '#2a3137',
+    borderMuted: '#1f242a',
+    borderSpecial: '#2d4449',
+  },
   typography: {
     fontFamily: {
       primary: 'Inter, system-ui, -apple-system, sans-serif',
@@ -146,6 +164,24 @@ export const accentureTheme: ThemeConfig = {
     info: '#0099FF',
     infoLight: '#E6F5FF',
     infoText: '#0066CC',
+  },
+  darkColors: {
+    // Text colors for dark mode
+    textPrimary: '#FFFFFF',
+    textSecondary: '#B0B0B0',
+    textTertiary: '#808080',
+    textInverse: '#000000',
+
+    // Background colors for dark mode
+    bgDefault: '#1A1A1A',
+    bgMuted: '#2A2A2A',
+    bgElevated: '#2A2A2A',
+    bgOverlay: 'rgba(0, 0, 0, 0.7)',
+
+    // Border colors for dark mode
+    borderDefault: '#404040',
+    borderMuted: '#2A2A2A',
+    borderSpecial: '#5500AA',
   },
   typography: {
     fontFamily: {

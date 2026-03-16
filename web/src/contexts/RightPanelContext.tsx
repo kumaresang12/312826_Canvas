@@ -1,24 +1,117 @@
 import type { ReactNode } from 'react';
-import React from 'react';
+import React, { createContext } from 'react';
 
-import { useRightPanel as useRightPanelFromStore } from '../stores/rightPanelStore';
-
-export type {
-  PanelMode,
-  RightPanelContentProps,
-  RightPanelContentType,
-} from './rightPanelUtils';
-export { serializePanelStateToQuery } from './rightPanelUtils';
+import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
 /**
- * Hook to access right panel state (Zustand store).
- * @deprecated Import from '../stores' instead.
+ * Right Panel Content Types
+ * Defines what can be rendered in the right panel
+ * Add new panel types here as needed
  */
-export const useRightPanel = useRightPanelFromStore;
+export type RightPanelContentType = 'chat' | 'step' | null;
 
 /**
- * No-op provider for backward compatibility; state is in Zustand store.
- * @deprecated Right panel state is in stores/rightPanelStore; no provider needed.
+ * Story-aligned panel mode for logging/analytics.
+ * Derived from contentType and contentProps (stepId presence = edit).
+ */
+export type PanelMode = 'CHAT' | 'ADD_STEP' | 'EDIT_STEP' | 'HIDDEN';
+
+export interface RightPanelContentProps {
+  stepId?: string | null;
+  phaseId?: string | null;
+  /** Full step data when opening step config from strategy flow (enables showing all details). */
+  step?: StrategyFlowStep | null;
+  journeyId?: string | null;
+  onClose?: () => void;
+}
+
+const PANEL_PARAM = 'panel';
+const STEP_ID_PARAM = 'stepId';
+const PHASE_ID_PARAM = 'phaseId';
+
+/**
+ * Serializes right panel state to URL search params for share/deep-links.
+ * Use from a "Share" action to build a canonical URL; no automatic URL syncing.
+ *
+ * @param contentType - current panel content type
+ * @param contentProps - optional step/phase props
+ * @returns query string (e.g. "panel=step&stepId=step-1&phaseId=phase-1") or ""
+ */
+export function serializePanelStateToQuery(
+  _contentType: RightPanelContentType,
+  contentProps?: RightPanelContentProps
+): string {
+  // Serialize step config state if contentProps exists (step config is now in accordion)
+  if (!contentProps) {
+    return '';
+  }
+  const params = new URLSearchParams();
+  params.set(PANEL_PARAM, 'step');
+  if (contentProps.stepId) {
+    params.set(STEP_ID_PARAM, contentProps.stepId);
+  }
+  if (contentProps.phaseId) {
+    params.set(PHASE_ID_PARAM, contentProps.phaseId);
+  }
+  return params.toString();
+}
+
+interface RightPanelContextValue {
+  /**
+   * Current content type being displayed in the right panel
+   */
+  contentType: RightPanelContentType;
+  /**
+   * Optional props associated with the current content type
+   */
+  contentProps?: RightPanelContentProps;
+  /**
+   * Derived panel mode for logging/analytics: CHAT | ADD_STEP | EDIT_STEP
+   */
+  panelMode: PanelMode;
+  /**
+   * Active phase id when in step panel (derived from contentProps.phaseId)
+   */
+  activePhaseId: string | undefined;
+  /**
+   * Active step id when in step panel (derived from contentProps.stepId)
+   */
+  activeStepId: string | undefined;
+  /**
+   * Set the content type to display in the right panel
+   */
+  setContentType: (type: RightPanelContentType) => void;
+  /**
+   * Set content-specific props
+   */
+  setContentProps: (props?: RightPanelContentProps) => void;
+  /**
+   * Show chat panel (default)
+   */
+  showChat: () => void;
+  /**
+   * Hide the right panel (set to null)
+   */
+  hidePanel: () => void;
+  /**
+   * Convenience: open step config with optional ids
+   */
+  openStepConfig: (opts?: RightPanelContentProps) => void;
+  /**
+   * Serialize current panel state to URL query string for Share/deep-linking.
+   * Does not update the browser URL; call explicitly from a Share action.
+   */
+  serializePanelState: () => string;
+}
+
+export const RightPanelContext = createContext<RightPanelContextValue | undefined>(undefined);
+
+/**
+ * Right Panel Context Provider
+ *
+ * Provides a single source of truth for managing right panel content.
+ * The right panel acts as a container/slot that can display different content
+ * based on the contentType state.
  */
 export const RightPanelProvider: React.FC<{ children: ReactNode }> = ({ children }) => (
   <>{children}</>

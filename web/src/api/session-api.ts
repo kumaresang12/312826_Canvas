@@ -464,7 +464,8 @@ export function useCreateChatSession() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
+    const url = `${API_BASE_URL}/v1/chat-sessions`;
+    const response = await fetch(url, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -482,6 +483,10 @@ export function useCreateChatSession() {
       } catch {
         errorMessage = response.statusText || errorMessage;
       }
+      console.error('[API] POST /v1/chat-sessions -> failed', {
+        status: response.status,
+        message: errorMessage,
+      });
       throw new Error(errorMessage);
     }
 
@@ -503,16 +508,14 @@ export function useGetChatSessionById() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(
-      `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
+    const url = `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -522,6 +525,11 @@ export function useGetChatSessionById() {
       } catch {
         errorMessage = response.statusText || errorMessage;
       }
+      console.error('[API] GET /v1/chat-sessions/:id -> failed', {
+        status: response.status,
+        chatId: chatSessionId,
+        message: errorMessage,
+      });
       throw new Error(errorMessage);
     }
 
@@ -1100,16 +1108,15 @@ export function useGetJourneyDraft() {
       throw new Error('User not authenticated');
     }
 
-    const response = await fetch(
-      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
-      {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      }
-    );
+    const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
+
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;

@@ -1,7 +1,7 @@
 import React from 'react';
 
-import { useRightPanel } from '../stores';
 import type { ChatMessage } from '../hooks/useSession';
+import { useRightPanel } from '../stores';
 
 import ChatPanel from './ChatPanel';
 import StepConfigPanel from './StepConfigPanel';
@@ -33,6 +33,7 @@ interface RightPanelProps {
     onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
+    showEmptyStateMessage?: boolean;
   };
 }
 
@@ -78,6 +79,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAppendPPTArtifact={chatProps.onAppendPPTArtifact}
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
+            showEmptyStateMessage={chatProps.showEmptyStateMessage}
           />
         );
 

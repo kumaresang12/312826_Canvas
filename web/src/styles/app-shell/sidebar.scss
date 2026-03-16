@@ -6,14 +6,17 @@
   grid-row: 2;
   width: 64px;
   border-right: 1px solid var(--color-border-light);
-  background: #fcfcfc;
+  background: var(--color-bg-default);
   display: flex;
   flex-direction: column;
 }
 
 .app-shell .sidebar-container {
-  background: #fcfcfc !important;
-  height:100%
+  background: transparent;
+  height: 100%;
+  z-index: 20;
+  isolation: isolate;
+  position: relative;
 }
 
 .app-sidebar__content {
@@ -100,9 +103,13 @@
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.2s ease, visibility 0.2s ease;
-  z-index: 99999;
-  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+  transition:
+    opacity 0.2s ease,
+    visibility 0.2s ease;
+  z-index: 999999;
+  box-shadow:
+    0 4px 6px -1px rgb(0 0 0 / 0.1),
+    0 2px 4px -2px rgb(0 0 0 / 0.1);
 }
 
 .sidebar-nav-item:hover .sidebar-nav-item__tooltip {

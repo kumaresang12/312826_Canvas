@@ -38,13 +38,10 @@ export const LLMFormProvider: React.FC<LLMFormProviderProps> = ({ children }) =>
     submissionResult: null,
   });
 
-  // Store formId mapping for compatibility (kept for future use)
-  const _formIdMapRef = React.useRef<Map<string | null, string>>(new Map());
-
   // Listen for metadata detected events from stream handler
   React.useEffect(() => {
     const handleMetadataDetected = (
-      event: CustomEvent<{ messageId: string; metadata: FormMetadata[] }>
+      event: CustomEvent<{ messageId: string; metadata: FormMetadata[]; chatSessionId?: string }>
     ) => {
       const { messageId, metadata } = event.detail;
 

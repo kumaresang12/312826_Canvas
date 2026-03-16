@@ -1,16 +1,10 @@
-import {
-  ChatTextArea,
-  EllipseLoader,
-  Toast,
-  Typography,
-  type DropdownOption,
-} from '@reinvention-ai/canvas-core';
+import { ChatTextArea, Typography, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
 import { LuArrowRight, LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
-import { useCreateChatSession } from '../api/session-api';
 import BrainModelMenu from '../components/BrainModelMenu';
+import { useTheme } from '../contexts/ThemeProvider';
 import { ROUTE_PATHS } from '../router/routes';
 import '../styles/home-page.scss';
 
@@ -84,13 +78,10 @@ const HomePage: React.FC = () => {
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
-  const [isFullscreenLoading, setIsFullscreenLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [errorToast, setErrorToast] = useState<{ title: string; message: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
-  const createChatSession = useCreateChatSession();
+  const { mode } = useTheme();
 
   const handleFileUploadClick = (): void => {
     fileInputRef.current?.click();
@@ -110,68 +101,35 @@ const HomePage: React.FC = () => {
     // TODO: Implement voice button click handling.
   };
 
-  const handleSubmit = async (): Promise<void> => {
+  const handleSubmit = (): void => {
     const trimmedValue = inputValue.trim();
     const hasContent = trimmedValue || homeSelectedFiles.length > 0;
-    if (!hasContent || isFullscreenLoading) {
+    if (!hasContent) {
       return;
     }
 
-    // Clear previous errors
-    setErrorMessage(null);
-    setIsFullscreenLoading(true);
-    setErrorToast(null);
-    try {
-      // Create chat session (chat session id for URL; project_id kept in state for APIs)
-      const response = await createChatSession();
-
-      const hasFiles = homeSelectedFiles.length > 0;
-      navigate(`/playground/${response.chat_id}`, {
-        state: {
-          initialMessage: trimmedValue || undefined,
-          initialFiles: hasFiles ? homeSelectedFiles : undefined,
-          combinedUserMessage: !!(trimmedValue && hasFiles),
-        },
-      });
-    } catch (error) {
-      console.error('Failed to create session:', error);
-      // Stop loader and re-enable input
-      setIsFullscreenLoading(false);
-      // Show inline error message
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Unable to create session. Please try again.'
-      );
-      setErrorToast({
-        title: 'Failed to start session',
-        message: 'Unable to create a new session. Please try again.',
-      });
-    }
-    // Note: Don't set isFullscreenLoading to false on success - navigation will unmount component
+    const hasFiles = homeSelectedFiles.length > 0;
+    navigate(ROUTE_PATHS.PLAYGROUND, {
+      state: {
+        initialMessage: trimmedValue || undefined,
+        initialFiles: hasFiles ? homeSelectedFiles : undefined,
+        combinedUserMessage: !!(trimmedValue && hasFiles),
+        chatInitiator: 'home',
+      },
+    });
   };
 
   /** Build full prompt from carousel card (text + highlight + suffix), same flow as home input submit */
   const getPromptFromFeature = (f: Feature): string => `${f.text}${f.highlight}${f.suffix}`.trim();
 
-  const handleFeatureCardClick = async (feature: Feature): Promise<void> => {
-    setIsFullscreenLoading(true);
-    setErrorToast(null);
-    try {
-      const response = await createChatSession();
-      const initialMessage = getPromptFromFeature(feature);
-      navigate(`/playground/${response.chat_id}`, {
-        state: {
-          sessionId: response.chat_id,
-          initialMessage,
-        },
-      });
-    } catch (error) {
-      console.error('Failed to create session:', error);
-      setIsFullscreenLoading(false);
-      setErrorToast({
-        title: 'Failed to start session',
-        message: 'Unable to create a new session. Please try again.',
-      });
-    }
+  const handleFeatureCardClick = (feature: Feature): void => {
+    const initialMessage = getPromptFromFeature(feature);
+    navigate(ROUTE_PATHS.PLAYGROUND, {
+      state: {
+        initialMessage,
+        chatInitiator: 'home',
+      },
+    });
   };
 
   const setItemRef = (index: number) => (el: HTMLDivElement | null) => {
@@ -235,25 +193,12 @@ const HomePage: React.FC = () => {
 
   return (
     <div className="home-page relative w-full h-full min-h-0 overflow-hidden flex flex-col">
-      {isFullscreenLoading && (
-        <div
-          className="fixed top-0 left-0 w-screen h-screen z-modal flex flex-col items-center justify-center bg-bg-default"
-          aria-busy="true"
-          role="status"
-          aria-label="Creating session..."
-        >
-          <EllipseLoader />
-          <Typography variant="body-lg" className="mt-4">
-            Creating session...
-          </Typography>
-        </div>
-      )}
       <div
         className="absolute inset-0 flex items-center justify-center overflow-hidden pointer-events-none z-0"
         aria-hidden="true"
       >
         <img
-          src="/images/home-bg.svg"
+          src={mode === 'dark' ? '/images/home-bg-dark.svg' : '/images/home-bg.svg'}
           alt=""
           className="max-w-full max-h-full w-auto h-auto object-contain"
         />
@@ -268,7 +213,7 @@ const HomePage: React.FC = () => {
               <Typography
                 as="p"
                 variant="body-lg"
-                className="home-hero-subtitle text-text-caption font-normal whitespace-nowrap"
+                className="home-hero-subtitle !text-text-primary font-normal whitespace-nowrap"
               >
                 {current.headline}
               </Typography>
@@ -363,14 +308,8 @@ const HomePage: React.FC = () => {
             <ChatTextArea
               stackedLayout
               value={inputValue}
-              onChange={(newValue) => {
-                setInputValue(newValue);
-                if (errorMessage) {
-                  setErrorMessage(null);
-                }
-              }}
+              onChange={(newValue) => setInputValue(newValue)}
               onSubmit={handleSubmit}
-              disabled={isFullscreenLoading}
               textareaRef={textareaRef}
               placeholder="Ask anything"
               canSubmitWithFilesOnly
@@ -426,12 +365,6 @@ const HomePage: React.FC = () => {
               expandThreshold={60}
               textareaMaxHeight={120}
             />
-
-            {errorMessage && (
-              <p className="mt-spacing-sm text-body-sm text-danger text-center" role="alert">
-                {errorMessage}
-              </p>
-            )}
           </div>
         </div>
 
@@ -443,16 +376,6 @@ const HomePage: React.FC = () => {
             </Typography>
           </div>
         </footer>
-
-        {/* Error Toast */}
-        {errorToast && (
-          <Toast
-            title={errorToast.title}
-            message={errorToast.message}
-            variant="error"
-            onClose={() => setErrorToast(null)}
-          />
-        )}
       </div>
     </div>
   );
@@ -485,16 +408,16 @@ const FeatureCard: React.FC<FeatureCardProps> = ({ text, highlight, suffix, onCl
             <img
               src={Stars}
               alt=""
-              className="object-contain flex-shrink-0 mt-spacing-xs w-8 h-8"
+              className="object-contain flex-shrink-0 mt-spacing-xs w-size-32 h-size-32"
               width={32}
               height={32}
             />
             <Typography
               variant="body-lg"
-              className="home-feature-card-text text-left min-w-0 w-[var(--size-feature-card-text-width)] max-w-[var(--size-feature-card-text-width)]"
+              className="home-feature-card-text !text-text-primary text-left min-w-0 w-[var(--size-feature-card-text-width)] max-w-[var(--size-feature-card-text-width)]"
             >
               {text}
-              <span className="text-text-primary font-semibold">{highlight}</span>
+              <span className="font-semibold">{highlight}</span>
               {suffix}
             </Typography>
           </div>

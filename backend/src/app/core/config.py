@@ -101,6 +101,7 @@ class Settings(BaseSettings):
     # Enterprise Memory settings
     em_api_url: str = Field(default="", description="Enterprise Memory API URL")
     em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
+    em_api_key: str = Field(default="",description="Enterprise Memory API key")
 
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
@@ -113,6 +114,23 @@ class Settings(BaseSettings):
     tool_synthesis_model: str = Field(default="", description="Model to use for synthesis in tools")
     tool_extract_model: str = Field(default="", description="Model to use for information extraction in tools")
     tool_fallback_model: str = Field(default="", description="Fallback model to use in tools if primary models fail")
+
+    # Canvas LLM layer — proxy backend (mirrors IH MCPConnector pattern)
+    llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
+    llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
+    llm_model_name: str = Field(default="", description="Default model name sent to the proxy")
+    llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
+
+    # Canvas LLM layer — backend selector
+    # 'proxy' (default): call LiteLLM proxy via httpx  |  'azure': call Azure OpenAI via litellm
+    # The primary backend automatically falls back to the other on failure.
+    llm_backend: str = Field(default="proxy", description="Primary LLM backend: 'proxy' or 'azure'")
+
+    # Canvas LLM layer — Azure OpenAI backend
+    azure_openai_api_key: str = Field(default="", description="Azure OpenAI API key")
+    azure_openai_endpoint: str = Field(default="", description="Azure OpenAI endpoint e.g. https://<resource>.openai.azure.com")
+    azure_openai_deployment: str = Field(default="", description="Azure OpenAI deployment/model name")
+    azure_openai_api_version: str = Field(default="2024-02-01", description="Azure OpenAI API version")
 
     # Marketplace settings
     marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")

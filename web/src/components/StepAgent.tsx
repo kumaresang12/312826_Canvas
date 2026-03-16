@@ -279,25 +279,25 @@ const AgentCard: FC<{
                 </p>
               </div>
               <div className="flex items-center gap-spacing-sm sm:shrink-0">
-                <div className="flex h-10 min-w-0 w-fit max-w-[12rem] items-center gap-2 rounded border border-zinc-200 bg-bg-default px-2">
+                <div className="flex h-10 min-w-0 w-fit max-w-[12rem] items-center gap-2 rounded border border-border-default bg-bg-default px-2">
                   <img src={cpuChipIcon} alt="" width="16" height="16" aria-hidden="true" />
                   <Typography
                     variant="body-sm"
                     as="span"
                     title={toolName}
-                    className="block truncate text-zinc-500 text-xs font-normal font-['Inter'] leading-5"
+                    className="block truncate text-text-secondary text-xs font-normal font-['Inter'] leading-5"
                   >
                     {toolName}
                   </Typography>
                 </div>
-                <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
-                  <div className="justify-start text-indigo-950 text-xs font-medium font-['Inter'] leading-6">
+                <div className="inline-flex h-10 items-center gap-2 rounded border border-border-default bg-bg-default px-3">
+                  <div className="justify-start text-text-primary text-xs font-medium font-['Inter'] leading-6">
                     {model.price}
                   </div>
                   <Typography
                     variant="body-sm"
                     as="span"
-                    className="text-zinc-500 text-[10px] font-normal font-['Inter'] leading-5"
+                    className="text-text-secondary text-[length:var(--font-size-sidebar-section)] font-normal font-['Inter'] leading-5"
                   >
                     Per Month
                   </Typography>
@@ -308,11 +308,9 @@ const AgentCard: FC<{
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (isPending && !isMapped) {
-                          onMap?.();
-                        }
+                        onMap?.();
                       }}
-                      className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+                      className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
                     >
                       <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
                       Remove Mapping
@@ -325,7 +323,7 @@ const AgentCard: FC<{
                           e.stopPropagation();
                           onMap();
                         }}
-                        className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+                        className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
                       >
                         <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
                         Map Agent
@@ -369,11 +367,9 @@ const AgentCard: FC<{
                 type="button"
                 onClick={(e) => {
                   e.stopPropagation();
-                  if (isPending && !isMapped) {
-                    onMap?.();
-                  }
+                  onMap?.();
                 }}
-                className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+                className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
               >
                 <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
                 Remove Mapping
@@ -386,7 +382,7 @@ const AgentCard: FC<{
                     e.stopPropagation();
                     onMap();
                   }}
-                  className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+                  className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
                 >
                   <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
                   Map Agent
@@ -458,25 +454,25 @@ const AgentSummaryCard: FC<{
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-spacing-sm sm:shrink-0">
-        <div className="flex h-10 min-w-0 w-fit max-w-[12rem] items-center gap-2 rounded border border-zinc-200 bg-bg-default px-2">
+        <div className="flex h-10 min-w-0 w-fit max-w-[12rem] items-center gap-2 rounded border border-border-default bg-bg-default px-2">
           <img src={cpuChipIcon} alt="" width="16" height="16" aria-hidden="true" />
           <Typography
             variant="body-sm"
             as="span"
             title={toolName}
-            className="block truncate text-zinc-500 text-xs font-normal font-['Inter'] leading-5"
+            className="block truncate text-text-secondary text-xs font-normal font-['Inter'] leading-5"
           >
             {toolName}
           </Typography>
         </div>
-        <div className="inline-flex h-10 items-center gap-2 rounded border border-zinc-200 bg-bg-default px-3">
-          <div className="justify-start text-indigo-950 text-xs font-medium font-['Inter'] leading-6">
+        <div className="inline-flex h-10 items-center gap-2 rounded border border-border-default bg-bg-default px-3">
+          <div className="justify-start text-text-primary text-xs font-medium font-['Inter'] leading-6">
             {model.price}
           </div>
           <Typography
             variant="body-sm"
             as="span"
-            className="text-zinc-500 text-[10px] font-normal font-['Inter'] leading-5"
+            className="text-text-secondary text-[length:var(--font-size-sidebar-section)] font-normal font-['Inter'] leading-5"
           >
             Per Month
           </Typography>
@@ -489,7 +485,7 @@ const AgentSummaryCard: FC<{
                 e.stopPropagation();
                 onMapAgent();
               }}
-              className="inline-flex h-10 items-center justify-center rounded-md bg-[#35aab4] px-4 text-white text-sm font-medium transition hover:opacity-90"
+              className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
             >
               <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
               Use This Agent
@@ -869,8 +865,7 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
           setIsDetailOpen(true);
         }}
         onMap={() => {
-          if (isPending && onSelectPendingAgent) {
-            // Remove mapping action on a pending state should cancel the selection
+          if (onSelectPendingAgent) {
             onSelectPendingAgent(null);
           }
         }}

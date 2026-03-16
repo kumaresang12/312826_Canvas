@@ -7,7 +7,12 @@ import remarkGfm from 'remark-gfm';
 
 import type { VisualizationApiResponse } from '../api/session-api';
 import { useGetAgentPreviewInMarkdown } from '../api/session-api';
-import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../stores';
+import {
+  useRightPanel,
+  useStepProgress,
+  useStrategyFlowStore,
+  useTabContentStore,
+} from '../stores';
 import '../styles/FullScreenMarkdownPreview.scss';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
 
@@ -360,9 +365,13 @@ const WarningIcon = () => (
 
 export interface FullScreenMarkdownPreviewProps {
   onClose: () => void;
+  chatSessionId?: string;
 }
 
-const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ onClose }) => {
+const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
+  onClose,
+  chatSessionId,
+}) => {
   const { document: journeyDocument } = useStrategyFlowStore();
   const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
   const { activeStepId } = useRightPanel();
@@ -401,6 +410,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
   const contentRef = useRef<HTMLDivElement>(null);
 
   const getAgentPreviewInMarkdown = useGetAgentPreviewInMarkdown();
+  const getMarkdownPreviewForStep = useTabContentStore((s) => s.getMarkdownPreviewForStep);
+  const setMarkdownPreviewForStep = useTabContentStore((s) => s.setMarkdownPreviewForStep);
+  const getNoMarkdownPreviewForStep = useTabContentStore((s) => s.getNoMarkdownPreviewForStep);
+  const setNoMarkdownPreviewForStep = useTabContentStore((s) => s.setNoMarkdownPreviewForStep);
 
   // ── Resolve UUID for the selected step (used for API call) ─────────────────
   const selectedStepUuid = useMemo(() => {
@@ -549,6 +562,27 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
 
   useEffect(() => {
     if (!selectedStepUuid) return;
+
+    if (!chatSessionId) return;
+
+    const cachedMarkdown = getMarkdownPreviewForStep(chatSessionId, selectedStepUuid);
+    if (cachedMarkdown) {
+      _setApiMarkdown(cachedMarkdown);
+      setNoPreview(false);
+      setFetchError(null);
+      lastFetchedUuidRef.current = selectedStepUuid;
+      return;
+    }
+
+    const cachedNoPreview = getNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid);
+    if (cachedNoPreview) {
+      _setApiMarkdown(null);
+      setNoPreview(true);
+      setFetchError(null);
+      lastFetchedUuidRef.current = selectedStepUuid;
+      return;
+    }
+
     // Dedup: skip if already fetched this UUID and have a result
     if (
       lastFetchedUuidRef.current === selectedStepUuid &&
@@ -565,15 +599,19 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
         setNoPreview(false);
         const markdown = await getAgentPreviewInMarkdown(selectedStepUuid);
         _setApiMarkdown(markdown);
+        setMarkdownPreviewForStep(chatSessionId, selectedStepUuid, markdown);
+        setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, false);
         const content = getMarkdownFromPreviewResponse(markdown);
         if (!content || content.trim().length === 0) {
           setNoPreview(true);
+          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
         }
       } catch (err) {
         const message = err instanceof Error ? err.message : 'Unable to load markdown';
         if (message.toLowerCase().includes('no markdown visualization')) {
           setNoPreview(true);
           setFetchError(null);
+          setNoMarkdownPreviewForStep(chatSessionId, selectedStepUuid, true);
         } else {
           setFetchError(message);
         }
@@ -582,7 +620,15 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
       }
     };
     void fetchData();
-  }, [selectedStepUuid, getAgentPreviewInMarkdown]);
+  }, [
+    selectedStepUuid,
+    chatSessionId,
+    getAgentPreviewInMarkdown,
+    getMarkdownPreviewForStep,
+    setMarkdownPreviewForStep,
+    getNoMarkdownPreviewForStep,
+    setNoMarkdownPreviewForStep,
+  ]);
 
   // ── Collect headings after content renders ─────────────────────────────────
   const collectHeadings = useCallback(() => {
@@ -939,7 +985,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({ o
           ) : (
             <>
               {isResolvingTopImage && hasPollinationsCandidate && (
-                <div style={{ marginBottom: '12px', color: '#6b7280', fontSize: '12px' }}></div>
+                <div
+                  style={{
+                    marginBottom: '12px',
+                    color: 'var(--color-text-secondary)',
+                    fontSize: '12px',
+                  }}
+                ></div>
               )}
               {shouldRenderTopImage && (
                 <div className="mb-4">

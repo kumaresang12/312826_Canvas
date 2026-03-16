@@ -103,6 +103,37 @@
   overflow-y: auto;
   padding: 1.25rem;
   min-height: 0;
+
+  /* Firefox */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+}
+
+/* Chrome scrollbar */
+.app-right-panel__body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.app-right-panel__body::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 6px;
+}
+
+.app-right-panel__body::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* Dark mode scrollbar */
+.dark .app-right-panel__body {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.dark .app-right-panel__body::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dark .app-right-panel__body::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
 }
 
 .app-right-panel__section {

@@ -151,11 +151,10 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
     })
     .sort((a, b) => a.name.localeCompare(b.name));
 
-// DEV-only fallback for similar agents — excluded from production bundles by Vite tree-shaking.
+// Fallback for similar agents until backend supplies this data.
 // Full fixture data lives in src/mocks/marketplaceFixtures.ts.
-const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] = import.meta.env.DEV
-  ? (DUMMY_GRID_SIMILAR_AGENTS as unknown as MarketplaceAgent[])
-  : [];
+const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] =
+  DUMMY_GRID_SIMILAR_AGENTS as unknown as MarketplaceAgent[];
 
 const MarketplaceChip: FC<{ label: string }> = ({ label }) => (
   <span className="rounded-full border border-border-default bg-bg-muted px-spacing-sm py-spacing-xs text-helper text-text-secondary">
@@ -760,7 +759,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto bg-bg-default px-spacing-lg py-spacing-lg">
-          {agentsLoading ? (
+          {agentsLoading && marketplaceAgentsData.length === 0 ? (
             <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
               Loading marketplace agents...
             </div>
@@ -823,7 +822,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
             onClick={onBack}
             className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-lg text-text-secondary transition hover:bg-bg-hover"
           />
-          <div className="flex flex-row gap-2">
+          <div className="flex flex-row gap-spacing-8">
             <img src={GridIcon} alt="grid-icon" />
             <p className="text-body-md text-text-primary">Project Workspace</p>
           </div>
@@ -882,7 +881,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
       </div>
 
       <div className="flex-1 overflow-y-auto px-spacing-md py-spacing-md min-h-0">
-        {agentsLoading ? (
+        {agentsLoading && marketplaceAgentsData.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
             Loading marketplace agents...
           </div>
