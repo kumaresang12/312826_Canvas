@@ -1,8 +1,9 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useUpdateJourneyDraft } from '../api/session-api';
 import { useProjects } from '../contexts/ProjectsContext';
-import { useRightPanel, useStrategyFlowStore } from '../stores';
+import { useCanvasSessionStore, useRightPanel, useStrategyFlowStore } from '../stores';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
@@ -40,6 +41,9 @@ const StepsList: FC<StepsListProps> = ({
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
   const { hasCreatedProject } = useProjects();
+  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const updateJourneyDraft = useUpdateJourneyDraft();
+  const [isSaving, setIsSaving] = useState(false);
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
 
@@ -193,7 +197,7 @@ const StepsList: FC<StepsListProps> = ({
     }
   };
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     const stepId = step?.id;
     if (!stepId) return;
 
@@ -203,23 +207,37 @@ const StepsList: FC<StepsListProps> = ({
     const assignedAgentName = resolvedAgent?.name?.trim();
     const stepName = (overviewFormData.stepName || getStepDisplayTitle(step)).trim();
 
-    updateDocument((prev) => ({
-      ...prev,
-      steps: prev.steps.map((s) =>
-        s.id === stepId
-          ? {
-              ...s,
-              title: overviewFormData.stepName,
-              description: overviewFormData.description,
-              stepType: overviewFormData.stepType,
-              mapStepId: overviewFormData.mappedStepId,
-              users: stepUsers ?? [],
-              agent: resolvedAgent,
-              status: nextStatus,
-            }
-          : s
-      ),
-    }));
+    // Manually added steps (+ Add Step / Add Sub-Step) must send mapStepId: null.
+    // Use form value only for steps that originally had a mapStepId from API/LLM.
+    const isManuallyAddedStep =
+      step.mapStepId === null || step.mapStepId === undefined;
+    const resolvedMapStepId = isManuallyAddedStep
+      ? null
+      : (overviewFormData.mappedStepId ?? step.mapStepId ?? null);
+
+    const nextDoc = storeDocument
+      ? {
+          ...storeDocument,
+          steps: storeDocument.steps.map((s) =>
+            s.id === stepId
+              ? {
+                  ...s,
+                  title: overviewFormData.stepName,
+                  description: overviewFormData.description,
+                  stepType: overviewFormData.stepType,
+                  mapStepId: resolvedMapStepId,
+                  users: stepUsers ?? [],
+                  agent: resolvedAgent,
+                  status: nextStatus,
+                }
+              : s
+          ),
+        }
+      : null;
+
+    if (nextDoc) {
+      updateDocument(() => nextDoc);
+    }
 
     if (hasPendingAgentSelection && assignedAgentName && stepName) {
       window.dispatchEvent(
@@ -232,6 +250,17 @@ const StepsList: FC<StepsListProps> = ({
       );
     }
 
+    if (journeyId && nextDoc) {
+      setIsSaving(true);
+      try {
+        await updateJourneyDraft(journeyId, nextDoc as Record<string, unknown>);
+      } catch (err) {
+        console.warn('[StepsList] Failed to save journey draft:', err);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+
     setContentProps?.(undefined);
   }, [
     step?.id,
@@ -239,7 +268,10 @@ const StepsList: FC<StepsListProps> = ({
     overviewFormData,
     stepUsers,
     pendingMappedAgent,
+    storeDocument,
+    journeyId,
     updateDocument,
+    updateJourneyDraft,
     setContentProps,
   ]);
 
@@ -313,10 +345,11 @@ const StepsList: FC<StepsListProps> = ({
           {!collapsed && (
             <button
               type="button"
-              onClick={handleSave}
-              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px]"
+              onClick={() => void handleSave()}
+              disabled={isSaving}
+              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px] disabled:opacity-70 disabled:cursor-not-allowed"
             >
-              Save
+              {isSaving ? 'Saving...' : 'Save'}
             </button>
           )}
 

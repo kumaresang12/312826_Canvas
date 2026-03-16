@@ -813,6 +813,65 @@ export function useGetJourneyDetails() {
   };
 }
 
+/** Request body for PUT /v1/journeys/{journey_id}/draft */
+export interface UpdateJourneyDraftRequest {
+  flow_json: Record<string, unknown>;
+  flow_metadata?: Record<string, unknown>;
+}
+
+/** Response shape from PUT /v1/journeys/{journey_id}/draft (same as GET) */
+export type UpdateJourneyDraftResponse = JourneyDraftApiResponse;
+
+/**
+ * Update journey draft via PUT /v1/journeys/{journey_id}/draft.
+ * Use when saving step configuration changes from the canvas.
+ */
+export function useUpdateJourneyDraft() {
+  const { user } = useAuth();
+
+  return async (
+    journeyId: string,
+    flowJson: Record<string, unknown>,
+    flowMetadata?: Record<string, unknown>
+  ): Promise<UpdateJourneyDraftResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const body: UpdateJourneyDraftRequest = {
+      flow_json: flowJson,
+      flow_metadata: flowMetadata ?? {},
+    };
+
+    const response = await fetch(
+      `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      }
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return response.json();
+  };
+}
+
 // ============================================================================
 // VISUALIZATION API (step_uuid → GET /v1/visualization/{step_id})
 // ============================================================================

@@ -6,6 +6,7 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useGetJourneyDetails } from '../api/session-api';
 import Collections from '../pages/CollectionsPage';
 import {
+  useCanvasSessionStore,
   useConversationTitleStore,
   useRightPanel,
   useStepProgress,
@@ -229,6 +230,8 @@ const Canvas: React.FC<CanvasProps> = ({
         const effectiveProjectId = meta.project_id ?? meta.projectId ?? sessionProjectId;
 
         if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
+          // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+          useCanvasSessionStore.getState().setJourneyId(journeyId);
           getJourneyDetails(journeyId, effectiveProjectId)
             .then((doc) => {
               const parsed = parseAndValidateStrategyFlow(doc);

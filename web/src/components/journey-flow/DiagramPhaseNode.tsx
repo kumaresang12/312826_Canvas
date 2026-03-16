@@ -1,7 +1,9 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
-import React from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 
 import type { DiagramPhaseNodeData } from '../../utils/journeyFlowToReactFlow';
+
+const ADD_PHASE_HIDE_DELAY_MS = 400;
 
 function GitBranchIcon({ className }: { className?: string }) {
   return (
@@ -28,14 +30,64 @@ function GitBranchIcon({ className }: { className?: string }) {
 const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
   const d = data as DiagramPhaseNodeData;
   const label = d.phaseName ?? d.title ?? '';
+  const [isHovered, setIsHovered] = useState(false);
+  const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showAddPhase = useCallback(() => {
+    if (hideTimeoutRef.current) {
+      clearTimeout(hideTimeoutRef.current);
+      hideTimeoutRef.current = null;
+    }
+    setIsHovered(true);
+  }, []);
+
+  const scheduleHideAddPhase = useCallback(() => {
+    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
+    hideTimeoutRef.current = setTimeout(() => {
+      hideTimeoutRef.current = null;
+      setIsHovered(false);
+    }, ADD_PHASE_HIDE_DELAY_MS);
+  }, []);
+
+  const handleAddPhaseClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      const ext = d as DiagramPhaseNodeData & {
+        onRequestAddPhase?: (phaseId: string, phaseIndex: number, anchorEl: HTMLElement) => void;
+      };
+      if (ext.onRequestAddPhase) {
+        const phaseIndex = d.phaseIndex ?? d.order ?? 1;
+        ext.onRequestAddPhase(d.id, phaseIndex - 1, e.currentTarget);
+      }
+    },
+    [d]
+  );
 
   return (
-    <div className="journey-flow-diagram__phase-node-rf">
-      <Handle type="target" position={Position.Top} id="top" />
-      <Handle type="source" position={Position.Right} id="right" />
-      <Handle type="source" position={Position.Bottom} id="bottom" />
-      <GitBranchIcon className="journey-flow-diagram__phase-icon" />
-      <span title={label || undefined}>{label}</span>
+    <div
+      className="journey-flow-diagram__phase-node-wrapper"
+      onMouseEnter={showAddPhase}
+      onMouseLeave={scheduleHideAddPhase}
+    >
+      <div className="journey-flow-diagram__phase-node-rf">
+        <Handle type="target" position={Position.Top} id="top" />
+        <Handle type="source" position={Position.Right} id="right" />
+        <Handle type="source" position={Position.Bottom} id="bottom" />
+        <GitBranchIcon className="journey-flow-diagram__phase-icon" />
+        <span title={label || undefined}>{label}</span>
+      </div>
+      {isHovered && (
+        <button
+          type="button"
+          className="journey-flow-diagram__add-phase-link nodrag"
+          onClick={handleAddPhaseClick}
+          onMouseEnter={showAddPhase}
+          onMouseLeave={scheduleHideAddPhase}
+          aria-label="Add phase"
+        >
+          + Add Phase
+        </button>
+      )}
     </div>
   );
 };

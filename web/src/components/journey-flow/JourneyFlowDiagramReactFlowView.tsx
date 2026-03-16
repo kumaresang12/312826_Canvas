@@ -14,10 +14,18 @@ import {
 } from '@xyflow/react';
 import { useCallback, useMemo, useState } from 'react';
 
-import { useStepProgress, useStrategyFlowStore } from '../../stores';
-import { insertStepAt } from '../../utils/journeyFlowCrud';
+import {
+  useCanvasSessionStore,
+  useRightPanelStore,
+  useStepProgress,
+  useStrategyFlowStore,
+} from '../../stores';
+import { useUpdateJourneyDraft } from '../../api/session-api';
+import type { StrategyFlowDocument } from '../../utils/journeyFlowTypes';
+import { insertPhaseAt, insertStepAt, removeStep } from '../../utils/journeyFlowCrud';
 import { strategyFlowToDiagramFlow } from '../../utils/journeyFlowToReactFlow';
 
+import AddNewPhasePopover from './AddNewPhasePopover';
 import AddNewStepPopover from './AddNewStepPopover';
 import DiagramPhaseNode from './DiagramPhaseNode';
 import DiagramStepNode from './DiagramStepNode';
@@ -172,6 +180,15 @@ interface AddStepPopoverState {
   stepId: string;
   phaseId: string;
   anchorEl: HTMLElement;
+  /** When true, creates a sub-step (child) of stepId; otherwise creates a sibling after stepId. */
+  asSubStep?: boolean;
+}
+
+interface AddPhasePopoverState {
+  phaseId: string;
+  /** Index of the phase we're inserting after (0 = after first phase). */
+  phaseIndex: number;
+  anchorEl: HTMLElement;
 }
 
 function JourneyFlowDiagramReactFlowView({
@@ -181,41 +198,154 @@ function JourneyFlowDiagramReactFlowView({
   onShare,
   onOpenProjectConfig,
 }: JourneyFlowDiagramReactFlowViewProps) {
-  const { document: doc, updateDocument } = useStrategyFlowStore();
+  const { document: doc, updateDocument, collapsedStepIds, toggleStepCollapsed } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
+  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const updateJourneyDraft = useUpdateJourneyDraft();
   const [addStepPopover, setAddStepPopover] = useState<AddStepPopoverState | null>(null);
+  const [addPhasePopover, setAddPhasePopover] = useState<AddPhasePopoverState | null>(null);
   const completedStepKeys = useMemo(() => new Set(completedSteps), [completedSteps]);
 
-  const handleRequestAddStep = useCallback((stepId: string, phaseId: string, anchorEl: HTMLElement) => {
-    setAddStepPopover({ stepId, phaseId, anchorEl });
-  }, []);
-
-  const handleAddStepSubmit = useCallback(
-    (stepName: string) => {
-      if (!addStepPopover) return;
-      const { stepId, phaseId } = addStepPopover;
+  const handleRequestDeleteStep = useCallback(
+    async (stepId: string) => {
+      let nextDoc: StrategyFlowDocument | null = null;
       updateDocument((prev) => {
         try {
-          const step = prev.steps.find((s) => s.id === stepId);
-          if (!step) return prev;
-          const parentStepId = step.parentStepId ?? null;
-          const siblings = prev.steps
-            .filter((s) => s.phaseId === phaseId && (s.parentStepId ?? null) === parentStepId)
-            .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
-          const index = siblings.findIndex((s) => s.id === stepId) + 1;
-          if (index < 0) return prev;
-          return insertStepAt(prev, phaseId, parentStepId, index, {
-            title: stepName,
-            phaseId,
-            parentStepId,
+          nextDoc = removeStep(prev, stepId, {
+            removeDescendants: true,
+            skipRenumbering: true,
           });
+          return nextDoc;
         } catch {
           return prev;
         }
       });
-      setAddStepPopover(null);
+      if (useRightPanelStore.getState().contentProps?.stepId === stepId) {
+        useRightPanelStore.getState().setContentProps(undefined);
+      }
+      if (journeyId && nextDoc) {
+        try {
+          await updateJourneyDraft(journeyId, nextDoc as Record<string, unknown>);
+        } catch (err) {
+          console.warn('[JourneyFlowDiagram] Failed to save journey draft after delete:', err);
+        }
+      }
     },
-    [addStepPopover, updateDocument]
+    [journeyId, updateDocument, updateJourneyDraft]
+  );
+
+  const handleRequestAddPhase = useCallback(
+    (phaseId: string, phaseIndex: number, anchorEl: HTMLElement) => {
+      setAddPhasePopover({ phaseId, phaseIndex, anchorEl });
+    },
+    []
+  );
+
+  const handleAddPhaseSubmit = useCallback(
+    async (phaseName: string) => {
+      if (!addPhasePopover) return;
+      const { phaseIndex } = addPhasePopover;
+      let nextDoc: StrategyFlowDocument | null = null;
+      updateDocument((prev) => {
+        try {
+          nextDoc = insertPhaseAt(prev, phaseIndex, {
+            title: phaseName,
+            phaseName,
+          });
+          return nextDoc;
+        } catch {
+          return prev;
+        }
+      });
+      setAddPhasePopover(null);
+      if (journeyId && nextDoc) {
+        try {
+          await updateJourneyDraft(journeyId, nextDoc as Record<string, unknown>);
+        } catch (err) {
+          console.warn('[JourneyFlowDiagram] Failed to save journey draft after add phase:', err);
+        }
+      }
+    },
+    [addPhasePopover, journeyId, updateDocument, updateJourneyDraft]
+  );
+
+  const handleRequestAddStep = useCallback(
+    (stepId: string, phaseId: string, anchorEl: HTMLElement, asSubStep?: boolean) => {
+      setAddStepPopover({ stepId, phaseId, anchorEl, asSubStep: !!asSubStep });
+    },
+    []
+  );
+
+  const handleToggleSubstepsCollapse = useCallback(
+    (stepId: string) => {
+      toggleStepCollapsed(stepId);
+    },
+    [toggleStepCollapsed]
+  );
+
+  const handleAddStepSubmit = useCallback(
+    async (stepName: string) => {
+      if (!addStepPopover) return;
+      const { stepId, phaseId, asSubStep } = addStepPopover;
+      let nextDoc: StrategyFlowDocument | null = null;
+      let prevDoc: StrategyFlowDocument | null = null;
+      updateDocument((prev) => {
+        try {
+          prevDoc = prev;
+          const step = prev.steps.find((s) => s.id === stepId);
+          if (!step) return prev;
+          let parentStepId: string | null;
+          let index: number;
+          if (asSubStep) {
+            parentStepId = stepId;
+            const children = prev.steps
+              .filter((s) => s.phaseId === phaseId && s.parentStepId === stepId)
+              .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+            index = children.length;
+          } else {
+            parentStepId = step.parentStepId ?? null;
+            const siblings = prev.steps
+              .filter((s) => s.phaseId === phaseId && (s.parentStepId ?? null) === parentStepId)
+              .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+            index = siblings.findIndex((s) => s.id === stepId) + 1;
+            if (index < 0) return prev;
+          }
+          nextDoc = insertStepAt(prev, phaseId, parentStepId, index, {
+            title: stepName,
+            phaseId,
+            parentStepId,
+          });
+          return nextDoc;
+        } catch {
+          return prev;
+        }
+      });
+      if (addStepPopover.asSubStep && collapsedStepIds.has(addStepPopover.stepId)) {
+        toggleStepCollapsed(addStepPopover.stepId);
+      }
+      setAddStepPopover(null);
+      if (journeyId && nextDoc && prevDoc) {
+        const prevStepIds = new Set(prevDoc.steps.map((s) => s.id));
+        const newStepIds = new Set(
+          nextDoc.steps.filter((s) => !prevStepIds.has(s.id)).map((s) => s.id)
+        );
+        const apiPayload: Record<string, unknown> = {
+          ...nextDoc,
+          steps: nextDoc.steps.map((s) =>
+            newStepIds.has(s.id) ? { ...s, id: null, step_id: null } : { ...s }
+          ),
+          edges: nextDoc.edges.filter(
+            (e) => !newStepIds.has(e.source) && !newStepIds.has(e.target)
+          ),
+        };
+        try {
+          await updateJourneyDraft(journeyId, apiPayload);
+        } catch (err) {
+          console.warn('[JourneyFlowDiagram] Failed to save journey draft after add step:', err);
+        }
+      }
+    },
+    [addStepPopover, journeyId, updateDocument, updateJourneyDraft, collapsedStepIds, toggleStepCollapsed]
   );
 
   const { nodes, edges } = useMemo(() => {
@@ -223,18 +353,33 @@ function JourneyFlowDiagramReactFlowView({
     const result = strategyFlowToDiagramFlow(doc, {
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
+      collapsedStepIds,
     });
-    const nodesWithAddStep = result.nodes.map((node) => {
+    const nodesWithCallbacks = result.nodes.map((node) => {
       if (node.type === 'diagramStep' && node.data) {
         return {
           ...node,
-          data: { ...node.data, onRequestAddStep: handleRequestAddStep },
+          data: {
+            ...node.data,
+            onRequestAddStep: handleRequestAddStep,
+            onRequestDeleteStep: handleRequestDeleteStep,
+            onToggleSubstepsCollapse: handleToggleSubstepsCollapse,
+          },
+        };
+      }
+      if (node.type === 'diagramPhase' && node.data) {
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            onRequestAddPhase: handleRequestAddPhase,
+          },
         };
       }
       return node;
     });
-    return { nodes: nodesWithAddStep, edges: result.edges };
-  }, [doc, completedStepKeys, currentStartedStepKey, handleRequestAddStep]);
+    return { nodes: nodesWithCallbacks, edges: result.edges };
+  }, [doc, completedStepKeys, currentStartedStepKey, collapsedStepIds, handleRequestAddStep, handleRequestAddPhase, handleRequestDeleteStep, handleToggleSubstepsCollapse]);
 
   if (doc === null) {
     return (
@@ -292,7 +437,16 @@ function JourneyFlowDiagramReactFlowView({
         isOpen={addStepPopover !== null}
         onClose={() => setAddStepPopover(null)}
         onSubmit={handleAddStepSubmit}
-        placeholder="Enter the step name"
+        placeholder={addStepPopover?.asSubStep ? 'Enter the sub-step name' : 'Enter the step name'}
+        defaultStepName={addStepPopover?.asSubStep ? 'New Sub-Step' : 'New Step'}
+      />
+      <AddNewPhasePopover
+        anchorEl={addPhasePopover?.anchorEl ?? null}
+        isOpen={addPhasePopover !== null}
+        onClose={() => setAddPhasePopover(null)}
+        onSubmit={handleAddPhaseSubmit}
+        placeholder="Enter the phase name"
+        defaultPhaseName="New Phase"
       />
     </ReactFlowProvider>
   );

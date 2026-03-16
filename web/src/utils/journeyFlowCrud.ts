@@ -4,6 +4,7 @@
  */
 import type {
   StrategyFlowDocument,
+  StrategyFlowPhase,
   StrategyFlowStep,
   InsertStepPayload,
 } from './journeyFlowTypes';
@@ -89,6 +90,7 @@ export function insertStepAt(
     stepType: payload.stepType,
     hasActions: payload.hasActions ?? false,
     layout: { rowIndex: index },
+    mapStepId: null, // Manually added steps are not mapped to any prior step
   };
 
   const shifted = doc.steps.map((s) => {
@@ -124,14 +126,75 @@ export function insertStepAt(
   return next;
 }
 
+/** Generate a unique phase id (e.g. phase-1, phase-2). */
+function generatePhaseId(existingIds: Set<string>): string {
+  let n = 1;
+  while (existingIds.has(`phase-${n}`)) n++;
+  return `phase-${n}`;
+}
+
+/**
+ * Insert a phase at a specific index (after the phase at that index).
+ * index 0 = insert after first phase; index = phases.length - 1 = insert after last phase.
+ * Returns validated document.
+ */
+export function insertPhaseAt(
+  doc: StrategyFlowDocument,
+  index: number,
+  payload: { title: string; phaseName?: string }
+): StrategyFlowDocument {
+  const phaseIds = new Set(doc.phases.map((p) => p.id));
+  const newId = generatePhaseId(phaseIds);
+  const sortedPhases = [...doc.phases].sort(
+    (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
+  );
+  const insertAtIndex = Math.min(Math.max(0, index) + 1, sortedPhases.length);
+  const title = (payload.title ?? payload.phaseName ?? 'New Phase').trim() || 'New Phase';
+  const phaseName = payload.phaseName?.trim() || title;
+  const order = sortedPhases.length > 0 ? Math.max(...sortedPhases.map((p) => p.order), 0) + 1 : 1;
+  const columnIndex = insertAtIndex;
+
+  const newPhase: StrategyFlowPhase = {
+    id: newId,
+    order,
+    title,
+    phaseName,
+    phaseIndex: order,
+    layout: { columnIndex },
+  };
+
+  const newPhases = [...sortedPhases];
+  newPhases.splice(insertAtIndex, 0, newPhase);
+  // Re-assign columnIndex and order so phases are in sequence
+  const phasesWithLayout = newPhases.map((p, i) => ({
+    ...p,
+    layout: { ...p.layout, columnIndex: i },
+    order: i + 1,
+    phaseIndex: i + 1,
+  }));
+
+  // Phase-to-phase edges are built by strategyFlowToDiagramFlow from phases order; doc.edges holds step edges only
+  const next: StrategyFlowDocument = {
+    ...doc,
+    phases: phasesWithLayout,
+    edges: doc.edges,
+  };
+  const result = validateStrategyFlow(next);
+  if (!result.valid) throw new Error(result.errors.map((e) => e.message).join('; '));
+  return next;
+}
+
 export interface RemoveStepOptions {
   /** If true, remove step and all descendants. If false, only remove this node and promote its direct children to the step's parent. Default false. */
   removeDescendants?: boolean;
+  /** If true, only filter out the step(s); do not renumber step ids or reassign order. Use for API payloads where backend expects unchanged ids. Default false. */
+  skipRenumbering?: boolean;
 }
 
 /**
  * Remove a step by id. By default only that node is removed; its direct children are reparented to the step's parent.
  * Set removeDescendants: true to remove the step and all its descendants.
+ * Set skipRenumbering: true to just remove the node(s) without reordering or renaming (step-1, step-3, step-4 stay as-is).
  * Cleans edges and execution.stepStates. Returns validated document.
  */
 export function removeStep(
@@ -139,7 +202,7 @@ export function removeStep(
   stepId: string,
   options: RemoveStepOptions = {}
 ): StrategyFlowDocument {
-  const { removeDescendants = false } = options;
+  const { removeDescendants = false, skipRenumbering = false } = options;
   const step = doc.steps.find((s) => s.id === stepId);
   if (!step) throw new Error(`Step not found: ${stepId}`);
 
@@ -207,6 +270,13 @@ export function removeStep(
         ),
       }
     : doc.execution;
+
+  if (skipRenumbering) {
+    const next: StrategyFlowDocument = { ...doc, steps, edges, execution };
+    const result = validateStrategyFlow(next);
+    if (!result.valid) throw new Error(result.errors.map((e) => e.message).join('; '));
+    return next;
+  }
 
   const reordered = steps
     .map((s, i) => ({ ...s, order: i + 1 }))

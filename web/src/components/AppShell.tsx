@@ -7,6 +7,7 @@ import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../consta
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
+import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useStrategyFlowChannel } from '../stores/strategyFlowStore';
 import { stepsArrayToStrategyFlowDocument } from '../utils/journeyFlowFromSteps';
 import {
@@ -65,6 +66,8 @@ function useEmitStrategyFlowFromChat(messages: ChatMessage[], projectId?: string
       if (isJourneyEventPayload(journeyEvent) && journeyEvent.journeyId) {
         if (lastEmittedJourneyEventIdRef.current === msg.id) break;
         lastEmittedJourneyEventIdRef.current = msg.id;
+        // Sync journeyId so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+        useCanvasSessionStore.getState().setJourneyId(journeyEvent.journeyId);
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
@@ -141,6 +144,7 @@ const AppShellInner: React.FC = () => {
         return;
       }
       try {
+        useCanvasSessionStore.getState().setJourneyId(normalized.journeyId);
         const doc = await getJourneyDetails(normalized.journeyId, session?.projectId);
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {

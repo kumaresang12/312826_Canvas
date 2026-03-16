@@ -171,6 +171,8 @@ export interface StrategyFlowToReactFlowOptions {
   completedStepKeys?: Set<string>;
   /** Step key that last received Step: N_started / in_progress (e.g. "step-1") – show orange badge on that step. */
   startedStepKey?: string | null;
+  /** Step IDs whose sub-steps are collapsed in the diagram (sub-steps and their edges are hidden). */
+  collapsedStepIds?: Set<string>;
 }
 
 /** Default accent colors for phases when API/document does not provide one (used for dot and column background tint). */
@@ -403,8 +405,8 @@ export const DIAGRAM_PHASE_GAP_Y = 32;
 export const DIAGRAM_INTER_PHASE_EXTRA_GAP = 48;
 export const DIAGRAM_STEP_WIDTH = 255;
 export const DIAGRAM_STEP_HEIGHT = 47;
-/** Gap between step nodes so the "+ Add Step" link fits clearly between node, link, and next node. */
-export const DIAGRAM_STEP_GAP_Y = 40;
+/** Gap between step nodes. */
+export const DIAGRAM_STEP_GAP_Y = 30;
 export const DIAGRAM_PHASE_STEP_GAP = 28;
 export const DIAGRAM_CONNECTOR_OFFSET_X = 24;
 /** Horizontal offset for sub-steps (to the right of their parent step). Includes gap between parent and sub-steps. */
@@ -443,6 +445,10 @@ export type DiagramStepNodeData = StrategyFlowStep & {
   isCurrentStep?: boolean;
   /** True when this is a sub-step (child of another step); can be styled differently. */
   isSubStep?: boolean;
+  /** True when this main step has sub-steps (show collapse/expand control). */
+  hasSubsteps?: boolean;
+  /** True when sub-steps are currently collapsed. */
+  isCollapsed?: boolean;
 } & Record<string, unknown>;
 
 export interface StrategyFlowToDiagramFlowResult {
@@ -468,6 +474,7 @@ export function strategyFlowToDiagramFlow(
 
   const completedStepKeys = options?.completedStepKeys;
   const startedStepKey = options?.startedStepKey ?? null;
+  const collapsedStepIds = options?.collapsedStepIds ?? new Set<string>();
 
   const stepsByPhase = new Map<string, StrategyFlowStep[]>();
   doc.phases.forEach((phase) => {
@@ -510,14 +517,16 @@ export function strategyFlowToDiagramFlow(
     steps.forEach((step, stepIndex) => {
       const children = getStepChildren(doc, step.id);
       const hasChildren = children.length > 0;
+      const isCollapsed = collapsedStepIds.has(step.id);
+      const showChildren = hasChildren && !isCollapsed;
 
-      const blockHeight = hasChildren
+      const blockHeight = showChildren
         ? children.length * DIAGRAM_STEP_HEIGHT + (children.length - 1) * DIAGRAM_STEP_GAP_Y
         : DIAGRAM_STEP_HEIGHT;
       const mainStepY =
         stepIndex === 0
           ? phaseCenterY - DIAGRAM_STEP_HEIGHT / 2
-          : hasChildren
+          : showChildren
             ? blockY + blockHeight / 2 - DIAGRAM_STEP_HEIGHT / 2
             : blockY;
 
@@ -538,6 +547,8 @@ export function strategyFlowToDiagramFlow(
           isCompleted,
           isCurrentStep,
           isSubStep: false,
+          hasSubsteps: hasChildren,
+          isCollapsed,
         } as DiagramStepNodeData,
         style: { width: DIAGRAM_STEP_WIDTH, height: DIAGRAM_STEP_HEIGHT },
         measured: { width: DIAGRAM_STEP_WIDTH, height: DIAGRAM_STEP_HEIGHT },
@@ -554,7 +565,7 @@ export function strategyFlowToDiagramFlow(
         data: { isSingleStep: steps.length === 1, isFirstStep: stepIndex === 0 },
       });
 
-      if (hasChildren) {
+      if (showChildren) {
         const parentRightX = stepX + DIAGRAM_STEP_WIDTH;
         const spineX = parentRightX + (subStepX - parentRightX) / 2;
 

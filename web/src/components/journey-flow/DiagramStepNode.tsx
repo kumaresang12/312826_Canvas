@@ -9,6 +9,8 @@ import moveIcon from '../../icons/move.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import { useRightPanel } from '../../stores';
 import type { DiagramStepNodeData } from '../../utils/journeyFlowToReactFlow';
+import type { StepNodeMenuActionId } from './StepNodeDropdownMenu';
+import StepNodeDropdownMenu from './StepNodeDropdownMenu';
 
 const BADGE_ICON_SIZE = 14;
 /** Diagram step: execution-detail badges (status) sit inside the step on the right. */
@@ -35,12 +37,20 @@ const GitBranchIcon = ({ className }: { className?: string }) => (
 );
 
 const ADD_STEP_HIDE_DELAY_MS = 400;
+const STEP_TITLE_MAX_CHARS = 20;
+
+function truncateStepTitle(title: string, maxChars: number): string {
+  if (title.length <= maxChars) return title;
+  return `${title.slice(0, maxChars)}...`;
+}
 
 const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const d = data as DiagramStepNodeData;
   const { openStepConfig, activeStepId } = useRightPanel();
   const selected = activeStepId === d.id;
   const [isHovered, setIsHovered] = useState(false);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [dropdownAnchorEl, setDropdownAnchorEl] = useState<HTMLElement | null>(null);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isCompleted = d.isCompleted === true;
@@ -93,6 +103,45 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
     }, ADD_STEP_HIDE_DELAY_MS);
   }, []);
 
+  const handleMoreOptionsClick = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setDropdownAnchorEl(e.currentTarget);
+    setIsDropdownOpen(true);
+  }, []);
+
+  const handleDropdownClose = useCallback(() => {
+    setIsDropdownOpen(false);
+    setDropdownAnchorEl(null);
+  }, []);
+
+  const handleDropdownAction = useCallback(
+    (actionId: StepNodeMenuActionId) => {
+      if (actionId === 'open') {
+        openStepConfig({ stepId: d.id, phaseId: d.phaseId, step: d });
+      } else if (actionId === 'add-sub-step' && dropdownAnchorEl) {
+        const ext = d as DiagramStepNodeData & {
+          onRequestAddStep?: (
+            stepId: string,
+            phaseId: string,
+            anchorEl: HTMLElement,
+            asSubStep?: boolean
+          ) => void;
+        };
+        if (ext.onRequestAddStep) {
+          ext.onRequestAddStep(d.id, d.phaseId, dropdownAnchorEl, true);
+        }
+      } else if (actionId === 'delete') {
+        const ext = d as DiagramStepNodeData & {
+          onRequestDeleteStep?: (stepId: string) => void;
+        };
+        if (ext.onRequestDeleteStep) {
+          ext.onRequestDeleteStep(d.id);
+        }
+      }
+    },
+    [d, openStepConfig, dropdownAnchorEl]
+  );
+
   return (
     <div
       className="journey-flow-diagram__step-node-wrapper"
@@ -121,12 +170,12 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
           <div className="journey-flow-diagram__substep-icon-circle">
             <GitBranchIcon className="journey-flow-diagram__substep-icon" />
           </div>
-          <span className="journey-flow-diagram__step-title journey-flow-diagram__step-title--substep" title={d.displayTitle}>{d.displayTitle}</span>
+          <span className="journey-flow-diagram__step-title journey-flow-diagram__step-title--substep" title={d.displayTitle}>{isHovered ? truncateStepTitle(d.displayTitle, STEP_TITLE_MAX_CHARS) : d.displayTitle}</span>
         </>
       ) : (
         <>
           <GitBranchIcon className="journey-flow-diagram__step-icon" />
-          <span className="journey-flow-diagram__step-title" title={d.displayTitle}>{d.displayTitle}</span>
+          <span className="journey-flow-diagram__step-title" title={d.displayTitle}>{isHovered ? truncateStepTitle(d.displayTitle, STEP_TITLE_MAX_CHARS) : d.displayTitle}</span>
         </>
       )}
       {/* Execution detail badges inside the step (right side) - main steps only */}
@@ -204,17 +253,41 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
           <MdInfo size={BADGE_ICON_SIZE} />
         </div>
       )}
-      {!d.isSubStep && selected && (
+      {!d.isSubStep && isHovered && (
         <div className="journey-flow-diagram__step-node-actions nodrag">
           <button type="button" className="journey-flow-diagram__step-node-action" aria-label="Move" onClick={(e) => e.stopPropagation()}>
             <img src={moveIcon} alt="" width={14} height={14} aria-hidden />
           </button>
-          <button type="button" className="journey-flow-diagram__step-node-action" aria-label="More options" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className="journey-flow-diagram__step-node-action journey-flow-diagram__step-node-action--more"
+            aria-label="More options"
+            aria-haspopup="menu"
+            aria-expanded={isDropdownOpen}
+            onClick={handleMoreOptionsClick}
+          >
             <img src={threeDotsIcon} alt="" width={14} height={14} aria-hidden />
           </button>
-          <button type="button" className="journey-flow-diagram__step-node-action" aria-label="Skip" onClick={(e) => e.stopPropagation()}>
-            <img src={forwardIcon} alt="" width={14} height={14} aria-hidden />
-          </button>
+          {d.hasSubsteps && (
+            <button
+              type="button"
+              className="journey-flow-diagram__step-node-action journey-flow-diagram__step-node-action--collapse"
+              aria-label={d.isCollapsed ? 'Expand sub-steps' : 'Collapse sub-steps'}
+              onClick={(e) => {
+                e.stopPropagation();
+                (d as DiagramStepNodeData & { onToggleSubstepsCollapse?: (stepId: string) => void }).onToggleSubstepsCollapse?.(d.id);
+              }}
+            >
+              <img
+                src={forwardIcon}
+                alt=""
+                width={14}
+                height={14}
+                aria-hidden
+                style={{ transform: d.isCollapsed ? 'rotate(180deg)' : undefined }}
+              />
+            </button>
+          )}
         </div>
       )}
       </div>
@@ -230,6 +303,12 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
           + Add Step
         </button>
       )}
+      <StepNodeDropdownMenu
+        anchorEl={dropdownAnchorEl}
+        isOpen={isDropdownOpen}
+        onClose={handleDropdownClose}
+        onAction={handleDropdownAction}
+      />
     </div>
   );
 };
