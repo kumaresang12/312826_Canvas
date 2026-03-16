@@ -36,7 +36,7 @@ on:
   #     - '!docs/**'
   #   tags:
   #     - 'v*'
-  
+
   # pull_request:
   #   branches:
   #     - dev
@@ -267,6 +267,8 @@ jobs:
             VITE_KEYCLOAK_URL=/riai/keycloak/external_url
             VITE_KEYCLOAK_REALM=/riai/keycloak/realm_name
             VITE_KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
+            VITE_USE_PKCE=/riai/canvas/pkce_enabled
+            VITE_KEYCLOAK_IDENTITY_PROVIDER=/riai/canvas/oidc_provider
           fail-on-missing: 'false'
           mask-values: 'false'
 
@@ -274,7 +276,7 @@ jobs:
         shell: bash
         run: |
           echo "📝 Substituting SSM parameters in Kubernetes manifests..."
-          
+
           # Debug: Show env file contents
           echo "📄 Environment file contents:"
           if [ -f "${{ steps.ssm-vars.outputs.env-file }}" ]; then
@@ -282,29 +284,29 @@ jobs:
           else
             echo "   env-file not found!"
           fi
-          
+
           # Source the environment file with all SSM values
           if [ -f "${{ steps.ssm-vars.outputs.env-file }}" ]; then
             source "${{ steps.ssm-vars.outputs.env-file }}"
           fi
-          
+
           # Define the exact variables to substitute (must match placeholders in configmap.yaml)
-          SUBST_VARS='${ENVIRONMENT_URL} ${VITE_KEYCLOAK_URL} ${VITE_KEYCLOAK_REALM} ${VITE_KEYCLOAK_CLIENT_ID}'
-          
+          SUBST_VARS='${ENVIRONMENT_URL} ${VITE_KEYCLOAK_URL} ${VITE_KEYCLOAK_REALM} ${VITE_KEYCLOAK_CLIENT_ID} ${VITE_USE_PKCE} ${VITE_KEYCLOAK_IDENTITY_PROVIDER}'
+
           # Only substitute in configmap.yaml (deployment.yaml should not have ${} placeholders)
           MANIFESTS_PATH="${{ env.WORKING_DIRECTORY }}/k8s"
           CONFIGMAP_FILE="${MANIFESTS_PATH}/configmap.yaml"
-          
+
           if [ -f "${CONFIGMAP_FILE}" ]; then
             echo "   Substituting in: ${CONFIGMAP_FILE}"
             envsubst "${SUBST_VARS}" < "${CONFIGMAP_FILE}" > "${CONFIGMAP_FILE}.tmp"
             mv "${CONFIGMAP_FILE}.tmp" "${CONFIGMAP_FILE}"
           fi
-          
+
           # Debug: Show processed configmap
           echo "📄 Processed configmap.yaml:"
           cat "${CONFIGMAP_FILE}"
-          
+
           # Ensure Unix line endings (fix Windows CRLF if present)
           echo "📄 Converting line endings to Unix format..."
           for f in "${MANIFESTS_PATH}"/*.yaml; do
@@ -312,40 +314,40 @@ jobs:
               sed -i 's/\r$//' "$f"
             fi
           done
-          
+
           # Debug: Show full deployment.yaml content
           echo "📄 Full deployment.yaml content:"
           cat "${MANIFESTS_PATH}/deployment.yaml"
-          
+
           # Debug: Verify deployment.yaml has image line
           echo "📋 Verifying deployment.yaml image line:"
           grep -E "image:" "${MANIFESTS_PATH}/deployment.yaml" || echo "WARNING: No image line found!"
-          
+
           # Debug: Show kustomization.yaml
           echo "📄 kustomization.yaml content:"
           cat "${MANIFESTS_PATH}/kustomization.yaml"
-          
+
           # Debug: Test kustomize output - save to file for inspection
           echo "📋 Testing kustomize build:"
           KUST_OUTPUT=$(kubectl kustomize "${MANIFESTS_PATH}" 2>&1)
           KUST_EXIT=$?
           echo "Kustomize exit code: ${KUST_EXIT}"
-          
+
           # Show full kustomize output
           echo "📄 Full kustomize output:"
           echo "${KUST_OUTPUT}"
-          
+
           # Check for image lines - multiple patterns
           echo "📋 Testing image grep patterns:"
           echo "   Pattern 1 (image:):"
           echo "${KUST_OUTPUT}" | grep "image:" || echo "   No matches"
           echo "   Pattern 2 (-n image):"
           echo "${KUST_OUTPUT}" | grep -n "image" | head -20 || echo "   No matches"
-          
+
           # Show file stats
           echo "📋 File sizes in k8s directory:"
           ls -la "${MANIFESTS_PATH}"
-          
+
           echo "✅ SSM parameter substitution complete"
 
       - name: Deploy to Kubernetes

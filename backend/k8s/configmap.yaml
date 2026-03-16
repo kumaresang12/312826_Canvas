@@ -10,21 +10,33 @@ data:
   # ==========================================================================
   # Application configuration (static values)
   # ==========================================================================
-  APP_NAME: "canvas-backend"
-  ENVIRONMENT: "prod"
-  DEBUG: "false"
-  VERSION: "1.0.0"
+  APP_NAME: 'Canvas BFF'
+  ENVIRONMENT: 'dev'
+  DEBUG: 'false'
+  VERSION: '1.0.0'
 
   # Server configuration
-  SERVER_HOST: "0.0.0.0"
-  SERVER_PORT: "8000"
+  SERVER_HOST: '0.0.0.0'
+  SERVER_PORT: '8000'
 
   # Logging
-  LOG_LEVEL: "INFO"
+  LOG_LEVEL: 'INFO'
 
-  # Database (Postgres) - static configuration
-  DB_PORT: "5432"
-  DB_SSLMODE: "require"
+  # =========================
+  # Docs / OpenAPI protection
+  # =========================
+  VALID_API_KEYS: 'canvas-bff-dev-key-2026-ch8s9jf5'
+
+  # ==========================================================================
+  # Database host (substituted from SSM during deployment)
+  # SSM path: /riai/aurora/cluster_endpoint
+  # ==========================================================================
+  DB_HOST: '${DB_HOST}'
+  DB_NAME: '${DB_NAME}'
+  DB_PORT: '${DB_PORT}'
+  DB_USER: '${DB_USER}'
+  DB_PASSWORD: '${DB_PASSWORD}'
+  DB_SSLMODE: 'disabled'
 
   # ==========================================================================
   # Keycloak configuration (substituted from SSM during deployment)
@@ -33,48 +45,80 @@ data:
   #   - /riai/canvas/keycloak/realm
   #   - /riai/canvas/keycloak/backend_client_id
   # ==========================================================================
-  KEYCLOAK_URL: "${KEYCLOAK_URL}"
-  KEYCLOAK_REALM: "${KEYCLOAK_REALM}"
-  KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID}"
-  REDIRECT_URI: "${REDIRECT_URI}"
-  POST_LOGOUT_REDIRECT_URI: "${POST_LOGOUT_REDIRECT_URI}"
-
-  # ==========================================================================
-  # Database host (substituted from SSM during deployment)
-  # SSM path: /riai/aurora/cluster_endpoint
-  # ==========================================================================
-  DB_HOST: "${DB_HOST}"
-  DB_NAME: "${DB_NAME}"
+  KEYCLOAK_URL: '${KEYCLOAK_URL}'
+  KEYCLOAK_REALM: '${KEYCLOAK_REALM}'
+  KEYCLOAK_CLIENT_ID: '${KEYCLOAK_CLIENT_ID}'
+  KEYCLOAK_ADMIN_CLIENT_ID: '${KEYCLOAK_ADMIN_CLIENT_ID}'
+  REDIRECT_URI: '${REDIRECT_URI}'
+  POST_LOGOUT_REDIRECT_URI: '${POST_LOGOUT_REDIRECT_URI}'
 
   # ==========================================================================
   # Integration Hub
   # ==========================================================================
-  IH_URL: "${ENVIRONMENT_URL}/integration-hub"
-  IH_TENANT_ID: "${IH_TENANT_ID}"
+  IH_URL: '${IH_URL}'
+  IH_TENANT_ID: 'ihtenant1'
+  IH_API_KEY: 'riai-dev-key-2026-c9d5a3f7'
 
   # ==========================================================================
   # Enterprise Memory
   # ==========================================================================
-  EM_API_URL: "${ENVIRONMENT_URL}/enterprise-memory"
-  EM_TENANT_ID: "${EM_TENANT_ID}"
+  EM_API_URL: '${EM_API_URL}'
+  EM_TENANT_ID: 'emtenant1'
+  EM_API_KEY: 'riai-em-api-key'
 
   # ==========================================================================
   # MinIO (Object Storage)
   # ==========================================================================
-  MINIO_ENDPOINT: "${MINIO_ENDPOINT}"
-  MINIO_BUCKET_NAME: "${MINIO_BUCKET_NAME}"
+  MINIO_ENDPOINT: '${MINIO_ENDPOINT}'
+  MINIO_BUCKET_NAME: '${MINIO_BUCKET_NAME}'
+  MINIO_ROOT_USER: '${MINIO_ROOT_USER}'
+  MINIO_ROOT_PASSWORD: '${MINIO_ROOT_PASSWORD}'
+  MINIO_ACCESS_KEY: '${MINIO_ACCESS_KEY}'
+  MINIO_SECRET_KEY: '${MINIO_SECRET_KEY}'
+  MINIO_SECURE: 'false'
 
   # ==========================================================================
   # Tools settings - Application-specific, no infrastructure provisioning
   # These values should be configured per environment
   # ==========================================================================
-  TOOLS_REGION: "${TOOLS_REGION}"
-  TOOLS_SERVICE_URL: "${TOOLS_SERVICE_URL}"
-  TOOLS_NAME: "${TOOLS_NAME}"
-  TOOLS_TENANT_ID: "${TOOLS_TENANT_ID}"
-  TOOLS_CLASSIFICATION_CONTEXT: "${TOOLS_CLASSIFICATION_CONTEXT}"
-  TOOL_TEMPERATURE: "0.7"
-  TOOL_MAX_TOKENS: "4096"
-  TOOL_SYNTHESIS_MODEL: "${TOOL_SYNTHESIS_MODEL}"
-  TOOL_EXTRACT_MODEL: "${TOOL_EXTRACT_MODEL}"
-  TOOL_FALLBACK_MODEL: "${TOOL_FALLBACK_MODEL}"
+  TOOLS_REGION: '${TOOLS_REGION}'
+  TOOLS_SERVICE_URL: '${TOOLS_SERVICE_URL}'
+  TOOLS_NAME: '${TOOLS_NAME}'
+  TOOLS_TENANT_ID: '${TOOLS_TENANT_ID}'
+  TOOLS_CLASSIFICATION_CONTEXT: '${TOOLS_CLASSIFICATION_CONTEXT}'
+  TOOL_TEMPERATURE: '0.7'
+  TOOL_MAX_TOKENS: '4096'
+  TOOL_SYNTHESIS_MODEL: '${TOOL_SYNTHESIS_MODEL}'
+  TOOL_EXTRACT_MODEL: '${TOOL_EXTRACT_MODEL}'
+  TOOL_FALLBACK_MODEL: '${TOOL_FALLBACK_MODEL}'
+
+  # =========================
+  # Canvas LLM Layer
+  # =========================
+  # Backend selector: 'proxy' (default) or 'azure'
+  # - proxy: calls the LiteLLM proxy directly (same pattern as Integration Hub)
+  # - azure: calls Azure OpenAI directly via litellm
+  # Whichever is primary falls back to the other automatically on failure.
+  LLM_BACKEND: 'proxy'
+
+  # LiteLLM Proxy backend
+  LLM_PROXY_URL: '${LLM_PROXY_URL}'
+  LLM_PROXY_API_KEY: '${LLM_PROXY_API_KEY}'
+  LLM_MODEL_NAME: 'sonnet-4-5'
+  LLM_REQUEST_TIMEOUT: '60'
+
+  # Azure OpenAI backend (used when LLM_BACKEND=azure, or as automatic fallback)
+  AZURE_OPENAI_API_KEY: '${AZURE_OPENAI_API_KEY}'
+  AZURE_OPENAI_ENDPOINT: '${AZURE_OPENAI_ENDPOINT}'
+  AZURE_OPENAI_DEPLOYMENT: 'gpt-4o'
+  AZURE_OPENAI_API_VERSION: '2024-02-01'
+
+  # Marketplace settings
+  MARKETPLACE_SERVICE_URL: 'https://reinvention-marketplace.gvsmb.com/marketplacemcp/mcp'
+  # Marketplace access token generation settings
+  MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: 'https://reinvention-marketplace.gvsmb.com/auth/realms/devopsplatform/protocol/openid-connect/token'
+  MP_GRANT_TYPE: 'client_credentials'
+  MP_CLIENT_ID: 'devops'
+  MP_CLIENT_SECRET: 'ubih0JhNiX67OFBd6xP5xC8VEiSMFzOc'
+  #MP_CLIENT_ID: '${MP_CLIENT_ID}'
+  #MP_CLIENT_SECRET: '${MP_CLIENT_SECRET}'

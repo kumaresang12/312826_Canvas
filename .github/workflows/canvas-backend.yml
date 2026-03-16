@@ -12,7 +12,7 @@ on:
   #     - '!docs/**'
   #   tags:
   #     - 'v*'
-  
+
   # pull_request:
   #   branches:
   #     - dev
@@ -32,13 +32,13 @@ on:
           - devops15
           - dev01
         default: 'devops11'
-      
+
       deploy:
         description: 'Deploy to Kubernetes after build'
         required: false
         type: boolean
         default: false
-      
+
       dry-run:
         description: 'Dry-run deployment (preview only)'
         required: false
@@ -67,7 +67,6 @@ jobs:
     name: Build & Deploy
     uses: Accenture-NEU/312826_ci-cd/.github/workflows/py-k8s-build-deploy.yml@dev
     with:
-
       # Working directory where the application source code is located
       # Prefixed automatically to dockerfile, docker-context, and k8s-manifests-path
       working-directory: packages/canvas/backend
@@ -158,7 +157,7 @@ jobs:
       # SSM PARAMETER SUBSTITUTION
       # ─────────────────────────────────────────────────────────────────────────
       # SSM parameters to read from AWS Parameter Store and substitute in K8s manifests.
-      # 
+      #
       # How it works:
       #   1. The workflow reads each parameter from SSM using the path: /{environment}{ssm_path}
       #      For example, with environment=devops11 and path=/riai/keycloak/external_url,
@@ -178,28 +177,38 @@ jobs:
       ssm-parameters: |
         ENVIRONMENT_URL=/riai/environment/base_url
         KEYCLOAK_URL=/riai/canvas/keycloak/url
-        KEYCLOAK_REALM=/riai/canvas/keycloak/realm_name
-        KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
+        KEYCLOAK_REALM=/riai/canvas/keycloak/realm
+        KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
+        KEYCLOAK_ADMIN_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
+        KEYCLOAK_CLIENT_AUDIENCE=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_CLIENT_SECRET=/riai/canvas/keycloak/backend_client_secret
         REDIRECT_URI=/riai/canvas/external_url
         POST_LOGOUT_REDIRECT_URI=/riai/canvas/external_url
         DB_HOST=/riai/aurora/cluster_endpoint
         DB_NAME=/riai/aurora/database_name
         DB_USER=/riai/aurora/master_username
-        DB_PASSWORD=/riai/aurora/master_password
+        DB_PASSWORD=/riai/aurora/
+        DB_PORT=/riai/aurora/port
         MINIO_ENDPOINT=/riai/minio/console_endpoint
         MINIO_BUCKET_NAME=/riai/minio/s3_bucket
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
-        IH_TENANT_ID=/riai/integration-hub/tenant_id
-        EM_TENANT_ID=/riai/enterprise-memory/tenant_id
+        MINIO_ROOT_USER=/riai/minio/root_user
+        MINIO_ROOT_PASSWORD=/riai/minio/root_password
+        IH_URL=/riai/integration_hub/external_url
+        #IH_TENANT_ID=/riai/integration-hub/tenant_id
+        #EM_TENANT_ID=/riai/enterprise-memory/tenant_id
+        EM_API_URL=/riai/enterprise_memory/external_url
         TOOLS_REGION=/riai/tools/region
         TOOLS_SERVICE_URL=/riai/tools/service_url
+        LITELLM_API_KEY=/riai/litellm/master_key
+        LITELLM_DB_URL=/riai/litellm/host
+        LITELLM_PROXY_URL=/riai/litellm/external_url
 
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)
       # ssm-fail-on-missing: false
- 
+
       # Dry-run mode - preview deployment without making actual changes
       # Useful for validating manifests and seeing what would be deployed
       dry-run: ${{ inputs.dry-run }}
