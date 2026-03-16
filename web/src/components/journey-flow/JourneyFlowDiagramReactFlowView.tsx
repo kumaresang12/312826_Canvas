@@ -15,6 +15,7 @@ import {
 import { useMemo } from 'react';
 
 import { useStepProgress, useStrategyFlowStore } from '../../stores';
+import { img } from '../../utils/assets';
 import { strategyFlowToDiagramFlow } from '../../utils/journeyFlowToReactFlow';
 
 import DiagramPhaseNode from './DiagramPhaseNode';
@@ -24,16 +25,16 @@ import PhaseToStepEdge from './PhaseToStepEdge';
 
 import '@xyflow/react/dist/style.css';
 
-const JOURNEY_HEXAGON_ICON = '/images/journey-hexagon.svg';
-const JOURNEY_LOADER_BG = '/images/journey-loader-text.svg';
-const JOURNEY_PREVIEW_ICON = '/images/journey-preview.svg';
-const JOURNEY_ROUTE_ICON = '/images/journey-route.svg';
+const JOURNEY_HEXAGON_ICON = img('journey-hexagon.svg');
+const JOURNEY_LOADER_BG = img('journey-loader-text.svg');
+const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
+const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
 const TOPBAR_ACTIONS = [
-  { key: 'save', src: '/images/journey-save.svg', ariaLabel: 'Save' },
-  { key: 'users', src: '/images/journey-users.svg', ariaLabel: 'Users' },
-  { key: 'share', src: '/images/journey-share.svg', ariaLabel: 'Share' },
-  { key: 'download', src: '/images/journey-download.svg', ariaLabel: 'Download' },
+  { key: 'save', src: img('journey-save.svg'), ariaLabel: 'Save' },
+  { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
+  { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
+  { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
 ] as const;
 
 const nodeTypes: NodeTypes = {
