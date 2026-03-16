@@ -106,7 +106,7 @@ export function isProjectInitHiddenOnlyMessage(apiMessage: ChatSessionHistoryMes
 function fileNameFromDocumentPath(documentPath: string | undefined): string {
   if (!documentPath || !documentPath.trim()) return 'document';
   const segments = documentPath.trim().split('/').filter(Boolean);
-  return segments.length > 0 ? segments[segments.length - 1]! : 'document';
+  return segments.length > 0 ? segments[segments.length - 1] : 'document';
 }
 
 /**
@@ -129,9 +129,7 @@ export function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessag
         {
           fileName,
           uploading: false,
-          ...(bucketName && documentPath
-            ? { minioBucketName: bucketName, documentPath }
-            : {}),
+          ...(bucketName && documentPath ? { minioBucketName: bucketName, documentPath } : {}),
         },
       ],
       parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,

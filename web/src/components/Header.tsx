@@ -1,9 +1,9 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 
+import Logo from '../assets/reinventionLogo.svg';
 import { useTheme } from '../contexts/ThemeProvider';
 import { ROUTE_PATHS } from '../router/routes';
-import { img } from '../utils/assets';
 
 interface HeaderProps {
   isFixed?: boolean;
