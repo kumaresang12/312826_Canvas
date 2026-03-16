@@ -36,7 +36,7 @@ data:
   DB_PORT: '${DB_PORT}'
   DB_USER: '${DB_USER}'
   DB_PASSWORD: '${DB_PASSWORD}'
-  DB_SSLMODE: 'disabled'
+  DB_SSLMODE: 'disable'
 
   # ==========================================================================
   # Keycloak configuration (substituted from SSM during deployment)
@@ -70,7 +70,7 @@ data:
   # MinIO (Object Storage)
   # ==========================================================================
   MINIO_ENDPOINT: '${MINIO_ENDPOINT}'
-  MINIO_BUCKET_NAME: '${MINIO_BUCKET_NAME}'
+  MINIO_BUCKET_NAME: 'canvas-bucket'
   MINIO_ROOT_USER: '${MINIO_ROOT_USER}'
   MINIO_ROOT_PASSWORD: '${MINIO_ROOT_PASSWORD}'
   MINIO_ACCESS_KEY: '${MINIO_ACCESS_KEY}'

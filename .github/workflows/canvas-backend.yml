@@ -187,10 +187,10 @@ jobs:
         DB_HOST=/riai/aurora/cluster_endpoint
         DB_NAME=/riai/aurora/database_name
         DB_USER=/riai/aurora/master_username
-        DB_PASSWORD=/riai/aurora/
+        DB_PASSWORD=/riai/aurora/master_password
         DB_PORT=/riai/aurora/port
         MINIO_ENDPOINT=/riai/minio/console_endpoint
-        MINIO_BUCKET_NAME=/riai/minio/s3_bucket
+        #MINIO_BUCKET_NAME=/riai/minio/s3_bucket
         MINIO_ACCESS_KEY=/riai/minio/access_key
         MINIO_SECRET_KEY=/riai/minio/secret_key
         MINIO_ROOT_USER=/riai/minio/root_user
