@@ -199,6 +199,58 @@ def list_keycloak_users(
     ]
 
 
+def get_user_roles_from_admin_api(user_id: str) -> set[str]:
+    """Fetch a user's effective roles from Keycloak Admin API.
+
+    Returns a normalised set of lowercase role names drawn from:
+    - realm-level role mappings
+    - every client's role mappings
+
+    This is used as a fallback when the access token does not contain role
+    claims (e.g. when the Keycloak client has no role-mapper configured).
+    """
+    try:
+        admin_token = _get_cached_admin_token()
+    except KeycloakAdminError:
+        logger.warning("Could not obtain admin token for role lookup of user %s", user_id)
+        return set()
+
+    verify_ssl = getattr(settings, "keycloak_verify_ssl", True)
+    headers = {"Authorization": f"Bearer {admin_token}"}
+    roles: set[str] = set()
+
+    # Use the combined role-mappings endpoint which returns both realm and client roles.
+    # Response structure:
+    #   { "realmMappings": [...], "clientMappings": { "<clientId>": { "mappings": [...] } } }
+    mappings_url = f"{KEYCLOAK_URL}/admin/realms/{REALM}/users/{user_id}/role-mappings"
+    try:
+        resp = requests.get(mappings_url, headers=headers, timeout=10, verify=verify_ssl)
+        if resp.status_code == 200:
+            data = resp.json()
+
+            # Realm roles
+            for role in data.get("realmMappings") or []:
+                name = role.get("name", "")
+                if name and not name.startswith("default-roles"):
+                    roles.add(name.strip().lower())
+
+            # Client roles (each client entry has a "mappings" list)
+            for _client_id, client_data in (data.get("clientMappings") or {}).items():
+                for role in (client_data.get("mappings") or []):
+                    name = role.get("name", "")
+                    if name:
+                        roles.add(name.strip().lower())
+        else:
+            logger.warning(
+                "Role-mappings API returned %s for user %s", resp.status_code, user_id
+            )
+    except Exception as exc:
+        logger.warning("Failed to fetch role mappings for user %s: %s", user_id, exc)
+
+    logger.info("Admin API roles for user %s: %s", user_id, roles)
+    return roles
+
+
 def list_all_keycloak_users() -> list[ProjectUserDropdownResponse]:
     admin_token = _get_cached_admin_token()
     page_size = 500

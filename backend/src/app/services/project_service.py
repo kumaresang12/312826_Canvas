@@ -322,6 +322,7 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                   AND p.deleted_at IS NULL
                   AND (
                       lcs.chat_id IS NOT NULL
+                      OR p.user_id = %s
                       OR EXISTS (
                           SELECT 1
                           FROM jsonb_array_elements(COALESCE(p.team_members, '[]'::jsonb)) tm
@@ -337,7 +338,7 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                   )
                 ORDER BY p.created_at DESC
                 """,
-                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id),
+                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id, user_id),
             )
             rows = cur.fetchall()
 
@@ -629,6 +630,37 @@ def create_project(
 
             session.add(project)
             session.flush()
+
+            # If an existing chat_session was passed in, ensure the chat_session record
+            # points back to the newly created project. Without this link, project
+            # queries that look up chat sessions by project_id won't find the relation
+            # and the project may not appear in user-scoped lists.
+            if chat_session_id and existing_chat_session:
+                try:
+                    statement = select(ChatSession).where(ChatSession.chat_id == chat_session_id)
+                    existing_cs = session.exec(statement).first()
+                    if existing_cs:
+                        # Only set if not already linked to a project
+                        if getattr(existing_cs, "project_id", None) is None:
+                            existing_cs.project_id = project.project_id
+                            session.add(existing_cs)
+                            logger.info(
+                                "Linked existing chat_session %s to project %s",
+                                chat_session_id,
+                                project.project_id,
+                            )
+                        elif str(existing_cs.project_id) != str(project.project_id):
+                            logger.warning(
+                                "chat_session %s already linked to different project %s",
+                                chat_session_id,
+                                existing_cs.project_id,
+                            )
+                except Exception:
+                    logger.exception(
+                        "Failed to link existing chat_session %s to project %s",
+                        chat_session_id,
+                        project.project_id,
+                    )
 
             if user_id and (chat_session_id is None or should_create_chat_session):
                 generated_chat_session = ChatSession(
