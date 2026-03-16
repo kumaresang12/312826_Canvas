@@ -189,6 +189,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       attachments: [],
       project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
       project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
+      files: contextData.attachments ?? [],
     })
       .then((res) => {
         // Add project optimistically for immediate UI update

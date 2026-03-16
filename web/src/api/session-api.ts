@@ -27,8 +27,11 @@ export interface CreateProjectResponse {
 }
 
 /**
- * Create a new project
+ * Create a new project (simple form-data call).
  * POST /v1/projects/create
+ *
+ * The backend endpoint accepts multipart/form-data with Form(...) fields,
+ * so we build a FormData payload instead of JSON.
  */
 export function useCreateProject() {
   const { user } = useAuth();
@@ -39,14 +42,22 @@ export function useCreateProject() {
       throw new Error('User not authenticated');
     }
 
+    const formData = new FormData();
+    if (body) {
+      for (const [key, value] of Object.entries(body)) {
+        if (value !== null && value !== undefined && value !== '') {
+          formData.append(key, typeof value === 'string' ? value : JSON.stringify(value));
+        }
+      }
+    }
+
     const requestInit: RequestInit = {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json',
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify(body ?? {}),
+      body: formData,
     };
 
     const response = await fetch(`${API_BASE_URL}/v1/projects/create`, requestInit);
@@ -69,6 +80,22 @@ export function useCreateProject() {
 
 // ── List user projects ────────────────────────────────────────────────
 
+/** Team member object returned by the backend. */
+export interface ProjectTeamMemberItem {
+  id: string;
+  first_name: string;
+  last_name: string;
+  role: string;
+}
+
+/** Attachment object returned by the backend. */
+export interface ProjectAttachmentItem {
+  filename: string;
+  size?: number | null;
+  uploaded_at?: string | null;
+  last_modified?: number | null;
+}
+
 /** Single item returned by GET /v1/projects/ */
 export interface ListProjectItem {
   project_id: string;
@@ -79,12 +106,12 @@ export interface ListProjectItem {
   project_name: string;
   services_in_scope?: string | null;
   client?: string | null;
-  industry?: string | null;
-  team_members?: string[];
-  models?: string | null;
+  industry?: string[] | null;
+  team_members?: ProjectTeamMemberItem[];
+  models?: string[] | null;
   agent_selection_policy?: string | null;
   description?: string | null;
-  attachments?: unknown[];
+  attachments?: ProjectAttachmentItem[];
   purpose?: string | null;
   classification?: string | null;
   project_start_date?: string | null;
@@ -159,6 +186,8 @@ export interface CreateProjectCreateRequest {
   attachments: ProjectAttachmentRequest[];
   project_start_date: string | null;
   project_end_date: string | null;
+  /** Actual File objects to upload to the backend (multipart). */
+  files?: File[];
 }
 
 export interface CreateProjectCreateResponse {
@@ -207,6 +236,13 @@ export function useCreateProjectCreate() {
       }
       if (body.project_end_date) {
         formData.append('project_end_date', body.project_end_date);
+      }
+
+      // Append actual file uploads if provided
+      if (body.files && body.files.length > 0) {
+        for (const file of body.files) {
+          formData.append('files', file, file.name);
+        }
       }
 
       const requestInit: RequestInit = {
@@ -723,7 +759,27 @@ export function usePostCustomChatMessage() {
 
 export interface GetProjectResponse {
   project_id: string;
+  tenant_id?: string;
   chat_session_id: string | null;
+  chat_session_ids?: string[];
+  journey_id?: string | null;
+  project_name?: string;
+  client?: string | null;
+  industry?: string[] | null;
+  team_members?: ProjectTeamMemberItem[];
+  models?: string[] | null;
+  agent_selection_policy?: string | null;
+  description?: string | null;
+  attachments?: ProjectAttachmentItem[];
+  purpose?: string | null;
+  classification?: string | null;
+  project_start_date?: string | null;
+  project_end_date?: string | null;
+  status?: string | null;
+  current_version?: number;
+  created_at?: string;
+  updated_at?: string | null;
+  deleted_at?: string | null;
 }
 
 /**
