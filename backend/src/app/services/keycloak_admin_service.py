@@ -31,14 +31,10 @@ class KeycloakAdminError(Exception):
 
 
 def _response_error_context(response: requests.Response | None) -> str:
+    """Return a client-safe error context string containing only the HTTP status code."""
     if response is None:
         return ""
-
-    text = (response.text or "").strip()
-    if len(text) > 300:
-        text = f"{text[:300]}..."
-
-    return f" (status={response.status_code}, body={text})" if text else f" (status={response.status_code})"
+    return f" (status={response.status_code})"
 
 
 def _request_admin_token() -> tuple[str, int]:
@@ -68,11 +64,20 @@ def _request_admin_token() -> tuple[str, int]:
         response = requests.post(token_url, data=payload, timeout=15, verify=verify_ssl)
         response.raise_for_status()
     except requests.HTTPError as e:
-        logger.error("Failed to fetch Keycloak admin token: %s", e)
-        raise KeycloakAdminError(
-            "Unable to authenticate with Keycloak admin API"
-            + _response_error_context(getattr(e, "response", None))
-        ) from e
+        resp = getattr(e, "response", None)
+        if resp is not None:
+            body_text = (resp.text or "").strip()
+            body_text = body_text.replace("\r", " ").replace("\n", " ")
+            if len(body_text) > 300:
+                body_text = f"{body_text[:300]}..."
+            logger.error(
+                "Failed to fetch Keycloak admin token: status=%s, body=%s",
+                resp.status_code,
+                body_text,
+            )
+        else:
+            logger.error("Failed to fetch Keycloak admin token: %s", e)
+        raise KeycloakAdminError("Unable to authenticate with Keycloak admin API") from e
     except requests.RequestException as e:
         logger.error("Failed to fetch Keycloak admin token: %s", e)
         raise KeycloakAdminError("Unable to authenticate with Keycloak admin API") from e
@@ -130,17 +135,34 @@ def _fetch_keycloak_users_page(
         if response.status_code in (401, 403):
             _TOKEN_CACHE["access_token"] = None
             _TOKEN_CACHE["expires_at"] = 0
+            body_text = (response.text or "").strip()
+            body_text = body_text.replace("\r", " ").replace("\n", " ")
+            if len(body_text) > 300:
+                body_text = f"{body_text[:300]}..."
+            logger.error(
+                "Keycloak admin API denied access: status=%s, body=%s",
+                response.status_code,
+                body_text,
+            )
             raise KeycloakAdminError(
                 "Keycloak admin API denied access. Ensure service account has realm-management view-users/query-users permissions."
-                + _response_error_context(response)
             )
         response.raise_for_status()
     except requests.HTTPError as e:
-        logger.error("Failed to fetch users from Keycloak admin API: %s", e)
-        raise KeycloakAdminError(
-            "Unable to fetch users from Keycloak"
-            + _response_error_context(getattr(e, "response", None))
-        ) from e
+        resp = getattr(e, "response", None)
+        if resp is not None:
+            body_text = (resp.text or "").strip()
+            body_text = body_text.replace("\r", " ").replace("\n", " ")
+            if len(body_text) > 300:
+                body_text = f"{body_text[:300]}..."
+            logger.error(
+                "Failed to fetch users from Keycloak admin API: status=%s, body=%s",
+                resp.status_code,
+                body_text,
+            )
+        else:
+            logger.error("Failed to fetch users from Keycloak admin API: %s", e)
+        raise KeycloakAdminError("Unable to fetch users from Keycloak") from e
     except requests.RequestException as e:
         logger.error("Failed to fetch users from Keycloak admin API: %s", e)
         raise KeycloakAdminError("Unable to fetch users from Keycloak") from e

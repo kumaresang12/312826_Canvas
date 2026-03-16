@@ -21,7 +21,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.exceptions import NotFoundError, ValidationError
 from app.core.config import settings
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user, require_any_role
 from app.models.project import (
     ProjectAgentSelectionPolicyDropdownResponse,
     ProjectClientDropdownResponse,
@@ -535,7 +535,7 @@ async def get_keycloak_users(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
-        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+        _tenant_id, _user_id = require_any_role(credentials, {"admin", "manager"})
 
         return await run_in_threadpool(list_all_keycloak_users)
     except KeycloakAdminError as e:
