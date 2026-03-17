@@ -155,9 +155,7 @@ function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): Cha
         {
           fileName,
           uploading: false,
-          ...(bucketName && documentPath
-            ? { minioBucketName: bucketName, documentPath }
-            : {}),
+          ...(bucketName && documentPath ? { minioBucketName: bucketName, documentPath } : {}),
         },
       ],
       parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,

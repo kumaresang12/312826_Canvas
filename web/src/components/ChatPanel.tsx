@@ -77,8 +77,7 @@ const FileBubbleWithDownload: React.FC<{
   const hasAutoDownloadedRef = React.useRef(false);
 
   const hasDirectDownload = Boolean(f.downloadUrl);
-  const hasMinioDownload =
-    Boolean(f.minioBucketName && f.documentPath && chatSessionId);
+  const hasMinioDownload = Boolean(f.minioBucketName && f.documentPath && chatSessionId);
 
   const runMinioDownload = useCallback(async () => {
     if (!chatSessionId || !f.minioBucketName || !f.documentPath) return;
@@ -96,7 +95,14 @@ const FileBubbleWithDownload: React.FC<{
     } finally {
       setDownloading(false);
     }
-  }, [chatSessionId, projectId, f.minioBucketName, f.documentPath, f.fileName, getPresignedArtifactUrl]);
+  }, [
+    chatSessionId,
+    projectId,
+    f.minioBucketName,
+    f.documentPath,
+    f.fileName,
+    getPresignedArtifactUrl,
+  ]);
 
   const handleMinioDownload = useCallback(() => {
     void runMinioDownload();
@@ -111,14 +117,7 @@ const FileBubbleWithDownload: React.FC<{
 
   return (
     <div className="fileBubble" key={`${f.fileName}`}>
-      <img
-        className="fileBubble__icon"
-        src={fileIcon}
-        alt=""
-        width={24}
-        height={24}
-        aria-hidden
-      />
+      <img className="fileBubble__icon" src={fileIcon} alt="" width={24} height={24} aria-hidden />
       <div className="fileBubble__meta">
         <span className="fileBubble__name">{f.fileName}</span>
         {f.uploading ? (
@@ -139,19 +138,13 @@ const FileBubbleWithDownload: React.FC<{
             if (f.downloadUrl) {
               try {
                 await forceDownloadFromUrl(f.downloadUrl, f.fileName);
-              } catch (err) {
+              } catch {
                 window.open(f.downloadUrl, '_blank', 'noopener,noreferrer');
               }
             }
           }}
         >
-          <img
-            src={downloadIcon}
-            alt=""
-            width={18}
-            height={18}
-            aria-hidden
-          />
+          <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
         </button>
       )}
       {hasMinioDownload && !hasDirectDownload && (
@@ -166,22 +159,9 @@ const FileBubbleWithDownload: React.FC<{
           }}
         >
           {downloading ? (
-            <img
-              src={loaderIcon}
-              alt=""
-              width={18}
-              height={18}
-              aria-hidden
-              className="spin"
-            />
+            <img src={loaderIcon} alt="" width={18} height={18} aria-hidden className="spin" />
           ) : (
-            <img
-              src={downloadIcon}
-              alt=""
-              width={18}
-              height={18}
-              aria-hidden
-            />
+            <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
           )}
         </button>
       )}
