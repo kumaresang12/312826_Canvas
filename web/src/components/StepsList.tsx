@@ -1,12 +1,21 @@
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useUpdateJourneyDraft } from '../api/session-api';
 import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { useProjects } from '../contexts/ProjectsContext';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
-import { useRightPanel, useStrategyFlowStore } from '../stores';
-import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
+import {
+  useCanvasSessionStore,
+  useDraftStreamStore,
+  useRightPanel,
+  useStrategyFlowStore,
+} from '../stores';
+import type {
+  StrategyFlowDocument,
+  StrategyFlowStep,
+} from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import AgentMarketplaceGrid from './AgentMarketplaceGrid';
@@ -43,6 +52,10 @@ const StepsList: FC<StepsListProps> = ({
   const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
   const { hasCreatedProject } = useProjects();
+  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const updateJourneyDraft = useUpdateJourneyDraft();
+  const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
+  const [isSaving, setIsSaving] = useState(false);
   const postCustomMessage = usePostCustomMessage();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
   const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
@@ -198,7 +211,7 @@ const StepsList: FC<StepsListProps> = ({
     }
   };
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     const stepId = step?.id;
     if (!stepId) return;
 
@@ -208,23 +221,37 @@ const StepsList: FC<StepsListProps> = ({
     const assignedAgentName = resolvedAgent?.name?.trim();
     const stepName = (overviewFormData.stepName || getStepDisplayTitle(step)).trim();
 
-    updateDocument((prev) => ({
-      ...prev,
-      steps: prev.steps.map((s) =>
-        s.id === stepId
-          ? {
-              ...s,
-              title: overviewFormData.stepName,
-              description: overviewFormData.description,
-              stepType: overviewFormData.stepType,
-              mapStepId: overviewFormData.mappedStepId,
-              users: stepUsers ?? [],
-              agent: resolvedAgent,
-              status: nextStatus,
-            }
-          : s
-      ),
-    }));
+    // Manually added steps (+ Add Step / Add Sub-Step) must send mapStepId: null.
+    // Use form value only for steps that originally had a mapStepId from API/LLM.
+    const isManuallyAddedStep =
+      step.mapStepId === null || step.mapStepId === undefined;
+    const resolvedMapStepId = isManuallyAddedStep
+      ? null
+      : (overviewFormData.mappedStepId ?? step.mapStepId ?? null);
+
+    const nextDoc = storeDocument
+      ? {
+          ...storeDocument,
+          steps: storeDocument.steps.map((s) =>
+            s.id === stepId
+              ? {
+                  ...s,
+                  title: overviewFormData.stepName,
+                  description: overviewFormData.description,
+                  stepType: overviewFormData.stepType,
+                  mapStepId: resolvedMapStepId,
+                  users: stepUsers ?? [],
+                  agent: resolvedAgent,
+                  status: nextStatus,
+                }
+              : s
+          ),
+        }
+      : null;
+
+    if (nextDoc) {
+      updateDocument(() => nextDoc as StrategyFlowDocument);
+    }
 
     if (hasPendingAgentSelection && assignedAgentName && stepName) {
       window.dispatchEvent(
@@ -241,6 +268,22 @@ const StepsList: FC<StepsListProps> = ({
       void postCustomMessage(customMessage, { addToChat: false });
     }
 
+    if (journeyId && nextDoc) {
+      setIsSaving(true);
+      try {
+        await updateJourneyDraft(
+          journeyId,
+          nextDoc as Record<string, unknown>,
+          undefined,
+          draftStreamHandlers ?? undefined
+        );
+      } catch (err) {
+        console.warn('[StepsList] Failed to save journey draft:', err);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+
     setContentProps?.(undefined);
   }, [
     step?.id,
@@ -248,8 +291,12 @@ const StepsList: FC<StepsListProps> = ({
     overviewFormData,
     stepUsers,
     pendingMappedAgent,
+    storeDocument,
+    journeyId,
+    draftStreamHandlers,
     chatSessionId,
     updateDocument,
+    updateJourneyDraft,
     setContentProps,
     postCustomMessage,
   ]);
@@ -324,10 +371,11 @@ const StepsList: FC<StepsListProps> = ({
           {!collapsed && (
             <button
               type="button"
-              onClick={handleSave}
-              className="h-[var(--size-control-md)] px-[var(--spacing-lg)] py-[var(--spacing-sm)] rounded-md bg-[var(--color-bg-elevated)] border border-[var(--color-primary)] flex items-center justify-center text-[color:var(--color-primary)] font-medium text-[length:var(--font-size-body-sm)] leading-normal transition-colors hover:bg-[var(--color-bg-hover-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[var(--color-primary)]"
+              onClick={() => void handleSave()}
+              disabled={isSaving}
+              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px] disabled:opacity-70 disabled:cursor-not-allowed"
             >
-              Save
+              {isSaving ? 'Saving...' : 'Save'}
             </button>
           )}
 

@@ -8,6 +8,8 @@ import { CustomMessageProvider } from '../contexts/CustomMessageContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
+import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+import { useDraftStreamStore } from '../stores/useDraftStreamStore';
 import { useStrategyFlowChannel, useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { useCanvasRuntimeStore } from '../stores/useCanvasRuntimeStore';
 import { useChatSessionRuntimeStore } from '../stores/useChatSessionRuntimeStore';
@@ -166,6 +168,8 @@ function useEmitStrategyFlowFromChat(
       if (isJourneyEventPayload(journeyEvent) && journeyEvent.journeyId) {
         if (lastEmittedJourneyEventIdRef.current === msg.id) break;
         lastEmittedJourneyEventIdRef.current = msg.id;
+        // Sync journeyId so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+        useCanvasSessionStore.getState().setJourneyId(journeyEvent.journeyId);
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
@@ -364,6 +368,26 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const addUserMessageOnly = activeWorkerActions?.addUserMessageOnly;
   const addAssistantMessageOnly = activeWorkerActions?.addAssistantMessageOnly;
 
+  // Wire draft PUT stream handlers so add/delete step can show stream in chat panel
+  useEffect(() => {
+    if (
+      processSSEMessage &&
+      startUploadStream &&
+      clearUploadStreaming &&
+      failUploadStream
+    ) {
+      useDraftStreamStore.getState().wireDraftStream({
+        processSSEMessage,
+        startUploadStream,
+        clearUploadStreaming,
+        failUploadStream,
+      });
+      return () => useDraftStreamStore.getState().wireDraftStream(null);
+    }
+    useDraftStreamStore.getState().wireDraftStream(null);
+    return undefined;
+  }, [processSSEMessage, startUploadStream, clearUploadStreaming, failUploadStream]);
+
   useEffect(() => {
     if (!currentChatIDState) return;
     ensureTabContent(currentChatIDState);
@@ -558,6 +582,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         return;
       }
       try {
+        useCanvasSessionStore.getState().setJourneyId(normalized.journeyId);
         const doc = await getJourneyDetails(normalized.journeyId, session?.projectId);
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {
@@ -665,7 +690,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       const addToChat = options?.addToChat !== false;
       try {
         await postCustomChatMessage(chatId, trimmed);
-        if (addToChat) addUserMessageOnly(trimmed);
+        if (addToChat) addUserMessageOnly?.(trimmed);
       } catch (err) {
         console.warn('[AppShell] Failed to post custom chat message:', err);
       }

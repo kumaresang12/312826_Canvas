@@ -16,6 +16,9 @@ export type { StepProgressStore } from './stepProgressStore';
 export { useCanvasSessionStore } from './canvasSessionStore';
 export type { CanvasSessionStore } from './canvasSessionStore';
 
+export { useDraftStreamStore } from './useDraftStreamStore';
+export type { DraftStreamStore } from './useDraftStreamStore';
+
 export { useTabMetadataStore } from './useTabMetadataStore';
 export type { TabMetadataStore } from './useTabMetadataStore';
 
