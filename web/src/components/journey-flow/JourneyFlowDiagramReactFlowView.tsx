@@ -16,6 +16,7 @@ import { useCallback, useMemo, useState } from 'react';
 
 import {
   useCanvasSessionStore,
+  useDraftStreamStore,
   useRightPanelStore,
   useStepProgress,
   useStrategyFlowStore,
@@ -64,6 +65,8 @@ export interface JourneyFlowDiagramReactFlowViewProps {
   onTogglePreview?: (toPreview: boolean) => void;
   onShare?: () => void;
   onOpenProjectConfig?: () => void;
+  /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
+  enableAddPhase?: boolean;
 }
 
 function DiagramFlowInner({
@@ -191,17 +194,23 @@ interface AddPhasePopoverState {
   anchorEl: HTMLElement;
 }
 
+const DEFAULT_ENABLE_ADD_PHASE =
+  import.meta.env.VITE_ENABLE_ADD_PHASE === undefined ||
+  import.meta.env.VITE_ENABLE_ADD_PHASE === 'true';
+
 function JourneyFlowDiagramReactFlowView({
   journeyRunStarted,
   isPreviewSelected,
   onTogglePreview,
   onShare,
   onOpenProjectConfig,
+  enableAddPhase = DEFAULT_ENABLE_ADD_PHASE,
 }: JourneyFlowDiagramReactFlowViewProps) {
   const { document: doc, updateDocument, collapsedStepIds, toggleStepCollapsed } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const updateJourneyDraft = useUpdateJourneyDraft();
+  const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const [addStepPopover, setAddStepPopover] = useState<AddStepPopoverState | null>(null);
   const [addPhasePopover, setAddPhasePopover] = useState<AddPhasePopoverState | null>(null);
   const completedStepKeys = useMemo(() => new Set(completedSteps), [completedSteps]);
@@ -225,13 +234,18 @@ function JourneyFlowDiagramReactFlowView({
       }
       if (journeyId && nextDoc) {
         try {
-          await updateJourneyDraft(journeyId, nextDoc as Record<string, unknown>);
+          await updateJourneyDraft(
+            journeyId,
+            nextDoc as Record<string, unknown>,
+            undefined,
+            draftStreamHandlers ?? undefined
+          );
         } catch (err) {
           console.warn('[JourneyFlowDiagram] Failed to save journey draft after delete:', err);
         }
       }
     },
-    [journeyId, updateDocument, updateJourneyDraft]
+    [journeyId, draftStreamHandlers, updateDocument, updateJourneyDraft]
   );
 
   const handleRequestAddPhase = useCallback(
@@ -260,13 +274,18 @@ function JourneyFlowDiagramReactFlowView({
       setAddPhasePopover(null);
       if (journeyId && nextDoc) {
         try {
-          await updateJourneyDraft(journeyId, nextDoc as Record<string, unknown>);
+          await updateJourneyDraft(
+            journeyId,
+            nextDoc as Record<string, unknown>,
+            undefined,
+            draftStreamHandlers ?? undefined
+          );
         } catch (err) {
           console.warn('[JourneyFlowDiagram] Failed to save journey draft after add phase:', err);
         }
       }
     },
-    [addPhasePopover, journeyId, updateDocument, updateJourneyDraft]
+    [addPhasePopover, journeyId, draftStreamHandlers, updateDocument, updateJourneyDraft]
   );
 
   const handleRequestAddStep = useCallback(
@@ -339,13 +358,21 @@ function JourneyFlowDiagramReactFlowView({
           ),
         };
         try {
-          await updateJourneyDraft(journeyId, apiPayload);
+          await updateJourneyDraft(journeyId, apiPayload, undefined, draftStreamHandlers ?? undefined);
         } catch (err) {
           console.warn('[JourneyFlowDiagram] Failed to save journey draft after add step:', err);
         }
       }
     },
-    [addStepPopover, journeyId, updateDocument, updateJourneyDraft, collapsedStepIds, toggleStepCollapsed]
+    [
+      addStepPopover,
+      journeyId,
+      draftStreamHandlers,
+      updateDocument,
+      updateJourneyDraft,
+      collapsedStepIds,
+      toggleStepCollapsed,
+    ]
   );
 
   const { nodes, edges } = useMemo(() => {
@@ -354,6 +381,7 @@ function JourneyFlowDiagramReactFlowView({
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
       collapsedStepIds,
+      enableAddPhase,
     });
     const nodesWithCallbacks = result.nodes.map((node) => {
       if (node.type === 'diagramStep' && node.data) {
@@ -379,7 +407,7 @@ function JourneyFlowDiagramReactFlowView({
       return node;
     });
     return { nodes: nodesWithCallbacks, edges: result.edges };
-  }, [doc, completedStepKeys, currentStartedStepKey, collapsedStepIds, handleRequestAddStep, handleRequestAddPhase, handleRequestDeleteStep, handleToggleSubstepsCollapse]);
+  }, [doc, completedStepKeys, currentStartedStepKey, collapsedStepIds, enableAddPhase, handleRequestAddStep, handleRequestAddPhase, handleRequestDeleteStep, handleToggleSubstepsCollapse]);
 
   if (doc === null) {
     return (

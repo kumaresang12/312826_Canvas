@@ -30,6 +30,7 @@ function GitBranchIcon({ className }: { className?: string }) {
 const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
   const d = data as DiagramPhaseNodeData;
   const label = d.phaseName ?? d.title ?? '';
+  const enableAddPhase = d.enableAddPhase !== false;
   const [isHovered, setIsHovered] = useState(false);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -66,8 +67,8 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
   return (
     <div
       className="journey-flow-diagram__phase-node-wrapper"
-      onMouseEnter={showAddPhase}
-      onMouseLeave={scheduleHideAddPhase}
+      onMouseEnter={enableAddPhase ? showAddPhase : undefined}
+      onMouseLeave={enableAddPhase ? scheduleHideAddPhase : undefined}
     >
       <div className="journey-flow-diagram__phase-node-rf">
         <Handle type="target" position={Position.Top} id="top" />
@@ -76,7 +77,7 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
         <GitBranchIcon className="journey-flow-diagram__phase-icon" />
         <span title={label || undefined}>{label}</span>
       </div>
-      {isHovered && (
+      {enableAddPhase && isHovered && (
         <button
           type="button"
           className="journey-flow-diagram__add-phase-link nodrag"

@@ -173,6 +173,8 @@ export interface StrategyFlowToReactFlowOptions {
   startedStepKey?: string | null;
   /** Step IDs whose sub-steps are collapsed in the diagram (sub-steps and their edges are hidden). */
   collapsedStepIds?: Set<string>;
+  /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
+  enableAddPhase?: boolean;
 }
 
 /** Default accent colors for phases when API/document does not provide one (used for dot and column background tint). */
@@ -434,6 +436,8 @@ export function getStepYForDiagram(
 
 export type DiagramPhaseNodeData = StrategyFlowPhase & {
   type: 'diagramPhase';
+  /** When false, hides the "+ Add Phase" on-hover link. Default true. */
+  enableAddPhase?: boolean;
 } & Record<string, unknown>;
 export type DiagramStepNodeData = StrategyFlowStep & {
   type: 'diagramStep';
@@ -501,11 +505,12 @@ export function strategyFlowToDiagramFlow(
   sortedPhases.forEach((phase, phaseIndex) => {
     const steps = stepsByPhase.get(phase.id) ?? [];
 
+    const enableAddPhase = options?.enableAddPhase ?? true;
     nodes.push({
       id: phase.id,
       type: 'diagramPhase',
       position: { x: 0, y: phaseY },
-      data: { ...phase, type: 'diagramPhase' } as DiagramPhaseNodeData,
+      data: { ...phase, type: 'diagramPhase', enableAddPhase } as DiagramPhaseNodeData,
       style: { width: DIAGRAM_PHASE_WIDTH, height: DIAGRAM_PHASE_HEIGHT },
       measured: { width: DIAGRAM_PHASE_WIDTH, height: DIAGRAM_PHASE_HEIGHT },
       draggable: false,

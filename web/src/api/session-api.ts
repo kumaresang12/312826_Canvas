@@ -5,7 +5,9 @@
 
 import { useCallback } from 'react';
 
+import type { SSEMessage } from '../hooks/useSSE';
 import { getAccessToken } from '../auth/authUtils';
+import { useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { useAuth } from '../auth/hooks/useAuth';
 import {
   isJourneyDetailsListResponse,
@@ -1157,21 +1159,88 @@ export interface UpdateJourneyDraftRequest {
   flow_metadata?: Record<string, unknown>;
 }
 
-/** Response shape from PUT /v1/journeys/{journey_id}/draft (same as GET) */
+/** Response shape from PUT /v1/journeys/{journey_id}/draft when returning JSON (legacy). */
 export type UpdateJourneyDraftResponse = JourneyDraftApiResponse;
+
+/** Options for draft update when consuming stream response. */
+export interface UpdateJourneyDraftStreamHandlers {
+  processSSEMessage: (event: SSEMessage) => void;
+  startUploadStream: () => void;
+  clearUploadStreaming: () => void;
+  failUploadStream: () => void;
+}
+
+async function consumeDraftPutStream(
+  response: Response,
+  handlers: UpdateJourneyDraftStreamHandlers
+): Promise<void> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    handlers.clearUploadStreaming();
+    return;
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let didFail = false;
+
+  handlers.startUploadStream();
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+
+      for (const line of lines) {
+        if (!line.trim() || !line.startsWith('data: ')) continue;
+        if (line.trim() === 'data: [DONE]') break;
+
+        try {
+          const jsonStr = line.slice(6);
+          const data = JSON.parse(jsonStr) as SSEMessage;
+
+          if (data.type === 'stream_end' || (data as { type: string }).type === 'strem_end') break;
+          if (data.type === 'error') {
+            didFail = true;
+            handlers.failUploadStream();
+            return;
+          }
+
+          handlers.processSSEMessage(data);
+        } catch {
+          // skip parse errors
+        }
+      }
+    }
+  } catch {
+    didFail = true;
+    handlers.failUploadStream();
+    return;
+  } finally {
+    if (!didFail) handlers.clearUploadStreaming();
+  }
+}
 
 /**
  * Update journey draft via PUT /v1/journeys/{journey_id}/draft.
- * Use when saving step configuration changes from the canvas.
+ * Backend returns text/event-stream; stream is fed to chat panel when handlers are provided.
+ * After PUT succeeds, calls GET /draft and updates the strategy flow store with the server response.
  */
 export function useUpdateJourneyDraft() {
   const { user } = useAuth();
+  const getJourneyDraft = useGetJourneyDraft();
+  const setDocument = useStrategyFlowStore((s) => s.setDocument);
 
   return async (
     journeyId: string,
     flowJson: Record<string, unknown>,
-    flowMetadata?: Record<string, unknown>
-  ): Promise<UpdateJourneyDraftResponse> => {
+    flowMetadata?: Record<string, unknown>,
+    streamHandlers?: UpdateJourneyDraftStreamHandlers
+  ): Promise<void> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error('User not authenticated');
@@ -1188,7 +1257,7 @@ export function useUpdateJourneyDraft() {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',
-          Accept: 'application/json',
+          Accept: 'text/event-stream',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(body),
@@ -1203,10 +1272,34 @@ export function useUpdateJourneyDraft() {
       } catch {
         errorMessage = response.statusText || errorMessage;
       }
+      if (streamHandlers) streamHandlers.failUploadStream();
       throw new Error(errorMessage);
     }
 
-    return response.json();
+    const contentType = response.headers.get('content-type') ?? '';
+    const isStream =
+      contentType.includes('text/event-stream') || contentType.includes('application/stream');
+
+    if (isStream && streamHandlers) {
+      await consumeDraftPutStream(response, streamHandlers);
+    } else if (isStream && !streamHandlers) {
+      // Drain stream when no handlers to close connection
+      const reader = response.body?.getReader();
+      if (reader) {
+        while (true) {
+          const { done } = await reader.read();
+          if (done) break;
+        }
+      }
+    }
+
+    // Refetch draft from server and update store (e.g. for newly assigned step IDs)
+    try {
+      const doc = await getJourneyDraft(journeyId);
+      setDocument(doc);
+    } catch (err) {
+      console.warn('[useUpdateJourneyDraft] Failed to refetch draft after PUT:', err);
+    }
   };
 }
 

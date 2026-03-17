@@ -6,8 +6,16 @@ import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { useProjects } from '../contexts/ProjectsContext';
 import dataflowIcon from '../icons/dataflow-01.svg';
 import xIcon from '../icons/x.svg';
-import { useCanvasSessionStore, useRightPanel, useStrategyFlowStore } from '../stores';
-import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
+import {
+  useCanvasSessionStore,
+  useDraftStreamStore,
+  useRightPanel,
+  useStrategyFlowStore,
+} from '../stores';
+import type {
+  StrategyFlowDocument,
+  StrategyFlowStep,
+} from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import AgentMarketplaceGrid from './AgentMarketplaceGrid';
@@ -46,6 +54,7 @@ const StepsList: FC<StepsListProps> = ({
   const { hasCreatedProject } = useProjects();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const updateJourneyDraft = useUpdateJourneyDraft();
+  const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const [isSaving, setIsSaving] = useState(false);
   const postCustomMessage = usePostCustomMessage();
   const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
@@ -241,7 +250,7 @@ const StepsList: FC<StepsListProps> = ({
       : null;
 
     if (nextDoc) {
-      updateDocument(() => nextDoc);
+      updateDocument(() => nextDoc as StrategyFlowDocument);
     }
 
     if (hasPendingAgentSelection && assignedAgentName && stepName) {
@@ -262,7 +271,12 @@ const StepsList: FC<StepsListProps> = ({
     if (journeyId && nextDoc) {
       setIsSaving(true);
       try {
-        await updateJourneyDraft(journeyId, nextDoc as Record<string, unknown>);
+        await updateJourneyDraft(
+          journeyId,
+          nextDoc as Record<string, unknown>,
+          undefined,
+          draftStreamHandlers ?? undefined
+        );
       } catch (err) {
         console.warn('[StepsList] Failed to save journey draft:', err);
       } finally {
@@ -279,6 +293,7 @@ const StepsList: FC<StepsListProps> = ({
     pendingMappedAgent,
     storeDocument,
     journeyId,
+    draftStreamHandlers,
     chatSessionId,
     updateDocument,
     updateJourneyDraft,

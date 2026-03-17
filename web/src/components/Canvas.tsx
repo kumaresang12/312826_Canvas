@@ -1138,6 +1138,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   >
                     <div className="app-canvas__journey-flow-wrapper">
                       <JourneyFlowDiagramReactFlowView
+                       enableAddPhase={false}
                         journeyRunStarted={journeyRunStarted}
                         isPreviewSelected={isPreviewSelected}
                         onTogglePreview={handleTogglePreview}
