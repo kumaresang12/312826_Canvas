@@ -172,6 +172,43 @@ html.os-scale-normalized .max-w-screen {
   max-width: calc(var(--os-vw) * 100);
 }
 
+.app-shell {
+  --layout-uniform-height-reserve: var(--layout-uniform-shell-height-reserve, 0px);
+}
+
+.app-layout-shell {
+  --layout-uniform-height-reserve: var(--layout-uniform-layout-height-reserve, 0px);
+  /* Override utility flex sizing so transform dimensions govern the shell fit. */
+  flex: none;
+}
+
+.app-shell,
+.app-layout-shell {
+  box-sizing: border-box;
+  --layout-uniform-scale-fit: min(
+    var(--layout-uniform-scale-max),
+    max(
+      1,
+      min(
+        calc((calc(var(--os-vw, 1vw) * 100) / var(--layout-uniform-base-width))),
+        calc(
+          (max(1px, calc(calc(var(--os-vh, 1vh) * 100) - var(--layout-uniform-height-reserve)))) /
+            var(--layout-uniform-base-height)
+        )
+      )
+    )
+  );
+  --layout-uniform-scale: max(
+    1,
+    calc(var(--layout-uniform-scale-fit) * var(--layout-uniform-safe-factor))
+  );
+  width: calc((var(--os-vw, 1vw) * 100) / var(--layout-uniform-scale));
+  height: calc((var(--os-vh, 1vh) * 100) / var(--layout-uniform-scale));
+  max-width: none;
+  transform: scale(var(--layout-uniform-scale));
+  transform-origin: top left;
+}
+
 html.home-no-scroll,
 body.home-no-scroll {
   overflow: hidden;
