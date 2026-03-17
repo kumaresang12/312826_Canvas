@@ -33,7 +33,7 @@ def sync_db():
                         logger.info(f"Adding new column '{column_name}' to table '{table_name}'")
                         with engine.connect() as connection:
                             connection.execute(
-                                text(f"ALTER TABLE \"{table_name}\" ADD COLUMN {column.compile(dialect=engine.dialect)}")
+                                text(f"ALTER TABLE \"{table_name}\" ADD COLUMN \"{column_name}\" {column.type.compile(dialect=engine.dialect)}")
                             )
                     else:
                         existing_column = existing_columns[column_name]
