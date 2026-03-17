@@ -192,6 +192,7 @@
   height: 100%;
   width: 100%;
   display: flex;
+  box-sizing: border-box;
 }
 
 .prompt-card-wrapper {
@@ -200,6 +201,8 @@
   filter: var(--filter-feature-card);
   width: 100%;
   height: 100%;
+  border-radius: var(--home-feature-card-radius);
+  overflow: hidden;
 }
 
 .prompt-card {
@@ -219,6 +222,8 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  width: 100%;
+  text-align: left;
 }
 
 .prompt-card:hover {
@@ -266,6 +271,7 @@
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
+  line-clamp: 3;
 }
 
 .prompt-card-title-emphasis {
@@ -283,12 +289,6 @@
 }
 
 @media (min-width: 1024px) {
-  .prompt-library-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1440px) {
   .prompt-library-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
