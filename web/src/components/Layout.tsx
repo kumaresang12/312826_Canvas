@@ -113,7 +113,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
       className={`layout-app h-full min-h-screen-dynamic flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
     >
       <div
-        className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
+        className={`app-layout-shell h-full flex flex-col min-h-0 overflow-hidden relative ${
           isHomeRoute ||
           isPromptLibraryRoute ||
           isMarketplace ||
