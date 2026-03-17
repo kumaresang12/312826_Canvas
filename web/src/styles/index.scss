@@ -42,11 +42,6 @@
   }
 
   html {
-    /* Respect OS display scale and browser zoom; rem-based layout scales with this */
-    --os-scale-inverse: 1;
-    --os-scale-compensation: 1;
-    --os-vh: 1vh;
-    --os-vw: 1vw;
     /* Dynamic viewport height for mobile (excludes address bar); fallback to vh */
     --viewport-height: 100vh;
     --viewport-height: 100dvh;
@@ -129,47 +124,6 @@
 
 .dark *::-webkit-scrollbar-thumb:hover {
   background: rgba(255, 255, 255, 0.35);
-}
-
-html.os-scale-normalized {
-  --os-vh: calc(1vh * var(--os-scale-compensation));
-  --os-vw: calc(1vw * var(--os-scale-compensation));
-}
-
-html.os-scale-normalized body {
-  width: calc(100% * var(--os-scale-compensation));
-  height: calc(100% * var(--os-scale-compensation));
-}
-
-html.os-scale-normalized #root {
-  width: 100%;
-  height: 100%;
-  transform: scale(var(--os-scale-inverse));
-  transform-origin: top left;
-}
-
-html.os-scale-normalized .h-screen {
-  height: calc(var(--os-vh) * 100);
-}
-
-html.os-scale-normalized .min-h-screen {
-  min-height: calc(var(--os-vh) * 100);
-}
-
-html.os-scale-normalized .max-h-screen {
-  max-height: calc(var(--os-vh) * 100);
-}
-
-html.os-scale-normalized .w-screen {
-  width: calc(var(--os-vw) * 100);
-}
-
-html.os-scale-normalized .min-w-screen {
-  min-width: calc(var(--os-vw) * 100);
-}
-
-html.os-scale-normalized .max-w-screen {
-  max-width: calc(var(--os-vw) * 100);
 }
 
 .app-shell {
