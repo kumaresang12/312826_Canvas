@@ -1,11 +1,17 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { MdCheck, MdInfo, MdOutlineRefresh, MdPriorityHigh } from 'react-icons/md';
 
+import threeDotsIcon from '../../icons/3dots.svg';
 import agentIcon from '../../icons/agent.svg';
+import forwardIcon from '../../icons/forward.svg';
+import moveIcon from '../../icons/move.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
 import { useRightPanel } from '../../stores';
 import type { DiagramStepNodeData } from '../../utils/journeyFlowToReactFlow';
+
+import type { StepNodeMenuActionId } from './StepNodeDropdownMenu';
+import StepNodeDropdownMenu from './StepNodeDropdownMenu';
 
 const BADGE_ICON_SIZE = 14;
 /** Diagram step: execution-detail badges (status) sit inside the step on the right. */
@@ -31,9 +37,22 @@ const GitBranchIcon = ({ className }: { className?: string }) => (
   </svg>
 );
 
+const ADD_STEP_HIDE_DELAY_MS = 400;
+const STEP_TITLE_MAX_CHARS = 20;
+
+function truncateStepTitle(title: string, maxChars: number): string {
+  if (title.length <= maxChars) return title;
+  return `${title.slice(0, maxChars)}...`;
+}
+
 const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const d = data as DiagramStepNodeData;
-  const { openStepConfig } = useRightPanel();
+  const { openStepConfig, activeStepId } = useRightPanel();
+  const selected = activeStepId === d.id;
+  const [isHovered, setIsHovered] = useState(false);
+  const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [dropdownAnchorEl, setDropdownAnchorEl] = useState<HTMLElement | null>(null);
+  const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isCompleted = d.isCompleted === true;
   const isCurrentStep = d.isCurrentStep === true;
@@ -54,98 +73,259 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
     openStepConfig({ stepId: d.id, phaseId: d.phaseId, step: d });
   }, [d, openStepConfig]);
 
+  const handleAddStepClick = useCallback(
+    (e: React.MouseEvent<HTMLButtonElement>) => {
+      e.stopPropagation();
+      const ext = d as DiagramStepNodeData & {
+        onRequestAddStep?: (stepId: string, phaseId: string, anchorEl: HTMLElement) => void;
+      };
+      if (ext.onRequestAddStep) {
+        ext.onRequestAddStep(d.id, d.phaseId, e.currentTarget);
+      } else {
+        (d as DiagramStepNodeData & { onAddStepBelow?: () => void }).onAddStepBelow?.();
+      }
+    },
+    [d]
+  );
+
+  const showAddStep = useCallback(() => {
+    if (hideTimeoutRef.current) {
+      clearTimeout(hideTimeoutRef.current);
+      hideTimeoutRef.current = null;
+    }
+    setIsHovered(true);
+  }, []);
+
+  const scheduleHideAddStep = useCallback(() => {
+    if (hideTimeoutRef.current) clearTimeout(hideTimeoutRef.current);
+    hideTimeoutRef.current = setTimeout(() => {
+      hideTimeoutRef.current = null;
+      setIsHovered(false);
+    }, ADD_STEP_HIDE_DELAY_MS);
+  }, []);
+
+  const handleMoreOptionsClick = useCallback((e: React.MouseEvent<HTMLButtonElement>) => {
+    e.stopPropagation();
+    setDropdownAnchorEl(e.currentTarget);
+    setIsDropdownOpen(true);
+  }, []);
+
+  const handleDropdownClose = useCallback(() => {
+    setIsDropdownOpen(false);
+    setDropdownAnchorEl(null);
+  }, []);
+
+  const handleDropdownAction = useCallback(
+    (actionId: StepNodeMenuActionId) => {
+      if (actionId === 'open') {
+        openStepConfig({ stepId: d.id, phaseId: d.phaseId, step: d });
+      } else if (actionId === 'add-sub-step' && dropdownAnchorEl) {
+        const ext = d as DiagramStepNodeData & {
+          onRequestAddStep?: (
+            stepId: string,
+            phaseId: string,
+            anchorEl: HTMLElement,
+            asSubStep?: boolean
+          ) => void;
+        };
+        if (ext.onRequestAddStep) {
+          ext.onRequestAddStep(d.id, d.phaseId, dropdownAnchorEl, true);
+        }
+      } else if (actionId === 'delete') {
+        const ext = d as DiagramStepNodeData & {
+          onRequestDeleteStep?: (stepId: string) => void;
+        };
+        if (ext.onRequestDeleteStep) {
+          ext.onRequestDeleteStep(d.id);
+        }
+      }
+    },
+    [d, openStepConfig, dropdownAnchorEl]
+  );
+
   return (
     <div
-      className="journey-flow-diagram__step-node-rf"
-      role="button"
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          handleClick();
-        }
-      }}
-      aria-label={`Step: ${d.displayTitle}`}
+      className="journey-flow-diagram__step-node-wrapper"
+      onMouseEnter={showAddStep}
+      onMouseLeave={scheduleHideAddStep}
     >
-      <Handle type="target" position={Position.Left} id="left" />
-      <GitBranchIcon className="journey-flow-diagram__step-icon" />
-      <span className="journey-flow-diagram__step-title" title={d.displayTitle}>{d.displayTitle}</span>
-      {/* Execution detail badges inside the step (right side) */}
-      {isCompleted && !isFailed && (
-        <div
-          className={`journey-flow-step-node__badge journey-flow-step-node__badge--completed journey-flow-diagram__step-badge--green ${DIAGRAM_BADGE_CLASS}`}
-          aria-label="Execution Completed"
+      <div
+        className={`journey-flow-diagram__step-node-rf${selected ? ' journey-flow-diagram__step-node-rf--selected' : ''}${d.isSubStep ? ' journey-flow-diagram__step-node-rf--substep' : ''}`}
+        role="button"
+        tabIndex={0}
+        onClick={handleClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            handleClick();
+          }
+        }}
+        aria-label={`Step: ${d.displayTitle}`}
+      >
+        <Handle type="target" position={Position.Left} id="left" />
+        <Handle type="target" position={Position.Top} id="top" />
+        <Handle type="source" position={Position.Right} id="right" />
+        <Handle type="source" position={Position.Bottom} id="bottom" />
+        {d.isSubStep ? (
+          <>
+            <div className="journey-flow-diagram__substep-icon-circle">
+              <GitBranchIcon className="journey-flow-diagram__substep-icon" />
+            </div>
+            <span
+              className="journey-flow-diagram__step-title journey-flow-diagram__step-title--substep"
+              title={d.displayTitle}
+            >
+              {isHovered ? truncateStepTitle(d.displayTitle, STEP_TITLE_MAX_CHARS) : d.displayTitle}
+            </span>
+          </>
+        ) : (
+          <>
+            <GitBranchIcon className="journey-flow-diagram__step-icon" />
+            <span className="journey-flow-diagram__step-title" title={d.displayTitle}>
+              {isHovered ? truncateStepTitle(d.displayTitle, STEP_TITLE_MAX_CHARS) : d.displayTitle}
+            </span>
+          </>
+        )}
+        {/* Execution detail badges inside the step (right side) - main steps only */}
+        {!d.isSubStep && isCompleted && !isFailed && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--completed journey-flow-diagram__step-badge--green ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Execution Completed"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Execution Completed</span>
+            <MdCheck size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!d.isSubStep && !isCompleted && isCurrentStep && !isFailed && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--in-progress journey-flow-diagram__step-badge--yellow ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Execution in progress"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Execution in Progress</span>
+            <MdOutlineRefresh size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!d.isSubStep && !isCompleted && !isCurrentStep && isReady && !isFailed && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--ready journey-flow-diagram__step-badge--light-blue ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Ready for Execution"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Ready for Execution</span>
+            <img
+              src={readyforexecutionIcon}
+              alt=""
+              width={BADGE_ICON_SIZE}
+              height={BADGE_ICON_SIZE}
+              className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+            />
+          </div>
+        )}
+        {!d.isSubStep && !isCompleted && !isCurrentStep && isReview && !isFailed && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--not-ready ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Agent Missing"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
+            <img
+              src={agentIcon}
+              alt=""
+              width={BADGE_ICON_SIZE}
+              height={BADGE_ICON_SIZE}
+              className="journey-flow-step-node__badge-icon"
+            />
+          </div>
+        )}
+        {!d.isSubStep && isFailed && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-step-node__badge--failed ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Cannot Be Executed"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
+            <MdPriorityHigh size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!d.isSubStep && isUnderReview && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--info ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Under Review"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Under Review</span>
+            <MdInfo size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!d.isSubStep && !hasStatusBadge && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--info ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Info"
+          >
+            <MdInfo size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!d.isSubStep && isHovered && (
+          <div className="journey-flow-diagram__step-node-actions nodrag">
+            <button
+              type="button"
+              className="journey-flow-diagram__step-node-action"
+              aria-label="Move"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <img src={moveIcon} alt="" width={14} height={14} aria-hidden />
+            </button>
+            <button
+              type="button"
+              className="journey-flow-diagram__step-node-action journey-flow-diagram__step-node-action--more"
+              aria-label="More options"
+              aria-haspopup="menu"
+              aria-expanded={isDropdownOpen}
+              onClick={handleMoreOptionsClick}
+            >
+              <img src={threeDotsIcon} alt="" width={14} height={14} aria-hidden />
+            </button>
+            {d.hasSubsteps && (
+              <button
+                type="button"
+                className="journey-flow-diagram__step-node-action journey-flow-diagram__step-node-action--collapse"
+                aria-label={d.isCollapsed ? 'Expand sub-steps' : 'Collapse sub-steps'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  (
+                    d as DiagramStepNodeData & {
+                      onToggleSubstepsCollapse?: (stepId: string) => void;
+                    }
+                  ).onToggleSubstepsCollapse?.(d.id);
+                }}
+              >
+                <img
+                  src={forwardIcon}
+                  alt=""
+                  width={14}
+                  height={14}
+                  aria-hidden
+                  style={{ transform: d.isCollapsed ? 'rotate(180deg)' : undefined }}
+                />
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+      {isHovered && (
+        <button
+          type="button"
+          className="journey-flow-diagram__add-step-link nodrag"
+          onClick={handleAddStepClick}
+          onMouseEnter={showAddStep}
+          onMouseLeave={scheduleHideAddStep}
+          aria-label="Add step"
         >
-          <span className="journey-flow-step-node__badge-tooltip">Execution Completed</span>
-          <MdCheck size={BADGE_ICON_SIZE} />
-        </div>
+          + Add Step
+        </button>
       )}
-      {!isCompleted && isCurrentStep && !isFailed && (
-        <div
-          className={`journey-flow-step-node__badge journey-flow-step-node__badge--in-progress journey-flow-diagram__step-badge--yellow ${DIAGRAM_BADGE_CLASS}`}
-          aria-label="Execution in progress"
-        >
-          <span className="journey-flow-step-node__badge-tooltip">Execution in Progress</span>
-          <MdOutlineRefresh size={BADGE_ICON_SIZE} />
-        </div>
-      )}
-      {!isCompleted && !isCurrentStep && isReady && !isFailed && (
-        <div
-          className={`journey-flow-step-node__badge journey-flow-step-node__badge--ready journey-flow-diagram__step-badge--light-blue ${DIAGRAM_BADGE_CLASS}`}
-          aria-label="Ready for Execution"
-        >
-          <span className="journey-flow-step-node__badge-tooltip">Ready for Execution</span>
-          <img
-            src={readyforexecutionIcon}
-            alt=""
-            width={BADGE_ICON_SIZE}
-            height={BADGE_ICON_SIZE}
-            className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
-          />
-        </div>
-      )}
-      {!isCompleted && !isCurrentStep && isReview && !isFailed && (
-        <div
-          className={`journey-flow-step-node__badge journey-flow-step-node__badge--not-ready ${DIAGRAM_BADGE_CLASS}`}
-          aria-label="Agent Missing"
-        >
-          <span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
-          <img
-            src={agentIcon}
-            alt=""
-            width={BADGE_ICON_SIZE}
-            height={BADGE_ICON_SIZE}
-            className="journey-flow-step-node__badge-icon"
-          />
-        </div>
-      )}
-      {isFailed && (
-        <div
-          className={`journey-flow-step-node__badge journey-flow-step-node__badge--failed ${DIAGRAM_BADGE_CLASS}`}
-          aria-label="Cannot Be Executed"
-        >
-          <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
-          <MdPriorityHigh size={BADGE_ICON_SIZE} />
-        </div>
-      )}
-      {isUnderReview && (
-        <div
-          className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--info ${DIAGRAM_BADGE_CLASS}`}
-          aria-label="Under Review"
-        >
-          <span className="journey-flow-step-node__badge-tooltip">Under Review</span>
-          <MdInfo size={BADGE_ICON_SIZE} />
-        </div>
-      )}
-      {!hasStatusBadge && (
-        <div
-          className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--info ${DIAGRAM_BADGE_CLASS}`}
-          aria-label="Info"
-        >
-          <MdInfo size={BADGE_ICON_SIZE} />
-        </div>
-      )}
+      <StepNodeDropdownMenu
+        anchorEl={dropdownAnchorEl}
+        isOpen={isDropdownOpen}
+        onClose={handleDropdownClose}
+        onAction={handleDropdownAction}
+      />
     </div>
   );
 };

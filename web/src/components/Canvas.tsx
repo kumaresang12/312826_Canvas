@@ -7,6 +7,7 @@ import { useGetJourneyDetails } from '../api/session-api';
 import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 import Collections from '../pages/CollectionsPage';
 import {
+  useCanvasSessionStore,
   useConversationTitleStore,
   useRightPanel,
   useStepProgress,
@@ -641,6 +642,8 @@ const Canvas: React.FC<CanvasProps> = ({
         }
 
         if (journeyId && typeof journeyId === 'string' && journeyId.length > 0) {
+          // Sync journeyId to canvas session store so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+          useCanvasSessionStore.getState().setJourneyId(journeyId);
           getJourneyDetails(journeyId, effectiveProjectId)
             .then((doc) => {
               const parsed = parseAndValidateStrategyFlow(doc);
@@ -1086,7 +1089,7 @@ const Canvas: React.FC<CanvasProps> = ({
           {isMarketplaceActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <AgentMarketplacePanel
                 onBack={handleCloseMarketplaceTab}
@@ -1098,21 +1101,21 @@ const Canvas: React.FC<CanvasProps> = ({
           ) : isDashboardActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(var(--os-vh, 1vh) * 100 - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <MarketplaceDashboard inTab={true} />
             </div>
           ) : isCollectionsActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <Collections />
             </div>
           ) : isWorklistActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <Worklist />
             </div>
@@ -1135,6 +1138,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   >
                     <div className="app-canvas__journey-flow-wrapper">
                       <JourneyFlowDiagramReactFlowView
+                        enableAddPhase={false}
                         journeyRunStarted={journeyRunStarted}
                         isPreviewSelected={isPreviewSelected}
                         onTogglePreview={handleTogglePreview}

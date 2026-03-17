@@ -12,15 +12,27 @@ import {
   type EdgeTypes,
   type NodeTypes,
 } from '@xyflow/react';
-import { useMemo } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
-import { useStepProgress, useStrategyFlowStore } from '../../stores';
+import { useUpdateJourneyDraft } from '../../api/session-api';
+import {
+  useCanvasSessionStore,
+  useDraftStreamStore,
+  useRightPanelStore,
+  useStepProgress,
+  useStrategyFlowStore,
+} from '../../stores';
+import { insertPhaseAt, insertStepAt, removeStep } from '../../utils/journeyFlowCrud';
 import { strategyFlowToDiagramFlow } from '../../utils/journeyFlowToReactFlow';
+import type { StrategyFlowDocument } from '../../utils/journeyFlowTypes';
 
+import AddNewPhasePopover from './AddNewPhasePopover';
+import AddNewStepPopover from './AddNewStepPopover';
 import DiagramPhaseNode from './DiagramPhaseNode';
 import DiagramStepNode from './DiagramStepNode';
 import PhaseToPhaseEdge from './PhaseToPhaseEdge';
 import PhaseToStepEdge from './PhaseToStepEdge';
+import StepToStepEdge from './StepToStepEdge';
 
 import '@xyflow/react/dist/style.css';
 
@@ -44,6 +56,7 @@ const nodeTypes: NodeTypes = {
 const edgeTypes: EdgeTypes = {
   phaseToStep: PhaseToStepEdge,
   phaseToPhase: PhaseToPhaseEdge,
+  stepToStep: StepToStepEdge,
 };
 
 export interface JourneyFlowDiagramReactFlowViewProps {
@@ -52,6 +65,8 @@ export interface JourneyFlowDiagramReactFlowViewProps {
   onTogglePreview?: (toPreview: boolean) => void;
   onShare?: () => void;
   onOpenProjectConfig?: () => void;
+  /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
+  enableAddPhase?: boolean;
 }
 
 function DiagramFlowInner({
@@ -99,19 +114,19 @@ function DiagramFlowInner({
             }}
           >
             <span className="app-canvas__view-toggle-track">
-              <span 
-                className="app-canvas__view-toggle-thumb" 
-                style={{ 
-                  transform: isPreviewSelected 
-                    ? 'translateY(-50%) translateX(0px)' 
-                    : 'translateY(-50%) translateX(30px)' 
+              <span
+                className="app-canvas__view-toggle-thumb"
+                style={{
+                  transform: isPreviewSelected
+                    ? 'translateY(-50%) translateX(0px)'
+                    : 'translateY(-50%) translateX(30px)',
                 }}
               >
-                <img 
-                  src={isPreviewSelected ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON} 
-                  alt="" 
-                  className="app-canvas__view-toggle-thumb-icon" 
-                  aria-hidden 
+                <img
+                  src={isPreviewSelected ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON}
+                  alt=""
+                  className="app-canvas__view-toggle-thumb-icon"
+                  aria-hidden
                 />
               </span>
               <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
@@ -123,7 +138,9 @@ function DiagramFlowInner({
             </span>
           </button>
         </div>
-        <span className="app-canvas__content-actions-separator" aria-hidden>|</span>
+        <span className="app-canvas__content-actions-separator" aria-hidden>
+          |
+        </span>
         <div className="app-canvas__content-actions-right">
           {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
             <button
@@ -140,29 +157,55 @@ function DiagramFlowInner({
         </div>
       </div>
       <div className="journey-flow-diagram-reactflow-wrapper">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        fitView
-        fitViewOptions={{ padding: 0.2, minZoom: 0.5, maxZoom: 1.2 }}
-        onInit={(instance) => {
-          if (nodes.length > 0) instance.fitView({ padding: 0.2, duration: 200, minZoom: 0.5, maxZoom: 1.2 });
-        }}
-        minZoom={0.25}
-        maxZoom={1.5}
-        defaultViewport={{ x: 0, y: 0, zoom: 1 }}
-        proOptions={{ hideAttribution: true }}
-        className="journey-flow-diagram-reactflow"
-      >
-        <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--color-text-tertiary)" style={{ opacity: 0.4 }} />
-        <Controls showInteractive={false} />
-      </ReactFlow>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          fitView
+          fitViewOptions={{ padding: 0.2, minZoom: 0.5, maxZoom: 1.2 }}
+          onInit={(instance) => {
+            if (nodes.length > 0)
+              instance.fitView({ padding: 0.2, duration: 200, minZoom: 0.5, maxZoom: 1.2 });
+          }}
+          minZoom={0.25}
+          maxZoom={1.5}
+          defaultViewport={{ x: 0, y: 0, zoom: 1 }}
+          proOptions={{ hideAttribution: true }}
+          className="journey-flow-diagram-reactflow"
+        >
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={16}
+            size={1}
+            color="var(--color-text-tertiary)"
+            style={{ opacity: 0.4 }}
+          />
+          <Controls showInteractive={false} />
+        </ReactFlow>
       </div>
     </div>
   );
 }
+
+interface AddStepPopoverState {
+  stepId: string;
+  phaseId: string;
+  anchorEl: HTMLElement;
+  /** When true, creates a sub-step (child) of stepId; otherwise creates a sibling after stepId. */
+  asSubStep?: boolean;
+}
+
+interface AddPhasePopoverState {
+  phaseId: string;
+  /** Index of the phase we're inserting after (0 = after first phase). */
+  phaseIndex: number;
+  anchorEl: HTMLElement;
+}
+
+const DEFAULT_ENABLE_ADD_PHASE =
+  import.meta.env.VITE_ENABLE_ADD_PHASE === undefined ||
+  import.meta.env.VITE_ENABLE_ADD_PHASE === 'true';
 
 function JourneyFlowDiagramReactFlowView({
   journeyRunStarted,
@@ -170,18 +213,230 @@ function JourneyFlowDiagramReactFlowView({
   onTogglePreview,
   onShare,
   onOpenProjectConfig,
+  enableAddPhase = DEFAULT_ENABLE_ADD_PHASE,
 }: JourneyFlowDiagramReactFlowViewProps) {
-  const { document: doc } = useStrategyFlowStore();
+  const {
+    document: doc,
+    updateDocument,
+    collapsedStepIds,
+    toggleStepCollapsed,
+  } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
+  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const updateJourneyDraft = useUpdateJourneyDraft();
+  const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
+  const [addStepPopover, setAddStepPopover] = useState<AddStepPopoverState | null>(null);
+  const [addPhasePopover, setAddPhasePopover] = useState<AddPhasePopoverState | null>(null);
   const completedStepKeys = useMemo(() => new Set(completedSteps), [completedSteps]);
+
+  const handleRequestDeleteStep = useCallback(
+    async (stepId: string) => {
+      let nextDoc: StrategyFlowDocument | null = null;
+      updateDocument((prev) => {
+        try {
+          nextDoc = removeStep(prev, stepId, {
+            removeDescendants: true,
+            skipRenumbering: true,
+          });
+          return nextDoc;
+        } catch {
+          return prev;
+        }
+      });
+      if (useRightPanelStore.getState().contentProps?.stepId === stepId) {
+        useRightPanelStore.getState().setContentProps(undefined);
+      }
+      if (journeyId && nextDoc) {
+        try {
+          await updateJourneyDraft(
+            journeyId,
+            nextDoc as Record<string, unknown>,
+            undefined,
+            draftStreamHandlers ?? undefined
+          );
+        } catch (err) {
+          console.warn('[JourneyFlowDiagram] Failed to save journey draft after delete:', err);
+        }
+      }
+    },
+    [journeyId, draftStreamHandlers, updateDocument, updateJourneyDraft]
+  );
+
+  const handleRequestAddPhase = useCallback(
+    (phaseId: string, phaseIndex: number, anchorEl: HTMLElement) => {
+      setAddPhasePopover({ phaseId, phaseIndex, anchorEl });
+    },
+    []
+  );
+
+  const handleAddPhaseSubmit = useCallback(
+    async (phaseName: string) => {
+      if (!addPhasePopover) return;
+      const { phaseIndex } = addPhasePopover;
+      let nextDoc: StrategyFlowDocument | null = null;
+      updateDocument((prev) => {
+        try {
+          nextDoc = insertPhaseAt(prev, phaseIndex, {
+            title: phaseName,
+            phaseName,
+          });
+          return nextDoc;
+        } catch {
+          return prev;
+        }
+      });
+      setAddPhasePopover(null);
+      if (journeyId && nextDoc) {
+        try {
+          await updateJourneyDraft(
+            journeyId,
+            nextDoc as Record<string, unknown>,
+            undefined,
+            draftStreamHandlers ?? undefined
+          );
+        } catch (err) {
+          console.warn('[JourneyFlowDiagram] Failed to save journey draft after add phase:', err);
+        }
+      }
+    },
+    [addPhasePopover, journeyId, draftStreamHandlers, updateDocument, updateJourneyDraft]
+  );
+
+  const handleRequestAddStep = useCallback(
+    (stepId: string, phaseId: string, anchorEl: HTMLElement, asSubStep?: boolean) => {
+      setAddStepPopover({ stepId, phaseId, anchorEl, asSubStep: !!asSubStep });
+    },
+    []
+  );
+
+  const handleToggleSubstepsCollapse = useCallback(
+    (stepId: string) => {
+      toggleStepCollapsed(stepId);
+    },
+    [toggleStepCollapsed]
+  );
+
+  const handleAddStepSubmit = useCallback(
+    async (stepName: string) => {
+      if (!addStepPopover) return;
+      const { stepId, phaseId, asSubStep } = addStepPopover;
+      let nextDoc: StrategyFlowDocument | null = null;
+      let prevDoc: StrategyFlowDocument | null = null;
+      updateDocument((prev) => {
+        try {
+          prevDoc = prev;
+          const step = prev.steps.find((s) => s.id === stepId);
+          if (!step) return prev;
+          let parentStepId: string | null;
+          let index: number;
+          if (asSubStep) {
+            parentStepId = stepId;
+            const children = prev.steps
+              .filter((s) => s.phaseId === phaseId && s.parentStepId === stepId)
+              .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+            index = children.length;
+          } else {
+            parentStepId = step.parentStepId ?? null;
+            const siblings = prev.steps
+              .filter((s) => s.phaseId === phaseId && (s.parentStepId ?? null) === parentStepId)
+              .sort((a, b) => (a.layout?.rowIndex ?? a.order) - (b.layout?.rowIndex ?? b.order));
+            index = siblings.findIndex((s) => s.id === stepId) + 1;
+            if (index < 0) return prev;
+          }
+          nextDoc = insertStepAt(prev, phaseId, parentStepId, index, {
+            title: stepName,
+            phaseId,
+            parentStepId,
+          });
+          return nextDoc;
+        } catch {
+          return prev;
+        }
+      });
+      if (addStepPopover.asSubStep && collapsedStepIds.has(addStepPopover.stepId)) {
+        toggleStepCollapsed(addStepPopover.stepId);
+      }
+      setAddStepPopover(null);
+      if (journeyId && nextDoc && prevDoc) {
+        const prevStepIds = new Set(prevDoc.steps.map((s) => s.id));
+        const newStepIds = new Set(
+          nextDoc.steps.filter((s) => !prevStepIds.has(s.id)).map((s) => s.id)
+        );
+        const apiPayload: Record<string, unknown> = {
+          ...nextDoc,
+          steps: nextDoc.steps.map((s) =>
+            newStepIds.has(s.id) ? { ...s, id: null, step_id: null } : { ...s }
+          ),
+          edges: nextDoc.edges.filter(
+            (e) => !newStepIds.has(e.source) && !newStepIds.has(e.target)
+          ),
+        };
+        try {
+          await updateJourneyDraft(
+            journeyId,
+            apiPayload,
+            undefined,
+            draftStreamHandlers ?? undefined
+          );
+        } catch (err) {
+          console.warn('[JourneyFlowDiagram] Failed to save journey draft after add step:', err);
+        }
+      }
+    },
+    [
+      addStepPopover,
+      journeyId,
+      draftStreamHandlers,
+      updateDocument,
+      updateJourneyDraft,
+      collapsedStepIds,
+      toggleStepCollapsed,
+    ]
+  );
 
   const { nodes, edges } = useMemo(() => {
     if (!doc) return { nodes: [], edges: [] };
-    return strategyFlowToDiagramFlow(doc, {
+    const result = strategyFlowToDiagramFlow(doc, {
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
+      collapsedStepIds,
+      enableAddPhase,
     });
-  }, [doc, completedStepKeys, currentStartedStepKey]);
+    const nodesWithCallbacks = result.nodes.map((node) => {
+      if (node.type === 'diagramStep' && node.data) {
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            onRequestAddStep: handleRequestAddStep,
+            onRequestDeleteStep: handleRequestDeleteStep,
+            onToggleSubstepsCollapse: handleToggleSubstepsCollapse,
+          },
+        };
+      }
+      if (node.type === 'diagramPhase' && node.data) {
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            onRequestAddPhase: handleRequestAddPhase,
+          },
+        };
+      }
+      return node;
+    });
+    return { nodes: nodesWithCallbacks, edges: result.edges };
+  }, [
+    doc,
+    completedStepKeys,
+    currentStartedStepKey,
+    collapsedStepIds,
+    enableAddPhase,
+    handleRequestAddStep,
+    handleRequestAddPhase,
+    handleRequestDeleteStep,
+    handleToggleSubstepsCollapse,
+  ]);
 
   if (doc === null) {
     return (
@@ -233,6 +488,22 @@ function JourneyFlowDiagramReactFlowView({
         journeyRunStarted={journeyRunStarted}
         isPreviewSelected={isPreviewSelected}
         onTogglePreview={onTogglePreview}
+      />
+      <AddNewStepPopover
+        anchorEl={addStepPopover?.anchorEl ?? null}
+        isOpen={addStepPopover !== null}
+        onClose={() => setAddStepPopover(null)}
+        onSubmit={handleAddStepSubmit}
+        placeholder={addStepPopover?.asSubStep ? 'Enter the sub-step name' : 'Enter the step name'}
+        defaultStepName={addStepPopover?.asSubStep ? 'New Sub-Step' : 'New Step'}
+      />
+      <AddNewPhasePopover
+        anchorEl={addPhasePopover?.anchorEl ?? null}
+        isOpen={addPhasePopover !== null}
+        onClose={() => setAddPhasePopover(null)}
+        onSubmit={handleAddPhaseSubmit}
+        placeholder="Enter the phase name"
+        defaultPhaseName="New Phase"
       />
     </ReactFlowProvider>
   );

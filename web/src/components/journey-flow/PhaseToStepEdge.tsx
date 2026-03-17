@@ -27,63 +27,59 @@ const MIN_HORIZONTAL_RUN = 28;
  * Phase-to-step edge: dot at phase, horizontal → curve → vertical → curve → horizontal to step.
  * Arrow at step pointing right. Same curve direction for all steps (no extra hook at junction).
  */
-const PhaseToStepEdge: React.FC<EdgeProps> = ({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  data,
-}) => {
+const PhaseToStepEdge: React.FC<EdgeProps> = ({ id, sourceX, sourceY, targetX, targetY, data }) => {
   const isSingleStep = (data as EdgeData)?.isSingleStep === true;
   const isFirstStep = (data as EdgeData)?.isFirstStep === true;
   const lineEndX = targetX - ARROW_WIDTH;
 
   const dx = targetX - sourceX;
-  // For first step, use shorter horizontal run to create a more direct curve
-  const horizontalRun = isFirstStep 
-    ? MIN_HORIZONTAL_RUN 
+  const dy = Math.abs(targetY - sourceY);
+  const isOnSameLine = dy < 2;
+  const horizontalRun = isFirstStep
+    ? MIN_HORIZONTAL_RUN
     : Math.max(MIN_HORIZONTAL_RUN, dx * SPINE_X_FRACTION);
   const spineX = sourceX + horizontalRun;
 
-  const path = isSingleStep
-    ? `M ${sourceX} ${sourceY} L ${lineEndX} ${targetY}`
-    : isFirstStep
-    ? // First step: straight lines with right angles (no curves)
-      (() => {
-        // Calculate junction point - partway down
-        const junctionY = sourceY + (targetY - sourceY) * 0.25;
-        const hookEndX = spineX + JUNCTION_HOOK_LENGTH;
-        
-        return (
-          `M ${sourceX} ${sourceY}` +
-          // Straight horizontal to spine
-          ` L ${spineX} ${sourceY}` +
-          // Straight down to junction
-          ` L ${spineX} ${junctionY}` +
-          // Straight right for junction hook
-          ` L ${hookEndX} ${junctionY}` +
-          // Straight down to step level
-          ` L ${hookEndX} ${targetY}` +
-          // Straight right to step
-          ` L ${lineEndX} ${targetY}`
-        );
-      })()
-    : (() => {
-        const isTargetBelow = targetY > sourceY;
-        const r1 = isTargetBelow ? R : -R;
-        const r2 = isTargetBelow ? -R : R;
-        // All steps: horizontal from phase → rounded downward bend at spine (Figma-style)
-        const start = `M ${sourceX} ${sourceY} L ${spineX - R} ${sourceY}`;
-        const firstCurve = ` Q ${spineX} ${sourceY} ${spineX} ${sourceY + r1}`;
-        return (
-          start +
-          firstCurve +
-          ` L ${spineX} ${targetY + r2}` +
-          ` Q ${spineX} ${targetY} ${spineX + R} ${targetY}` +
-          ` L ${lineEndX} ${targetY}`
-        );
-      })();
+  // When phase and step are on the same line, use a clean horizontal edge
+  const path =
+    isSingleStep || isOnSameLine
+      ? `M ${sourceX} ${sourceY} L ${lineEndX} ${targetY}`
+      : isFirstStep
+        ? // First step: straight lines with right angles (no curves)
+          (() => {
+            // Calculate junction point - partway down
+            const junctionY = sourceY + (targetY - sourceY) * 0.25;
+            const hookEndX = spineX + JUNCTION_HOOK_LENGTH;
+
+            return (
+              `M ${sourceX} ${sourceY}` +
+              // Straight horizontal to spine
+              ` L ${spineX} ${sourceY}` +
+              // Straight down to junction
+              ` L ${spineX} ${junctionY}` +
+              // Straight right for junction hook
+              ` L ${hookEndX} ${junctionY}` +
+              // Straight down to step level
+              ` L ${hookEndX} ${targetY}` +
+              // Straight right to step
+              ` L ${lineEndX} ${targetY}`
+            );
+          })()
+        : (() => {
+            const isTargetBelow = targetY > sourceY;
+            const r1 = isTargetBelow ? R : -R;
+            const r2 = isTargetBelow ? -R : R;
+            // All steps: horizontal from phase → rounded downward bend at spine (Figma-style)
+            const start = `M ${sourceX} ${sourceY} L ${spineX - R} ${sourceY}`;
+            const firstCurve = ` Q ${spineX} ${sourceY} ${spineX} ${sourceY + r1}`;
+            return (
+              start +
+              firstCurve +
+              ` L ${spineX} ${targetY + r2}` +
+              ` Q ${spineX} ${targetY} ${spineX + R} ${targetY}` +
+              ` L ${lineEndX} ${targetY}`
+            );
+          })();
 
   const arrowPath = `M ${targetX} ${targetY} L ${lineEndX} ${targetY - ARROW_SIZE} L ${lineEndX} ${targetY + ARROW_SIZE} Z`;
 

@@ -40,7 +40,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   // overflow-y-auto so content (e.g. AuthLogoutPage with min-h-screen) can scroll.
   if (!app && isPublicRoute(pathname)) {
     return (
-      <div className="flex h-screen flex-col bg-bg-canvas">
+      <div className="flex h-screen-dynamic flex-col bg-bg-canvas">
         {pathname !== ROUTE_PATHS.LOGIN && <Header showLogo showRightActions={false} />}
         <main
           className={`flex-1 overflow-y-auto ${
@@ -55,7 +55,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   if (!app) {
     return (
-      <div className="flex h-screen flex-col bg-bg-canvas">
+      <div className="flex h-screen-dynamic flex-col bg-bg-canvas">
         <Header showLogo showRightActions={false} />
         <main className="flex-1 overflow-hidden">
           <Outlet />
@@ -110,7 +110,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   return (
     <div
-      className={`h-full min-h-0 flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
+      className={`layout-app h-full min-h-screen-dynamic flex flex-col overflow-hidden ${hasGradientBackground ? 'bg-transparent' : 'bg-bg-canvas'}`}
     >
       <div
         className={`flex-1 flex flex-col min-h-0 overflow-hidden relative ${
