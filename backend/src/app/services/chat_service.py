@@ -1453,9 +1453,47 @@ async def stream_and_log_chat_completion(
                             logger.warning("Failed to parse stream event: %s", e)
                             continue
 
+    except httpx.HTTPStatusError as e:
+        logger.error("Error streaming from Integration Hub: %s", e)
+        error_event = {
+            "type": "error",
+            "metadata": {
+                "event": "integration_hub_error",
+                "message": f"Integration Hub returned error: {str(e)}",
+                "status_code": e.response.status_code if hasattr(e, 'response') else None,
+            }
+        }
+        try:
+            yield "data: " + json.dumps(error_event) + "\n\n"
+        except Exception:
+            logger.exception("Failed to yield error event")
+        # Optionally yield stream_end and [DONE] markers
+        try:
+            yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+            yield "data: [DONE]\n\n"
+            if '_stream_state' in locals():
+                _stream_state["stream_ended"] = True
+        except Exception:
+            logger.debug("Failed to yield final stream_end/[DONE] after error")
     except httpx.HTTPError as e:
         logger.error("Error streaming from Integration Hub: %s", e)
-        raise
+        # Yield a generic error event to the client
+        error_event = {
+            "type": "error",
+            "metadata": {
+                "event": "integration_hub_error",
+                "message": f"Integration Hub returned error: {str(e)}",
+            }
+        }
+        try:
+            yield "data: " + json.dumps(error_event) + "\n\n"
+        except Exception:
+            logger.exception("Failed to yield error event")
+        try:
+            yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+            yield "data: [DONE]\n\n"
+        except Exception:
+            logger.debug("Failed to yield final stream_end/[DONE] after error")
     finally:
         try:
             if not _stream_state.get("ih_handled"):
