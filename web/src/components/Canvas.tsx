@@ -1148,6 +1148,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             chatSessionId={activeChatSessionId}
                             onSave={handleProjectSave}
                             onClose={handleProjectClose}
+                            existingProjectId={sessionProjectId}
                           />
                         </div>
                       )}

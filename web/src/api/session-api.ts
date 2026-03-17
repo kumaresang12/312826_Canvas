@@ -838,6 +838,66 @@ export function useGetProject() {
   };
 }
 
+// ── Update project ────────────────────────────────────────────────────
+
+export interface UpdateProjectRequest {
+  project_name?: string;
+  client?: string | null;
+  industry?: string[] | null;
+  team_members?: { id: string; first_name: string; last_name: string; role: string }[];
+  models?: string[] | null;
+  agent_selection_policy?: string | null;
+  description?: string | null;
+  attachments?: ProjectAttachmentItem[];
+  purpose?: string | null;
+  classification?: string | null;
+  project_start_date?: string | null;
+  project_end_date?: string | null;
+  status?: string | null;
+}
+
+/**
+ * Update an existing project.
+ * PUT /v1/projects/{project_id}
+ */
+export function useUpdateProject() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string, body: UpdateProjectRequest): Promise<GetProjectResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: GetProjectResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
 // ============================================================================
 // CHAT SESSION API (no project_id in paths or responses)
 // ============================================================================
