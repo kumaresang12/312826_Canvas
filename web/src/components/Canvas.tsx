@@ -1089,7 +1089,7 @@ const Canvas: React.FC<CanvasProps> = ({
           {isMarketplaceActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <AgentMarketplacePanel
                 onBack={handleCloseMarketplaceTab}
@@ -1101,21 +1101,21 @@ const Canvas: React.FC<CanvasProps> = ({
           ) : isDashboardActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(var(--os-vh, 1vh) * 100 - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <MarketplaceDashboard inTab={true} />
             </div>
           ) : isCollectionsActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <Collections />
             </div>
           ) : isWorklistActive ? (
             <div
               className="w-full overflow-hidden"
-              style={{ height: 'calc(100vh - var(--size-header-height))' }}
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <Worklist />
             </div>

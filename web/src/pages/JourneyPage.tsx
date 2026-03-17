@@ -235,7 +235,7 @@ const JourneyPage: React.FC = () => {
   if (!currentChatID) {
     return (
       <div
-        className="fixed top-0 left-0 w-screen h-screen z-[9999] flex flex-col items-center justify-center bg-bg-default"
+        className="fixed top-0 left-0 right-0 bottom-0 w-full h-screen-dynamic z-[9999] flex flex-col items-center justify-center bg-bg-default"
         aria-busy="true"
         role="status"
         aria-label="Loading playground..."
@@ -251,7 +251,7 @@ const JourneyPage: React.FC = () => {
   // Show non-blocking error UI if API calls failed
   // Error is shown as overlay, but UI remains accessible for retry
   return (
-    <>
+    <div className="h-full min-h-screen-dynamic w-full flex flex-col overflow-hidden">
       {error && !isPageLoading && (
         <div className="fixed top-spacing-16 left-1/2 transform -translate-x-1/2 z-[10000] bg-red-50 border border-red-200 rounded-lg p-spacing-16 shadow-lg max-w-md">
           <div className="flex items-start justify-between">
@@ -285,7 +285,7 @@ const JourneyPage: React.FC = () => {
         activeChatIDs={playgroundChatSessions}
         onCurrentChatCreated={handleCurrentChatCreated}
       />
-    </>
+    </div>
   );
 };
 
