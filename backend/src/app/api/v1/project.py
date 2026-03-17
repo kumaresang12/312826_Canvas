@@ -60,8 +60,6 @@ security = HTTPBearer(auto_error=False)
 
 router = APIRouter()
 
-KEYCLOAK_USERS_ALLOWED_ROLES = {"admin", "manager"}
-
 
 CLIENT_DROPDOWN_VALUES = [
     {"client_id": 101, "client_name": "Acme Corporation"},
@@ -80,11 +78,14 @@ INDUSTRY_DROPDOWN_VALUES = [
 ]
 
 TEAM_MEMBERS_DROPDOWN_VALUES = [
-    {"id": "tm-001", "first_name": "Aarav", "last_name": "Mehta", "role": "Product Manager"},
-    {"id": "tm-002", "first_name": "Priya", "last_name": "Rao", "role": "Business Analyst"},
-    {"id": "tm-003", "first_name": "Daniel", "last_name": "Kim", "role": "Solution Architect"},
-    {"id": "tm-004", "first_name": "Neha", "last_name": "Patel", "role": "Data Engineer"},
-    {"id": "tm-005", "first_name": "Marcus", "last_name": "Lee", "role": "QA Lead"},
+    {"id": "tm-001", "first_name": "Aarav", "last_name": "Mehta", "role": "Platform Admin"},
+    {"id": "tm-002", "first_name": "Priya", "last_name": "Rao", "role": "Tenant Admin"},
+    {"id": "tm-003", "first_name": "Daniel", "last_name": "Kim", "role": "Project Owner"},
+    {"id": "tm-004", "first_name": "Neha", "last_name": "Patel", "role": "Sub-Journey Owner"},
+    {"id": "tm-005", "first_name": "Marcus", "last_name": "Lee", "role": "Journey Orchestrator"},
+    {"id": "tm-006", "first_name": "Sofia", "last_name": "Garcia", "role": "Step Owner"},
+    {"id": "tm-007", "first_name": "Liam", "last_name": "Nguyen", "role": "Step Executor"},
+    {"id": "tm-008", "first_name": "Anika", "last_name": "Shah", "role": "Reviewer"},
 ]
 
 MODELS_DROPDOWN_VALUES = [
@@ -534,13 +535,11 @@ async def get_keycloak_users(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
-        _tenant_id, _user_id = require_any_role(
-            credentials,
-            KEYCLOAK_USERS_ALLOWED_ROLES,
-        )
+        _tenant_id, _user_id = require_any_role(credentials, {"admin", "manager"})
 
         return await run_in_threadpool(list_all_keycloak_users)
     except KeycloakAdminError as e:
+        logger.error("Keycloak admin error in list users: %s", e)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(e),
@@ -616,7 +615,6 @@ async def update_project_by_id(
                 if request.attachments is not None
                 else None
             ),
-            purpose=request.purpose,
             classification=request.classification,
             project_start_date=request.project_start_date,
             project_end_date=request.project_end_date,

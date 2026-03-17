@@ -13,6 +13,14 @@ from app.utils.keycloak import validate_access_token
 
 logger = logging.getLogger(__name__)
 
+# Maps Keycloak built-in/system role names to the application role names
+# used in require_any_role() calls.  Add entries here whenever a Keycloak
+# role should be treated as equivalent to an application-level role.
+_KEYCLOAK_ROLE_ALIASES: dict[str, str] = {
+    "realm-admin": "admin",
+    "manage-users": "manager",
+}
+
 
 def _normalize_roles(raw_roles: object) -> set[str]:
     if isinstance(raw_roles, str):
@@ -168,7 +176,35 @@ def require_any_role(
     token_roles = extract_roles_from_token_payload(payload)
     normalized_allowed_roles = {role.strip().lower() for role in allowed_roles if role and role.strip()}
 
-    if not token_roles.intersection(normalized_allowed_roles):
+    logger.info("Token roles: %s", token_roles)
+    logger.info("Token payload keys: %s", list(payload.keys()))
+
+    effective_roles = token_roles
+
+    # If the token contains no roles (mapper not configured in Keycloak),
+    # fall back to the Keycloak Admin API to look up the user's actual roles.
+    if not token_roles:
+        logger.info(
+            "No roles in token for user %s — falling back to Keycloak Admin API role lookup",
+            user_id,
+        )
+        try:
+            from app.services.keycloak_admin_service import get_user_roles_from_admin_api  # noqa: PLC0415
+            effective_roles = get_user_roles_from_admin_api(str(user_id))
+        except Exception as exc:  # pragma: no cover
+            logger.warning("Admin API role lookup failed: %s", exc)
+            effective_roles = set()
+
+    # Apply alias mapping so Keycloak system roles are treated as app roles.
+    effective_roles = {_KEYCLOAK_ROLE_ALIASES.get(r, r) for r in effective_roles}
+    logger.info("Effective roles after alias mapping: %s", effective_roles)
+
+    if not effective_roles.intersection(normalized_allowed_roles):
+        logger.info(
+            "Access denied - required roles %s not in effective roles %s",
+            normalized_allowed_roles,
+            effective_roles,
+        )
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Insufficient permissions to list Keycloak users",
