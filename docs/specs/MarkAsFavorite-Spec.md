@@ -250,9 +250,15 @@ the Journey → project → chat_session model.
 **Constraints**
 
 - **Primary key:** `id`.
-- **Unique:** `(tenant_id, user_id, entity_type, entity_id)` — one row per user
-  per project, per chat session, or per agent (entity_id = project_id,
-  chat_session_id, or agent_id by type).
+- **Unique (project favorites):** Partial unique index on
+  `(tenant_id, user_id, project_id)` where `project_id IS NOT NULL` — at most
+  one favorite per user per project.
+- **Unique (chat session favorites):** Partial unique index on
+  `(tenant_id, user_id, chat_session_id)` where `chat_session_id IS NOT NULL` —
+  at most one favorite per user per chat session.
+- **Unique (agent favorites, futuristic):** Partial unique index on
+  `(tenant_id, user_id, agent_id)` where `agent_id IS NOT NULL` — at most one
+  favorite per user per agent.
 - **Foreign keys:**
   - `tenant_id` → `tenant.tenant_id`.
   - `user_id` → `user.user_id`.
@@ -262,18 +268,18 @@ the Journey → project → chat_session model.
 
 - `idx_user_favorite_tenant_user` on `(tenant_id, user_id)` — for "list my
   favorites" and "is favorited?".
-- The unique constraint above also serves as an index for upsert/delete by
-  `(tenant_id, user_id, entity_type, entity_id)`.
+- Partial unique indexes above serve for upsert/delete by project, chat session,
+  or agent (no single `entity_id` column).
 
 **Cascade behavior**
 
-- No FK from `entity_id` to `project` or `chat_session` (one column references
-  two tables). When a project or chat session is deleted, the application (or DB
+- There is no single polymorphic FK from one column to both `project` and
+  `chat_session`; the table uses separate `project_id` and `chat_session_id`
+  columns. When a project or chat session is deleted, the application (or DB
   triggers) must delete corresponding `user_favorite` rows:
-  - **Project delete:** Delete rows where `entity_type = 'project'` and
-    `entity_id = project_id`.
-  - **Chat session delete:** Delete rows where `entity_type = 'chat_session'`
-    and `entity_id = chat_id`.
+  - **Project delete:** Delete rows where `project_id = <deleted project id>`.
+  - **Chat session delete:** Delete rows where
+    `chat_session_id = <deleted chat session id>`.
 - **Agent (futuristic):** No FK from `agent_id` (opaque marketplace identifier).
   If agents can be deprovisioned, define policy for removing or keeping
   `user_favorite` rows.
