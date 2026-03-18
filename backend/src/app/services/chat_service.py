@@ -32,8 +32,9 @@ from app.helpers.journey_helpers import (
     append_or_create_draft,
 )
 from app.helpers.response_formatter import (
+    extract_standalone_json_fences,
     stream_formatted_response,
-    strip_metadata_markup,
+    transform_json_to_mcp_ui,
 )
 from app.helpers.streaming_event_handlers import handle_stream_event
 from app.utils.keycloak import exchange_token_for_access
@@ -237,22 +238,13 @@ def _join_chat_response_parts(
     return "".join(merged)
 
 
-async def _build_formatted_chat_sse_events(raw_chat_response: str) -> tuple[str, list[str]]:
-    """Format raw assistant text and convert it to SSE `content` events."""
-    formatter_input = strip_metadata_markup(raw_chat_response)
-    
-    formatter_input = re.sub(r"```json\s*.*?\s*```", "", formatter_input, flags=re.DOTALL).strip()
-
-    if not formatter_input:
-        yield ""
+async def _iter_formatted_chat_chunks(formatter_input: str):
+    """Yield markdown formatter chunks when input is non-empty."""
+    if not formatter_input or not formatter_input.strip():
         return
-
-    # Stream formatted response directly from LLM
-    sse_events = []
     async for chunk in stream_formatted_response(formatter_input):
-        sse_events.append("data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n")
-        yield chunk
-    return
+        if chunk:
+            yield chunk
 
 
 def _extract_numeric_step_index(step_identifier: str | int | None) -> int | None:
@@ -1397,14 +1389,26 @@ async def stream_and_log_chat_completion(
                                             )
 
                                             formatted_chat_response = ""
-                                            formatted_sse_events = []
-
-                                            async for chunk in _build_formatted_chat_sse_events(chat_response_for_formatting):
+                                            _fmt_in, _mcp_src = extract_standalone_json_fences(
+                                                chat_response_for_formatting
+                                            )
+                                            async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                                                 formatted_chat_response += chunk
-                                                formatted_sse_events.append(
-                                                    "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+                                                yield (
+                                                    "data: "
+                                                    + json.dumps({"type": "content", "content": chunk})
+                                                    + "\n\n"
                                                 )
-                                                yield formatted_sse_events[-1]
+                                            if _mcp_src:
+                                                _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
+                                                if _mcp_ui:
+                                                    yield (
+                                                        "data: "
+                                                        + json.dumps(
+                                                            {"type": "mcp-ui", "content": _mcp_ui}
+                                                        )
+                                                        + "\n\n"
+                                                    )
 
                                             if _stream_state.get("prioritize_formatted_response"):
                                                 queued_events = _drain_post_format_events(_stream_state)
@@ -1520,14 +1524,24 @@ async def stream_and_log_chat_completion(
                     )
 
                     formatted_chat_response = ""
-                    formatted_sse_events = []
-
-                    async for chunk in _build_formatted_chat_sse_events(chat_response_for_formatting):
+                    _fmt_in, _mcp_src = extract_standalone_json_fences(
+                        chat_response_for_formatting
+                    )
+                    async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                         formatted_chat_response += chunk
-                        formatted_sse_events.append(
-                            "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+                        yield (
+                            "data: "
+                            + json.dumps({"type": "content", "content": chunk})
+                            + "\n\n"
                         )
-                        yield formatted_sse_events[-1]
+                    if _mcp_src:
+                        _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
+                        if _mcp_ui:
+                            yield (
+                                "data: "
+                                + json.dumps({"type": "mcp-ui", "content": _mcp_ui})
+                                + "\n\n"
+                            )
 
                     if _stream_state.get("prioritize_formatted_response"):
                         queued_events = _drain_post_format_events(_stream_state)
