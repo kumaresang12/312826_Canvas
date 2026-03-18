@@ -6,7 +6,7 @@ import CalendarIcon from '../icons/calendar.svg';
 import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import EyeIcon from '../icons/eye.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
-import PlusIcon from '../icons/plus.svg';
+import FolderIcon from '../icons/folder.svg';
 import SearchSvg from '../icons/search.svg';
 
 interface TeamMember {
@@ -116,9 +116,22 @@ export default function Projects() {
   const assignedToMeCount = mockProjects.filter((p) => p.assignedToMe).length;
   const favoritesCount = mockProjects.filter((p) => p.isFavorite).length;
 
+  // Avatar background colors matching the design
+  const avatarColors = [
+    'bg-emerald-300/20', // Mint green
+    'bg-blue-300/20', // Light blue
+    'bg-yellow-300/20', // Light yellow
+    'bg-pink-300/20', // Light pink
+    'bg-purple-300/20', // Light purple
+  ];
+
+  const getAvatarColor = (index: number) => {
+    return avatarColors[index % avatarColors.length];
+  };
+
   return (
     <div className="w-full h-full min-h-0">
-      <div className="h-full w-full min-h-0 flex flex-col overflow-hidden rounded-[12px] border border-border-light bg-bg-default pb-[10px] pl-[20px] pr-[32px] pt-[32px] font-sans">
+      <div className="h-full w-full min-h-0 flex flex-col overflow-hidden rounded-[12px] border border-border-light bg-bg-default pb-[8px] pl-[16px] pr-[24px] pt-[20px] font-sans">
         {/* Header */}
         <div className="flex items-center justify-between px-8 py-5">
           <div>
@@ -129,9 +142,14 @@ export default function Projects() {
               Manage and track all your transformation initiatives
             </p>
           </div>
-          <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-[#10B981] px-5 py-2.5 text-[15px] font-medium text-white transition-colors hover:bg-[#059669]">
-            <img src={PlusIcon} className="w-4 h-4" alt="plus" />
-            Create Project
+          <button
+            className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90"
+            style={{ background: 'var(--gradient-reinvent)' }}
+          >
+            <img src={FolderIcon} className="w-4 h-4" alt="folder" />
+            <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
+              Create Project
+            </div>
           </button>
         </div>
 
@@ -308,18 +326,22 @@ export default function Projects() {
                 {/* Team Members & Navigation Arrow */}
                 <div className="mt-auto flex items-center justify-between">
                   <div className="flex items-center -space-x-2">
-                    {project.teamMembers.slice(0, 3).map((member) => (
+                    {project.teamMembers.slice(0, 2).map((member, index) => (
                       <div
                         key={member.id}
-                        className="flex size-8 items-center justify-center rounded-full border-2 border-bg-default bg-bg-muted text-[12px] font-medium text-text-primary"
+                        className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
                         title={member.name}
                       >
-                        {member.initials}
+                        <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
+                          {member.initials}
+                        </div>
                       </div>
                     ))}
-                    {project.teamMembers.length > 3 && (
-                      <div className="flex size-8 items-center justify-center rounded-full border-2 border-bg-default bg-bg-muted text-[12px] font-medium text-text-secondary">
-                        +{project.teamMembers.length - 3}
+                    {project.teamMembers.length > 2 && (
+                      <div className="w-7 h-7 bg-yellow-300/20 rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center">
+                        <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
+                          +{project.teamMembers.length - 2}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -335,11 +357,6 @@ export default function Projects() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-border-default px-8 pb-[10px] pt-[20px]">
-          <p className="text-[15px] tracking-[-0.15px] text-text-secondary">
-            Showing {filteredProjects.length} of {allCount} projects
-          </p>
-        </div>
       </div>
     </div>
   );
