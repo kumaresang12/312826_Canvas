@@ -758,6 +758,188 @@ def handle_workflow_step_generation_complete(event_data: Dict[str, Any], state: 
         logger.exception("Error handling workflow_step_generation_complete event")
     return events, state
 
+def build_flow_json_from_execution_payload(exec_payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Build workflow-definition flow_json from an IH-style execution payload (matches + model).
+
+    Supports agent metadata on each match via ``agentMetadata``, ``agent_metadata``,
+    or ``primaryAgent`` (Integration Hub).
+    """
+    matches = list(exec_payload.get("matches") or [])
+
+    steps: List[Dict[str, Any]] = []
+    phases_map: Dict[str, Dict[str, Any]] = {}
+
+    for match in matches:
+        if not isinstance(match, dict):
+            continue
+        step_number_str = match.get("stepNumber") or match.get("step_number") or ""
+        order = None
+        if isinstance(step_number_str, str) and step_number_str:
+            try:
+                parts = re.split(r"[: ]+", step_number_str)
+                order = _to_int(parts[-1])
+            except Exception:
+                order = None
+
+        phase_str = match.get("phase") or match.get("phase_name") or match.get("phaseName")
+        phase_num = None
+        phase_name = None
+        if isinstance(phase_str, str) and phase_str:
+            m = re.match(r"\s*Phase\s*[:\s]*?(\d+)\s*[:\-]?\s*(.*)", phase_str)
+            if m:
+                try:
+                    phase_num = int(m.group(1))
+                except Exception:
+                    phase_num = None
+                phase_name = m.group(2).strip() or None
+            else:
+                parts = phase_str.split(":", 1)
+                if len(parts) > 1:
+                    left, right = parts[0].strip(), parts[1].strip()
+                    num_match = re.search(r"(\d+)", left)
+                    if num_match:
+                        try:
+                            phase_num = int(num_match.group(1))
+                        except Exception:
+                            phase_num = None
+                    phase_name = right or None
+
+        agent_meta = (
+            match.get("agentMetadata")
+            or match.get("agent_metadata")
+            or match.get("primaryAgent")
+            or {}
+        )
+        if not isinstance(agent_meta, dict):
+            agent_meta = {}
+
+        model = (
+            agent_meta.get("litellmModelName")
+            or agent_meta.get("model")
+            or exec_payload.get("model")
+            or ""
+        )
+
+        try:
+            agent_matches_str = json.dumps(match, ensure_ascii=False)
+        except Exception:
+            agent_matches_str = str(match)
+
+        step_title = match.get("stepName") or match.get("step_name") or ""
+        step_desc = match.get("stepDescription") or match.get("step_description") or ""
+
+        step: Dict[str, Any] = {
+            "id": str(uuid.uuid4()),
+            "agent": {
+                "name": agent_meta.get("agentName") or agent_meta.get("agent_name") or "",
+                "type": agent_meta.get("agentType") or agent_meta.get("agent_type") or "",
+                "model": model,
+            },
+            "count": None,
+            "order": order if order is not None else 0,
+            "phase": {"phaseNum": None, "phaseName": None},
+            "title": step_title,
+            "users": [],
+            "layout": {"rowIndex": order if order is not None else 0},
+            "status": "",
+            "phaseId": None,
+            "Step No.": f"Step {order}" if order is not None else "",
+            "stepType": "independent",
+            "Step Name": step_title,
+            "documents": [],
+            "mapStepId": None,
+            "stepIndex": order if order is not None else 0,
+            "description": step_desc,
+            "parentStepId": None,
+            "Pre-Requisite": None,
+            "agent_matches": agent_matches_str,
+            "icon": assign_step_icon(order if order is not None else 0),
+        }
+
+        if phase_num is not None:
+            step["phase"]["phaseNum"] = phase_num
+            pn = _to_int(phase_num)
+            try:
+                step["phaseId"] = f"phase-{pn}" if pn is not None else str(phase_num)
+            except Exception:
+                step["phaseId"] = str(phase_num)
+        if phase_name:
+            step["phase"]["phaseName"] = phase_name
+            step["phaseTitle"] = phase_name
+
+        if phase_num is not None or phase_name:
+            key = f"{phase_num}-{phase_name}"
+            if key not in phases_map:
+                phases_map[key] = {
+                    "id": f"phase-{int(phase_num)}" if phase_num is not None else str(uuid.uuid4()),
+                    "order": phase_num if phase_num is not None else 0,
+                    "title": phase_name or None,
+                    "phaseIndex": phase_num if phase_num is not None else None,
+                }
+
+            try:
+                step["phaseId"] = phases_map[key]["id"]
+            except Exception:
+                pass
+
+        steps.append(step)
+
+    phases = (
+        sorted(
+            [p for p in phases_map.values()],
+            key=lambda x: (x.get("phaseIndex") is None, x.get("phaseIndex") or 0),
+        )
+        if phases_map
+        else []
+    )
+
+    return {
+        "edges": [],
+        "steps": steps,
+        "phases": phases,
+        "$schema": "workflow-definition",
+        "version": "1",
+        "workflow": {"id": f"workflow-{str(uuid.uuid4())}", "title": "Workflow"},
+        "execution": {
+            "status": "paused",
+            "progress": {
+                "failed": 0,
+                "success": 0,
+                "warning": 0,
+                "percentage": 0,
+                "timeElapsed": "00:00",
+            },
+            "stepStates": {},
+            "activePhaseId": phases[0]["id"] if phases else None,
+        },
+    }
+
+
+def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Forward IH ``agent_activity`` to the client as ``system_generated`` (same shape as other system events)."""
+    events: List[str] = []
+    try:
+        data = event_data.get("data") if isinstance(event_data.get("data"), dict) else {}
+        msg = str(event_data.get("eventMessage") or "").strip()
+        metadata: Dict[str, Any] = {
+            "event": "agent_activity",
+            "message": msg or "Agent activity",
+        }
+        est = event_data.get("eventStatus")
+        if est is not None:
+            metadata["eventStatus"] = est
+        if isinstance(data, dict):
+            for k, v in data.items():
+                if v is not None:
+                    metadata[k] = v
+    except Exception:
+        logger.exception("handle_agent_activity: building metadata")
+        metadata = {"event": "agent_activity", "message": "Agent activity"}
+
+    events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
+    return events, state
+
+
 def handle_save_project(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Handle project_init_response event from IH.
 
@@ -798,119 +980,12 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
         exec_payload = event_data.get("execution_payload")
         if exec_payload is None:
             logger.info("Ignoring event as execution_payload is None")
-            return events, state 
+            return events, state
 
-        matches = list(exec_payload.get("matches") or [])
+        if not isinstance(exec_payload, dict):
+            return events, state
 
-        steps: List[Dict[str, Any]] = []
-        phases_map: Dict[str, Dict[str, Any]] = {}
-
-        for match in matches:
-            # derive numeric order from stepNumber like "Step: 1"
-            step_number_str = match.get("stepNumber") or match.get("step_number") or ""
-            order = None
-            if isinstance(step_number_str, str) and step_number_str:
-                try:
-                    parts = re.split(r"[: ]+", step_number_str)
-                    order = _to_int(parts[-1])
-                except Exception:
-                    order = None
-
-            # parse phase information if present (e.g. "Phase 1: Discovery & Assessment")
-            phase_str = match.get("phase") or match.get("phase_name") or match.get("phaseName")
-            phase_num = None
-            phase_name = None
-            if isinstance(phase_str, str) and phase_str:
-                m = re.match(r"\s*Phase\s*[:\s]*?(\d+)\s*[:\-]?\s*(.*)", phase_str)
-                if m:
-                    try:
-                        phase_num = int(m.group(1))
-                    except Exception:
-                        phase_num = None
-                    phase_name = m.group(2).strip() or None
-                else:
-                    parts = phase_str.split(":", 1)
-                    if len(parts) > 1:
-                        left, right = parts[0].strip(), parts[1].strip()
-                        num_match = re.search(r"(\d+)", left)
-                        if num_match:
-                            try:
-                                phase_num = int(num_match.group(1))
-                            except Exception:
-                                phase_num = None
-                        phase_name = right or None
-
-            agent_meta = match.get("agentMetadata") or match.get("agent_metadata") or {}
-            model = agent_meta.get("litellmModelName") or agent_meta.get("model") or exec_payload.get("model") or ""
-
-            # stringify original match for agent_matches
-            try:
-                agent_matches_str = json.dumps(match, ensure_ascii=False)
-            except Exception:
-                agent_matches_str = str(match)
-
-            step: Dict[str, Any] = {
-                "id": str(uuid.uuid4()),
-                "agent": {"name": agent_meta.get("agentName") or agent_meta.get("agent_name") or "", "type": agent_meta.get("agentType") or agent_meta.get("agent_type") or "", "model": model},
-                "count": None,
-                "order": order if order is not None else 0,
-                "phase": {"phaseNum": None, "phaseName": None},
-                "title": match.get("stepName") or match.get("step_name") or "",
-                "users": [],
-                "layout": {"rowIndex": order if order is not None else 0},
-                "status": "",
-                "phaseId": None,
-                "Step No.": f"Step {order}" if order is not None else "",
-                "stepType": "independent",
-                "Step Name": match.get("stepName") or match.get("step_name") or "",
-                "documents": [],
-                "mapStepId": None,
-                "stepIndex": order if order is not None else 0,
-                "description": match.get("stepDescription") or match.get("step_description") or "",
-                "parentStepId": None,
-                "Pre-Requisite": None,
-                "agent_matches": agent_matches_str,
-                # icon filename from frontend `/images` folder
-                "icon": assign_step_icon(order if order is not None else 0),
-            }
-
-            if phase_num is not None:
-                step["phase"]["phaseNum"] = phase_num
-                pn = _to_int(phase_num)
-                try:
-                    step["phaseId"] = f"phase-{pn}" if pn is not None else str(phase_num)
-                except Exception:
-                    step["phaseId"] = str(phase_num)
-            if phase_name:
-                step["phase"]["phaseName"] = phase_name
-                step["phaseTitle"] = phase_name
-
-            # collect phase entry
-            if phase_num is not None or phase_name:
-                key = f"{phase_num}-{phase_name}"
-                if key not in phases_map:
-                    phases_map[key] = {"id": f"phase-{int(phase_num)}" if phase_num is not None else str(uuid.uuid4()), "order": phase_num if phase_num is not None else 0, "title": phase_name or None, "phaseIndex": phase_num if phase_num is not None else None}
-
-                # Ensure the step references the phase id so steps/phases stay linked
-                try:
-                    step["phaseId"] = phases_map[key]["id"]
-                except Exception:
-                    pass
-
-            steps.append(step)
-
-        # build phases list ordered by phaseIndex
-        phases = sorted([p for p in phases_map.values()], key=lambda x: (x.get("phaseIndex") is None, x.get("phaseIndex") or 0)) if phases_map else []
-
-        flow = {
-            "edges": [],
-            "steps": steps,
-            "phases": phases,
-            "$schema": "workflow-definition",
-            "version": "1",
-            "workflow": {"id": f"workflow-{str(uuid.uuid4())}", "title": "Workflow"},
-            "execution": {"status": "paused", "progress": {"failed": 0, "success": 0, "warning": 0, "percentage": 0, "timeElapsed": "00:00"}, "stepStates": {}, "activePhaseId": phases[0]["id"] if phases else None},
-        }
+        flow = build_flow_json_from_execution_payload(exec_payload)
 
         # coerce chat_id to UUID when possible
         chat_id_param = _to_uuid(context.get("chat_id"))
@@ -1006,6 +1081,10 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     """
     # route
     event_name = str(event_type or "").strip()
+    if isinstance(event_data, dict) and str(event_data.get("type") or "").lower() == "event":
+        en = event_data.get("eventName")
+        if isinstance(en, str) and en.strip():
+            event_name = en.strip()
     if isinstance(event_data, dict):
         payload_event = event_data.get("event")
         metadata = event_data.get("metadata") if isinstance(event_data.get("metadata"), dict) else {}
@@ -1026,6 +1105,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
 
     if event_name_str == "project_init_response":
         return handle_save_project(event_data, state, context)
+
+    if event_name_lc == "agent_activity":
+        return handle_agent_activity(event_data, state, context)
 
     if event_name_str == "journey_run_started":
         return handle_journey_run_started(event_data, state, context)
