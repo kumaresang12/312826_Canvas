@@ -384,6 +384,7 @@ async def stream_chat_handler(
         return StreamingResponse(
             stream_and_log_chat_completion(
                 message=payload.message,
+                access_token=credentials.credentials,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,

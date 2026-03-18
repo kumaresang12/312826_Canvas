@@ -36,6 +36,7 @@ from app.helpers.response_formatter import (
     strip_metadata_markup,
 )
 from app.helpers.streaming_event_handlers import handle_stream_event
+from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
 
@@ -1095,6 +1096,7 @@ def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, s
 
 async def stream_and_log_chat_completion(
     message: str,
+    access_token: str | None,
     chat_id: UUID,
     project_id: UUID | None,
     tenant_id: str,
@@ -1196,12 +1198,21 @@ async def stream_and_log_chat_completion(
     if user_message_id:
         update_conversation_system_event(user_message_id, payload)
 
+    # --- TOKEN EXCHANGE FOR IH ---
+    ih_access_token = None
+    
+    if access_token:
+        ih_access_token = await exchange_token_for_access(access_token,audience=settings.ih_audience)
+    if not ih_access_token:
+        logger.warning("Could not obtain IH access token via token exchange; proceeding without Authorization header.")
+
     headers = {
         "accept": "application/json",
         "tenant-id": settings.ih_tenant_id,
         "Content-Type": "application/json",
     }
-
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
     if settings.ih_api_key:
         headers["x-api-key"] = settings.ih_api_key
 

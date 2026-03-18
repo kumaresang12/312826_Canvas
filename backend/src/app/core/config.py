@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     keycloak_url: str = Field(default="", description="Keycloak server URL")
     keycloak_realm: str = Field(default="", description="Keycloak realm name")
     keycloak_client_id: str = Field(default="", description="Keycloak client ID")
+    keycloak_client_secret: str = Field(default="", description="Keycloak client secret")
     keycloak_verify_ssl: bool = Field(
         default=True, description="Verify SSL when fetching Keycloak JWKS"
     )
@@ -56,7 +57,7 @@ class Settings(BaseSettings):
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
     ih_api_key: str = Field(default="", description="Integration Hub API key")
-
+    ih_audience: str = Field(default="", description="Audience for Integration Hub access tokens")
     # Docs/OpenAPI protection settings
     valid_api_keys: str = Field(
         default="",
