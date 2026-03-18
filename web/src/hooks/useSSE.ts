@@ -9,7 +9,8 @@ export interface SSEMessage {
     | 'stream_end'
     | 'error'
     | 'system_generated'
-    | 'upload_complete';
+    | 'upload_complete'
+    | 'mcp-ui';
   content?: string;
   error?: string;
   file_name?: string;
@@ -234,6 +235,12 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   // Handle content chunks
                   if (data.type === 'content' && data.content) {
                     onMessage?.(data);
+                    continue;
+                  }
+
+                  // Handle mcp-ui (dynamic form from API)
+                  if ((data as { type: string }).type === 'mcp-ui') {
+                    onMessage?.(data as SSEMessage);
                     continue;
                   }
 

@@ -32,6 +32,8 @@ import {
 } from '../stores';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
+import { McpRenderer } from '../mcp/components/McpRenderer';
+
 import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
@@ -790,6 +792,30 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
+    // MCP UI message (dynamic form from backend)
+    if (message.type === 'MCP_UI') {
+      return (
+        <div
+          key={message.id}
+          className="app-chat__message app-chat__message--assistant"
+          role="article"
+        >
+          <McpRenderer
+            response={{ type: 'MCP_UI', content: message.content }}
+            onConfirmSubmit={async (responseText) => {
+              if (onSendMessage && responseText.trim()) {
+                try {
+                  await onSendMessage(responseText);
+                } catch (error) {
+                  console.error('Failed to send MCP form response:', error);
+                }
+              }
+            }}
+          />
+        </div>
+      );
+    }
+
     // PPT artifact message (direct tool invocation result)
     if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
       const url = message.url;

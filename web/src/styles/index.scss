@@ -14,6 +14,8 @@
 /* Mock form styles (for LLM form metadata plugin) */
 @use './mock-form.scss' as *;
 @use './mock-form-client.scss' as *;
+/* MCP UI (dynamic forms in chat) */
+@use './mcp.scss' as *;
 @use './preview.scss' as *;
 @tailwind base;
 @tailwind components;

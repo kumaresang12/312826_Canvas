@@ -49,8 +49,8 @@ export interface ChatMessage {
   content: string; // Kept for backward compatibility, but parts is the source of truth
   parts?: MessagePart[]; // Sequential parts preserving stream order (text + metadata)
   fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
-  /** Artifact message (PPT): direct tool invocation result */
-  type?: 'artifact';
+  /** Artifact or MCP UI message */
+  type?: 'artifact' | 'MCP_UI';
   artifactType?: 'ppt';
   url?: string;
   fileName?: string;

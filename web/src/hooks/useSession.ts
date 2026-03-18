@@ -84,7 +84,8 @@ export interface ChatMessage {
   parts?: MessagePart[]; // Sequential parts preserving stream order (text + metadata)
   fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
   /** Artifact message (PPT): direct tool invocation result */
-  type?: 'artifact';
+  /** MCP UI message: dynamic form UI from stringified JSON content */
+  type?: 'artifact' | 'MCP_UI';
   artifactType?: 'ppt';
   url?: string;
   fileName?: string;
@@ -1460,6 +1461,30 @@ export const useSession = (
       if (sseMessage.type === 'stream_end') {
         isInsideJsonBlockRef.current = false;
         handleSSEComplete();
+        return;
+      }
+
+      // MCP-UI: append assistant message with dynamic form (from API stream)
+      const sseType = (sseMessage as { type: string }).type;
+      if (sseType === 'mcp-ui') {
+        const mcpContent = (sseMessage as { content?: string }).content;
+        if (mcpContent != null && mcpContent.trim() !== '') {
+          const mcpMessage: ChatMessage = {
+            id: `mcp-${Date.now()}`,
+            role: 'assistant',
+            type: 'MCP_UI',
+            content: mcpContent.trim(),
+            timestamp: new Date(),
+            isStreaming: false,
+            isFinal: true,
+          };
+          setSession((prev) => {
+            if (!prev) return prev;
+            const updated = { ...prev, messages: [...prev.messages, mcpMessage] };
+            storeSessionData(updated.sessionId, updated);
+            return updated;
+          });
+        }
         return;
       }
 
