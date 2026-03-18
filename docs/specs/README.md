@@ -8,7 +8,7 @@ behavior.
 | [MarkAsFavorite-Spec.md](./MarkAsFavorite-Spec.md) | Mark-as-Favorite: projects and chat sessions (endpoints, payloads, schema). Agents: (futuristic). |
 
 User stories and acceptance criteria for Mark-as-Favorite live in the root:
-[MarkAsFavorite.md](../../MarkAsFavorite.md).
+[MarkAsFavorite.md](../../../../MarkAsFavorite.md).
 
 **JIRA (Mark-as-Favorite):**
 [RIAI-2430](https://acn-reinvention-ai.atlassian.net/browse/RIAI-2430) ·
