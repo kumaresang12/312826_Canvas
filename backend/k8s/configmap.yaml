@@ -59,14 +59,14 @@ data:
   IH_URL: '${IH_URL}'
   IH_TENANT_ID: 'ihtenant1'
   IH_API_KEY: 'riai-dev-key-2026-c9d5a3f7'
-
+  IH_AUDIENCE: '${IH_AUDIENCE}'
   # ==========================================================================
   # Enterprise Memory
   # ==========================================================================
   EM_API_URL: '${EM_API_URL}'
   EM_TENANT_ID: 'emtenant1'
   EM_API_KEY: 'riai-em-api-key'
-
+  EM_AUDIENCE: '${EM_AUDIENCE}'
   # ==========================================================================
   # MinIO (Object Storage)
   # ==========================================================================

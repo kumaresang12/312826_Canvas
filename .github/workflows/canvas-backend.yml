@@ -178,7 +178,7 @@ jobs:
         ENVIRONMENT_URL=/riai/environment/base_url
         KEYCLOAK_URL=/riai/canvas/keycloak/url
         KEYCLOAK_REALM=/riai/canvas/keycloak/realm
-        KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
+        KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_ADMIN_CLIENT_ID=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_CLIENT_AUDIENCE=/riai/canvas/keycloak/backend_client_id
         KEYCLOAK_CLIENT_SECRET=/riai/canvas/keycloak/backend_client_secret
@@ -196,8 +196,10 @@ jobs:
         MINIO_ROOT_USER=/riai/minio/root_user
         MINIO_ROOT_PASSWORD=/riai/minio/root_password
         IH_URL=/riai/integration_hub/external_url
+        IH_AUDIENCE=/riai/integration_hub/keycloak/backend_client_id
         #IH_TENANT_ID=/riai/integration-hub/tenant_id
         #EM_TENANT_ID=/riai/enterprise-memory/tenant_id
+        EM_AUDIENCE=/riai/enterprise_memory/keycloak/backend_client_id
         EM_API_URL=/riai/enterprise_memory/external_url
         TOOLS_REGION=/riai/tools/region
         TOOLS_SERVICE_URL=/riai/tools/service_url
