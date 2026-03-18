@@ -119,7 +119,8 @@ export function computePhaseLayout(
     const slotCount = slotCountByPhase?.get(phase.id) ?? 0;
     const isFirst = phaseIdx === 0;
     const isLast = phaseIdx === sorted.length - 1;
-    const stepCount = slotCount - (isFirst && slotCount > 0 ? 1 : 0) - (isLast && slotCount > 0 ? 1 : 0);
+    const stepCount =
+      slotCount - (isFirst && slotCount > 0 ? 1 : 0) - (isLast && slotCount > 0 ? 1 : 0);
     // Row width so every edge has same length (LINEAR_GAP): node widths + (slotCount - 1) gaps
     const stepRowVisualWidth =
       slotCount > 0
@@ -493,8 +494,7 @@ export function strategyFlowToDiagramFlow(
     (a, b) => (a.layout?.columnIndex ?? a.order - 1) - (b.layout?.columnIndex ?? b.order - 1)
   );
 
-  const stepX =
-    DIAGRAM_PHASE_WIDTH + DIAGRAM_CONNECTOR_OFFSET_X + DIAGRAM_PHASE_STEP_GAP;
+  const stepX = DIAGRAM_PHASE_WIDTH + DIAGRAM_CONNECTOR_OFFSET_X + DIAGRAM_PHASE_STEP_GAP;
   const subStepX = stepX + DIAGRAM_SUBSTEP_OFFSET_X;
 
   const nodes: Node[] = [];
@@ -614,8 +614,10 @@ export function strategyFlowToDiagramFlow(
       blockY += blockHeight + DIAGRAM_STEP_GAP_Y;
     });
 
-    const minStepY = phaseY;
-    const maxStepY = Math.max(blockY - DIAGRAM_STEP_GAP_Y + DIAGRAM_STEP_HEIGHT, phaseY + DIAGRAM_PHASE_HEIGHT);
+    const maxStepY = Math.max(
+      blockY - DIAGRAM_STEP_GAP_Y + DIAGRAM_STEP_HEIGHT,
+      phaseY + DIAGRAM_PHASE_HEIGHT
+    );
     phaseY = maxStepY + DIAGRAM_PHASE_GAP_Y + DIAGRAM_INTER_PHASE_EXTRA_GAP;
 
     if (phaseIndex < sortedPhases.length - 1) {

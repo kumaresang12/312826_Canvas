@@ -18,14 +18,7 @@ type EdgeData = {
  * - parentToSubstep: parent → horizontal to spine → vertical → horizontal to child (shared spine for all sub-steps)
  * - default: right-angle path for main step sequences
  */
-const StepToStepEdge: React.FC<EdgeProps> = ({
-  id,
-  sourceX,
-  sourceY,
-  targetX,
-  targetY,
-  data,
-}) => {
+const StepToStepEdge: React.FC<EdgeProps> = ({ id, sourceX, sourceY, targetX, targetY, data }) => {
   const edgeData = data as EdgeData;
   const variant = edgeData?.variant ?? 'default';
   const isVertical = edgeData?.isVertical === true;
@@ -65,14 +58,7 @@ const StepToStepEdge: React.FC<EdgeProps> = ({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {arrowPath && (
-        <path
-          d={arrowPath}
-          fill={ARROW_COLOR}
-          stroke={ARROW_COLOR}
-          strokeWidth={1}
-        />
-      )}
+      {arrowPath && <path d={arrowPath} fill={ARROW_COLOR} stroke={ARROW_COLOR} strokeWidth={1} />}
     </>
   );
 };

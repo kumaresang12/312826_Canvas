@@ -6,6 +6,7 @@ import { useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { useGetJourneyDetails } from '../api/session-api';
 import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 import Collections from '../pages/CollectionsPage';
+import ProjectsPage from '../pages/ProjectsPage';
 import {
   useCanvasSessionStore,
   useConversationTitleStore,
@@ -65,6 +66,7 @@ type DocTab = {
   isDashboard?: boolean;
   isWorklist?: boolean;
   isCollections?: boolean;
+  isProjects?: boolean;
 };
 type ViewTab = 'journey-canvas' | 'preview';
 
@@ -984,6 +986,20 @@ const Canvas: React.FC<CanvasProps> = ({
       setDocTabs((prev) => [...prev, { id: tabId, title: 'Collections', isCollections: true }]);
       setActiveDocTabId(tabId);
     };
+    const handleOpenProjects = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if projects tab already exists
+      const existingProjectsTab = docTabsRef.current.find((tab) => tab.isProjects);
+      if (existingProjectsTab) {
+        setActiveDocTabId(existingProjectsTab.id);
+        return;
+      }
+      // Create new projects tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Projects', isProjects: true }]);
+      setActiveDocTabId(tabId);
+    };
     const handleWorklist = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
@@ -1002,11 +1018,13 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener('open-marketplace', handleOpenMarketplace);
     window.addEventListener('open-dashboard', handleDashboard);
     window.addEventListener('open-collections', handleOpenCollections);
+    window.addEventListener('open-projects', handleOpenProjects);
     window.addEventListener('open-worklist', handleWorklist);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
       window.removeEventListener('open-dashboard', handleDashboard);
       window.removeEventListener('open-collections', handleOpenCollections);
+      window.removeEventListener('open-projects', handleOpenProjects);
       window.removeEventListener('open-worklist', handleWorklist);
     };
   }, []);
@@ -1015,6 +1033,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isDashboardActive = activeTab?.isDashboard === true;
   const isCollectionsActive = activeTab?.isCollections === true;
+  const isProjectsActive = activeTab?.isProjects === true;
   const isWorklistActive = activeTab?.isWorklist === true;
 
   return (
@@ -1112,6 +1131,13 @@ const Canvas: React.FC<CanvasProps> = ({
             >
               <Collections />
             </div>
+          ) : isProjectsActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
+            >
+              <ProjectsPage />
+            </div>
           ) : isWorklistActive ? (
             <div
               className="w-full overflow-hidden"
@@ -1138,7 +1164,7 @@ const Canvas: React.FC<CanvasProps> = ({
                   >
                     <div className="app-canvas__journey-flow-wrapper">
                       <JourneyFlowDiagramReactFlowView
-                       enableAddPhase={false}
+                        enableAddPhase={false}
                         journeyRunStarted={journeyRunStarted}
                         isPreviewSelected={isPreviewSelected}
                         onTogglePreview={handleTogglePreview}
@@ -1152,6 +1178,7 @@ const Canvas: React.FC<CanvasProps> = ({
                             chatSessionId={activeChatSessionId}
                             onSave={handleProjectSave}
                             onClose={handleProjectClose}
+                            existingProjectId={sessionProjectId}
                           />
                         </div>
                       )}

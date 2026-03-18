@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
-from app.db.models import ChatSession, JourneyChatSession, Project, Tenant, User
+from app.db.models import ChatSession, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
 from app.db.postgres import get_connection
 from app.db.engine import engine
 from app.models.project import ProjectResponse, ProjectTeamMember
@@ -19,6 +19,37 @@ from typing import Optional
 
 logger = logging.getLogger(__name__)
 
+TEAM_MEMBERS_JSON_SQL = """
+COALESCE(
+    (
+        SELECT jsonb_agg(
+            jsonb_build_object(
+                'id', ptm.user_id,
+                'display_name', u.display_name,
+                'role', ptm.role
+            )
+            ORDER BY ptm.created_at ASC
+        )
+        FROM project_team_member ptm
+        LEFT JOIN \"user\" u ON u.user_id = ptm.user_id
+        WHERE ptm.project_id = p.project_id
+    ),
+    '[]'::jsonb
+)
+"""
+
+
+def _split_display_name(display_name: str | None) -> tuple[str, str]:
+    cleaned = (display_name or "").strip()
+    if not cleaned:
+        return "", ""
+
+    parts = [part for part in cleaned.split(" ") if part]
+    if not parts:
+        return "", ""
+    if len(parts) == 1:
+        return parts[0], ""
+    return parts[0], " ".join(parts[1:])
 
 def _normalize_team_members_for_response(team_members: object) -> list[ProjectTeamMember]:
     if not isinstance(team_members, list):
@@ -27,9 +58,13 @@ def _normalize_team_members_for_response(team_members: object) -> list[ProjectTe
     normalized: list[ProjectTeamMember] = []
     for index, member in enumerate(team_members, start=1):
         if isinstance(member, dict):
-            member_id = str(member.get("id") or f"legacy-{index}")
+            member_id = str(member.get("id") or member.get("user_id") or f"legacy-{index}")
             first_name = str(member.get("first_name") or member.get("firstName") or "")
             last_name = str(member.get("last_name") or member.get("lastName") or "")
+            if not first_name and not last_name:
+                first_name, last_name = _split_display_name(
+                    str(member.get("display_name") or member.get("displayName") or "")
+                )            
             role = str(member.get("role") or "")
             normalized.append(
                 ProjectTeamMember(
@@ -55,6 +90,79 @@ def _normalize_team_members_for_response(team_members: object) -> list[ProjectTe
             )
 
     return normalized
+
+def _build_display_name(first_name: str | None, last_name: str | None) -> str | None:
+    parts = [part.strip() for part in (first_name, last_name) if part and part.strip()]
+    if not parts:
+        return None
+    return " ".join(parts)
+
+
+def _ensure_user_exists(
+    session: Session,
+    user_id: str,
+    first_name: str | None = None,
+    last_name: str | None = None,
+) -> None:
+    user = session.exec(select(User).where(User.user_id == user_id)).first()
+    display_name = _build_display_name(first_name, last_name)
+
+    if user is None:
+        create_user(session, user_id, display_name=display_name)
+        return
+
+    if display_name and not (user.display_name or "").strip():
+        user.display_name = display_name
+        session.add(user)
+        session.flush()
+
+
+def _persist_project_team_members(
+    session: Session,
+    project_id: UUID,
+    team_members: list[dict],
+) -> None:
+    for member in team_members:
+        user_id = str(member.get("id") or member.get("user_id") or "").strip()
+        if not user_id:
+            raise ValidationError("Each team member must include an id")
+
+        role = str(member.get("role") or "").strip()
+        first_name = str(member.get("first_name") or member.get("firstName") or "").strip() or None
+        last_name = str(member.get("last_name") or member.get("lastName") or "").strip() or None
+
+        _ensure_user_exists(
+            session,
+            user_id=user_id,
+            first_name=first_name,
+            last_name=last_name,
+        )
+
+        session.add(
+            ProjectTeamMemberRecord(
+                project_id=project_id,
+                user_id=user_id,
+                role=role,
+                created_at=datetime.now(timezone.utc),
+            )
+        )
+
+    session.flush()
+
+
+def _replace_project_team_members(
+    session: Session,
+    project_id: UUID,
+    team_members: list[dict],
+) -> None:
+    existing_members = session.exec(
+        select(ProjectTeamMemberRecord).where(ProjectTeamMemberRecord.project_id == project_id)
+    ).all()
+    for existing_member in existing_members:
+        session.delete(existing_member)
+
+    session.flush()
+    _persist_project_team_members(session, project_id, team_members)
 
 
 def _is_duplicate_project_title_error(error: IntegrityError) -> bool:
@@ -173,7 +281,7 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
-                """
+                f"""
                 SELECT
                     p.project_id::text AS project_id,
                     p.tenant_id,
@@ -183,7 +291,7 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                     p.title AS project_name,
                     p.client,
                     p.industry,
-                    p.team_members AS team_members,
+                    {TEAM_MEMBERS_JSON_SQL} AS team_members,
                     p.models,
                     p.agent_selection_policy AS agent_selection_policy,
                     p.description,
@@ -272,7 +380,7 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
-                """
+                f"""
                 SELECT
                     p.project_id::text AS project_id,
                     p.tenant_id,
@@ -282,7 +390,7 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                     p.title AS project_name,
                     p.client,
                     p.industry,
-                    p.team_members AS team_members,
+                    {TEAM_MEMBERS_JSON_SQL} AS team_members,
                     p.models,
                     p.agent_selection_policy AS agent_selection_policy,
                     p.description,
@@ -322,22 +430,18 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                   AND p.deleted_at IS NULL
                   AND (
                       lcs.chat_id IS NOT NULL
+                      OR p.user_id = %s
                       OR EXISTS (
                           SELECT 1
-                          FROM jsonb_array_elements(COALESCE(p.team_members, '[]'::jsonb)) tm
-                          WHERE (
-                              jsonb_typeof(tm) = 'string'
-                              AND trim(both '"' from tm::text) = %s
-                          )
-                          OR (
-                              jsonb_typeof(tm) = 'object'
-                              AND tm->>'id' = %s
-                          )
+                          FROM project_team_member ptm
+                          WHERE ptm.project_id = p.project_id
+                            AND ptm.user_id = %s
                       )
                   )
                 ORDER BY p.created_at DESC
                 """,
-                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id),
+                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id, user_id),
+                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id, user_id),
             )
             rows = cur.fetchall()
 
@@ -383,6 +487,141 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
             with contextlib.suppress(Exception):
                 conn.close()
 
+def list_projects_for_user_categorized(
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Return projects for a user split into 'created_by_me' and 'assigned_to_me' lists."""
+    from app.models.project import ProjectListByUserResponse
+
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    p.project_id::text AS project_id,
+                    p.tenant_id,
+                    lcs.chat_id::text AS chat_session_id,
+                    csa.chat_session_ids,
+                    ljcs.journey_id::text AS journey_id,
+                    p.title AS project_name,
+                    p.client,
+                    p.industry,
+                    {TEAM_MEMBERS_JSON_SQL} AS team_members,
+                    p.models,
+                    p.agent_selection_policy AS agent_selection_policy,
+                    p.description,
+                    p.attachments,
+                    p.project_start_date,
+                    p.project_end_date,
+                    p.status,
+                    p.current_version,
+                    p.created_at,
+                    p.updated_at,
+                    p.deleted_at,
+                    (p.user_id = %s) AS is_created_by_me,
+                    EXISTS (
+                        SELECT 1
+                        FROM project_team_member ptm
+                        WHERE ptm.project_id = p.project_id
+                          AND ptm.user_id = %s
+                    ) AS is_assigned_to_me
+                FROM project p
+                LEFT JOIN LATERAL (
+                    SELECT cs.chat_id, cs.created_at
+                    FROM chat_session cs
+                    WHERE cs.project_id = p.project_id
+                      AND cs.tenant_id = %s
+                      AND cs.user_id = %s
+                    ORDER BY cs.created_at DESC
+                    LIMIT 1
+                ) lcs ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT ARRAY_AGG(cs.chat_id::text ORDER BY cs.created_at DESC) AS chat_session_ids
+                    FROM chat_session cs
+                    WHERE cs.project_id = p.project_id
+                      AND cs.tenant_id = %s
+                      AND cs.user_id = %s
+                ) csa ON TRUE
+                LEFT JOIN LATERAL (
+                    SELECT jcs.journey_id
+                    FROM journey_chat_session jcs
+                    WHERE jcs.chat_id = lcs.chat_id
+                    ORDER BY jcs.created_at DESC
+                    LIMIT 1
+                ) ljcs ON TRUE
+                WHERE p.tenant_id = %s
+                  AND p.deleted_at IS NULL
+                  AND (
+                      p.user_id = %s
+                      OR EXISTS (
+                          SELECT 1
+                          FROM project_team_member ptm
+                          WHERE ptm.project_id = p.project_id
+                            AND ptm.user_id = %s
+                      )
+                  )
+                ORDER BY p.created_at DESC
+                """,
+                (user_id, user_id, tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id),
+            )
+            rows = cur.fetchall()
+
+        created_by_me: list[ProjectResponse] = []
+        assigned_to_me: list[ProjectResponse] = []
+
+        for row in rows:
+            project = ProjectResponse(
+                project_id=row["project_id"],
+                tenant_id=row["tenant_id"],
+                chat_session_id=row["chat_session_id"],
+                chat_session_ids=row.get("chat_session_ids") or [],
+                journey_id=row["journey_id"],
+                project_name=row["project_name"],
+                client=row["client"],
+                industry=row["industry"],
+                team_members=_normalize_team_members_for_response(row["team_members"]),
+                models=row["models"],
+                agent_selection_policy=row["agent_selection_policy"],
+                description=row["description"],
+                attachments=row["attachments"] or [],
+                project_start_date=row["project_start_date"],
+                project_end_date=row["project_end_date"],
+                status=row["status"],
+                current_version=row["current_version"],
+                created_at=row["created_at"],
+                updated_at=row["updated_at"],
+                deleted_at=row["deleted_at"],
+            )
+            is_created_by_me = bool(row["is_created_by_me"])
+            is_assigned_to_me = bool(row["is_assigned_to_me"])
+
+            if is_created_by_me:
+                created_by_me.append(project)
+            elif is_assigned_to_me:
+                assigned_to_me.append(project)
+
+        return ProjectListByUserResponse(
+            created_by_me=created_by_me,
+            assigned_to_me=assigned_to_me,
+        )
+
+    except Exception as e:
+        logger.error(
+            "Error listing categorized projects for tenant %s and user %s: %s",
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(message="Failed to list user projects", details=str(e)) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
 
 def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
     """Retrieve a project by project_id and include related chat/journey ids.
@@ -396,14 +635,14 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
             cur.execute(
-                """
+                f"""
                 SELECT
                     project_id::text AS project_id,
                     tenant_id,
                     title AS project_name,
                     client,
                     industry,
-                    team_members AS team_members,
+                    {TEAM_MEMBERS_JSON_SQL} AS team_members,
                     models,
                     agent_selection_policy AS agent_selection_policy,
                     description,
@@ -415,9 +654,9 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
                     created_at,
                     updated_at,
                     deleted_at
-                FROM project
-                                WHERE project_id = %s
-                                    AND deleted_at IS NULL
+                                FROM project p
+                                WHERE p.project_id = %s
+                                    AND p.deleted_at IS NULL
                 """,
                 (str(project_id),),
             )
@@ -509,10 +748,16 @@ def user_exists(session: Session, user_id: str) -> bool:
     return session.exec(statement).first() is not None
 
 
-def create_user(session: Session, user_id: str, email: str | None = None) -> User:
+def create_user(
+    session: Session,
+    user_id: str,
+    email: str | None = None,
+    display_name: str | None = None,
+) -> User:
     user = User(
         user_id=user_id,
         email=email or f"{user_id}@local.invalid",
+        display_name=display_name,
     )
     session.add(user)
     session.flush()
@@ -553,7 +798,6 @@ def create_project(
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
     attachments: Optional[list[dict]] = None,
-    purpose: Optional[str] = None,
     classification: Optional[str] = None,
     project_start_date: Optional[datetime] = None,
     project_end_date: Optional[datetime] = None,
@@ -615,12 +859,10 @@ def create_project(
                 project_name=project_name,
                 client=client,
                 industry=industry or [],
-                team_members=team_members or [],
                 models=models or [],
                 agent_selection_policy=agent_selection_policy,
                 description=description,
                 attachments=attachments or [],
-                purpose=purpose,
                 classification=classification,
                 project_start_date=project_start_date,
                 project_end_date=project_end_date,
@@ -631,6 +873,43 @@ def create_project(
 
             session.add(project)
             session.flush()
+
+            _persist_project_team_members(
+                session,
+                project_id=project.project_id,
+                team_members=team_members or [],
+            )
+
+            # If an existing chat_session was passed in, ensure the chat_session record
+            # points back to the newly created project. Without this link, project
+            # queries that look up chat sessions by project_id won't find the relation
+            # and the project may not appear in user-scoped lists.
+            if chat_session_id and existing_chat_session:
+                try:
+                    statement = select(ChatSession).where(ChatSession.chat_id == chat_session_id)
+                    existing_cs = session.exec(statement).first()
+                    if existing_cs:
+                        # Only set if not already linked to a project
+                        if getattr(existing_cs, "project_id", None) is None:
+                            existing_cs.project_id = project.project_id
+                            session.add(existing_cs)
+                            logger.info(
+                                "Linked existing chat_session %s to project %s",
+                                chat_session_id,
+                                project.project_id,
+                            )
+                        elif str(existing_cs.project_id) != str(project.project_id):
+                            logger.warning(
+                                "chat_session %s already linked to different project %s",
+                                chat_session_id,
+                                existing_cs.project_id,
+                            )
+                except Exception:
+                    logger.exception(
+                        "Failed to link existing chat_session %s to project %s",
+                        chat_session_id,
+                        project.project_id,
+                    )
 
             if user_id and (chat_session_id is None or should_create_chat_session):
                 generated_chat_session = ChatSession(
@@ -683,7 +962,6 @@ def update_project(
     agent_selection_policy: Optional[str] = None,
     description: Optional[str] = None,
     attachments: Optional[list[dict]] = None,
-    purpose: Optional[str] = None,
     classification: Optional[str] = None,
     project_start_date: Optional[datetime] = None,
     project_end_date: Optional[datetime] = None,
@@ -714,7 +992,6 @@ def update_project(
                     agent_selection_policy,
                     description,
                     attachments,
-                    purpose,
                     classification,
                     project_start_date,
                     project_end_date,
@@ -743,8 +1020,6 @@ def update_project(
                 project.client = client
             if industry is not None:
                 project.industry = industry
-            if team_members is not None:
-                project.team_members = team_members
             if models is not None:
                 project.models = models
             if agent_selection_policy is not None:
@@ -753,8 +1028,6 @@ def update_project(
                 project.description = description
             if attachments is not None:
                 project.attachments = attachments
-            if purpose is not None:
-                project.purpose = purpose
             if classification is not None:
                 project.classification = classification
             if project_start_date is not None:
@@ -763,6 +1036,12 @@ def update_project(
                 project.project_end_date = project_end_date
             if status is not None:
                 project.status = status
+            if team_members is not None:
+                _replace_project_team_members(
+                    session,
+                    project_id=project.project_id,
+                    team_members=team_members,
+                )                
 
             project.updated_at = datetime.now(timezone.utc)
 

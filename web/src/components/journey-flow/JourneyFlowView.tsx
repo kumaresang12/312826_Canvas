@@ -471,9 +471,9 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
       updateDocument((prev) => {
         try {
           return removeStep(prev, stepId, {
-          removeDescendants: true,
-          skipRenumbering: true,
-        });
+            removeDescendants: true,
+            skipRenumbering: true,
+          });
         } catch {
           return prev;
         }

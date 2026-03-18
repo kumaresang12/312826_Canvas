@@ -23,14 +23,20 @@ function computePopoverPosition(anchorEl: HTMLElement) {
   const effectiveWidth = Math.min(popoverWidth, window.innerWidth - viewportPadding * 2);
   const effectiveHeight = Math.min(popoverHeight, window.innerHeight - viewportPadding * 2);
   let left = rect.left + rect.width / 2 - effectiveWidth / 2;
-  left = Math.max(viewportPadding, Math.min(left, window.innerWidth - effectiveWidth - viewportPadding));
+  left = Math.max(
+    viewportPadding,
+    Math.min(left, window.innerWidth - effectiveWidth - viewportPadding)
+  );
   let top: number;
   if (rect.bottom + gap + effectiveHeight <= window.innerHeight - viewportPadding) {
     top = rect.bottom + gap;
   } else if (rect.top - gap - effectiveHeight >= viewportPadding) {
     top = rect.top - gap - effectiveHeight;
   } else {
-    top = Math.max(viewportPadding, Math.min(rect.bottom + gap, window.innerHeight - effectiveHeight - viewportPadding));
+    top = Math.max(
+      viewportPadding,
+      Math.min(rect.bottom + gap, window.innerHeight - effectiveHeight - viewportPadding)
+    );
   }
   return { left, top, effectiveWidth, effectiveHeight };
 }
@@ -45,7 +51,12 @@ export default function AddNewPhasePopover({
 }: AddNewPhasePopoverProps) {
   const [phaseName, setPhaseName] = useState('');
   const inputRef = useRef<HTMLInputElement | null>(null);
-  const positionRef = useRef<{ left: number; top: number; effectiveWidth: number; effectiveHeight: number } | null>(null);
+  const positionRef = useRef<{
+    left: number;
+    top: number;
+    effectiveWidth: number;
+    effectiveHeight: number;
+  } | null>(null);
   const submittedRef = useRef(false);
 
   const handleSubmit = useCallback(() => {

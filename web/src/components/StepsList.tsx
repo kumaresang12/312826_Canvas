@@ -12,10 +12,7 @@ import {
   useRightPanel,
   useStrategyFlowStore,
 } from '../stores';
-import type {
-  StrategyFlowDocument,
-  StrategyFlowStep,
-} from '../utils/journeyFlowTypes';
+import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import AgentMarketplaceGrid from './AgentMarketplaceGrid';
@@ -223,8 +220,7 @@ const StepsList: FC<StepsListProps> = ({
 
     // Manually added steps (+ Add Step / Add Sub-Step) must send mapStepId: null.
     // Use form value only for steps that originally had a mapStepId from API/LLM.
-    const isManuallyAddedStep =
-      step.mapStepId === null || step.mapStepId === undefined;
+    const isManuallyAddedStep = step.mapStepId === null || step.mapStepId === undefined;
     const resolvedMapStepId = isManuallyAddedStep
       ? null
       : (overviewFormData.mappedStepId ?? step.mapStepId ?? null);

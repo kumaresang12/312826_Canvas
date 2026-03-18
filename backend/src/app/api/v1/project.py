@@ -29,6 +29,7 @@ from app.models.project import (
     ProjectCreateResponse,
     ProjectIndustryDropdownResponse,
     ProjectModelDropdownResponse,
+    ProjectListByUserResponse,
     ProjectRoleDropdownResponse,
     ProjectResponse,
     ProjectTeamMember,
@@ -42,6 +43,7 @@ from app.services.project_service import (
     get_project ,
     list_projects_for_tenant ,
     list_projects_for_user ,
+    list_projects_for_user_categorized,
     update_project ,
     delete_project ,
 )
@@ -59,8 +61,6 @@ logger = logging.getLogger(__name__)
 security = HTTPBearer(auto_error=False)
 
 router = APIRouter()
-
-KEYCLOAK_USERS_ALLOWED_ROLES = {"admin", "manager"}
 
 
 CLIENT_DROPDOWN_VALUES = [
@@ -80,11 +80,14 @@ INDUSTRY_DROPDOWN_VALUES = [
 ]
 
 TEAM_MEMBERS_DROPDOWN_VALUES = [
-    {"id": "tm-001", "first_name": "Aarav", "last_name": "Mehta", "role": "Product Manager"},
-    {"id": "tm-002", "first_name": "Priya", "last_name": "Rao", "role": "Business Analyst"},
-    {"id": "tm-003", "first_name": "Daniel", "last_name": "Kim", "role": "Solution Architect"},
-    {"id": "tm-004", "first_name": "Neha", "last_name": "Patel", "role": "Data Engineer"},
-    {"id": "tm-005", "first_name": "Marcus", "last_name": "Lee", "role": "QA Lead"},
+    {"id": "tm-001", "first_name": "Aarav", "last_name": "Mehta", "role": "Platform Admin"},
+    {"id": "tm-002", "first_name": "Priya", "last_name": "Rao", "role": "Tenant Admin"},
+    {"id": "tm-003", "first_name": "Daniel", "last_name": "Kim", "role": "Project Owner"},
+    {"id": "tm-004", "first_name": "Neha", "last_name": "Patel", "role": "Sub-Journey Owner"},
+    {"id": "tm-005", "first_name": "Marcus", "last_name": "Lee", "role": "Journey Orchestrator"},
+    {"id": "tm-006", "first_name": "Sofia", "last_name": "Garcia", "role": "Step Owner"},
+    {"id": "tm-007", "first_name": "Liam", "last_name": "Nguyen", "role": "Step Executor"},
+    {"id": "tm-008", "first_name": "Anika", "last_name": "Shah", "role": "Reviewer"},
 ]
 
 MODELS_DROPDOWN_VALUES = [
@@ -270,6 +273,13 @@ def _create_project_from_request(
     request_attachments = [attachment.model_dump(by_alias=True) for attachment in payload.attachments]
     attachments = request_attachments + (uploaded_attachments or [])
 
+    resolved_team_members = []
+    for member in payload.team_members:
+        dumped = member.model_dump(by_alias=True)
+        if dumped.get("id") == "current-user":
+            dumped["id"] = user_id
+        resolved_team_members.append(dumped)
+
     return create_project(
         project_id=project_id,
         tenant_id=tenant_id,
@@ -278,7 +288,7 @@ def _create_project_from_request(
         project_name=payload.project_name,
         client=payload.client,
         industry=payload.industry,
-        team_members=[member.model_dump(by_alias=True) for member in payload.team_members],
+        team_members=resolved_team_members,
         models=payload.models,
         agent_selection_policy=payload.agent_selection_policy,
         description=payload.description,
@@ -411,13 +421,13 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = De
         ) from e
 
 
-@router.get("/", response_model=list[ProjectResponse])
+@router.get("/", response_model=ProjectListByUserResponse)
 async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
-    """Return projects associated with the authenticated user in the tenant."""
+    """Return projects for the authenticated user split into 'created_by_me' and 'assigned_to_me'."""
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
 
-        return list_projects_for_user(tenant_id, str(user_id))
+        return list_projects_for_user_categorized(tenant_id, str(user_id))
 
     except HTTPException:
         raise
@@ -534,13 +544,11 @@ async def get_keycloak_users(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
-        _tenant_id, _user_id = require_any_role(
-            credentials,
-            KEYCLOAK_USERS_ALLOWED_ROLES,
-        )
+        _tenant_id, _user_id = require_any_role(credentials, {"admin", "manager"})
 
         return await run_in_threadpool(list_all_keycloak_users)
     except KeycloakAdminError as e:
+        logger.error("Keycloak admin error in list users: %s", e)
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(e),
@@ -616,7 +624,6 @@ async def update_project_by_id(
                 if request.attachments is not None
                 else None
             ),
-            purpose=request.purpose,
             classification=request.classification,
             project_start_date=request.project_start_date,
             project_end_date=request.project_end_date,

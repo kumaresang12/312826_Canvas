@@ -4,9 +4,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   useCreateProjectCreate,
   useGetAgentSelectionPolicies,
+  useGetProject,
   useGetProjectClients,
   useGetProjectIndustries,
   useGetProjectModels,
+  useUpdateProject,
+  type GetProjectResponse,
   type ProjectAgentSelectionPolicyOption,
   type ProjectClientOption,
   type ProjectIndustryOption,
@@ -50,6 +53,8 @@ interface ProjectConfigurationTabsProps {
   onSave?: () => void;
   onClose?: () => void;
   chatSessionId?: string;
+  /** When set, the panel fetches existing project details and opens in edit mode. */
+  existingProjectId?: string;
 }
 
 function toIsoDateTimeOrNull(ddmmyyyy: string): string | null {
@@ -67,11 +72,21 @@ function toIsoDateTimeOrNull(ddmmyyyy: string): string | null {
   return date.toISOString();
 }
 
+/** Convert an ISO date string (e.g. "2026-03-12T00:00:00") to DD/MM/YYYY for the form. */
+function isoDateToDdMmYyyy(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+}
+
 const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   className = '',
   onSave,
   onClose,
   chatSessionId,
+  existingProjectId,
 }) => {
   const [activeTab, setActiveTab] = useState<TabId>('general');
   const DEFAULT_HEIGHT_PX = 340;
@@ -82,11 +97,19 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const createProjectCreate = useCreateProjectCreate();
+  const getProject = useGetProject();
+  const updateProject = useUpdateProject();
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
   const getProjectModels = useGetProjectModels();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
   const chatId = useCanvasSessionStore((s) => s.chatId);
+
+  // --- Edit mode state ---
+  const [isEditMode, setIsEditMode] = useState(false);
+  const [loadingProject, setLoadingProject] = useState(false);
+  const [editProjectId, setEditProjectId] = useState<string | null>(null);
+  const projectFetchedRef = useRef(false);
 
   // --- Dropdown data from API ---
   const [clientOptions, setClientOptions] = useState<ProjectClientOption[]>([]);
@@ -120,6 +143,102 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       );
   }, [getProjectClients, getProjectIndustries, getProjectModels, getAgentSelectionPolicies]);
 
+  // --- Fetch existing project when existingProjectId is provided ---
+  useEffect(() => {
+    if (!existingProjectId || projectFetchedRef.current) return;
+    projectFetchedRef.current = true;
+    setLoadingProject(true);
+
+    getProject(existingProjectId)
+      .then((project: GetProjectResponse) => {
+        setEditProjectId(project.project_id);
+        setIsEditMode(true);
+        // Pre-populate form fields
+        setProjectName(project.project_name ?? '');
+        setDescription(project.description ?? '');
+        setStartDate(isoDateToDdMmYyyy(project.project_start_date));
+        setEndDate(isoDateToDdMmYyyy(project.project_end_date));
+        setContextData({
+          client: project.client ?? '',
+          industry:
+            Array.isArray(project.industry) && project.industry.length > 0
+              ? project.industry.join(', ')
+              : '',
+        });
+        if (Array.isArray(project.team_members)) {
+          setTeamMembers(
+            project.team_members.map((m) => ({
+              id: m.id,
+              name: `${m.first_name} ${m.last_name}`.trim(),
+              first_name: m.first_name,
+              last_name: m.last_name,
+              role: (m.role as TeamMember['role']) ?? undefined,
+            }))
+          );
+        }
+        setPropertiesData({
+          models:
+            Array.isArray(project.models) && project.models.length > 0
+              ? project.models.join(', ')
+              : '',
+          agentSelectionPolicy: project.agent_selection_policy ?? '',
+        });
+        console.log('[ProjectConfigurationTabs] Loaded existing project:', project.project_id);
+      })
+      .catch((err) => {
+        console.error('[ProjectConfigurationTabs] Failed to fetch project', err);
+      })
+      .finally(() => setLoadingProject(false));
+  }, [existingProjectId, getProject]);
+
+  // --- Fetch existing project when existingProjectId is provided ---
+  useEffect(() => {
+    if (!existingProjectId || projectFetchedRef.current) return;
+    projectFetchedRef.current = true;
+    setLoadingProject(true);
+
+    getProject(existingProjectId)
+      .then((project: GetProjectResponse) => {
+        setEditProjectId(project.project_id);
+        setIsEditMode(true);
+        // Pre-populate form fields
+        setProjectName(project.project_name ?? '');
+        setDescription(project.description ?? '');
+        setStartDate(isoDateToDdMmYyyy(project.project_start_date));
+        setEndDate(isoDateToDdMmYyyy(project.project_end_date));
+        setContextData({
+          client: project.client ?? '',
+          industry:
+            Array.isArray(project.industry) && project.industry.length > 0
+              ? project.industry.join(', ')
+              : '',
+        });
+        if (Array.isArray(project.team_members)) {
+          setTeamMembers(
+            project.team_members.map((m) => ({
+              id: m.id,
+              name: `${m.first_name} ${m.last_name}`.trim(),
+              first_name: m.first_name,
+              last_name: m.last_name,
+              role: (m.role as TeamMember['role']) ?? undefined,
+            }))
+          );
+        }
+        setPropertiesData({
+          models:
+            Array.isArray(project.models) && project.models.length > 0
+              ? project.models.join(', ')
+              : '',
+          agentSelectionPolicy: project.agent_selection_policy ?? '',
+        });
+        console.log('[ProjectConfigurationTabs] Loaded existing project:', project.project_id);
+      })
+      .catch((err) => {
+        console.error('[ProjectConfigurationTabs] Failed to fetch project', err);
+      })
+      .finally(() => setLoadingProject(false));
+  }, [existingProjectId, getProject]);
+
   // --- Centralized form state ---
   const [projectName, setProjectName] = useState('');
   const [description, setDescription] = useState('');
@@ -138,7 +257,10 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const { addProject, projects, refreshProjects } = useProjects();
 
   const validate = (): boolean => {
-    const existingProjectNames = projects.map((p) => p.project_name);
+    // In edit mode, skip duplicate-name check for the current project's own name
+    const existingProjectNames = isEditMode
+      ? projects.filter((p) => p.project_id !== editProjectId).map((p) => p.project_name)
+      : projects.map((p) => p.project_name);
     const errors = validateProjectGeneral(
       { projectName, description, startDate, endDate },
       existingProjectNames
@@ -171,51 +293,95 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       agentSelectionPolicy: propertiesData.agentSelectionPolicy,
     };
 
-    // Call create API then immediately add to sidebar with real project_id
-    createProjectCreate({
-      project_name: formData.projectName,
-      chat_session_id: chatId ?? null,
-      client: formData.client,
-      industry: formData.industry,
-      team_members: formData.teamMembers.map((m) => ({
-        id: m.id,
-        first_name: m.first_name,
-        last_name: m.last_name,
-        role: m.role,
-      })),
-      models: formData.models,
-      agent_selection_policy: formData.agentSelectionPolicy,
-      description: formData.description,
-      attachments: [],
-      project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
-      project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
-    })
-      .then((res) => {
-        // Add project optimistically for immediate UI update
-        addProject(formData.projectName, res.project_id);
-        console.log(
-          '[ProjectConfigurationTabs] Project added optimistically:',
-          formData.projectName,
-          res.project_id
-        );
-        // Refresh projects list from backend to sync with server
-        // The refresh will merge with optimistic updates, so the project won't disappear
-        refreshProjects();
+    if (isEditMode && editProjectId) {
+      // --- Update existing project ---
+      const industryArray = formData.industry
+        ? formData.industry
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
+      const modelsArray = formData.models
+        ? formData.models
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : [];
+
+      updateProject(editProjectId, {
+        project_name: formData.projectName,
+        client: formData.client || null,
+        industry: industryArray.length > 0 ? industryArray : null,
+        team_members: formData.teamMembers.map((m) => ({
+          id: m.id,
+          first_name: m.first_name,
+          last_name: m.last_name,
+          role: m.role,
+        })),
+        models: modelsArray.length > 0 ? modelsArray : null,
+        agent_selection_policy: formData.agentSelectionPolicy || null,
+        description: formData.description || null,
+        project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
+        project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
       })
-      .catch((err) => {
-        console.error('[ProjectConfigurationTabs] Failed to create project', err);
-        // Optimistic fallback – add locally even if the backend call failed
-        addProject(formData.projectName);
-      });
+        .then(() => {
+          console.log('[ProjectConfigurationTabs] Project updated:', editProjectId);
+          refreshProjects();
+        })
+        .catch((err) => {
+          console.error('[ProjectConfigurationTabs] Failed to update project', err);
+        });
+
+      onSave?.();
+      window.dispatchEvent(
+        new CustomEvent('project-saved-send-to-chat', {
+          detail: { message: 'The project has been successfully updated.', chatSessionId },
+        })
+      );
+    } else {
+      // --- Create new project ---
+      createProjectCreate({
+        project_name: formData.projectName,
+        chat_session_id: chatId ?? null,
+        client: formData.client,
+        industry: formData.industry,
+        team_members: formData.teamMembers.map((m) => ({
+          id: m.id,
+          first_name: m.first_name,
+          last_name: m.last_name,
+          role: m.role,
+        })),
+        models: formData.models,
+        agent_selection_policy: formData.agentSelectionPolicy,
+        description: formData.description,
+        attachments: [],
+        project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
+        project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
+        files: contextData.attachments ?? [],
+      })
+        .then((res) => {
+          addProject(formData.projectName, res.project_id);
+          console.log(
+            '[ProjectConfigurationTabs] Project added optimistically:',
+            formData.projectName,
+            res.project_id
+          );
+          refreshProjects();
+        })
+        .catch((err) => {
+          console.error('[ProjectConfigurationTabs] Failed to create project', err);
+          addProject(formData.projectName);
+        });
+
+      onSave?.();
+      window.dispatchEvent(
+        new CustomEvent('project-saved-send-to-chat', {
+          detail: { message: 'The project has been successfully saved.', chatSessionId },
+        })
+      );
+    }
 
     console.info(JSON.stringify(formData, null, 2));
-    onSave?.();
-    // Notify app to send this message to chat (render in UI + stream API)
-    window.dispatchEvent(
-      new CustomEvent('project-saved-send-to-chat', {
-        detail: { message: 'The project has been successfully saved.', chatSessionId },
-      })
-    );
   };
 
   const handleCloseClick = () => {
@@ -341,16 +507,17 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       <div className="flex justify-between items-center px-4 py-3 border-b border-[var(--color-border-default)] bg-bg-default shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
         <div className="flex items-center gap-2 text-[color:var(--color-text-primary)] text-base font-medium font-['Graphik'] leading-4">
           <img src={saveIcon} alt="" aria-hidden className="w-5 h-5" />
-          <span>Save as Project</span>
+          <span>{isEditMode ? 'Project Details' : 'Save as Project'}</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={handleSaveClick}
-            className="w-14 h-8 rounded flex items-center justify-center cursor-pointer transition-colors bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)]"
+            disabled={loadingProject}
+            className={`h-8 rounded flex items-center justify-center cursor-pointer transition-colors bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] ${isEditMode ? 'w-[4.5rem]' : 'w-14'}`}
           >
             <div className="justify-start text-[color:var(--color-white)] text-xs font-medium font-['Graphik']">
-              Save
+              {isEditMode ? 'Update' : 'Save'}
             </div>
           </button>
           <button

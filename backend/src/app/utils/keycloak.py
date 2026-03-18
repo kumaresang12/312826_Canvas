@@ -110,18 +110,31 @@ def validate_access_token(access_token: str) -> dict:
             logger.error(f"Failed to decode token claims: {e!s}")
             raise ValueError("Malformed token") from e
 
-        # Keycloak tokens often have "account" or client_id; aud can be string or list
-        # valid_audiences = [CLIENT_AUDIENCE]
-        # raw_aud = unverified_payload.get("aud")
-        # if raw_aud is None:
-        #     raise ValueError("Token missing audience claim")
-        # aud_list = [raw_aud] if isinstance(raw_aud, str) else list(raw_aud)
-        # token_audience = next(
-        #     (a for a in aud_list if a in valid_audiences), None
-        # )
-        # if not token_audience:
-        #     logger.warning(f"Invalid audience in token: {raw_aud}")
-        #     raise ValueError(f"Invalid audience: {raw_aud}")
+        # Validate audience explicitly because Keycloak tokens may encode client
+        # identity in either "aud" or "azp" depending on configuration.
+        valid_audiences = {CLIENT_ID}
+        if CLIENT_AUDIENCE:
+            valid_audiences.add(CLIENT_AUDIENCE)
+
+        raw_aud = unverified_payload.get("aud")
+        raw_azp = (unverified_payload.get("azp") or "").strip()
+
+        aud_list: list[str] = []
+        if isinstance(raw_aud, str):
+            aud_list = [raw_aud]
+        elif isinstance(raw_aud, list):
+            aud_list = [a for a in raw_aud if isinstance(a, str)]
+
+        has_valid_aud = bool(set(aud_list).intersection(valid_audiences))
+        has_valid_azp = raw_azp in valid_audiences
+        if not has_valid_aud and not has_valid_azp:
+            logger.warning(
+                "Invalid audience in token: aud=%s azp=%s expected_any=%s",
+                raw_aud,
+                raw_azp or None,
+                sorted(valid_audiences),
+            )
+            raise ValueError("Invalid audience")
 
         # Get JWKS with error handling
         try:
@@ -136,8 +149,11 @@ def validate_access_token(access_token: str) -> dict:
             access_token,
             signing_key,
             algorithms=ALGORITHMS,
-            # audience=token_audience,
-            options={"leeway": 600, "verify_iss": False},  # 10 min clock skew
+            options={
+                "leeway": 600,
+                "verify_iss": False,
+                "verify_aud": False,
+            },  # 10 min clock skew
         )
         token_iss = (payload.get("iss") or "").rstrip("/")
         if token_iss not in _ISSUERS:
