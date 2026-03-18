@@ -734,6 +734,53 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return true;
   };
 
+  /**
+   * When an MCP_UI form follows an assistant text bubble, reactions belong below the form
+   * (content → MCP-UI → copy/like/dislike), not between text and form.
+   */
+  const { assistantIdsDeferMcpReactions, trailingReactionsAfterMcpId } = useMemo(() => {
+    const defer = new Set<string>();
+    const trailing = new Map<string, ChatMessage>();
+    for (let i = 0; i < messages.length; i++) {
+      const cur = messages[i];
+      if (cur.role !== 'assistant' || cur.type === 'MCP_UI') continue;
+      if (messages[i + 1]?.type !== 'MCP_UI') continue;
+      defer.add(cur.id);
+      let lastMcp = i + 1;
+      while (lastMcp + 1 < messages.length && messages[lastMcp + 1].type === 'MCP_UI') {
+        lastMcp += 1;
+      }
+      trailing.set(messages[lastMcp].id, cur);
+    }
+    return {
+      assistantIdsDeferMcpReactions: defer,
+      trailingReactionsAfterMcpId: trailing,
+    };
+  }, [messages]);
+
+  const renderAssistantReactionBar = (assistantMsg: ChatMessage) => (
+    <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
+      <button type="button" className="reactionBtn" aria-label="Copy">
+        <img src={copyIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Thumbs up">
+        <img src={thumbsUpIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Thumbs down">
+        <img src={thumbsDownIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Share">
+        <img src={shareIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="More options">
+        <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+      </button>
+    </div>
+  );
+
+  const showReactionsOnAssistantBubble = (assistantMsg: ChatMessage) =>
+    shouldShowReactions(assistantMsg) && !assistantIdsDeferMcpReactions.has(assistantMsg.id);
+
   const handleDownloadPPT = useCallback(
     async (url: string, fileName: string, messageId: string) => {
       setDownloadingPptMessageId(messageId);
@@ -791,6 +838,11 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               }
             }}
           />
+          {(() => {
+            const src = trailingReactionsAfterMcpId.get(message.id);
+            if (!src || !shouldShowReactions(src)) return null;
+            return renderAssistantReactionBar(src);
+          })()}
         </div>
       );
     }
@@ -873,25 +925,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
           )}
-          {shouldShowReactions(message) && (
-            <div className="reactionBar">
-              <button type="button" className="reactionBtn" aria-label="Copy">
-                <img src={copyIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Thumbs up">
-                <img src={thumbsUpIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Thumbs down">
-                <img src={thumbsDownIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Share">
-                <img src={shareIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="More options">
-                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
-              </button>
-            </div>
-          )}
+          {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
         </div>
       );
 
@@ -1044,25 +1078,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
           )}
-          {shouldShowReactions(message) && (
-            <div className="reactionBar">
-              <button type="button" className="reactionBtn" aria-label="Copy">
-                <img src={copyIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Thumbs up">
-                <img src={thumbsUpIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Thumbs down">
-                <img src={thumbsDownIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Share">
-                <img src={shareIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="More options">
-                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
-              </button>
-            </div>
-          )}
+          {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
         </div>
       );
 
@@ -1101,25 +1117,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         {message.isStreaming && (
           <span className="app-chat__message-cursor" aria-hidden="true"></span>
         )}
-        {shouldShowReactions(message) && (
-          <div className="reactionBar">
-            <button type="button" className="reactionBtn" aria-label="Copy">
-              <img src={copyIcon} alt="" width="16" height="16" />
-            </button>
-            <button type="button" className="reactionBtn" aria-label="Thumbs up">
-              <img src={thumbsUpIcon} alt="" width="16" height="16" />
-            </button>
-            <button type="button" className="reactionBtn" aria-label="Thumbs down">
-              <img src={thumbsDownIcon} alt="" width="16" height="16" />
-            </button>
-            <button type="button" className="reactionBtn" aria-label="Share">
-              <img src={shareIcon} alt="" width="16" height="16" />
-            </button>
-            <button type="button" className="reactionBtn" aria-label="More options">
-              <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
-            </button>
-          </div>
-        )}
+        {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
       </div>
     );
 
