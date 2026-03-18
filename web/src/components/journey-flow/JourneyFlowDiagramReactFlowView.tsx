@@ -22,7 +22,6 @@ import {
   useStepProgress,
   useStrategyFlowStore,
 } from '../../stores';
-import { img } from '../../utils/assets';
 import { insertPhaseAt, insertStepAt, removeStep } from '../../utils/journeyFlowCrud';
 import { strategyFlowToDiagramFlow } from '../../utils/journeyFlowToReactFlow';
 import type { StrategyFlowDocument } from '../../utils/journeyFlowTypes';
