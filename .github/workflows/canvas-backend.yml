@@ -203,9 +203,9 @@ jobs:
         EM_API_URL=/riai/enterprise_memory/external_url
         TOOLS_REGION=/riai/tools/region
         TOOLS_SERVICE_URL=/riai/tools/service_url
-        LITELLM_API_KEY=/riai/litellm/master_key
-        LITELLM_DB_URL=/riai/litellm/host
-        LITELLM_PROXY_URL=/riai/litellm/external_url
+        LLM_PROXY_API_KEY=/riai/litellm/master_key
+        LLM_DB_URL=/riai/litellm/host
+        LLM_PROXY_URL=/riai/litellm/external_url
 
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)
