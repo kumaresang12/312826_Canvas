@@ -44,6 +44,7 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     '{"responseType":"ui","uiKind":"inputForm","title":string,"data":{"fields":array}}. '
     "Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
     "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
+    "If any text field is for client name, organisation/organization name, or company name, it MUST be the first entry in data.fields (above all multiselects). "
     "Do not include type \"button\" or any button rows. No markdown fences. No extra keys outside emit/mcpUi."
 )
 
