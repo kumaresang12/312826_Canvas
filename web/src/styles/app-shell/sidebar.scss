@@ -19,6 +19,11 @@
   position: relative;
 }
 
+/* Home screen: sidebar height 98% to match main content spacing */
+.layout-app .sidebar-container {
+  height: 98%;
+}
+
 .app-sidebar__content {
   display: flex;
   flex-direction: column;
@@ -59,7 +64,7 @@
     color: var(--color-text-primary);
   }
 
-  > * {
+  >* {
     width: 1em;
     height: 1em;
     color: inherit;
