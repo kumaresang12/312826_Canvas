@@ -31,6 +31,7 @@ _FORMATTER_SYSTEM_PROMPT = (
     "Do not add titles, section labels, summaries, or any other extra content. "
     "Do not add new content or commentary. "
     "Return only corrected markdown text."
+    "If there is no assistant message to format (empty input), output absolutely nothing—zero characters, no apologies, no instructions."
     "<!-- EXECUTION_PAYLOAD\n--> always strip this marker or similar metadata markers from the output, as they are not meant for user display."
 )
 
@@ -65,6 +66,44 @@ _JSON_FENCE_RE = re.compile(
     r"```json\s*(.+?)\s*```",
     flags=re.IGNORECASE | re.DOTALL,
 )
+
+# Model meta-replies when user payload is missing — never stream these to clients
+_FORMATTER_REFUSAL_PATTERNS = re.compile(
+    r"(?:"
+    r"please\s+provide|"
+    r"i['']?m\s+ready\s+to|"
+    r"i\s+am\s+ready\s+to|"
+    r"provide\s+the\s+assistant|"
+    r"assistant\s+response\s+text\s+that\s+needs|"
+    r"needs\s+to\s+be\s+corrected|"
+    r"fix\s+the\s+markdown\s+formatting\s*[.?!]?\s*please|"
+    r"no\s+text\s+(?:was\s+)?(?:provided|given)|"
+    r"nothing\s+to\s+format|"
+    r"did\s+not\s+receive\s+any|"
+    r"paste\s+the\s+|"
+    r"share\s+the\s+assistant\s+response|"
+    r"could\s+you\s+paste|"
+    r"happy\s+to\s+help.*format"
+    r")",
+    re.IGNORECASE,
+)
+
+
+def _is_spurious_markdown_formatter_output(text: str, source_stripped: str) -> bool:
+    """True if we should not send this to the client (empty or meta/refusal)."""
+    t = (text or "").strip()
+    if not t:
+        return True
+    if _FORMATTER_REFUSAL_PATTERNS.search(t):
+        return True
+    # Short generic help when there was little or nothing to format
+    if len(source_stripped) < 20 and len(t) < 400 and re.search(
+        r"\b(format|correct|markdown|provide|paste)\b.*\b(please|text|message)\b",
+        t,
+        re.IGNORECASE,
+    ):
+        return True
+    return False
 
 
 def _strip_wrapping_fence(text: str) -> str:
@@ -220,12 +259,18 @@ async def stream_formatted_response(
     raw_text: str,
     use_html: bool = False,
 ) -> AsyncIterator[str]:
-    """Yield formatted response chunks for SSE delivery, streaming directly from LLM."""
+    """Yield formatted response chunks for SSE delivery, streaming from LLM.
+
+    Empty or whitespace-only input: no LLM call, no chunks.
+    Meta/refusal replies (e.g. \"please provide the text\") are suppressed.
+    """
     _ = use_html
-    if not raw_text or not raw_text.strip():
+    stripped = (raw_text or "").strip()
+    if not stripped:
         return
 
     client = LLMClient()
+    accumulated: list[str] = []
     try:
         stream = client.stream_complete(
             messages=[
@@ -250,7 +295,9 @@ async def stream_formatted_response(
                         "Do not use rigid phrase replacement rules. "
                         "Never add markdown headings (no lines starting with '#'). "
                         "Never add any extra content.\n\n"
-                        f"{raw_text}"
+                        "---ASSISTANT_TEXT_START---\n"
+                        f"{stripped}\n"
+                        "---ASSISTANT_TEXT_END---"
                     ),
                 },
             ],
@@ -258,7 +305,20 @@ async def stream_formatted_response(
         )
         async for chunk in stream:
             if chunk:
-                yield chunk
+                accumulated.append(chunk)
     except Exception:
-        logger.exception("response formatter streaming failed; falling back to raw text")
-        yield raw_text
+        logger.exception("response formatter streaming failed")
+        if stripped and not _is_spurious_markdown_formatter_output(stripped, stripped):
+            yield stripped
+        return
+
+    full = "".join(accumulated)
+    if _is_spurious_markdown_formatter_output(full, stripped):
+        logger.debug(
+            "Suppressed markdown formatter output (empty or meta). source_len=%d out_len=%d",
+            len(stripped),
+            len(full.strip()),
+        )
+        return
+    if full:
+        yield full
