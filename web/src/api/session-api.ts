@@ -81,7 +81,6 @@ export function useCreateProject() {
 }
 
 // ── List user projects ────────────────────────────────────────────────
-
 /** Team member object returned by the backend. */
 export interface ProjectTeamMemberItem {
   id: string;
@@ -97,7 +96,6 @@ export interface ProjectAttachmentItem {
   uploaded_at?: string | null;
   last_modified?: number | null;
 }
-
 /** Single item returned by GET /v1/projects/ */
 export interface ListProjectItem {
   project_id: string;

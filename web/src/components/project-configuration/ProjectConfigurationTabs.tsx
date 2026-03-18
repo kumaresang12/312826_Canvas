@@ -191,6 +191,54 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       .finally(() => setLoadingProject(false));
   }, [existingProjectId, getProject]);
 
+  // --- Fetch existing project when existingProjectId is provided ---
+  useEffect(() => {
+    if (!existingProjectId || projectFetchedRef.current) return;
+    projectFetchedRef.current = true;
+    setLoadingProject(true);
+
+    getProject(existingProjectId)
+      .then((project: GetProjectResponse) => {
+        setEditProjectId(project.project_id);
+        setIsEditMode(true);
+        // Pre-populate form fields
+        setProjectName(project.project_name ?? '');
+        setDescription(project.description ?? '');
+        setStartDate(isoDateToDdMmYyyy(project.project_start_date));
+        setEndDate(isoDateToDdMmYyyy(project.project_end_date));
+        setContextData({
+          client: project.client ?? '',
+          industry:
+            Array.isArray(project.industry) && project.industry.length > 0
+              ? project.industry.join(', ')
+              : '',
+        });
+        if (Array.isArray(project.team_members)) {
+          setTeamMembers(
+            project.team_members.map((m) => ({
+              id: m.id,
+              name: `${m.first_name} ${m.last_name}`.trim(),
+              first_name: m.first_name,
+              last_name: m.last_name,
+              role: (m.role as TeamMember['role']) ?? undefined,
+            }))
+          );
+        }
+        setPropertiesData({
+          models:
+            Array.isArray(project.models) && project.models.length > 0
+              ? project.models.join(', ')
+              : '',
+          agentSelectionPolicy: project.agent_selection_policy ?? '',
+        });
+        console.log('[ProjectConfigurationTabs] Loaded existing project:', project.project_id);
+      })
+      .catch((err) => {
+        console.error('[ProjectConfigurationTabs] Failed to fetch project', err);
+      })
+      .finally(() => setLoadingProject(false));
+  }, [existingProjectId, getProject]);
+
   // --- Centralized form state ---
   const [projectName, setProjectName] = useState('');
   const [description, setDescription] = useState('');
