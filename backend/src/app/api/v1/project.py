@@ -29,6 +29,7 @@ from app.models.project import (
     ProjectCreateResponse,
     ProjectIndustryDropdownResponse,
     ProjectModelDropdownResponse,
+    ProjectListByUserResponse,
     ProjectRoleDropdownResponse,
     ProjectResponse,
     ProjectTeamMember,
@@ -42,6 +43,7 @@ from app.services.project_service import (
     get_project ,
     list_projects_for_tenant ,
     list_projects_for_user ,
+    list_projects_for_user_categorized,
     update_project ,
     delete_project ,
 )
@@ -271,6 +273,13 @@ def _create_project_from_request(
     request_attachments = [attachment.model_dump(by_alias=True) for attachment in payload.attachments]
     attachments = request_attachments + (uploaded_attachments or [])
 
+    resolved_team_members = []
+    for member in payload.team_members:
+        dumped = member.model_dump(by_alias=True)
+        if dumped.get("id") == "current-user":
+            dumped["id"] = user_id
+        resolved_team_members.append(dumped)
+
     return create_project(
         project_id=project_id,
         tenant_id=tenant_id,
@@ -279,7 +288,7 @@ def _create_project_from_request(
         project_name=payload.project_name,
         client=payload.client,
         industry=payload.industry,
-        team_members=[member.model_dump(by_alias=True) for member in payload.team_members],
+        team_members=resolved_team_members,
         models=payload.models,
         agent_selection_policy=payload.agent_selection_policy,
         description=payload.description,
@@ -412,13 +421,13 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = De
         ) from e
 
 
-@router.get("/", response_model=list[ProjectResponse])
+@router.get("/", response_model=ProjectListByUserResponse)
 async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
-    """Return projects associated with the authenticated user in the tenant."""
+    """Return projects for the authenticated user split into 'created_by_me' and 'assigned_to_me'."""
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
 
-        return list_projects_for_user(tenant_id, str(user_id))
+        return list_projects_for_user_categorized(tenant_id, str(user_id))
 
     except HTTPException:
         raise
