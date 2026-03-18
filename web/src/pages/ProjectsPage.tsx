@@ -1,5 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
+import type { ListProjectItemWithMetadata } from '../api/session-api';
+import { useListProjects } from '../api/session-api';
 import ArrowRightIcon from '../icons/arrow-narrow-right.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import CalendarIcon from '../icons/calendar.svg';
@@ -27,65 +29,85 @@ interface Project {
   assignedToMe?: boolean;
 }
 
-// Mock project data - replace with actual API data
-const mockProjects: Project[] = [
-  {
-    id: '1',
-    title: 'Application Rationalization - Bluewave',
-    description:
-      'Streamline and modernize legacy applications to reduce technical debt and improve operational efficiency across the organization.',
-    associatedEntity: 'Pacific Holdings',
-    date: 'Jan 2025',
-    teamMembers: [
-      { id: '1', initials: 'S', name: 'Sarah' },
-      { id: '2', initials: 'J', name: 'John' },
-      { id: '3', initials: 'M', name: 'Mike' },
-    ],
-    isFavorite: false,
-    createdByMe: true,
-    assignedToMe: true,
-  },
-  {
-    id: '2',
-    title: 'SAP S/4HANA Migration',
-    description:
-      'Migrate from legacy SAP ECC to S/4HANA to enable real-time analytics and improve business process efficiency.',
-    associatedEntity: 'Acme Corporation',
-    date: 'Jan 2025',
-    teamMembers: [
-      { id: '4', initials: 'A', name: 'Alice' },
-      { id: '5', initials: 'B', name: 'Bob' },
-    ],
-    isFavorite: false,
-    createdByMe: false,
-    assignedToMe: true,
-  },
-  {
-    id: '3',
-    title: 'Cloud Cost Optimization',
-    description:
-      'Analyze and optimize cloud infrastructure spending to reduce costs while maintaining performance and reliability.',
-    associatedEntity: 'Global Enterprises Inc.',
-    date: 'Jan 2025',
-    teamMembers: [
-      { id: '6', initials: 'C', name: 'Carol' },
-      { id: '7', initials: 'D', name: 'David' },
-      { id: '8', initials: 'E', name: 'Emma' },
-    ],
-    isFavorite: true,
-    createdByMe: true,
-    assignedToMe: false,
-  },
-];
+/**
+ * Format a date string to "MMM YYYY" format (e.g., "Jan 2025")
+ */
+function formatDate(dateString: string | null | undefined): string {
+  if (!dateString) return '';
+  try {
+    const date = new Date(dateString);
+    const month = date.toLocaleDateString('en-US', { month: 'short' });
+    const year = date.getFullYear();
+    return `${month} ${year}`;
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Get initials from first and last name
+ */
+function getInitials(firstName: string, lastName: string): string {
+  const first = firstName?.charAt(0)?.toUpperCase() || '';
+  const last = lastName?.charAt(0)?.toUpperCase() || '';
+  return first + last;
+}
+
+/**
+ * Convert API project item to component Project format
+ */
+function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Project {
+  const teamMembers: TeamMember[] =
+    apiProject.team_members?.map((member) => ({
+      id: member.id,
+      initials: getInitials(member.first_name || '', member.last_name || ''),
+      name: `${member.first_name || ''} ${member.last_name || ''}`.trim() || 'Unknown',
+    })) || [];
+
+  return {
+    id: apiProject.project_id,
+    title: apiProject.project_name || '',
+    description: apiProject.description || '',
+    associatedEntity: apiProject.client || '',
+    date: formatDate(apiProject.project_end_date),
+    teamMembers,
+    isFavorite: false, // API not implemented yet
+    createdByMe: apiProject.createdByMe,
+    assignedToMe: apiProject.assignedToMe,
+  };
+}
 
 export default function Projects() {
   const [activeFilter, setActiveFilter] = useState<
     'all' | 'created-by-me' | 'assigned-to-me' | 'favorites'
   >('all');
   const [searchQuery, setSearchQuery] = useState('');
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const listProjects = useListProjects();
+
+  useEffect(() => {
+    const fetchProjects = async () => {
+      setLoading(true);
+      setError(null);
+      try {
+        const apiProjects = await listProjects();
+        const mappedProjects = apiProjects.map(mapApiProjectToProject);
+        setProjects(mappedProjects);
+      } catch (err) {
+        console.error('Failed to fetch projects:', err);
+        setError(err instanceof Error ? err.message : 'Failed to load projects');
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchProjects();
+  }, [listProjects]);
 
   const getFilteredProjects = () => {
-    let filtered = [...mockProjects];
+    let filtered = [...projects];
 
     // Apply filter
     if (activeFilter === 'created-by-me') {
@@ -111,10 +133,10 @@ export default function Projects() {
   };
 
   const filteredProjects = getFilteredProjects();
-  const allCount = mockProjects.length;
-  const createdByMeCount = mockProjects.filter((p) => p.createdByMe).length;
-  const assignedToMeCount = mockProjects.filter((p) => p.assignedToMe).length;
-  const favoritesCount = mockProjects.filter((p) => p.isFavorite).length;
+  const allCount = projects.length;
+  const createdByMeCount = projects.filter((p) => p.createdByMe).length;
+  const assignedToMeCount = projects.filter((p) => p.assignedToMe).length;
+  const favoritesCount = projects.filter((p) => p.isFavorite).length;
 
   // Avatar background colors matching the design
   const avatarColors = [
@@ -251,109 +273,123 @@ export default function Projects() {
 
         {/* Project Cards Grid */}
         <div className="flex-1 overflow-auto px-8 py-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredProjects.map((project) => (
-              <div
-                key={project.id}
-                className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:shadow-card"
-              >
-                {/* Action Icons - Top Right (always visible) */}
-                <div className="absolute right-4 top-6 flex items-center gap-0 opacity-100">
-                  <button
-                    type="button"
-                    className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                    aria-label="View project"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      // Handle view action
-                    }}
-                  >
-                    <img src={EyeIcon} className="w-4 h-4" alt="View project" />
-                  </button>
-                  <button
-                    type="button"
-                    className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                    aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      // Handle favorite toggle
-                    }}
-                  >
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-text-secondary">Loading projects...</p>
+            </div>
+          ) : error ? (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-red-500">Error: {error}</p>
+            </div>
+          ) : filteredProjects.length === 0 ? (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-text-secondary">No projects found</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredProjects.map((project) => (
+                <div
+                  key={project.id}
+                  className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:shadow-card"
+                >
+                  {/* Action Icons - Top Right (always visible) */}
+                  <div className="absolute right-4 top-6 flex items-center gap-0 opacity-100">
+                    <button
+                      type="button"
+                      className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
+                      aria-label="View project"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // Handle view action
+                      }}
+                    >
+                      <img src={EyeIcon} className="w-4 h-4" alt="View project" />
+                    </button>
+                    <button
+                      type="button"
+                      className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
+                      aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // Handle favorite toggle
+                      }}
+                    >
+                      <img
+                        src={BookmarkIcon}
+                        className="w-4 h-4"
+                        alt={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
+                      aria-label="More options"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        // Handle more options
+                      }}
+                    >
+                      <img src={DotsVerticalIcon} className="w-4 h-4" alt="More options" />
+                    </button>
+                  </div>
+
+                  {/* Folder Icon - Top Left */}
+                  <div className="mb-4 flex items-start">
+                    <div className="flex size-11 items-center justify-center rounded-lg bg-bg-muted">
+                      <img src={FolderOpenIcon} className="w-5 h-5" alt="folder" />
+                    </div>
+                  </div>
+
+                  {/* Project Title */}
+                  <h3 className="mb-2 text-[16px] font-semibold leading-tight tracking-[-0.16px] text-text-primary">
+                    {project.title}
+                  </h3>
+
+                  {/* Description */}
+                  <p className="mb-4 line-clamp-2 text-[14px] leading-relaxed text-text-secondary">
+                    {project.description}
+                  </p>
+
+                  {/* Associated Entity & Date */}
+                  <div className="mb-4 flex items-center gap-1.5 text-[14px] text-text-secondary">
+                    <span>{project.associatedEntity}</span>
+                    <span className="mx-1">•</span>
+                    <img src={CalendarIcon} className="w-3.5 h-3.5" alt="calendar" />
+                    <span>{project.date}</span>
+                  </div>
+
+                  {/* Team Members & Navigation Arrow */}
+                  <div className="mt-auto flex items-center justify-between">
+                    <div className="flex items-center -space-x-2">
+                      {project.teamMembers.slice(0, 2).map((member, index) => (
+                        <div
+                          key={member.id}
+                          className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
+                          title={member.name}
+                        >
+                          <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
+                            {member.initials}
+                          </div>
+                        </div>
+                      ))}
+                      {project.teamMembers.length > 2 && (
+                        <div className="w-7 h-7 bg-yellow-300/20 rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center">
+                          <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
+                            +{project.teamMembers.length - 2}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                     <img
-                      src={BookmarkIcon}
-                      className="w-4 h-4"
-                      alt={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                      src={ArrowRightIcon}
+                      className="w-5 h-5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      alt="Open project"
                     />
-                  </button>
-                  <button
-                    type="button"
-                    className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                    aria-label="More options"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      // Handle more options
-                    }}
-                  >
-                    <img src={DotsVerticalIcon} className="w-4 h-4" alt="More options" />
-                  </button>
-                </div>
-
-                {/* Folder Icon - Top Left */}
-                <div className="mb-4 flex items-start">
-                  <div className="flex size-11 items-center justify-center rounded-lg bg-bg-muted">
-                    <img src={FolderOpenIcon} className="w-5 h-5" alt="folder" />
                   </div>
                 </div>
-
-                {/* Project Title */}
-                <h3 className="mb-2 text-[16px] font-semibold leading-tight tracking-[-0.16px] text-text-primary">
-                  {project.title}
-                </h3>
-
-                {/* Description */}
-                <p className="mb-4 line-clamp-2 text-[14px] leading-relaxed text-text-secondary">
-                  {project.description}
-                </p>
-
-                {/* Associated Entity & Date */}
-                <div className="mb-4 flex items-center gap-1.5 text-[14px] text-text-secondary">
-                  <span>{project.associatedEntity}</span>
-                  <span className="mx-1">•</span>
-                  <img src={CalendarIcon} className="w-3.5 h-3.5" alt="calendar" />
-                  <span>{project.date}</span>
-                </div>
-
-                {/* Team Members & Navigation Arrow */}
-                <div className="mt-auto flex items-center justify-between">
-                  <div className="flex items-center -space-x-2">
-                    {project.teamMembers.slice(0, 2).map((member, index) => (
-                      <div
-                        key={member.id}
-                        className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
-                        title={member.name}
-                      >
-                        <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
-                          {member.initials}
-                        </div>
-                      </div>
-                    ))}
-                    {project.teamMembers.length > 2 && (
-                      <div className="w-7 h-7 bg-yellow-300/20 rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center">
-                        <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
-                          +{project.teamMembers.length - 2}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <img
-                    src={ArrowRightIcon}
-                    className="w-5 h-5 opacity-0 group-hover:opacity-100 transition-opacity"
-                    alt="Open project"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Footer */}

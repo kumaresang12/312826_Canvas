@@ -123,14 +123,26 @@ export interface ListProjectItem {
   deleted_at?: string | null;
 }
 
+/** Response structure returned by GET /v1/projects/ */
+export interface ListProjectsResponse {
+  created_by_me: ListProjectItem[];
+  assigned_to_me: ListProjectItem[];
+}
+
 /**
  * Fetch projects for the authenticated user.
  * GET /v1/projects/
+ * Returns projects with metadata indicating if they were created by or assigned to the user.
  */
+export interface ListProjectItemWithMetadata extends ListProjectItem {
+  createdByMe: boolean;
+  assignedToMe: boolean;
+}
+
 export function useListProjects() {
   const { user } = useAuth();
 
-  return useCallback(async (): Promise<ListProjectItem[]> => {
+  return useCallback(async (): Promise<ListProjectItemWithMetadata[]> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error('User not authenticated');
@@ -155,8 +167,29 @@ export function useListProjects() {
       throw new Error(errorMessage);
     }
 
-    const data: ListProjectItem[] = await response.json();
-    return data;
+    const data: ListProjectsResponse = await response.json();
+
+    // Create sets of project IDs for quick lookup
+    const createdByMeIds = new Set((data.created_by_me || []).map((p) => p.project_id));
+    const assignedToMeIds = new Set((data.assigned_to_me || []).map((p) => p.project_id));
+
+    // Combine both arrays and add metadata
+    const allProjects = [...(data.created_by_me || []), ...(data.assigned_to_me || [])];
+
+    // Remove duplicates and add metadata
+    const projectMap = new Map<string, ListProjectItemWithMetadata>();
+
+    for (const project of allProjects) {
+      if (!projectMap.has(project.project_id)) {
+        projectMap.set(project.project_id, {
+          ...project,
+          createdByMe: createdByMeIds.has(project.project_id),
+          assignedToMe: assignedToMeIds.has(project.project_id),
+        });
+      }
+    }
+
+    return Array.from(projectMap.values());
   }, [user]);
 }
 
