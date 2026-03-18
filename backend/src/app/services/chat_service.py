@@ -1400,8 +1400,10 @@ async def stream_and_log_chat_completion(
                                                     + "\n\n"
                                                 )
                                             if _mcp_src:
-                                                _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
-                                                if _mcp_ui:
+                                                _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(
+                                                    _mcp_src
+                                                )
+                                                if _mcp_emit and _mcp_ui:
                                                     yield (
                                                         "data: "
                                                         + json.dumps(
@@ -1535,8 +1537,8 @@ async def stream_and_log_chat_completion(
                             + "\n\n"
                         )
                     if _mcp_src:
-                        _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
-                        if _mcp_ui:
+                        _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
+                        if _mcp_emit and _mcp_ui:
                             yield (
                                 "data: "
                                 + json.dumps({"type": "mcp-ui", "content": _mcp_ui})

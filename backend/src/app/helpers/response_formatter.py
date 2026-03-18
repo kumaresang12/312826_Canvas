@@ -35,18 +35,16 @@ _FORMATTER_SYSTEM_PROMPT = (
 )
 
 _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
-    "You map Integration Hub JSON into a fixed MCP UI JSON schema for rendering forms in the client. "
-    "Output a single JSON object only, no markdown fences, no commentary. "
-    "Schema: "
-    '{"responseType":"ui","uiKind":"inputForm"|"other","title":string,"data":{"fields":array}}. '
-    "Each field is an object. Supported field shapes: "
-    '{"label":string,"type":"text","placeholder":string,"required":boolean}; '
-    '{"label":string,"type":"multiselect","data":[{"value":string,"label":string},...]}; '
-    '{"type":"button","data":[{"label":string,"action":"invokeTool"|"refresh","value":string},...]}. '
-    "Infer uiKind inputForm when the source describes questions, options, or data collection. "
-    "Map source keys and options into labels, placeholders, and multiselect data faithfully. "
-    "Use title from a clear heading or first question in the source when present, else a short default. "
-    "If the source is already close to this schema, normalize keys to match exactly."
+    "You receive a JSON object with key \"blocks\": an array of JSON values parsed from standalone ```json``` "
+    "fragments in an assistant message (may include journey steps/phases and interactive forms). "
+    "Your task: if ANY block is an interactive form (e.g. question + options arrays, optional freeTextLabel), "
+    "produce ONE MCP UI payload. Ignore blocks that are only journey plans, phases, steps without such forms. "
+    "If there is nothing suitable to render as a form, respond with exactly: {\"emit\":false} "
+    "If you produce UI, respond with exactly: {\"emit\":true,\"mcpUi\":{...}} where mcpUi matches: "
+    '{"responseType":"ui","uiKind":"inputForm","title":string,"data":{"fields":array}}. '
+    "Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
+    "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
+    "Do not include type \"button\" or any button rows. No markdown fences. No extra keys outside emit/mcpUi."
 )
 
 _METADATA_BLOCK_RE = re.compile(
@@ -80,35 +78,65 @@ def _strip_wrapping_fence(text: str) -> str:
     return text
 
 
-def _parse_json_object_from_llm(text: str) -> dict | None:
-    """Best-effort parse of a JSON object from LLM output."""
-    if not text or not text.strip():
-        return None
-    cleaned = _strip_wrapping_fence(text.strip())
+def _strip_mcp_button_fields(ui: dict) -> dict:
+    """Remove button fields from data.fields (defensive)."""
+    out = dict(ui)
+    data = out.get("data")
+    if not isinstance(data, dict):
+        return out
+    fields = data.get("fields")
+    if not isinstance(fields, list):
+        return out
+    kept = []
+    for f in fields:
+        if not isinstance(f, dict):
+            continue
+        t = str(f.get("type") or "").lower()
+        if t == "button":
+            continue
+        kept.append(f)
+    out = dict(out)
+    out["data"] = {**data, "fields": kept}
+    return out
+
+
+def _parse_mcp_transform_llm_output(raw: str | None) -> tuple[bool, dict | None]:
+    """Parse LLM output: (should_emit_mcp_ui_sse, mcpUi dict or None)."""
+    if not raw or not str(raw).strip():
+        return False, None
+    cleaned = _strip_wrapping_fence(str(raw).strip())
     try:
         parsed = json.loads(cleaned)
-        return parsed if isinstance(parsed, dict) else None
     except json.JSONDecodeError:
-        pass
-    start = cleaned.find("{")
-    end = cleaned.rfind("}")
-    if start >= 0 and end > start:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start < 0 or end <= start:
+            return False, None
         try:
             parsed = json.loads(cleaned[start : end + 1])
-            return parsed if isinstance(parsed, dict) else None
         except json.JSONDecodeError:
-            return None
-    return None
+            logger.warning("MCP UI transform: unparseable LLM output")
+            return False, None
+
+    if not isinstance(parsed, dict):
+        return False, None
+    if parsed.get("emit") is False:
+        return False, None
+    if parsed.get("emit") is True:
+        ui = parsed.get("mcpUi")
+        if isinstance(ui, dict):
+            return True, _strip_mcp_button_fields(ui)
+        logger.warning("MCP UI transform: emit true but mcpUi missing or invalid")
+        return False, None
+    return False, None
 
 
 def extract_standalone_json_fences(raw: str) -> tuple[str, str | None]:
-    """Strip execution-payload comments and JSON fences from markdown input.
+    """Strip execution-payload comments and JSON fences from markdown.
 
-    Returns (text_for_markdown_formatter, first_parseable_json_body_or_none).
-    `` ```json `` blocks inside ``<!-- EXECUTION_PAYLOAD ... -->`` are ignored
-    for MCP extraction but removed with the comment from formatter input.
-    Standalone fences are removed and the first valid JSON document is kept
-    for MCP UI transformation.
+    Returns (text_for_markdown_formatter, json_string_for_mcp_or_none).
+    Second value is json.dumps({"blocks": [...]}) with every parseable standalone
+    ```json``` body (excluding EXECUTION_PAYLOAD), order preserved. No filtering.
     """
     if not raw or not raw.strip():
         return "", None
@@ -122,17 +150,17 @@ def extract_standalone_json_fences(raw: str) -> tuple[str, str | None]:
     def _inside_execution_payload(start: int, end: int) -> bool:
         return any(s <= start and end <= e for s, e in exec_spans)
 
-    mcp_source: str | None = None
+    blocks: list[object] = []
     for m in _JSON_FENCE_RE.finditer(text):
         if _inside_execution_payload(m.start(), m.end()):
             continue
         inner = m.group(1).strip()
         try:
-            json.loads(inner)
-            mcp_source = inner
-            break
+            blocks.append(json.loads(inner))
         except json.JSONDecodeError:
             continue
+
+    mcp_source = json.dumps({"blocks": blocks}, ensure_ascii=False) if blocks else None
 
     out = _EXECUTION_PAYLOAD_COMMENT_RE.sub("", text)
     out = re.sub(r"```json\s*.*?\s*```", "", out, flags=re.DOTALL | re.IGNORECASE)
@@ -151,10 +179,15 @@ def strip_metadata_markup(text: str) -> str:
     return cleaned.strip()
 
 
-async def transform_json_to_mcp_ui(source_json: str) -> str | None:
-    """Map IH JSON to MCP UI JSON via non-streaming LLM. Returns minified JSON string or None."""
+async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
+    """LLM decides whether to emit mcp-ui SSE.
+
+    Returns:
+        (True, serialized_mcpUi) — caller should emit type mcp-ui with this content.
+        (False, None) — do not emit mcp-ui (LLM said no form, or failure).
+    """
     if not source_json or not source_json.strip():
-        return None
+        return False, None
 
     client = LLMClient()
     try:
@@ -163,28 +196,23 @@ async def transform_json_to_mcp_ui(source_json: str) -> str | None:
                 {"role": "system", "content": _MCP_UI_TRANSFORM_SYSTEM_PROMPT},
                 {
                     "role": "user",
-                    "content": (
-                        "Transform the following JSON into the MCP UI schema. "
-                        "Return only the JSON object.\n\n"
-                        f"{source_json}"
-                    ),
+                    "content": source_json,
                 },
             ],
             extra_body={"temperature": 0},
         )
     except Exception:
         logger.exception("MCP UI transform LLM call failed")
-        return None
+        return False, None
 
-    obj = _parse_json_object_from_llm(raw or "")
-    if not obj:
-        logger.warning("MCP UI transform produced no valid JSON object")
-        return None
+    emit, ui_obj = _parse_mcp_transform_llm_output(raw or "")
+    if not emit or not ui_obj:
+        return False, None
     try:
-        return json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+        return True, json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
     except (TypeError, ValueError):
         logger.exception("MCP UI transform serialization failed")
-        return None
+        return False, None
 
 
 async def stream_formatted_response(
