@@ -134,6 +134,12 @@ class ProjectResponse(BaseModel):
     updated_at: Optional[datetime] = None
     deleted_at: Optional[datetime] = None
 
+class ProjectListByUserResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    created_by_me: list["ProjectResponse"] = Field(default_factory=list)
+    assigned_to_me: list["ProjectResponse"] = Field(default_factory=list)
+
 
 class ProjectCreateResponse(BaseModel):
     project_id: UUID

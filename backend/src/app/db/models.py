@@ -77,7 +77,7 @@ class Project(SQLModel, table=True):
     status: str = Field(default="Draft", nullable=False) 
     client: Optional[str] = Field(default=None)
     industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
-    team_members: List[dict] = Field(sa_column=Column(JSONB), default_factory=list)
+    team_members: List["ProjectTeamMember"] = Relationship(back_populates="project")
     models: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     agent_selection_policy: Optional[str] = Field(default=None)
     attachments: List[dict] = Field(sa_column=Column(JSONB), default_factory=list)
@@ -106,6 +106,21 @@ class Project(SQLModel, table=True):
             raise ValueError("project_end_date must be later than project_start_date")
         return self
 
+class ProjectTeamMember(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "project_team_member"
+
+    team_member_id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    project_id: uuid.UUID = Field(foreign_key="project.project_id")
+    user_id: str = Field(foreign_key="user.user_id")
+    role: str = Field(max_length=100)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )
+
+    project: Optional["Project"] = Relationship(back_populates="team_members")
 
 
 
