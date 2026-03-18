@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo,  useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /** Breakpoint by viewport width (px). >= 1440: large desktop; 1200–<1440: desktop. */
 function getPanelLimits(viewportWidth: number): { min: number; max: number; default: number } {
@@ -13,16 +13,22 @@ function getDefaultPanelPercent(viewportWidth: number): number {
 
 import { useLocation } from 'react-router-dom';
 
-import { useCreateChatSession, useGetJourneyDetails, usePostCustomChatMessage } from '../api/session-api';
+import {
+  useCreateChatSession,
+  useGetJourneyDetails,
+  usePostCustomChatMessage,
+} from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { isJourneyEventPayload, normalizeToJourneyEventPayload } from '../constants/journeyEvents';
 import { CustomMessageProvider } from '../contexts/CustomMessageContext';
 import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
+import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useStrategyFlowChannel, useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { useCanvasRuntimeStore } from '../stores/useCanvasRuntimeStore';
 import { useChatSessionRuntimeStore } from '../stores/useChatSessionRuntimeStore';
+import { useDraftStreamStore } from '../stores/useDraftStreamStore';
 import { useTabContentStore } from '../stores/useTabContentStore';
 import { useTabUiStore } from '../stores/useTabUiStore';
 import { CUSTOM_MESSAGE_EVENT_NAME } from '../utils/customMessageUtils';
@@ -178,6 +184,8 @@ function useEmitStrategyFlowFromChat(
       if (isJourneyEventPayload(journeyEvent) && journeyEvent.journeyId) {
         if (lastEmittedJourneyEventIdRef.current === msg.id) break;
         lastEmittedJourneyEventIdRef.current = msg.id;
+        // Sync journeyId so StepsList Save can call PUT /v1/journeys/{journey_id}/draft
+        useCanvasSessionStore.getState().setJourneyId(journeyEvent.journeyId);
         getJourneyDetails(journeyEvent.journeyId, projectId)
           .then((doc) => {
             const parsed = parseAndValidateStrategyFlow(doc);
@@ -433,6 +441,21 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const addUserMessageOnly = activeWorkerActions?.addUserMessageOnly;
   const addAssistantMessageOnly = activeWorkerActions?.addAssistantMessageOnly;
 
+  // Wire draft PUT stream handlers so add/delete step can show stream in chat panel
+  useEffect(() => {
+    if (processSSEMessage && startUploadStream && clearUploadStreaming && failUploadStream) {
+      useDraftStreamStore.getState().wireDraftStream({
+        processSSEMessage,
+        startUploadStream,
+        clearUploadStreaming,
+        failUploadStream,
+      });
+      return () => useDraftStreamStore.getState().wireDraftStream(null);
+    }
+    useDraftStreamStore.getState().wireDraftStream(null);
+    return undefined;
+  }, [processSSEMessage, startUploadStream, clearUploadStreaming, failUploadStream]);
+
   useEffect(() => {
     if (!currentChatIDState) return;
     ensureTabContent(currentChatIDState);
@@ -627,6 +650,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
         return;
       }
       try {
+        useCanvasSessionStore.getState().setJourneyId(normalized.journeyId);
         const doc = await getJourneyDetails(normalized.journeyId, session?.projectId);
         const parsed = parseAndValidateStrategyFlow(doc);
         if (parsed) {
@@ -723,10 +747,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   // Generic: post custom message to conversation (custom API; optionally add user message in chat, no stream)
   const postCustomMessageImpl = useCallback(
-    async (
-      message: string,
-      options?: { addToChat?: boolean }
-    ) => {
+    async (message: string, options?: { addToChat?: boolean }) => {
       const trimmed = message?.trim();
       if (!trimmed) return;
       const chatId = session?.sessionId;
@@ -850,7 +871,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           {hasGradientBackground && <BackgroundGradient />}
           <Header isFixed={false} />
           {!isCanvasFullscreen && (
-            <div className="app-shell__sidebar relative z-20 h-[98%] min-h-0 mr-spacing-md flex flex-col overflow-visible">
+            <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
               <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
             </div>
           )}

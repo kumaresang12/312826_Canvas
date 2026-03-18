@@ -611,14 +611,13 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`
           collapse-toggle
-          absolute top-1/2 -translate-y-1/2 w-[var(--size-control-sm)] h-[var(--size-control-sm)] 
-          bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)]
+          absolute top-1/2 right-0 translate-x-1/2 -translate-y-1/2 w-[var(--size-control-sm)] h-[var(--size-control-sm)] 
+          bg-[var(--color-sidebar-toggle-bg)] border border-[var(--color-sidebar-toggle-border)]
           rounded-full flex items-center justify-center cursor-pointer overflow-hidden
-          text-[var(--color-text-secondary)] shadow-md z-10
+          text-[var(--color-sidebar-toggle-icon)] shadow-md z-10
           transition-all duration-[var(--transition-base)] ease-in-out 
-          hover:bg-[var(--color-bg-hover-light)] hover:text-[var(--color-text-primary)] hover:shadow-lg
+          hover:bg-[var(--color-sidebar-toggle-bg)] hover:text-[var(--color-sidebar-toggle-icon)] hover:shadow-md
           opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto
-          ${isCollapsed ? '-right-[var(--size-sidebar-collapse-offset)]' : 'right-[var(--spacing-xs)]'}
         `}
         onClick={handleToggle}
         aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}

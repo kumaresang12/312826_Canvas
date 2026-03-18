@@ -5,11 +5,8 @@ import App from './App';
 import { AuthProvider } from './auth/context/AuthProvider';
 import { ProjectsProvider } from './contexts/ProjectsContext';
 import { ThemeProvider } from './theme';
-import { initializeOSScaleNormalization } from './utils/osScaleNormalization';
 
 import './styles/index.scss';
-
-initializeOSScaleNormalization();
 
 // Dev-only: define triggerJourneyEvent on window immediately so it's never "not defined".
 // The real implementation is set when the Journey/Strategy page mounts (AppShell).

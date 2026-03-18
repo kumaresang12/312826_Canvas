@@ -7,6 +7,7 @@
   /* Content row height = 100% - header (explicit calc); main then uses h-full (100%) to fill it */
   grid-template-rows: var(--size-header-height) minmax(0, calc(100% - var(--size-header-height)));
   grid-template-columns: auto 1fr;
+  box-sizing: border-box;
   height: 100%;
   min-height: 0;
   width: 100%;
@@ -39,7 +40,8 @@
   .app-shell__main {
     grid-column: 2;
     grid-row: 2;
-    height: 98%;
+    /* Keep exact 20px bottom breathing room at any scale (prevents clipping). */
+    height: calc(100% - 20px);
     display: flex;
     gap: 0;
     background: transparent;

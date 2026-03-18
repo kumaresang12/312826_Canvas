@@ -42,22 +42,49 @@
   }
 
   html {
-    /* Respect OS display scale and browser zoom; rem-based layout scales with this */
-    --os-scale-inverse: 1;
-    --os-scale-compensation: 1;
-    --os-vh: 1vh;
-    --os-vw: 1vw;
+    /* Dynamic viewport height for mobile (excludes address bar); fallback to vh */
+    --viewport-height: 100vh;
+    --viewport-height: 100dvh;
     font-size: 100%;
-    height: 100dvh;
-    height: 100vh;
+    height: var(--viewport-height);
   }
 
   #root {
     height: 100%;
+    min-height: var(--viewport-height);
     overflow: hidden;
-    min-height: 0;
+    display: flex;
+    flex-direction: column;
     background: var(--color-bg-default);
   }
+
+  /* Ensure full-height chain from root so app fits viewport at any resolution */
+  #root > * {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-root > * {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+/* Viewport-fitting utilities: use dynamic viewport height (100dvh) for mobile-safe full-screen */
+.h-screen-dynamic {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.min-h-screen-dynamic {
+  min-height: 100vh;
+  min-height: 100dvh;
 }
 
 /* Global scrollbar styles - applies to all scrollable elements */
@@ -99,45 +126,41 @@
   background: rgba(255, 255, 255, 0.35);
 }
 
-html.os-scale-normalized {
-  --os-vh: calc(1vh * var(--os-scale-compensation));
-  --os-vw: calc(1vw * var(--os-scale-compensation));
+.app-shell {
+  --layout-uniform-height-reserve: var(--layout-uniform-shell-height-reserve, 0px);
 }
 
-html.os-scale-normalized body {
-  width: calc(100% * var(--os-scale-compensation));
-  height: calc(100% * var(--os-scale-compensation));
+.app-layout-shell {
+  --layout-uniform-height-reserve: var(--layout-uniform-layout-height-reserve, 0px);
+  /* Override utility flex sizing so transform dimensions govern the shell fit. */
+  flex: none;
 }
 
-html.os-scale-normalized #root {
-  width: 100%;
-  height: 100%;
-  transform: scale(var(--os-scale-inverse));
+.app-shell,
+.app-layout-shell {
+  box-sizing: border-box;
+  --layout-uniform-scale-fit: min(
+    var(--layout-uniform-scale-max),
+    max(
+      1,
+      min(
+        calc((calc(var(--os-vw, 1vw) * 100) / var(--layout-uniform-base-width))),
+        calc(
+          (max(1px, calc(calc(var(--os-vh, 1vh) * 100) - var(--layout-uniform-height-reserve)))) /
+            var(--layout-uniform-base-height)
+        )
+      )
+    )
+  );
+  --layout-uniform-scale: max(
+    1,
+    calc(var(--layout-uniform-scale-fit) * var(--layout-uniform-safe-factor))
+  );
+  width: calc((var(--os-vw, 1vw) * 100) / var(--layout-uniform-scale));
+  height: calc((var(--os-vh, 1vh) * 100) / var(--layout-uniform-scale));
+  max-width: none;
+  transform: scale(var(--layout-uniform-scale));
   transform-origin: top left;
-}
-
-html.os-scale-normalized .h-screen {
-  height: calc(var(--os-vh) * 100);
-}
-
-html.os-scale-normalized .min-h-screen {
-  min-height: calc(var(--os-vh) * 100);
-}
-
-html.os-scale-normalized .max-h-screen {
-  max-height: calc(var(--os-vh) * 100);
-}
-
-html.os-scale-normalized .w-screen {
-  width: calc(var(--os-vw) * 100);
-}
-
-html.os-scale-normalized .min-w-screen {
-  min-width: calc(var(--os-vw) * 100);
-}
-
-html.os-scale-normalized .max-w-screen {
-  max-width: calc(var(--os-vw) * 100);
 }
 
 html.home-no-scroll,
