@@ -44,6 +44,8 @@ class Settings(BaseSettings):
     keycloak_url: str = Field(default="", description="Keycloak server URL")
     keycloak_realm: str = Field(default="", description="Keycloak realm name")
     keycloak_client_id: str = Field(default="", description="Keycloak client ID")
+    keycloak_admin_client_id: str = Field(default="", description="Keycloak admin client ID used for admin API calls")
+    keycloak_admin_client_secret: str = Field(default="", description="Keycloak admin client secret used for admin API calls")
     keycloak_client_secret: str = Field(default="", description="Keycloak client secret")
     keycloak_verify_ssl: bool = Field(
         default=True, description="Verify SSL when fetching Keycloak JWKS"

@@ -120,7 +120,6 @@ class ProjectResponse(BaseModel):
 
     description: Optional[str] = None
     attachments: list[ProjectAttachmentResponse] = Field(default_factory=list)
-    purpose: Optional[str] = None
     classification: str | None = None
 
 
@@ -133,6 +132,12 @@ class ProjectResponse(BaseModel):
     created_at: datetime
     updated_at: Optional[datetime] = None
     deleted_at: Optional[datetime] = None
+
+class ProjectListByUserResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    created_by_me: list["ProjectResponse"] = Field(default_factory=list)
+    assigned_to_me: list["ProjectResponse"] = Field(default_factory=list)
 
 
 class ProjectCreateResponse(BaseModel):
@@ -273,7 +278,6 @@ class ProjectUpdateRequest(BaseModel):
 
     description: Optional[str] = None
     attachments: Optional[list[AttachmentMetadata]] = None
-    purpose: Optional[str] = None
     classification: Optional[str] = Field(
         default=None,
         validation_alias=AliasChoices(

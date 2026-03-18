@@ -17,6 +17,7 @@ import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
@@ -40,6 +41,7 @@ export const ROUTE_PATHS = {
   PROMPT_LIBRARY: '/prompt-library',
   DASHBOARD: '/dashboard',
   COLLECTIONS: '/collections',
+  PROJECTS: '/projects',
   WORKLIST: '/worklist',
 } as const;
 
@@ -69,6 +71,7 @@ export const routes: RouteObject[] = [
       { path: 'marketplace', element: <MarketplacePage /> },
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
+      { path: 'projects', element: <ProjectsPage /> },
       { path: 'worklist', element: <WorklistPage /> },
     ],
   },

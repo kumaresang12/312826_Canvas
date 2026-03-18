@@ -71,6 +71,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       setActiveItem('Collection');
       return;
     }
+    if (pathname.endsWith('/projects')) {
+      setActiveItem('Projects');
+      return;
+    }
     if (pathname.endsWith('/dashboard')) {
       setActiveItem('Dashboard');
       return;
@@ -88,6 +92,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: 'Marketplace', label: 'Marketplace', iconSrc: img('grid.svg') },
+    { id: 'Projects', label: 'Projects', iconSrc: folderCheckIcon },
     { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
@@ -149,6 +154,22 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/collections`, { replace: true });
+      }
+    }
+
+    if (itemId === 'Projects') {
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-projects', {
+            detail: { tabId: `projects-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/projects`, { replace: true });
       }
     }
 
@@ -366,7 +387,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="text-tag-label text-text-secondary leading-[1rem] pr-[6px]">
+                  <span className="font-normal text-[16px] text-text-secondary leading-[1rem] pr-[6px]">
                     Projects
                   </span>
                   <svg
