@@ -1,14 +1,15 @@
 <!--
 Copyright © 2025 Accenture. All rights reserved.
 Author: chitresh.goyal
-Description: Full specification for Mark-as-Favorite (projects and chat sessions).
+Description: Full specification for Mark-as-Favorite (projects, chat sessions, and agents).
 -->
 
 # Mark-as-Favorite – Full Specification
 
 This document defines endpoints, payloads, responses, and schema for the
 Mark-as-Favorite feature (see [MarkAsFavorite.md](../../MarkAsFavorite.md) for
-user stories and acceptance criteria).
+user stories and acceptance criteria). Agent favorites are included as
+**(futuristic)**.
 
 **JIRA:** [RIAI-2430](https://acn-reinvention-ai.atlassian.net/browse/RIAI-2430)
 · [RIAI-2417](https://acn-reinvention-ai.atlassian.net/browse/RIAI-2417) ·
@@ -19,11 +20,12 @@ user stories and acceptance criteria).
 
 ## 1. Endpoints
 
-| Method  | Path                                    | Description                                                         |
-| ------- | --------------------------------------- | ------------------------------------------------------------------- |
-| **PUT** | `/v1/favorites/projects/{project_id}`   | Set project as favorite or not (`mark_favorite: true/false`).       |
-| **PUT** | `/v1/favorites/chat-sessions/{chat_id}` | Set chat session as favorite or not (`mark_favorite: true/false`).  |
-| **GET** | `/v1/favorites`                         | List all favorites (projects + chat sessions) for the current user. |
+| Method  | Path                                    | Description                                                                  |
+| ------- | --------------------------------------- | ---------------------------------------------------------------------------- |
+| **PUT** | `/v1/favorites/projects/{project_id}`   | Set project as favorite or not (`mark_favorite: true/false`).                |
+| **PUT** | `/v1/favorites/chat-sessions/{chat_id}` | Set chat session as favorite or not (`mark_favorite: true/false`).           |
+| **PUT** | `/v1/favorites/agents/{agent_id}`       | Set agent as favorite or not (`mark_favorite: true/false`). (Futuristic.)    |
+| **GET** | `/v1/favorites`                         | List all favorites (projects + chat sessions + agents) for the current user. |
 
 - **Auth:** All endpoints require `Authorization: Bearer <token>`; `tenant_id`
   and `user_id` are derived from the token.
@@ -61,6 +63,23 @@ Example:
   "mark_favorite": false
 }
 ```
+
+### PUT `/v1/favorites/agents/{agent_id}` (futuristic)
+
+| Field           | Type    | Required | Description                                                        |
+| --------------- | ------- | -------- | ------------------------------------------------------------------ |
+| `mark_favorite` | boolean | Yes      | `true` = add or keep as favorite; `false` = remove from favorites. |
+
+Example:
+
+```json
+{
+  "mark_favorite": true
+}
+```
+
+- **`agent_id`:** Opaque identifier for the agent (string). Format TBD (e.g.
+  UUID, slug, or marketplace-specific id).
 
 ### GET `/v1/favorites`
 
@@ -111,6 +130,26 @@ Body:
 | `entity_id`   | UUID    | The `chat_id`.                              |
 | `favorite`    | boolean | Current favorite state after the operation. |
 
+### PUT `/v1/favorites/agents/{agent_id}` (futuristic)
+
+- **200 OK** — Success (added, removed, or already in desired state).
+
+Body:
+
+```json
+{
+  "entity_type": "agent",
+  "entity_id": "agent-uuid-or-marketplace-id",
+  "favorite": true
+}
+```
+
+| Field         | Type    | Description                                         |
+| ------------- | ------- | --------------------------------------------------- |
+| `entity_type` | string  | Always `"agent"`.                                   |
+| `entity_id`   | string  | The `agent_id` (opaque; format TBD by marketplace). |
+| `favorite`    | boolean | Current favorite state after the operation.         |
+
 ### GET `/v1/favorites`
 
 - **200 OK** — List of favorites for the current user.
@@ -144,24 +183,35 @@ Body:
       "status": "Active",
       "last_activity_at": "2025-03-18T11:30:00Z"
     }
+  ],
+  "agents": [
+    {
+      "agent_id": "agent-uuid-or-marketplace-id",
+      "display_name": "Research Assistant",
+      "metadata": {}
+    }
   ]
 }
 ```
 
-| Path                               | Type                | Description                                             |
-| ---------------------------------- | ------------------- | ------------------------------------------------------- |
-| `projects`                         | array               | Favorite projects.                                      |
-| `projects[].project_id`            | UUID                | Project ID.                                             |
-| `projects[].project_name`          | string              | Project title/name.                                     |
-| `projects[].status`                | string              | Project status.                                         |
-| `projects[].created_at`            | datetime (ISO 8601) | Project creation time.                                  |
-| `chat_sessions`                    | array               | Favorite chat sessions (standalone and project-scoped). |
-| `chat_sessions[].chat_id`          | UUID                | Chat session ID.                                        |
-| `chat_sessions[].project_id`       | UUID \| null        | Project ID if session belongs to a project.             |
-| `chat_sessions[].project_name`     | string \| null      | Project name when `project_id` is set.                  |
-| `chat_sessions[].title`            | string \| null      | Chat title.                                             |
-| `chat_sessions[].status`           | string              | Session status.                                         |
-| `chat_sessions[].last_activity_at` | datetime (ISO 8601) | Last activity time.                                     |
+| Path                               | Type                | Description                                               |
+| ---------------------------------- | ------------------- | --------------------------------------------------------- |
+| `projects`                         | array               | Favorite projects.                                        |
+| `projects[].project_id`            | UUID                | Project ID.                                               |
+| `projects[].project_name`          | string              | Project title/name.                                       |
+| `projects[].status`                | string              | Project status.                                           |
+| `projects[].created_at`            | datetime (ISO 8601) | Project creation time.                                    |
+| `chat_sessions`                    | array               | Favorite chat sessions (standalone and project-scoped).   |
+| `chat_sessions[].chat_id`          | UUID                | Chat session ID.                                          |
+| `chat_sessions[].project_id`       | UUID \| null        | Project ID if session belongs to a project.               |
+| `chat_sessions[].project_name`     | string \| null      | Project name when `project_id` is set.                    |
+| `chat_sessions[].title`            | string \| null      | Chat title.                                               |
+| `chat_sessions[].status`           | string              | Session status.                                           |
+| `chat_sessions[].last_activity_at` | datetime (ISO 8601) | Last activity time.                                       |
+| `agents`                           | array               | Favorite agents. (Futuristic.)                            |
+| `agents[].agent_id`                | string              | Agent identifier (format TBD by marketplace).             |
+| `agents[].display_name`            | string \| null      | Optional display name (e.g. from marketplace).            |
+| `agents[].metadata`                | object              | Optional key-value payload for future marketplace fields. |
 
 ### Error responses (all endpoints)
 
@@ -177,15 +227,16 @@ Body:
 
 **Table name:** `user_favorite`
 
-| Column            | Type         | Nullable | Default             | Description                                                                                                                                                       |
-| ----------------- | ------------ | -------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`              | UUID         | NO       | `gen_random_uuid()` | Primary key.                                                                                                                                                      |
-| `tenant_id`       | VARCHAR(255) | NO       | —                   | FK → `tenant.tenant_id`.                                                                                                                                          |
-| `user_id`         | VARCHAR(255) | NO       | —                   | FK → `user.user_id`.                                                                                                                                              |
-| `entity_type`     | VARCHAR(20)  | NO       | —                   | `'project'` or `'chat_session'`.                                                                                                                                  |
-| `project_id`      | UUID         | YES      | —                   | When `entity_type = 'project'`: the favorited project. When `entity_type = 'chat_session'`: the project this chat belongs to (if any); NULL for standalone chats. |
-| `chat_session_id` | UUID         | YES      | —                   | When `entity_type = 'chat_session'`: the favorited chat session. NULL when `entity_type = 'project'`.                                                             |
-| `created_at`      | TIMESTAMPTZ  | NO       | `now()`             | When the favorite was added.                                                                                                                                      |
+| Column            | Type         | Nullable | Default             | Description                                                                                                                                                                                          |
+| ----------------- | ------------ | -------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`              | UUID         | NO       | `gen_random_uuid()` | Primary key.                                                                                                                                                                                         |
+| `tenant_id`       | VARCHAR(255) | NO       | —                   | FK → `tenant.tenant_id`.                                                                                                                                                                             |
+| `user_id`         | VARCHAR(255) | NO       | —                   | FK → `user.user_id`.                                                                                                                                                                                 |
+| `entity_type`     | VARCHAR(20)  | NO       | —                   | `'project'`, `'chat_session'`, or `'agent'`.                                                                                                                                                         |
+| `project_id`      | UUID         | YES      | —                   | When `entity_type = 'project'`: the favorited project. When `entity_type = 'chat_session'`: the project this chat belongs to (if any); NULL for standalone chats. NULL when `entity_type = 'agent'`. |
+| `chat_session_id` | UUID         | YES      | —                   | When `entity_type = 'chat_session'`: the favorited chat session. NULL when `entity_type = 'project'` or `'agent'`.                                                                                   |
+| `agent_id`        | VARCHAR(512) | YES      | —                   | When `entity_type = 'agent'`: the agent identifier (opaque string; format TBD by marketplace). NULL when `entity_type = 'project'` or `'chat_session'`. (Futuristic.)                                |
+| `created_at`      | TIMESTAMPTZ  | NO       | `now()`             | When the favorite was added.                                                                                                                                                                         |
 
 **Rationale (project_id for chat_session favorites)**  
 The hierarchy is **Journey → project → chat_session**. When a user favorites a
@@ -200,11 +251,12 @@ the Journey → project → chat_session model.
 
 - **Primary key:** `id`.
 - **Unique:** `(tenant_id, user_id, entity_type, entity_id)` — one row per user
-  per project or per chat session.
+  per project, per chat session, or per agent (entity_id = project_id,
+  chat_session_id, or agent_id by type).
 - **Foreign keys:**
   - `tenant_id` → `tenant.tenant_id`.
   - `user_id` → `user.user_id`.
-- **Check (optional):** `entity_type IN ('project', 'chat_session')`.
+- **Check (optional):** `entity_type IN ('project', 'chat_session', 'agent')`.
 
 **Indexes**
 
@@ -222,6 +274,9 @@ the Journey → project → chat_session model.
     `entity_id = project_id`.
   - **Chat session delete:** Delete rows where `entity_type = 'chat_session'`
     and `entity_id = chat_id`.
+- **Agent (futuristic):** No FK from `agent_id` (opaque marketplace identifier).
+  If agents can be deprovisioned, define policy for removing or keeping
+  `user_favorite` rows.
 
 ---
 
@@ -238,8 +293,8 @@ class MarkFavoriteRequest(BaseModel):
 
 ```python
 class MarkFavoriteResponse(BaseModel):
-    entity_type: Literal["project", "chat_session"]
-    entity_id: UUID
+    entity_type: Literal["project", "chat_session", "agent"]  # agent: futuristic
+    entity_id: UUID | str  # UUID for project/chat_session; str for agent_id
     favorite: bool
 ```
 
@@ -260,9 +315,15 @@ class FavoriteChatSessionItem(BaseModel):
     status: str
     last_activity_at: datetime
 
+class FavoriteAgentItem(BaseModel):  # Futuristic
+    agent_id: str
+    display_name: str | None = None
+    metadata: dict[str, Any] = {}
+
 class FavoritesListResponse(BaseModel):
     projects: list[FavoriteProjectItem]
     chat_sessions: list[FavoriteChatSessionItem]
+    agents: list[FavoriteAgentItem] = []  # Futuristic; default empty for backward compatibility
 ```
 
 ---
@@ -286,6 +347,9 @@ class FavoritesListResponse(BaseModel):
 6. **Frontend:** Favorites section in side nav; empty state message when both
    `projects` and `chat_sessions` are empty; "Open" uses existing
    `GET /v1/projects/{project_id}` and existing chat/project routes.
+7. **Agents (futuristic):** Implement PUT `/v1/favorites/agents/{agent_id}` and
+   extend GET `/v1/favorites` with `agents` when marketplace integration is
+   defined; schema already supports `entity_type = 'agent'` and `agent_id`.
 
 ---
 
