@@ -1,12 +1,13 @@
 import { create } from 'zustand';
 
-import { useRightPanelStore } from './rightPanelStore';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import {
   getEmptyStrategyFlowDocument,
   normalizeStrategyFlowDocument,
   parseAndValidateStrategyFlow,
 } from '../utils/journeyFlowTypes';
+
+import { useRightPanelStore } from './rightPanelStore';
 
 export interface StrategyFlowStore {
   document: StrategyFlowDocument | null;

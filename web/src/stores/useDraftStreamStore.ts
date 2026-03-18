@@ -1,5 +1,6 @@
-import type { SSEMessage } from '../hooks/useSSE';
 import { create } from 'zustand';
+
+import type { SSEMessage } from '../hooks/useSSE';
 
 /** Handlers to feed draft PUT stream into chat panel. */
 export interface DraftStreamHandlers {

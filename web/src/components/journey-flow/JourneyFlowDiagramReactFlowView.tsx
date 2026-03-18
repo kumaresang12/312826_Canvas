@@ -14,6 +14,7 @@ import {
 } from '@xyflow/react';
 import { useCallback, useMemo, useState } from 'react';
 
+import { useUpdateJourneyDraft } from '../../api/session-api';
 import {
   useCanvasSessionStore,
   useDraftStreamStore,
@@ -21,10 +22,9 @@ import {
   useStepProgress,
   useStrategyFlowStore,
 } from '../../stores';
-import { useUpdateJourneyDraft } from '../../api/session-api';
-import type { StrategyFlowDocument } from '../../utils/journeyFlowTypes';
 import { insertPhaseAt, insertStepAt, removeStep } from '../../utils/journeyFlowCrud';
 import { strategyFlowToDiagramFlow } from '../../utils/journeyFlowToReactFlow';
+import type { StrategyFlowDocument } from '../../utils/journeyFlowTypes';
 
 import AddNewPhasePopover from './AddNewPhasePopover';
 import AddNewStepPopover from './AddNewStepPopover';
@@ -114,19 +114,19 @@ function DiagramFlowInner({
             }}
           >
             <span className="app-canvas__view-toggle-track">
-              <span 
-                className="app-canvas__view-toggle-thumb" 
-                style={{ 
-                  transform: isPreviewSelected 
-                    ? 'translateY(-50%) translateX(0px)' 
-                    : 'translateY(-50%) translateX(30px)' 
+              <span
+                className="app-canvas__view-toggle-thumb"
+                style={{
+                  transform: isPreviewSelected
+                    ? 'translateY(-50%) translateX(0px)'
+                    : 'translateY(-50%) translateX(30px)',
                 }}
               >
-                <img 
-                  src={isPreviewSelected ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON} 
-                  alt="" 
-                  className="app-canvas__view-toggle-thumb-icon" 
-                  aria-hidden 
+                <img
+                  src={isPreviewSelected ? JOURNEY_PREVIEW_ICON : JOURNEY_ROUTE_ICON}
+                  alt=""
+                  className="app-canvas__view-toggle-thumb-icon"
+                  aria-hidden
                 />
               </span>
               <span className="app-canvas__view-toggle-zone app-canvas__view-toggle-zone--left">
@@ -138,7 +138,9 @@ function DiagramFlowInner({
             </span>
           </button>
         </div>
-        <span className="app-canvas__content-actions-separator" aria-hidden>|</span>
+        <span className="app-canvas__content-actions-separator" aria-hidden>
+          |
+        </span>
         <div className="app-canvas__content-actions-right">
           {TOPBAR_ACTIONS.map(({ key, src, ariaLabel }) => (
             <button
@@ -155,25 +157,32 @@ function DiagramFlowInner({
         </div>
       </div>
       <div className="journey-flow-diagram-reactflow-wrapper">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        fitView
-        fitViewOptions={{ padding: 0.2, minZoom: 0.5, maxZoom: 1.2 }}
-        onInit={(instance) => {
-          if (nodes.length > 0) instance.fitView({ padding: 0.2, duration: 200, minZoom: 0.5, maxZoom: 1.2 });
-        }}
-        minZoom={0.25}
-        maxZoom={1.5}
-        defaultViewport={{ x: 0, y: 0, zoom: 1 }}
-        proOptions={{ hideAttribution: true }}
-        className="journey-flow-diagram-reactflow"
-      >
-        <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--color-text-tertiary)" style={{ opacity: 0.4 }} />
-        <Controls showInteractive={false} />
-      </ReactFlow>
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          fitView
+          fitViewOptions={{ padding: 0.2, minZoom: 0.5, maxZoom: 1.2 }}
+          onInit={(instance) => {
+            if (nodes.length > 0)
+              instance.fitView({ padding: 0.2, duration: 200, minZoom: 0.5, maxZoom: 1.2 });
+          }}
+          minZoom={0.25}
+          maxZoom={1.5}
+          defaultViewport={{ x: 0, y: 0, zoom: 1 }}
+          proOptions={{ hideAttribution: true }}
+          className="journey-flow-diagram-reactflow"
+        >
+          <Background
+            variant={BackgroundVariant.Dots}
+            gap={16}
+            size={1}
+            color="var(--color-text-tertiary)"
+            style={{ opacity: 0.4 }}
+          />
+          <Controls showInteractive={false} />
+        </ReactFlow>
       </div>
     </div>
   );
@@ -206,7 +215,12 @@ function JourneyFlowDiagramReactFlowView({
   onOpenProjectConfig,
   enableAddPhase = DEFAULT_ENABLE_ADD_PHASE,
 }: JourneyFlowDiagramReactFlowViewProps) {
-  const { document: doc, updateDocument, collapsedStepIds, toggleStepCollapsed } = useStrategyFlowStore();
+  const {
+    document: doc,
+    updateDocument,
+    collapsedStepIds,
+    toggleStepCollapsed,
+  } = useStrategyFlowStore();
   const { completedSteps, currentStartedStepKey } = useStepProgress();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const updateJourneyDraft = useUpdateJourneyDraft();
@@ -358,7 +372,12 @@ function JourneyFlowDiagramReactFlowView({
           ),
         };
         try {
-          await updateJourneyDraft(journeyId, apiPayload, undefined, draftStreamHandlers ?? undefined);
+          await updateJourneyDraft(
+            journeyId,
+            apiPayload,
+            undefined,
+            draftStreamHandlers ?? undefined
+          );
         } catch (err) {
           console.warn('[JourneyFlowDiagram] Failed to save journey draft after add step:', err);
         }
@@ -407,7 +426,17 @@ function JourneyFlowDiagramReactFlowView({
       return node;
     });
     return { nodes: nodesWithCallbacks, edges: result.edges };
-  }, [doc, completedStepKeys, currentStartedStepKey, collapsedStepIds, enableAddPhase, handleRequestAddStep, handleRequestAddPhase, handleRequestDeleteStep, handleToggleSubstepsCollapse]);
+  }, [
+    doc,
+    completedStepKeys,
+    currentStartedStepKey,
+    collapsedStepIds,
+    enableAddPhase,
+    handleRequestAddStep,
+    handleRequestAddPhase,
+    handleRequestDeleteStep,
+    handleToggleSubstepsCollapse,
+  ]);
 
   if (doc === null) {
     return (

@@ -83,7 +83,6 @@ class Project(SQLModel, table=True):
     attachments: List[dict] = Field(sa_column=Column(JSONB), default_factory=list)
     
     description: Optional[str] = Field(default=None)
-    purpose: Optional[str] = Field(default=None)
     project_start_date: Optional[datetime] = Field(default=None)
     project_end_date: Optional[datetime] = Field(default=None)
     
