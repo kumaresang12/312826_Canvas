@@ -8,8 +8,8 @@
 import { extractAllMetadataBlocks, parseFormMetadata } from './formMetadataParser';
 import type { FormMetadata } from './types';
 
-/** When metadata has only one field and its type is HIDDEN, do not render (ignore). */
-function isMetadataSingleHiddenOnly(meta: FormMetadata): boolean {
+/** When metadata has only one field and its type is HIDDEN (e.g. ConversationTitle), do not render in chat (no form card). */
+export function isMetadataSingleHiddenOnly(meta: FormMetadata): boolean {
   const fields = meta.fields;
   return Array.isArray(fields) && fields.length === 1 && fields[0].type === 'hidden';
 }

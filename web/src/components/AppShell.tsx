@@ -36,6 +36,16 @@ import { StepProgressEffects } from './StepProgressEffects';
 import { StrategyFlowChannelEffects } from './StrategyFlowChannelEffects';
 import UserMenu from './UserMenu';
 
+/** Breakpoint by viewport width (px). >= 1440: large desktop; 1200–<1440: desktop. */
+function getPanelLimits(viewportWidth: number): { min: number; max: number; default: number } {
+  if (viewportWidth >= 1440) return { min: 20, max: 30, default: 25 };
+  if (viewportWidth >= 1200) return { min: 25, max: 35, default: 30 };
+  return { min: 25, max: 35, default: 30 };
+}
+
+function getDefaultPanelPercent(viewportWidth: number): number {
+  return getPanelLimits(viewportWidth).default;
+}
 type SessionWorkerData = Pick<
   ReturnType<typeof useSession>,
   'session' | 'status' | 'error' | 'isLoading' | 'isStreaming' | 'activeStreams'
@@ -239,14 +249,74 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+  const mainContentRef = useRef<HTMLDivElement>(null);
+  const [mainContentWidth, setMainContentWidth] = useState<number | null>(null);
+  const mainContentWidthRef = useRef<number | null>(null);
+  const [panelWidthPercent, setPanelWidthPercent] = useState(() =>
+    typeof window !== 'undefined' ? getDefaultPanelPercent(window.innerWidth) : 25
+  );
+  const resizeStartX = useRef(0);
+  const resizeStartPercent = useRef(0);
+
+  useEffect(() => {
+    const el = mainContentRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver((entries) => {
+      const { width } = entries[0]?.contentRect ?? {};
+      if (typeof width === 'number' && width > 0) {
+        mainContentWidthRef.current = width;
+        setMainContentWidth(width);
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+    const limits = getPanelLimits(viewportW);
+    setPanelWidthPercent((p) => Math.min(limits.max, Math.max(limits.min, p)));
+  }, [mainContentWidth]);
+
+  const handleResizeStart = useCallback(
+    (e: React.MouseEvent) => {
+      e.preventDefault();
+      const containerWidth = mainContentWidthRef.current ?? mainContentWidth ?? 0;
+      if (containerWidth <= 0) return;
+      const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+      const limits = getPanelLimits(viewportW);
+      resizeStartX.current = e.clientX;
+      const clampedPercent = Math.min(limits.max, Math.max(limits.min, panelWidthPercent));
+      resizeStartPercent.current = clampedPercent;
+      const onMouseMove = (moveEvent: MouseEvent) => {
+        const delta = moveEvent.clientX - resizeStartX.current;
+        const startPx = (containerWidth * resizeStartPercent.current) / 100;
+        const newPx = startPx - delta;
+        const newPercent = (newPx / containerWidth) * 100;
+        const next = Math.min(limits.max, Math.max(limits.min, newPercent));
+        setPanelWidthPercent(next);
+      };
+      const onMouseUp = () => {
+        document.removeEventListener('mousemove', onMouseMove);
+        document.removeEventListener('mouseup', onMouseUp);
+        document.body.style.cursor = '';
+        document.body.style.userSelect = '';
+      };
+      document.body.style.cursor = 'col-resize';
+      document.body.style.userSelect = 'none';
+      document.addEventListener('mousemove', onMouseMove);
+      document.addEventListener('mouseup', onMouseUp);
+    },
+    [panelWidthPercent, mainContentWidth]
+  );
   const { document: strategyFlowDocument, setDocument: setStrategyFlowDocument } =
     useStrategyFlowStore();
   const ensureTabContent = useTabContentStore((state) => state.ensureTabContent);
-  const removeTabContent = useTabContentStore((state) => state.removeTabContent);
   const getCanvasDocument = useTabContentStore((state) => state.getCanvasDocument);
   const setCanvasDocument = useTabContentStore((state) => state.setCanvasDocument);
   const getChatHistory = useTabContentStore((state) => state.getChatHistory);
   const setChatHistory = useTabContentStore((state) => state.setChatHistory);
+  const removeTabContent = useTabContentStore((state) => state.removeTabContent);
   const removeTabUi = useTabUiStore((state) => state.removeTabUi);
   const requestStopStreamForChat = useChatSessionRuntimeStore((state) => state.requestStopStream);
   const setActiveRuntimeChatId = useCanvasRuntimeStore((state) => state.setActiveChatId);
@@ -775,6 +845,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
   const hasGradientBackground = isPlaygroundRoute;
 
+  const rightPanelWrapperWidth =
+    !isCanvasFullscreen &&
+    (() => {
+      const containerW =
+        mainContentWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1200);
+      const viewportW = typeof window !== 'undefined' ? window.innerWidth : 1440;
+      const limits = getPanelLimits(viewportW);
+      const clampedPercent = Math.min(limits.max, Math.max(limits.min, panelWidthPercent));
+      return (containerW * clampedPercent) / 100;
+    })();
+
   return (
     <>
       <CustomMessageProvider postCustomMessage={postCustomMessageImpl}>
@@ -796,7 +877,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
               <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
             </div>
           )}
-          <div className="app-shell__main">
+          <div ref={mainContentRef} className="app-shell__main">
             <Canvas
               isLoading={isChatLoading}
               error={error}
@@ -815,30 +896,44 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
               onCloseChatTab={handleCloseChatTab}
               journeyStatus={session?.journeyStatus}
             />
-            {!isCanvasFullscreen && (
-              <RightPanel
-                chatProps={{
-                  messages: messagesToRender,
-                  isLoading: isChatLoading,
-                  isStreaming,
-                  activeStreams: activeStreams,
-                  onSendMessage: sendMessage,
-                  onCloseChat: handleCloseChat,
-                  onMetadataSubmit: handleMetadataSubmit,
-                  projectId: session?.projectId,
-                  chatSessionId: effectiveActiveChatId,
-                  onAddFileUploadMessages: addFileUploadMessages,
-                  startTextStreamOnly,
-                  onStartUploadStream: startUploadStream,
-                  processSSEMessage,
-                  clearUploadStreaming,
-                  onFailUploadStream: failUploadStream,
-                  onAppendPPTArtifact: appendPPTArtifactMessage,
-                  onAddUserMessageOnly: addUserMessageOnly,
-                  onAddAssistantMessageOnly: addAssistantMessageOnly,
-                  showEmptyStateMessage,
-                }}
-              />
+            {typeof rightPanelWrapperWidth === 'number' && (
+              <div
+                className="app-right-panel-resize-wrapper"
+                style={{ width: rightPanelWrapperWidth }}
+              >
+                <div
+                  className="app-right-panel-resize-handle"
+                  role="separator"
+                  aria-orientation="vertical"
+                  aria-label="Resize chat panel"
+                  onMouseDown={handleResizeStart}
+                />
+                <div className="app-right-panel-resize-panel">
+                  <RightPanel
+                    chatProps={{
+                      messages: messagesToRender,
+                      isLoading: isChatLoading,
+                      showEmptyStateMessage,
+                      isStreaming,
+                      activeStreams: activeStreams,
+                      onSendMessage: sendMessage,
+                      onCloseChat: handleCloseChat,
+                      onMetadataSubmit: handleMetadataSubmit,
+                      projectId: session?.projectId,
+                      chatSessionId: session?.sessionId,
+                      onAddFileUploadMessages: addFileUploadMessages,
+                      startTextStreamOnly,
+                      onStartUploadStream: startUploadStream,
+                      processSSEMessage,
+                      clearUploadStreaming,
+                      onFailUploadStream: failUploadStream,
+                      onAppendPPTArtifact: appendPPTArtifactMessage,
+                      onAddUserMessageOnly: addUserMessageOnly,
+                      onAddAssistantMessageOnly: addAssistantMessageOnly,
+                    }}
+                  />
+                </div>
+              </div>
             )}
           </div>
         </div>

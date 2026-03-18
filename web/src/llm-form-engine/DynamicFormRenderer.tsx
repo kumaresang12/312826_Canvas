@@ -192,6 +192,12 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
     });
   }, [form.fields, instanceId, setFieldValue]);
 
+  // When form has only hidden fields (e.g. ConversationTitle only), render nothing in chat — no card/div
+  const visibleFields = form.fields.filter((f) => f.type !== 'hidden');
+  if (visibleFields.length === 0) {
+    return null;
+  }
+
   const renderField = (field: FormField) => {
     // Handle unsupported field types - render only label
     if (field.type === 'unsupported') {
@@ -232,7 +238,9 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
         const handleGeneratePPTClick = async (optionValue: string, optionLabel: string) => {
           handleSelect(optionValue);
           // Call custom API so choice is stored in conversation history (addToChat: false to avoid double-add when we show user message below for Yes)
-          const messageText = (optionLabel || (optionValue === 'yes' ? 'Yes, Generate PPT' : 'No')).trim();
+          const messageText = (
+            optionLabel || (optionValue === 'yes' ? 'Yes, Generate PPT' : 'No')
+          ).trim();
           if (messageText) void postCustomMessage(messageText, { addToChat: false });
 
           if (optionValue !== 'yes' || !chatSessionId || !onAppendPPTArtifact) {
@@ -604,7 +612,7 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
 
   return (
     <>
-      <div className="mock-form-client">{form.fields.map(renderField)}</div>
+      <div className="mock-form-client">{visibleFields.map(renderField)}</div>
     </>
   );
 };
