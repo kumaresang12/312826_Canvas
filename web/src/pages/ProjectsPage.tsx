@@ -133,7 +133,7 @@ export default function Projects() {
     <div className="w-full h-full min-h-0">
       <div className="h-full w-full min-h-0 flex flex-col overflow-hidden rounded-[12px] border border-border-light bg-bg-default pb-[8px] pl-[16px] pr-[24px] pt-[20px] font-sans">
         {/* Header */}
-        <div className="flex items-center justify-between px-8 py-5">
+        <div className="flex items-center justify-between px-8 pt-5 pb-0">
           <div>
             <h1 className="mb-1.5 text-[28px] font-medium leading-tight tracking-[-0.56px] text-text-primary">
               Projects
@@ -151,6 +151,26 @@ export default function Projects() {
               Create Project
             </div>
           </button>
+        </div>
+
+        {/* Search and View Controls */}
+        <div className="flex items-center justify-between px-8 py-5">
+          <div className="flex items-center gap-3 flex-1">
+            <div className="relative flex-1">
+              <img
+                src={SearchSvg}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
+                alt="search"
+              />
+              <input
+                type="text"
+                placeholder="Search projects or clients..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
+          </div>
         </div>
 
         {/* Filter Tabs */}
@@ -227,26 +247,6 @@ export default function Projects() {
               <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
             )}
           </button>
-        </div>
-
-        {/* Search and View Controls */}
-        <div className="flex items-center justify-between px-8 py-5">
-          <div className="flex items-center gap-3 flex-1">
-            <div className="relative flex-1">
-              <img
-                src={SearchSvg}
-                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
-                alt="search"
-              />
-              <input
-                type="text"
-                placeholder="Search projects or clients..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-              />
-            </div>
-          </div>
         </div>
 
         {/* Project Cards Grid */}
