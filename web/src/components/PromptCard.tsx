@@ -29,13 +29,9 @@ const PromptCard: React.FC<PromptCardProps> = ({ category, title, onClick }) => 
   };
 
   return (
-    <article className="prompt-card-shell rounded-2xl">
-      <div className="prompt-card-wrapper rounded-xl p-spacing-xs">
-        <button
-          type="button"
-          className="prompt-card h-full rounded-lg p-spacing-md sm:p-spacing-lg"
-          onClick={onClick}
-        >
+    <article className="prompt-card-shell">
+      <div className="prompt-card-wrapper">
+        <button type="button" className="prompt-card h-full" onClick={onClick}>
           <Typography className="prompt-card-category text-text-secondary block">
             {category}
           </Typography>
