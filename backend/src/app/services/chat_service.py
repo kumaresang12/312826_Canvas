@@ -32,8 +32,7 @@ from app.helpers.journey_helpers import (
     append_or_create_draft,
 )
 from app.helpers.response_formatter import (
-    chunk_text_for_sse,
-    format_response_markdown,
+    stream_formatted_response,
     strip_metadata_markup,
 )
 from app.helpers.streaming_event_handlers import handle_stream_event
@@ -240,22 +239,19 @@ def _join_chat_response_parts(
 async def _build_formatted_chat_sse_events(raw_chat_response: str) -> tuple[str, list[str]]:
     """Format raw assistant text and convert it to SSE `content` events."""
     formatter_input = strip_metadata_markup(raw_chat_response)
-    # Keep parity with existing persistence behavior that excludes journey json blocks.
+    
     formatter_input = re.sub(r"```json\s*.*?\s*```", "", formatter_input, flags=re.DOTALL).strip()
 
     if not formatter_input:
-        return "", []
+        yield ""
+        return
 
-    formatted_chat_response = await format_response_markdown(formatter_input)
-    if not formatted_chat_response:
-        return "", []
-
-    sse_events = [
-        "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
-        for chunk in chunk_text_for_sse(formatted_chat_response)
-        if chunk
-    ]
-    return formatted_chat_response, sse_events
+    # Stream formatted response directly from LLM
+    sse_events = []
+    async for chunk in stream_formatted_response(formatter_input):
+        sse_events.append("data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n")
+        yield chunk
+    return
 
 
 def _extract_numeric_step_index(step_identifier: str | int | None) -> int | None:
@@ -1389,11 +1385,15 @@ async def stream_and_log_chat_completion(
                                                 dedupe_adjacent=True,
                                             )
 
-                                            formatted_chat_response, formatted_sse_events = await _build_formatted_chat_sse_events(
-                                                chat_response_for_formatting
-                                            )
-                                            for _ev in formatted_sse_events:
-                                                yield _ev
+                                            formatted_chat_response = ""
+                                            formatted_sse_events = []
+
+                                            async for chunk in _build_formatted_chat_sse_events(chat_response_for_formatting):
+                                                formatted_chat_response += chunk
+                                                formatted_sse_events.append(
+                                                    "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+                                                )
+                                                yield formatted_sse_events[-1]
 
                                             if _stream_state.get("prioritize_formatted_response"):
                                                 queued_events = _drain_post_format_events(_stream_state)
@@ -1508,11 +1508,15 @@ async def stream_and_log_chat_completion(
                         dedupe_adjacent=True,
                     )
 
-                    formatted_chat_response, formatted_sse_events = await _build_formatted_chat_sse_events(
-                        chat_response_for_formatting
-                    )
-                    for _ev in formatted_sse_events:
-                        yield _ev
+                    formatted_chat_response = ""
+                    formatted_sse_events = []
+
+                    async for chunk in _build_formatted_chat_sse_events(chat_response_for_formatting):
+                        formatted_chat_response += chunk
+                        formatted_sse_events.append(
+                            "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+                        )
+                        yield formatted_sse_events[-1]
 
                     if _stream_state.get("prioritize_formatted_response"):
                         queued_events = _drain_post_format_events(_stream_state)

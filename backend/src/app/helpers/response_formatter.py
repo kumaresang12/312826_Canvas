@@ -65,93 +65,50 @@ def strip_metadata_markup(text: str) -> str:
     cleaned = re.sub(r"\n{3,}", "\n\n", cleaned)
     return cleaned.strip()
 
-
-def chunk_text_for_sse(text: str, max_chunk_chars: int = 1200) -> list[str]:
-    """Split text into SSE-friendly chunks while preferring newline boundaries."""
-    if not text:
-        return []
-
-    if len(text) <= max_chunk_chars:
-        return [text]
-
-    chunks: list[str] = []
-    remaining = text
-    while len(remaining) > max_chunk_chars:
-        split_at = remaining.rfind("\n\n", 0, max_chunk_chars + 1)
-        if split_at <= 0:
-            split_at = remaining.rfind("\n", 0, max_chunk_chars + 1)
-        if split_at <= 0:
-            split_at = max_chunk_chars
-
-        chunk = remaining[:split_at].rstrip()
-        if chunk:
-            chunks.append(chunk)
-        remaining = remaining[split_at:].lstrip("\n")
-
-    if remaining:
-        chunks.append(remaining)
-
-    return chunks
-
-
-async def format_response_markdown(raw_text: str) -> str:
-    """Format assistant markdown via LLM and fall back to raw text on failure."""
-    if not raw_text or not raw_text.strip():
-        return ""
-
-    client = LLMClient()
-    try:
-        formatted = await client.complete(
-            messages=[
-                {"role": "system", "content": _FORMATTER_SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": (
-                        "Fix markdown formatting in the following assistant response. "
-                        "Keep wording and meaning unchanged. "
-                        "Always move any follow-up question or new ask to its own next line. "
-                        "Apply readability formatting semantically: improve line breaks around transition cues into follow-up questions, "
-                        "and use bulleting only when a long lead-in is easier to read that way. "
-                        "For phase/step plans, keep each step title and step description on separate lines. "
-                        "If a step or phase contains a title and explanation separated by a dash or em dash (e.g., --, —, –), always keep the title on one line and move the explanation to the next line. The explanation must always be on its own line, never inline. Prefer formatting the explanation as a nested '- ' sub-bullet under the step/phase title, otherwise start it with a dash marker. "
-                        "Keep a visible separator for step explanations: prefer nested '- ' sub-bullet lines, otherwise keep a dash marker at explanation start. "
-                        "Do not leave step explanation as plain unmarked text directly under step title. "
-                        "Always start any 'Step X:' or 'Phase X:' marker on a new bullet point, never inline or appended to the end of a previous line. If a step or phase marker appears after a period, move it to a new bullet. "
-                        "Do not use rigid phrase replacement rules. "
-                        "Never add markdown headings (no lines starting with '#'). "
-                        "Never add any extra content.\n\n"
-                        f"{raw_text}"
-                    ),
-                },
-            ],
-            extra_body={"temperature": 0},
-        )
-    except Exception:
-        logger.exception("response formatter failed; falling back to raw text")
-        return raw_text
-
-    if not formatted or not str(formatted).strip():
-        logger.warning("response formatter returned empty output; falling back to raw text")
-        return raw_text
-
-    return _strip_wrapping_fence(str(formatted).strip())
-
-
 async def stream_formatted_response(
-    raw_text: str,
-    use_html: bool = False,
-    formatted_text: str | None = None,
-) -> AsyncIterator[str]:
-    """Yield formatted response chunks for SSE delivery.
+        raw_text: str,
+        use_html: bool = False,
+    ) -> AsyncIterator[str]:
+        """Yield formatted response chunks for SSE delivery, streaming directly from LLM."""
+        _ = use_html
+        if not raw_text or not raw_text.strip():
+            return
 
-    Args:
-        raw_text: Assistant text accumulated from Integration Hub.
-        use_html: Kept for API compatibility; currently unused.
-        formatted_text: Optional preformatted text to avoid a second LLM call.
-    """
-    _ = use_html
-    if formatted_text is None:
-        formatted_text = await format_response_markdown(raw_text)
-
-    for chunk in chunk_text_for_sse(formatted_text):
-        yield chunk
+        client = LLMClient()
+        try:
+            # Stream from LLM, accumulate and yield as received
+            stream = client.stream_complete(
+                messages=[
+                    {"role": "system", "content": _FORMATTER_SYSTEM_PROMPT},
+                    {
+                        "role": "user",
+                        "content": (
+                            "Fix markdown formatting in the following assistant response. "
+                            "Keep wording and meaning unchanged. "
+                            "Always move any follow-up question or new ask to its own next line. "
+                            "Apply readability formatting semantically: improve line breaks around transition cues into follow-up questions, "
+                            "and use bulleting only when a long lead-in is easier to read that way. "
+                            "For phase/step plans, keep each step title and step description on separate lines. "
+                            "If a step or phase contains a title and explanation separated by a dash or em dash (e.g., --, —, –), always keep the title on one line and move the explanation to the next line. The explanation must always be on its own line, never inline. Prefer formatting the explanation as a nested '- ' sub-bullet under the step/phase title, otherwise start it with a dash marker. "
+                            "Keep a visible separator for step explanations: prefer nested '- ' sub-bullet lines, otherwise keep a dash marker at explanation start. "
+                            "Do not leave step explanation as plain unmarked text directly under step title. "
+                            "Always start any 'Step X:' or 'Phase X:' marker on a new bullet point, never inline or appended to the end of a previous line. If a step or phase marker appears after a period, move it to a new bullet. "
+                            "INCORRECT: Develop a prioritized opportunity matrix with business case justification for each initiative.- Step 4: Strategic Engagement Roadmap\n"
+                            "CORRECT: Develop a prioritized opportunity matrix with business case justification for each initiative.\n- Step 4: Strategic Engagement Roadmap\n"
+                            "INCORRECT: Step 3: Title -- explanation continues inline\n"
+                            "CORRECT: Step 3: Title\n  - explanation continues on new line\n"
+                            "Do not use rigid phrase replacement rules. "
+                            "Never add markdown headings (no lines starting with '#'). "
+                            "Never add any extra content.\n\n"
+                            f"{raw_text}"
+                        ),
+                    },
+                ],
+                extra_body={"temperature": 0},
+            )
+            async for chunk in stream:
+                if chunk:
+                    yield chunk
+        except Exception:
+            logger.exception("response formatter streaming failed; falling back to raw text")
+            yield raw_text
