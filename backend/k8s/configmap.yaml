@@ -25,7 +25,7 @@ data:
   # =========================
   # Docs / OpenAPI protection
   # =========================
-  VALID_API_KEYS: 'canvas-bff-dev-key-2026-ch8s9jf5'
+  VALID_API_KEYS: ''
 
   # ==========================================================================
   # Database host (substituted from SSM during deployment)
@@ -58,14 +58,14 @@ data:
   # ==========================================================================
   IH_URL: '${IH_URL}'
   IH_TENANT_ID: 'ihtenant1'
-  IH_API_KEY: 'riai-dev-key-2026-c9d5a3f7'
+  IH_API_KEY: ''
   IH_AUDIENCE: '${IH_AUDIENCE}'
   # ==========================================================================
   # Enterprise Memory
   # ==========================================================================
   EM_API_URL: '${EM_API_URL}'
   EM_TENANT_ID: 'emtenant1'
-  EM_API_KEY: 'riai-em-api-key'
+  EM_API_KEY: ''
   EM_AUDIENCE: '${EM_AUDIENCE}'
   # ==========================================================================
   # MinIO (Object Storage)
@@ -120,6 +120,6 @@ data:
   MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: 'https://reinvention-marketplace.gvsmb.com/auth/realms/devopsplatform/protocol/openid-connect/token'
   MP_GRANT_TYPE: 'client_credentials'
   MP_CLIENT_ID: 'devops'
-  MP_CLIENT_SECRET: 'ubih0JhNiX67OFBd6xP5xC8VEiSMFzOc'
+  MP_CLIENT_SECRET: ''
   #MP_CLIENT_ID: '${MP_CLIENT_ID}'
   #MP_CLIENT_SECRET: '${MP_CLIENT_SECRET}'
