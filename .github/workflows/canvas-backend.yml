@@ -203,7 +203,7 @@ jobs:
         EM_API_URL=/riai/enterprise_memory/external_url
         TOOLS_REGION=/riai/tools/region
         TOOLS_SERVICE_URL=/riai/tools/service_url
-        LLM_PROXY_API_KEY=/riai/litellm/master_key
+        LLM_PROXY_API_KEY=/riai/canvas/litellm_key/tenant1
         LLM_DB_URL=/riai/litellm/host
         LLM_PROXY_URL=/riai/litellm/external_url
 
