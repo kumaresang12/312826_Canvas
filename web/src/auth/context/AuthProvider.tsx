@@ -63,7 +63,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       // No session at all - all tokens must be present
       if (!refreshToken || !accessToken || !idToken) {
-        console.log('[Auth] Missing required tokens - all tokens must be present');
+        console.info('[Auth] Missing required tokens - all tokens must be present');
         clearTokens();
         setAuthState({
           status: 'unauthenticated',
@@ -78,7 +78,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
       // If we can't decode user data, session is invalid
       if (!userData) {
-        console.log('[Auth] Cannot decode user data from tokens');
+        console.info('[Auth] Cannot decode user data from tokens');
         clearTokens();
         setAuthState({
           status: 'unauthenticated',

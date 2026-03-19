@@ -15,7 +15,7 @@ KEYCLOAK_URL = os.getenv(
     "KEYCLOAK_URL", "https://reinventionai-sandbox.accenture.com/keycloak"
 )
 REALM = os.getenv("KEYCLOAK_REALM", "eng-sandbox1")
-CLIENT_ID = os.getenv("KEYCLOAK_CLIENT_ID", "canvas-web-core")
+CLIENT_ID = os.getenv("KEYCLOAK_CLIENT_ID", "canvas-backend-core")
 CLIENT_SECRET = os.getenv("KEYCLOAK_CLIENT_SECRET", "")
 CLIENT_AUDIENCE = os.getenv("KEYCLOAK_CLIENT_AUDIENCE", "")
 ADMIN_CLIENT_ID = os.getenv("KEYCLOAK_ADMIN_CLIENT_ID", "admin-cli")

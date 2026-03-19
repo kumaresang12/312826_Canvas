@@ -461,6 +461,7 @@ export interface StrategyFlowToDiagramFlowResult {
   edges: Edge[];
 }
 
+/** Build React Flow nodes and edges for diagram view: phases left, steps right, sub-steps to the right of parent. */
 /** Get direct children of a step (sub-steps) in order. */
 function getStepChildren(doc: StrategyFlowDocument, parentStepId: string): StrategyFlowStep[] {
   return doc.steps
@@ -520,6 +521,8 @@ export function strategyFlowToDiagramFlow(
     let blockY = phaseY;
 
     steps.forEach((step, stepIndex) => {
+      // ...existing code...
+
       const children = getStepChildren(doc, step.id);
       const hasChildren = children.length > 0;
       const isCollapsed = collapsedStepIds.has(step.id);

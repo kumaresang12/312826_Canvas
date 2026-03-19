@@ -84,7 +84,8 @@ export interface ChatMessage {
   parts?: MessagePart[]; // Sequential parts preserving stream order (text + metadata)
   fileUploads?: FileUploadItem[]; // File upload bubbles (file-only flow)
   /** Artifact message (PPT): direct tool invocation result */
-  type?: 'artifact';
+  /** MCP UI message: dynamic form UI from stringified JSON content */
+  type?: 'artifact' | 'MCP_UI';
   artifactType?: 'ppt';
   url?: string;
   fileName?: string;
@@ -131,6 +132,7 @@ function isProjectInitHiddenOnlyMessage(apiMessage: ChatSessionHistoryMessage): 
 function fileNameFromDocumentPath(documentPath: string | undefined): string {
   if (!documentPath || !documentPath.trim()) return 'document';
   const segments = documentPath.trim().split('/').filter(Boolean);
+  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
   return segments.length > 0 ? segments[segments.length - 1]! : 'document';
 }
 
@@ -543,6 +545,7 @@ export const useSession = (
           sessionId: sessionIdParam,
           journeyId,
           projectId: resolvedProjectId,
+          title: sessionResponse?.title ?? undefined,
           messages,
           canvasState: currentSession?.canvasState || null,
         };
@@ -1457,6 +1460,30 @@ export const useSession = (
       if (sseMessage.type === 'stream_end') {
         isInsideJsonBlockRef.current = false;
         handleSSEComplete();
+        return;
+      }
+
+      // MCP-UI: append assistant message with dynamic form (from API stream)
+      const sseType = (sseMessage as { type: string }).type;
+      if (sseType === 'mcp-ui') {
+        const mcpContent = (sseMessage as { content?: string }).content;
+        if (mcpContent != null && mcpContent.trim() !== '') {
+          const mcpMessage: ChatMessage = {
+            id: `mcp-${Date.now()}`,
+            role: 'assistant',
+            type: 'MCP_UI',
+            content: mcpContent.trim(),
+            timestamp: new Date(),
+            isStreaming: false,
+            isFinal: true,
+          };
+          setSession((prev) => {
+            if (!prev) return prev;
+            const updated = { ...prev, messages: [...prev.messages, mcpMessage] };
+            storeSessionData(updated.sessionId, updated);
+            return updated;
+          });
+        }
         return;
       }
 

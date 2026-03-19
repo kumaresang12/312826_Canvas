@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom';
 
 import { useTheme } from '../contexts/ThemeProvider';
 import { ROUTE_PATHS } from '../router/routes';
-import Logo from '/images/reinventLogo.svg';
+import { img } from '../utils/assets';
+
+const Logo = img('reinventLogo.svg');
 interface HeaderProps {
   isFixed?: boolean;
   className?: string;
@@ -84,7 +86,7 @@ const Header: React.FC<HeaderProps> = ({
               onClick={handleToggleTheme}
             >
               <img
-                src={mode === 'dark' ? '/images/sun.svg' : '/images/moon.svg'}
+                src={mode === 'dark' ? img('sun.svg') : img('moon.svg')}
                 alt=""
                 aria-hidden="true"
                 className="svg-icon"

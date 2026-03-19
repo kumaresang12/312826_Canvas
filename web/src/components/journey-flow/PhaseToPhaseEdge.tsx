@@ -15,7 +15,7 @@ const PhaseToPhaseEdge: React.FC<EdgeProps> = ({
   id,
   sourceX,
   sourceY,
-  targetX,
+  targetX: _targetX,
   targetY,
 }) => {
   const arrowY = targetY - ARROW_SIZE;

@@ -4,6 +4,7 @@ import logging
 from functools import lru_cache
 
 import requests
+import httpx
 from jose import JWTError, jwt
 from jose.exceptions import ExpiredSignatureError
 
@@ -177,3 +178,33 @@ def validate_access_token(access_token: str) -> dict:
     except Exception as e:
         logger.error(f"Unexpected error during token validation: {e!s}")
         raise ValueError("Token validation failed") from e
+
+async def exchange_token_for_access(access_token: str, audience: str) -> str | None:
+    """
+    Exchange a Canvas Backend access token for an Integration Hub access token using Keycloak token exchange.
+    Returns the new access token string, or None on failure.
+    """
+    token_url = f"{settings.keycloak_url}/realms/{settings.keycloak_realm}/protocol/openid-connect/token"
+    client_id = settings.keycloak_client_id
+    client_secret = settings.keycloak_client_secret
+    audience = audience
+    data = {
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "subject_token": access_token,
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "scope": "openid roles",
+        "audience": audience,
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+    }
+    
+    headers = {"content-type": "application/x-www-form-urlencoded"}
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.post(token_url, data=data, headers=headers)
+            resp.raise_for_status()
+            resp_json = resp.json()
+            return resp_json.get("access_token")
+    except Exception as e:
+        logger.error(f"Token exchange failed: {e}")
+        return None

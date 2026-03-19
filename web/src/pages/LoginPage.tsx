@@ -5,6 +5,7 @@ import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../auth/hooks/useAuth';
 import Loader from '../components/Loader';
 import { ROUTE_PATHS } from '../router/routes';
+import { img } from '../utils/assets';
 import Logo from '/images/reinventLogo.svg';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -72,7 +73,7 @@ const LoginPage: React.FC = () => {
 
                 <div className="login-hero-stars right-6 top-4 absolute text-primary">
                   <img
-                    src="/images/re-ai-stars.svg"
+                    src={img('re-ai-stars.svg')}
                     alt=""
                     className="svg-icon"
                     width={20}

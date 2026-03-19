@@ -3,7 +3,7 @@ import { createBrowserRouter, RouterProvider, type RouteObject } from 'react-rou
 
 import Layout from '../components/Layout';
 
-import { routes, ROUTE_PATHS } from './routes';
+import { ROUTE_PATHS, routes } from './routes';
 import type { RouteHandle } from './types';
 
 /**
@@ -41,16 +41,27 @@ const routesWithoutLayout = routes.filter(
 );
 const catchAllRoute = routes.find((route) => route.path === '*');
 
-const router = createBrowserRouter([
+// Get base path from Vite's BASE_URL (set via vite.config.ts base option)
+// Remove trailing slash as React Router expects basename without it
+// If BASE_URL is '/' (root), basename should be undefined (no base path)
+const baseUrl = import.meta.env.BASE_URL || '/';
+const basename = baseUrl === '/' ? undefined : baseUrl.replace(/\/$/, '');
+
+const router = createBrowserRouter(
+  [
+    {
+      path: '/',
+      element: <Layout />,
+      children: routesWithLayout,
+    },
+    ...(homeRoute ? [homeRoute] : []),
+    ...routesWithoutLayout,
+    ...(catchAllRoute ? [catchAllRoute] : []),
+  ],
   {
-    path: '/',
-    element: <Layout />,
-    children: routesWithLayout,
-  },
-  ...(homeRoute ? [homeRoute] : []),
-  ...routesWithoutLayout,
-  ...(catchAllRoute ? [catchAllRoute] : []),
-]);
+    basename,
+  }
+);
 
 /**
  * App Router Component

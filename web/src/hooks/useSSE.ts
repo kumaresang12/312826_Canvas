@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken } from '../auth/authUtils';
+import { getConfig } from '../config/runtime';
 
 export interface SSEMessage {
   type:
@@ -9,7 +10,8 @@ export interface SSEMessage {
     | 'stream_end'
     | 'error'
     | 'system_generated'
-    | 'upload_complete';
+    | 'upload_complete'
+    | 'mcp-ui';
   content?: string;
   error?: string;
   file_name?: string;
@@ -42,7 +44,7 @@ export interface UseSSEReturn {
   stopStream: () => void;
 }
 
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '';
+const API_BASE_URL = getConfig('VITE_API_BASE_URL');
 
 // Gate mock streaming with environment variable
 // Defaults to false (real streaming) unless explicitly set to 'true'
@@ -234,6 +236,12 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   // Handle content chunks
                   if (data.type === 'content' && data.content) {
                     onMessage?.(data);
+                    continue;
+                  }
+
+                  // Handle mcp-ui (dynamic form from API)
+                  if ((data as { type: string }).type === 'mcp-ui') {
+                    onMessage?.(data as SSEMessage);
                     continue;
                   }
 

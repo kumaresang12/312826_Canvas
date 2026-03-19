@@ -1,4 +1,5 @@
 import { useTheme } from '../contexts/ThemeProvider';
+import { img } from '../utils/assets';
 
 export function BackgroundGradient() {
   const { mode } = useTheme();
@@ -9,7 +10,7 @@ export function BackgroundGradient() {
       aria-hidden="true"
     >
       <img
-        src={mode === 'dark' ? '/images/bg-home-gradient-dark.svg' : '/images/bg-home-gradient.svg'}
+        src={mode === 'dark' ? img('bg-home-gradient-dark.svg') : img('bg-home-gradient.svg')}
         alt=""
         className="absolute w-full h-full object-cover"
       />

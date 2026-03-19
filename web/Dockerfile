@@ -21,13 +21,19 @@ COPY packages/canvas/web/package.json ./packages/canvas/web/
 COPY packages/canvas/web/library/package.json ./packages/canvas/web/library/
 
 # Install dependencies
-RUN pnpm install --frozen-lockfile
+# TODO: Commit and push pnpm.lock files!!!
+RUN pnpm install --no-frozen-lockfile
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Build stage
 # ═══════════════════════════════════════════════════════════════════════════
 
 FROM dependencies AS build
+
+# Build-time configuration for base path (used by Vite)
+ARG VITE_BASE_PATH=/riai/canvas-web
+ENV VITE_BASE_PATH=${VITE_BASE_PATH}
+RUN echo "VITE_BASE_PATH=${VITE_BASE_PATH}"
 
 # Copy source code
 COPY packages/canvas/web/library ./packages/canvas/web/library

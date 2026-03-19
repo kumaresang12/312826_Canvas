@@ -126,20 +126,20 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
     getProjectClients()
       .then((clients) => setClientOptions(clients))
-      .catch((err) => console.error('[ProjectConfigurationTabs] Failed to fetch clients', err));
+      .catch((err) => console.warn('[ProjectConfigurationTabs] Failed to fetch clients', err));
 
     getProjectIndustries()
       .then((industries) => setIndustryOptions(industries))
-      .catch((err) => console.error('[ProjectConfigurationTabs] Failed to fetch industries', err));
+      .catch((err) => console.warn('[ProjectConfigurationTabs] Failed to fetch industries', err));
 
     getProjectModels()
       .then((models) => setModelOptions(models))
-      .catch((err) => console.error('[ProjectConfigurationTabs] Failed to fetch models', err));
+      .catch((err) => console.warn('[ProjectConfigurationTabs] Failed to fetch models', err));
 
     getAgentSelectionPolicies()
       .then((policies) => setAgentSelectionPolicyOptions(policies))
       .catch((err) =>
-        console.error('[ProjectConfigurationTabs] Failed to fetch agent selection policies', err)
+        console.warn('[ProjectConfigurationTabs] Failed to fetch agent selection policies', err)
       );
   }, [getProjectClients, getProjectIndustries, getProjectModels, getAgentSelectionPolicies]);
 
@@ -361,7 +361,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       })
         .then((res) => {
           addProject(formData.projectName, res.project_id);
-          console.log(
+          console.warn(
             '[ProjectConfigurationTabs] Project added optimistically:',
             formData.projectName,
             res.project_id
@@ -369,7 +369,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           refreshProjects();
         })
         .catch((err) => {
-          console.error('[ProjectConfigurationTabs] Failed to create project', err);
+          console.warn('[ProjectConfigurationTabs] Failed to create project', err);
           addProject(formData.projectName);
         });
 

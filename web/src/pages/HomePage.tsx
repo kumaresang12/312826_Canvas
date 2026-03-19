@@ -7,7 +7,7 @@ import BrainModelMenu from '../components/BrainModelMenu';
 import { useTheme } from '../contexts/ThemeProvider';
 import { ROUTE_PATHS } from '../router/routes';
 import '../styles/home-page.scss';
-
+import { img } from '../utils/assets';
 import Stars from '/images/stars.svg';
 
 // Tailwind 'md' breakpoint
@@ -198,7 +198,7 @@ const HomePage: React.FC = () => {
         aria-hidden="true"
       >
         <img
-          src={mode === 'dark' ? '/images/home-bg-dark.svg' : '/images/home-bg.svg'}
+          src={mode === 'dark' ? img('home-bg-dark.svg') : img('home-bg.svg')}
           alt=""
           className="max-w-full max-h-full w-auto h-auto object-contain"
         />

@@ -9,13 +9,14 @@ import {
   MdPriorityHigh,
 } from 'react-icons/md';
 
-import { useRightPanel } from '../../stores';
 import agentIcon from '../../icons/agent.svg';
 import readyforexecutionIcon from '../../icons/readyforexecution.svg';
+import { useRightPanel } from '../../stores';
+import { img } from '../../utils/assets';
 import type { StepNodeData } from '../../utils/journeyFlowToReactFlow';
 import { getStepDisplayTitle } from '../../utils/journeyFlowTypes';
 
-const JOURNEY_STEPS_ICON = '/images/journey-steps.svg';
+const JOURNEY_STEPS_ICON = img('journey-steps.svg');
 
 const STEP_MENU_OPTIONS = [
   { key: 'open', label: 'Open' },
@@ -123,102 +124,102 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
         }}
       >
         <div className="journey-flow-step-node__box-inner">
-        {/* Top-center circle: vertical connection point, half above box edge */}
-        <svg
-          className="journey-flow-step-node__top-circle"
-          aria-hidden
-          viewBox="0 0 10 10"
-          xmlns="http://www.w3.org/2000/svg"
-        >
-          <circle cx="5" cy="5" r="5" />
-        </svg>
-        {/* Top-right badges:
+          {/* Top-center circle: vertical connection point, half above box edge */}
+          <svg
+            className="journey-flow-step-node__top-circle"
+            aria-hidden
+            viewBox="0 0 10 10"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <circle cx="5" cy="5" r="5" />
+          </svg>
+          {/* Top-right badges:
           - Completed: green checkmark
           - In progress: circular loading icon (orange)
           - Ready: green right-arrow icon
           - Review: orange exclamation
           - Empty/other statuses: no badge
         */}
-        {isCompleted && !isFailed && (
-          <div
-            className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
-            aria-label="Journey Executed"
-          >
-            <span className="journey-flow-step-node__badge-tooltip">Journey Executed</span>
-            <MdCheck size={BADGE_ICON_SIZE} />
-          </div>
-        )}
-        {!isCompleted && isCurrentStep && !isFailed && (
-          <div
-            className="journey-flow-step-node__badge journey-flow-step-node__badge--in-progress"
-            aria-label="Execution in progress"
-          >
-            <span className="journey-flow-step-node__badge-tooltip">Execution in progress</span>
-            <MdOutlineRefresh size={BADGE_ICON_SIZE} />
-          </div>
-        )}
-        {!isCompleted && !isCurrentStep && isReady && !isFailed && (
-          <div
-            className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
-            aria-label="Ready for execution"
-          >
-            <span className="journey-flow-step-node__badge-tooltip">Ready for execution</span>
-            <img
-              src={readyforexecutionIcon}
-              alt=""
-              width={BADGE_ICON_SIZE}
-              height={BADGE_ICON_SIZE}
-              className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
-            />
-          </div>
-        )}
-        {!isCompleted && !isCurrentStep && isReview && !isFailed && (
-          <div
-            className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
-            aria-label="Agent Missing"
-          >
-            <span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
-            <img
-              src={agentIcon}
-              alt=""
-              width={BADGE_ICON_SIZE}
-              height={BADGE_ICON_SIZE}
-              className="journey-flow-step-node__badge-icon"
-            />
-          </div>
-        )}
-        {isFailed && (
-          <div
-            className="journey-flow-step-node__badge journey-flow-step-node__badge--failed"
-            aria-label="Cannot Be Executed"
-          >
-            <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
-            <MdPriorityHigh size={BADGE_ICON_SIZE} />
-          </div>
-        )}
-        {selected && SHOW_STEP_MENU && (
-          <button
-            type="button"
-            className="journey-flow-step-node__menu-trigger nodrag"
-            onClick={(e) => {
-              e.stopPropagation();
-              setMenuOpen((open) => !open);
-            }}
-            aria-label="Step actions"
-            aria-expanded={menuOpen}
-            aria-haspopup="true"
-          >
-            <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
-          </button>
-        )}
-        <img
-          src={iconSrc}
-          alt=""
-          className="journey-flow-step-node__icon svg-icon"
-          width={36}
-          height={36}
-          aria-hidden
-        />
+          {isCompleted && !isFailed && (
+            <div
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--completed"
+              aria-label="Journey Executed"
+            >
+              <span className="journey-flow-step-node__badge-tooltip">Journey Executed</span>
+              <MdCheck size={BADGE_ICON_SIZE} />
+            </div>
+          )}
+          {!isCompleted && isCurrentStep && !isFailed && (
+            <div
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--in-progress"
+              aria-label="Execution in progress"
+            >
+              <span className="journey-flow-step-node__badge-tooltip">Execution in progress</span>
+              <MdOutlineRefresh size={BADGE_ICON_SIZE} />
+            </div>
+          )}
+          {!isCompleted && !isCurrentStep && isReady && !isFailed && (
+            <div
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--ready"
+              aria-label="Ready for execution"
+            >
+              <span className="journey-flow-step-node__badge-tooltip">Ready for execution</span>
+              <img
+                src={readyforexecutionIcon}
+                alt=""
+                width={BADGE_ICON_SIZE}
+                height={BADGE_ICON_SIZE}
+                className="journey-flow-step-node__badge-icon journey-flow-step-node__badge-icon--white"
+              />
+            </div>
+          )}
+          {!isCompleted && !isCurrentStep && isReview && !isFailed && (
+            <div
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--not-ready"
+              aria-label="Agent Missing"
+            >
+              <span className="journey-flow-step-node__badge-tooltip">Agent Missing</span>
+              <img
+                src={agentIcon}
+                alt=""
+                width={BADGE_ICON_SIZE}
+                height={BADGE_ICON_SIZE}
+                className="journey-flow-step-node__badge-icon"
+              />
+            </div>
+          )}
+          {isFailed && (
+            <div
+              className="journey-flow-step-node__badge journey-flow-step-node__badge--failed"
+              aria-label="Cannot Be Executed"
+            >
+              <span className="journey-flow-step-node__badge-tooltip">Cannot Be Executed</span>
+              <MdPriorityHigh size={BADGE_ICON_SIZE} />
+            </div>
+          )}
+          {selected && SHOW_STEP_MENU && (
+            <button
+              type="button"
+              className="journey-flow-step-node__menu-trigger nodrag"
+              onClick={(e) => {
+                e.stopPropagation();
+                setMenuOpen((open) => !open);
+              }}
+              aria-label="Step actions"
+              aria-expanded={menuOpen}
+              aria-haspopup="true"
+            >
+              <MdMoreVert className="journey-flow-step-node__menu-icon" aria-hidden />
+            </button>
+          )}
+          <img
+            src={iconSrc}
+            alt=""
+            className="journey-flow-step-node__icon svg-icon"
+            width={36}
+            height={36}
+            aria-hidden
+          />
         </div>
       </div>
       <div className="journey-flow-step-node__label-below-wrap">

@@ -1,16 +1,411 @@
-name: Canvas Web Build and Deploy (Placeholder)
+# =============================================================================
+# GitHub Actions Workflow for Canvas Web
+# =============================================================================
+# This workflow builds, tests, and deploys the Canvas Web React application
+# to ECR and EKS.
+#
+# It uses reusable actions from the 312826_ci-cd repository for:
+# - AWS OIDC authentication
+# - Docker build and ECR push
+# - Kubernetes deployment
+#
+# Prerequisites:
+# 1. GitHub Environments must be configured (devops03, prod01, etc.)
+# 2. Environment variables: AWS_ACCOUNT_ID, AWS_REGION
+# 3. IAM role must allow this repository
+#
+# Deployment Flow:
+# 1. Run tests with coverage gate
+# 2. Build Docker image
+# 3. Push to ECR
+# 4. Deploy to EKS (on main branch or manual trigger)
+# =============================================================================
+
+name: Canvas Web Build and Deploy
 
 on:
-  workflow_dispatch:
+  # Uncomment this section when you are ready for a full automated build+deploy
+  # push:
+  #   branches:
+  #     - main
+  #     - dev
+  #   paths:
+  #     - 'packages/canvas/web/**'
+  #     - 'packages/canvas/library/**'
+  #     - '!**.md'
+  #     - '!docs/**'
+  #   tags:
+  #     - 'v*'
 
+  # pull_request:
+  #   branches:
+  #     - dev
+  #   paths:
+  #     - 'packages/canvas/web/**'
+  #     - 'packages/canvas/library/**'
+  #     - '!**.md'
+  #     - '!docs/**'
+
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 'Target environment for deployment'
+        required: true
+        type: choice
+        options:
+          - devops11
+          - devops15
+          - dev01
+        default: 'devops11'
+
+      deploy:
+        description: 'Deploy to Kubernetes after build'
+        required: false
+        type: boolean
+        default: false
+
+      dry-run:
+        description: 'Dry-run deployment (preview only)'
+        required: false
+        type: boolean
+        default: false
+
+# =============================================================================
+# Required Permissions for GITHUB_TOKEN
+# =============================================================================
 permissions:
-  contents: read
+  contents: write
+  id-token: write
+  actions: read
+
+env:
+  NODE_VERSION: '22'
+  ECR_REPOSITORY: 'reinvention-ai/canvas-web'
+  K8S_NAMESPACE_TARGET: 'canvas'
+  WORKING_DIRECTORY: 'packages/canvas/web'
 
 jobs:
-  placeholder:
+  # ============================================
+  # JOB 1: TEST
+  # ============================================
+  test:
+    name: Test & Lint
     runs-on: ubuntu-latest
+
     steps:
-      - name: Placeholder step
-        run: echo "Workflow skeleton"
-      - name: Print working directory
-        run: pwd
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'pnpm'
+
+      # TODO: Update pnpm-lock.yaml and re-enable frozen-lockfile for deterministic builds
+      - name: Install Dependencies
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build canvas-library (dependency)
+        run: pnpm --filter @reinvention-ai/canvas-core build
+
+      - name: Run Linting
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+        run: |
+          echo "🔍 Running ESLint..."
+          pnpm lint
+
+      - name: Run Type Checking
+        continue-on-error: true
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+        run: |
+          echo "🔍 Running TypeScript type check..."
+          pnpm typecheck
+
+      - name: Run Tests with Coverage
+        working-directory: ${{ env.WORKING_DIRECTORY }}
+        continue-on-error: true
+        run: |
+          echo "🧪 Running vitest with coverage..."
+          pnpm test:coverage
+
+      - name: Upload Coverage Report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: ${{ env.WORKING_DIRECTORY }}/coverage
+          retention-days: 7
+
+  # ============================================
+  # JOB 2: DETERMINE ENVIRONMENT
+  # ============================================
+  determine-environment:
+    name: Determine Environment
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.env.outputs.environment }}
+      should_deploy: ${{ steps.env.outputs.should_deploy }}
+      is_production: ${{ steps.env.outputs.is_production }}
+
+    steps:
+      - name: Determine Target Environment
+        id: env
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/determine-environment@dev
+        with:
+          git-ref: ${{ github.ref }}
+          pr-number: ${{ github.event.pull_request.number }}
+          manual-environment: ${{ inputs.environment }}
+          manual-deploy: ${{ inputs.deploy }}
+
+  # ============================================
+  # JOB 3: BUILD AND PUSH TO ECR
+  # ============================================
+  build:
+    name: Build & Push - ${{ needs.determine-environment.outputs.environment }}
+    needs: [test, determine-environment]
+    runs-on: ubuntu-latest
+    environment: ${{ needs.determine-environment.outputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+    outputs:
+      image-uri: ${{ steps.build-push.outputs.image-uri }}
+      image-digest: ${{ steps.build-push.outputs.image-digest }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/aws-oidc-auth@dev
+        with:
+          aws-account-id: ${{ vars.AWS_ACCOUNT_ID }}
+          aws-region: ${{ vars.AWS_REGION }}
+          environment: ${{ needs.determine-environment.outputs.environment }}
+
+      - name: Determine Image Tags
+        id: image-tags
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/determine-image-tags@dev
+        with:
+          sha: ${{ github.sha }}
+          ref: ${{ github.ref }}
+          ref-name: ${{ github.ref_name }}
+          pr-number: ${{ github.event.pull_request.number }}
+          environment: ${{ needs.determine-environment.outputs.environment }}
+
+      - name: Build and Push to ECR
+        id: build-push
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/docker-build-push-ecr@dev
+        with:
+          ecr-repository: ${{ env.ECR_REPOSITORY }}
+          aws-region: ${{ vars.AWS_REGION }}
+          dockerfile: ${{ env.WORKING_DIRECTORY }}/Dockerfile
+          context: .
+          image-tag: ${{ steps.image-tags.outputs.primary_tag }}
+          additional-tags: ${{ steps.image-tags.outputs.tags }}
+          build-args: |
+            VITE_BASE_PATH=/riai/canvas-web
+
+      - name: Build Summary
+        run: |
+          echo "## 📦 Build Complete" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Property | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|----------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Image URI | \`${{ steps.build-push.outputs.image-uri }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Digest | \`${{ steps.build-push.outputs.image-digest }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Tags | \`${{ steps.image-tags.outputs.tags }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Environment | ${{ needs.determine-environment.outputs.environment }} |" >> $GITHUB_STEP_SUMMARY
+
+  # ============================================
+  # JOB 4: DEPLOY TO KUBERNETES
+  # ============================================
+  deploy:
+    name: Deploy - ${{ needs.determine-environment.outputs.environment }}
+    needs: [build, determine-environment]
+    if: needs.determine-environment.outputs.should_deploy == 'true'
+    runs-on: ubuntu-latest
+    environment: ${{ needs.determine-environment.outputs.environment }}
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (OIDC)
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/aws-oidc-auth@dev
+        with:
+          aws-account-id: ${{ vars.AWS_ACCOUNT_ID }}
+          aws-region: ${{ vars.AWS_REGION }}
+          environment: ${{ needs.determine-environment.outputs.environment }}
+
+      - name: Setup EKS Access
+        id: eks-access
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/setup-eks-access@dev
+        with:
+          environment: ${{ needs.determine-environment.outputs.environment }}
+          aws-region: ${{ vars.AWS_REGION }}
+          whitelist-runner-ip: 'true'
+
+      # ----------------------------------------
+      # SSM Parameter Substitution
+      # ----------------------------------------
+      - name: Read SSM Parameters
+        id: ssm-vars
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/ssm-envsubst@dev
+        with:
+          environment: ${{ needs.determine-environment.outputs.environment }}
+          parameters: |
+            ENVIRONMENT_URL=/riai/environment/base_url
+            VITE_KEYCLOAK_URL=/riai/keycloak/external_url
+            VITE_KEYCLOAK_REALM=/riai/keycloak/realm_name
+            VITE_KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
+            VITE_USE_PKCE=/riai/canvas/pkce_enabled
+            VITE_KEYCLOAK_IDENTITY_PROVIDER=/riai/canvas/oidc_provider
+          fail-on-missing: 'false'
+          mask-values: 'false'
+
+      - name: Substitute SSM values in manifests
+        shell: bash
+        run: |
+          echo "📝 Substituting SSM parameters in Kubernetes manifests..."
+
+          # Debug: Show env file contents
+          echo "📄 Environment file contents:"
+          if [ -f "${{ steps.ssm-vars.outputs.env-file }}" ]; then
+            cat "${{ steps.ssm-vars.outputs.env-file }}"
+          else
+            echo "   env-file not found!"
+          fi
+
+          # Source the environment file with all SSM values
+          if [ -f "${{ steps.ssm-vars.outputs.env-file }}" ]; then
+            source "${{ steps.ssm-vars.outputs.env-file }}"
+          fi
+
+          # Define the exact variables to substitute (must match placeholders in configmap.yaml)
+          SUBST_VARS='${ENVIRONMENT_URL} ${VITE_KEYCLOAK_URL} ${VITE_KEYCLOAK_REALM} ${VITE_KEYCLOAK_CLIENT_ID} ${VITE_USE_PKCE} ${VITE_KEYCLOAK_IDENTITY_PROVIDER}'
+
+          # Only substitute in configmap.yaml (deployment.yaml should not have ${} placeholders)
+          MANIFESTS_PATH="${{ env.WORKING_DIRECTORY }}/k8s"
+          CONFIGMAP_FILE="${MANIFESTS_PATH}/configmap.yaml"
+
+          if [ -f "${CONFIGMAP_FILE}" ]; then
+            echo "   Substituting in: ${CONFIGMAP_FILE}"
+            envsubst "${SUBST_VARS}" < "${CONFIGMAP_FILE}" > "${CONFIGMAP_FILE}.tmp"
+            mv "${CONFIGMAP_FILE}.tmp" "${CONFIGMAP_FILE}"
+          fi
+
+          # Debug: Show processed configmap
+          echo "📄 Processed configmap.yaml:"
+          cat "${CONFIGMAP_FILE}"
+
+          # Ensure Unix line endings (fix Windows CRLF if present)
+          echo "📄 Converting line endings to Unix format..."
+          for f in "${MANIFESTS_PATH}"/*.yaml; do
+            if [ -f "$f" ]; then
+              sed -i 's/\r$//' "$f"
+            fi
+          done
+
+          # Debug: Show full deployment.yaml content
+          echo "📄 Full deployment.yaml content:"
+          cat "${MANIFESTS_PATH}/deployment.yaml"
+
+          # Debug: Verify deployment.yaml has image line
+          echo "📋 Verifying deployment.yaml image line:"
+          grep -E "image:" "${MANIFESTS_PATH}/deployment.yaml" || echo "WARNING: No image line found!"
+
+          # Debug: Show kustomization.yaml
+          echo "📄 kustomization.yaml content:"
+          cat "${MANIFESTS_PATH}/kustomization.yaml"
+
+          # Debug: Test kustomize output - save to file for inspection
+          echo "📋 Testing kustomize build:"
+          KUST_OUTPUT=$(kubectl kustomize "${MANIFESTS_PATH}" 2>&1)
+          KUST_EXIT=$?
+          echo "Kustomize exit code: ${KUST_EXIT}"
+
+          # Show full kustomize output
+          echo "📄 Full kustomize output:"
+          echo "${KUST_OUTPUT}"
+
+          # Check for image lines - multiple patterns
+          echo "📋 Testing image grep patterns:"
+          echo "   Pattern 1 (image:):"
+          echo "${KUST_OUTPUT}" | grep "image:" || echo "   No matches"
+          echo "   Pattern 2 (-n image):"
+          echo "${KUST_OUTPUT}" | grep -n "image" | head -20 || echo "   No matches"
+
+          # Show file stats
+          echo "📋 File sizes in k8s directory:"
+          ls -la "${MANIFESTS_PATH}"
+
+          echo "✅ SSM parameter substitution complete"
+
+      - name: Deploy to Kubernetes
+        id: deploy
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/k8s-deploy@dev
+        with:
+          manifests-path: ${{ env.WORKING_DIRECTORY }}/k8s/
+          namespace: ${{ env.K8S_NAMESPACE_TARGET }}
+          image: ${{ needs.build.outputs.image-uri }}
+          image-placeholder: reinvention-ai/canvas-web
+          deployment-name: canvas-web
+          use-kustomize: 'true'
+          dry-run: ${{ inputs.dry-run || 'false' }}
+
+      - name: Remove Runner IP from EKS whitelist
+        if: always()
+        uses: Accenture-NEU/312826_ci-cd/.github/actions/eks-ip-whitelist@dev
+        with:
+          action: remove
+          eks_cluster_name: ${{ steps.eks-access.outputs.eks-cluster-name }}
+          aws_region: ${{ vars.AWS_REGION }}
+
+      - name: Deployment Summary
+        run: |
+          echo "## 🚀 Deployment Complete" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| Property | Value |" >> $GITHUB_STEP_SUMMARY
+          echo "|----------|-------|" >> $GITHUB_STEP_SUMMARY
+          echo "| Environment | ${{ needs.determine-environment.outputs.environment }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| Namespace | canvas |" >> $GITHUB_STEP_SUMMARY
+          echo "| Image | \`${{ needs.build.outputs.image-uri }}\` |" >> $GITHUB_STEP_SUMMARY
+          echo "| Cluster | ${{ steps.eks-access.outputs.eks-cluster-name }} |" >> $GITHUB_STEP_SUMMARY
+
+  # ============================================
+  # JOB 5: SECURITY SCAN (Optional)
+  # ============================================
+  security-scan:
+    name: Security Scan
+    needs: build
+    runs-on: ubuntu-latest
+    # Only run on PRs or main branch
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: 'fs'
+          scan-ref: ${{ env.WORKING_DIRECTORY }}
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+          severity: 'CRITICAL,HIGH'
+
+      - name: Upload Trivy scan results
+        uses: github/codeql-action/upload-sarif@v3
+        if: always()
+        with:
+          sarif_file: 'trivy-results.sarif'

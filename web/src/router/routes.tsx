@@ -120,8 +120,8 @@ export const routes: RouteObject[] = [
       bypassLayout: true,
     },
   },
-  { path: '*', element: <NotFoundPage /> },
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
+  { path: '*', element: <NotFoundPage /> },
 ];
