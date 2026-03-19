@@ -32,10 +32,11 @@ from app.helpers.journey_helpers import (
     append_or_create_draft,
 )
 from app.helpers.response_formatter import (
+    extract_standalone_json_fences,
     stream_formatted_response,
-    strip_metadata_markup,
+    transform_json_to_mcp_ui,
 )
-from app.helpers.streaming_event_handlers import handle_stream_event
+from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,10 @@ def _parse_sse_payload(sse_event: str) -> dict[str, Any] | None:
 
 def _resolve_stream_event_name(event_type: str | None, event_data: dict[str, Any]) -> str:
     """Resolve event name using the same precedence as stream handler routing."""
+    if isinstance(event_data, dict) and str(event_data.get("type") or "").lower() == "event":
+        en = event_data.get("eventName")
+        if isinstance(en, str) and en.strip():
+            return en.strip()
     event_name = str(event_type or "").strip()
     payload_event = event_data.get("event")
     metadata = event_data.get("metadata") if isinstance(event_data.get("metadata"), dict) else {}
@@ -90,6 +95,8 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
     """Return True for events that should always be yielded immediately."""
     name_lc = str(event_name or "").strip().lower()
     if name_lc == "journey_run_started":
+        return True
+    if name_lc == "agent_activity":
         return True
     if name_lc.startswith("step"):
         return True
@@ -237,22 +244,13 @@ def _join_chat_response_parts(
     return "".join(merged)
 
 
-async def _build_formatted_chat_sse_events(raw_chat_response: str) -> tuple[str, list[str]]:
-    """Format raw assistant text and convert it to SSE `content` events."""
-    formatter_input = strip_metadata_markup(raw_chat_response)
-    
-    formatter_input = re.sub(r"```json\s*.*?\s*```", "", formatter_input, flags=re.DOTALL).strip()
-
-    if not formatter_input:
-        yield ""
+async def _iter_formatted_chat_chunks(formatter_input: str):
+    """Yield markdown formatter chunks when input is non-empty."""
+    if not formatter_input or not formatter_input.strip():
         return
-
-    # Stream formatted response directly from LLM
-    sse_events = []
     async for chunk in stream_formatted_response(formatter_input):
-        sse_events.append("data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n")
-        yield chunk
-    return
+        if chunk:
+            yield chunk
 
 
 def _extract_numeric_step_index(step_identifier: str | int | None) -> int | None:
@@ -1397,14 +1395,28 @@ async def stream_and_log_chat_completion(
                                             )
 
                                             formatted_chat_response = ""
-                                            formatted_sse_events = []
-
-                                            async for chunk in _build_formatted_chat_sse_events(chat_response_for_formatting):
+                                            _fmt_in, _mcp_src = extract_standalone_json_fences(
+                                                chat_response_for_formatting
+                                            )
+                                            async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                                                 formatted_chat_response += chunk
-                                                formatted_sse_events.append(
-                                                    "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+                                                yield (
+                                                    "data: "
+                                                    + json.dumps({"type": "content", "content": chunk})
+                                                    + "\n\n"
                                                 )
-                                                yield formatted_sse_events[-1]
+                                            if _mcp_src:
+                                                _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(
+                                                    _mcp_src
+                                                )
+                                                if _mcp_emit and _mcp_ui:
+                                                    yield (
+                                                        "data: "
+                                                        + json.dumps(
+                                                            {"type": "mcp-ui", "content": _mcp_ui}
+                                                        )
+                                                        + "\n\n"
+                                                    )
 
                                             if _stream_state.get("prioritize_formatted_response"):
                                                 queued_events = _drain_post_format_events(_stream_state)
@@ -1428,6 +1440,9 @@ async def stream_and_log_chat_completion(
                                                 workflow_event=_stream_state.get("workflow_step_generation_complete"),
                                                 formattedChatResponse=formatted_chat_response,
                                                 rawChatResponse=chat_response_for_persist,
+                                                draft_update_context=_stream_context.get(
+                                                    "draft_update_context"
+                                                ),
                                             )
 
                                             if journey_id:
@@ -1520,14 +1535,24 @@ async def stream_and_log_chat_completion(
                     )
 
                     formatted_chat_response = ""
-                    formatted_sse_events = []
-
-                    async for chunk in _build_formatted_chat_sse_events(chat_response_for_formatting):
+                    _fmt_in, _mcp_src = extract_standalone_json_fences(
+                        chat_response_for_formatting
+                    )
+                    async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                         formatted_chat_response += chunk
-                        formatted_sse_events.append(
-                            "data: " + json.dumps({"type": "content", "content": chunk}) + "\n\n"
+                        yield (
+                            "data: "
+                            + json.dumps({"type": "content", "content": chunk})
+                            + "\n\n"
                         )
-                        yield formatted_sse_events[-1]
+                    if _mcp_src:
+                        _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
+                        if _mcp_emit and _mcp_ui:
+                            yield (
+                                "data: "
+                                + json.dumps({"type": "mcp-ui", "content": _mcp_ui})
+                                + "\n\n"
+                            )
 
                     if _stream_state.get("prioritize_formatted_response"):
                         queued_events = _drain_post_format_events(_stream_state)
@@ -1551,6 +1576,7 @@ async def stream_and_log_chat_completion(
                         workflow_event=_stream_state.get("workflow_step_generation_complete"),
                         formattedChatResponse=formatted_chat_response,
                         rawChatResponse=chat_response_for_persist,
+                        draft_update_context=_stream_context.get("draft_update_context"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -1564,6 +1590,15 @@ async def stream_and_log_chat_completion(
                             },
                         }
                         try:
+                            if journey_message_id:
+                                try:
+                                    update_conversation_system_event(
+                                        journey_message_id, system_event
+                                    )
+                                except Exception:
+                                    logger.exception(
+                                        "Failed to update conversation system event (finally path)"
+                                    )
                             yield "data: " + json.dumps(system_event) + "\n\n"
                         except Exception:
                             logger.exception("Failed to yield post-stream journey_created event")
@@ -1620,6 +1655,45 @@ def update_chat_session_title(chat_id: str, title: str):
         )
 
 
+_IH_EXECUTION_PAYLOAD_RE = re.compile(
+    r"<!--\s*EXECUTION_PAYLOAD\s*```json\s*([\s\S]*?)\s*```\s*-->",
+    re.IGNORECASE | re.DOTALL,
+)
+
+
+def _parse_ih_execution_payload_from_raw(raw: str | None) -> dict[str, Any] | None:
+    """Parse IH assistant HTML comment that embeds EXECUTION_PAYLOAD JSON."""
+    if not raw or not str(raw).strip():
+        return None
+    m = _IH_EXECUTION_PAYLOAD_RE.search(str(raw))
+    if not m:
+        return None
+    inner = m.group(1).strip()
+    try:
+        parsed = json.loads(inner)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        logger.warning("Could not parse EXECUTION_PAYLOAD JSON from IH raw assistant content")
+        return None
+
+
+def _extract_indicative_journey_steps_json_string(raw: str | None) -> str | None:
+    """First fenced JSON block that is a list of IH indicative step rows."""
+    if not raw:
+        return None
+    for m in re.finditer(r"```json\s*([\s\S]*?)\s*```", str(raw), re.IGNORECASE | re.DOTALL):
+        inner = m.group(1).strip()
+        try:
+            data = json.loads(inner)
+        except Exception:
+            continue
+        if isinstance(data, list) and data and isinstance(data[0], dict):
+            keys = {str(k).lower() for k in data[0].keys()}
+            if "step no." in keys or "step name" in keys:
+                return inner
+    return None
+
+
 async def handleIHResponse(
     chatResponse: str,
     journeyJson: str,
@@ -1637,6 +1711,7 @@ async def handleIHResponse(
     workflow_event: dict | None = None,
     formattedChatResponse: str | None = None,
     rawChatResponse: str | None = None,
+    draft_update_context: dict | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -1810,6 +1885,53 @@ async def handleIHResponse(
                 )
         elif journey_created_event_received and journeyJson and journey_persisted:
             logger.debug("Skipping modify_and_save_journey because journey_persisted flag is set")
+
+    # IH streams agent matches inside <!-- EXECUTION_PAYLOAD ```json ... ``` --> on raw content.
+    if journey_id is None and not journey_persisted:
+        exec_payload = _parse_ih_execution_payload_from_raw(raw_chat_response)
+        matches = exec_payload.get("matches") if isinstance(exec_payload, dict) else None
+        if isinstance(matches, list) and len(matches) > 0:
+            try:
+                flow = build_flow_json_from_execution_payload(exec_payload)
+                existing_jid, _ = get_journey_for_chat(chat_id)
+                res = persist_flow_json_and_emit_event(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    flow_json=flow,
+                    existing_journey_id=existing_jid,
+                    draft_update_context=draft_update_context,
+                )
+                if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
+                    journey_id = res[0]
+                    extracted = _extract_indicative_journey_steps_json_string(raw_chat_response)
+                    if not extracted:
+                        extracted = json.dumps(matches, ensure_ascii=False, indent=2)
+                    payload_str = json.dumps(exec_payload, ensure_ascii=False, indent=2)
+                    journey_content_to_log = (
+                        f"{extracted}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+                    )
+                    try:
+                        token_count = _estimate_token_count(journey_content_to_log)
+                        journey_message_id = log_conversation_message(
+                            chat_id=chat_id,
+                            project_id=project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            message=journey_content_to_log,
+                            raw_message=raw_journeyJson or raw_chat_response,
+                            role="Assistant",
+                            message_type="journey_json",
+                            model_used=model_used,
+                            token_count=token_count,
+                            minio_bucket_name=minio_bucket_name,
+                            document_path=document_path,
+                        )
+                    except Exception:
+                        logger.exception(
+                            "Failed to log journey_json for IH EXECUTION_PAYLOAD persist"
+                        )
+            except Exception:
+                logger.exception("Failed to persist journey from IH EXECUTION_PAYLOAD")
 
     return journey_id, journey_message_id
 

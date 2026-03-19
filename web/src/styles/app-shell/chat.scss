@@ -23,7 +23,10 @@
 
 /* Chat Panel Styles - Now rendered inside RightPanel */
 .app-chat {
+  container-type: inline-size;
+  container-name: chat-panel;
   width: 100%;
+  min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -516,6 +519,8 @@
   background: var(--color-bg-default);
   display: flex;
   align-items: center;
+  min-width: 0;
+  flex-shrink: 0;
 }
 
 .app-chat__file-input {
@@ -524,6 +529,7 @@
 
 .chatTextareaContainer {
   width: 100%;
+  min-width: 0;
   border: 1px solid var(--color-border-default);
   background: var(--color-bg-default);
   padding: 14px 16px 10px 16px;
@@ -531,6 +537,7 @@
   flex-direction: column;
   justify-content: space-between;
   border-radius: 12px;
+  overflow: hidden;
 
   &--locked {
     pointer-events: none;
@@ -543,6 +550,7 @@
 
 .chatTextarea {
   width: 100%;
+  min-width: 0;
   resize: none;
   border: none;
   outline: none;
@@ -570,9 +578,15 @@
 
 .chatUtilityRow {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   margin-top: 6px;
+  min-width: 0;
+  gap: 8px;
+}
+
+.chatUtilityRow__spacer {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 .leftUtilities,
@@ -580,6 +594,65 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+}
+
+/* Only when panel is narrow (min resize / less space): compact buttons, dropdowns, and padding */
+@container chat-panel (max-width: 320px) {
+  .chatTextareaContainer {
+    padding: 12px 12px 10px 12px;
+  }
+
+  .chatUtilityRow {
+    gap: 6px;
+  }
+
+  .chatUtilityRow .leftUtilities,
+  .chatUtilityRow .rightUtilities {
+    gap: 6px;
+  }
+
+  .chatUtilityRow .leftUtilities {
+    min-width: 0;
+    max-width: 58%;
+    flex: 1 1 auto;
+  }
+
+  .chatUtilityRow .leftUtilities > * {
+    max-width: 72px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .chatUtilityRow .leftUtilities .relative {
+    max-width: 72px;
+  }
+
+  .chatUtilityRow .leftUtilities .brain-model-menu {
+    max-width: 72px;
+  }
+
+  .chatUtilityRow .leftUtilities .brain-model-menu__trigger,
+  .chatUtilityRow .leftUtilities [role='combobox'] {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .chatUtilityRow .bubbleIcon {
+    width: 28px;
+    height: 28px;
+    padding: 6px;
+    min-width: 28px;
+    min-height: 28px;
+
+    img {
+      width: 14px;
+      height: 14px;
+      object-fit: contain;
+    }
+  }
 }
 
 .bubbleIcon {

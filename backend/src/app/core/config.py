@@ -121,7 +121,7 @@ class Settings(BaseSettings):
     # Canvas LLM layer — proxy backend (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
     llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
-    llm_model_name: str = Field(default="", description="Default model name sent to the proxy")
+    llm_model_name: str = Field(default="sonnet-4-5", description="Default model name sent to the proxy")
     llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
 
     # Canvas LLM layer — backend selector

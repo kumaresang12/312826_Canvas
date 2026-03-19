@@ -22,7 +22,9 @@ import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
 import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
+import { isMetadataSingleHiddenOnly } from '../llm-form-engine/streamMetadataDetector';
 import { useMetadataFormStore } from '../llm-form-engine/useMetadataFormStore';
+import { McpRenderer } from '../mcp/components/McpRenderer';
 import {
   useConversationTitleStore,
   useStrategyFlowStore,
@@ -732,6 +734,53 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     return true;
   };
 
+  /**
+   * When an MCP_UI form follows an assistant text bubble, reactions belong below the form
+   * (content → MCP-UI → copy/like/dislike), not between text and form.
+   */
+  const { assistantIdsDeferMcpReactions, trailingReactionsAfterMcpId } = useMemo(() => {
+    const defer = new Set<string>();
+    const trailing = new Map<string, ChatMessage>();
+    for (let i = 0; i < messages.length; i++) {
+      const cur = messages[i];
+      if (cur.role !== 'assistant' || cur.type === 'MCP_UI') continue;
+      if (messages[i + 1]?.type !== 'MCP_UI') continue;
+      defer.add(cur.id);
+      let lastMcp = i + 1;
+      while (lastMcp + 1 < messages.length && messages[lastMcp + 1].type === 'MCP_UI') {
+        lastMcp += 1;
+      }
+      trailing.set(messages[lastMcp].id, cur);
+    }
+    return {
+      assistantIdsDeferMcpReactions: defer,
+      trailingReactionsAfterMcpId: trailing,
+    };
+  }, [messages]);
+
+  const renderAssistantReactionBar = (assistantMsg: ChatMessage) => (
+    <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
+      <button type="button" className="reactionBtn" aria-label="Copy">
+        <img src={copyIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Thumbs up">
+        <img src={thumbsUpIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Thumbs down">
+        <img src={thumbsDownIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Share">
+        <img src={shareIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="More options">
+        <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+      </button>
+    </div>
+  );
+
+  const showReactionsOnAssistantBubble = (assistantMsg: ChatMessage) =>
+    shouldShowReactions(assistantMsg) && !assistantIdsDeferMcpReactions.has(assistantMsg.id);
+
   const handleDownloadPPT = useCallback(
     async (url: string, fileName: string, messageId: string) => {
       setDownloadingPptMessageId(messageId);
@@ -769,6 +818,35 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Render a single message with formatting support
   const renderMessage = (message: ChatMessage) => {
+    // MCP UI message (dynamic form from backend)
+    if (message.type === 'MCP_UI') {
+      return (
+        <div
+          key={message.id}
+          className="app-chat__message app-chat__message--assistant"
+          role="article"
+        >
+          <McpRenderer
+            response={{ type: 'MCP_UI', content: message.content }}
+            onConfirmSubmit={async (responseText) => {
+              if (onSendMessage && responseText.trim()) {
+                try {
+                  await onSendMessage(responseText);
+                } catch (error) {
+                  console.error('Failed to send MCP form response:', error);
+                }
+              }
+            }}
+          />
+          {(() => {
+            const src = trailingReactionsAfterMcpId.get(message.id);
+            if (!src || !shouldShowReactions(src)) return null;
+            return renderAssistantReactionBar(src);
+          })()}
+        </div>
+      );
+    }
+
     // PPT artifact message (direct tool invocation result)
     if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
       const url = message.url;
@@ -847,25 +925,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
           )}
-          {shouldShowReactions(message) && (
-            <div className="reactionBar">
-              <button type="button" className="reactionBtn" aria-label="Copy">
-                <img src={copyIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Thumbs up">
-                <img src={thumbsUpIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Thumbs down">
-                <img src={thumbsDownIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Share">
-                <img src={shareIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="More options">
-                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
-              </button>
-            </div>
-          )}
+          {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
         </div>
       );
 
@@ -918,10 +978,8 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     if (message.parts && message.parts.length > 0) {
       // Get all forms for this message from LLMFormContext (formState is from top-level hook)
       const messageForms = formState.forms.filter((f) => f.messageId === message.id);
-      const renderableMessageForms = messageForms.filter((form) =>
-        form.fields.some((field) => String(field.type).toLowerCase() !== 'hidden')
-      );
-      const hasMetadataForms = renderableMessageForms.length > 0 && !message.isStreaming;
+      const visibleMessageForms = messageForms.filter((f) => !isMetadataSingleHiddenOnly(f));
+      const hasMetadataForms = visibleMessageForms.length > 0 && !message.isStreaming;
 
       const messageContent = (
         <div
@@ -954,36 +1012,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
 
             if (part.type === 'metadata') {
-              const metadataFields =
-                part.value && Array.isArray(part.value.fields)
-                  ? (part.value.fields as Array<{
-                      id?: string;
-                      name?: string;
-                      type?: string;
-                      value?: string;
-                    }>)
-                  : [];
-
-              const conversationTitleField = metadataFields.find((field) => {
-                const fieldKey = field.id || field.name;
-                return (
-                  fieldKey === 'ConversationTitle' &&
-                  String(field.type || '').toLowerCase() === 'hidden' &&
-                  typeof field.value === 'string' &&
-                  field.value.trim().length > 0
-                );
-              });
-              if (conversationTitleField?.value) {
-                handleConversationTitleDetected(conversationTitleField.value.trim());
-              }
-
-              const hasVisibleMetadataFields = metadataFields.some(
-                (field) => String(field.type || '').toLowerCase() !== 'hidden'
-              );
-              if (!hasVisibleMetadataFields) {
+              // ConversationTitle-only (single HIDDEN field): do not render any form block in chat — title is synced via session effect
+              if (isMetadataSingleHiddenOnly(part.value)) {
                 return null;
               }
-
               const instanceId = part.value.instanceId || `form_${message.id}_${index}`;
               const formId = `form-${message.id}-${instanceId}`;
 
@@ -1025,7 +1057,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {hasMetadataForms && (
             <div key={`global-cta-${message.id}`} className="app-chat__message-form-wrapper">
               <GlobalMetadataSubmit
-                allForms={renderableMessageForms}
+                allForms={visibleMessageForms}
                 onFormSubmit={async (responseText) => {
                   if (onSendMessage && responseText.trim()) {
                     try {
@@ -1046,25 +1078,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
           )}
-          {shouldShowReactions(message) && (
-            <div className="reactionBar">
-              <button type="button" className="reactionBtn" aria-label="Copy">
-                <img src={copyIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Thumbs up">
-                <img src={thumbsUpIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Thumbs down">
-                <img src={thumbsDownIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="Share">
-                <img src={shareIcon} alt="" width="16" height="16" />
-              </button>
-              <button type="button" className="reactionBtn" aria-label="More options">
-                <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
-              </button>
-            </div>
-          )}
+          {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
         </div>
       );
 
@@ -1103,25 +1117,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         {message.isStreaming && (
           <span className="app-chat__message-cursor" aria-hidden="true"></span>
         )}
-        {shouldShowReactions(message) && (
-          <div className="reactionBar">
-            <button type="button" className="reactionBtn" aria-label="Copy">
-              <img src={copyIcon} alt="" width="16" height="16" />
-            </button>
-            <button type="button" className="reactionBtn" aria-label="Thumbs up">
-              <img src={thumbsUpIcon} alt="" width="16" height="16" />
-            </button>
-            <button type="button" className="reactionBtn" aria-label="Thumbs down">
-              <img src={thumbsDownIcon} alt="" width="16" height="16" />
-            </button>
-            <button type="button" className="reactionBtn" aria-label="Share">
-              <img src={shareIcon} alt="" width="16" height="16" />
-            </button>
-            <button type="button" className="reactionBtn" aria-label="More options">
-              <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
-            </button>
-          </div>
-        )}
+        {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
       </div>
     );
 
@@ -1351,6 +1347,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 dropdownDirection="auto"
               />
             </div>
+            <div className="chatUtilityRow__spacer" aria-hidden="true" />
             <div className="rightUtilities">
               <button
                 type="button"

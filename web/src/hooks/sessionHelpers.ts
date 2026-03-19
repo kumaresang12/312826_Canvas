@@ -67,10 +67,14 @@ export function stripConversationTitleFields(chunk: string): string {
 
 /**
  * Get the conversation title from hydrated session messages (e.g. after resume).
- * Scans metadata parts for a field with id "ConversationTitle"; returns the last occurrence so the most recent title wins.
+ * 1) Scans metadata parts for a field with id "ConversationTitle".
+ * 2) If not found (e.g. only last metadata block is in parts, or parser didn't include it), scans raw message content with the same regex used in streaming.
+ * Returns the last occurrence so the most recent title wins.
  */
 export function getConversationTitleFromSessionMessages(messages: ChatMessage[]): string | null {
   if (!messages?.length) return null;
+
+  // 1) From parsed metadata parts
   for (let i = messages.length - 1; i >= 0; i--) {
     const parts = messages[i].parts?.filter(
       (p): p is MessagePart & { type: 'metadata' } => p.type === 'metadata'
@@ -83,7 +87,16 @@ export function getConversationTitleFromSessionMessages(messages: ChatMessage[])
       if (typeof v === 'string' && v.trim()) return v.trim();
     }
   }
-  return null;
+
+  // 2) Fallback: scan raw content (same as streaming) so we find title even when it's in a metadata block we didn't parse into parts (e.g. we only push the last block per message)
+  let lastTitle: string | null = null;
+  for (let i = 0; i < messages.length; i++) {
+    const content = messages[i].content;
+    if (typeof content !== 'string' || !content) continue;
+    const titles = extractConversationTitleValues(content);
+    if (titles.length > 0) lastTitle = titles[titles.length - 1]?.trim();
+  }
+  return lastTitle ?? null;
 }
 
 // -----------------------------------------------------------------------------
