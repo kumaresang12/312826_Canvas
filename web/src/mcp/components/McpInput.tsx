@@ -18,16 +18,16 @@ export const McpInput: React.FC<McpInputProps> = ({
   const fieldLabel = label || name || '';
   const inputId = name ?? `mcp-input-${fieldLabel.replace(/\s/g, '-')}`;
   return (
-    <div className="mock-form-client__field">
+    <div className="mcp-field">
       {fieldLabel && (
-        <label className="mock-form-client__label" htmlFor={inputId}>
+        <label className="mcp-field__label" htmlFor={inputId}>
           {fieldLabel}
         </label>
       )}
       <input
         id={inputId}
         type="text"
-        className="mock-form-client__input"
+        className="mcp-field__input"
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(fieldLabel, e.target.value)}

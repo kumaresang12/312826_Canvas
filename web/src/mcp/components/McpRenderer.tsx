@@ -55,17 +55,13 @@ export const McpRenderer: React.FC<McpRendererProps> = ({ response, onConfirmSub
   if (isInputForm || isButtonOnly) {
     return (
       <>
-        <div className="mock-form-client">
+        <div className="mcp-form">
           <McpForm config={{ fields: parsed.fields }} onFormDataChange={handleFormDataChange} />
         </div>
         {isInputForm && (
           <div className="app-chat__message-form-wrapper">
-            <div className="mock-form-client__global-cta-wrapper">
-              <button
-                type="button"
-                className="mock-form-client__cta"
-                onClick={handleConfirmDetails}
-              >
+            <div className="mcp-form__cta-wrapper">
+              <button type="button" className="mcp-form__cta" onClick={handleConfirmDetails}>
                 Confirm details to continue →
               </button>
             </div>
