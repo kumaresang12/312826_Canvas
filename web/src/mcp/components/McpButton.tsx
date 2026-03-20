@@ -28,12 +28,12 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData }) => {
   };
 
   return (
-    <div className="mock-form-client__button-group">
+    <div className="mcp-button-group">
       {buttons.map((btn, i) => (
         <button
           key={i}
           type="button"
-          className={`button-group__option${selectedIndex === i ? ' active' : ''}`}
+          className={`mcp-button-group__option${selectedIndex === i ? ' mcp-button-group__option--active' : ''}`}
           onClick={() => handleClick(i, btn.action)}
         >
           {btn.label ?? 'Submit'}

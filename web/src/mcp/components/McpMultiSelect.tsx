@@ -17,6 +17,10 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
 }) => {
   const fieldLabel = label || name || '';
   const selectedSet = new Set(value);
+  const groupId =
+    name != null && name !== ''
+      ? `mcp-multiselect-${String(name).replace(/\s/g, '-')}`
+      : `mcp-multiselect-${fieldLabel.replace(/\s/g, '-')}`;
 
   const handleToggle = (option: string) => {
     const next = selectedSet.has(option) ? value.filter((v) => v !== option) : [...value, option];
@@ -24,18 +28,22 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
   };
 
   return (
-    <fieldset className="mock-form-client__fieldset">
-      {fieldLabel && <legend className="mock-form-client__legend">{fieldLabel}</legend>}
-      <div className="mock-form-client__checkbox-group">
+    <fieldset className="mcp-fieldset" aria-labelledby={fieldLabel ? groupId : undefined}>
+      {fieldLabel && (
+        <div id={groupId} className="mcp-field__group-heading">
+          {fieldLabel}
+        </div>
+      )}
+      <div className="mcp-field__options">
         {options.map((opt) => (
-          <label key={opt} className="mock-form-client__checkbox-label">
+          <label key={opt} className="mcp-field__option">
             <input
               type="checkbox"
-              className="mock-form-client__checkbox"
+              className="mcp-field__checkbox"
               checked={selectedSet.has(opt)}
               onChange={() => handleToggle(opt)}
             />
-            <span className="mock-form-client__checkbox-text">{opt}</span>
+            <span className="mcp-field__option-text">{opt}</span>
           </label>
         ))}
       </div>

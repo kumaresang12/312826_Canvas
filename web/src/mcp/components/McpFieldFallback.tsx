@@ -10,9 +10,9 @@ export interface McpFieldFallbackProps {
 export const McpFieldFallback: React.FC<McpFieldFallbackProps> = ({ field }) => {
   const label = field.label ?? field.name ?? field.type;
   return (
-    <div className="mock-form-client__field mock-form-client__field--unsupported">
-      {label && <div className="mock-form-client__label">{label}</div>}
-      <div className="mock-form-client__helper-text" aria-hidden>
+    <div className="mcp-field mcp-field--unsupported">
+      {label && <div className="mcp-field__label">{label}</div>}
+      <div className="mcp-field__helper" aria-hidden>
         Unsupported field type: {field.type}
       </div>
     </div>
