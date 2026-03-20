@@ -46,6 +46,8 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
     "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
     "If any text field is for client name, organisation/organization name, or company name, it MUST be the first entry in data.fields (above all multiselects). "
+    "For that name field, use a short label such as \"Client or organisation name\" (match British vs US spelling in the source). "
+    "Do not put sample company names in the label—omit parenthetical examples such as (e.g. 'Accenture', 'Microsoft'); keep hints in placeholder only if useful and do not mention any client. "
     "Do not include type \"button\" or any button rows. No markdown fences. No extra keys outside emit/mcpUi."
 )
 
