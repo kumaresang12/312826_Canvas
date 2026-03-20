@@ -30,8 +30,8 @@ _FORMATTER_SYSTEM_PROMPT = (
     "Never add markdown headings of any level (no lines starting with '#'). "
     "Do not add titles, section labels, summaries, or any other extra content. "
     "Do not add new content or commentary. "
-    "Return only corrected markdown text."
-    "If there is no assistant message to format (empty input), output absolutely nothing—zero characters, no apologies, no instructions."
+    "Return only corrected markdown text. "
+    "If there is no assistant message to format (empty input), output absolutely nothing—zero characters, no apologies, no instructions. "
     "<!-- EXECUTION_PAYLOAD\n--> always strip this marker or similar metadata markers from the output, as they are not meant for user display."
 )
 
@@ -47,7 +47,7 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
     "If any text field is for client name, organisation/organization name, or company name, it MUST be the first entry in data.fields (above all multiselects). "
     "For that name field, use a short label such as \"Client or organisation name\" (match British vs US spelling in the source). "
-    "Do not put sample company names in the label—omit parenthetical examples such as (e.g. 'Accenture', 'Microsoft'); keep hints in placeholder only if useful and do not mention any client. "
+    "Do not put sample company names in the label—omit parenthetical examples such as (e.g. 'Accenture', 'Microsoft') by any means."
     "Do not include type \"button\" or any button rows. No markdown fences. No extra keys outside emit/mcpUi."
 )
 
