@@ -20,6 +20,11 @@ export default defineConfig({
     setupFiles: ['./tests/setup.ts'],
     css: true,
     include: ['tests/**/*.test.{ts,tsx}'],
+    coverage: {
+      provider: 'v8',
+      reporter: ['text', 'json', 'html'],
+      reportsDirectory: './coverage',
+    },
   },
   resolve: {
     alias: {

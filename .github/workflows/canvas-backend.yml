@@ -7,7 +7,7 @@ on:
   #     - main
   #     - dev
   #   paths:
-  #     - 'packages/canvas/backend/**'
+  #     - 'backend/**'
   #     - '!**.md'
   #     - '!docs/**'
   #   tags:
@@ -17,7 +17,7 @@ on:
   #   branches:
   #     - dev
   #   paths:
-  #     - 'packages/canvas/backend/**'
+  #     - 'backend/**'
   #     - '!**.md'
   #     - '!docs/**'
 
@@ -69,7 +69,7 @@ jobs:
     with:
       # Working directory where the application source code is located
       # Prefixed automatically to dockerfile, docker-context, and k8s-manifests-path
-      working-directory: packages/canvas/backend
+      working-directory: backend
 
       # ─────────────────────────────────────────────────────────────────────────
       # ENVIRONMENT CONFIGURATION

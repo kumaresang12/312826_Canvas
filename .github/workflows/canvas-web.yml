@@ -30,8 +30,8 @@ on:
   #     - main
   #     - dev
   #   paths:
-  #     - 'packages/canvas/web/**'
-  #     - 'packages/canvas/library/**'
+  #     - 'web/**'
+  #     - 'web/library/**'
   #     - '!**.md'
   #     - '!docs/**'
   #   tags:
@@ -41,8 +41,8 @@ on:
   #   branches:
   #     - dev
   #   paths:
-  #     - 'packages/canvas/web/**'
-  #     - 'packages/canvas/library/**'
+  #     - 'web/**'
+  #     - 'web/library/**'
   #     - '!**.md'
   #     - '!docs/**'
 
@@ -82,7 +82,7 @@ env:
   NODE_VERSION: '22'
   ECR_REPOSITORY: 'reinvention-ai/canvas-web'
   K8S_NAMESPACE_TARGET: 'canvas'
-  WORKING_DIRECTORY: 'packages/canvas/web'
+  WORKING_DIRECTORY: 'web'
 
 jobs:
   # ============================================
@@ -107,15 +107,15 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'pnpm'
 
-      # TODO: Update pnpm-lock.yaml and re-enable frozen-lockfile for deterministic builds
+      # Use frozen lockfile when pnpm-lock.yaml is committed; otherwise CI still resolves deps.
       - name: Install Dependencies
-        run: pnpm install --no-frozen-lockfile
+        run: pnpm install --frozen-lockfile || pnpm install --no-frozen-lockfile
 
       - name: Build canvas-library (dependency)
         run: pnpm --filter @reinvention-ai/canvas-core build
 
+      # Root eslint.config.mjs uses paths relative to repo root; run from root (not web/).
       - name: Run Linting
-        working-directory: ${{ env.WORKING_DIRECTORY }}
         run: |
           echo "🔍 Running ESLint..."
           pnpm lint
