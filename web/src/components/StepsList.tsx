@@ -1,0 +1,456 @@
+import type { FC } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { useUpdateJourneyDraft } from '../api/session-api';
+import { usePostCustomMessage } from '../contexts/CustomMessageContext';
+import { useProjects } from '../contexts/ProjectsContext';
+import dataflowIcon from '../icons/dataflow-01.svg';
+import xIcon from '../icons/x.svg';
+import {
+  useCanvasSessionStore,
+  useDraftStreamStore,
+  useRightPanel,
+  useStrategyFlowStore,
+} from '../stores';
+import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/journeyFlowTypes';
+import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
+
+import AgentMarketplaceGrid from './AgentMarketplaceGrid';
+import StepAgent from './StepAgent';
+import StepExecutionHistory from './StepExecutionHistory';
+import StepOverview, {
+  getInitialStepOverviewFormData,
+  type StepOverviewFormData,
+  type Step as StepOverviewType,
+} from './StepOverview';
+import StepTabs, { type StepTabId } from './StepTabs';
+import StepUsers from './StepUsers';
+
+interface StepsListProps {
+  selectedStepId?: string | null;
+  onStepSelect?: (step: StrategyFlowStep) => void;
+  /** When true, only the header row is visible (e.g. when Preview mode shows content panel). */
+  collapsed?: boolean;
+  chatSessionId?: string;
+}
+
+/**
+ * StepsList Component
+ *
+ * Displays a list of all steps from the central store (same journey JSON as the flowchart).
+ * Shows step titles and allows selection.
+ */
+const StepsList: FC<StepsListProps> = ({
+  selectedStepId,
+  onStepSelect: _onStepSelect,
+  collapsed = false,
+  chatSessionId,
+}: StepsListProps) => {
+  const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
+  const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
+  const { hasCreatedProject } = useProjects();
+  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const updateJourneyDraft = useUpdateJourneyDraft();
+  const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
+  const [isSaving, setIsSaving] = useState(false);
+  const postCustomMessage = usePostCustomMessage();
+  const [stepsListHeightVh, setStepsListHeightVh] = useState(50);
+  const dragStartRef = useRef<{ y: number; heightVh: number } | null>(null);
+  const resolvedActiveStepId = selectedStepId ?? activeStepId;
+
+  // --- Begin embedded StepConfigPanel logic ---
+  // Resolve current step from central store (mirrors StepConfigPanel behavior)
+  const step = useMemo(() => {
+    if (!resolvedActiveStepId || !storeDocument) return null;
+    return storeDocument.steps.find((s) => s.id === resolvedActiveStepId) ?? null;
+  }, [storeDocument, resolvedActiveStepId]);
+
+  const [activeTab, setActiveTab] = useState<StepTabId>('overview');
+  const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
+    getInitialStepOverviewFormData
+  );
+  const [stepUsers, setStepUsers] = useState<StrategyFlowStep['users']>(() => []);
+  const [showAgentMarketplace, setShowAgentMarketplace] = useState(false);
+  const [pendingMappedAgent, setPendingMappedAgent] = useState<
+    StrategyFlowStep['agent'] | undefined
+  >(undefined);
+
+  useEffect(() => {
+    if (step) {
+      setOverviewFormData({
+        stepName: getStepDisplayTitle(step),
+        description: getStepDisplayDescription(step),
+        stepType: step.stepType || '',
+        mappedStepId: step.mapStepId || undefined,
+        selectedFile: null,
+      });
+      setStepUsers(step.users ?? []);
+      setPendingMappedAgent(undefined);
+    } else {
+      setOverviewFormData(getInitialStepOverviewFormData());
+      setStepUsers([]);
+      setPendingMappedAgent(undefined);
+    }
+  }, [step]);
+
+  const effectiveStep = useMemo(() => {
+    if (!step) return null;
+    if (pendingMappedAgent === undefined) return step;
+    return {
+      ...step,
+      agent: pendingMappedAgent,
+    };
+  }, [step, pendingMappedAgent]);
+
+  const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
+    setOverviewFormData(data);
+  }, []);
+
+  const handleStepUsersUpdate = useCallback(
+    (users: StrategyFlowStep['users']) => {
+      setStepUsers(users ?? []);
+      const stepId = step?.id;
+      if (stepId) {
+        updateDocument((prev) => ({
+          ...prev,
+          steps: prev.steps.map((s) => (s.id === stepId ? { ...s, users: users ?? [] } : s)),
+        }));
+      }
+    },
+    [step?.id, updateDocument]
+  );
+
+  // Prepare available steps for mapped-step dropdown
+  const availableSteps: StepOverviewType[] = useMemo(() => {
+    const doc = storeDocument ?? getDocumentOrEmpty();
+    return doc.steps
+      .filter((s) => s.parentStepId === null || s.parentStepId === '')
+      .sort((a, b) => a.order - b.order)
+      .map((s) => ({ id: s.id, name: getStepDisplayTitle(s), order: s.order }));
+  }, [storeDocument]);
+
+  const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
+  const INDICATOR_HEIGHT = 77;
+
+  const calculateScrollIndicator = useCallback(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const { scrollTop, scrollHeight, clientHeight } = container;
+    const scrollableHeight = scrollHeight - clientHeight;
+
+    if (scrollableHeight <= 0) {
+      setScrollIndicatorTop(0);
+      return;
+    }
+
+    const scrollPercentage = scrollTop / scrollableHeight;
+    const availableHeight = clientHeight - INDICATOR_HEIGHT;
+    const top = scrollPercentage * availableHeight;
+
+    setScrollIndicatorTop(Math.max(0, Math.min(top, availableHeight)));
+  }, []);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => {
+      requestAnimationFrame(calculateScrollIndicator);
+    };
+
+    container.addEventListener('scroll', handleScroll, { passive: true });
+    calculateScrollIndicator();
+
+    const resizeObserver = new ResizeObserver(calculateScrollIndicator);
+    resizeObserver.observe(container);
+
+    return () => {
+      container.removeEventListener('scroll', handleScroll);
+      resizeObserver.disconnect();
+    };
+  }, [calculateScrollIndicator, activeTab]);
+
+  const renderConfigContent = () => {
+    switch (activeTab) {
+      case 'overview':
+        return (
+          <StepOverview
+            formData={overviewFormData}
+            onFormChange={handleOverviewFormChange}
+            step={step}
+            steps={availableSteps}
+          />
+        );
+      case 'agent':
+        return (
+          <StepAgent
+            step={effectiveStep}
+            committedAgent={step?.agent ?? null}
+            onSelectPendingAgent={(agent) => {
+              // Set the pending mapped agent so Save can commit it
+              setPendingMappedAgent(agent as StrategyFlowStep['agent']);
+            }}
+          />
+        );
+      case 'users':
+        return (
+          <StepUsers
+            step={step ? { ...step, users: stepUsers } : null}
+            onUpdateUsers={(u) => handleStepUsersUpdate(u)}
+          />
+        );
+      case 'history':
+        return <StepExecutionHistory />;
+      default:
+        return null;
+    }
+  };
+
+  const handleSave = useCallback(async () => {
+    const stepId = step?.id;
+    if (!stepId) return;
+
+    const hasPendingAgentSelection = pendingMappedAgent !== undefined;
+    const resolvedAgent = hasPendingAgentSelection ? pendingMappedAgent : (step.agent ?? null);
+    const nextStatus = resolvedAgent ? 'ready' : 'review';
+    const assignedAgentName = resolvedAgent?.name?.trim();
+    const stepName = (overviewFormData.stepName || getStepDisplayTitle(step)).trim();
+
+    // Manually added steps (+ Add Step / Add Sub-Step) must send mapStepId: null.
+    // Use form value only for steps that originally had a mapStepId from API/LLM.
+    const isManuallyAddedStep = step.mapStepId === null || step.mapStepId === undefined;
+    const resolvedMapStepId = isManuallyAddedStep
+      ? null
+      : (overviewFormData.mappedStepId ?? step.mapStepId ?? null);
+
+    const nextDoc = storeDocument
+      ? {
+          ...storeDocument,
+          steps: storeDocument.steps.map((s) =>
+            s.id === stepId
+              ? {
+                  ...s,
+                  title: overviewFormData.stepName,
+                  description: overviewFormData.description,
+                  stepType: overviewFormData.stepType,
+                  mapStepId: resolvedMapStepId,
+                  users: stepUsers ?? [],
+                  agent: resolvedAgent,
+                  status: nextStatus,
+                }
+              : s
+          ),
+        }
+      : null;
+
+    if (nextDoc) {
+      updateDocument(() => nextDoc as StrategyFlowDocument);
+    }
+
+    if (hasPendingAgentSelection && assignedAgentName && stepName) {
+      window.dispatchEvent(
+        new CustomEvent('step-agent-assigned-stream', {
+          detail: {
+            stepName,
+            agentName: assignedAgentName,
+            chatSessionId,
+          },
+        })
+      );
+      // Call custom API so message is stored in conversation history; do not add to chat UI (grey bubble only)
+      const customMessage = `Assigned ${assignedAgentName} to step "${stepName}"`;
+      void postCustomMessage(customMessage, { addToChat: false });
+    }
+
+    if (journeyId && nextDoc) {
+      setIsSaving(true);
+      try {
+        await updateJourneyDraft(
+          journeyId,
+          nextDoc as Record<string, unknown>,
+          undefined,
+          draftStreamHandlers ?? undefined
+        );
+      } catch (err) {
+        console.warn('[StepsList] Failed to save journey draft:', err);
+      } finally {
+        setIsSaving(false);
+      }
+    }
+
+    setContentProps?.(undefined);
+  }, [
+    step?.id,
+    step?.agent,
+    overviewFormData,
+    stepUsers,
+    pendingMappedAgent,
+    storeDocument,
+    journeyId,
+    draftStreamHandlers,
+    chatSessionId,
+    updateDocument,
+    updateJourneyDraft,
+    setContentProps,
+    postCustomMessage,
+  ]);
+
+  const handleMapAgentFromMarketplace = useCallback((agent: StrategyFlowStep['agent']) => {
+    // Instead of mutating the flow document immediately,
+    // just set it as pending and hide the marketplace view.
+    // Saving the panel will actually apply mapping.
+    setPendingMappedAgent(agent);
+    setShowAgentMarketplace(false);
+  }, []);
+
+  const handleStepsListDragStart = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = { y: e.clientY, heightVh: stepsListHeightVh };
+    },
+    [stepsListHeightVh]
+  );
+
+  const handlePointerMove = useCallback((e: PointerEvent) => {
+    const start = dragStartRef.current;
+    if (start === null) return;
+
+    const deltaY = start.y - e.clientY;
+    const deltaVh = (deltaY / window.innerHeight) * 100;
+    const next = Math.min(80, Math.max(20, start.heightVh + deltaVh));
+    setStepsListHeightVh(next);
+  }, []);
+
+  const handlePointerUp = useCallback(() => {
+    dragStartRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerUp);
+    document.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [handlePointerMove, handlePointerUp]);
+
+  const headerBlock = (
+    <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-white)] shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
+      <div className="flex items-center justify-between gap-2 pt-2">
+        <div className="flex items-center gap-2">
+          <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
+          <div className="justify-start text-[var(--color-text-primary)] text-sm font-medium font-['Inter'] leading-4">
+            {overviewFormData?.stepName?.trim()
+              ? overviewFormData.stepName
+              : step
+                ? getStepDisplayTitle(step)
+                : ''}
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {activeTab === 'agent' && !collapsed && (
+            <button
+              type="button"
+              onClick={() => setShowAgentMarketplace(true)}
+              className="h-[var(--size-control-md)] px-[var(--spacing-lg)] py-[var(--spacing-sm)] rounded-md bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)] flex items-center justify-center text-[color:var(--color-text-primary)] text-[length:var(--font-size-body-sm)] font-normal leading-normal transition-colors hover:bg-[var(--color-bg-hover-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[var(--color-primary)]"
+              style={{ fontFamily: 'Graphik' }}
+            >
+              Explore Agents
+            </button>
+          )}
+
+          {!collapsed && (
+            <button
+              type="button"
+              onClick={() => void handleSave()}
+              disabled={isSaving}
+              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px] disabled:opacity-70 disabled:cursor-not-allowed"
+            >
+              {isSaving ? 'Saving...' : 'Save'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => {
+              setContentProps?.(undefined);
+            }}
+            aria-label="Close step list"
+            className="flex items-center justify-center w-8 h-8 rounded-sm border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+          >
+            <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  if (collapsed) {
+    return (
+      <div className="flex flex-col h-full w-full bg-[var(--color-bg-white)] flex-1">
+        {headerBlock}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="flex flex-col h-full w-full bg-[var(--color-bg-white)] flex-1"
+      // style={{ height: `${stepsListHeightVh}vh` }}
+    >
+      <div
+        className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
+        style={{ height: '1px' }}
+        onPointerDown={handleStepsListDragStart}
+        aria-label="Resize steps list"
+      />
+      {headerBlock}
+
+      <div className="flex-1 flex min-h-0">
+        {/* Left vertical tabs */}
+        <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
+          <StepTabs
+            activeTab={activeTab}
+            onTabChange={setActiveTab}
+            orientation="vertical"
+            disableUserTab={!hasCreatedProject}
+          />
+        </aside>
+
+        {/* Right content area */}
+        <div className="flex-1 relative overflow-hidden">
+          <div
+            ref={scrollContainerRef}
+            className="h-full overflow-y-auto py-3 px-[var(--spacing-xxl)] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+          >
+            {showAgentMarketplace ? (
+              <div className="h-full min-h-0">
+                <AgentMarketplaceGrid
+                  onBack={() => setShowAgentMarketplace(false)}
+                  onUseAgent={handleMapAgentFromMarketplace}
+                />
+              </div>
+            ) : (
+              renderConfigContent()
+            )}
+          </div>
+          <div
+            className="absolute right-0 w-[var(--size-hairline)] bg-[var(--color-border-default)] pointer-events-none"
+            style={{
+              top: `${scrollIndicatorTop}px`,
+              height: INDICATOR_HEIGHT,
+              transition: 'top 100ms',
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default StepsList;

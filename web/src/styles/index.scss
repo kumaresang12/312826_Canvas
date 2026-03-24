@@ -1,0 +1,526 @@
+/* IMPORTANT: All @use statements must come before @tailwind directives */
+
+/* Shared design system (tokens, fonts) - single source of truth */
+/* Use tokens and fonts directly to ensure they load */
+/* Path: from web/src/styles/ go up two levels (../../) to canvas/, then into src/styles/ */
+@use '../../library/styles/tokens.scss' as *;
+@use '../../library/styles/fonts.scss' as *;
+
+/* Application shell layout (grid, header, sidebar, panels, chat) */
+@use './app-shell.scss' as *;
+/* Journey flow (React Flow flowchart in canvas) */
+@use './journey-flow.scss' as *;
+
+/* Mock form styles (for LLM form metadata plugin) */
+@use './mock-form.scss' as *;
+@use './mock-form-client.scss' as *;
+/* MCP UI (dynamic forms in chat) */
+@use './mcp.scss' as *;
+@use './preview.scss' as *;
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Global font and viewport lock: no page scroll; all screens fit viewport.
+   Scaling: font-size 100% on html so 1rem follows OS/browser text size (different
+   system scale & resolution). Layout uses rem-based tokens so the UI scales with
+   the user's display and zoom. */
+@layer base {
+  html,
+  body {
+    font-family:
+      'Inter',
+      var(--font-family-primary, system-ui),
+      -apple-system,
+      BlinkMacSystemFont,
+      sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    overflow: hidden;
+    background: var(--color-bg-default);
+  }
+
+  html {
+    /* Dynamic viewport height for mobile (excludes address bar); fallback to vh */
+    --viewport-height: 100vh;
+    --viewport-height: 100dvh;
+    font-size: 100%;
+    height: var(--viewport-height);
+  }
+
+  #root {
+    height: 100%;
+    min-height: var(--viewport-height);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    background: var(--color-bg-default);
+  }
+
+  /* Ensure full-height chain from root so app fits viewport at any resolution */
+  #root > * {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .app-root > * {
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+}
+
+/* Viewport-fitting utilities: use dynamic viewport height (100dvh) for mobile-safe full-screen */
+.h-screen-dynamic {
+  height: 100vh;
+  height: 100dvh;
+}
+
+.min-h-screen-dynamic {
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+/* Global scrollbar styles - applies to all scrollable elements */
+* {
+  /* Firefox */
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+}
+
+/* Chrome/Safari scrollbar */
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 6px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+/* Dark mode global scrollbar */
+.dark * {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.dark *::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dark *::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.app-shell {
+  --layout-uniform-height-reserve: var(--layout-uniform-shell-height-reserve, 0px);
+}
+
+.app-layout-shell {
+  --layout-uniform-height-reserve: var(--layout-uniform-layout-height-reserve, 0px);
+  /* Override utility flex sizing so transform dimensions govern the shell fit. */
+  flex: none;
+}
+
+.app-shell,
+.app-layout-shell {
+  box-sizing: border-box;
+  --layout-uniform-scale-fit: min(
+    var(--layout-uniform-scale-max),
+    max(
+      1,
+      min(
+        calc((calc(var(--os-vw, 1vw) * 100) / var(--layout-uniform-base-width))),
+        calc(
+          (max(1px, calc(calc(var(--os-vh, 1vh) * 100) - var(--layout-uniform-height-reserve)))) /
+            var(--layout-uniform-base-height)
+        )
+      )
+    )
+  );
+  --layout-uniform-scale: max(
+    1,
+    calc(var(--layout-uniform-scale-fit) * var(--layout-uniform-safe-factor))
+  );
+  width: calc((var(--os-vw, 1vw) * 100) / var(--layout-uniform-scale));
+  height: calc((var(--os-vh, 1vh) * 100) / var(--layout-uniform-scale));
+  max-width: none;
+  transform: scale(var(--layout-uniform-scale));
+  transform-origin: top left;
+}
+
+html.home-no-scroll,
+body.home-no-scroll {
+  overflow: hidden;
+}
+
+html.home-no-scroll::-webkit-scrollbar,
+body.home-no-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+html.login-no-scroll,
+body.login-no-scroll {
+  overflow: hidden;
+}
+
+html.login-no-scroll::-webkit-scrollbar,
+body.login-no-scroll::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+/* Full-body layout: header uses parent background so header and body match on all pages */
+.app-header.bg-transparent {
+  background: transparent !important;
+}
+
+/* Login page: page background and card visuals */
+.login-page {
+  background-color: var(--login-bg-base);
+  background-image:
+    radial-gradient(
+      var(--login-bg-wash-1-size) at var(--login-bg-wash-1-pos),
+      var(--login-bg-wash-gold) 0%,
+      var(--login-bg-wash-gold-transparent) 70%
+    ),
+    radial-gradient(
+      var(--login-bg-wash-2-size) at var(--login-bg-wash-2-pos),
+      var(--login-bg-wash-teal) 0%,
+      var(--login-bg-wash-teal-transparent) 70%
+    ),
+    linear-gradient(180deg, var(--login-bg-base) 0%, var(--login-bg-end) 100%);
+  background-size: auto;
+  background-position: center;
+  background-repeat: no-repeat;
+}
+
+.login-page__row {
+  max-width: var(--login-layout-max-width);
+  width: 100%;
+  gap: var(--login-layout-gap);
+}
+
+.login-page__left {
+  max-width: var(--login-left-max-width);
+  width: 100%;
+}
+
+.login-brand {
+  gap: var(--spacing-sm);
+}
+
+.login-brand-logo {
+  height: var(--login-brand-logo-height);
+  width: auto;
+}
+
+.login-brand-text {
+  font-size: var(--login-brand-text-size);
+  font-weight: var(--login-brand-text-weight);
+  letter-spacing: var(--login-brand-letter-spacing);
+  color: var(--color-text-primary);
+}
+
+.login-brand-text-strong {
+  font-weight: var(--login-brand-text-strong-weight);
+}
+
+/* Login page: outer border layers — use token with 30% opacity */
+.login-card-outer,
+.login-card-outer-inner {
+  border-radius: var(--radius-glass-lg);
+  border: 1.94px solid color-mix(in srgb, var(--color-login-card-border) 30%, transparent);
+}
+
+.login-card-outer-inner {
+  border-radius: var(--radius-glass-sm);
+}
+
+/* Login card wrapper: 547×418px, contents centered */
+.login-card-wrapper {
+  width: 547px;
+  height: 418px;
+  min-height: 418px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--login-card-wrapper-radius);
+  border: var(--login-card-wrapper-border-width) solid transparent;
+  background:
+    var(--login-card-bg-gradient) padding-box,
+    var(--login-card-border-gradient) border-box;
+  box-shadow: var(--login-card-shadow-1), var(--login-card-shadow-2), var(--login-card-shadow-3);
+}
+
+/* Inner card content: centered within wrapper */
+.login-card-content {
+  width: var(--login-card-content-width);
+  max-width: 100%;
+  margin: 0 auto;
+  background: transparent;
+  border-radius: var(--login-card-content-radius);
+  box-shadow: none;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--login-form-gap);
+  width: 379px;
+}
+
+.login-card-title {
+  margin: 0 0 var(--spacing-lg);
+  color: var(--login-card-title-color);
+  font-family: var(--login-card-title-font-family);
+  font-size: var(--login-card-title-size);
+  font-style: normal;
+  font-weight: var(--login-card-title-weight);
+  line-height: var(--login-card-title-line-height);
+  letter-spacing: var(--login-card-title-letter-spacing);
+}
+
+/* Login page AI-DRIVEN button */
+.login-ai-driven-btn {
+  height: var(--login-ai-badge-height) !important;
+  min-width: var(--login-ai-badge-width) !important;
+  padding: 0 var(--login-ai-badge-padding-x) !important;
+  border-radius: var(--login-ai-badge-radius) !important;
+  font-size: var(--login-ai-badge-font-size) !important;
+  font-weight: var(--login-ai-badge-weight) !important;
+  letter-spacing: var(--login-ai-badge-letter-spacing) !important;
+  line-height: var(--login-ai-badge-line-height) !important;
+  background: var(--gradient-reinvent) !important;
+  color: var(--login-bg-base) !important;
+}
+
+.login-ai-driven-btn:hover {
+  background: var(--login-card-border-gradient) !important;
+}
+
+/* Login page submit button */
+.login-submit-btn {
+  border-radius: var(--radius-md) !important;
+  background: var(--login-submit-gradient) !important;
+  color: var(--login-submit-text-color) !important;
+  height: var(--login-submit-height) !important;
+}
+
+.login-submit-btn:hover {
+  background: var(--login-submit-gradient-hover) !important;
+}
+
+.login-submit-btn:disabled {
+  cursor: not-allowed;
+  opacity: var(--login-submit-disabled-opacity);
+}
+
+/* Login page hero badge wrap (AI-DRIVEN + stars) */
+.login-hero-badge-wrap {
+  padding-left: var(--spacing-2xs);
+}
+
+/* Login page hero title (Reinvention) */
+.login-hero-title {
+  font-family: Inter, var(--font-family-primary);
+  font-size: var(--login-hero-title-size);
+  font-style: normal;
+  font-weight: var(--login-hero-title-weight);
+  line-height: var(--login-hero-title-line-height);
+  letter-spacing: var(--login-hero-title-letter-spacing);
+  background: var(--gradient-reinvent);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Login page hero subtitle (Reinvent Smarter with AI) */
+.login-hero-subtitle {
+  font-size: var(--login-hero-subtitle-size);
+  line-height: var(--login-hero-subtitle-line-height);
+  letter-spacing: var(--login-hero-subtitle-letter-spacing);
+  padding-left: var(--spacing-2xs);
+  color: var(--login-hero-subtitle-color);
+}
+
+.login-hero-stars {
+  right: var(--login-hero-stars-offset-x);
+  top: var(--login-hero-stars-offset-y);
+}
+
+.login-input {
+  background: var(--login-input-bg);
+  border-color: var(--login-input-border);
+  border-radius: var(--login-input-radius);
+  padding: var(--login-input-padding-y) var(--login-input-padding-x);
+  height: var(--login-input-height);
+  box-shadow: var(--login-input-shadow);
+  font-size: var(--login-help-text-size);
+  line-height: var(--login-help-text-line-height);
+  letter-spacing: var(--login-help-text-letter-spacing);
+}
+
+.login-input::placeholder {
+  font-size: var(--login-input-placeholder-size);
+  letter-spacing: var(--login-input-placeholder-letter-spacing);
+  color: var(--login-input-placeholder-color);
+}
+
+.login-input:focus {
+  border-color: var(--login-input-focus-border);
+  box-shadow: 0 0 0 2px var(--login-input-focus-ring);
+}
+
+.login-help-text {
+  font-size: var(--login-help-text-size);
+  line-height: var(--login-help-text-line-height);
+  letter-spacing: var(--login-help-text-letter-spacing);
+}
+
+.login-footer {
+  bottom: var(--login-footer-bottom);
+  right: var(--login-footer-right);
+}
+
+/* Position overrides (spacing tokens) */
+.-top-2 {
+  top: calc(-1 * var(--spacing-md));
+}
+
+.-right-8 {
+  right: calc(-1 * var(--spacing-xl));
+}
+
+/* Standard size for all SVG icons */
+.svg-icon {
+  width: 20px;
+  height: 20px;
+}
+
+/* Sidebar nav item: fixed size when collapsed so hover/active/focus don’t shift layout */
+.sidebar-container[data-collapsed='true'] .sidebar-nav-item {
+  width: 2.375rem;
+  height: 2.375rem;
+  min-width: 2.375rem;
+  min-height: 2.375rem;
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+
+.sidebar-container[data-collapsed='true'] .sidebar-nav-item:hover {
+  background-color: var(--color-bg-muted);
+}
+
+/* Home page: feature card outer wrapper */
+.home-feature-card-wrapper {
+  --size-feature-card-text-width: 196px;
+  min-width: 324px;
+  min-height: 144px;
+  background: var(--color-bg-white);
+  filter: var(--filter-feature-card);
+}
+
+.sidebar-gradient-badge {
+  background: var(--gradient-reinvent);
+}
+
+/* Home page: slim scrollbar for chat input textarea */
+.home-chat-input textarea {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-light, #d1d5db) transparent;
+}
+
+.home-chat-input textarea::-webkit-scrollbar {
+  width: 6px;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-thumb {
+  background: var(--color-border-light, #d1d5db);
+  border-radius: 3px;
+}
+
+.home-chat-input textarea::-webkit-scrollbar-thumb:hover {
+  background: var(--color-text-tertiary, #9ca3af);
+}
+
+/* Dark mode scrollbar for home chat input */
+.dark .home-chat-input textarea {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.dark .home-chat-input textarea::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dark .home-chat-input textarea::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* Hide scrollbar arrows (Chrome) so it looks slimmer */
+.home-chat-input textarea::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+  width: 0;
+}
+
+.sidebar-gradient-badge {
+  background: var(--gradient-reinvent);
+}
+
+/* Home page: pagination dot (carousel) */
+.home-pagination-dot {
+  height: var(--spacing-sm);
+  width: var(--spacing-sm);
+  background: var(--color-bg-accordion);
+}
+
+.home-pagination-dot[aria-current='true'] {
+  width: var(--spacing-lg);
+  background: var(--color-brand-teal);
+}
+
+/* Section heading (Marketplace, etc.) – uses tokens */
+.heading-section {
+  color: var(--color-text-primary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-heading-section);
+  font-style: normal;
+  font-weight: var(--font-weight-heading-section);
+  line-height: var(--font-line-height-heading-section);
+  letter-spacing: var(--font-letter-spacing-heading-section);
+}
+
+/* Tag/chip label (e.g. Reinvention Examples) – uses tokens */
+.tag-label {
+  color: var(--color-text-secondary);
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-tag-label);
+  font-style: normal;
+  font-weight: var(--font-weight-tag-label);
+  line-height: var(--font-line-height-tag-label);
+  letter-spacing: var(--font-letter-spacing-tag-label);
+  border: 1px solid var(--color-text-secondary);
+  border-radius: 6px;
+}

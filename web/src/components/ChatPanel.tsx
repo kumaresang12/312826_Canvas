@@ -1,0 +1,1411 @@
+import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { API_BASE_URL, useGetPresignedArtifactUrl } from '../api/session-api';
+import { getAccessToken } from '../auth/authUtils';
+import { isEventForActiveChat, type ChatScopedEventDetail } from '../events/chatEvents';
+import type { ChatMessage, FileUploadItem } from '../hooks/useSession';
+import copyIcon from '../icons/copy.svg';
+import downloadIcon from '../icons/download.svg';
+import fileIcon from '../icons/file.svg';
+import loaderIcon from '../icons/loader.svg';
+import microphoneIcon from '../icons/microphone.svg';
+import plusIcon from '../icons/plus.svg';
+import refreshIcon from '../icons/refresh.svg';
+import sendIcon from '../icons/send.svg';
+// import sendIcon from '../icons/send.svg';
+import shareIcon from '../icons/share.svg';
+import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
+import thumbsDownIcon from '../icons/thumbs-down.svg';
+import thumbsUpIcon from '../icons/thumbs-up.svg';
+import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
+import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
+import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
+import { GlobalMetadataSubmit } from '../llm-form-engine/GlobalMetadataSubmit';
+import { isMetadataSingleHiddenOnly } from '../llm-form-engine/streamMetadataDetector';
+import { useMetadataFormStore } from '../llm-form-engine/useMetadataFormStore';
+import { McpRenderer } from '../mcp/components/McpRenderer';
+import {
+  useConversationTitleStore,
+  useStrategyFlowStore,
+  useTabContentStore,
+  useTabUiStore,
+} from '../stores';
+import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
+
+import BrainModelMenu from './BrainModelMenu';
+import { MarkdownRenderer } from './chat/MarkdownRenderer';
+import StepsRenderer from './chat/StepsRenderer';
+
+const AGENT_OPTIONS: DropdownOption[] = [
+  { id: 'Agent', label: 'Agent', value: 'Agent' },
+  { id: 'Plan', label: 'Plan', value: 'Plan' },
+  { id: 'Ask', label: 'Ask', value: 'Ask' },
+];
+
+function getFileTypeLabel(ext: string): string {
+  const lower = ext.toLowerCase();
+  if (['pdf'].includes(lower)) return 'PDF';
+  if (['doc', 'docx'].includes(lower)) return 'Word';
+  if (['xls', 'xlsx'].includes(lower)) return 'Excel';
+  if (['ppt', 'pptx'].includes(lower)) return 'PowerPoint';
+  return ext ? ext.toUpperCase() : 'File';
+}
+
+/** Trigger force-download from a URL (fetch → blob → object URL) so file downloads to PC instead of opening in new tab */
+async function forceDownloadFromUrl(url: string, fileName: string): Promise<void> {
+  const res = await fetch(url, { mode: 'cors' });
+  if (!res.ok) throw new Error(`Download failed: ${res.status}`);
+  const blob = await res.blob();
+  const blobUrl = URL.createObjectURL(blob);
+  const a = window.document.createElement('a');
+  a.href = blobUrl;
+  a.download = fileName;
+  a.rel = 'noopener noreferrer';
+  window.document.body.appendChild(a);
+  a.click();
+  window.document.body.removeChild(a);
+  URL.revokeObjectURL(blobUrl);
+}
+
+/** Single file bubble with download: direct URL or MinIO presigned-url on demand */
+const FileBubbleWithDownload: React.FC<{
+  file: FileUploadItem;
+  chatSessionId?: string;
+  projectId?: string;
+}> = ({ file: f, chatSessionId, projectId }) => {
+  const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
+  const [downloading, setDownloading] = useState(false);
+  const hasAutoDownloadedRef = React.useRef(false);
+
+  const hasDirectDownload = Boolean(f.downloadUrl);
+  const hasMinioDownload = Boolean(f.minioBucketName && f.documentPath && chatSessionId);
+
+  const runMinioDownload = useCallback(async () => {
+    if (!chatSessionId || !f.minioBucketName || !f.documentPath) return;
+    setDownloading(true);
+    try {
+      const { presigned_url } = await getPresignedArtifactUrl({
+        chat_id: chatSessionId,
+        bucket_name: f.minioBucketName,
+        document_path: f.documentPath,
+        ...(projectId ? { project_id: projectId } : {}),
+      });
+      await forceDownloadFromUrl(presigned_url, f.fileName);
+    } catch (err) {
+      console.warn('[FileBubbleWithDownload] Download failed:', err);
+    } finally {
+      setDownloading(false);
+    }
+  }, [
+    chatSessionId,
+    projectId,
+    f.minioBucketName,
+    f.documentPath,
+    f.fileName,
+    getPresignedArtifactUrl,
+  ]);
+
+  const handleMinioDownload = useCallback(() => {
+    void runMinioDownload();
+  }, [runMinioDownload]);
+
+  // When history document tile is displayed, auto force-download once (no manual click)
+  React.useEffect(() => {
+    if (!hasMinioDownload || hasAutoDownloadedRef.current) return;
+    hasAutoDownloadedRef.current = true;
+    void runMinioDownload();
+  }, [hasMinioDownload, runMinioDownload]);
+
+  return (
+    <div className="fileBubble" key={`${f.fileName}`}>
+      <img className="fileBubble__icon" src={fileIcon} alt="" width={24} height={24} aria-hidden />
+      <div className="fileBubble__meta">
+        <span className="fileBubble__name">{f.fileName}</span>
+        {f.uploading ? (
+          <span className="fileBubble__status">Capturing...</span>
+        ) : (
+          <span className="fileBubble__type">
+            {getFileTypeLabel(f.fileName.split('.').pop() || '')}
+          </span>
+        )}
+      </div>
+      {hasDirectDownload && (
+        <button
+          type="button"
+          className="fileBubble__download"
+          aria-label={`Download ${f.fileName}`}
+          onClick={async (e) => {
+            e.stopPropagation();
+            if (f.downloadUrl) {
+              try {
+                await forceDownloadFromUrl(f.downloadUrl, f.fileName);
+              } catch {
+                window.open(f.downloadUrl, '_blank', 'noopener,noreferrer');
+              }
+            }
+          }}
+        >
+          <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
+        </button>
+      )}
+      {hasMinioDownload && !hasDirectDownload && (
+        <button
+          type="button"
+          className="fileBubble__download"
+          aria-label={`Download ${f.fileName}`}
+          disabled={downloading}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleMinioDownload();
+          }}
+        >
+          {downloading ? (
+            <img src={loaderIcon} alt="" width={18} height={18} aria-hidden className="spin" />
+          ) : (
+            <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
+          )}
+        </button>
+      )}
+    </div>
+  );
+};
+
+interface ChatPanelProps {
+  messages: ChatMessage[];
+  isLoading?: boolean;
+  isStreaming?: boolean;
+  activeStreams?: number;
+  onSendMessage?: (content: string) => Promise<void>;
+  onCloseChat?: () => void;
+  onMetadataSubmit?: (messageId: string) => void;
+  projectId?: string;
+  chatSessionId?: string;
+  onAddFileUploadMessages?: (files: File[], content?: string, isInitialCombined?: boolean) => void;
+  startTextStreamOnly?: (content: string, onStreamComplete?: () => void) => void;
+  onStartUploadStream?: () => void;
+  processSSEMessage?: (event: import('../hooks/useSSE').SSEMessage) => void;
+  clearUploadStreaming?: () => void;
+  onFailUploadStream?: () => void;
+  onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
+  onAddUserMessageOnly?: (content: string) => void;
+  onAddAssistantMessageOnly?: (content: string) => void;
+  showEmptyStateMessage?: boolean;
+}
+
+/**
+ * Chat Panel Component
+ *
+ * Right panel with:
+ * - Session messages with streaming support
+ * - Auto-scroll behavior
+ * - Typing indicator
+ * - Formatted message rendering (headings, lists, phases)
+ * - Disabled input during loading
+ */
+// Inner component that uses the hook (must be inside LLMFormProvider)
+const ChatPanelContent: React.FC<ChatPanelProps> = ({
+  messages,
+  isLoading = false,
+  isStreaming: isStreamingProp = false,
+  activeStreams: activeStreamsProp = 0,
+  onSendMessage,
+  // onCloseChat,
+  onMetadataSubmit,
+  projectId,
+  chatSessionId,
+  onAddFileUploadMessages,
+  startTextStreamOnly,
+  onStartUploadStream,
+  processSSEMessage,
+  clearUploadStreaming,
+  onFailUploadStream,
+  onAppendPPTArtifact,
+  onAddUserMessageOnly,
+  showEmptyStateMessage = true,
+}) => {
+  // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
+  const { state: formState } = useLLMForm();
+  const {
+    values: metadataFormValues,
+    getPersistedValues,
+    hydratePersistedValues,
+    reset,
+  } = useMetadataFormStore();
+  const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
+  const strategyFlowDocument = useStrategyFlowStore((s) => s.document);
+  const setDocument = useStrategyFlowStore((s) => s.setDocument);
+  const updateDocument = useStrategyFlowStore((s) => s.updateDocument);
+  const storeDocument = strategyFlowDocument;
+  const storeDocumentRef = useRef(storeDocument);
+  storeDocumentRef.current = storeDocument;
+  const [pptErrorToast, setPptErrorToast] = useState<{ title: string; message: string } | null>(
+    null
+  );
+  const [toolLockToast, setToolLockToast] = useState<{ title: string; message: string } | null>(
+    null
+  );
+  const [activeToolLock, setActiveToolLock] = useState<{
+    messageId: string;
+    toolName: string;
+  } | null>(null);
+  const [downloadingPptMessageId, setDownloadingPptMessageId] = useState<string | null>(null);
+  const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
+
+  const messagesEndRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+
+  const [inputText, setInputText] = useState('');
+  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [selectedAgent, setSelectedAgent] = useState('Agent');
+  const [selectedModel, setSelectedModel] = useState('Auto');
+  const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
+  const [reinventionBrain, setReinventionBrain] = useState(true);
+  const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
+    Record<string, { id: string; content: string; timestamp: number }[]>
+  >({});
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const ensureTabUi = useTabUiStore((s) => s.ensureTabUi);
+  const setChatInputDraft = useTabUiStore((s) => s.setChatInputDraft);
+  const getChatInputDraft = useTabUiStore((s) => s.getChatInputDraft);
+  const getMetadataFormValues = useTabContentStore((s) => s.getMetadataFormValues);
+  const setMetadataFormValues = useTabContentStore((s) => s.setMetadataFormValues);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      setInputText('');
+      return;
+    }
+    ensureTabUi(chatSessionId);
+    setInputText(getChatInputDraft(chatSessionId));
+  }, [chatSessionId, ensureTabUi, getChatInputDraft]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      reset();
+      return;
+    }
+
+    hydratePersistedValues(getMetadataFormValues(chatSessionId));
+  }, [chatSessionId, getMetadataFormValues, hydratePersistedValues, reset]);
+
+  useEffect(() => {
+    if (!chatSessionId) {
+      return;
+    }
+
+    setMetadataFormValues(chatSessionId, getPersistedValues());
+  }, [chatSessionId, metadataFormValues, getPersistedValues, setMetadataFormValues]);
+
+  // Check if there's a streaming message (from prop or message state)
+  const isStreaming =
+    activeStreamsProp > 0 ||
+    isStreamingProp ||
+    messages.some((msg) => msg.isStreaming && msg.role === 'assistant');
+
+  // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
+  const conversationTitleDetectedRef = useRef(false);
+  useEffect(() => {
+    conversationTitleDetectedRef.current = false;
+  }, [chatSessionId]);
+
+  // Handle ConversationTitle detection: set tab title; only replace canvas doc when we don't have data yet (retain until next emit)
+  const handleConversationTitleDetected = useCallback(
+    (title: string) => {
+      if (conversationTitleDetectedRef.current) return;
+      conversationTitleDetectedRef.current = true;
+
+      setConversationTitle(title, chatSessionId);
+      const current = storeDocumentRef.current;
+      const hasCanvasData =
+        current != null && (current.steps?.length > 0 || (current.phases?.length ?? 0) > 0);
+      if (hasCanvasData) {
+        updateDocument((prev) =>
+          prev
+            ? {
+                ...prev,
+                workflow: {
+                  ...prev.workflow,
+                  id: prev.workflow?.id ?? 'workflow',
+                  title,
+                },
+              }
+            : prev
+        );
+      } else {
+        setDocument(getInitializingJourneyDocument(title));
+      }
+    },
+    [setConversationTitle, chatSessionId, setDocument, updateDocument]
+  );
+
+  useEffect(() => {
+    const handleConversationTitleEvent = (event: Event) => {
+      const customEvent = event as CustomEvent<{ title?: string; chatSessionId?: string }>;
+      const targetChatSessionId = customEvent.detail?.chatSessionId;
+      if (
+        targetChatSessionId != null &&
+        chatSessionId != null &&
+        targetChatSessionId !== chatSessionId
+      ) {
+        return;
+      }
+      const title = customEvent.detail?.title?.trim();
+      if (!title) return;
+      handleConversationTitleDetected(title);
+    };
+
+    window.addEventListener('conversation-title-detected', handleConversationTitleEvent);
+    return () => {
+      window.removeEventListener('conversation-title-detected', handleConversationTitleEvent);
+    };
+  }, [handleConversationTitleDetected, chatSessionId]);
+
+  // Global thinking loader when Generate PPT (or other tools) is running
+  useEffect(() => {
+    const start = (event: Event) => {
+      const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
+      if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      setIsThinkingFromTools(true);
+    };
+    const stop = (event: Event) => {
+      const detail = (event as CustomEvent<ChatScopedEventDetail>).detail;
+      if (!isEventForActiveChat(detail?.chatSessionId, chatSessionId)) return;
+      setIsThinkingFromTools(false);
+    };
+    window.addEventListener('assistant-thinking-start', start);
+    window.addEventListener('assistant-thinking-stop', stop);
+    return () => {
+      window.removeEventListener('assistant-thinking-start', start);
+      window.removeEventListener('assistant-thinking-stop', stop);
+    };
+  }, [chatSessionId]);
+
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const scrollToBottom = () => {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: 'smooth',
+      });
+    };
+
+    // Always scroll on new messages
+    scrollToBottom();
+
+    // Also scroll when streaming (follow bottom during chunks) — but only if user is already near bottom,
+    // so when thinking loader is showing the user can scroll up without being pulled back down
+    const NEAR_BOTTOM_PX = 100;
+    if (isStreaming) {
+      const id = setInterval(() => {
+        const { scrollTop, scrollHeight, clientHeight } = container;
+        const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
+        if (distanceFromBottom <= NEAR_BOTTOM_PX) {
+          scrollToBottom();
+        }
+      }, 120);
+      return () => clearInterval(id);
+    }
+    return undefined;
+  }, [messages, isStreaming]);
+
+  const handleRefreshChat = () => {
+    // Refresh chat logic - can be wired to reset/refresh session if needed
+    // TODO: Implement refresh logic if needed
+  };
+
+  // const handleCloseChat = () => {
+  //   onCloseChat?.();
+  // };
+
+  const handleFileUploadClick = () => {
+    fileInputRef.current?.click();
+  };
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files || []);
+    setSelectedFiles((prev) => [...prev, ...files]);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveFile = (index: number) => {
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const uploadSingleFile = useCallback(
+    async (file: File) => {
+      if (!chatSessionId || !processSSEMessage) {
+        throw new Error('Upload unavailable: missing chat session or SSE handler');
+      }
+      const formData = new FormData();
+      formData.append('file', file);
+      const token = getAccessToken();
+      const params = new URLSearchParams();
+      params.set('chat_id', chatSessionId);
+      if (projectId) params.set('project_id', projectId);
+      const url = `${API_BASE_URL}/v1/artifact/upload?${params.toString()}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        body: formData,
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
+      if (!res.body) return;
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim() || !line.startsWith('data: ')) continue;
+          if (line.trim() === 'data: [DONE]') return;
+          try {
+            const jsonStr = line.slice(6);
+            const data = JSON.parse(jsonStr) as import('../hooks/useSSE').SSEMessage;
+            processSSEMessage(data);
+          } catch {
+            // skip parse errors
+          }
+        }
+      }
+    },
+    [projectId, chatSessionId, processSSEMessage]
+  );
+
+  const startFileUploadFlow = useCallback(async () => {
+    if (!chatSessionId || !onAddFileUploadMessages || !onStartUploadStream) return;
+    const filesToUpload = [...selectedFiles];
+    onAddFileUploadMessages(filesToUpload);
+    setSelectedFiles([]);
+    setInputText('');
+    setChatInputDraft(chatSessionId, '');
+    onStartUploadStream();
+    try {
+      for (const file of filesToUpload) {
+        await uploadSingleFile(file);
+      }
+    } catch (error) {
+      console.error('File upload failed', error);
+      onFailUploadStream?.();
+    } finally {
+      clearUploadStreaming?.();
+    }
+  }, [
+    projectId,
+    chatSessionId,
+    selectedFiles,
+    onAddFileUploadMessages,
+    onStartUploadStream,
+    uploadSingleFile,
+    clearUploadStreaming,
+    onFailUploadStream,
+  ]);
+
+  // Auto-resize textarea
+  useEffect(() => {
+    if (textareaRef.current) {
+      textareaRef.current.style.height = 'auto';
+      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`;
+    }
+  }, [inputText]);
+
+  // Listen for step-agent-assigned-stream events and render a hard-coded assistant message (no API)
+  useEffect(() => {
+    // Maintain a small local queue of custom event messages that render as left-side bubbles
+    const handler = (e: Event) => {
+      const detail = (
+        e as CustomEvent<{
+          stepName?: string;
+          agentName?: string;
+          message?: string;
+          chatSessionId?: string;
+        }>
+      ).detail;
+      const targetChatSessionId = detail?.chatSessionId ?? chatSessionId;
+      if (!targetChatSessionId) return;
+
+      const stepName = detail?.stepName?.trim();
+      const agentName = detail?.agentName?.trim();
+      const rawMessage = detail?.message?.trim();
+      const content =
+        rawMessage ||
+        (agentName && stepName ? `Agent ${agentName} has been mapped to ${stepName}` : '');
+      if (!content) return;
+
+      // Add a local left-side bubble for this event (keeps it visually distinct from normal chat messages)
+      setCustomEventMessagesByChat((prev) => {
+        const existing = prev[targetChatSessionId] ?? [];
+        return {
+          ...prev,
+          [targetChatSessionId]: [
+            ...existing,
+            { id: `evt-${Date.now()}`, content, timestamp: Date.now() },
+          ],
+        };
+      });
+
+      // NOTE: We no longer append to session via onAddUserMessageOnly or onAddAssistantMessageOnly
+      // so it *only* displays as the custom left-side gray bubble instead of appearing again as a normal chat message.
+    };
+
+    window.addEventListener('step-agent-assigned-stream', handler);
+    return () => window.removeEventListener('step-agent-assigned-stream', handler);
+  }, [onAddUserMessageOnly, chatSessionId]);
+
+  const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
+
+  const handleSend = async () => {
+    if (!canSend || isLoading || isStreaming) return;
+
+    // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
+    if (selectedFiles.length > 0 && inputText.trim().length > 0) {
+      if (onAddFileUploadMessages && startTextStreamOnly && onStartUploadStream) {
+        const filesToUpload = [...selectedFiles];
+        const content = inputText.trim();
+
+        onAddFileUploadMessages(filesToUpload, content, false);
+        setSelectedFiles([]);
+        setInputText('');
+        if (chatSessionId) {
+          setChatInputDraft(chatSessionId, '');
+        }
+        const runUploadAfterStream = () => {
+          onStartUploadStream();
+          (async () => {
+            try {
+              for (const file of filesToUpload) {
+                await uploadSingleFile(file);
+              }
+            } catch (error) {
+              console.error('File upload failed', error);
+              onFailUploadStream?.();
+            } finally {
+              clearUploadStreaming?.();
+            }
+          })();
+        };
+        startTextStreamOnly(content, runUploadAfterStream);
+      }
+      return;
+    }
+
+    // File-only flow
+    if (selectedFiles.length > 0) {
+      await startFileUploadFlow();
+      return;
+    }
+
+    if (inputText.trim().length > 0 && onSendMessage) {
+      const trimmed = inputText.trim().toLowerCase();
+
+      // Tool lock: block typed trigger for GeneratePPT when lock is active
+      if (activeToolLock?.toolName === 'generate_ppt') {
+        const blockedPhrases = [
+          'yes',
+          'generate ppt',
+          'generate presentation',
+          'create ppt',
+          'download as pdf',
+        ];
+        const isToolIntent = blockedPhrases.some((p) => trimmed === p || trimmed.includes(p));
+        if (isToolIntent) {
+          setToolLockToast({
+            title: 'Use the action button',
+            message: "Please click 'Yes, Generate PPT' to continue.",
+          });
+          return;
+        }
+      }
+
+      // Restrict ```xml pattern in chat box (always blocked)
+      const tripleBacktickXmlRegex = /```\s*xml/i;
+      if (tripleBacktickXmlRegex.test(inputText)) {
+        setToolLockToast({
+          title: 'Pattern not allowed',
+          message: 'The ```xml pattern is not allowed in chat messages.',
+        });
+        return;
+      }
+
+      // Restrict '''xml pattern in chat box, but allow if it contains <metadata>
+      // This exception is intentional: '''xml blocks with <metadata> are used for form submissions
+      const tripleQuoteXmlRegex = /'''\s*xml/i;
+      if (tripleQuoteXmlRegex.test(inputText)) {
+        // Check if the content between '''xml and closing ''' contains <metadata>
+        const tripleQuoteMatch = inputText.match(/'''\s*xml([\s\S]*?)'''/i);
+        const hasMetadata = tripleQuoteMatch && /<metadata>/i.test(tripleQuoteMatch[1]);
+
+        if (!hasMetadata) {
+          setToolLockToast({
+            title: 'Pattern not allowed',
+            message:
+              "The '''xml pattern is not allowed in chat messages unless it contains <metadata>.",
+          });
+          return;
+        }
+      }
+
+      await onSendMessage(inputText.trim());
+      setInputText('');
+      if (chatSessionId) {
+        setChatInputDraft(chatSessionId, '');
+      }
+      return;
+    }
+  };
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Typing lock: block all keyboard input when GeneratePPT tool lock is active
+    if (activeToolLock?.toolName === 'generate_ppt') {
+      e.preventDefault();
+      return;
+    }
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+  const isToolLockActive = activeToolLock?.toolName === 'generate_ppt';
+
+  /** True when message is only ProjectInit HIDDEN metadata (save-project response with no visible text). Hide reactions in that case. */
+  const isProjectInitOnlyMessage = (message: ChatMessage): boolean => {
+    if (message.role !== 'assistant') return false;
+    const hasVisibleText =
+      (message.content ?? '').trim().length > 0 ||
+      (message.parts?.some(
+        (p) => p.type === 'text' && typeof p.value === 'string' && p.value.trim().length > 0
+      ) ??
+        false);
+    if (hasVisibleText) return false;
+    const metadataParts =
+      message.parts?.filter((p): p is typeof p & { type: 'metadata' } => p.type === 'metadata') ??
+      [];
+    if (metadataParts.length === 0) return false;
+    for (const p of metadataParts) {
+      const meta = p.value as { fields?: Array<{ id?: string; name?: string; type?: string }> };
+      const fields = meta?.fields;
+      if (!Array.isArray(fields) || fields.length !== 1) return false;
+      const f = fields[0];
+      const isHidden = f.type === 'hidden' || f.type === 'HIDDEN';
+      const isProjectInit = f.id === 'ProjectInit' || f.name === 'ProjectInit';
+      if (!isHidden || !isProjectInit) return false;
+    }
+    return true;
+  };
+
+  // Helper function to determine if reactions should be shown
+  const shouldShowReactions = (message: ChatMessage): boolean => {
+    if (message.role !== 'assistant') {
+      return false;
+    }
+
+    // No reaction bar for project-init-only messages (save project: no visible content, opens step config)
+    if (isProjectInitOnlyMessage(message)) {
+      return false;
+    }
+
+    // Must not be streaming
+    if (message.isStreaming) {
+      return false;
+    }
+
+    // Must be final (streaming finished)
+    if (!message.isFinal) {
+      return false;
+    }
+
+    // If message has metadata, it must be submitted
+    // If no metadata, reactions can show
+    if (message.hasMetadata) {
+      return message.metadataSubmitted === true;
+    }
+
+    // No metadata - reactions can show
+    return true;
+  };
+
+  /**
+   * When an MCP_UI form follows an assistant text bubble, reactions belong below the form
+   * (content → MCP-UI → copy/like/dislike), not between text and form.
+   */
+  const { assistantIdsDeferMcpReactions, trailingReactionsAfterMcpId } = useMemo(() => {
+    const defer = new Set<string>();
+    const trailing = new Map<string, ChatMessage>();
+    for (let i = 0; i < messages.length; i++) {
+      const cur = messages[i];
+      if (cur.role !== 'assistant' || cur.type === 'MCP_UI') continue;
+      if (messages[i + 1]?.type !== 'MCP_UI') continue;
+      defer.add(cur.id);
+      let lastMcp = i + 1;
+      while (lastMcp + 1 < messages.length && messages[lastMcp + 1].type === 'MCP_UI') {
+        lastMcp += 1;
+      }
+      trailing.set(messages[lastMcp].id, cur);
+    }
+    return {
+      assistantIdsDeferMcpReactions: defer,
+      trailingReactionsAfterMcpId: trailing,
+    };
+  }, [messages]);
+
+  const renderAssistantReactionBar = (assistantMsg: ChatMessage) => (
+    <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
+      <button type="button" className="reactionBtn" aria-label="Copy">
+        <img src={copyIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Thumbs up">
+        <img src={thumbsUpIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Thumbs down">
+        <img src={thumbsDownIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="Share">
+        <img src={shareIcon} alt="" width="16" height="16" />
+      </button>
+      <button type="button" className="reactionBtn" aria-label="More options">
+        <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
+      </button>
+    </div>
+  );
+
+  const showReactionsOnAssistantBubble = (assistantMsg: ChatMessage) =>
+    shouldShowReactions(assistantMsg) && !assistantIdsDeferMcpReactions.has(assistantMsg.id);
+
+  const handleDownloadPPT = useCallback(
+    async (url: string, fileName: string, messageId: string) => {
+      setDownloadingPptMessageId(messageId);
+      try {
+        const res = await fetch(url, { mode: 'cors' });
+        if (!res.ok) {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        const contentType = res.headers.get('Content-Type') ?? '';
+        const isPpt =
+          contentType.includes('application/vnd.openxmlformats') ||
+          contentType.includes('application/octet-stream');
+        if (!isPpt) {
+          window.open(url, '_blank', 'noopener,noreferrer');
+          return;
+        }
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = window.document.createElement('a');
+        a.href = blobUrl;
+        a.download = fileName.endsWith('.pptx')
+          ? fileName
+          : `${fileName || 'Generated Presentation'}.pptx`;
+        a.click();
+        URL.revokeObjectURL(blobUrl);
+      } catch {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      } finally {
+        setDownloadingPptMessageId(null);
+      }
+    },
+    []
+  );
+
+  // Render a single message with formatting support
+  const renderMessage = (message: ChatMessage) => {
+    // MCP UI message (dynamic form from backend)
+    if (message.type === 'MCP_UI') {
+      return (
+        <div
+          key={message.id}
+          className="app-chat__message app-chat__message--assistant"
+          role="article"
+        >
+          <McpRenderer
+            response={{ type: 'MCP_UI', content: message.content }}
+            onConfirmSubmit={async (responseText) => {
+              if (onSendMessage && responseText.trim()) {
+                try {
+                  await onSendMessage(responseText);
+                } catch (error) {
+                  console.error('Failed to send MCP form response:', error);
+                }
+              }
+            }}
+          />
+          {(() => {
+            const src = trailingReactionsAfterMcpId.get(message.id);
+            if (!src || !shouldShowReactions(src)) return null;
+            return renderAssistantReactionBar(src);
+          })()}
+        </div>
+      );
+    }
+
+    // PPT artifact message (direct tool invocation result)
+    if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
+      const url = message.url;
+      const msgWithKey = message as ChatMessage & { key?: string };
+      const pptName = msgWithKey.key
+        ? (String(msgWithKey.key).split('/').pop() ?? 'Generated Presentation.pptx')
+        : message.fileName || 'Generated Presentation.pptx';
+      const downloading = downloadingPptMessageId === message.id;
+      return (
+        <div
+          key={message.id}
+          className="app-chat__message app-chat__message--assistant"
+          role="article"
+        >
+          <div className="pptCard">
+            <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
+            <div className="pptCard__text">
+              <div className="pptTitle">{pptName}</div>
+              <div className="pptSub">PPT</div>
+            </div>
+            <button
+              type="button"
+              className="{`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}"
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDownloadPPT(url, pptName, message.id);
+              }}
+              disabled={downloading}
+            >
+              {downloading ? (
+                <div className="pptCard__download-loader">
+                  <EllipseLoader size={18} />
+                </div>
+              ) : (
+                <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
+              )}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    if (message.role === 'user') {
+      const hasFileUploads = message.fileUploads && message.fileUploads.length > 0;
+      const hasContent = message.content && message.content.trim();
+      const fileUploads = message.fileUploads ?? [];
+      return (
+        <div key={message.id} className={`app-chat__message app-chat__message--${message.role}`}>
+          {hasContent && <p className="app-chat__message-text">{message.content}</p>}
+          {hasFileUploads && (
+            <div className="fileBubbles">
+              {fileUploads.map((f, i) => (
+                <FileBubbleWithDownload
+                  key={`${f.fileName}-${i}`}
+                  file={f}
+                  chatSessionId={chatSessionId}
+                  projectId={projectId}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      );
+    }
+
+    // Assistant messages - check for structured data first
+    if (message.structuredData?.steps && message.structuredData.steps.length > 0) {
+      // Render structured steps UI
+      const stepsContent = (
+        <div
+          className={`app-chat__message app-chat__message--${message.role} ${
+            message.isStreaming ? 'app-chat__message--streaming' : ''
+          }`}
+        >
+          <StepsRenderer steps={message.structuredData.steps} />
+          {message.isStreaming && (
+            <span className="app-chat__message-cursor" aria-hidden="true"></span>
+          )}
+          {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
+        </div>
+      );
+
+      // Pass postMetadataText for structured steps as well
+      const postMetadataText = message.postMetadataText || '';
+
+      // Wrap with form plugin (always enabled for metadata detection)
+      return (
+        <FormMessagePlugin
+          key={message.id}
+          message={message}
+          postMetadataText={postMetadataText}
+          renderedPostContent={
+            postMetadataText ? <MarkdownRenderer content={postMetadataText} /> : undefined
+          }
+          onConversationTitleDetected={handleConversationTitleDetected}
+          onFormResponse={async (responseText) => {
+            // Send form response directly to API as a user message
+            // Don't display in input box, just send it
+            if (onSendMessage && responseText.trim()) {
+              try {
+                await onSendMessage(responseText);
+              } catch (error) {
+                console.error('Failed to send form response:', error);
+              }
+            }
+          }}
+          onMetadataSubmit={(messageId) => {
+            onMetadataSubmit?.(messageId);
+          }}
+          projectId={projectId}
+          chatSessionId={chatSessionId}
+          onAppendPPTArtifact={onAppendPPTArtifact}
+          onGeneratePPTFailed={() =>
+            setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+          }
+          onAddUserMessageOnly={onAddUserMessageOnly}
+          onActivateGeneratePPTLock={(msgId) =>
+            setActiveToolLock({ messageId: msgId, toolName: 'generate_ppt' })
+          }
+          onReleaseToolLock={() => setActiveToolLock(null)}
+        >
+          {stepsContent}
+        </FormMessagePlugin>
+      );
+    }
+
+    // 🔥 NEW ARCHITECTURE: Render parts sequentially (preserves stream order)
+    // Forms are already registered via metadata-detected events in useSession
+    if (message.parts && message.parts.length > 0) {
+      // Get all forms for this message from LLMFormContext (formState is from top-level hook)
+      const messageForms = formState.forms.filter((f) => f.messageId === message.id);
+      const visibleMessageForms = messageForms.filter((f) => !isMetadataSingleHiddenOnly(f));
+      const hasMetadataForms = visibleMessageForms.length > 0 && !message.isStreaming;
+
+      const messageContent = (
+        <div
+          key={message.id}
+          className={`app-chat__message app-chat__message--${message.role} ${
+            message.isStreaming ? 'app-chat__message--streaming' : ''
+          }`}
+        >
+          {/* Fallback: render message.content first if first part is metadata (text was lost) */}
+          {message.content &&
+            message.content.trim().length > 0 &&
+            message.parts[0]?.type === 'metadata' && (
+              <div className="app-chat__message-content">
+                <MarkdownRenderer content={message.content} />
+              </div>
+            )}
+          {/* Render parts in stream order (text first, metadata below) */}
+          {message.parts.map((part, index) => {
+            const key =
+              part.type === 'metadata'
+                ? `meta-${message.id}-${part.value.instanceId || index}`
+                : `text-${message.id}-${index}`;
+
+            if (part.type === 'text') {
+              return (
+                <div key={key} className="app-chat__message-content">
+                  <MarkdownRenderer content={part.value || '\u00A0'} />
+                </div>
+              );
+            }
+
+            if (part.type === 'metadata') {
+              // ConversationTitle-only (single HIDDEN field): do not render any form block in chat — title is synced via session effect
+              if (isMetadataSingleHiddenOnly(part.value)) {
+                return null;
+              }
+              const instanceId = part.value.instanceId || `form_${message.id}_${index}`;
+              const formId = `form-${message.id}-${instanceId}`;
+
+              return (
+                <div key={key} className="app-chat__message-form">
+                  <DynamicFormRenderer
+                    formId={formId}
+                    messageId={message.id}
+                    onFormSubmit={async (responseText) => {
+                      if (onSendMessage && responseText.trim()) {
+                        try {
+                          await onSendMessage(responseText);
+                        } catch (error) {
+                          console.error('Failed to send form response:', error);
+                        }
+                      }
+                    }}
+                    onAddUserMessageOnly={onAddUserMessageOnly}
+                    onConversationTitleDetected={handleConversationTitleDetected}
+                    projectId={projectId}
+                    chatSessionId={chatSessionId}
+                    onAppendPPTArtifact={onAppendPPTArtifact}
+                    onGeneratePPTFailed={() =>
+                      setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+                    }
+                    onActivateGeneratePPTLock={(msgId: string) =>
+                      setActiveToolLock({ messageId: msgId, toolName: 'generate_ppt' })
+                    }
+                    onReleaseToolLock={() => setActiveToolLock(null)}
+                  />
+                </div>
+              );
+            }
+
+            return null;
+          })}
+
+          {/* Render global CTA button after all metadata parts */}
+          {hasMetadataForms && (
+            <div key={`global-cta-${message.id}`} className="app-chat__message-form-wrapper">
+              <GlobalMetadataSubmit
+                allForms={visibleMessageForms}
+                onFormSubmit={async (responseText) => {
+                  if (onSendMessage && responseText.trim()) {
+                    try {
+                      await onSendMessage(responseText);
+                      // Mark metadata as submitted
+                      if (onMetadataSubmit) {
+                        onMetadataSubmit(message.id);
+                      }
+                    } catch (error) {
+                      console.error('Failed to send form response:', error);
+                    }
+                  }
+                }}
+              />
+            </div>
+          )}
+
+          {message.isStreaming && (
+            <span className="app-chat__message-cursor" aria-hidden="true"></span>
+          )}
+          {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
+        </div>
+      );
+
+      return messageContent;
+    }
+
+    // FALLBACK: Old architecture (backward compatibility)
+    // Render pre-metadata text, form, and post-metadata text in correct order
+    const preMetadataText = message.preMetadataText || '';
+    const postMetadataText = message.postMetadataText || '';
+    const hasMetadata = !!(preMetadataText || postMetadataText);
+
+    // Fallback to content if pre/post metadata not available (backward compatibility)
+    const contentToFormat = message.content || '';
+
+    const messageContent = (
+      <div
+        className={`app-chat__message app-chat__message--${message.role} ${
+          message.isStreaming ? 'app-chat__message--streaming' : ''
+        }`}
+      >
+        {/* Text before metadata - render with markdown support */}
+        {hasMetadata && preMetadataText && (
+          <div className="app-chat__message-content">
+            <MarkdownRenderer content={preMetadataText || '\u00A0'} />
+          </div>
+        )}
+
+        {/* Show content if no metadata separation (backward compatibility) - render with markdown support */}
+        {!hasMetadata && (
+          <div className="app-chat__message-content">
+            <MarkdownRenderer content={contentToFormat || '\u00A0'} />
+          </div>
+        )}
+
+        {message.isStreaming && (
+          <span className="app-chat__message-cursor" aria-hidden="true"></span>
+        )}
+        {showReactionsOnAssistantBubble(message) && renderAssistantReactionBar(message)}
+      </div>
+    );
+
+    // Wrap with form plugin (always enabled for metadata detection)
+    // Pass post-metadata text separately so it renders after forms
+    return (
+      <FormMessagePlugin
+        key={message.id}
+        message={message}
+        postMetadataText={hasMetadata ? postMetadataText : undefined}
+        renderedPostContent={
+          hasMetadata && postMetadataText ? (
+            <MarkdownRenderer content={postMetadataText} />
+          ) : undefined
+        }
+        onConversationTitleDetected={handleConversationTitleDetected}
+        onFormResponse={async (responseText) => {
+          // Send form response directly to API as a user message
+          // Don't display in input box, just send it
+          if (onSendMessage && responseText.trim()) {
+            try {
+              await onSendMessage(responseText);
+            } catch (error) {
+              console.error('Failed to send form response:', error);
+            }
+          }
+        }}
+        onMetadataSubmit={(messageId) => {
+          onMetadataSubmit?.(messageId);
+        }}
+        projectId={projectId}
+        chatSessionId={chatSessionId}
+        onAppendPPTArtifact={onAppendPPTArtifact}
+        onGeneratePPTFailed={() =>
+          setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+        }
+        onAddUserMessageOnly={onAddUserMessageOnly}
+        onActivateGeneratePPTLock={(msgId) =>
+          setActiveToolLock({ messageId: msgId, toolName: 'generate_ppt' })
+        }
+        onReleaseToolLock={() => setActiveToolLock(null)}
+      >
+        {messageContent}
+      </FormMessagePlugin>
+    );
+  };
+
+  const customEventMessages = useMemo(() => {
+    if (!chatSessionId) return [];
+    return customEventMessagesByChat[chatSessionId] ?? [];
+  }, [customEventMessagesByChat, chatSessionId]);
+
+  // Memoize the combined and sorted list of messages
+  const allMessages = useMemo(() => {
+    const standardMsgs = messages.map((m) => ({
+      type: 'standard' as const,
+      data: m,
+      ts:
+        m.timestamp instanceof Date ? m.timestamp.getTime() : new Date(m.timestamp || 0).getTime(),
+    }));
+    const customMsgs = customEventMessages.map((m) => ({
+      type: 'custom' as const,
+      data: m,
+      ts: m.timestamp,
+    }));
+    return [...standardMsgs, ...customMsgs].sort((a, b) => a.ts - b.ts);
+  }, [messages, customEventMessages]);
+
+  // Get header title
+  const headerTitle = 'Chat';
+
+  return (
+    <aside className="app-chat">
+      {/* Chat header */}
+      <div className="app-chat__header">
+        <div className="app-chat__header-left">
+          <span className="app-chat__header-title">{headerTitle}</span>
+        </div>
+        <div className="app-chat__header-actions">
+          <button
+            type="button"
+            className="app-chat__header-icon-btn"
+            aria-label="Refresh chat"
+            onClick={handleRefreshChat}
+          >
+            <img src={refreshIcon} alt="" width="18" height="18" />
+          </button>
+          <button
+            type="button"
+            className="app-chat__header-icon-btn"
+            aria-label="More options"
+            onClick={() => {}}
+          >
+            <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
+          </button>
+        </div>
+      </div>
+
+      {/* Message area */}
+      <div className="app-chat__messages" ref={messagesContainerRef}>
+        {isLoading && messages.length === 0 ? (
+          <div className="app-chat__messages-loading">
+            <EllipseLoader size={102} speed={2} />
+          </div>
+        ) : allMessages.length > 0 ? (
+          <>
+            {allMessages.map((item) =>
+              item.type === 'standard' ? (
+                renderMessage(item.data)
+              ) : (
+                <div
+                  key={item.data.id}
+                  className="app-chat__message app-chat__message--user app-chat__message--user-left"
+                  role="article"
+                >
+                  <p className="app-chat__message-text">{item.data.content}</p>
+                </div>
+              )
+            )}
+            {/* Thinking loader - shown when streaming or when tools (e.g. Generate PPT) are running */}
+            {(activeStreamsProp > 0 || isThinkingFromTools) && (
+              <div
+                className="app-chat__thinking-loader"
+                aria-live="polite"
+                aria-label="Assistant is thinking"
+              >
+                <div className="app-chat__thinking-loader__spinner-wrapper">
+                  <img
+                    src={loaderIcon}
+                    alt="Loading"
+                    className="app-chat__thinking-loader__spinner-icon"
+                  />
+                </div>
+                <span className="app-chat__thinking-loader__text">Thinking...</span>
+              </div>
+            )}
+            {/* Scroll anchor for auto-scroll */}
+            <div ref={messagesEndRef} />
+          </>
+        ) : showEmptyStateMessage ? (
+          <div className="app-chat__message app-chat__message--assistant">
+            <p className="app-chat__message-text">
+              I see you're currently working with the Citibank account. Would you like help
+              identifying the next best strategic move for this client?
+            </p>
+          </div>
+        ) : null}
+      </div>
+
+      {/* Input area */}
+      <div className="app-chat__input-wrapper">
+        <div
+          className={`chatTextareaContainer ${
+            isToolLockActive ? 'chatTextareaContainer--locked' : ''
+          }`}
+        >
+          <input
+            ref={fileInputRef}
+            id="chatFileUpload"
+            type="file"
+            multiple
+            hidden
+            className="app-chat__file-input"
+            onChange={handleFileSelect}
+            accept="*/*"
+            aria-label="File upload"
+            disabled={isLoading || isStreaming || isToolLockActive}
+          />
+          {selectedFiles.length > 0 && (
+            <div className="filePreviewContainer">
+              {selectedFiles.map((file, i) => (
+                <div className="filePreviewCard" key={`${file.name}-${i}`}>
+                  <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
+                  <div>
+                    <div className="fileName">{file.name}</div>
+                    <div className="fileType">{file.type || 'File'}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="filePreviewCard__remove"
+                    onClick={() => handleRemoveFile(i)}
+                    aria-label={`Remove ${file.name}`}
+                    disabled={isLoading || isStreaming || isToolLockActive}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+          <textarea
+            ref={textareaRef}
+            className="chatTextarea"
+            placeholder="Type here"
+            value={inputText}
+            onChange={(e) => {
+              const nextValue = e.target.value;
+              setInputText(nextValue);
+              if (chatSessionId) {
+                setChatInputDraft(chatSessionId, nextValue);
+              }
+            }}
+            onKeyDown={handleInputKeyDown}
+            disabled={isLoading || isStreaming || isToolLockActive}
+            rows={1}
+          />
+          <div className="chatUtilityRow">
+            <div className="leftUtilities">
+              <Dropdown
+                options={AGENT_OPTIONS}
+                value={selectedAgent}
+                onChange={(value) => setSelectedAgent(value)}
+                disabled={isLoading || isStreaming || isToolLockActive}
+                size="sm"
+                dropdownDirection="auto"
+                className="w-auto"
+              />
+              <BrainModelMenu
+                value={selectedModel}
+                onChange={setSelectedModel}
+                intelligentDigitalBrain={intelligentDigitalBrain}
+                onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
+                reinventionBrain={reinventionBrain}
+                onReinventionBrainChange={setReinventionBrain}
+                disabled={isLoading || isStreaming || isToolLockActive}
+                className="w-auto"
+                dropdownDirection="auto"
+              />
+            </div>
+            <div className="chatUtilityRow__spacer" aria-hidden="true" />
+            <div className="rightUtilities">
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Attach file"
+                onClick={handleFileUploadClick}
+                disabled={isLoading || isStreaming || isToolLockActive}
+              >
+                <img src={plusIcon} alt="" width="18" height="18" />
+              </button>
+              <button
+                type="button"
+                className="bubbleIcon"
+                aria-label="Voice input"
+                disabled={isLoading || isStreaming || isToolLockActive}
+              >
+                <img src={microphoneIcon} alt="" width="18" height="18" />
+              </button>
+              <button
+                type="button"
+                className={`bubbleIcon sendBubble sendBtn ${canSend ? 'active' : ''}`}
+                aria-label="Send"
+                onClick={handleSend}
+                disabled={isLoading || isStreaming || isToolLockActive || !canSend}
+              >
+                <img src={sendIcon} alt="" width="10" height="14" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      {pptErrorToast && (
+        <Toast
+          title={pptErrorToast.title}
+          message={pptErrorToast.message}
+          variant="error"
+          onClose={() => setPptErrorToast(null)}
+        />
+      )}
+      {toolLockToast && (
+        <Toast
+          title={toolLockToast.title}
+          message={toolLockToast.message}
+          variant="info"
+          onClose={() => setToolLockToast(null)}
+        />
+      )}
+    </aside>
+  );
+};
+
+// Outer component that provides LLMFormProvider context
+const ChatPanel: React.FC<ChatPanelProps> = (props) => {
+  return (
+    <LLMFormProvider>
+      <ChatPanelContent {...props} />
+    </LLMFormProvider>
+  );
+};
+
+export default ChatPanel;

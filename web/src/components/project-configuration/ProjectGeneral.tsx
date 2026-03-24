@@ -1,0 +1,254 @@
+import type { FC } from 'react';
+import React, { useRef } from 'react';
+
+import calendarIcon from '../../icons/calendar.svg';
+import { fromNativeDate, toNativeDate, validateProject } from '../../utils/validation';
+
+export interface ProjectGeneralErrors {
+  projectName?: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+}
+
+export interface ProjectGeneralValidationInput {
+  projectName: string;
+  description: string;
+  startDate: string;
+  endDate: string;
+}
+
+/**
+ * Centralized validation for the Project "General" tab.
+ *
+ * Notes:
+ * - A UI-level case-insensitive duplicate check is performed against `existingProjectNames`
+ *   (via `validateProject`) to give the user early feedback. True tenant-wide uniqueness still
+ *   requires a backend lookup; that is enforced server-side on creation.
+ * - Project "Draft" state is expected to be applied by the backend on creation.
+ */
+export function validateProjectGeneral(
+  input: ProjectGeneralValidationInput,
+  existingProjectNames: string[] = []
+): ProjectGeneralErrors {
+  // Description is intentionally not mandatory on save (do not validate here).
+  const errors = validateProject(
+    input.projectName,
+    input.startDate,
+    input.endDate,
+    existingProjectNames
+  );
+
+  // Important: only include keys with actual error messages.
+  // ProjectConfigurationTabs currently checks Object.keys(errors).length to decide if validation failed.
+  const mapped: ProjectGeneralErrors = {};
+  if (errors.projectName) mapped.projectName = errors.projectName;
+  if (errors.startDate) mapped.startDate = errors.startDate;
+  if (errors.endDate) mapped.endDate = errors.endDate;
+  return mapped;
+}
+
+interface ProjectGeneralProps {
+  projectName?: string;
+  description?: string;
+  startDate?: string;
+  endDate?: string;
+  errors?: ProjectGeneralErrors;
+  onProjectNameChange?: (name: string) => void;
+  onDescriptionChange?: (description: string) => void;
+  onStartDateChange?: (date: string) => void;
+  onEndDateChange?: (date: string) => void;
+}
+
+const ProjectGeneral: FC<ProjectGeneralProps> = ({
+  projectName = '',
+  description = '',
+  startDate = '',
+  endDate = '',
+  errors = {},
+  onProjectNameChange,
+  onDescriptionChange,
+  onStartDateChange,
+  onEndDateChange,
+}) => {
+  const startDateInputRef = useRef<HTMLInputElement>(null);
+  const endDateInputRef = useRef<HTMLInputElement>(null);
+
+  const openStartDatePicker = () => startDateInputRef.current?.showPicker?.();
+  const openEndDatePicker = () => endDateInputRef.current?.showPicker?.();
+
+  const onDateFieldKeyDown = (e: React.KeyboardEvent, open: () => void) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      open();
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Project Name */}
+      <div className="flex flex-col">
+        <label
+          htmlFor="project-name"
+          className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
+        >
+          Project Name
+          <span
+            title="Required to save project"
+            aria-hidden
+            className="text-[color:var(--color-text-primary)]"
+          >
+            *
+          </span>
+          <span className="sr-only"> (required)</span>
+        </label>
+        <input
+          id="project-name"
+          type="text"
+          value={projectName}
+          onChange={(e) => onProjectNameChange?.(e.target.value)}
+          placeholder="Enter project name"
+          required
+          aria-required="true"
+          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
+            errors.projectName
+              ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+              : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+          }`}
+        />
+        {errors.projectName && (
+          <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+            {errors.projectName}
+          </span>
+        )}
+      </div>
+
+      {/* Description */}
+      <div className="flex flex-col">
+        <label
+          htmlFor="project-description"
+          className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
+        >
+          Description
+          <span className="sr-only"> (required)</span>
+        </label>
+        <textarea
+          id="project-description"
+          value={description}
+          onChange={(e) => onDescriptionChange?.(e.target.value)}
+          placeholder="Enter project description"
+          rows={3}
+          required
+          aria-required="true"
+          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
+            errors.description
+              ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+              : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+          }`}
+        />
+        {errors.description && (
+          <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+            {errors.description}
+          </span>
+        )}
+      </div>
+
+      {/* Date Section */}
+      <div className="flex gap-4">
+        {/* Start Date */}
+        <div className="flex flex-col flex-1">
+          <label
+            htmlFor="start-date"
+            className="text-xs text-[color:var(--color-text-secondary)] mb-1"
+          >
+            Start date
+          </label>
+          <div className="relative">
+            <input
+              ref={startDateInputRef}
+              type="date"
+              aria-hidden
+              tabIndex={-1}
+              className="absolute opacity-0 w-0 h-0 pointer-events-none"
+              value={toNativeDate(startDate)}
+              onChange={(e) => onStartDateChange?.(fromNativeDate(e.target.value))}
+            />
+            <input
+              id="start-date"
+              type="text"
+              value={startDate}
+              readOnly
+              placeholder="DD/MM/YYYY"
+              onClick={openStartDatePicker}
+              onKeyDown={(e) => onDateFieldKeyDown(e, openStartDatePicker)}
+              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
+                errors.startDate
+                  ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+                  : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+              }`}
+            />
+            <img
+              src={calendarIcon}
+              alt=""
+              aria-hidden
+              className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
+            />
+          </div>
+          {errors.startDate && (
+            <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+              {errors.startDate}
+            </span>
+          )}
+        </div>
+
+        {/* End Date */}
+        <div className="flex flex-col flex-1">
+          <label
+            htmlFor="end-date"
+            className="text-xs text-[color:var(--color-text-secondary)] mb-1"
+          >
+            End date
+          </label>
+          <div className="relative">
+            <input
+              ref={endDateInputRef}
+              type="date"
+              aria-hidden
+              tabIndex={-1}
+              className="absolute opacity-0 w-0 h-0 pointer-events-none"
+              value={toNativeDate(endDate)}
+              onChange={(e) => onEndDateChange?.(fromNativeDate(e.target.value))}
+            />
+            <input
+              id="end-date"
+              type="text"
+              value={endDate}
+              readOnly
+              placeholder="DD/MM/YYYY"
+              onClick={openEndDatePicker}
+              onKeyDown={(e) => onDateFieldKeyDown(e, openEndDatePicker)}
+              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
+                errors.endDate
+                  ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+                  : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+              }`}
+            />
+            <img
+              src={calendarIcon}
+              alt=""
+              aria-hidden
+              className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 pointer-events-none"
+            />
+          </div>
+          {errors.endDate && (
+            <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+              {errors.endDate}
+            </span>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ProjectGeneral;

@@ -1,0 +1,422 @@
+/**
+ * Mock Form Client Styles
+ * Uses color and spacing tokens from library/styles/tokens.scss.
+ */
+
+.mock-form-client {
+  background: var(--color-bg-default);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-xl);
+  padding: var(--spacing-md);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  width: 100%;
+  max-width: 100%;
+  flex: 1;
+  box-sizing: border-box;
+  margin: 16px 0px 16px 0px;
+}
+
+.mock-form-client__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spacing-sm);
+}
+
+.mock-form-client__label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  line-height: 1.4;
+  letter-spacing: -0.12px;
+  font-family: var(--font-family-primary);
+}
+
+.mock-form-client__input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-body-md);
+  font-weight: var(--font-weight-body-md);
+  color: var(--color-text-primary);
+  line-height: var(--font-line-height-body-md);
+  font-family: var(--font-family-primary);
+  background: var(--color-bg-default);
+  box-sizing: border-box;
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  }
+
+  &--error {
+    border-color: var(--color-error, #dc2626);
+
+    &:focus {
+      border-color: var(--color-error, #dc2626);
+    }
+  }
+
+  &::placeholder {
+    color: var(--color-text-tertiary);
+  }
+}
+
+.mock-form-client__fieldset {
+  border: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mock-form-client__legend {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-text-primary);
+  line-height: 1.4;
+  letter-spacing: -0.12px;
+  font-family: var(--font-family-primary);
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.mock-form-client__checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mock-form-client__checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.mock-form-client__checkbox {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+  flex-shrink: 0;
+  margin: 0;
+}
+
+.mock-form-client__checkbox-text {
+  font-size: var(--font-size-body-md);
+  font-weight: var(--font-weight-body-md);
+  color: var(--color-text-primary);
+  line-height: var(--font-line-height-body-md);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary);
+}
+
+.mock-form-client__textarea {
+  width: 100%;
+  min-height: 80px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-size-body-md);
+  font-weight: var(--font-weight-body-md);
+  color: var(--color-text-primary);
+  line-height: var(--font-line-height-body-md);
+  font-family: var(--font-family-primary);
+  background: var(--color-bg-default);
+  box-sizing: border-box;
+  resize: vertical;
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-primary) 20%, transparent);
+  }
+
+  &--error {
+    border-color: var(--color-error, #dc2626);
+
+    &:focus {
+      border-color: var(--color-error, #dc2626);
+    }
+  }
+
+  &:focus {
+    outline: none;
+    border-color: var(--color-primary, #1976d2);
+    box-shadow: 0 0 0 2px rgba(25, 118, 210, 0.1);
+  }
+
+  &::placeholder {
+    color: var(--color-text-tertiary);
+  }
+}
+
+.mock-form-client__cta {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-primary);
+  cursor: pointer;
+  user-select: none;
+  margin-top: 16px;
+  align-self: flex-start;
+  font-family: var(--font-family-primary);
+  line-height: 1.4;
+  letter-spacing: -0.12px;
+  // Button reset styles
+  border: none;
+  background: transparent;
+  padding: 0;
+  text-align: left;
+
+  &:hover {
+    text-decoration: underline;
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+// Field error message
+.mock-form-client__field-error {
+  font-size: var(--font-size-body-sm, 0.75rem);
+  color: var(--color-error, #dc2626);
+  margin-top: 4px;
+  line-height: 1.4;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+// Validation summary message
+.mock-form-client__validation-summary {
+  font-size: var(--font-size-body-sm, 0.75rem);
+  color: var(--color-error, #dc2626);
+  margin-bottom: var(--spacing-sm, 0.5rem);
+  padding: var(--spacing-xs, 0.25rem) 0;
+  line-height: 1.4;
+  font-family: var(--font-family-primary, sans-serif);
+  font-weight: var(--font-weight-body-md, 400);
+}
+
+// Label-only field for unsupported types
+// Renders only the label without any input component
+.mock-form-client__field-label-only {
+  margin: var(--spacing-sm, 0.5rem) 0;
+  font-weight: var(--font-weight-h3, 500);
+  color: var(--color-text-primary, #1d163d);
+}
+
+// Custom upload card styles for FILE_UPLOAD fields
+.upload-card {
+  border: 1px dashed #d0d5dd;
+  border-radius: 12px;
+  padding: 16px;
+  background: #f9fafb;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+
+  &:hover {
+    border-color: #98a2b3;
+    background: #f3f4f6;
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary, #1976d2);
+    outline-offset: 2px;
+  }
+
+  &--error {
+    border-color: var(--color-error, #dc2626);
+
+    &:hover {
+      border-color: var(--color-error, #dc2626);
+    }
+  }
+}
+
+.upload-icon {
+  font-size: 20px;
+  margin-bottom: 6px;
+}
+
+.upload-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text-primary, #000);
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.upload-subtext {
+  font-size: 13px;
+  color: #667085;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.upload-formats {
+  font-size: 12px;
+  color: #98a2b3;
+  margin-top: 4px;
+  font-family: var(--font-family-primary, sans-serif);
+}
+
+.upload-files {
+  margin-top: 10px;
+  width: 100%;
+}
+
+.upload-file-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 10px;
+  background: #f2f4f7;
+  border-radius: 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  font-family: var(--font-family-primary, sans-serif);
+  color: var(--color-text-primary, #000);
+
+  span {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.upload-file-remove {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-size: 16px;
+  color: #667085;
+  padding: 0;
+  margin-left: 8px;
+  width: 20px;
+  height: 20px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: all 0.2s ease;
+
+  &:hover {
+    background: #e5e7eb;
+    color: #dc2626;
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary, #1976d2);
+    outline-offset: 2px;
+  }
+}
+
+// BUTTON_GROUP: selectable pill buttons
+.mock-form-client__button-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.mock-form-client__pill {
+  background: #f2f2f7;
+  border-radius: 14px;
+  border: 1px solid transparent;
+  padding: 14px 16px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.mock-form-client__pill:hover {
+  background: #ececf3;
+  .mock-form-client__pill-title {
+    font-weight: 500;
+    font-size: 14px;
+    border-radius: 8px;
+    color: #74777a;
+  }
+}
+
+.mock-form-client__pill--active {
+  background: #1b1740;
+  color: #ffffff;
+  .mock-form-client__pill-title {
+    font-weight: 500;
+    font-size: 14px;
+    border-radius: 8px;
+    color: #ffffff;
+  }
+}
+
+.mock-form-client__pill-title {
+  font-weight: 500;
+  font-size: 14px;
+  border-radius: 8px;
+  color: #74777a;
+}
+
+/* BUTTON GROUP WRAPPER */
+.button-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 10px;
+}
+
+/* DEFAULT CARD */
+.button-group__option {
+  background: #f2f3f5;
+  border: none;
+  border-radius: 10px;
+  padding: 14px 16px;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+/* HOVER */
+.button-group__option:hover {
+  background: #e7e9ee;
+}
+
+/* SELECTED */
+.button-group__option.active {
+  background: #1e1a44;
+  color: #ffffff;
+}
+
+/* TITLE */
+.button-group__title {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+/* DESCRIPTION */
+.button-group__desc {
+  font-size: 12px;
+  opacity: 0.8;
+  margin-top: 4px;
+}
+
+.metadata-hidden-tile__text {
+  line-height: 1.3;
+}

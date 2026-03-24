@@ -1,0 +1,25 @@
+{
+  "name": "reinvention-ai-canvas",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Canvas product repo (web, shared library, VS Code host, backend)",
+  "packageManager": "pnpm@9.15.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @reinvention-ai/canvas-web dev",
+    "build": "pnpm run build:core && pnpm run build:web",
+    "build:core": "pnpm --filter @reinvention-ai/canvas-core build",
+    "build:web": "pnpm --filter @reinvention-ai/canvas-web build",
+    "build:vscode": "pnpm --filter @reinvention-ai/canvas-vscode build",
+    "lint": "eslint web/src web/tests web/library vscode-fork/src",
+    "test": "pnpm -r run test",
+    "typecheck": "pnpm -r run typecheck"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.16.0",
+    "eslint": "^9.16.0",
+    "typescript-eslint": "^8.18.0"
+  }
+}
