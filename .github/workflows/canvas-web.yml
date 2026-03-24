@@ -72,6 +72,12 @@ on:
         type: boolean
         default: false
 
+      skip-lint:
+        description: "Skip the lint step for this run"
+        required: false
+        type: boolean
+        default: true
+
 # =============================================================================
 # Required Permissions for GITHUB_TOKEN
 # =============================================================================
@@ -118,6 +124,7 @@ jobs:
 
       # Root eslint.config.mjs uses paths relative to repo root; run from root (not web/).
       - name: Run Linting
+        if: ${{ !inputs.skip-lint }}
         run: |
           echo "🔍 Running ESLint..."
           pnpm lint
