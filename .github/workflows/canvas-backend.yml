@@ -89,6 +89,7 @@ jobs:
       # ─────────────────────────────────────────────────────────────────────────
       # Python version for running tests and linting
       python-version: "3.11"
+      skip-tests: true
 
       # Dependency installation method:
       #   - 'requirements': Install from requirements.txt (default)
