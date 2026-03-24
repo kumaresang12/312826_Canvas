@@ -25,8 +25,9 @@ name: Canvas Web Build and Deploy
 
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
-  # push:
-  #   branches:
+   push:
+     branches:
+       - feat/RIAI-001-filtered-files-from-mono-repo
   #     - main
   #     - dev
   #   paths:
