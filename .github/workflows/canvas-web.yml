@@ -160,8 +160,10 @@ jobs:
         with:
           git-ref: ${{ github.ref }}
           pr-number: ${{ github.event.pull_request.number }}
-          manual-environment: ${{ inputs.environment }}
-          manual-deploy: ${{ inputs.deploy }}
+          manual-environment: devops11
+          manual-deploy: false
+          #manual-environment: ${{ inputs.environment }}
+          #manual-deploy: ${{ inputs.deploy }}
 
   # ============================================
   # JOB 3: BUILD AND PUSH TO ECR
