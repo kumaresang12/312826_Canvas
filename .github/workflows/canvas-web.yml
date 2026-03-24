@@ -25,9 +25,9 @@ name: Canvas Web Build and Deploy
 
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
-  push:
-    branches:
-      - feat/RIAI-001-filtered-files-from-mono-repo
+  # push:
+  #   branches:
+  #     - feat/RIAI-001-filtered-files-from-mono-repo
   #     - main
   #     - dev
   #   paths:
@@ -57,6 +57,7 @@ on:
           - devops11
           - devops15
           - dev01
+          - demo01
         default: "devops11"
 
       deploy:
@@ -160,10 +161,10 @@ jobs:
         with:
           git-ref: ${{ github.ref }}
           pr-number: ${{ github.event.pull_request.number }}
-          manual-environment: devops11
-          manual-deploy: false
-          #manual-environment: ${{ inputs.environment }}
-          #manual-deploy: ${{ inputs.deploy }}
+          # manual-environment: devops11
+          # manual-deploy: false
+          manual-environment: ${{ inputs.environment }}
+          manual-deploy: ${{ inputs.deploy }}
 
   # ============================================
   # JOB 3: BUILD AND PUSH TO ECR
