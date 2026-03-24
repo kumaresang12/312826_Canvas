@@ -124,7 +124,7 @@ jobs:
 
       # Root eslint.config.mjs uses paths relative to repo root; run from root (not web/).
       - name: Run Linting
-        if: ${{ !inputs.skip-lint }}
+        if: ${{ !inputs['skip-lint'] }}
         run: |
           echo "🔍 Running ESLint..."
           pnpm lint
