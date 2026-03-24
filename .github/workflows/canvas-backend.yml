@@ -2,9 +2,9 @@ name: Canvas Backend Build and Deploy (Placeholder)
 
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
-   push:
-     branches:
-       - feat/RIAI-001-filtered-files-from-mono-repo
+  push:
+    branches:
+      - feat/RIAI-001-filtered-files-from-mono-repo
   #     - main
   #     - dev
   #   paths:
@@ -25,23 +25,23 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Target environment for deployment'
+        description: "Target environment for deployment"
         required: true
         type: choice
         options:
           - devops11
           - devops15
           - dev01
-        default: 'devops11'
+        default: "devops11"
 
       deploy:
-        description: 'Deploy to Kubernetes after build'
+        description: "Deploy to Kubernetes after build"
         required: false
         type: boolean
         default: false
 
       dry-run:
-        description: 'Dry-run deployment (preview only)'
+        description: "Dry-run deployment (preview only)"
         required: false
         type: boolean
         default: false
@@ -87,7 +87,7 @@ jobs:
       # TEST & LINT CONFIGURATION
       # ─────────────────────────────────────────────────────────────────────────
       # Python version for running tests and linting
-      python-version: '3.11'
+      python-version: "3.11"
 
       # Dependency installation method:
       #   - 'requirements': Install from requirements.txt (default)
@@ -102,24 +102,24 @@ jobs:
 
       # Directories to lint with flake8/black/isort (space-separated)
       # This project uses 'src' for source code and 'tests' for test files
-      lint-paths: 'src tests'
+      lint-paths: "src tests"
 
       # Minimum code coverage percentage required for the build to pass
       # Tests will fail if coverage drops below this threshold
-      coverage-threshold: '0'
+      coverage-threshold: "0"
 
       # ─────────────────────────────────────────────────────────────────────────
       # ECR / DOCKER BUILD CONFIGURATION
       # ─────────────────────────────────────────────────────────────────────────
       # ECR repository name (without the full URI), containing namespace if applicable
       # The full URI is constructed as: <account>.dkr.ecr.<region>.amazonaws.com/<namespace><repo>
-      ecr-repository: 'reinvention-ai/canvas-backend'
+      ecr-repository: "reinvention-ai/canvas-backend"
 
       # Path to the Dockerfile relative to the repository root
       dockerfile: Dockerfile
 
       # Docker build context directory (. = repository root)
-      docker-context: '.'
+      docker-context: "."
 
       # Primary image tag - using git commit SHA for traceability
       # This ensures every build has a unique, immutable tag
@@ -136,7 +136,7 @@ jobs:
 
       # Kubernetes namespace where the application will be deployed
       # The namespace could already exist in the cluster, if not include a manifest to create it in the k8s-manifests-path
-      k8s-namespace: 'canvas'
+      k8s-namespace: "canvas"
 
       # Path to Kubernetes manifests (relative to repository root)
       # Contains deployment.yaml, service.yaml, ingress.yaml, etc.

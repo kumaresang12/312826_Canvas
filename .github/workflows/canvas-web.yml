@@ -25,9 +25,9 @@ name: Canvas Web Build and Deploy
 
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
-   push:
-     branches:
-       - feat/RIAI-001-filtered-files-from-mono-repo
+  push:
+    branches:
+      - feat/RIAI-001-filtered-files-from-mono-repo
   #     - main
   #     - dev
   #   paths:
@@ -50,23 +50,23 @@ on:
   workflow_dispatch:
     inputs:
       environment:
-        description: 'Target environment for deployment'
+        description: "Target environment for deployment"
         required: true
         type: choice
         options:
           - devops11
           - devops15
           - dev01
-        default: 'devops11'
+        default: "devops11"
 
       deploy:
-        description: 'Deploy to Kubernetes after build'
+        description: "Deploy to Kubernetes after build"
         required: false
         type: boolean
         default: false
 
       dry-run:
-        description: 'Dry-run deployment (preview only)'
+        description: "Dry-run deployment (preview only)"
         required: false
         type: boolean
         default: false
@@ -80,10 +80,10 @@ permissions:
   actions: read
 
 env:
-  NODE_VERSION: '22'
-  ECR_REPOSITORY: 'reinvention-ai/canvas-web'
-  K8S_NAMESPACE_TARGET: 'canvas'
-  WORKING_DIRECTORY: 'web'
+  NODE_VERSION: "22"
+  ECR_REPOSITORY: "reinvention-ai/canvas-web"
+  K8S_NAMESPACE_TARGET: "canvas"
+  WORKING_DIRECTORY: "web"
 
 jobs:
   # ============================================
@@ -106,7 +106,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'pnpm'
+          cache: "pnpm"
 
       # Use frozen lockfile when pnpm-lock.yaml is committed; otherwise CI still resolves deps.
       - name: Install Dependencies
@@ -253,7 +253,7 @@ jobs:
         with:
           environment: ${{ needs.determine-environment.outputs.environment }}
           aws-region: ${{ vars.AWS_REGION }}
-          whitelist-runner-ip: 'true'
+          whitelist-runner-ip: "true"
 
       # ----------------------------------------
       # SSM Parameter Substitution
@@ -270,8 +270,8 @@ jobs:
             VITE_KEYCLOAK_CLIENT_ID=/riai/canvas/keycloak/client_id
             VITE_USE_PKCE=/riai/canvas/pkce_enabled
             VITE_KEYCLOAK_IDENTITY_PROVIDER=/riai/canvas/oidc_provider
-          fail-on-missing: 'false'
-          mask-values: 'false'
+          fail-on-missing: "false"
+          mask-values: "false"
 
       - name: Substitute SSM values in manifests
         shell: bash
@@ -360,7 +360,7 @@ jobs:
           image: ${{ needs.build.outputs.image-uri }}
           image-placeholder: reinvention-ai/canvas-web
           deployment-name: canvas-web
-          use-kustomize: 'true'
+          use-kustomize: "true"
           dry-run: ${{ inputs.dry-run || 'false' }}
 
       - name: Remove Runner IP from EKS whitelist
@@ -399,14 +399,14 @@ jobs:
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@0.28.0
         with:
-          scan-type: 'fs'
+          scan-type: "fs"
           scan-ref: ${{ env.WORKING_DIRECTORY }}
-          format: 'sarif'
-          output: 'trivy-results.sarif'
-          severity: 'CRITICAL,HIGH'
+          format: "sarif"
+          output: "trivy-results.sarif"
+          severity: "CRITICAL,HIGH"
 
       - name: Upload Trivy scan results
         uses: github/codeql-action/upload-sarif@v3
         if: always()
         with:
-          sarif_file: 'trivy-results.sarif'
+          sarif_file: "trivy-results.sarif"
