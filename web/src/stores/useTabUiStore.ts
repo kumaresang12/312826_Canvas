@@ -2,9 +2,12 @@ import { create } from 'zustand';
 
 import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 
+export type ProjectConfigPanelMode = 'save' | 'view';
+
 export interface TabUiState {
   chatSessionId: string;
   isProjectConfigOpen: boolean;
+  projectConfigMode: ProjectConfigPanelMode;
   isPreviewPanelOpen: boolean;
   stepConfig?: RightPanelContentProps;
   chatInputDraft: string;
@@ -16,6 +19,8 @@ interface TabUiStore {
   ensureTabUi: (chatSessionId: string) => void;
   removeTabUi: (chatSessionId: string) => void;
   setProjectConfigOpen: (chatSessionId: string, isProjectConfigOpen: boolean) => void;
+  setProjectConfigMode: (chatSessionId: string, projectConfigMode: ProjectConfigPanelMode) => void;
+  getProjectConfigMode: (chatSessionId: string) => ProjectConfigPanelMode;
   setPreviewPanelOpen: (chatSessionId: string, isPreviewPanelOpen: boolean) => void;
   getPreviewPanelOpen: (chatSessionId: string) => boolean;
   setStepConfig: (chatSessionId: string, stepConfig?: RightPanelContentProps) => void;
@@ -26,6 +31,7 @@ interface TabUiStore {
 const createEmptyTabUi = (chatSessionId: string): TabUiState => ({
   chatSessionId,
   isProjectConfigOpen: false,
+  projectConfigMode: 'save',
   isPreviewPanelOpen: false,
   stepConfig: undefined,
   chatInputDraft: '',
@@ -70,6 +76,26 @@ export const useTabUiStore = create<TabUiStore>((set, get) => ({
         },
       };
     });
+  },
+
+  setProjectConfigMode: (chatSessionId, projectConfigMode) => {
+    set((state) => {
+      const existing = state.uiByChatId[chatSessionId] ?? createEmptyTabUi(chatSessionId);
+      return {
+        uiByChatId: {
+          ...state.uiByChatId,
+          [chatSessionId]: {
+            ...existing,
+            projectConfigMode,
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  getProjectConfigMode: (chatSessionId) => {
+    return get().uiByChatId[chatSessionId]?.projectConfigMode ?? 'save';
   },
 
   setPreviewPanelOpen: (chatSessionId, isPreviewPanelOpen) => {

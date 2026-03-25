@@ -283,6 +283,29 @@
   &:hover {
     opacity: 1;
   }
+
+  &--copied {
+    opacity: 1;
+  }
+
+  &__copiedIcon {
+    display: block;
+    color: var(--color-icon-default, var(--color-text-tertiary, #6b7280));
+  }
+
+  &__thumbIcon {
+    display: block;
+    flex-shrink: 0;
+    color: var(--color-icon-default, #74777a);
+  }
+
+  &__thumbIcon--filled {
+    color: var(--color-text-secondary, #5c5f62);
+  }
+
+  &--thumb-selected {
+    opacity: 1;
+  }
 }
 
 @keyframes blink {

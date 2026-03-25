@@ -104,19 +104,30 @@ function normalizeApiPayload(parsed: Record<string, unknown>): McpParsedContent 
  * Supports both our shape (uiKind, fields) and API shape (data.fields, multiselect.data, button.data).
  * Returns normalized McpParsedContent or null on error.
  */
+export function parseMcpMessageContent(content: string | undefined): McpParsedContent | null {
+  if (content == null || typeof content !== 'string' || content.trim() === '') {
+    return null;
+  }
+  try {
+    const parsed = JSON.parse(content.trim()) as unknown;
+    if (parsed !== null && typeof parsed === 'object') {
+      return normalizeApiPayload(parsed as Record<string, unknown>);
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when parsed payload is suitable for {@link McpRenderer} (same bar as live mcp-ui stream). */
+export function isHydratedMcpAssistantPayload(content: string): boolean {
+  const parsed = parseMcpMessageContent(content);
+  if (!parsed) return false;
+  const ui = parsed.uiKind;
+  if (ui === 'inputForm' || ui === 'button') return true;
+  return Array.isArray(parsed.fields) && parsed.fields.length > 0;
+}
+
 export function useMcpParser(content: string | undefined): McpParsedContent | null {
-  return useMemo(() => {
-    if (content == null || typeof content !== 'string' || content.trim() === '') {
-      return null;
-    }
-    try {
-      const parsed = JSON.parse(content) as unknown;
-      if (parsed !== null && typeof parsed === 'object') {
-        return normalizeApiPayload(parsed as Record<string, unknown>);
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  }, [content]);
+  return useMemo(() => parseMcpMessageContent(content), [content]);
 }
