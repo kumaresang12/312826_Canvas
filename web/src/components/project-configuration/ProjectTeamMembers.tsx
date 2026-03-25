@@ -12,7 +12,11 @@ const ProjectTeamMembers: FC<ProjectTeamMembersProps> = ({
   onTeamMembersChange,
 }) => {
   return (
-    <TeamMembersManager initialMembers={initialTeamMembers} onMembersChange={onTeamMembersChange} />
+    <TeamMembersManager
+      initialMembers={initialTeamMembers}
+      onMembersChange={onTeamMembersChange}
+      variant="project"
+    />
   );
 };
 

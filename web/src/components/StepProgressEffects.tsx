@@ -52,6 +52,7 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({ childre
         null;
 
       const store = useStepProgressStore.getState();
+      
       store._setCurrentStepId(stepUuid);
       if (stepUuid && isUuid(stepUuid)) {
         store._setStepUuidByStepKey((prev) => ({ ...prev, [stepKey]: stepUuid }));
@@ -64,7 +65,6 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({ childre
 
       if (eventType === 'completed') {
         store._setCompletedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
-        store._setCurrentStartedStepKey((prev) => (prev === stepKey ? null : prev));
       }
     };
 

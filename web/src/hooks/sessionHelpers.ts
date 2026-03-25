@@ -1,7 +1,38 @@
 import type { ChatSessionHistoryMessage } from '../api/session-api';
 import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
+import { isHydratedMcpAssistantPayload } from '../mcp/hooks/useMcpParser';
 
 import type { ChatMessage, MessagePart } from './sessionTypes';
+
+function normalizeHistoryMessageType(apiType: string | undefined): string {
+  return (apiType ?? '').toLowerCase().replace(/_/g, '-');
+}
+
+function isHistoryApiMcpUiType(apiType: string | undefined): boolean {
+  return normalizeHistoryMessageType(apiType) === 'mcp-ui';
+}
+
+/** Journey JSON rows are persisted for canvas/backend; hide from chat transcript. */
+export function isJourneyJsonHistoryMessage(apiMessage: ChatSessionHistoryMessage): boolean {
+  return normalizeHistoryMessageType(apiMessage.type) === 'journey-json';
+}
+
+function getMcpUiExtraFromHistory(msg: ChatSessionHistoryMessage): string | undefined {
+  const s = (msg['mcp-ui'] ?? msg.mcp_ui ?? '').trim();
+  return s || undefined;
+}
+
+/** Assistant rows that are JSON but not MCP forms (canvas / journey payloads). */
+function isAssistantHistoryTypeExcludedFromMcpHeuristic(apiType: string | undefined): boolean {
+  if (!apiType) return false;
+  const n = apiType.toLowerCase().replace(/_/g, '-');
+  return (
+    n === 'journey-json' ||
+    n === 'journey-run-content' ||
+    n === 'visualization' ||
+    n === 'conversation-title'
+  );
+}
 
 // -----------------------------------------------------------------------------
 // Stream / markdown formatting
@@ -122,35 +153,8 @@ function fileNameFromDocumentPath(documentPath: string | undefined): string {
   return segments.length > 0 ? segments[segments.length - 1] : 'document';
 }
 
-/**
- * Map a history API message to ChatMessage for display. Uses extractMetadataFromText
- * so content with metadata blocks is split into text + metadata parts (same as stream flow).
- * When type is "document", maps to user message with fileUploads using minio_bucket_name and document_path.
- */
-export function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): ChatMessage {
+function buildChatMessageFromHistoryContent(apiMessage: ChatSessionHistoryMessage): ChatMessage {
   const content = apiMessage.content ?? '';
-
-  if (apiMessage.type === 'document') {
-    const documentPath = apiMessage.document_path ?? '';
-    const fileName = fileNameFromDocumentPath(documentPath || undefined);
-    const bucketName = apiMessage.minio_bucket_name ?? '';
-    return {
-      id: apiMessage.message_id,
-      role: apiMessage.role as 'user' | 'assistant' | 'system',
-      content,
-      fileUploads: [
-        {
-          fileName,
-          uploading: false,
-          ...(bucketName && documentPath ? { minioBucketName: bucketName, documentPath } : {}),
-        },
-      ],
-      parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,
-      timestamp: new Date(apiMessage.created_at),
-      isFinal: true,
-    };
-  }
-
   const { cleanText, metadata } = extractMetadataFromText(content);
   const parts: MessagePart[] = [];
   if (cleanText.trim()) {
@@ -167,4 +171,84 @@ export function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessag
     timestamp: new Date(apiMessage.created_at),
     isFinal: true,
   };
+}
+
+/**
+ * Map one history API row to one or more ChatMessages (same ordering as live stream: prose, then MCP_UI).
+ * - `mcp-ui` / `mcp_ui` beside `content` → assistant text bubble + separate MCP_UI message.
+ * - `type: journey_json` → skip (not shown in chat).
+ */
+export function historyApiMessageToChatMessages(
+  apiMessage: ChatSessionHistoryMessage
+): ChatMessage[] {
+  const content = apiMessage.content ?? '';
+
+  if (apiMessage.type === 'document') {
+    const documentPath = apiMessage.document_path ?? '';
+    const fileName = fileNameFromDocumentPath(documentPath || undefined);
+    const bucketName = apiMessage.minio_bucket_name ?? '';
+    return [
+      {
+        id: apiMessage.message_id,
+        role: apiMessage.role as 'user' | 'assistant' | 'system',
+        content,
+        fileUploads: [
+          {
+            fileName,
+            uploading: false,
+            ...(bucketName && documentPath ? { minioBucketName: bucketName, documentPath } : {}),
+          },
+        ],
+        parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,
+        timestamp: new Date(apiMessage.created_at),
+        isFinal: true,
+      },
+    ];
+  }
+
+  if (isJourneyJsonHistoryMessage(apiMessage)) {
+    return [];
+  }
+
+  const role = apiMessage.role as 'user' | 'assistant' | 'system';
+  const mcpExtra = getMcpUiExtraFromHistory(apiMessage);
+
+  if (role === 'assistant' && mcpExtra) {
+    const out: ChatMessage[] = [];
+    if (content.trim()) {
+      out.push(buildChatMessageFromHistoryContent(apiMessage));
+    }
+    out.push({
+      id: `${apiMessage.message_id}-mcp`,
+      role: 'assistant',
+      type: 'MCP_UI',
+      content: mcpExtra,
+      timestamp: new Date(apiMessage.created_at),
+      isFinal: true,
+      isStreaming: false,
+    });
+    return out;
+  }
+
+  const trimmed = content.trim();
+  if (
+    role === 'assistant' &&
+    trimmed &&
+    !isAssistantHistoryTypeExcludedFromMcpHeuristic(apiMessage.type) &&
+    (isHistoryApiMcpUiType(apiMessage.type) || isHydratedMcpAssistantPayload(trimmed))
+  ) {
+    return [
+      {
+        id: apiMessage.message_id,
+        role: 'assistant',
+        type: 'MCP_UI',
+        content: trimmed,
+        timestamp: new Date(apiMessage.created_at),
+        isFinal: true,
+        isStreaming: false,
+      },
+    ];
+  }
+
+  return [buildChatMessageFromHistoryContent(apiMessage)];
 }

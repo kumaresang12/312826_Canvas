@@ -43,10 +43,12 @@ const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
 const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
 const TOPBAR_ACTIONS = [
-  { key: 'save', src: img('journey-save.svg'), ariaLabel: 'Save' },
-  { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
-  { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
-  { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
+  { key: 'project-view', src: img('project-save.svg'), ariaLabel: 'View Project' },
+  { key: 'journey-save', src: img('journey-save.svg'), ariaLabel: 'Save Journey' },
+  { key: 'menu', src: img('3-dots.svg'), ariaLabel: 'Menu' },
+  // { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
+  // { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
+  // { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
 ] as const;
 
 const nodeTypes: NodeTypes = {
@@ -65,7 +67,7 @@ export interface JourneyFlowDiagramReactFlowViewProps {
   isPreviewSelected?: boolean;
   onTogglePreview?: (toPreview: boolean) => void;
   onShare?: () => void;
-  onOpenProjectConfig?: () => void;
+  onOpenProjectConfig?: (mode: 'save' | 'view') => void;
   /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
   enableAddPhase?: boolean;
 }
@@ -73,7 +75,6 @@ export interface JourneyFlowDiagramReactFlowViewProps {
 function DiagramFlowInner({
   nodes,
   edges,
-  onShare,
   onOpenProjectConfig,
   journeyRunStarted = false,
   isPreviewSelected = false,
@@ -82,7 +83,7 @@ function DiagramFlowInner({
   nodes: ReturnType<typeof strategyFlowToDiagramFlow>['nodes'];
   edges: ReturnType<typeof strategyFlowToDiagramFlow>['edges'];
   onShare?: () => void;
-  onOpenProjectConfig?: () => void;
+  onOpenProjectConfig?: (mode: 'save' | 'view') => void;
   journeyRunStarted?: boolean;
   isPreviewSelected?: boolean;
   onTogglePreview?: (toPreview: boolean) => void;
@@ -150,7 +151,14 @@ function DiagramFlowInner({
               className="app-canvas__action-icon"
               aria-label={ariaLabel}
               title={ariaLabel}
-              onClick={key === 'share' ? onShare : key === 'save' ? onOpenProjectConfig : undefined}
+              // onClick={key === 'share' ? onShare : key === 'save' ? onOpenProjectConfig : undefined}
+              onClick={
+                key === 'journey-save'
+                  ? () => onOpenProjectConfig?.('save')
+                  : key === 'project-view'
+                    ? () => onOpenProjectConfig?.('view')
+                    : undefined
+              }
             >
               <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
             </button>
@@ -358,17 +366,19 @@ function JourneyFlowDiagramReactFlowView({
         toggleStepCollapsed(addStepPopover.stepId);
       }
       setAddStepPopover(null);
-      if (journeyId && nextDoc && prevDoc) {
-        const prevStepIds = new Set(prevDoc.steps.map((s) => s.id));
+      const nextDocForSave = nextDoc as StrategyFlowDocument | null;
+      const prevDocForSave = prevDoc as StrategyFlowDocument | null;
+      if (journeyId && nextDocForSave && prevDocForSave) {
+        const prevStepIds = new Set(prevDocForSave.steps.map((s) => s.id));
         const newStepIds = new Set(
-          nextDoc.steps.filter((s) => !prevStepIds.has(s.id)).map((s) => s.id)
+          nextDocForSave.steps.filter((s) => !prevStepIds.has(s.id)).map((s) => s.id)
         );
         const apiPayload: Record<string, unknown> = {
-          ...nextDoc,
-          steps: nextDoc.steps.map((s) =>
+          ...nextDocForSave,
+          steps: nextDocForSave.steps.map((s) =>
             newStepIds.has(s.id) ? { ...s, id: null, step_id: null } : { ...s }
           ),
-          edges: nextDoc.edges.filter(
+          edges: nextDocForSave.edges.filter(
             (e) => !newStepIds.has(e.source) && !newStepIds.has(e.target)
           ),
         };

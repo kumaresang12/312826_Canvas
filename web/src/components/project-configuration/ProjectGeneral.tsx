@@ -1,6 +1,8 @@
+import { Dropdown, type DropdownOption } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 
+import type { ProjectClientOption, ProjectIndustryOption } from '../../api/session-api';
 import calendarIcon from '../../icons/calendar.svg';
 import { fromNativeDate, toNativeDate, validateProject } from '../../utils/validation';
 
@@ -48,31 +50,75 @@ export function validateProjectGeneral(
   return mapped;
 }
 
+const PROJECT_TYPE_OPTIONS: DropdownOption[] = [
+  { id: 'research', label: 'Research', value: 'Research' },
+  { id: 'opportunity', label: 'Opportunity', value: 'Opportunity' },
+  { id: 'delivery', label: 'Delivery', value: 'Delivery' },
+];
+
 interface ProjectGeneralProps {
   projectName?: string;
+  projectType?: string;
   description?: string;
   startDate?: string;
   endDate?: string;
+  client?: string;
+  industry?: string;
+  clientOptions?: ProjectClientOption[];
+  industryOptions?: ProjectIndustryOption[];
   errors?: ProjectGeneralErrors;
   onProjectNameChange?: (name: string) => void;
+  onProjectTypeChange?: (value: string) => void;
   onDescriptionChange?: (description: string) => void;
   onStartDateChange?: (date: string) => void;
   onEndDateChange?: (date: string) => void;
+  onClientChange?: (value: string) => void;
+  onIndustryChange?: (value: string) => void;
 }
 
 const ProjectGeneral: FC<ProjectGeneralProps> = ({
   projectName = '',
+  projectType = '',
   description = '',
   startDate = '',
   endDate = '',
+  client = '',
+  industry = '',
+  clientOptions = [],
+  industryOptions = [],
   errors = {},
   onProjectNameChange,
+  onProjectTypeChange,
   onDescriptionChange,
   onStartDateChange,
   onEndDateChange,
+  onClientChange,
+  onIndustryChange,
 }) => {
   const startDateInputRef = useRef<HTMLInputElement>(null);
   const endDateInputRef = useRef<HTMLInputElement>(null);
+
+  const clientDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      clientOptions.map((c) => ({
+        id: String(c.client_id),
+        label: c.client_name,
+        value: c.client_name,
+      })),
+    [clientOptions]
+  );
+
+  const industryDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      industryOptions
+        .filter((i) => i.is_active)
+        .map((i) => ({
+          id: String(i.id),
+          label: i.value,
+          value: i.value,
+        })),
+    [industryOptions]
+  );
 
   const openStartDatePicker = () => startDateInputRef.current?.showPicker?.();
   const openEndDatePicker = () => endDateInputRef.current?.showPicker?.();
@@ -86,41 +132,58 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Project Name */}
-      <div className="flex flex-col">
-        <label
-          htmlFor="project-name"
-          className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
-        >
-          Project Name
-          <span
-            title="Required to save project"
-            aria-hidden
-            className="text-[color:var(--color-text-primary)]"
+      {/* Project Name and Project Type */}
+      <div className="flex flex-row gap-4 w-full">
+        <div className="flex flex-col flex-1 min-w-0">
+          <label
+            htmlFor="project-name"
+            className="text-xs text-[color:var(--color-text-secondary)] mb-1 whitespace-nowrap"
           >
-            *
-          </span>
-          <span className="sr-only"> (required)</span>
-        </label>
-        <input
-          id="project-name"
-          type="text"
-          value={projectName}
-          onChange={(e) => onProjectNameChange?.(e.target.value)}
-          placeholder="Enter project name"
-          required
-          aria-required="true"
-          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
-            errors.projectName
-              ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
-              : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
-          }`}
-        />
-        {errors.projectName && (
-          <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
-            {errors.projectName}
-          </span>
-        )}
+            Project Name
+            <span
+              title="Required to save project"
+              aria-hidden
+              className="text-[color:var(--color-text-primary)]"
+            >
+              *
+            </span>
+            <span className="sr-only"> (required)</span>
+          </label>
+          <input
+            id="project-name"
+            type="text"
+            value={projectName}
+            onChange={(e) => onProjectNameChange?.(e.target.value)}
+            placeholder="Enter project name"
+            required
+            aria-required="true"
+            className={`w-full h-10 border rounded-md px-3 text-sm focus:outline-none focus:ring-1 bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
+              errors.projectName
+                ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
+                : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
+            }`}
+          />
+          {errors.projectName && (
+            <span className="text-xs text-[color:var(--color-danger)] mt-0.5">
+              {errors.projectName}
+            </span>
+          )}
+        </div>
+        <div className="flex flex-col flex-1 min-w-0">
+          <label
+            htmlFor="project-type"
+            className="text-xs text-[color:var(--color-text-secondary)] mb-1"
+          >
+            Project Type
+          </label>
+          <Dropdown
+            options={PROJECT_TYPE_OPTIONS}
+            value={projectType}
+            onChange={(value) => onProjectTypeChange?.(value)}
+            placeholder="Select type"
+            className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
+          />
+        </div>
       </div>
 
       {/* Description */}
@@ -140,7 +203,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
           rows={3}
           required
           aria-required="true"
-          className={`w-full border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
+          className={`w-full min-h-10 border rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 resize-none bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
             errors.description
               ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
               : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
@@ -151,6 +214,35 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
             {errors.description}
           </span>
         )}
+      </div>
+
+      {/* Client and Industry */}
+      <div className="flex flex-row gap-4 w-full">
+        <div className="flex flex-col flex-1 min-w-0">
+          <label className="text-xs text-[color:var(--color-text-secondary)] mb-1">Client</label>
+          <div className="w-full">
+            <Dropdown
+              options={clientDropdownOptions}
+              value={client}
+              onChange={(value) => onClientChange?.(value)}
+              placeholder="Select client"
+              className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col flex-1 min-w-0">
+          <label className="text-xs text-[color:var(--color-text-secondary)] mb-1">Industry</label>
+          <div className="w-full">
+            <Dropdown
+              options={industryDropdownOptions}
+              value={industry}
+              onChange={(value) => onIndustryChange?.(value)}
+              placeholder="Select industry"
+              className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
+            />
+          </div>
+        </div>
       </div>
 
       {/* Date Section */}
@@ -181,7 +273,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               placeholder="DD/MM/YYYY"
               onClick={openStartDatePicker}
               onKeyDown={(e) => onDateFieldKeyDown(e, openStartDatePicker)}
-              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
+              className={`w-full h-10 border rounded-md px-3 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
                 errors.startDate
                   ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
                   : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'
@@ -227,7 +319,7 @@ const ProjectGeneral: FC<ProjectGeneralProps> = ({
               placeholder="DD/MM/YYYY"
               onClick={openEndDatePicker}
               onKeyDown={(e) => onDateFieldKeyDown(e, openEndDatePicker)}
-              className={`w-full border rounded-md px-3 py-2 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
+              className={`w-full h-10 border rounded-md px-3 pr-10 text-sm focus:outline-none focus:ring-1 cursor-pointer bg-[var(--color-bg-white)] text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] ${
                 errors.endDate
                   ? 'border-[var(--color-danger)] focus:ring-[var(--color-danger)]'
                   : 'border-[var(--color-border-default)] focus:ring-[var(--color-border-focus)]'

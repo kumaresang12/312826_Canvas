@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
-import type { ChatSessionHistoryMessage } from '../api/session-api';
 import { useGetChatSessionById, useGetChatSessionHistory } from '../api/session-api';
-import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
 import {
   createMetadataDetector,
   processStreamChunk,
@@ -26,6 +24,8 @@ import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
   getConversationTitleFromSessionMessages,
+  historyApiMessageToChatMessages,
+  isProjectInitHiddenOnlyMessage,
   stripConversationTitleFields,
 } from './sessionHelpers';
 import {
@@ -111,79 +111,6 @@ interface UseSessionOptions {
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
-
-/**
- * True when the history message is only the ProjectInit HIDDEN metadata (no visible content).
- * Such messages are not rendered in the general flow; we skip them when hydrating from history too.
- */
-function isProjectInitHiddenOnlyMessage(apiMessage: ChatSessionHistoryMessage): boolean {
-  const content = (apiMessage.content ?? '').trim();
-  if (!content) return false;
-  // Only metadata block with ProjectInit HIDDEN value="true", no other text
-  return /^<metadata>\s*<field\s+name="ProjectInit"\s+type="HIDDEN"\s+value="true"\s*\/?>\s*<\/metadata>$/is.test(
-    content
-  );
-}
-
-/**
- * Derive display file name from document_path (last segment after /).
- * Example: "eng-sandbox1/1430882e-.../Aviation_PHP_Legacy_Architecture_Document.xlsx" -> "Aviation_PHP_Legacy_Architecture_Document.xlsx"
- */
-function fileNameFromDocumentPath(documentPath: string | undefined): string {
-  if (!documentPath || !documentPath.trim()) return 'document';
-  const segments = documentPath.trim().split('/').filter(Boolean);
-  // eslint-disable-next-line @typescript-eslint/no-non-null-assertion
-  return segments.length > 0 ? segments[segments.length - 1]! : 'document';
-}
-
-/**
- * Map a history API message to ChatMessage for display. Uses extractMetadataFromText
- * so content with metadata blocks is split into text + metadata parts (same as stream flow).
- * When type is "document", maps to user message with fileUploads using minio_bucket_name and document_path;
- * file name is derived from document_path (last segment). Download is via presigned-url API on demand.
- */
-function historyMessageToChatMessage(apiMessage: ChatSessionHistoryMessage): ChatMessage {
-  const content = apiMessage.content ?? '';
-
-  // History document type: MinIO bucket + document_path; file name from document_path; download via presigned-url API.
-  if (apiMessage.type === 'document') {
-    const documentPath = apiMessage.document_path ?? '';
-    const fileName = fileNameFromDocumentPath(documentPath || undefined);
-    const bucketName = apiMessage.minio_bucket_name ?? '';
-    return {
-      id: apiMessage.message_id,
-      role: apiMessage.role as 'user' | 'assistant' | 'system',
-      content,
-      fileUploads: [
-        {
-          fileName,
-          uploading: false,
-          ...(bucketName && documentPath ? { minioBucketName: bucketName, documentPath } : {}),
-        },
-      ],
-      parts: content.trim() ? [{ type: 'text', value: content.trim() }] : undefined,
-      timestamp: new Date(apiMessage.created_at),
-      isFinal: true,
-    };
-  }
-
-  const { cleanText, metadata } = extractMetadataFromText(content);
-  const parts: MessagePart[] = [];
-  if (cleanText.trim()) {
-    parts.push({ type: 'text', value: cleanText.trim() });
-  }
-  if (metadata?.metadata) {
-    parts.push({ type: 'metadata', value: metadata.metadata });
-  }
-  return {
-    id: apiMessage.message_id,
-    role: apiMessage.role,
-    content,
-    parts: parts.length > 0 ? parts : undefined,
-    timestamp: new Date(apiMessage.created_at),
-    isFinal: true,
-  };
-}
 
 interface UseSessionReturn {
   session: SessionData | null;
@@ -515,7 +442,7 @@ export const useSession = (
 
         const historyMessages: ChatMessage[] = (historyResponse.messages ?? [])
           .filter((msg) => !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization')
-          .map(historyMessageToChatMessage);
+          .flatMap(historyApiMessageToChatMessages);
         // TODO: Validate session belongs to current journey
         // if (data.journeyId && journeyId && data.journeyId !== journeyId) {
         //   const error = new Error('Session does not belong to current journey');
@@ -693,8 +620,19 @@ export const useSession = (
 
   const resumeSession = useCallback(
     async (sessionIdParam: string) => {
+      // Skip if already resumed or currently resuming this session
+      if (lastLoadedSessionIdRef.current === sessionIdParam) {
+        return;
+      }
+      if (resumeInProgressRef.current === sessionIdParam) {
+        return;
+      }
+      
       const cachedTab = useTabContentStore.getState().contentByChatId[sessionIdParam];
       if (cachedTab?.historyHydrated) {
+        // Mark as in-progress to prevent duplicate calls
+        resumeInProgressRef.current = sessionIdParam;
+        
         const hydratedSession: SessionData = {
           sessionId: sessionIdParam,
           journeyId: cachedTab.journeyId ?? journeyId,
@@ -712,6 +650,7 @@ export const useSession = (
         setStatus('ready');
         setError(null);
         lastLoadedSessionIdRef.current = sessionIdParam;
+        resumeInProgressRef.current = null;
         isFirstStreamRef.current = true;
         firstStreamChunksRef.current = [];
 
@@ -732,9 +671,11 @@ export const useSession = (
         // Restore step progress for this session so status badges remain correct after switching tabs.
         const cachedStepStatuses = cachedTab.journeyStepStatuses;
         if (Array.isArray(cachedStepStatuses) && cachedStepStatuses.length > 0) {
-          useStepProgressStore.getState().setProgressFromJourneyStepStatuses(cachedStepStatuses);
+          useStepProgressStore
+            .getState()
+            .setProgressFromJourneyStepStatuses(cachedStepStatuses, sessionIdParam);
         } else {
-          useStepProgressStore.getState().resetProgress();
+          useStepProgressStore.getState().resetProgress(sessionIdParam);
         }
         return;
       }

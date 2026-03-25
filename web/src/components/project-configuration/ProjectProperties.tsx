@@ -62,7 +62,7 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
               value={models}
               onChange={(value) => onChange?.({ models: value })}
               placeholder="Select model"
-              className="w-full"
+              className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
             />
           </div>
         </div>
@@ -78,7 +78,7 @@ const ProjectProperties: FC<ProjectPropertiesProps> = ({
               value={agentSelectionPolicy}
               onChange={(value) => onChange?.({ agentSelectionPolicy: value })}
               placeholder="Select policy"
-              className="w-full"
+              className="w-full [&_[role=combobox]]:!h-10 [&_[role=combobox]]:!min-h-10"
             />
           </div>
         </div>
