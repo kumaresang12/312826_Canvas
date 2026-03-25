@@ -58,7 +58,6 @@ class Settings(BaseSettings):
     # Integration Hub settings
     ih_url: str = Field(default="", description="Integration Hub API URL")
     ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
-    ih_api_key: str = Field(default="", description="Integration Hub API key")
     ih_audience: str = Field(default="", description="Audience for Integration Hub access tokens")
     # Docs/OpenAPI protection settings
     valid_api_keys: str = Field(
@@ -109,14 +108,14 @@ class Settings(BaseSettings):
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
     tools_service_url: str = Field(default="", description="Tools service URL")
-    tools_name: str = Field(default="", description="Tools name to invoke in MCP")
+    tools_name: str = Field(default="tools.rfp.generateSummary", description="Tools name to invoke in MCP")
     tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
-    tools_classification_context: str = Field(default="", description="Classification context to pass in MCP execution context for tools")
-    tool_temperature: str = Field(default="", description="Temperature setting for tools")
-    tool_max_tokens: str = Field(default="", description="Max tokens setting for tools")
-    tool_synthesis_model: str = Field(default="", description="Model to use for synthesis in tools")
-    tool_extract_model: str = Field(default="", description="Model to use for information extraction in tools")
-    tool_fallback_model: str = Field(default="", description="Fallback model to use in tools if primary models fail")
+    tools_classification_context: str = Field(default="Internal", description="Classification context to pass in MCP execution context for tools")
+    tool_temperature: str = Field(default="1", description="Temperature setting for tools")
+    tool_max_tokens: str = Field(default="2500", description="Max tokens setting for tools")
+    tool_synthesis_model: str = Field(default="gpt-5.2-chat", description="Model to use for synthesis in tools")
+    tool_extract_model: str = Field(default="gpt-5.2-chat", description="Model to use for information extraction in tools")
+    tool_fallback_model: str = Field(default="gpt-5.2-chat", description="Fallback model to use in tools if primary models fail")
 
     # Canvas LLM layer — proxy backend (mirrors IH MCPConnector pattern)
     llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")

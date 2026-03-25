@@ -154,7 +154,7 @@ class ToolsService:
             # Build ExecutionContext
             execution_context = {
                 "ctx":{
-                    "tenant_id": settings.tools_tenant_id,
+                    "tenant_id": settings.tools_tenant_id or "emtanant1",
                     "region": settings.tools_region,
                     "classification_context": settings.tools_classification_context,
                     "idempotency_key": idempotency_key,
