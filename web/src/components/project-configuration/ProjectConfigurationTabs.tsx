@@ -436,6 +436,14 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
     };
   }, [existingProjectId, getProject, user]);
 
+  // Keep General tab name in sync when the project is renamed from the sidebar (ProjectsContext).
+  useEffect(() => {
+    if (!existingProjectId) return;
+    const row = projects.find((p) => p.project_id === existingProjectId);
+    if (!row) return;
+    setProjectName((prev) => (row.project_name !== prev ? row.project_name : prev));
+  }, [existingProjectId, projects]);
+
   // Reset form state when existingProjectId becomes undefined (e.g., switching to a new tab)
   useEffect(() => {
     if (existingProjectId) return;

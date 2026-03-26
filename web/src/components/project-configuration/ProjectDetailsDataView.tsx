@@ -12,6 +12,7 @@ import { useGetProject } from '../../api/session-api';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import closeIcon from '../../icons/x.svg';
 import { ROUTE_PATHS } from '../../router/routes';
+import { readProjectsUpdatedDetail } from '../../types/projectsEvents';
 
 type TabId =
   | 'chat-sessions'
@@ -166,8 +167,7 @@ function normalizeTeamMembers(input: unknown): GetProjectTeamMember[] {
 
 function teamMemberName(member: GetProjectTeamMember): string {
   const name = `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim();
-  if (name.length > 0) return name;
-  return member.id ?? member.user_id ?? 'Unknown';
+  return name.length > 0 ? name : member.id;
 }
 
 function normalizeAttachmentLabels(input: unknown): string[] {
@@ -189,8 +189,7 @@ function normalizeAttachmentLabels(input: unknown): string[] {
           candidate.document_path.trim().length > 0
         ) {
           const segments = candidate.document_path.split('/');
-          const lastSegment = segments[segments.length - 1];
-          return (lastSegment && lastSegment.trim()) || candidate.document_path;
+          return segments[segments.length - 1] ?? candidate.document_path;
         }
       }
       return '';
@@ -263,6 +262,18 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
       isCancelled = true;
     };
   }, [getProject, projectId]);
+
+  useEffect(() => {
+    const onProjectsUpdated = (event: Event) => {
+      const detail = readProjectsUpdatedDetail(event);
+      if (!detail || !projectId || detail.projectId !== projectId) return;
+      setProject((prev) =>
+        prev ? { ...prev, project_name: detail.project_name } : prev
+      );
+    };
+    window.addEventListener('projects-updated', onProjectsUpdated);
+    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
+  }, [projectId]);
 
   const teamMembers = useMemo(() => normalizeTeamMembers(project?.team_members), [project]);
   const attachments = useMemo(() => normalizeAttachmentLabels(project?.attachments), [project]);

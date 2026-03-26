@@ -3,6 +3,7 @@
  *
  * Single CTA that submits all metadata form values together.
  * Renders after the last metadata block.
+ * Button only appears when form has values.
  */
 
 import React, { useCallback, useEffect, useState } from 'react';
@@ -22,7 +23,8 @@ interface GlobalMetadataSubmitProps {
 /**
  * Global Metadata Submit Component
  *
- * Renders a single CTA button that submits all form values from all metadata blocks.
+ * Renders a single Continue button that submits all form values from all metadata blocks.
+ * Button only appears when any form field has a value.
  * Enforces required field validation before submission.
  */
 export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
@@ -44,6 +46,19 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
     const instanceId = form.instanceId || form.formId;
     const instanceValues = getInstanceValues(instanceId);
     return isFormValid(form.fields, instanceValues, instanceId);
+  });
+
+  // Check if any form has values - button only shows when form has values
+  // Calculated on every render to ensure reactivity with store updates
+  const hasAnyFormValues = allForms.some((form) => {
+    const instanceId = form.instanceId || form.formId;
+    const instanceValues = getInstanceValues(instanceId);
+    return Object.values(instanceValues).some((value) => {
+      if (value === undefined || value === null) return false;
+      if (Array.isArray(value)) return value.length > 0;
+      if (typeof value === 'string') return value.trim().length > 0;
+      return true;
+    });
   });
 
   const handleCTAClick = useCallback(() => {
@@ -161,6 +176,11 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
   );
   const hasErrors = totalErrors > 0 && isSubmitted;
 
+  // Only render button when form has values
+  if (!hasAnyFormValues) {
+    return null;
+  }
+
   return (
     <div className="mock-form-client__global-cta-wrapper">
       {hasErrors && (
@@ -168,8 +188,8 @@ export const GlobalMetadataSubmit: React.FC<GlobalMetadataSubmitProps> = ({
           Please complete required fields to continue
         </div>
       )}
-      <button type="button" className="mock-form-client__cta" onClick={handleCTAClick}>
-        Confirm details to continue →
+      <button type="button" className="mock-form-client__continue-btn" onClick={handleCTAClick}>
+        Continue
       </button>
     </div>
   );

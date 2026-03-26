@@ -3,9 +3,11 @@ import { Outlet, useLocation } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { ROUTE_PATHS } from '../router/routes';
+import { useNotificationStore } from '../stores/notificationStore';
 
 import { BackgroundGradient } from './BackgroundGradient';
 import Header from './Header';
+import { NotificationCenter } from './NotificationCenter';
 import Sidebar from './Sidebar';
 import UserMenu from './UserMenu';
 
@@ -23,8 +25,11 @@ interface LayoutProps {
  * Single Layout: Header with conditional right actions (hidden on public routes),
  * and either public content or app layout (sidebar + content).
  */
+const NOTIFICATION_EXPANDED_ROOT_ID = 'notification-expanded-root';
+
 const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const { pathname } = useLocation();
+  const isExpanded = useNotificationStore((s) => s.isExpanded);
   const isHomeRoute = pathname === ROUTE_PATHS.HOME;
   const isPromptLibraryRoute = pathname === ROUTE_PATHS.PROMPT_LIBRARY;
   const isPlaygroundRoute =
@@ -107,11 +112,6 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
     isCollectionsRoute ||
     isProjectsRoute ||
     isWorklistRoute;
-  const _mainContentClassName = isHomeRoute
-    ? 'p-0'
-    : isPromptLibraryRoute
-      ? 'pt-spacing-sm pb-spacing-xl pl-spacing-md pr-spacing-md'
-      : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace ? 'pt-0' : ''}`;
 
   return (
     <div
@@ -139,6 +139,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isProjectsRoute ||
           isWorklistRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
+         <NotificationCenter />
         <div className="relative z-20 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
           <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
             <Sidebar
@@ -147,17 +148,26 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
               isUserMenuOpen={isUserMenuOpen}
             />
           </div>
+          {/* Main content: hidden when notification expanded view is open (stays mounted so state is preserved). */}
           <main
-            className={`flex-1 min-h-0 self-stretch ${
+            className={`flex-1 min-h-0 min-w-0 self-stretch ${
               isProjectsRoute ? 'overflow-y-auto' : 'overflow-hidden'
             } ${
               isHomeRoute
                 ? 'p-0'
                 : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute || isProjectsRoute || isWorklistRoute ? 'pt-0 pb-0' : ''}`
-            }`}
+            } ${isExpanded ? 'hidden' : ''}`}
           >
             <Outlet />
           </main>
+          {/* Slot: 98% height so panel bottom aligns with sidebar (sidebar unchanged at 98%). */}
+          <div
+            id={NOTIFICATION_EXPANDED_ROOT_ID}
+            className={`flex min-h-0 flex-1 min-w-0 flex-col overflow-hidden ${!isExpanded ? 'hidden' : ''} ${
+              isExpanded ? 'h-[98%] max-h-[98%] self-start pl-[32px] pr-[32px]' : ''
+            }`}
+            aria-hidden={!isExpanded}
+          />
         </div>
       </div>
 

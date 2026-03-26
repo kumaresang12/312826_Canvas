@@ -16,6 +16,7 @@ export interface SSEMessage {
   error?: string;
   file_name?: string;
   object_path?: string; // From upload_complete event (backend sends snake_case)
+  time_taken_ms?: number;
   metadata?: {
     event?: string;
     /** e.g. agent_activity + eventStatus updates the chat thinking loader label */
@@ -251,6 +252,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                   const rawType = (data as { type: string }).type;
                   const endType = rawType === 'strem_end' ? 'stream_end' : rawType;
                   if (endType === 'stream_end') {
+                    onMessage?.({ ...(data as SSEMessage), type: 'stream_end' });
                     setIsStreaming(false);
                     onComplete?.();
                     reader.cancel();

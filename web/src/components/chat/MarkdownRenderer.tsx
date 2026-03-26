@@ -1,5 +1,5 @@
 import React from 'react';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
@@ -19,6 +19,10 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         rehypePlugins={[rehypeHighlight, rehypeRaw]}
+        urlTransform={(url) => {
+          if (url.startsWith('chat-inline-des:')) return url;
+          return defaultUrlTransform(url);
+        }}
         components={{
           h1: ({ children }) => <h1 className="markdown-h1">{children}</h1>,
           h2: ({ children }) => <h2 className="markdown-h2">{children}</h2>,
@@ -30,14 +34,45 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
 
           p: ({ children }) => <p className="markdown-p">{children}</p>,
 
+          span: ({ children, className, node: _node, ...rest }) => {
+            const classes = Array.isArray(className)
+              ? className.join(' ')
+              : String(className ?? '');
+            if (classes.split(/\s+/).filter(Boolean).includes('markdown-des')) {
+              return (
+                <span className="markdown-des" {...rest}>
+                  {children}
+                </span>
+              );
+            }
+            return (
+              <span className={className} {...rest}>
+                {children}
+              </span>
+            );
+          },
+
           strong: ({ children }) => <strong className="markdown-strong">{children}</strong>,
           em: ({ children }) => <em className="markdown-em">{children}</em>,
 
-          a: ({ href, children }) => (
-            <a href={href} className="markdown-a" target="_blank" rel="noopener noreferrer">
-              {children}
-            </a>
-          ),
+          a: ({ href, children }) => {
+            if (href && href.startsWith('chat-inline-des:')) {
+              const raw = href.slice('chat-inline-des:'.length);
+              let text = '';
+              try {
+                // Decode base64url back to original text
+                text = decodeURIComponent(escape(atob(raw.replace(/-/g, '+').replace(/_/g, '/'))));
+              } catch {
+                text = raw;
+              }
+              return <span className="markdown-des">{text}</span>;
+            }
+            return (
+              <a href={href} className="markdown-a" target="_blank" rel="noopener noreferrer">
+                {children}
+              </a>
+            );
+          },
 
           table: ({ children }) => (
             <div className="markdown-table-wrapper">

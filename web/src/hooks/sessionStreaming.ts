@@ -562,9 +562,8 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
               typeof meta === 'object' &&
               ('event' in meta || 'eventStatus' in meta)
             ) {
-              const metaWithEvent = meta as { event?: string; eventStatus?: string };
-              const event = metaWithEvent.event;
-              const eventStatus = metaWithEvent.eventStatus;
+              const event = (meta as any).event;
+              const eventStatus = (meta as any).eventStatus;
               if (
                 event === 'journey_run_completed' ||
                 eventStatus === 'journey_run_completed'

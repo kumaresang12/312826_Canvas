@@ -5,7 +5,7 @@
 
 import { useCallback } from 'react';
 
-import { getAccessToken } from '../auth/authUtils';
+import { getAccessToken, getCurrentUser } from '../auth/authUtils';
 import { useAuth } from '../auth/hooks/useAuth';
 import { getConfig } from '../config/runtime';
 import type { SSEMessage } from '../hooks/useSSE';
@@ -20,6 +20,31 @@ import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
 // Get API base URL from runtime config (supports environment-specific deployment)
 // If unset, requests use relative /v1/* (Vite proxy can forward to backend).
 export const API_BASE_URL = getConfig('VITE_API_BASE_URL');
+
+/** Normalize FastAPI/JSON error `detail` (string | validation array | object) for display. */
+export function stringifyApiErrorDetail(detail: unknown): string {
+  if (detail == null) return '';
+  if (typeof detail === 'string') return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((item) => {
+        if (item && typeof item === 'object' && 'msg' in item) {
+          return String((item as { msg: unknown }).msg);
+        }
+        return typeof item === 'string' ? item : JSON.stringify(item);
+      })
+      .filter(Boolean)
+      .join(' ');
+  }
+  if (typeof detail === 'object' && 'msg' in (detail as object)) {
+    return String((detail as { msg: unknown }).msg);
+  }
+  try {
+    return JSON.stringify(detail);
+  } catch {
+    return String(detail);
+  }
+}
 
 // ============================================================================
 // PROJECT API
@@ -121,6 +146,8 @@ export interface ListProjectItem {
   tenant_id?: string;
   chat_sessions?: ProjectChatSessionInfo[];
   journey_id?: string | null;
+  /** Short display label when distinct from `project_name` (dashboard: bold left of |). */
+  title?: string | null;
   project_name: string;
   services_in_scope?: string | null;
   client?: string | null;
@@ -134,6 +161,8 @@ export interface ListProjectItem {
   classification?: string | null;
   project_start_date?: string | null;
   project_end_date?: string | null;
+  /** e.g. `Opportunity` — used to split dashboard lists from one GET /v1/projects/ response. */
+  project_type?: string | null;
   status?: string | null;
   current_version?: number;
   created_at?: string;
@@ -157,120 +186,185 @@ export interface ListProjectItemWithMetadata extends ListProjectItem {
   assignedToMe: boolean;
 }
 
+/** Matches backend `FavoriteResponse` (GET/POST /v1/favorites) and marketplace favorites. */
+export type FavoriteEntityType =
+  | 'project'
+  | 'chat_session'
+  | 'agent'
+  | 'tool'
+  | 'marketplace';
+
 export interface FavoriteResponse {
   id?: string | null;
-  entity_type: 'project' | 'chat_session';
+  entity_type: FavoriteEntityType | string;
   project_id?: string | null;
   chat_session_id?: string | null;
+  agent_id?: string | null;
+  tool_id?: string | null;
   user_id: string;
   is_favorite: boolean;
+  /** Legacy field if an older API version returned it */
   created_at?: string | null;
+  entity_created_at?: string | null;
+  entity_updated_at?: string | null;
+  favorite_created_at?: string | null;
+  title?: string | null;
+  description?: string | null;
+  client_name?: string | null;
+  project_name?: string | null;
+  agent_name?: string | null;
+  tool_name?: string | null;
+  rating?: string | null;
+  price?: string | null;
 }
 
 export interface SetFavoriteRequest {
-  entity_type: 'project' | 'chat_session';
+  entity_type: FavoriteEntityType;
   project_id?: string;
   chat_session_id?: string;
+  agent_id?: string;
+  tool_id?: string;
   flag: boolean;
+}
+
+/** Single GET /v1/projects/ response: merged list for sidebar plus raw arrays for dashboard sections. */
+export interface ListProjectsFetchResult {
+  all: ListProjectItemWithMetadata[];
+  created_by_me: ListProjectItem[];
+  assigned_to_me: ListProjectItem[];
+}
+
+/** Optional `project_type` query for GET /v1/projects/ (e.g. dashboard Active Opportunities). */
+export const PROJECT_TYPE_OPPORTUNITY = 'Opportunity';
+
+/** Plain async fetch for GET /v1/projects/ — usable from Zustand and hooks. */
+export async function fetchListProjects(options?: {
+  projectType?: string | null;
+}): Promise<ListProjectsFetchResult> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error('User not authenticated');
+  }
+
+  const params = new URLSearchParams();
+  if (options?.projectType) {
+    params.set('project_type', options.projectType);
+  }
+  const query = params.toString();
+  const url = `${API_BASE_URL}/v1/projects/${query ? `?${query}` : ''}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ListProjectsResponse = await response.json();
+
+  const createdByMeIds = new Set((data.created_by_me || []).map((p) => p.project_id));
+  const assignedToMeIds = new Set((data.assigned_to_me || []).map((p) => p.project_id));
+
+  const allProjects = [...(data.created_by_me || []), ...(data.assigned_to_me || [])];
+
+  const projectMap = new Map<string, ListProjectItemWithMetadata>();
+
+  for (const project of allProjects) {
+    if (!projectMap.has(project.project_id)) {
+      projectMap.set(project.project_id, {
+        ...project,
+        createdByMe: createdByMeIds.has(project.project_id),
+        assignedToMe: assignedToMeIds.has(project.project_id),
+      });
+    }
+  }
+
+  const all = Array.from(projectMap.values());
+
+  return {
+    all,
+    created_by_me: data.created_by_me ?? [],
+    assigned_to_me: data.assigned_to_me ?? [],
+  };
 }
 
 export function useListProjects() {
   const { user } = useAuth();
 
-  return useCallback(async (): Promise<ListProjectItemWithMetadata[]> => {
-    const token = getAccessToken();
-    if (!token || !user) {
+  return useCallback(async (): Promise<ListProjectsFetchResult> => {
+    if (!user) {
       throw new Error('User not authenticated');
     }
-
-    const response = await fetch(`${API_BASE_URL}/v1/projects/`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
-      }
-      throw new Error(errorMessage);
-    }
-
-    const data: ListProjectsResponse = await response.json();
-
-    // Create sets of project IDs for quick lookup
-    const createdByMeIds = new Set((data.created_by_me || []).map((p) => p.project_id));
-    const assignedToMeIds = new Set((data.assigned_to_me || []).map((p) => p.project_id));
-
-    // Combine both arrays and add metadata
-    const allProjects = [...(data.created_by_me || []), ...(data.assigned_to_me || [])];
-
-    // Remove duplicates and add metadata
-    const projectMap = new Map<string, ListProjectItemWithMetadata>();
-
-    for (const project of allProjects) {
-      if (!projectMap.has(project.project_id)) {
-        projectMap.set(project.project_id, {
-          ...project,
-          createdByMe: createdByMeIds.has(project.project_id),
-          assignedToMe: assignedToMeIds.has(project.project_id),
-        });
-      }
-    }
-
-    return Array.from(projectMap.values());
+    return fetchListProjects();
   }, [user]);
 }
 
 /**
- * Fetch favorites for the authenticated user.
- * GET /v1/favorites?entity_type=project
+ * GET /v1/favorites — optional `entity_type` query: `project` | `chat_session` | `agent` | `tool`.
+ * Omit to return all favourites for the authenticated user (full enriched rows).
+ *
+ * If the JSON only contains id / entity_type / project_id / user_id / is_favorite / created_at,
+ * the server you are calling is an older contract; the canvas backend in this repo enriches rows
+ * with project_name, description, client_name, favorite_created_at, etc. (see FavoriteResponse).
  */
+export async function fetchFavorites(entityType?: FavoriteEntityType): Promise<FavoriteResponse[]> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error('User not authenticated');
+  }
+
+  const params = new URLSearchParams();
+  if (entityType) {
+    params.set('entity_type', entityType);
+  }
+
+  const endpoint = `${API_BASE_URL}/v1/favorites${params.toString() ? `?${params.toString()}` : ''}`;
+  const response = await fetch(endpoint, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: FavoriteResponse[] = await response.json();
+  return data;
+}
+
 export function useListFavorites() {
   const { user } = useAuth();
 
   return useCallback(
-    async (entityType?: 'project' | 'chat_session'): Promise<FavoriteResponse[]> => {
-      const token = getAccessToken();
-      if (!token || !user) {
+    async (entityType?: FavoriteEntityType): Promise<FavoriteResponse[]> => {
+      if (!user) {
         throw new Error('User not authenticated');
       }
-
-      const params = new URLSearchParams();
-      if (entityType) {
-        params.set('entity_type', entityType);
-      }
-
-      const endpoint = `${API_BASE_URL}/v1/favorites${params.toString() ? `?${params.toString()}` : ''}`;
-      const response = await fetch(endpoint, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      const data: FavoriteResponse[] = await response.json();
-      return data;
+      return fetchFavorites(entityType);
     },
-    [user]
+    [user],
   );
 }
 
@@ -343,6 +437,49 @@ export interface ListWorklistTasksParams {
   offset?: number;
 }
 
+/** GET /v1/worklist/tasks — same contract as `useListWorklistTasks` (dashboard, etc.). */
+export async function fetchListWorklistTasks(
+  params?: ListWorklistTasksParams,
+): Promise<ListWorklistTasksResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error('User not authenticated');
+  }
+
+  const searchParams = new URLSearchParams();
+  if (typeof params?.limit === 'number') {
+    searchParams.set('limit', String(params.limit));
+  }
+  if (typeof params?.offset === 'number') {
+    searchParams.set('offset', String(params.offset));
+  }
+
+  const query = searchParams.toString();
+  const url = `${API_BASE_URL}/v1/worklist/tasks${query ? `?${query}` : ''}`;
+
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ListWorklistTasksResponse = await response.json();
+  return data;
+}
+
 /**
  * Fetch tasks assigned to the authenticated user.
  * GET /v1/worklist/tasks
@@ -352,47 +489,59 @@ export function useListWorklistTasks() {
 
   return useCallback(
     async (params?: ListWorklistTasksParams): Promise<ListWorklistTasksResponse> => {
-      const token = getAccessToken();
-      if (!token || !user) {
+      if (!user) {
         throw new Error('User not authenticated');
       }
-
-      const searchParams = new URLSearchParams();
-      if (typeof params?.limit === 'number') {
-        searchParams.set('limit', String(params.limit));
-      }
-      if (typeof params?.offset === 'number') {
-        searchParams.set('offset', String(params.offset));
-      }
-
-      const query = searchParams.toString();
-      const url = `${API_BASE_URL}/v1/worklist/tasks${query ? `?${query}` : ''}`;
-
-      const response = await fetch(url, {
-        method: 'GET',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-      });
-
-      if (!response.ok) {
-        let errorMessage = `HTTP error ${response.status}`;
-        try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
-        } catch {
-          errorMessage = response.statusText || errorMessage;
-        }
-        throw new Error(errorMessage);
-      }
-
-      const data: ListWorklistTasksResponse = await response.json();
-      return data;
+      return fetchListWorklistTasks(params);
     },
     [user]
   );
 }
+
+export interface WorklistFiltersResponse {
+  project_names: string[];
+  client_names: string[];
+  task_types: string[];
+  total: number;
+}
+
+/**
+ * Fetch available filter options for the worklist.
+ * GET /v1/worklist/filters
+ */
+export function useGetWorklistFilters() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<WorklistFiltersResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+
+    const response = await fetch(`${API_BASE_URL}/v1/worklist/filters`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    const data: WorklistFiltersResponse = await response.json();
+    return data;
+  }, [user]);
+}
+
 export interface ProjectAttachmentRequest {
   name: string;
   size: number;
@@ -961,6 +1110,8 @@ export interface ChatSessionHistoryMessage {
   system_event?: Record<string, unknown>;
   model_used?: string | null;
   token_count?: number | null;
+  /** Legacy key name; backend now stores elapsed time in seconds. */
+  time_taken_ms?: number | null;
   created_at: string;
   /**
    * Some history payloads embed MCP UI JSON alongside `content` (same shape as streaming mcp-ui).
@@ -1225,6 +1376,7 @@ export function useGetProject() {
 // ── Update project ────────────────────────────────────────────────────
 export interface UpdateProjectRequest {
   project_name?: string;
+  project_type?: string | null;
   client?: string | null;
   industry?: string[] | null;
   team_members?: { id: string; first_name: string; last_name: string; role: string }[];
@@ -1267,8 +1419,10 @@ export function useUpdateProject() {
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
         try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw = errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : '';
+          errorMessage = fromApi || errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
         }
@@ -1277,6 +1431,42 @@ export function useUpdateProject() {
 
       const data: GetProjectResponse = await response.json();
       return data;
+    },
+    [user]
+  );
+}
+
+/**
+ * DELETE /v1/projects/{project_id}
+ */
+export function useDeleteProject() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string): Promise<void> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
+        method: 'DELETE',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
     },
     [user]
   );
@@ -1412,7 +1602,7 @@ export function addtoFavoriteChat() {
       throw new Error(errorMessage);
     }
 
-    const data: FavoriteResponse = await response.json();
+    const data: any = await response.json();
     return data;
   };
 }
@@ -1523,6 +1713,8 @@ export interface ConversationHistoryMessage {
   system_event: Record<string, unknown> | null;
   model_used: string | null;
   token_count: number | null;
+  /** Legacy key name; backend now stores elapsed time in seconds. */
+  time_taken_ms?: number | null;
   created_at: string;
 }
 
@@ -2144,6 +2336,9 @@ export interface MarketplaceAgentResponse {
   cost: string;
   Inputs: MarketplaceIOItem[];
   Outputs: MarketplaceIOItem[];
+  /** When present, used for “new in last 30 days” on the dashboard. */
+  updated_at?: string | null;
+  updatedAt?: string | null;
 }
 
 export interface GetMarketplaceAgentsResponse {
@@ -2190,8 +2385,6 @@ export function useGetMarketplaceAgents() {
 // ============================================================================
 // FAVORITES API
 // ============================================================================
-
-export type FavoriteEntityType = 'project' | 'chat_session' | 'agent' | 'tool' | 'marketplace';
 
 export interface FavoriteApiItem {
   id: string;

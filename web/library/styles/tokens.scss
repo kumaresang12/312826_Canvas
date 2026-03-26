@@ -92,6 +92,7 @@
     #fbfbf8 100%
   );
 
+  --gradient-chat-send: linear-gradient(135deg, hsl(175, 45%, 55%), hsl(40, 60%, 60%));
   /* ======================================================
      BORDER COLORS
      ====================================================== */
@@ -121,6 +122,51 @@
   --color-info: #3b82f6;
   --color-info-light: #dbeafe;
   --color-info-text: #1e40af;
+  --color-mcp-label: #75787A;
+
+  /* Notification center */
+  --color-bg-notification-panel: #faf9f6;
+  --color-bg-notification-badge: #e8e8e8;
+  --color-bg-notification-selected: #e8f4f5;
+  /* Priority: light background + dark text for tags and icon badges (border-radius 4px) */
+  --color-notification-priority-high-bg: #e7e1ff;
+  --color-notification-priority-high-text: #5b21b6;
+  --color-notification-priority-medium-bg: #fef3c4;
+  --color-notification-priority-medium-text: #92400e;
+  --color-notification-priority-low-bg: #dfedff;
+  --color-notification-priority-low-text: #1e40af;
+  --radius-notification-tag: 4px;
+
+  /* Notification panel layout & typography */
+  --size-notification-panel-radius: 16px;
+  --size-notification-card-radius: 12px;
+  --size-notification-search-height: 36px;
+  --size-notification-item-height: 110px;
+  /* Panel max height: 80% of viewport. Dynamic height = min(content, this). List scrolls when content exceeds list-max. */
+  --size-notification-panel-max-height: 80vh;
+  --size-notification-list-max-height: calc(var(--size-notification-panel-max-height) - 7rem); /* ~header + search */
+  --size-notification-list-padding-x: 1rem; /* horizontal gap between panel edge and card */
+  --size-notification-panel-width: 480px;
+  --font-notification-title: 14px;
+  --font-notification-body: 14px;
+  --font-notification-caption: 12px;
+  --font-notification-letter-spacing: -0.01em; /* -1% */
+  --font-notification-line-height: 1; /* 100% */
+  --font-notification-description-line-height: 1.5; /* 150% for description block */
+  --size-notification-badge-min-width: 1.25rem;
+  --size-notification-badge-height: 1.25rem;
+  --size-notification-filter-dropdown-gap: 4px;
+
+  /* Inline toast (bottom-left pill; ~32px icon, ~48–56px single-line height) */
+  --size-toast-min-width: 20rem;
+  --size-toast-max-width: 35rem;
+  --size-toast-min-height: 3.25rem;
+  --size-toast-padding-x: var(--spacing-20);
+  --size-toast-padding-y: 0.625rem;
+  --size-toast-gap: var(--spacing-12);
+  --size-toast-icon: 2rem;
+  --radius-toast-icon: var(--radius-md);
+  --size-toast-close-icon: 1rem;
 
   /* ======================================================
      GRADIENTS
@@ -186,6 +232,9 @@
   --font-size-caption: 0.875rem;
   --font-size-caption-sm: 0.6875rem;
   --font-size-helper: 0.75rem;
+   /* chat-font size*/
+   --font-size-chat-regular: 0.875rem;
+   --font-size-chat-small: 0.75rem;
 
   --font-size-sidebar-section: 0.625rem;
   --font-size-sidebar-item: 0.8125rem;
@@ -197,8 +246,8 @@
   --font-line-height-subheading: 1.1875rem;
   --font-line-height-body-lg: 1.25rem;
   --font-line-height-body-md: 1rem;
-  --font-line-height-body-md-chat: 1.25rem;
-  /* 20px for chat messages */
+  --font-line-height-body-md-chat: 1.625;
+ /* Unitless 1.625 line-height for chat messages */
   --font-line-height-body-sm: 1.25rem;
   --font-line-height-caption: 1.125rem;
   --font-line-height-helper: 1rem;
@@ -482,6 +531,7 @@
   --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.1);
   --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.08);
   --shadow-dropdown: 0 4px 12px rgba(0, 0, 0, 0.12);
+  --shadow-toast: var(--shadow-card);
 
   /* Feature card drop-shadow (teal tint) */
   --color-shadow-feature-card: rgba(159, 190, 193, 0.09);
@@ -512,6 +562,7 @@
   --z-modal: 1050;
   --z-popover: 1060;
   --z-tooltip: 1070;
+  --z-toast: 100;
 }
 
 /* Gradient text using design token (--gradient) */
@@ -555,6 +606,15 @@
   --color-bg-accordion: #2a2a3a;
   --color-bg-panel: #1f1f2e;
   --color-bg-white: #14141f;
+  --color-bg-notification-panel: #1f1f2e;
+  --color-bg-notification-badge: #2a3137;
+  --color-bg-notification-selected: #2a3a3d;
+  --color-notification-priority-high-bg: #3d3660;
+  --color-notification-priority-high-text: #c4b5fd;
+  --color-notification-priority-medium-bg: #5c4a1a;
+  --color-notification-priority-medium-text: #fde68a;
+  --color-notification-priority-low-bg: #1e3a5f;
+  --color-notification-priority-low-text: #93c5fd;
   --color-bg-canvas: #14141f;
   --color-bg-elevated: #1a1a27;
   --color-bg-overlay: rgba(0, 0, 0, 0.7);
@@ -575,6 +635,7 @@
   --shadow-xl: 0 20px 25px rgba(0, 0, 0, 0.6);
   --shadow-card: 0 4px 12px rgba(0, 0, 0, 0.4);
   --shadow-dropdown: 0 4px 12px rgba(0, 0, 0, 0.5);
+  --shadow-toast: var(--shadow-card);
 
   /* Login specific - dark mode adjustments */
   --login-card-bg: #1a1a27;

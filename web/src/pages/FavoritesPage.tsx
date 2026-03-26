@@ -1,10 +1,9 @@
 import { Toast } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { useGetFavorites, useUnfavorite, type UnfavoritePayload } from '../api/session-api';
+import { useOpenFavoriteNavigation } from '../hooks/useOpenFavoriteNavigation';
 import SearchIcon from '../icons/search.svg';
-import { ROUTE_PATHS } from '../router/routes';
 
 //type FavoriteKind = 'project' | 'chat_session' | 'marketplace';
 type FavoriteKind = 'project' | 'chat_session' | 'marketplace' | 'agent' | 'tool';
@@ -164,7 +163,7 @@ function getMetadataBadges(
 }
 
 const FavoritesPage: React.FC = () => {
-  const navigate = useNavigate();
+  const { openFavorite } = useOpenFavoriteNavigation();
   const [activeTab, setActiveTab] = useState<FavoritesTab>('all');
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<FavoritesSortOption>('most-recently-favorited');
@@ -177,6 +176,7 @@ const FavoritesPage: React.FC = () => {
   const [cardsContainerWidth, setCardsContainerWidth] = useState(0);
   const [cardsViewportHeight, setCardsViewportHeight] = useState(0);
   const [cardsScrollTop, setCardsScrollTop] = useState(0);
+  const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -218,34 +218,20 @@ const FavoritesPage: React.FC = () => {
     };
   }, [getFavorites]);
 
-  const handleFavoriteCardClick = (item: FavoriteItem) => {
-    if (item.entity_type === 'chat_session' && item.chat_session_id) {
-      navigate(ROUTE_PATHS.PLAYGROUND, {
-        state: {
-          sessionId: item.chat_session_id,
-          conversationTitle: item.title,
-          project_id: item.project_id ?? undefined,
-          projectId: item.project_id ?? undefined,
-        },
-      });
-      return;
-    }
-
-    if (item.entity_type === 'project' && item.project_id) {
-      navigate(ROUTE_PATHS.PLAYGROUND, {
-        state: {
-          project_id: item.project_id,
-          projectId: item.project_id,
-          conversationTitle: item.title,
-        },
-      });
-      return;
-    }
-
-    if (item.entity_type === 'marketplace') {
-      navigate(`${ROUTE_PATHS.HOME}/marketplace`, { replace: true });
-    }
-  };
+  // Listen for projects-updated event and refresh the favorites list
+  useEffect(() => {
+    const handleProjectsUpdated = async () => {
+      try {
+        const newItems = await getFavorites();
+        setFavorites(newItems as FavoriteItem[]);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Failed to refresh favorites';
+        console.error('[FavoritesPage] Error refreshing after projects-updated:', message);
+      }
+    };
+    window.addEventListener('projects-updated', handleProjectsUpdated);
+    return () => window.removeEventListener('projects-updated', handleProjectsUpdated);
+  }, [getFavorites]);
 
   const removeFavorite = async (item: FavoriteItem) => {
     const labelByEntityType: Record<FavoriteKind, string> = {
@@ -283,6 +269,7 @@ const FavoritesPage: React.FC = () => {
           title: `${label}: ${truncatedTitle}`,
           message: 'Removed from favorites list',
         });
+        window.dispatchEvent(new CustomEvent('favorites-updated'));
         return;
       }
 
@@ -298,6 +285,7 @@ const FavoritesPage: React.FC = () => {
         title: `${label}: ${truncatedTitle}`,
         message: 'Removed from favorites list',
       });
+      window.dispatchEvent(new CustomEvent('favorites-updated'));
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to remove favorite';
       console.error('[FavoritesPage] Failed to unfavorite:', message);
@@ -515,17 +503,40 @@ const FavoritesPage: React.FC = () => {
   const renderFavoriteCard = (item: FavoriteItem) => (
     <div
       key={item.id}
-      className="relative flex w-full flex-col rounded-lg border border-border-default bg-bg-white p-6 shadow-sm transition-[border-color,box-shadow] hover:border-accent-teal hover:shadow-card"
+      className="relative flex w-full flex-col rounded-lg border border-border-default bg-bg-white p-6 pr-14 shadow-sm transition-[border-color,box-shadow] hover:border-accent-teal hover:shadow-card"
       role="button"
       tabIndex={0}
-      onClick={() => handleFavoriteCardClick(item)}
+      onMouseEnter={() => setHoveredCardId(item.id)}
+      onMouseLeave={() => setHoveredCardId((prev) => (prev === item.id ? null : prev))}
+      onClick={() => void openFavorite(item)}
       onKeyDown={(event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          handleFavoriteCardClick(item);
+          void openFavorite(item);
         }
       }}
     >
+      <div
+        className={`pointer-events-none absolute right-5 top-1/2 -translate-y-1/2 transition-opacity duration-200 ${hoveredCardId === item.id ? 'opacity-100' : 'opacity-0'}`}
+        aria-hidden="true"
+      >
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          className="h-4 w-4 text-text-primary"
+        >
+          <path d="M5 12h14" />
+          <path d="m12 5 7 7-7 7" />
+        </svg>
+      </div>
+
       <div className="absolute right-5 top-5">
         <button
           type="button"
@@ -698,7 +709,7 @@ const FavoritesPage: React.FC = () => {
 
   return (
     <div className="w-full h-full min-h-0">
-      <div className="flex h-full flex-col overflow-hidden bg-transparent font-sans">
+      <div className="flex h-full flex-col overflow-hidden bg-bg-default font-sans">
         {/* Header */}
         <div className="flex items-start justify-between px-8">
           <div>

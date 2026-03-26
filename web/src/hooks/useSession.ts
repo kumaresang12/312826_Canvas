@@ -20,6 +20,7 @@ import { debounce } from '../utils/debounce';
 import { storeActiveSession, storeSessionData } from '../utils/sessionStorage';
 import { processStreamedJSON } from '../utils/streamDecoder';
 
+import { normalizeDurationSeconds } from './duration';
 import {
   ensureChunkFormattingForMarkdown,
   extractConversationTitleValues,
@@ -90,6 +91,8 @@ export interface ChatMessage {
   url?: string;
   fileName?: string;
   timestamp: Date;
+  /** Elapsed assistant response duration in seconds (derived from API `time_taken_ms`). */
+  timeTakenSeconds?: number;
   isStreaming?: boolean; // Indicates if message is currently being streamed
   preMetadataText?: string; // DEPRECATED: Use parts instead
   postMetadataText?: string; // DEPRECATED: Use parts instead
@@ -204,6 +207,7 @@ export const useSession = (
   const isTypingRef = useRef(false);
   const metadataDetectorRef = useRef<MetadataDetectionState | null>(null); // Metadata detection state
   const isInsideJsonBlockRef = useRef<boolean>(false); // Whether currently inside ```json code block
+  const streamTimeTakenSecondsRef = useRef<number | undefined>(undefined);
   const streamEndedRef = useRef<boolean>(false); // True once the thinking phase ends (onComplete ran, e.g. after system_generated); keeps thinking loader hidden
   /** Prevents double-run of handleSSEComplete; cleared only after typing queue drains and finalizeStream runs */
   const streamCompletionInProgressRef = useRef<boolean>(false);
@@ -1083,6 +1087,7 @@ export const useSession = (
 
         // Check if metadata was detected by detector
         const hasMetadata = (metadataDetectorRef.current?.detectedBlocks.length ?? 0) > 0;
+        const durationSeconds = streamTimeTakenSecondsRef.current;
 
         // 🔥 Finalize parts array (preserves stream order)
         const finalParts = [...streamingPartsRef.current];
@@ -1111,6 +1116,7 @@ export const useSession = (
                 parts: finalParts, // Preserve parts array
                 isStreaming: false,
                 isFinal: true, // Mark as final when streaming completes
+                ...(durationSeconds ? { timeTakenSeconds: durationSeconds } : {}),
                 hasMetadata, // Check if metadata exists
                 structuredData: {
                   steps: data as StepItem[],
@@ -1130,6 +1136,7 @@ export const useSession = (
                 parts: finalParts, // Preserve parts array
                 isStreaming: false,
                 isFinal: true, // Mark as final when streaming completes
+                ...(durationSeconds ? { timeTakenSeconds: durationSeconds } : {}),
                 hasMetadata,
                 metadataSubmitted: hasMetadata ? false : undefined, // Check if metadata exists
               };
@@ -1147,6 +1154,7 @@ export const useSession = (
               parts: finalParts, // Preserve parts array
               isStreaming: false,
               isFinal: true, // Mark as final when streaming completes
+              ...(durationSeconds ? { timeTakenSeconds: durationSeconds } : {}),
               hasMetadata, // Check if metadata exists
               metadataSubmitted: hasMetadata ? false : undefined,
             };
@@ -1163,6 +1171,7 @@ export const useSession = (
             parts: finalParts, // Preserve parts array
             isStreaming: false,
             isFinal: true, // Mark as final when streaming completes
+            ...(durationSeconds ? { timeTakenSeconds: durationSeconds } : {}),
             hasMetadata, // Check if metadata exists
           };
         }
@@ -1182,6 +1191,7 @@ export const useSession = (
       streamingBufferRef.current = '';
       streamingContentRef.current = '';
       isInsideJsonBlockRef.current = false; // Reset JSON block state
+      streamTimeTakenSecondsRef.current = undefined;
 
       // Reset metadata detector
       if (metadataDetectorRef.current) {
@@ -1372,6 +1382,7 @@ export const useSession = (
         isTypingRef.current = false;
         // Reset first stream accumulation for new stream
         firstStreamChunksRef.current = [];
+        streamTimeTakenSecondsRef.current = undefined;
         setSession((prev) => {
           if (!prev) return prev;
           const updated = {
@@ -1399,6 +1410,24 @@ export const useSession = (
 
       // STREAM END
       if (sseMessage.type === 'stream_end') {
+        const durationSeconds = normalizeDurationSeconds(sseMessage.time_taken_ms);
+        streamTimeTakenSecondsRef.current = durationSeconds;
+        if (durationSeconds && streamingMessageIdRef.current) {
+          const activeMessageId = streamingMessageIdRef.current;
+          setSession((prev) => {
+            if (!prev) return prev;
+            const idx = prev.messages.findIndex((m) => m.id === activeMessageId);
+            if (idx === -1) return prev;
+            const updatedMessages = [...prev.messages];
+            updatedMessages[idx] = {
+              ...updatedMessages[idx],
+              timeTakenSeconds: durationSeconds,
+            };
+            const updated = { ...prev, messages: updatedMessages };
+            storeSessionData(updated.sessionId, updated);
+            return updated;
+          });
+        }
         isInsideJsonBlockRef.current = false;
         handleSSEComplete();
         return;

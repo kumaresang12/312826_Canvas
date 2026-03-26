@@ -66,11 +66,11 @@ type DocTab = {
   title: string;
   chatSessionId?: string;
   isMarketplace?: boolean;
-  isDashboard?: boolean;
   isWorklist?: boolean;
   isCollections?: boolean;
   isProjects?: boolean;
   isFavorites?: boolean;
+  isDashboard?: boolean;
 };
 type ViewTab = 'journey-canvas' | 'preview';
 
@@ -1093,21 +1093,6 @@ const Canvas: React.FC<CanvasProps> = ({
       setDocTabs((prev) => [...prev, { id: tabId, title: 'Marketplace', isMarketplace: true }]);
       setActiveDocTabId(tabId);
     };
-    const handleDashboard = (e: Event) => {
-      const customEvent = e as CustomEvent<{ tabId: string }>;
-      const tabId = customEvent.detail.tabId;
-
-      // Check if dashboard tab already exists
-      const existingDashboardTab = docTabsRef.current.find((tab) => tab.isDashboard);
-      if (existingDashboardTab) {
-        setActiveDocTabId(existingDashboardTab.id);
-        return;
-      }
-      // Create new dashboard tab
-      setDocTabs((prev) => [...prev, { id: tabId, title: 'Dashboard', isDashboard: true }]);
-      setActiveDocTabId(tabId);
-    };
-
     const handleOpenCollections = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
@@ -1166,29 +1151,44 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if dashboard tab already exists
+      const existingDashboardTab = docTabsRef.current.find((tab) => tab.isDashboard);
+      if (existingDashboardTab) {
+        setActiveDocTabId(existingDashboardTab.id);
+        return;
+      }
+      // Create new dashboard tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Dashboard', isDashboard: true }]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener('open-marketplace', handleOpenMarketplace);
-    window.addEventListener('open-dashboard', handleDashboard);
     window.addEventListener('open-collections', handleOpenCollections);
     window.addEventListener('open-projects', handleOpenProjects);
     window.addEventListener('open-worklist', handleWorklist);
     window.addEventListener('open-favorites', handleOpenFavorites);
+    window.addEventListener('open-dashboard', handleOpenDashboard);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
-      window.removeEventListener('open-dashboard', handleDashboard);
       window.removeEventListener('open-collections', handleOpenCollections);
       window.removeEventListener('open-projects', handleOpenProjects);
       window.removeEventListener('open-worklist', handleWorklist);
       window.removeEventListener('open-favorites', handleOpenFavorites);
+      window.removeEventListener('open-dashboard', handleOpenDashboard);
     };
   }, []);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const isMarketplaceActive = activeTab?.isMarketplace === true;
-  const isDashboardActive = activeTab?.isDashboard === true;
   const isCollectionsActive = activeTab?.isCollections === true;
   const isProjectsActive = activeTab?.isProjects === true;
   const isWorklistActive = activeTab?.isWorklist === true;
   const isFavoritesActive = activeTab?.isFavorites === true;
+  const isDashboardActive = activeTab?.isDashboard === true;
 
   return (
     <>
@@ -1271,13 +1271,6 @@ const Canvas: React.FC<CanvasProps> = ({
                 headerVariant="compact"
               />
             </div>
-          ) : isDashboardActive ? (
-            <div
-              className="w-full overflow-hidden"
-              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
-            >
-              <MarketplaceDashboard inTab={true} />
-            </div>
           ) : isCollectionsActive ? (
             <div
               className="w-full overflow-hidden"
@@ -1305,6 +1298,13 @@ const Canvas: React.FC<CanvasProps> = ({
               style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <FavoritesPage />
+            </div>
+          ) : isDashboardActive ? (
+            <div
+              className="w-full overflow-hidden bg-bg-default px-[var(--spacing-xl)]"
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
+            >
+              <MarketplaceDashboard />
             </div>
           ) : (
             <>

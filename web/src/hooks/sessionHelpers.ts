@@ -2,6 +2,7 @@ import type { ChatSessionHistoryMessage } from '../api/session-api';
 import { extractMetadataFromText } from '../llm-form-engine/formMetadataParser';
 import { isHydratedMcpAssistantPayload } from '../mcp/hooks/useMcpParser';
 
+import { normalizeDurationSeconds } from './duration';
 import type { ChatMessage, MessagePart } from './sessionTypes';
 
 function normalizeHistoryMessageType(apiType: string | undefined): string {
@@ -169,6 +170,7 @@ function buildChatMessageFromHistoryContent(apiMessage: ChatSessionHistoryMessag
     content,
     parts: parts.length > 0 ? parts : undefined,
     timestamp: new Date(apiMessage.created_at),
+    timeTakenSeconds: normalizeDurationSeconds(apiMessage.time_taken_ms),
     isFinal: true,
   };
 }

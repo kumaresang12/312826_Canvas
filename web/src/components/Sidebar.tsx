@@ -1,12 +1,15 @@
 import { Toast, Typography } from '@reinvention-ai/canvas-core';
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 
 import {
   addtoFavoriteChat,
   useCreateChatSession,
+  useDeleteProject,
+  useGetFavorites,
   useListChatSessions,
+  useUpdateProject,
   type ChatSessionData,
 } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
@@ -17,6 +20,7 @@ import folderPlusIcon from '../icons/folder-plus.svg';
 import startNewChatIcon from '../icons/StartNewChat.svg';
 import { ROUTE_PATHS } from '../router/routes';
 import { useTabContentStore } from '../stores/useTabContentStore';
+import type { ProjectsUpdatedEventDetail } from '../types/projectsEvents';
 import { img } from '../utils/assets';
 
 const AVATAR_IMAGE = img('user_avatar.svg');
@@ -110,19 +114,95 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [expandedProjectIds, setExpandedProjectIds] = useState<Record<string, boolean>>({});
   const [isAddingFavorite, setIsAddingFavorite] = useState(false);
   const [favoriteSuccessToastTitle, setFavoriteSuccessToastTitle] = useState<string | null>(null);
+  const [projectDeletedToastTitle, setProjectDeletedToastTitle] = useState<string | null>(null);
+  const [projectRenamedToastTitle, setProjectRenamedToastTitle] = useState<string | null>(null);
+  const [projectRenameErrorToast, setProjectRenameErrorToast] = useState<{
+    title: string;
+    message: string;
+  } | null>(null);
+  const [projectRename, setProjectRename] = useState<{
+    projectId: string;
+    draft: string;
+    originalName: string;
+  } | null>(null);
+  const projectRenameRef = useRef(projectRename);
+  const projectRenameInputRef = useRef<HTMLInputElement>(null);
+  const projectRenameSaveLock = useRef(false);
+  const skipProjectRenameBlurRef = useRef(false);
+  projectRenameRef.current = projectRename;
   const [isCreatingProjectSession, setIsCreatingProjectSession] = useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects, refreshProjects } = useProjects();
+  const { projects, refreshProjects, removeProject, updateProjectName } = useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const listChatSessions = useListChatSessions();
   const sessionListRefreshTrigger = useTabContentStore((state) => state.sessionListRefreshTrigger);
   const addChatToFavorite = addtoFavoriteChat();
+  const getFavorites = useGetFavorites();
+  const [favoritedProjectIds, setFavoritedProjectIds] = useState<Set<string>>(() => new Set());
+  const [favoritedChatSessionIds, setFavoritedChatSessionIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const deleteProject = useDeleteProject();
+  const putUpdateProject = useUpdateProject();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const sidebarRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+
+  const finalizeProjectRename = useCallback(async () => {
+    const current = projectRenameRef.current;
+    if (!current) return;
+    if (projectRenameSaveLock.current) return;
+
+    const trimmed = current.draft.trim();
+    const original = current.originalName.trim();
+
+    if (!trimmed) {
+      setProjectRename(null);
+      return;
+    }
+    if (trimmed === original) {
+      setProjectRename(null);
+      return;
+    }
+
+    projectRenameSaveLock.current = true;
+    try {
+      await putUpdateProject(current.projectId, { project_name: trimmed });
+      updateProjectName(current.projectId, trimmed);
+      const projectsUpdatedDetail: ProjectsUpdatedEventDetail = {
+        projectId: current.projectId,
+        project_name: trimmed,
+        previous_project_name: original || undefined,
+      };
+      window.dispatchEvent(new CustomEvent('projects-updated', { detail: projectsUpdatedDetail }));
+      setProjectRename(null);
+      setProjectRenamedToastTitle('Project renamed successfully');
+    } catch (err) {
+      console.error('[Sidebar] Failed to rename project', err);
+      refreshProjects();
+      const detail =
+        err instanceof Error && err.message.trim() !== ''
+          ? err.message
+          : 'Something went wrong. Please try again.';
+      setProjectRenameErrorToast({
+        title: 'Couldn’t rename project',
+        message: detail,
+      });
+    } finally {
+      projectRenameSaveLock.current = false;
+    }
+  }, [putUpdateProject, updateProjectName, refreshProjects]);
+
+  useLayoutEffect(() => {
+    if (!projectRename) return;
+    const el = projectRenameInputRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+  }, [projectRename?.projectId]);
 
   useEffect(() => {
     if (pathname === ROUTE_PATHS.HOME) {
@@ -181,7 +261,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleOpenProject = (projectId: string) => {
-    navigate(`${ROUTE_PATHS.HOME}/projects/${projectId}`, { replace: true });
+    navigate(`${ROUTE_PATHS.HOME}/projects/${projectId}`);
   };
 
   const handleRecentChatsToggle = () => {
@@ -232,7 +312,7 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     if (itemId === 'NewChat') {
       if (location.pathname !== ROUTE_PATHS.HOME) {
-        navigate(ROUTE_PATHS.HOME, { replace: true });
+        navigate(ROUTE_PATHS.HOME);
       }
       return;
     }
@@ -249,7 +329,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           })
         );
       } else {
-        navigate(`${ROUTE_PATHS.HOME}/marketplace`, { replace: true });
+        navigate(`${ROUTE_PATHS.HOME}/marketplace`);
       }
     }
 
@@ -265,7 +345,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           })
         );
       } else {
-        navigate(`${ROUTE_PATHS.HOME}/collections`, { replace: true });
+        navigate(`${ROUTE_PATHS.HOME}/collections`);
       }
     }
 
@@ -281,7 +361,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           })
         );
       } else {
-        navigate(`${ROUTE_PATHS.HOME}/projects`, { replace: true });
+        navigate(`${ROUTE_PATHS.HOME}/projects`);
       }
     }
 
@@ -297,7 +377,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           })
         );
       } else {
-        navigate(`${ROUTE_PATHS.HOME}/dashboard`, { replace: true });
+        navigate(`${ROUTE_PATHS.HOME}/dashboard`);
       }
     }
 
@@ -313,7 +393,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           })
         );
       } else {
-        navigate(`${ROUTE_PATHS.HOME}/worklist`, { replace: true });
+        navigate(`${ROUTE_PATHS.HOME}/worklist`);
       }
     }
 
@@ -329,7 +409,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           })
         );
       } else {
-        navigate(`${ROUTE_PATHS.HOME}/favorites`, { replace: true });
+        navigate(`${ROUTE_PATHS.HOME}/favorites`);
       }
     }
   };
@@ -422,6 +502,45 @@ const Sidebar: React.FC<SidebarProps> = ({
     });
   }, [sidebarContextMenuKey]);
 
+  const refreshFavoritedIds = useCallback(async () => {
+    try {
+      const items = await getFavorites();
+      const projects = new Set<string>();
+      const chats = new Set<string>();
+      for (const item of items) {
+        if (!item.is_favorite) continue;
+        if (item.entity_type === 'project' && item.project_id) projects.add(item.project_id);
+        if (item.entity_type === 'chat_session' && item.chat_session_id)
+          chats.add(item.chat_session_id);
+      }
+      setFavoritedProjectIds(projects);
+      setFavoritedChatSessionIds(chats);
+    } catch {
+      /* keep previous sets */
+    }
+  }, [getFavorites]);
+
+  useEffect(() => {
+    if (!user) {
+      setFavoritedProjectIds(new Set());
+      setFavoritedChatSessionIds(new Set());
+      return;
+    }
+    void refreshFavoritedIds();
+  }, [user, refreshFavoritedIds]);
+
+  useEffect(() => {
+    const onFavoritesUpdated = () => void refreshFavoritedIds();
+    window.addEventListener('favorites-updated', onFavoritesUpdated);
+    return () => window.removeEventListener('favorites-updated', onFavoritesUpdated);
+  }, [refreshFavoritedIds]);
+
+  const contextTargetAlreadyFavorited =
+    sidebarContextMenu != null &&
+    (sidebarContextMenu.kind === 'project'
+      ? favoritedProjectIds.has(sidebarContextMenu.projectId)
+      : favoritedChatSessionIds.has(sidebarContextMenu.chatId));
+
   useEffect(() => {
     if (!sidebarContextMenu) return;
     const handleClickOutside = (e: MouseEvent) => {
@@ -451,7 +570,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleAddFavorite = async () => {
-    if (!sidebarContextMenu || isAddingFavorite) return;
+    if (!sidebarContextMenu || isAddingFavorite || contextTargetAlreadyFavorited) return;
 
     try {
       setIsAddingFavorite(true);
@@ -514,7 +633,11 @@ const Sidebar: React.FC<SidebarProps> = ({
       if (prev?.kind === 'chat' && next.kind === 'chat' && prev.chatId === next.chatId) {
         return null;
       }
-      if (prev?.kind === 'project' && next.kind === 'project' && prev.projectId === next.projectId) {
+      if (
+        prev?.kind === 'project' &&
+        next.kind === 'project' &&
+        prev.projectId === next.projectId
+      ) {
         return null;
       }
       return full;
@@ -701,20 +824,57 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   width={14}
                                   height={14}
                                 />
-                                <button
-                                  type="button"
-                                  className="font-normal text-[14px] text-text-secondary pl-[8px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer font-normal text-[var(--font-size-tag-label)] text-[var(--color-text-secondary)] group-hover/project-item:text-[var(--color-text-primary)] truncate pl-[var(--spacing-sm)] disabled:cursor-not-allowed disabled:opacity-60"
-                                  onClick={() => handleOpenProject(project.project_id)}
-                                  disabled={isCreatingProjectSession}
-                                >
-                                  {project.project_name}
-                                </button>
+                                {projectRename?.projectId === project.project_id ? (
+                                  <input
+                                    ref={projectRenameInputRef}
+                                    type="text"
+                                    className="sidebar-project-rename-input text-left"
+                                    value={projectRename.draft}
+                                    onChange={(e) =>
+                                      setProjectRename((prev) =>
+                                        prev && prev.projectId === project.project_id
+                                          ? { ...prev, draft: e.target.value }
+                                          : prev
+                                      )
+                                    }
+                                    onKeyDown={(e) => {
+                                      if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        void finalizeProjectRename();
+                                      } else if (e.key === 'Escape') {
+                                        e.preventDefault();
+                                        skipProjectRenameBlurRef.current = true;
+                                        setProjectRename(null);
+                                      }
+                                    }}
+                                    onBlur={() => {
+                                      if (skipProjectRenameBlurRef.current) {
+                                        skipProjectRenameBlurRef.current = false;
+                                        return;
+                                      }
+                                      void finalizeProjectRename();
+                                    }}
+                                    aria-label="Project name"
+                                    disabled={isCreatingProjectSession}
+                                  />
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="font-normal text-[14px] text-text-secondary pl-[8px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer font-normal text-[var(--font-size-tag-label)] text-[var(--color-text-secondary)] group-hover/project-item:text-[var(--color-text-primary)] truncate pl-[var(--spacing-sm)] disabled:cursor-not-allowed disabled:opacity-60"
+                                    onClick={() => handleOpenProject(project.project_id)}
+                                    disabled={isCreatingProjectSession}
+                                  >
+                                    {project.project_name}
+                                  </button>
+                                )}
                               </div>
                               {projectChats.length > 0 && (
                                 <button
                                   type="button"
                                   className="flex-shrink-0 flex items-center justify-center w-[22px] h-[22px] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)]"
-                                  aria-label={isExpanded ? 'Collapse project chats' : 'Expand project chats'}
+                                  aria-label={
+                                    isExpanded ? 'Collapse project chats' : 'Expand project chats'
+                                  }
                                   aria-expanded={isExpanded}
                                   onClick={(e) => {
                                     e.stopPropagation();
@@ -862,7 +1022,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                       className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-10)] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
                       onClick={() => {
                         if (location.pathname !== ROUTE_PATHS.HOME) {
-                          navigate(ROUTE_PATHS.HOME, { replace: true });
+                          navigate(ROUTE_PATHS.HOME);
                         }
                         setActiveItem('NewChat');
                       }}
@@ -1062,12 +1222,12 @@ const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               className="sidebar-context-menu__item"
               onClick={handleAddFavorite}
-              disabled={isAddingFavorite}
+              disabled={isAddingFavorite || contextTargetAlreadyFavorited}
             >
               {isAddingFavorite ? 'Adding...' : 'Add to Favorites'}
             </button>
             {(
-              [{ label: 'Rename' }, { label: 'Share' }, { label: 'Delete', muted: true }] as {
+              [{ label: 'Rename' }, { label: 'Share' }, { label: 'Delete' }] as {
                 label: string;
                 muted?: boolean;
               }[]
@@ -1080,7 +1240,32 @@ const Sidebar: React.FC<SidebarProps> = ({
                     ? 'sidebar-context-menu__item sidebar-context-menu__item--muted'
                     : 'sidebar-context-menu__item'
                 }
-                onClick={() => setSidebarContextMenu(null)}
+                onClick={() => {
+                  if (label === 'Rename' && sidebarContextMenu.kind === 'project') {
+                    const { projectId, projectName } = sidebarContextMenu;
+                    setSidebarContextMenu(null);
+                    setProjectRename({
+                      projectId,
+                      draft: projectName,
+                      originalName: projectName,
+                    });
+                    return;
+                  }
+                  if (label === 'Delete' && sidebarContextMenu.kind === 'project') {
+                    const id = sidebarContextMenu.projectId;
+                    setSidebarContextMenu(null);
+                    void deleteProject(id)
+                      .then(() => {
+                        removeProject(id);
+                        refreshProjects();
+                        window.dispatchEvent(new CustomEvent('projects-updated'));
+                        setProjectDeletedToastTitle('Project deleted successfully');
+                      })
+                      .catch((err) => console.error('Failed to delete project', err));
+                    return;
+                  }
+                  setSidebarContextMenu(null);
+                }}
               >
                 {label}
               </button>
@@ -1116,6 +1301,28 @@ const Sidebar: React.FC<SidebarProps> = ({
           title={favoriteSuccessToastTitle}
           variant="success"
           onClose={() => setFavoriteSuccessToastTitle(null)}
+        />
+      )}
+      {projectDeletedToastTitle && (
+        <Toast
+          title={projectDeletedToastTitle}
+          variant="success"
+          onClose={() => setProjectDeletedToastTitle(null)}
+        />
+      )}
+      {projectRenamedToastTitle && (
+        <Toast
+          title={projectRenamedToastTitle}
+          variant="success"
+          onClose={() => setProjectRenamedToastTitle(null)}
+        />
+      )}
+      {projectRenameErrorToast && (
+        <Toast
+          title={projectRenameErrorToast.title}
+          message={projectRenameErrorToast.message}
+          variant="error"
+          onClose={() => setProjectRenameErrorToast(null)}
         />
       )}
     </div>

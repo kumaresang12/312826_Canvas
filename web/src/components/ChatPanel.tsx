@@ -12,17 +12,16 @@ import { API_BASE_URL, useGetPresignedArtifactUrl } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import { isEventForActiveChat, type ChatScopedEventDetail } from '../events/chatEvents';
 import type { ChatMessage, FileUploadItem } from '../hooks/useSession';
+import arrowClose from '../icons/arrow-close.svg';
 import copyIcon from '../icons/copy.svg';
 import downloadIcon from '../icons/download.svg';
 import fileIcon from '../icons/file.svg';
 import loaderIcon from '../icons/loader.svg';
-import microphoneIcon from '../icons/microphone.svg';
 import plusIcon from '../icons/plus.svg';
 import refreshIcon from '../icons/refresh.svg';
 import sendIcon from '../icons/send.svg';
 // import sendIcon from '../icons/send.svg';
-import shareIcon from '../icons/share.svg';
-import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
+import timeIcon from '../icons/time.svg';
 import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
@@ -216,7 +215,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isStreaming: isStreamingProp = false,
   activeStreams: activeStreamsProp = 0,
   onSendMessage,
-  // onCloseChat,
+  onCloseChat,
   onMetadataSubmit,
   projectId,
   chatSessionId,
@@ -878,8 +877,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const renderAssistantReactionBar = (assistantMsg: ChatMessage) => {
     const showCopied = copiedMessageId === assistantMsg.id;
     const thumbVote = thumbVoteByMessageId[assistantMsg.id];
+    const durationSeconds = assistantMsg.timeTakenSeconds;
+    const showDuration = typeof durationSeconds === 'number' && durationSeconds > 0;
     return (
       <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
+        <span
+          className={`reactionTime${showDuration ? '' : ' reactionTime--icon-only'}`}
+          aria-label={showDuration ? `Response time ${durationSeconds}s` : 'Response time'}
+        >
+          <img src={timeIcon} alt="" width="16" height="16" aria-hidden />
+          {showDuration && <span className="reactionTime__text">{durationSeconds}s</span>}
+        </span>
         <button
           type="button"
           className={`reactionBtn${showCopied ? ' reactionBtn--copied' : ''}`}
@@ -938,12 +946,6 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           ) : (
             <BsHandThumbsDown className="reactionBtn__thumbIcon" size={16} aria-hidden />
           )}
-        </button>
-        <button type="button" className="reactionBtn" aria-label="Share">
-          <img src={shareIcon} alt="" width="16" height="16" />
-        </button>
-        <button type="button" className="reactionBtn" aria-label="More options">
-          <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
         </button>
       </div>
     );
@@ -1379,10 +1381,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <button
             type="button"
             className="app-chat__header-icon-btn"
-            aria-label="More options"
-            onClick={() => {}}
+            aria-label="Close chat"
+            onClick={() => onCloseChat?.()}
           >
-            <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
+            <img src={arrowClose} alt="" width="12" />
           </button>
         </div>
       </div>
@@ -1441,9 +1443,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       {/* Input area */}
       <div className="app-chat__input-wrapper">
         <div
-          className={`chatTextareaContainer ${
-            isToolLockActive ? 'chatTextareaContainer--locked' : ''
-          }`}
+          className={`chatTextareaContainer 
+            ${isToolLockActive ? 'chatTextareaContainer--locked' : ''} 
+            ${canSend ? 'active' : ''}
+          `}
         >
           <input
             ref={fileInputRef}
@@ -1531,20 +1534,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               </button>
               <button
                 type="button"
-                className="bubbleIcon"
-                aria-label="Voice input"
-                disabled={isLoading || isStreaming || isToolLockActive}
-              >
-                <img src={microphoneIcon} alt="" width="18" height="18" />
-              </button>
-              <button
-                type="button"
                 className={`bubbleIcon sendBubble sendBtn ${canSend ? 'active' : ''}`}
                 aria-label="Send"
                 onClick={handleSend}
                 disabled={isLoading || isStreaming || isToolLockActive || !canSend}
               >
-                <img src={sendIcon} alt="" width="10" height="14" />
+                <img src={sendIcon} className="sendIcon" alt="" width="10" height="14" />
               </button>
             </div>
           </div>

@@ -17,6 +17,7 @@
 /* MCP UI (dynamic forms in chat) */
 @use './mcp.scss' as *;
 @use './preview.scss' as *;
+@use './notification-center.scss' as *;
 @tailwind base;
 @tailwind components;
 @tailwind utilities;

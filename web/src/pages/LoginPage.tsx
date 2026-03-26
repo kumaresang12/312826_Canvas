@@ -4,9 +4,9 @@ import { Link, Navigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import Loader from '../components/Loader';
+import ReinventionWordmark from '../icons/REINVENTION.AI.png';
 import { ROUTE_PATHS } from '../router/routes';
 import { img } from '../utils/assets';
-import Logo from '/images/reinventLogo.svg';
 
 const LoginPage: React.FC = () => {
   const { login, status, isAuthenticated } = useAuth();
@@ -32,10 +32,7 @@ const LoginPage: React.FC = () => {
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
         <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
-          <img src={Logo} alt="Reinvention.AI" className="login-brand-logo" />
-          <span className="login-brand-text">
-            <span className="login-brand-text-strong">RE</span>INVENTION.AI
-          </span>
+          <img src={ReinventionWordmark} alt="REINVENTION.AI" className="login-brand-logo" />
         </Link>
       </div>
       <div className="absolute inset-0" />

@@ -15,9 +15,13 @@ import {
 } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
-import type { WorklistTaskItem } from '../api/session-api';
-import { useListWorklistTasks } from '../api/session-api';
+import {
+  useGetWorklistFilters,
+  useListWorklistTasks,
+  type WorklistTaskItem,
+} from '../api/session-api';
 import { useTheme } from '../contexts/ThemeProvider';
+import { readProjectsUpdatedDetail } from '../types/projectsEvents';
 
 type TaskType = 'Review' | 'Approval' | 'Input Required';
 type TaskStatus = 'Completed' | 'Mark as Completed';
@@ -34,8 +38,6 @@ interface WorklistItem {
   journey_ids: string;
   projectId: string;
 }
-
-const TASK_TYPE_LABELS: TaskType[] = ['Review', 'Approval', 'Input Required'];
 
 const normalizeTaskType = (taskType: string): TaskType => {
   const normalized = taskType.trim().toLowerCase();
@@ -84,11 +86,15 @@ const markAsCompletedButtonClassName =
 export default function WorklistView() {
   const { mode } = useTheme();
   const navigate = useNavigate();
-  const listWorklistTasks = useListWorklistTasks();
+  const listWorklistTasks = useListWorklistTasks(); // TODO: restore for real API
+  const getWorklistFilters = useGetWorklistFilters(); // TODO: restore for real API
   const filterAreaRef = useRef<HTMLDivElement | null>(null);
   const [items, setItems] = useState<WorklistItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [filterClients, setFilterClients] = useState<string[]>([]);
+  const [filterProjects, setFilterProjects] = useState<string[]>([]);
+  const [filterTasks, setFilterTasks] = useState<TaskType[]>([]);
   const [apiTotal, setApiTotal] = useState(0);
   const [apiOffset, setApiOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
@@ -105,23 +111,49 @@ export default function WorklistView() {
     null
   );
 
-  const filterClients = useMemo(
-    () => Array.from(new Set(items.map((item) => item.client))).sort((a, b) => a.localeCompare(b)),
-    [items]
-  );
+  useEffect(() => {
+    let isCancelled = false;
 
-  const filterProjects = useMemo(
-    () =>
-      Array.from(new Set(items.map((item) => item.projectTitle))).sort((a, b) =>
-        a.localeCompare(b)
-      ),
-    [items]
-  );
+    getWorklistFilters()
+      .then((data) => {
+        if (isCancelled) return;
+        setFilterClients([...data.client_names].sort((a, b) => a.localeCompare(b)));
+        setFilterProjects([...data.project_names].sort((a, b) => a.localeCompare(b)));
+        setFilterTasks(
+          data.task_types.map(normalizeTaskType).filter((t, i, arr) => arr.indexOf(t) === i)
+        );
+      })
+      .catch((err) => {
+        if (!isCancelled) console.error('Failed to fetch worklist filters:', err);
+      });
 
-  const filterTasks = useMemo(
-    () => TASK_TYPE_LABELS.filter((taskType) => items.some((item) => item.taskType === taskType)),
-    [items]
-  );
+    return () => {
+      isCancelled = true;
+    };
+  }, [getWorklistFilters]);
+
+  useEffect(() => {
+    const onProjectsUpdated = (event: Event) => {
+      const detail = readProjectsUpdatedDetail(event);
+      if (!detail) return;
+      const { projectId, project_name, previous_project_name } = detail;
+      setItems((prev) =>
+        prev.map((item) =>
+          item.projectId === projectId ? { ...item, projectTitle: project_name } : item
+        )
+      );
+      if (previous_project_name) {
+        setFilterProjects((prev) =>
+          prev.map((n) => (n === previous_project_name ? project_name : n))
+        );
+        setSelectedProjects((prev) =>
+          prev.map((n) => (n === previous_project_name ? project_name : n))
+        );
+      }
+    };
+    window.addEventListener('projects-updated', onProjectsUpdated);
+    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
+  }, []);
 
   const toggleRowStatus = (id: string, projectTitle: string) => {
     setStatusById((prev) => {
@@ -291,7 +323,7 @@ export default function WorklistView() {
   }, [isFilterOpen]);
 
   return (
-    <section className="h-full w-full overflow-auto bg-transparent px-5 py-5 sm:px-6 lg:px-8">
+    <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
       <div className="flex w-full min-w-0 flex-col gap-4">
         <header>
           <h1 className="text-[28px] font-normal text-text-primary">My Worklist</h1>
@@ -711,7 +743,7 @@ export default function WorklistView() {
                       colSpan={6}
                       className="px-4 py-8 text-center text-body-md text-text-secondary"
                     >
-                      No tasks found matching your filters.
+                      No tasks found.
                     </td>
                   </tr>
                 )}

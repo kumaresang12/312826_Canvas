@@ -54,10 +54,13 @@
 }
 
 .app-chat__header-title {
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-size-chat-small);
+  font-weight: 400;
   color: var(--color-text-primary);
   font-family: var(--font-family-primary);
+  font-style: normal;
+  line-height: 20px; /* 166.667% */
+  letter-spacing: -0.12px;
 }
 
 .app-chat__header-actions {
@@ -189,7 +192,7 @@
   background: var(--color-bg-muted);
   padding: var(--spacing-chat-message-padding-y) var(--spacing-chat-message-padding-x);
   border-radius: var(--radius-md);
-  font-size: 16px;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-secondary);
   margin: 0;
@@ -235,7 +238,7 @@
   li,
   span,
   div {
-    font-size: 16px;
+    font-size: var(--font-size-chat-regular);
   }
 }
 
@@ -258,9 +261,37 @@
 .reactionBar {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: var(--font-size-chat-regular);
   margin-top: 6px;
   padding-left: 4px;
+}
+
+.reactionTime {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  opacity: 0.7;
+  color: var(--color-text-muted, #666);
+  font-size: 12px;
+  line-height: 1;
+
+  img {
+    width: 16px;
+    height: 16px;
+    display: block;
+  }
+
+  &:hover {
+    opacity: 1;
+  }
+}
+
+.reactionTime--icon-only {
+  gap: 0;
+}
+
+.reactionTime__text {
+  color: inherit;
 }
 
 .reactionBtn {
@@ -468,7 +499,7 @@
   -webkit-text-fill-color: transparent;
   animation: shimmer 2s linear infinite;
 
-  font-family: 'Inter', var(--font-family-primary, sans-serif);
+  font-family:  var(--font-family-primary, sans-serif);
   font-size: var(--font-size-body-md, 0.875rem);
   font-style: normal;
   font-weight: var(--font-weight-body-md, 400);
@@ -559,7 +590,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  border-radius: 12px;
+  border-radius: 15px;
   overflow: hidden;
 
   &--locked {
@@ -578,7 +609,7 @@
   border: none;
   outline: none;
   background: var(--color-bg-default);
-  font-size: 14px;
+  font-size: var(--font-size-chat-regular);
   color: var(--color-text-primary);
   line-height: 1.4;
   padding: 4px 2px 10px 2px;
@@ -714,10 +745,22 @@
   background: var(--color-bg-hover);
 }
 
-.sendBtn.active {
-  background: var(--color-brand-teal);
+.sendBtn.active{
+  background: var(--gradient-chat-send);
+  .sendIcon{
+     filter: brightness(0) invert(1);
+  }
 }
 
+
+.chatTextareaContainer.active {
+  border-radius: 15px;
+  border: 1px solid transparent;
+
+  background: 
+    linear-gradient(var(--color-bg-default), var(--color-bg-default)) padding-box,
+    var(--gradient-chat-send) border-box;
+}
 /* File preview cards  — match file upload design (228×52, #DFE7E8 border, #F5F8F8 bg)*/
 .filePreviewContainer {
   display: flex;
@@ -738,8 +781,8 @@
   gap: 10px;
   padding: 0 12px;
   color: var(--color-text-primary);
-  font-family: Inter, var(--font-family-primary), sans-serif;
-  font-size: 14px;
+  font-family: var(--font-family-primary), sans-serif;
+  font-size: var(--font-size-chat-regular);
   font-style: normal;
   font-weight: 400;
   line-height: 150%;
@@ -769,7 +812,7 @@
   }
 
   .fileType {
-    font-size: 14px;
+    font-size: var(--font-size-chat-regular);
     font-weight: 400;
     line-height: 150%;
     letter-spacing: -0.154px;
@@ -789,7 +832,7 @@
 }
 
 .fileCard__icon {
-  font-size: 14px;
+  font-size: var(--font-size-chat-regular);
   opacity: 0.8;
 }
 
@@ -827,8 +870,8 @@
 
 .pptTitle {
   color: var(--color-text-primary);
-  font-family: Inter, var(--font-family-primary), sans-serif;
-  font-size: 14px;
+  font-family: var(--font-family-primary), sans-serif;
+  font-size: var(--font-size-chat-regular);
   font-weight: 400;
   line-height: 150%;
   overflow: hidden;
@@ -994,8 +1037,8 @@
   gap: 10px;
   padding: 0 12px;
   color: var(--color-text-primary);
-  font-family: Inter, var(--font-family-primary), sans-serif;
-  font-size: 14px;
+  font-family:  var(--font-family-primary), sans-serif;
+  font-size: var(--font-size-chat-regular);
   font-style: normal;
   font-weight: 400;
   line-height: 150%;
@@ -1027,7 +1070,7 @@
 
 .fileBubble__status,
 .fileBubble__type {
-  font-size: 14px;
+  font-size: var(--font-size-chat-regular);
   font-weight: 400;
   line-height: 150%;
   letter-spacing: -0.154px;
@@ -1035,7 +1078,7 @@
 }
 
 .fileBubble__link {
-  font-size: 14px;
+  font-size: var(--font-size-chat-regular);
   line-height: 150%;
   color: var(--color-primary, #46afb8);
   text-decoration: none;
@@ -1054,7 +1097,7 @@
   width: 32px;
   height: 32px;
   border-radius: 4px;
-  color: #1D163D;
+  color: #1d163d;
   transition: background-color 0.15s ease;
 
   &:hover {
@@ -1107,7 +1150,7 @@
   }
 
   &__text {
-    font-size: 14px;
+    font-size: var(--font-size-chat-regular);
     color: var(--color-text-primary);
     font-family: var(--font-family-primary);
     letter-spacing: -0.14px;
@@ -1378,7 +1421,7 @@
   transition:
     border-color 0.15s,
     background 0.15s;
-  font-family: Inter, var(--font-family-primary), sans-serif;
+  font-family: var(--font-family-primary), sans-serif;
   appearance: none;
   -webkit-appearance: none;
 
@@ -1418,7 +1461,7 @@
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-dropdown);
   overflow: hidden;
-  font-family: Inter, var(--font-family-primary), sans-serif;
+  font-family: var(--font-family-primary), sans-serif;
 }
 
 .brain-model-menu__separator {

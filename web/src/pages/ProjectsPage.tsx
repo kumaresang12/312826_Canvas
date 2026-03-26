@@ -127,7 +127,7 @@ export default function ProjectsPage() {
       setLoading(true);
       setError(null);
       try {
-        const [apiProjects, favoriteItems] = await Promise.all([
+        const [projectsResult, favoriteItems] = await Promise.all([
           listProjects(),
           listFavorites('project'),
         ]);
@@ -136,7 +136,7 @@ export default function ProjectsPage() {
             .filter((item) => item.entity_type === 'project' && item.is_favorite && item.project_id)
             .map((item) => item.project_id as string)
         );
-        const mappedProjects = apiProjects.map(mapApiProjectToProject);
+        const mappedProjects = projectsResult.all.map(mapApiProjectToProject);
         const projectsWithFavorites = mappedProjects.map((project) => ({
           ...project,
           isFavorite: favoriteProjectIds.has(project.id),
@@ -151,6 +151,12 @@ export default function ProjectsPage() {
     };
 
     fetchProjects();
+
+    const handleProjectsUpdated = () => {
+      void fetchProjects();
+    };
+    window.addEventListener('projects-updated', handleProjectsUpdated);
+    return () => window.removeEventListener('projects-updated', handleProjectsUpdated);
   }, [listFavorites, listProjects]);
 
   useEffect(() => {
@@ -257,281 +263,282 @@ export default function ProjectsPage() {
 
   return (
     <>
-    <TransparentSection>
-      {/* Header */}
-      <div className="flex items-center justify-between px-8 pt-5 pb-0">
-        <div>
-          <h1 className="mb-1.5 text-[28px] font-medium leading-tight tracking-[-0.56px] text-text-primary">
-            Projects
-          </h1>
-          <p className="text-sm tracking-[-0.14px] text-text-secondary">
-            Manage and track all your transformation initiatives
-          </p>
+      <TransparentSection>
+        {/* Header */}
+        <div className="flex items-center justify-between px-8 pt-5 pb-0">
+          <div>
+            <h1 className="mb-1.5 text-[28px] font-medium leading-tight tracking-[-0.56px] text-text-primary">
+              Projects
+            </h1>
+            <p className="text-sm tracking-[-0.14px] text-text-secondary">
+              Manage and track all your transformation initiatives
+            </p>
+          </div>
+          <button
+            className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
+            style={{ background: 'var(--gradient-reinvent)' }}
+            disabled={isCreatingProjectSession}
+            onClick={() => void handleOpenProjectPanel()}
+          >
+            <img src={FolderIcon} className="w-4 h-4" alt="folder" />
+            <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
+              Create Project
+            </div>
+          </button>
         </div>
-        <button
-          className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
-          style={{ background: 'var(--gradient-reinvent)' }}
-          disabled={isCreatingProjectSession}
-          onClick={() => void handleOpenProjectPanel()}
-        >
-          <img src={FolderIcon} className="w-4 h-4" alt="folder" />
-          <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
-            Create Project
-          </div>
-        </button>
-      </div>
 
-      {/* Search and View Controls */}
-      <div className="flex items-center justify-between px-8 py-5">
-        <div className="flex items-center gap-3 flex-1">
-          <div className="relative flex-1">
-            <img
-              src={SearchSvg}
-              className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
-              alt="search"
-            />
-            <input
-              type="text"
-              placeholder="Search projects or clients..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-            />
+        {/* Search and View Controls */}
+        <div className="flex items-center justify-between px-8 py-5">
+          <div className="flex items-center gap-3 flex-1">
+            <div className="relative flex-1">
+              <img
+                src={SearchSvg}
+                className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4"
+                alt="search"
+              />
+              <input
+                type="text"
+                placeholder="Search projects or clients..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="w-full rounded-lg border border-border-default bg-bg-default py-2.5 pl-11 pr-4 text-[15px] text-text-primary placeholder-text-secondary focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Filter Tabs */}
-      <div className="flex items-center gap-8 px-8">
-        <button
-          onClick={() => setActiveFilter('all')}
-          className={`relative pb-4 text-[15px] font-medium transition-colors ${
-            activeFilter === 'all'
-              ? 'text-text-primary'
-              : 'text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          All{' '}
-          <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
-            <span className="text-center text-text-secondary text-xs font-medium leading-4">
-              {formatTabCount(allCount)}
+        {/* Filter Tabs */}
+        <div className="flex items-center gap-8 px-8">
+          <button
+            onClick={() => setActiveFilter('all')}
+            className={`relative pb-4 text-[15px] font-medium transition-colors ${
+              activeFilter === 'all'
+                ? 'text-text-primary'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            All{' '}
+            <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
+              <span className="text-center text-text-secondary text-xs font-medium leading-4">
+                {formatTabCount(allCount)}
+              </span>
             </span>
-          </span>
-          {activeFilter === 'all' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
-          )}
-        </button>
-        <button
-          onClick={() => setActiveFilter('created-by-me')}
-          className={`relative pb-4 text-[15px] font-medium transition-colors ${
-            activeFilter === 'created-by-me'
-              ? 'text-text-primary'
-              : 'text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          Created by Me{' '}
-          <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
-            <span className="text-center text-text-secondary text-xs font-medium leading-4">
-              {formatTabCount(createdByMeCount)}
+            {activeFilter === 'all' && (
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
+            )}
+          </button>
+          <button
+            onClick={() => setActiveFilter('created-by-me')}
+            className={`relative pb-4 text-[15px] font-medium transition-colors ${
+              activeFilter === 'created-by-me'
+                ? 'text-text-primary'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            Created by Me{' '}
+            <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
+              <span className="text-center text-text-secondary text-xs font-medium leading-4">
+                {formatTabCount(createdByMeCount)}
+              </span>
             </span>
-          </span>
-          {activeFilter === 'created-by-me' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
-          )}
-        </button>
-        <button
-          onClick={() => setActiveFilter('assigned-to-me')}
-          className={`relative pb-4 text-[15px] font-medium transition-colors ${
-            activeFilter === 'assigned-to-me'
-              ? 'text-text-primary'
-              : 'text-text-secondary hover:text-text-primary'
-          }`}
-        >
-          Assigned to Me{' '}
-          <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
-            <span className="text-center text-text-secondary text-xs font-medium leading-4">
-              {formatTabCount(assignedToMeCount)}
+            {activeFilter === 'created-by-me' && (
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
+            )}
+          </button>
+          <button
+            onClick={() => setActiveFilter('assigned-to-me')}
+            className={`relative pb-4 text-[15px] font-medium transition-colors ${
+              activeFilter === 'assigned-to-me'
+                ? 'text-text-primary'
+                : 'text-text-secondary hover:text-text-primary'
+            }`}
+          >
+            Assigned to Me{' '}
+            <span className="ml-1.5 inline-flex items-center justify-center px-2 py-0.5 bg-bg-muted rounded-full">
+              <span className="text-center text-text-secondary text-xs font-medium leading-4">
+                {formatTabCount(assignedToMeCount)}
+              </span>
             </span>
-          </span>
-          {activeFilter === 'assigned-to-me' && (
-            <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
-          )}
-        </button>
-      </div>
+            {activeFilter === 'assigned-to-me' && (
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary" />
+            )}
+          </button>
+        </div>
 
-      {/* Project Cards Grid */}
-      <div className="flex-1 overflow-auto px-8 py-6">
-        {loading ? (
-          <div className="flex items-center justify-center py-12">
-            <p className="text-text-secondary">Loading projects...</p>
-          </div>
-        ) : error ? (
-          <div className="flex items-center justify-center py-12">
-            <p className="text-red-500">Error: {error}</p>
-          </div>
-        ) : filteredProjects.length === 0 ? (
-          <div className="flex items-center justify-center py-12">
-            <p className="text-text-secondary">No projects found</p>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredProjects.map((project) => (
-              <Link
-                key={project.id}
-                to={`${ROUTE_PATHS.HOME}/projects/${project.id}`}
-                className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:border-transparent hover:shadow-card hover:[background:linear-gradient(var(--color-bg-default),var(--color-bg-default))_padding-box,linear-gradient(90deg,#46AFB8,#E5B659)_border-box]"
-              >
-                {/* Action Icons - Top Right (always visible) */}
-                <div className="absolute right-4 top-6 flex items-center gap-0 opacity-100">
-                  <button
-                    type="button"
-                    className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                    aria-label="View project"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
-                    }}
-                  >
-                    <img src={EyeIcon} className="w-4 h-4" alt="View project" />
-                  </button>
-                  <button
-                    type="button"
-                    className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                    aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      e.preventDefault();
-                      void handleFavoriteToggle(project.id);
-                    }}
-                  >
-                    <img
-                      src={project.isFavorite ? BookmarkCheckIcon : BookmarkIcon}
-                      className="w-4 h-4"
-                      alt={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
-                    />
-                  </button>
-                  <div className="relative" ref={(el) => (dropdownRefs.current[project.id] = el)}>
+        {/* Project Cards Grid */}
+        <div className="flex-1 overflow-auto px-8 py-6">
+          {loading ? (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-text-secondary">Loading projects...</p>
+            </div>
+          ) : error ? (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-red-500">Error: {error}</p>
+            </div>
+          ) : filteredProjects.length === 0 ? (
+            <div className="flex items-center justify-center py-12">
+              <p className="text-text-secondary">No projects found</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {filteredProjects.map((project) => (
+                <Link
+                  key={project.id}
+                  to={`${ROUTE_PATHS.HOME}/projects/${project.id}`}
+                  className="group relative flex w-full cursor-pointer flex-col rounded-lg border border-border-default bg-bg-default p-6 shadow-sm transition-all hover:border-transparent hover:shadow-card hover:[background:linear-gradient(var(--color-bg-default),var(--color-bg-default))_padding-box,linear-gradient(90deg,#46AFB8,#E5B659)_border-box]"
+                >
+                  {/* Action Icons - Top Right (always visible) */}
+                  <div className="absolute right-4 top-6 flex items-center gap-0 opacity-100">
                     <button
                       type="button"
                       className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                      aria-label="More options"
+                      aria-label="View project"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`);
+                      }}
+                    >
+                      <img src={EyeIcon} className="w-4 h-4" alt="View project" />
+                    </button>
+                    <button
+                      type="button"
+                      className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
+                      aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
                       onClick={(e) => {
                         e.stopPropagation();
                         e.preventDefault();
-                        setOpenDropdownId(openDropdownId === project.id ? null : project.id);
+                        void handleFavoriteToggle(project.id);
                       }}
                     >
-                      <img src={DotsVerticalIcon} className="w-4 h-4" alt="More options" />
+                      <img
+                        src={project.isFavorite ? BookmarkCheckIcon : BookmarkIcon}
+                        className="w-4 h-4"
+                        alt={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                      />
                     </button>
-                    {openDropdownId === project.id && (
-                      <div
-                        className="absolute right-0 top-9 w-28 rounded bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
-                        style={{ zIndex: 'var(--z-dropdown)' }}
+                    <div className="relative" ref={(el) => (dropdownRefs.current[project.id] = el)}>
+                      <button
+                        type="button"
+                        className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
+                        aria-label="More options"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          e.preventDefault();
+                          setOpenDropdownId(openDropdownId === project.id ? null : project.id);
+                        }}
                       >
-                        <div className="flex flex-col gap-0.5 p-1.5">
-                          <button
-                            type="button"
-                            className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              e.preventDefault();
-                              setOpenDropdownId(null);
-                            }}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              e.preventDefault();
-                              setOpenDropdownId(null);
-                            }}
-                          >
-                            Delete
-                          </button>
+                        <img src={DotsVerticalIcon} className="w-4 h-4" alt="More options" />
+                      </button>
+                      {openDropdownId === project.id && (
+                        <div
+                          className="absolute right-0 top-9 w-28 rounded bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
+                          style={{ zIndex: 'var(--z-dropdown)' }}
+                        >
+                          <div className="flex flex-col gap-0.5 p-1.5">
+                            <button
+                              type="button"
+                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setOpenDropdownId(null);
+                              }}
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="h-7 w-full rounded px-2 py-1.5 text-left text-xs font-normal leading-4 text-text-primary transition-colors hover:bg-bg-muted"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                e.preventDefault();
+                                setOpenDropdownId(null);
+                              }}
+                            >
+                              Delete
+                            </button>
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
                   </div>
-                </div>
 
-                {/* Folder Icon - Top Left */}
-                <div className="mb-4 flex items-start">
-                  <div className="flex size-11 items-center justify-center rounded-lg bg-bg-muted">
-                    <img src={FolderOpenIcon} className="w-5 h-5" alt="folder" />
+                  {/* Folder Icon - Top Left */}
+                  <div className="mb-4 flex items-start">
+                    <div className="flex size-11 items-center justify-center rounded-lg bg-bg-muted">
+                      <img src={FolderOpenIcon} className="w-5 h-5" alt="folder" />
+                    </div>
                   </div>
-                </div>
 
-                {/* Project Title */}
-                <h3 className="mb-2 text-[16px] font-semibold leading-tight tracking-[-0.16px] text-text-primary">
-                  {project.title}
-                </h3>
+                  {/* Project Title */}
+                  <h3 className="mb-2 text-[16px] font-semibold leading-tight tracking-[-0.16px] text-text-primary">
+                    {project.title}
+                  </h3>
 
-                {/* Description */}
-                <p className="mb-4 line-clamp-2 text-[14px] leading-relaxed text-text-secondary">
-                  {project.description}
-                </p>
+                  {/* Description */}
+                  <p className="mb-4 line-clamp-2 text-[14px] leading-relaxed text-text-secondary">
+                    {project.description}
+                  </p>
 
-                {/* Associated Entity & Date */}
-                {(project.associatedEntity.trim().length > 0 || project.date.trim().length > 0) && (
-                  <div className="mb-4 flex items-center gap-1.5 text-[14px] text-text-secondary">
-                    {project.associatedEntity.trim().length > 0 && (
-                      <span>{project.associatedEntity}</span>
-                    )}
-                    {project.associatedEntity.trim().length > 0 &&
-                      project.date.trim().length > 0 && <span className="mx-1">•</span>}
-                    {project.date.trim().length > 0 && (
-                      <>
-                        <img src={CalendarIcon} className="w-3.5 h-3.5" alt="calendar" />
-                        <span>{project.date}</span>
-                      </>
-                    )}
-                  </div>
-                )}
+                  {/* Associated Entity & Date */}
+                  {(project.associatedEntity.trim().length > 0 ||
+                    project.date.trim().length > 0) && (
+                    <div className="mb-4 flex items-center gap-1.5 text-[14px] text-text-secondary">
+                      {project.associatedEntity.trim().length > 0 && (
+                        <span>{project.associatedEntity}</span>
+                      )}
+                      {project.associatedEntity.trim().length > 0 &&
+                        project.date.trim().length > 0 && <span className="mx-1">•</span>}
+                      {project.date.trim().length > 0 && (
+                        <>
+                          <img src={CalendarIcon} className="w-3.5 h-3.5" alt="calendar" />
+                          <span>{project.date}</span>
+                        </>
+                      )}
+                    </div>
+                  )}
 
-                {/* Team Members & Navigation Arrow */}
-                <div className="mt-auto flex items-center justify-between">
-                  <div className="flex items-center -space-x-2">
-                    {project.teamMembers.slice(0, 2).map((member, index) => (
-                      <div
-                        key={member.id}
-                        className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
-                        title={member.name}
-                      >
-                        <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
-                          {member.initials}
+                  {/* Team Members & Navigation Arrow */}
+                  <div className="mt-auto flex items-center justify-between">
+                    <div className="flex items-center -space-x-2">
+                      {project.teamMembers.slice(0, 2).map((member, index) => (
+                        <div
+                          key={member.id}
+                          className={`w-7 h-7 ${getAvatarColor(index)} rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center`}
+                          title={member.name}
+                        >
+                          <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
+                            {member.initials}
+                          </div>
                         </div>
-                      </div>
-                    ))}
-                    {project.teamMembers.length > 2 && (
-                      <div className="w-7 h-7 bg-yellow-100 rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center">
-                        <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
-                          +{project.teamMembers.length - 2}
+                      ))}
+                      {project.teamMembers.length > 2 && (
+                        <div className="w-7 h-7 bg-yellow-100 rounded-full outline outline-1 outline-offset-[-1px] outline-white inline-flex justify-center items-center">
+                          <div className="text-center justify-center text-slate-800 text-xs font-medium font-['Inter'] leading-4">
+                            +{project.teamMembers.length - 2}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
+                    </div>
+                    <img
+                      src={ArrowRightIcon}
+                      className="w-5 h-5 opacity-0 group-hover:opacity-100 transition-opacity"
+                      alt="Open project"
+                    />
                   </div>
-                  <img
-                    src={ArrowRightIcon}
-                    className="w-5 h-5 opacity-0 group-hover:opacity-100 transition-opacity"
-                    alt="Open project"
-                  />
-                </div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </div>
-    </TransparentSection>
-    {favoriteToast && (
-      <Toast
-        title={favoriteToast.title}
-        variant={favoriteToast.variant}
-        onClose={() => setFavoriteToast(null)}
-      />
-    )}
+                </Link>
+              ))}
+            </div>
+          )}
+        </div>
+      </TransparentSection>
+      {favoriteToast && (
+        <Toast
+          title={favoriteToast.title}
+          variant={favoriteToast.variant}
+          onClose={() => setFavoriteToast(null)}
+        />
+      )}
     </>
   );
 }

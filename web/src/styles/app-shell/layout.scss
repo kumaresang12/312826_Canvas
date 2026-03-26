@@ -37,11 +37,17 @@
     }
   }
 
-  .app-shell__main {
+  .app-shell__main,
+  .app-shell__notification-expanded {
     grid-column: 2;
     grid-row: 2;
     /* Keep exact 20px bottom breathing room at any scale (prevents clipping). */
     height: calc(100% - 20px);
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .app-shell__main {
     display: flex;
     gap: 0;
     background: transparent;
@@ -70,6 +76,16 @@
       height: 100% !important;
       /* background managed by right-panel.scss */
     }
+  }
+
+  .app-shell__notification-expanded {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    margin-right: 20px;
+    margin-bottom: 20px;
+    padding: 0 32px; /* horizontal only so height aligns with left rail */
+    box-sizing: border-box;
   }
 
   &--canvas-fullscreen {

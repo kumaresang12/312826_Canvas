@@ -43,16 +43,12 @@ interface RightPanelProps {
  * Acts as a dynamic slot/container that renders different content
  * based on the contentType from RightPanelContext.
  *
- * The layout (width, padding, scroll behavior) remains fixed regardless
- * of which content is rendered inside.
- *
- * This ensures no layout shift when switching between different panel types.
+ * Panel switching is NOT "hide only": we conditionally render by `contentType` in Zustand.
+ * Chat history and session workers stay mounted in AppShell; choosing `chat` again shows the same data.
  */
 const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
   const { contentType, contentProps } = useRightPanel();
 
-  // Render content based on contentType
-  // All content is rendered inside the same container with fixed dimensions
   const renderContent = () => {
     switch (contentType) {
       case 'chat':
@@ -101,8 +97,10 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
   };
 
   return (
-    <aside className="app-right-panel col-[3] row-[2] w-[var(--size-right-panel-width)] min-w-[var(--size-right-panel-width)] max-w-[var(--size-right-panel-width)] flex flex-col border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)] overflow-hidden rounded-lg m-[var(--spacing-sm)] mr-[var(--spacing-sm)] mb-[var(--spacing-sm)] ml-[var(--spacing-xs)] shadow-sm h-[98%] shrink-0 min-h-0">
-      <div className="w-full h-full flex flex-col overflow-hidden min-h-0">{renderContent()}</div>
+    <aside className="app-right-panel flex h-full min-h-0 w-full min-w-0 max-w-none flex-shrink-0 flex-col overflow-hidden border-l border-[var(--color-border-light)] bg-[var(--color-bg-default)]">
+      <div className="flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
+        {renderContent()}
+      </div>
     </aside>
   );
 };

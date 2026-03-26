@@ -27,7 +27,7 @@ type MarketplaceAgent = {
   serialNumber: number;
   name: string;
   description: string;
-  category: string;
+  category: any[];
   rating: number;
   userCount: number;
   price: string;
@@ -137,7 +137,7 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
         serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
         name,
         description: normalizedDescription,
-        category: agent.category?.trim() || normalizeCategory(tags),
+        category: agent?.category?.[0]?.name?.trim() || normalizeCategory(tags),
         rating: normalizeRating(agent.rating, 4.8), // Temporarily default to 4.8 for all agents until rating data is available from the backend
         userCount: normalizeUserCount(agent.userCount),
         price: agent.cost?.trim() || 'FREE',

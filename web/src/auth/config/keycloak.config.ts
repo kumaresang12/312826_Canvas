@@ -5,18 +5,25 @@
  *
  * In production, /config.js is mounted from a Kubernetes ConfigMap.
  * For local development, use .env.local or .env.development files.
- */import { getConfig, getRequiredConfig } from '@/config/runtime';
+ */
+import { getConfig, getRequiredConfig } from '@/config/runtime';
 
 const url = getRequiredConfig('VITE_KEYCLOAK_URL', 'Keycloak');
 const realm = getRequiredConfig('VITE_KEYCLOAK_REALM', 'Keycloak');
 const clientId = getRequiredConfig('VITE_KEYCLOAK_CLIENT_ID', 'Keycloak');
-const usePKCE  = getRequiredConfig('VITE_USE_PKCE', 'Keycloak');
-const identityProvider   = getRequiredConfig('VITE_KEYCLOAK_IDENTITY_PROVIDER', 'Keycloak');
+const usePKCE = getRequiredConfig('VITE_USE_PKCE', 'Keycloak');
+/** Empty = no kc_idp_hint (Keycloak shows default login / IdP chooser). Required in prod when using a broker IdP (see k8s configmap). */
+const identityProvider = getConfig('VITE_KEYCLOAK_IDENTITY_PROVIDER').trim();
 
 // Redirect URIs are app URLs; safe to default to localhost for local dev when unset
-const redirectUri = getConfig('VITE_KEYCLOAK_REDIRECT_URI') || 'http://localhost:3000/auth/callback';
+const redirectUri =
+  getConfig('VITE_KEYCLOAK_REDIRECT_URI') ||
+  getConfig('VITE_REDIRECT_URI') ||
+  'http://localhost:3000/auth/callback';
 const postLogoutRedirectUri =
-  getConfig('VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI') || 'http://localhost:3000/auth/logout';
+  getConfig('VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI') ||
+  getConfig('VITE_POST_LOGOUT_REDIRECT_URI') ||
+  'http://localhost:3000/auth/logout';
 
 export const keycloakConfig = {
   url,
@@ -25,5 +32,5 @@ export const keycloakConfig = {
   redirectUri,
   postLogoutRedirectUri,
   usePKCE,
-  identityProvider 
+  identityProvider,
 } as const;

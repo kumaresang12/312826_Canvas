@@ -14,11 +14,13 @@ import type {
   GetProjectTeamMember,
   ProjectChatSessionInfo,
   ProjectIndustryOption,
+  ProjectTypeOption,
 } from '../api/session-api';
 import {
   useGetProject,
   useGetProjectClients,
   useGetProjectIndustries,
+  useGetProjectTypes,
   useListFavorites,
   useSetFavorite,
   useUpdateProject,
@@ -33,6 +35,7 @@ import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import EditIcon from '../icons/edit-icon.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
 import { ROUTE_PATHS } from '../router/routes';
+import { readProjectsUpdatedDetail } from '../types/projectsEvents';
 import { validateFiles } from '../utils/validation';
 
 interface AddContextFormData {
@@ -89,13 +92,13 @@ function attachmentsToContextItems(
     const dateStr =
       typeof uploadedAt === 'string'
         ? (() => {
-          try {
-            const d = new Date(uploadedAt);
-            return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
-          } catch {
-            return '—';
-          }
-        })()
+            try {
+              const d = new Date(uploadedAt);
+              return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
+            } catch {
+              return '—';
+            }
+          })()
         : '—';
     const dot = name.lastIndexOf('.');
     const title = dot > 0 ? name.slice(0, dot) : name;
@@ -159,10 +162,8 @@ function attachmentEntryToDisplayLabel(entry: unknown): string {
 function projectContextToContextItems(api: GetProjectResponse): ContextItem[] {
   const list = normalizeProjectContextList(api.context);
   return list.map((c, index) => {
-    const titleRaw =
-      (c.context_title ?? c.title ?? c.name ?? c.contextTitle) as string | undefined;
-    const descRaw =
-      (c.context_description ?? c.description ?? c.desc ?? c.contextDescription) as
+    const titleRaw = (c.context_title ?? c.title ?? c.name ?? c.contextTitle) as string | undefined;
+    const descRaw = (c.context_description ?? c.description ?? c.desc ?? c.contextDescription) as
       | string
       | undefined;
     const updated = c.updated_at ?? c.updatedAt ?? c.created_at ?? c.createdAt;
@@ -190,18 +191,48 @@ function contextItemsFromProject(api: GetProjectResponse): ContextItem[] {
   return attachmentsToContextItems(api.attachments);
 }
 
-const PROJECT_TYPE_OPTIONS: DropdownOption[] = [
-  { id: 'workflow-generation', label: 'Workflow Generation', value: 'Workflow Generation' },
-  { id: 'process-automation', label: 'Process Automation', value: 'Process Automation' },
-  { id: 'data-migration', label: 'Data Migration', value: 'Data Migration' },
-  {
-    id: 'application-rationalization',
-    label: 'Application Rationalization',
-    value: 'Application Rationalization',
-  },
-  { id: 'cloud-migration', label: 'Cloud Migration', value: 'Cloud Migration' },
-  { id: 'other', label: 'Other', value: 'Other' },
-];
+function toProjectTypeDropdownOption(
+  option: ProjectTypeOption,
+  index: number
+): DropdownOption | null {
+  if (typeof option === 'string') {
+    const value = option.trim();
+    if (!value) return null;
+    return {
+      id: `project-type-${index}-${value.toLowerCase().replace(/\s+/g, '-')}`,
+      label: value,
+      value,
+    };
+  }
+
+  const rawValue =
+    option.value ?? option.label ?? option.project_type ?? option.name ?? option.key ?? '';
+  const value = String(rawValue).trim();
+  if (!value) return null;
+
+  const rawId = option.id ?? option.key ?? value;
+  return {
+    id: String(rawId),
+    label: String(option.label ?? value),
+    value,
+  };
+}
+
+function normalizeProjectTypeDropdownOptions(options: ProjectTypeOption[]): DropdownOption[] {
+  const out: DropdownOption[] = [];
+  const seen = new Set<string>();
+
+  options.forEach((option, index) => {
+    const mapped = toProjectTypeDropdownOption(option, index);
+    if (!mapped) return;
+    const key = mapped.value.trim().toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(mapped);
+  });
+
+  return out;
+}
 
 function ChevronIcon({ open }: { open: boolean }) {
   return (
@@ -301,8 +332,9 @@ function AddContextDocumentInput({ file, onFileChange }: AddContextDocumentInput
             e.stopPropagation();
             setIsDragOver(false);
           }}
-          className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm cursor-pointer transition-colors ${isDragOver ? 'border-primary bg-primary/5' : 'border-[#e1e6ea] bg-white'
-            }`}
+          className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm cursor-pointer transition-colors ${
+            isDragOver ? 'border-primary bg-primary/5' : 'border-[#e1e6ea] bg-white'
+          }`}
           aria-label="Drag and drop document or click to browse"
         >
           Drag and Drop / Browse
@@ -377,16 +409,17 @@ function apiProjectToDisplay(api: GetProjectResponse) {
     })) ?? [];
   const createdFormatted = api.created_at
     ? new Date(api.created_at).toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    })
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
     : '';
   return {
     id: api.project_id,
     title: api.project_name ?? '',
+    projectType: api.project_type ?? '',
     description: api.description ?? '',
     associatedEntity: api.client ?? '',
     date: formatDate(api.project_end_date ?? api.created_at),
@@ -415,6 +448,7 @@ export default function ProjectDetailPage() {
   const updateProject = useUpdateProject();
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
+  const getProjectTypes = useGetProjectTypes();
   const listFavorites = useListFavorites();
   const setFavorite = useSetFavorite();
 
@@ -423,6 +457,7 @@ export default function ProjectDetailPage() {
   const [clientOptions, setClientOptions] = useState<{ client_id: number; client_name: string }[]>(
     []
   );
+  const [projectTypeOptions, setProjectTypeOptions] = useState<DropdownOption[]>([]);
   const [_industryOptions, setIndustryOptions] = useState<ProjectIndustryOption[]>([]);
   const [contextItems, setContextItems] = useState<ContextItem[]>([]);
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
@@ -444,7 +479,7 @@ export default function ProjectDetailPage() {
   const [isGeneralEditing, setIsGeneralEditing] = useState(false);
   const [editForm, setEditForm] = useState<GeneralEditForm>({
     title: '',
-    projectType: 'Workflow Generation',
+    projectType: '',
     industry: 'Healthcare',
     description: '',
     associatedEntity: '',
@@ -546,9 +581,7 @@ export default function ProjectDetailPage() {
         if (isCancelled) return;
         const favoriteProjectIds = new Set(
           projectFavoriteItems
-            .filter(
-              (item) => item.entity_type === 'project' && item.is_favorite && item.project_id
-            )
+            .filter((item) => item.entity_type === 'project' && item.is_favorite && item.project_id)
             .map((item) => item.project_id as string)
         );
         setIsProjectFavorite(favoriteProjectIds.has(projectId));
@@ -567,6 +600,17 @@ export default function ProjectDetailPage() {
   }, [projectId, applyProjectApiToDetailState, getProject, listFavorites]);
 
   useEffect(() => {
+    const onProjectsUpdated = (event: Event) => {
+      const detail = readProjectsUpdatedDetail(event);
+      if (!detail || !projectId || detail.projectId !== projectId) return;
+      setProject((prev) => (prev ? { ...prev, title: detail.project_name } : prev));
+      setEditForm((prev) => ({ ...prev, title: detail.project_name }));
+    };
+    window.addEventListener('projects-updated', onProjectsUpdated);
+    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
+  }, [projectId]);
+
+  useEffect(() => {
     getProjectClients()
       .then((clients) => setClientOptions(clients))
       .catch((err) => console.warn('[ProjectDetailPage] Failed to fetch clients', err));
@@ -577,6 +621,17 @@ export default function ProjectDetailPage() {
       .then((industries) => setIndustryOptions(industries))
       .catch((err) => console.warn('[ProjectDetailPage] Failed to fetch industries', err));
   }, [getProjectIndustries]);
+
+  useEffect(() => {
+    getProjectTypes()
+      .then((types) => {
+        setProjectTypeOptions(normalizeProjectTypeDropdownOptions(types));
+      })
+      .catch((err) => {
+        console.warn('[ProjectDetailPage] Failed to fetch project types', err);
+        setProjectTypeOptions([]);
+      });
+  }, [getProjectTypes]);
 
   const handleAddContext = useCallback(() => {
     const title = addContextForm.title || 'New Context';
@@ -622,6 +677,29 @@ export default function ProjectDetailPage() {
     [clientOptions]
   );
 
+  const projectTypeDropdownOptions: DropdownOption[] = useMemo(() => {
+    const selected = editForm.projectType.trim();
+    if (!selected) {
+      return projectTypeOptions;
+    }
+
+    const hasSelected = projectTypeOptions.some(
+      (option) => option.value.trim().toLowerCase() === selected.toLowerCase()
+    );
+    if (hasSelected) {
+      return projectTypeOptions;
+    }
+
+    return [
+      {
+        id: `project-type-current-${selected.toLowerCase().replace(/\s+/g, '-')}`,
+        label: selected,
+        value: selected,
+      },
+      ...projectTypeOptions,
+    ];
+  }, [editForm.projectType, projectTypeOptions]);
+
   const toggleSection = (key: string) => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
   };
@@ -630,7 +708,7 @@ export default function ProjectDetailPage() {
     if (!project) return;
     setEditForm({
       title: project.title,
-      projectType: 'Workflow Generation',
+      projectType: project.projectType ?? '',
       industry: project.industry ?? 'Healthcare',
       description: project.description ?? '',
       associatedEntity: project.associatedEntity ?? '',
@@ -666,6 +744,7 @@ export default function ProjectDetailPage() {
         : null;
       const payload = {
         project_name: editForm.title.trim() || undefined,
+        project_type: editForm.projectType.trim() || null,
         description: editForm.description.trim() || null,
         client: editForm.associatedEntity.trim() || null,
         industry: editForm.industry ? [editForm.industry] : null,
@@ -715,7 +794,7 @@ export default function ProjectDetailPage() {
     setSaveError(null);
     setEditForm({
       title: project.title,
-      projectType: 'Workflow Generation',
+      projectType: project.projectType ?? '',
       industry: project.industry ?? 'Healthcare',
       description: project.description ?? '',
       associatedEntity: project.associatedEntity ?? '',
@@ -832,9 +911,7 @@ export default function ProjectDetailPage() {
               <button
                 type="button"
                 className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
-                aria-label={
-                  isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'
-                }
+                aria-label={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
                 onClick={() => {
                   void handleProjectFavoriteToggle();
                 }}
@@ -932,20 +1009,22 @@ export default function ProjectDetailPage() {
               <button
                 type="button"
                 onClick={() => setActiveTab('overview')}
-                className={`pb-3 pt-4 text-[14px] transition-colors ${activeTab === 'overview'
-                  ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
-                  : 'text-[#75787a] font-normal hover:text-[#1b203c]'
-                  }`}
+                className={`pb-3 pt-4 text-[14px] transition-colors ${
+                  activeTab === 'overview'
+                    ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
+                    : 'text-[#75787a] font-normal hover:text-[#1b203c]'
+                }`}
               >
                 Overview
               </button>
               <button
                 type="button"
                 onClick={() => setActiveTab('chat-sessions')}
-                className={`pb-3 pt-4 text-[14px] transition-colors ${activeTab === 'chat-sessions'
-                  ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
-                  : 'text-[#75787a] font-normal hover:text-[#1b203c]'
-                  }`}
+                className={`pb-3 pt-4 text-[14px] transition-colors ${
+                  activeTab === 'chat-sessions'
+                    ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
+                    : 'text-[#75787a] font-normal hover:text-[#1b203c]'
+                }`}
               >
                 Chat Sessions
               </button>
@@ -994,10 +1073,11 @@ export default function ProjectDetailPage() {
                 <Fragment key={section}>
                   {idx > 0 && <div className="h-4 shrink-0" aria-hidden />}
                   <div
-                    className={`bg-white rounded-2xl border border-[#e1e6ea] w-full px-4 ${section === 'team-members' && isOpen
-                      ? 'relative z-20 overflow-visible'
-                      : 'overflow-hidden'
-                      } ${idx === overviewSections.length - 1 ? 'mb-5' : ''}`}
+                    className={`bg-white rounded-2xl border border-[#e1e6ea] w-full px-4 ${
+                      section === 'team-members' && isOpen
+                        ? 'relative z-20 overflow-visible'
+                        : 'overflow-hidden'
+                    } ${idx === overviewSections.length - 1 ? 'mb-5' : ''}`}
                   >
                     <button
                       type="button"
@@ -1036,7 +1116,7 @@ export default function ProjectDetailPage() {
                                 </label>
                                 {isGeneralEditing ? (
                                   <Dropdown
-                                    options={PROJECT_TYPE_OPTIONS}
+                                    options={projectTypeDropdownOptions}
                                     value={editForm.projectType}
                                     onChange={(value) =>
                                       setEditForm((prev) => ({ ...prev, projectType: value }))
@@ -1045,7 +1125,9 @@ export default function ProjectDetailPage() {
                                     className="w-full"
                                   />
                                 ) : (
-                                  <p className="text-[15px] text-[#1b203c]">Workflow Generation</p>
+                                  <p className="text-[15px] text-[#1b203c]">
+                                    {project.projectType || '—'}
+                                  </p>
                                 )}
                               </div>
                               <div>
@@ -1127,8 +1209,8 @@ export default function ProjectDetailPage() {
                                   <p className="text-[15px] text-[#1b203c]">
                                     {project.projectStartDate
                                       ? new Date(project.projectStartDate).toLocaleDateString(
-                                        'en-US'
-                                      )
+                                          'en-US'
+                                        )
                                       : '—'}
                                   </p>
                                 )}
@@ -1248,10 +1330,11 @@ export default function ProjectDetailPage() {
                                   {contextItems.map((item) => (
                                     <div
                                       key={item.id}
-                                      className={`flex items-center justify-between gap-4 rounded-lg p-4 ${isGeneralEditing
-                                        ? 'border border-[#ABB2B3] bg-white'
-                                        : 'border border-[#e5e7eb] bg-white'
-                                        }`}
+                                      className={`flex items-center justify-between gap-4 rounded-lg p-4 ${
+                                        isGeneralEditing
+                                          ? 'border border-[#ABB2B3] bg-white'
+                                          : 'border border-[#e5e7eb] bg-white'
+                                      }`}
                                     >
                                       <div className="min-w-0 flex-1">
                                         <div className="flex items-center gap-2 mb-1">
@@ -1272,8 +1355,9 @@ export default function ProjectDetailPage() {
                                         )}
                                       </div>
                                       <div
-                                        className={`flex shrink-0 items-center gap-2 ${!isGeneralEditing ? 'opacity-50 pointer-events-none' : ''
-                                          }`}
+                                        className={`flex shrink-0 items-center gap-2 ${
+                                          !isGeneralEditing ? 'opacity-50 pointer-events-none' : ''
+                                        }`}
                                       >
                                         <button
                                           type="button"
@@ -1287,14 +1371,16 @@ export default function ProjectDetailPage() {
                                               [item.id]: !prev[item.id],
                                             }))
                                           }
-                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${contextToggles[item.id] ? 'bg-primary' : 'bg-[#d1d5db]'
-                                            }`}
+                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${
+                                            contextToggles[item.id] ? 'bg-primary' : 'bg-[#d1d5db]'
+                                          }`}
                                         >
                                           <span
-                                            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${contextToggles[item.id]
-                                              ? 'translate-x-4'
-                                              : 'translate-x-0'
-                                              }`}
+                                            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${
+                                              contextToggles[item.id]
+                                                ? 'translate-x-4'
+                                                : 'translate-x-0'
+                                            }`}
                                           />
                                         </button>
                                         <div className="h-5 w-px bg-[#e5e7eb]" aria-hidden />

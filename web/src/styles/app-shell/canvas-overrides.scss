@@ -19,6 +19,12 @@
     margin: var(--spacing-sm) var(--spacing-sm) !important;
     border-radius: var(--radius-md) !important;
   }
+
+  /* Dashboard: flush to sidebar — avoids muted gutter strip (classes: app-canvas app-canvas--dashboard) */
+  &.app-canvas--dashboard:not(.app-canvas--fullscreen) {
+    margin: var(--spacing-sm) var(--spacing-xs) var(--spacing-sm) 0 !important;
+    box-shadow: none;
+  }
 }
 
 .app-canvas__topbar {

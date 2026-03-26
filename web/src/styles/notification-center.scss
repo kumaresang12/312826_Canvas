@@ -1,0 +1,169 @@
+/**
+ * Notification Center styles (token-based).
+ * Uses CSS custom properties from tokens.scss; ensure tokens are loaded in the app.
+ */
+
+/* Expanded split: list | detail — fill remaining height under header/search */
+.notification-center-expanded-split {
+  flex: 1 1 0%;
+  min-height: 0;
+  align-items: stretch;
+}
+
+/* Portaled expanded panel root: fill slot height (avoids bottom gap in layout) */
+.notification-center-expanded-panel {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+}
+
+/* Panel: dynamic height = min(content, max-height). No empty space when few items; caps at 80vh when many. */
+.notification-center-panel {
+  background: var(--color-bg-notification-panel) !important;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--size-notification-panel-radius);
+  box-shadow: var(--shadow-card);
+  max-height: var(--size-notification-panel-max-height);
+  height: min(max-content, var(--size-notification-panel-max-height));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-bottom: var(--size-notification-list-padding-x); /* gap below list (and scrollbar) so it matches left/right */
+}
+
+@supports (height: 1dvh) {
+  .notification-center-panel {
+    --size-notification-panel-max-height: min(80vh, 80dvh);
+  }
+}
+
+/* Inner card wrapping all notification items */
+.notification-center-card {
+  border-radius: var(--size-notification-card-radius);
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-white);
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
+}
+
+/* Load more row: same surface + text as cards (avoids default button chrome) */
+.notification-center-load-more {
+  background: var(--color-bg-white);
+  color: var(--color-text-secondary);
+}
+
+/* Icon badge (priority-colored container): 4px radius per design */
+.notification-icon-badge {
+  border-radius: var(--radius-notification-tag);
+}
+
+/* Priority tag (High/Medium/Low pill): 12px font, 4px radius per design */
+.notification-priority-tag {
+  font-size: var(--font-notification-caption);
+  line-height: var(--font-notification-line-height);
+  letter-spacing: var(--font-notification-letter-spacing);
+  border-radius: var(--radius-notification-tag);
+}
+
+/* View Task button: 12px, text #1D163D (--color-text-primary), arrow #46AFB8 (--color-accent-teal) */
+.notification-view-task-btn {
+  border-radius: var(--radius-notification-tag);
+  font-size: var(--font-notification-caption);
+  line-height: var(--font-notification-line-height);
+  letter-spacing: var(--font-notification-letter-spacing);
+  color: var(--color-text-primary);
+}
+
+.notification-view-task-btn .notification-view-task-arrow {
+  color: var(--color-accent-teal);
+}
+
+/* Options menu (Mark as Read, Hide, Delete): consistent size, line-height 100%, letter-spacing -1% */
+.notification-options-menuitem {
+  min-height: 36px;
+  line-height: var(--font-notification-line-height);
+  letter-spacing: var(--font-notification-letter-spacing);
+  font-size: var(--font-notification-body);
+}
+
+/* Filter and sort buttons: same background and shadow as notification/task card */
+.notification-center-action-btn {
+  background: var(--color-bg-white);
+  border: 1px solid var(--color-border-default);
+  box-shadow: var(--shadow-card);
+}
+
+/* Search input: fixed 36px height; notification typography (line-height 100%, letter-spacing -1%) */
+.notification-center-search-input {
+  height: var(--size-notification-search-height);
+  min-height: var(--size-notification-search-height);
+  box-sizing: border-box;
+  line-height: var(--font-notification-line-height);
+  letter-spacing: var(--font-notification-letter-spacing);
+}
+
+/* Description block: max 2 lines, 14px, line-height 150%, letter-spacing -1%. ~100 chars at current panel width. */
+.notification-item-row .notification-item-description {
+  line-height: var(--font-notification-description-line-height);
+  letter-spacing: var(--font-notification-letter-spacing);
+  width: 100%;
+  box-sizing: border-box;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* Notification item row: target height ~110px; typography uses tokens (letter-spacing -1%, line-height 100% via text-notification-* classes) */
+.notification-item-row {
+  min-height: var(--size-notification-item-height);
+  line-height: var(--font-notification-line-height);
+  letter-spacing: var(--font-notification-letter-spacing);
+}
+
+/* List: height from content; max-height so it scrolls when many items (panel at cap). No flex-grow = no empty gap. */
+.notification-center-list {
+  background: var(--color-bg-notification-panel) !important;
+  flex: 0 1 auto;
+  align-self: stretch;
+  min-height: 0;
+  max-height: var(--size-notification-list-max-height);
+  overflow-y: auto;
+  padding-left: var(--size-notification-list-padding-x);
+  padding-right: var(--size-notification-list-padding-x);
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+}
+
+.notification-center-list::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.notification-center-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.notification-center-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.18);
+  border-radius: 6px;
+}
+
+.notification-center-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.28);
+}
+
+.dark .notification-center-list {
+  scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+}
+
+.dark .notification-center-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dark .notification-center-list::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}

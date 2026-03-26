@@ -11,7 +11,7 @@ import { useChatSessionRuntimeStore } from '../../src/stores/useChatSessionRunti
 import { useTabContentStore } from '../../src/stores/useTabContentStore';
 import { useTabUiStore } from '../../src/stores/useTabUiStore';
 
-let workerStateByChat: Record<string, ReturnType<typeof buildWorkerState>> = {};
+let workerStateByChat: Record<string, any> = {};
 
 const buildWorkerState = (chatId: string, messageText: string) => ({
   session: {
@@ -66,12 +66,7 @@ vi.mock('../../src/auth/hooks/useAuth', () => ({
 }));
 
 vi.mock('../../src/components/Canvas', () => ({
-  default: (props: {
-    activeChatSessionId?: string;
-    onRequestNewChatTab?: () => void;
-    onSelectChatTab?: (chatSessionId: string) => void;
-    onCloseChatTab?: (chatSessionId?: string) => void;
-  }) => (
+  default: (props: any) => (
     <div data-testid="canvas-mock">
       <div data-testid="canvas-active-chat">{props.activeChatSessionId ?? ''}</div>
       <button
@@ -94,21 +89,14 @@ vi.mock('../../src/components/Canvas', () => ({
 
 vi.mock('../../src/components/RightPanel', () => ({
   useRightPanel: () => ({ contentType: 'chat', contentProps: undefined }),
-  default: ({ chatProps }: {
-    chatProps?: {
-      chatSessionId?: string;
-      messages?: Array<{ content: string }>;
-      isLoading?: boolean;
-      activeStreams?: number;
-    };
-  }) => (
+  default: ({ chatProps }: any) => (
     <div data-testid="right-panel-mock">
-      <div data-testid="right-panel-chat-id">{chatProps?.chatSessionId ?? ''}</div>
+      <div data-testid="right-panel-chat-id">{chatProps.chatSessionId ?? ''}</div>
       <div data-testid="right-panel-message-texts">
-        {(chatProps?.messages ?? []).map((m) => m.content).join('|')}
+        {(chatProps.messages ?? []).map((m: any) => m.content).join('|')}
       </div>
-      <div data-testid="right-panel-is-loading">{String(!!chatProps?.isLoading)}</div>
-      <div data-testid="right-panel-active-streams">{String(chatProps?.activeStreams ?? 0)}</div>
+      <div data-testid="right-panel-is-loading">{String(!!chatProps.isLoading)}</div>
+      <div data-testid="right-panel-active-streams">{String(chatProps.activeStreams ?? 0)}</div>
     </div>
   ),
 }));
