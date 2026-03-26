@@ -2,10 +2,10 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 
 import { useTheme } from '../contexts/ThemeProvider';
+import ReinventionWordmark from '../icons/REINVENTION.AI.png';
 import { ROUTE_PATHS } from '../router/routes';
+import { useNotificationStore } from '../stores/notificationStore';
 import { img } from '../utils/assets';
-
-const Logo = img('reinventLogo.svg');
 interface HeaderProps {
   isFixed?: boolean;
   className?: string;
@@ -22,6 +22,8 @@ const Header: React.FC<HeaderProps> = ({
   showRightActions = true,
 }) => {
   const { mode, setMode } = useTheme();
+  const unreadCount = useNotificationStore((s) => s.unreadCount);
+  const togglePanel = useNotificationStore((s) => s.togglePanel);
 
   const handleToggleTheme = () => {
     setMode(mode === 'dark' ? 'light' : 'dark');
@@ -42,11 +44,12 @@ const Header: React.FC<HeaderProps> = ({
     <nav className={mergedClassName} aria-label="Primary navigation">
       <div className={containerClassName}>
         {showLogo ? (
-          <Link to={ROUTE_PATHS.HOME} className="flex items-center gap-spacing-sm">
-            <img src={Logo} alt="Reinvention.AI" className="h-[var(--size-header-logo)] w-auto" />
-            <span className="font-normal text-text-primary">
-              <span className="font-semibold">RE</span>INVENTION.AI
-            </span>
+          <Link to={ROUTE_PATHS.HOME} className="flex items-center">
+            <img
+              src={ReinventionWordmark}
+              alt="REINVENTION.AI"
+              className="h-[var(--size-header-logo)] w-auto"
+            />
           </Link>
         ) : (
           <div className="flex-1" aria-hidden />
@@ -94,7 +97,12 @@ const Header: React.FC<HeaderProps> = ({
                 height={20}
               />
             </button>
-            <button type="button" aria-label="Notifications" className={actionButtonClassName}>
+            <button
+              type="button"
+              aria-label="Notifications"
+              className={`${actionButtonClassName} relative`}
+              onClick={togglePanel}
+            >
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -118,6 +126,12 @@ const Header: React.FC<HeaderProps> = ({
                   strokeLinejoin="round"
                 />
               </svg>
+              {unreadCount > 0 && (
+                <span
+                  className="absolute top-0 right-0 w-2 h-2 rounded-full bg-[var(--color-success)]"
+                  aria-label={`${unreadCount} unread notifications`}
+                />
+              )}
             </button>
           </div>
         )}

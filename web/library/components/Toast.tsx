@@ -1,6 +1,5 @@
-import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef } from 'react';
-import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX, BsXCircle } from 'react-icons/bs';
+import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX } from 'react-icons/bs';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
@@ -12,18 +11,46 @@ interface ToastProps {
   variant?: ToastVariant;
 }
 
-const variantStyles: Record<ToastVariant, { ring: string; icon: string; bg: string }> = {
-  success: { ring: 'border-success', icon: 'text-success-text', bg: 'bg-success-light' },
-  error: { ring: 'border-danger', icon: 'text-danger-text', bg: 'bg-danger-light' },
-  warning: { ring: 'border-warning', icon: 'text-warning-text', bg: 'bg-warning-light' },
-  info: { ring: 'border-info', icon: 'text-info-text', bg: 'bg-info-light' },
+/** Layout aligned with shadcn/Radix toast: pill, border, primary-style icon chip, compact title. */
+const variantStyles: Record<ToastVariant, { chip: string; icon: string; shell: string }> = {
+  success: {
+    chip: 'bg-primary',
+    icon: 'text-text-inverse',
+    shell: 'border-border-default bg-bg-white text-text-primary',
+  },
+  error: {
+    chip: 'bg-danger',
+    icon: 'text-text-inverse',
+    shell: 'border-danger bg-bg-white text-text-primary',
+  },
+  warning: {
+    chip: 'bg-warning',
+    icon: 'text-text-inverse',
+    shell: 'border-border-default bg-bg-white text-text-primary',
+  },
+  info: {
+    chip: 'bg-info',
+    icon: 'text-text-inverse',
+    shell: 'border-border-default bg-bg-white text-text-primary',
+  },
 };
 
 const variantIcon: Record<ToastVariant, React.ReactNode> = {
-  success: <BsCheck className="text-sm" />,
-  error: <BsXCircle className="text-sm" />,
-  warning: <BsExclamationTriangle className="text-sm" />,
-  info: <BsInfoCircle className="text-sm" />,
+  success: (
+    <BsCheck className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]" aria-hidden />
+  ),
+  error: (
+    <BsX className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]" aria-hidden />
+  ),
+  warning: (
+    <BsExclamationTriangle
+      className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]"
+      aria-hidden
+    />
+  ),
+  info: (
+    <BsInfoCircle className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]" aria-hidden />
+  ),
 };
 
 const Toast: React.FC<ToastProps> = ({
@@ -69,30 +96,38 @@ const Toast: React.FC<ToastProps> = ({
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-6 left-6 z-50 w-[536px] min-h-16 bg-white rounded-lg shadow-lg flex items-center justify-between px-4 py-3">
-      <div className="flex items-center gap-3">
+    <div
+      role="status"
+      className={`pointer-events-auto fixed bottom-6 left-6 z-[var(--z-toast)] flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-full border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-[var(--shadow-toast)] ${styles.shell}`}
+    >
+      <div className="flex min-w-0 flex-1 items-center gap-[var(--size-toast-gap)]">
         <div
-          className={`w-8 h-8 ${styles.bg} rounded-lg flex items-center justify-center flex-shrink-0`}
+          className={`flex h-[var(--size-toast-icon)] w-[var(--size-toast-icon)] shrink-0 items-center justify-center rounded-[var(--radius-toast-icon)] ${styles.chip}`}
         >
-          <div
-            className={`w-5 h-5 rounded-full border-2 ${styles.ring} flex items-center justify-center`}
-          >
-            <span className={styles.icon}>{variantIcon[variant]}</span>
-          </div>
+          <span className={styles.icon}>{variantIcon[variant]}</span>
         </div>
 
-        <div className="flex flex-col">
-          <Typography variant="body-lg">{title}</Typography>
-          {projectName && <Typography variant="body-sm">Project name: {projectName}</Typography>}
-          {message && <Typography variant="body-sm">{message}</Typography>}
+        <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <p className="text-notification-title font-medium text-text-primary">{title}</p>
+          {projectName && (
+            <p className="text-notification-body text-text-secondary opacity-90">
+              Project name: {projectName}
+            </p>
+          )}
+          {message && (
+            <p className="text-notification-body text-text-secondary opacity-90 [line-height:var(--font-notification-description-line-height)]">
+              {message}
+            </p>
+          )}
         </div>
       </div>
       <button
+        type="button"
         onClick={handleClose}
-        className="w-5 h-5 flex items-center justify-center text-text-caption hover:text-text-secondary transition-colors cursor-pointer"
+        className="shrink-0 rounded-full p-1 text-text-primary transition-opacity hover:opacity-70 cursor-pointer"
         aria-label="Close notification"
       >
-        <BsX className="text-lg" />
+        <BsX className="h-[var(--size-toast-close-icon)] w-[var(--size-toast-close-icon)]" aria-hidden />
       </button>
     </div>
   );

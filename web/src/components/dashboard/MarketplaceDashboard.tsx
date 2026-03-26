@@ -1,59 +1,180 @@
-import React from 'react';
-import { IoChevronForward, IoEyeOutline } from 'react-icons/io5';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { IoBookmarkOutline } from 'react-icons/io5';
+import { Link, useLocation } from 'react-router-dom';
 
+import {
+  fetchFavorites,
+  fetchListProjects,
+  PROJECT_TYPE_OPPORTUNITY,
+  useGetMarketplaceAgents,
+  useListWorklistTasks,
+  type FavoriteResponse,
+  type ListProjectItem,
+  type ListProjectItemWithMetadata,
+} from '../../api/session-api';
 import { getStoredUserData } from '../../auth/authUtils';
-import DashboardIcon from '../../icons/dashboard-icon.svg';
-import ChevronRightSmallIcon from '../../icons/less.svg';
+import { useAuth } from '../../auth/hooks/useAuth';
+import { useOpenFavoriteNavigation } from '../../hooks/useOpenFavoriteNavigation';
+import FolderOpenIcon from '../../icons/folder-green.svg';
+import {
+  useMarketplaceAgentsStore,
+  type MarketplaceAgentRecord,
+} from '../../stores/marketplaceAgentsStore';
 
-const SparkleIcon: React.FC<{ className?: string }> = ({ className = 'w-3.5 h-3.5' }) => (
-  <svg viewBox="0 0 14 14" fill="currentColor" className={className}>
-    <path d="M7 0L8.17862 3.06442C8.46063 3.79765 8.60164 4.16426 8.82091 4.47264C9.01525 4.74595 9.25405 4.98475 9.52736 5.17909C9.83574 5.39836 10.2024 5.53937 10.9356 5.82138L14 7L10.9356 8.17862C10.2024 8.46063 9.83574 8.60164 9.52736 8.82091C9.25405 9.01525 9.01526 9.25405 8.82092 9.52736C8.60164 9.83574 8.46064 10.2024 8.17862 10.9356L7 14L5.82138 10.9356C5.53937 10.2024 5.39836 9.83574 5.17909 9.52736C4.98475 9.25405 4.74595 9.01525 4.47264 8.82091C4.16426 8.60164 3.79765 8.46063 3.06442 8.17862L0 7L3.06442 5.82138C3.79765 5.53937 4.16426 5.39836 4.47264 5.17909C4.74595 4.98475 4.98475 4.74595 5.17909 4.47264C5.39836 4.16426 5.53937 3.79765 5.82138 3.06442L7 0Z" />
-  </svg>
-);
+import {
+  buildMarketplaceDashboardStatsFromAgents,
+  countForSummaryStat,
+  DASHBOARD_KEY_TASKS_FETCH_LIMIT,
+  DASHBOARD_KEY_TASKS_PREVIEW_LIMIT,
+  DASHBOARD_PAGE_SUBTITLE,
+  DASHBOARD_PAGE_TITLE,
+  DASHBOARD_SUMMARY_STATS,
+  DASHBOARD_WELCOME_SNAPSHOT_LINE,
+  worklistTasksToKeyTaskPreviewRows,
+  type DashboardListRow,
+  type DashboardOverviewData,
+  type KeyTaskRow,
+  type SummaryStatIconKey,
+} from './dashboardOverview';
 
-const CalendarIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
-  <svg
-    viewBox="0 0 17 18"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M15.6499 7.31657H0.649902M11.4832 0.649902V3.98324M4.81657 0.649902V3.98324M4.6499 17.3166H11.6499C13.05 17.3166 13.7501 17.3166 14.2849 17.0441C14.7553 16.8044 15.1377 16.4219 15.3774 15.9515C15.6499 15.4168 15.6499 14.7167 15.6499 13.3166V6.31657C15.6499 4.91644 15.6499 4.21637 15.3774 3.68159C15.1377 3.21119 14.7553 2.82874 14.2849 2.58905C13.7501 2.31657 13.05 2.31657 11.6499 2.31657H4.6499C3.24977 2.31657 2.54971 2.31657 2.01493 2.58905C1.54452 2.82874 1.16207 3.21119 0.922386 3.68159C0.649902 4.21637 0.649902 4.91644 0.649902 6.31657V13.3166C0.649902 14.7167 0.649902 15.4168 0.922386 15.9515C1.16207 16.4219 1.54452 16.8044 2.01493 17.0441C2.54971 17.3166 3.24977 17.3166 4.6499 17.3166Z" />
-  </svg>
-);
+const EMPTY_OPPORTUNITIES = 'There are no active opportunities currently.';
+const EMPTY_PROJECTS = 'There are no active projects to show.';
+const EMPTY_TASKS = 'There are no key tasks at the moment.';
+const EMPTY_FAVORITES = 'No favorites yet.';
 
-const CheckCircleIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-  <svg
-    viewBox="0 0 18 18"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M5.24311 8.98372L7.7485 11.4837L12.7593 6.48372M17.3525 8.98372C17.3525 13.5861 13.6135 17.3171 9.0012 17.3171C4.3889 17.3171 0.649902 13.5861 0.649902 8.98372C0.649902 4.38135 4.3889 0.650391 9.0012 0.650391C13.6135 0.650391 17.3525 4.38135 17.3525 8.98372Z" />
-  </svg>
-);
+function nonEmpty(s: string | null | undefined): string | undefined {
+  const t = typeof s === 'string' ? s.trim() : '';
+  return t.length > 0 ? t : undefined;
+}
 
-const TargetIcon: React.FC<{ className?: string }> = ({ className = 'w-5 h-5' }) => (
-  <svg
-    viewBox="0 0 19 19"
-    fill="none"
-    stroke="currentColor"
-    strokeWidth="1.3"
-    strokeLinecap="round"
-    strokeLinejoin="round"
-    className={className}
-  >
-    <path d="M9.3999 18.1499C14.2324 18.1499 18.1499 14.2324 18.1499 9.3999C18.1499 4.56741 14.2324 0.649902 9.3999 0.649902C4.56741 0.649902 0.649902 4.56741 0.649902 9.3999C0.649902 14.2324 4.56741 18.1499 9.3999 18.1499Z" />
-    <path d="M9.3999 14.6499C12.2994 14.6499 14.6499 12.2994 14.6499 9.3999C14.6499 6.50041 12.2994 4.1499 9.3999 4.1499C6.50041 4.1499 4.1499 6.50041 4.1499 9.3999C4.1499 12.2994 6.50041 14.6499 9.3999 14.6499Z" />
-    <path d="M9.3999 11.1499C10.3664 11.1499 11.1499 10.3664 11.1499 9.3999C11.1499 8.4334 10.3664 7.6499 9.3999 7.6499C8.4334 7.6499 7.6499 8.4334 7.6499 9.3999C7.6499 10.3664 8.4334 11.1499 9.3999 11.1499Z" />
-  </svg>
-);
+/** One row in the Favorites list — rendered as `Label:` (muted) + `primary | secondary` like project rows. */
+type FavoriteListRow = {
+  id: string;
+  /** e.g. "Project:", "Chat:", "Agent:", "Tool:" */
+  label: string;
+  primary: string;
+  /** Shown after " | " when set */
+  secondary?: string;
+};
+
+function favoriteResponseToListRow(
+  fav: FavoriteResponse,
+  projectById: Map<string, ListProjectItem>,
+): FavoriteListRow {
+  const pid = fav.project_id ?? '';
+  const proj = pid ? projectById.get(pid) : undefined;
+
+  const apiProjectName = nonEmpty(fav.project_name);
+  const apiTitle = nonEmpty(fav.title);
+  const apiClient = nonEmpty(fav.client_name);
+  const apiAgent = nonEmpty(fav.agent_name);
+  const apiTool = nonEmpty(fav.tool_name);
+  const ratingPrice = [nonEmpty(fav.rating), nonEmpty(fav.price)].filter(Boolean).join(' · ');
+
+  const id = String(
+    fav.id ??
+      `${fav.entity_type}-${pid}-${fav.chat_session_id ?? ''}-${fav.agent_id ?? ''}-${fav.tool_id ?? ''}`,
+  );
+
+  if (fav.entity_type === 'project') {
+    const primary =
+      apiProjectName ||
+      apiTitle ||
+      proj?.project_name?.trim() ||
+      (pid ? `Project (${pid.slice(0, 8)}…)` : '—');
+    const secondary =
+      apiClient || nonEmpty(proj?.client) || undefined;
+    return { id, label: 'Project:', primary, secondary };
+  }
+
+  if (fav.entity_type === 'chat_session') {
+    const primary = apiTitle || apiProjectName || (fav.chat_session_id ? String(fav.chat_session_id) : '—');
+    const secondary = apiClient || undefined;
+    return { id, label: 'Chat:', primary, secondary };
+  }
+
+  if (fav.entity_type === 'agent') {
+    const primary = apiAgent || apiTitle || apiProjectName || '—';
+    const secondary = apiClient || ratingPrice || undefined;
+    return { id, label: 'Agent:', primary, secondary };
+  }
+
+  if (fav.entity_type === 'tool') {
+    const primary = apiTool || apiTitle || apiProjectName || '—';
+    const secondary = apiClient || ratingPrice || undefined;
+    return { id, label: 'Tool:', primary, secondary };
+  }
+
+  const primary = apiTitle || apiProjectName || String(fav.entity_type);
+  return { id, label: 'Favorite:', primary, secondary: apiClient };
+}
+
+/** Same as `/home` + child paths — string literals avoid importing `routes.tsx` (circular: routes → Dashboard → this file). */
+const PROJECTS_VIEW_ALL_HREF = '/home/projects';
+/** Project overview in app shell (`routes.tsx`: `projects/:projectId`). */
+const projectDetailHref = (projectId: string) => `/home/projects/${encodeURIComponent(projectId)}`;
+const FAVORITES_VIEW_ALL_HREF = '/home/favorites';
+const WORKLIST_VIEW_ALL_HREF = '/home/worklist';
+const MARKETPLACE_VIEW_ALL_HREF = '/home/marketplace';
+
+/**
+ * Project list scroll region: ~6 row cards (incl. 2-line description + `gap-3`) then internal scroll.
+ * Was unbounded (`flex` only) so the whole page grew and no column scrollbar appeared.
+ */
+const DASHBOARD_PROJECT_LIST_SCROLL_CLASS =
+  'min-h-0 max-h-[40rem] overflow-y-auto overflow-x-hidden flex flex-col gap-3 pr-1 [scrollbar-gutter:stable]';
+
+/** App dashboard routes (see `routes.tsx`: `/home/dashboard` and `/dashboard`). */
+function isDashboardPathname(pathname: string): boolean {
+  return pathname === '/home/dashboard' || pathname === '/dashboard';
+}
+
+/** Prefer the most recently accessed chat session's `title` for the list heading (GET /v1/projects/ `chat_sessions`). */
+function primaryChatSessionTitle(item: ListProjectItem): string | undefined {
+  const sessions = item.chat_sessions;
+  if (!sessions?.length) return undefined;
+  const sorted = [...sessions].sort((a, b) => {
+    const ta = a.last_accessed ? Date.parse(a.last_accessed) : 0;
+    const tb = b.last_accessed ? Date.parse(b.last_accessed) : 0;
+    const na = Number.isNaN(ta) ? 0 : ta;
+    const nb = Number.isNaN(tb) ? 0 : tb;
+    return nb - na;
+  });
+  const t = sorted[0]?.title?.trim();
+  return t || undefined;
+}
+
+function listProjectToDashboardRow(item: ListProjectItem): DashboardListRow {
+  const description =
+    item.description?.trim() ||
+    item.purpose?.trim() ||
+    item.services_in_scope?.trim() ||
+    '';
+  const projectName = item.project_name?.trim() || 'Untitled project';
+  const client = item.client?.trim() || '';
+  const sessionTitle = primaryChatSessionTitle(item);
+
+  let title: string;
+  let subtitle: string;
+  if (sessionTitle) {
+    title = sessionTitle;
+    subtitle = projectName;
+  } else {
+    title = projectName;
+    subtitle = client || '—';
+  }
+
+  return {
+    id: item.project_id,
+    title,
+    subtitle,
+    description,
+  };
+}
+
+function isOpportunityProject(p: ListProjectItem): boolean {
+  return (p.project_type?.trim() ?? '') === PROJECT_TYPE_OPPORTUNITY;
+}
 
 const GridIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) => (
   <svg
@@ -72,555 +193,684 @@ const GridIcon: React.FC<{ className?: string }> = ({ className = 'w-4 h-4' }) =
   </svg>
 );
 
-/* Removed unused inline icon components (BuildingIcon, TrendUpIcon, TrendDownIcon)
-   to satisfy ESLint. Re-add if needed in future. */
-
-const ProgressRing: React.FC<{ value: number; className?: string }> = ({
-  value,
-  className = 'w-10 h-10',
-}) => {
-  const radius = 17;
-  const circumference = 2 * Math.PI * radius;
-  const safeValue = Math.max(0, Math.min(100, value));
-  const dashOffset = circumference - (safeValue / 100) * circumference;
-
+/** Same asset as Projects page project cards (`folder-green.svg`) — section headers & summary only. */
+function ProjectsFolderIcon({ className }: { className?: string }) {
   return (
-    <div className={`relative flex-shrink-0 w-10 h-10 ${className}`}>
-      <svg
-        viewBox="0 0 40 40"
-        width="40"
-        height="40"
-        className="w-full h-full"
-        style={{ transform: 'rotate(-90deg)' }}
-      >
-        <circle
-          cx="20"
-          cy="20"
-          r={radius}
-          fill="none"
-          stroke="var(--color-border-default)"
-          strokeWidth="3"
-        />
-        <circle
-          cx="20"
-          cy="20"
-          r={radius}
-          fill="none"
-          stroke="var(--color-primary)"
-          strokeWidth="3"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={dashOffset}
-        />
-      </svg>
-      <span className="absolute inset-0 flex items-center justify-center text-helper leading-none font-medium text-text-secondary">
-        {safeValue}%
-      </span>
-    </div>
+    <img
+      src={FolderOpenIcon}
+      alt=""
+      aria-hidden
+      className={className ?? 'h-5 w-5 shrink-0'}
+    />
   );
-};
-
-interface MarketplaceDashboardProps {
-  inTab?: boolean;
 }
 
-export const MarketplaceDashboard: React.FC<MarketplaceDashboardProps> = ({ inTab = false }) => {
-  void inTab;
-  const userData = getStoredUserData();
-  const firstName = userData?.given_name || '';
-  const lastName = userData?.family_name || '';
+/** Open-folder stroke icon (matches `folder-green.svg` path); neutral color for list rows, not the teal header asset. */
+function ListRowOpenFolderIcon({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      className={className ?? 'h-5 w-5 shrink-0'}
+      aria-hidden
+    >
+      <path
+        d="M4.99935 11.6667L6.24935 9.25002C6.38524 8.98014 6.59195 8.75227 6.84736 8.59081C7.10276 8.42934 7.39726 8.34035 7.69935 8.33335H16.666M16.666 8.33335C16.9206 8.33291 17.172 8.3908 17.4007 8.50259C17.6295 8.61438 17.8296 8.77709 17.9857 8.97824C18.1418 9.17939 18.2497 9.41363 18.3012 9.66298C18.3527 9.91233 18.3463 10.1702 18.2827 10.4167L16.9993 15.4167C16.9065 15.7763 16.6962 16.0946 16.4018 16.3211C16.1074 16.5476 15.7458 16.6692 15.3743 16.6667H3.33268C2.89065 16.6667 2.46673 16.4911 2.15417 16.1785C1.84161 15.866 1.66602 15.442 1.66602 15V4.16669C1.66602 3.72466 1.84161 3.30073 2.15417 2.98817C2.46673 2.67561 2.89065 2.50002 3.33268 2.50002H6.58268C6.86142 2.49729 7.13639 2.56451 7.38243 2.69554C7.62847 2.82656 7.83771 3.01721 7.99102 3.25002L8.66601 4.25002C8.81777 4.48046 9.02437 4.66962 9.26727 4.80052C9.51016 4.93142 9.78176 4.99997 10.0577 5.00002H14.9993C15.4414 5.00002 15.8653 5.17561 16.1779 5.48817C16.4904 5.80073 16.666 6.22466 16.666 6.66669V8.33335Z"
+        stroke="currentColor"
+        strokeWidth="1.66667"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
-  // If we have both first and last name, use them; otherwise fall back to full name or split it
-  const _displayGreeting = (() => {
-    if (firstName && lastName) {
-      return `${firstName} ${lastName}`;
-    }
-    if (userData?.name) {
-      // Try to split the full name if given_name/family_name not available
-      const nameParts = userData.name.trim().split(/\s+/);
-      if (nameParts.length >= 2) {
-        return `${nameParts[0]} ${nameParts.slice(1).join(' ')}`;
-      }
-      return nameParts[0] || 'User';
-    }
-    return 'User';
-  })();
+/** Dashboard list row leading tile: 36×36 — uses semantic bg so dark mode matches app tokens. */
+function DashboardListRowIconTile() {
+  return (
+    <div
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-bg-panel text-icon-default dark:bg-bg-elevated"
+      aria-hidden
+    >
+      <ListRowOpenFolderIcon />
+    </div>
+  );
+}
+
+function SummaryMetricIcon({ iconKey, className }: { iconKey: SummaryStatIconKey; className?: string }) {
+  const cn = className ?? 'h-4 w-4';
+  switch (iconKey) {
+    case 'projects':
+      return <ProjectsFolderIcon className="h-4 w-4 shrink-0" />;
+    case 'tasks':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={cn} aria-hidden stroke="currentColor" strokeWidth="1.5">
+          <path
+            d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M9 5a2 2 0 012-2h2a2 2 0 012 2v0a2 2 0 01-2 2h-2a2 2 0 01-2-2v0z"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <path d="M9 12l2 2 4-4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    case 'favorites':
+      return <IoBookmarkOutline className={cn} aria-hidden />;
+    case 'opportunities':
+      return (
+        <svg viewBox="0 0 24 24" fill="none" className={cn} aria-hidden stroke="currentColor" strokeWidth="1.5">
+          <path d="M4 14.5L9.5 9l4 4L20 6.5" strokeLinecap="round" strokeLinejoin="round" />
+          <path d="M16 6.5h3.5V10" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+    default:
+      return null;
+  }
+}
+
+/** Single-line ellipsis; native `title` tooltip only when text is actually clipped. */
+function TruncatedWithTooltip({ text, className }: { text: string; className?: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [isTruncated, setIsTruncated] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const measure = () => {
+      setIsTruncated(el.scrollWidth > el.clientWidth);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
 
   return (
-    <div className="p-3 md:p-4 bg-transparent font-sans text-text-primary h-full flex flex-col overflow-hidden">
-      {/* Header */}
-      <div className="flex justify-between items-center mb-2 shrink-0">
-        <button className="h-10 px-4 py-3 rounded-lg outline outline-1 outline-offset-[-1px] outline-accent-teal inline-flex justify-center items-center gap-2 hover:bg-bg-hover transition-colors">
-          <span className="text-right justify-start text-text-primary text-xs font-medium font-['Graphik']">
-            Manage Widgets
-          </span>
-        </button>
-      </div>
+    <span ref={ref} className={className} title={isTruncated ? text : undefined}>
+      {text}
+    </span>
+  );
+}
 
-      {/* Main Content */}
-      <div className="flex flex-col flex-1 gap-2 md:gap-3 min-h-0 overflow-y-auto">
-        {/* Row 1: Action Pending + Calendar — same height */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 md:gap-3 shrink-0">
-          {/* Action Pending Banner — no outer border */}
-          <div className="lg:col-span-2 bg-gradient-to-r from-transparent to-primary/10 rounded-lg px-0 py-0 md:px-5 md:py-0 border border-primary flex items-center justify-between gap-4 overflow-hidden relative">
-            {/* Top gradient glow line */}
-            <div
-              aria-hidden="true"
-              className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 w-72 h-1 opacity-40 bg-gradient-to-r from-bg-default via-accent-gold to-bg-default border border-primary blur-sm pointer-events-none"
+function ListRowCard({ row }: { row: DashboardListRow }) {
+  return (
+    <Link
+      to={projectDetailHref(row.id)}
+      className="flex gap-3 rounded-xl border border-border-light bg-bg-white px-4 py-4 shadow-sm no-underline transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-w-0 text-left"
+      aria-label={`Open project: ${row.title}`}
+    >
+      <DashboardListRowIconTile />
+      <div className="min-w-0 flex-1">
+        <div className="flex min-w-0 items-baseline text-body-sm leading-snug tracking-tight">
+          <div className="min-w-0 shrink overflow-hidden">
+            <TruncatedWithTooltip
+              text={row.title}
+              className="block min-w-0 truncate font-semibold text-text-primary"
             />
-            {/* Left: Text content */}
-            <div className="flex-1 min-w-0 py-2">
-              <div>
-                <div className="inline-flex flex-col items-center gap-1 mb-3">
-                  <div className="flex items-center justify-center gap-2 px-2 py-0.5">
-                    <SparkleIcon className="w-3 h-3 text-danger" />
-                    <span className="text-helper leading-normal tracking-[-0.02em] font-normal text-text-secondary">
-                      My Active Projects
-                    </span>
-                  </div>
-                  <div className="h-[1px] bg-primary w-full mb-3" />
-                </div>
-                <div className="justify-start">
-                  <span className="text-text-primary text-lg font-normal font-['Graphik'] leading-5">
-                    The{' '}
-                  </span>
-                  <span className="text-text-primary text-lg font-medium font-['Graphik'] leading-5">
-                    Unilever transformational project
-                  </span>
-                  <span className="text-text-primary text-lg font-normal font-['Graphik'] leading-5">
-                    {' '}
-                    is due for closure soon.
-                  </span>
-                </div>
-                <div className="justify-start text-text-primary text-lg font-normal font-['Graphik'] leading-5">
-                  Please start completing the next steps.
-                </div>
-                <div className="mt-4">
-                  <button className="bg-primary hover:bg-primary-hover text-text-inverse h-8 px-4 rounded-md flex items-center gap-1.5 font-medium transition-colors text-helper">
-                    Go To Project &gt;
-                  </button>
-                </div>
-              </div>
-              <p className="max-w-screen-sm text-body-md-large leading-tight tracking-[-0.02em] font-normal text-text-primary">
-                You have an{' '}
-                <span className="font-medium">unfinished solution / process task awaiting</span>{' '}
-                your input.
-                <br />
-                Let's review what's pending and decide the next move.
-              </p>
-            </div>
-            {/* Right: Dashboard icon + carousel dots */}
-            <div className="flex flex-col items-end justify-between flex-shrink-0 self-stretch">
-              <img src={DashboardIcon} alt="" />
-              <div className="inline-flex justify-start items-center gap-1 mb-4">
-                <div className="w-5 h-[3.04px] bg-primary rounded-[759.24px]" />
-                <div className="w-1.5 h-[3.04px] opacity-20 bg-text-secondary rounded-[759.24px]" />
-                <div className="w-1.5 h-[3.04px] opacity-20 bg-text-secondary rounded-[759.24px]" />
-              </div>
-            </div>
           </div>
-
-          {/* Marketplace Mini Widget */}
-          <div className="bg-bg-default border border-border-default rounded-xl p-4">
-            <div className="flex justify-between items-center mb-3">
-              <h3 className="font-semibold flex items-center gap-2">
-                <GridIcon className="w-4 h-4 text-accent-teal" /> Marketplace
-              </h3>
-              <a
-                href="#"
-                className="text-body-sm font-semibold text-text-primary hover:text-text-primary flex items-center"
-              >
-                View all <IoChevronForward />
-              </a>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="border border-border-default rounded-lg p-4 flex-1 flex items-center gap-2">
-                <p className="font-semibold text-h4">250+</p>
-                <p className="text-helper text-text-secondary">AI Agents</p>
-              </div>
-              <div className="border border-border-default rounded-lg p-4 flex-1 flex items-center gap-2">
-                <p className="font-semibold text-h4">20+</p>
-                <p className="text-helper text-text-secondary">Industries</p>
-              </div>
-              <div className="border border-border-default rounded-lg p-4 flex-1 flex items-center gap-2">
-                <p className="font-semibold text-h4">81%</p>
-                <p className="text-helper text-text-secondary">Workflow Automation</p>
-              </div>
-              <div className="border border-border-default rounded-lg p-4 flex-1 flex items-center gap-2">
-                <p className="font-semibold text-h4">44</p>
-                <p className="text-helper text-text-secondary">
-                  New Agents
-                  <br />
-                  (In Last 30 Days)
-                </p>
-              </div>
-            </div>
+          <span
+            className="shrink-0 px-2 font-normal text-text-secondary select-none"
+            aria-hidden
+          >
+            |
+          </span>
+          <div className="min-w-0 shrink overflow-hidden">
+            <TruncatedWithTooltip
+              text={row.subtitle}
+              className="block min-w-0 truncate font-normal text-text-secondary"
+            />
           </div>
         </div>
+        <p className="text-helper text-text-secondary mt-2 leading-relaxed">{row.description}</p>
+      </div>
+    </Link>
+  );
+}
 
-        {/* Row 2+: Metrics, Opportunities/Tasks + Priorities/Marketplace */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-2 md:gap-3">
-          {/* Left 2/3 */}
-          <div className="lg:col-span-2 flex flex-col gap-2 md:gap-3">
-            {/* Metrics */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 md:gap-3">
-              <div className="bg-bg-default border border-border-default rounded-md p-4">
-                <div className="flex items-start justify-between mb-1">
-                  <p className="text-body-sm text-text-secondary">Revenue Target</p>
-                </div>
-                <p className="text-h3 font-semibold mb-2">
-                  $24M <span className="text-body-md text-text-secondary font-normal">/ $40M</span>
+/**
+ * Favorites row — design reference: muted `Project:` / `Tools:` label, bold navy value (image2).
+ * Clicks use the same navigation as the full Favorites page (`useOpenFavoriteNavigation`).
+ */
+function FavoriteListRowCard({
+  row,
+  source,
+  onOpen,
+}: {
+  row: FavoriteListRow;
+  source: FavoriteResponse;
+  onOpen: (item: FavoriteResponse) => void;
+}) {
+  const secondaryTrimmed = row.secondary?.trim() ?? '';
+  const hasSecondary = secondaryTrimmed.length > 0;
+  const label = `${row.label.replace(/:\s*$/, '')}: ${row.primary}${hasSecondary ? ` | ${secondaryTrimmed}` : ''}`;
+
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      className="min-w-0 cursor-pointer rounded-xl border border-border-light bg-bg-white px-4 py-4 text-left shadow-sm transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+      aria-label={`Open favorite: ${label}`}
+      onClick={() => onOpen(source)}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onOpen(source);
+        }
+      }}
+    >
+      <div className="flex min-w-0 items-baseline gap-1.5 text-body-sm leading-snug tracking-tight">
+        <span className="shrink-0 text-helper font-normal text-text-secondary">{row.label}</span>
+        <div className="min-w-0 shrink overflow-hidden">
+          <TruncatedWithTooltip
+            text={row.primary}
+            className="block min-w-0 truncate font-semibold text-text-primary"
+          />
+        </div>
+        {hasSecondary ? (
+          <>
+            <span
+              className="shrink-0 px-2 font-normal text-text-secondary select-none"
+              aria-hidden
+            >
+              |
+            </span>
+            <div className="min-w-0 shrink overflow-hidden">
+              <TruncatedWithTooltip
+                text={secondaryTrimmed}
+                className="block min-w-0 truncate font-normal text-text-secondary"
+              />
+            </div>
+          </>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function ViewAllLink({ href }: { href: string }) {
+  const className =
+    'inline-flex items-center gap-1 text-xs font-semibold shrink-0 hover:opacity-90 transition-opacity';
+  const children = (
+    <>
+      <span className="text-text-primary">View all</span>
+      <span className="text-text-accent" aria-hidden>
+        {'->'}
+      </span>
+    </>
+  );
+  if (href.startsWith('/')) {
+    return (
+      <Link to={href} className={className}>
+        {children}
+      </Link>
+    );
+  }
+  return (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  );
+}
+
+function SectionHeader({
+  title,
+  href,
+  leadingIcon,
+}: {
+  title: string;
+  href: string;
+  leadingIcon?: React.ReactNode;
+}) {
+  return (
+    <div className="shrink-0 border-b border-border-light pb-3 mb-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0 flex-wrap">
+          {leadingIcon}
+          <h3 className="font-semibold text-text-primary text-body-md tracking-tight">{title}</h3>
+        </div>
+        <ViewAllLink href={href} />
+      </div>
+    </div>
+  );
+}
+
+function MarketplaceCard({
+  title,
+  viewAllHref,
+  stats,
+  className = '',
+}: {
+  title: string;
+  viewAllHref: string;
+  stats: { value: string; label: string; subLabel?: string }[];
+  className?: string;
+}) {
+  return (
+    <div
+      className={`flex min-h-0 min-w-0 flex-col rounded-xl border border-border-light bg-bg-white p-5 shadow-sm md:p-6 dark:bg-bg-panel ${className}`}
+    >
+      <div className="flex justify-between items-center gap-2 pb-3 mb-3 border-b border-border-light shrink-0">
+        <h2 className="font-semibold flex items-center gap-2 text-body-md text-text-primary tracking-tight min-w-0">
+          <GridIcon className="w-[15px] h-[15px] text-primary shrink-0" />
+          <span className="truncate">{title}</span>
+        </h2>
+        <ViewAllLink href={viewAllHref} />
+      </div>
+      {stats.length === 0 ? (
+        <p className="text-body-sm text-text-secondary leading-relaxed pr-1">
+          Explore agents, tools, and more in the marketplace.
+        </p>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 flex-1 min-h-0">
+          {stats.map((stat) => (
+            <div
+              key={stat.label}
+              className="flex flex-col justify-center gap-1 rounded-xl border border-border-light bg-bg-white px-3 py-3 min-h-[4.5rem] text-left shadow-sm dark:bg-bg-panel"
+            >
+              <p className="font-semibold text-h4 leading-none text-text-primary tracking-tight">{stat.value}</p>
+              <p className="text-[11px] leading-snug text-text-secondary">
+                {stat.label}
+                {stat.subLabel ? (
+                  <>
+                    {' '}
+                    <span className="text-text-tertiary">({stat.subLabel})</span>
+                  </>
+                ) : null}
+              </p>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export const MarketplaceDashboard: React.FC = () => {
+  const { pathname } = useLocation();
+  const { openFavorite } = useOpenFavoriteNavigation();
+  const { status: authStatus } = useAuth();
+  const listWorklistTasks = useListWorklistTasks();
+  const getMarketplaceAgents = useGetMarketplaceAgents();
+  const marketplaceAgentRecords = useMarketplaceAgentsStore((s) => s.records);
+  const marketplaceAgentsLoading = useMarketplaceAgentsStore((s) => s.loading);
+  const fetchMarketplaceAgents = useMarketplaceAgentsStore((s) => s.fetchAgents);
+  const [apiFavorites, setApiFavorites] = useState<FavoriteResponse[]>([]);
+  const [favoritesLoadError, setFavoritesLoadError] = useState<string | null>(null);
+  /** Merged `created_by_me` + `assigned_to_me` from GET /v1/projects/ (same as `result.all`). */
+  const [allProjects, setAllProjects] = useState<ListProjectItemWithMetadata[]>([]);
+  const [projectsLoadError, setProjectsLoadError] = useState<string | null>(null);
+  const [keyTaskRows, setKeyTaskRows] = useState<KeyTaskRow[]>([]);
+  const [keyTasksTotal, setKeyTasksTotal] = useState(0);
+  const [keyTasksLoadError, setKeyTasksLoadError] = useState<string | null>(null);
+  const [keyTasksLoading, setKeyTasksLoading] = useState(false);
+
+  const projectById = useMemo(() => {
+    const m = new Map<string, ListProjectItem>();
+    for (const p of allProjects) {
+      m.set(p.project_id, p);
+    }
+    return m;
+  }, [allProjects]);
+
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      setApiFavorites([]);
+      setFavoritesLoadError(null);
+      return;
+    }
+    let cancelled = false;
+    setFavoritesLoadError(null);
+    void fetchFavorites()
+      .then((rows) => {
+        if (cancelled) return;
+        const filtered = rows.filter((r) => r.is_favorite);
+        if (import.meta.env.DEV && filtered.length > 0) {
+          const sample = filtered[0];
+          console.info(
+            '[MarketplaceDashboard] /v1/favorites first item keys (expect project_name, description, client_name when API is enriched):',
+            Object.keys(sample as unknown as Record<string, unknown>),
+          );
+        }
+        setApiFavorites(filtered);
+      })
+      .catch((err) => {
+        console.error('[MarketplaceDashboard] Failed to load favorites', err);
+        if (!cancelled) {
+          setApiFavorites([]);
+          setFavoritesLoadError(err instanceof Error ? err.message : 'Failed to load favorites');
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authStatus]);
+
+  /**
+   * GET /v1/marketplace/get-marketplace-agents — same as `AgentMarketplacePanel` (shared Zustand store).
+   * On full dashboard routes, force a refresh so stats refill after refresh or when returning from other pages.
+   * Playground overlay keeps pathname `/playground/...` → use cache + TTL to avoid duplicate calls with the panel.
+   */
+  useEffect(() => {
+    if (authStatus !== 'authenticated') return;
+    const forceRefresh = isDashboardPathname(pathname);
+    void fetchMarketplaceAgents(
+      async () => {
+        const response = await getMarketplaceAgents();
+        return { result: (response.result ?? []) as MarketplaceAgentRecord[] };
+      },
+      forceRefresh,
+    );
+  }, [authStatus, pathname, getMarketplaceAgents, fetchMarketplaceAgents]);
+
+  /** GET /v1/worklist/tasks — preview sorted by `assigned_at` desc; cap visible rows to fit the tile. */
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      setKeyTaskRows([]);
+      setKeyTasksTotal(0);
+      setKeyTasksLoadError(null);
+      setKeyTasksLoading(false);
+      return;
+    }
+
+    let cancelled = false;
+    setKeyTasksLoading(true);
+    setKeyTasksLoadError(null);
+    void listWorklistTasks({ limit: DASHBOARD_KEY_TASKS_FETCH_LIMIT, offset: 0 })
+      .then((response) => {
+        if (cancelled) return;
+        const tasks = Array.isArray(response.tasks) ? response.tasks : [];
+        setKeyTaskRows(worklistTasksToKeyTaskPreviewRows(tasks, DASHBOARD_KEY_TASKS_PREVIEW_LIMIT));
+        setKeyTasksTotal(typeof response.total === 'number' ? response.total : tasks.length);
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        const message = err instanceof Error ? err.message : 'Failed to load tasks';
+        console.error('[MarketplaceDashboard] Failed to load worklist tasks', err);
+        setKeyTasksLoadError(message);
+        setKeyTaskRows([]);
+        setKeyTasksTotal(0);
+      })
+      .finally(() => {
+        if (!cancelled) setKeyTasksLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [authStatus, listWorklistTasks]);
+
+  const marketplaceStats = useMemo(
+    () =>
+      buildMarketplaceDashboardStatsFromAgents(marketplaceAgentRecords, {
+        loading: marketplaceAgentsLoading && marketplaceAgentRecords.length === 0,
+      }),
+    [marketplaceAgentRecords, marketplaceAgentsLoading],
+  );
+
+  /**
+   * Fetch projects whenever authenticated and dashboard is mounted.
+   * Works in both full dashboard routes and playground overlay (where pathname is /playground/...).
+   */
+  useEffect(() => {
+    if (authStatus !== 'authenticated') {
+      setAllProjects([]);
+      setProjectsLoadError(null);
+      return;
+    }
+
+    let cancelled = false;
+    setProjectsLoadError(null);
+
+    void fetchListProjects()
+      .then((result) => {
+        if (cancelled) return;
+        setAllProjects(result.all);
+      })
+      .catch((err) => {
+        console.error('[MarketplaceDashboard] Failed to load dashboard projects', err);
+        if (!cancelled) {
+          setAllProjects([]);
+          setProjectsLoadError(err instanceof Error ? err.message : 'Failed to load projects');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authStatus]);
+
+  const opportunityItems = useMemo(
+    () => allProjects.filter(isOpportunityProject).map(listProjectToDashboardRow),
+    [allProjects],
+  );
+  const projectItems = useMemo(
+    () => allProjects.filter((p) => !!p.updated_at?.trim()).map(listProjectToDashboardRow),
+    [allProjects],
+  );
+
+  const summaryCounts = useMemo(
+    () => ({
+      opportunities: opportunityItems.length,
+      projects: projectItems.length,
+      tasks: keyTasksTotal,
+      favorites: apiFavorites.length,
+    }),
+    [opportunityItems.length, projectItems.length, apiFavorites.length, keyTasksTotal],
+  );
+
+  const data: DashboardOverviewData = useMemo(
+    () => ({
+      pageTitle: DASHBOARD_PAGE_TITLE,
+      pageSubtitle: DASHBOARD_PAGE_SUBTITLE,
+      welcome: { snapshotLine: DASHBOARD_WELCOME_SNAPSHOT_LINE },
+      summaryStats: DASHBOARD_SUMMARY_STATS,
+      marketplace: {
+        title: 'Marketplace',
+        viewAllHref: MARKETPLACE_VIEW_ALL_HREF,
+        stats: marketplaceStats,
+      },
+      activeOpportunities: {
+        title: 'Active Opportunities',
+        viewAllHref: PROJECTS_VIEW_ALL_HREF,
+        items: opportunityItems,
+      },
+      activeProjects: {
+        title: 'Active Projects',
+        viewAllHref: PROJECTS_VIEW_ALL_HREF,
+        items: projectItems,
+      },
+      keyTasks: {
+        title: 'Key Tasks',
+        viewAllHref: WORKLIST_VIEW_ALL_HREF,
+        items: keyTaskRows,
+      },
+      favorites: {
+        title: 'Favorites',
+        viewAllHref: FAVORITES_VIEW_ALL_HREF,
+      },
+    }),
+    [opportunityItems, projectItems, marketplaceStats, keyTaskRows],
+  );
+  const userData = getStoredUserData();
+  const firstName =
+    userData?.given_name?.trim() ??
+    userData?.name?.trim()?.split(/\s+/)[0] ??
+    'User';
+
+  return (
+    <div className="flex h-full min-h-0 min-w-0 w-full flex-col overflow-hidden bg-transparent font-sans text-text-primary">
+      {/* Gutters: Layout / canvas horizontal padding only — full width of main so cards track sidebar open/closed. */}
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-transparent px-0 py-spacing-xl">
+        <div className="flex w-full min-w-0 flex-col gap-6 md:gap-8">
+          <header className="shrink-0">
+            <h1 className="text-xl md:text-2xl font-semibold text-text-primary font-['Graphik'] tracking-tight">
+              {data.pageTitle}
+            </h1>
+            <p className="text-body-sm text-text-secondary mt-1.5">{data.pageSubtitle}</p>
+          </header>
+
+          <div className="grid min-w-0 grid-cols-1 gap-6 items-stretch lg:grid-cols-3 lg:gap-6">
+            <div className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-light bg-bg-gradient p-5 shadow-sm md:p-6 lg:col-span-2">
+              <div>
+                <p className="text-lg font-semibold text-text-primary tracking-tight">
+                  {firstName ? <>Welcome back, {firstName} 👋</> : <>Welcome 👋</>}
                 </p>
-                <div className="border-t border-border-default my-5" />
-                <div className="flex items-center text-text-primary text-body-sm font-medium gap-1 ml-4">
-                  +12%
-                </div>
+                <p className="text-body-sm text-text-secondary mt-2">{data.welcome.snapshotLine}</p>
+                {/* {data.welcome.supportingText ? (
+                  <p className="text-helper text-text-secondary mt-3 max-w-3xl leading-relaxed">
+                    {data.welcome.supportingText}
+                  </p>
+                ) : null} */}
               </div>
-              <div className="bg-bg-default border border-border-default rounded-md p-6">
-                <div className="flex items-start justify-between mb-2">
-                  <p className="text-body-sm text-text-secondary">Active Deals</p>
-                </div>
-                <p className="text-h3 font-semibold mb-2">
-                  18 <span className="text-body-md text-text-secondary font-normal">/ 25</span>
-                </p>
-                <div className="border-t border-border-default my-5" />
-                <div className="flex items-center text-text-primary text-body-sm font-medium gap-1 ml-4">
-                  +8%
-                </div>
-              </div>
-              <div className="bg-bg-default border border-border-default rounded-md p-6">
-                <div className="flex items-start justify-between mb-2">
-                  <p className="text-body-sm text-text-secondary">Win Rate</p>
-                </div>
-                <p className="text-h3 font-semibold mb-2">
-                  68% <span className="text-body-md text-text-secondary font-normal">/ 75%</span>
-                </p>
-                <div className="border-t border-border-default my-5" />
-                <div className="flex items-center text-text-primary text-body-sm font-medium gap-1 ml-4">
-                  -3%
-                </div>
-              </div>
-              <div className="bg-bg-default border border-border-default rounded-md p-6">
-                <div className="flex items-start justify-between mb-2">
-                  <p className="text-body-sm text-text-secondary">Avg Deal Size</p>
-                </div>
-                <p className="text-h3 font-semibold mb-2">
-                  $8M <span className="text-body-md text-text-secondary font-normal">/ $10M</span>
-                </p>
-                <div className="border-t border-border-default my-5" />
-                <div className="flex items-center text-text-primary text-body-sm font-medium gap-1 ml-4">
-                  +15%
-                </div>
+              <div className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+                {data.summaryStats.map((stat) => {
+                  const n = countForSummaryStat(stat.iconKey, summaryCounts);
+                  return (
+                    <div
+                      key={`${stat.iconKey}-${stat.label}`}
+                      className="flex flex-col items-center justify-center gap-2 rounded-xl border border-border-light bg-bg-white px-3 py-4 text-center shadow-sm dark:bg-bg-panel"
+                    >
+                      <span className="text-primary shrink-0">
+                        <SummaryMetricIcon iconKey={stat.iconKey} className="h-4 w-4" />
+                      </span>
+                      <p
+                        className={`text-xl font-semibold tabular-nums leading-none ${n <= 0 ? 'text-text-tertiary' : 'text-text-primary'}`}
+                        aria-label={n <= 0 ? `${stat.label}: none` : `${stat.label}: ${n}`}
+                      >
+                        {n <= 0 ? '—' : n}
+                      </p>
+                      <p className="text-[11px] font-medium text-text-secondary leading-snug px-1">{stat.label}</p>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-
-            {/* Active Opportunities and Key Tasks */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2 md:gap-3 flex-1">
-              {/* Active Opportunities */}
-              <div className="bg-bg-default border border-border-default rounded-xl px-3 pb-3 pt-4 flex flex-col">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-semibold flex items-center gap-2 ml-4">
-                    Active Opportunities{' '}
-                    <span className="opacity-30 bg-bg-muted rounded-full px-2 py-0.5 inline-flex items-center justify-center">
-                      <span className="text-text-primary text-helper font-normal font-['Graphik'] leading-5">
-                        07
-                      </span>
-                    </span>
-                  </h3>
-                  <a
-                    href="#"
-                    className="text-text-primary text-xs font-medium font-['Graphik'] flex items-center gap-1"
-                  >
-                    View all
-                    <img src={ChevronRightSmallIcon} alt="" className="w-1.5 h-2.5" />
-                  </a>
-                </div>
-                <div className="flex flex-col gap-1 flex-1 justify-evenly">
-                  {[
-                    {
-                      id: 'N',
-                      name: 'Nike',
-                      type: 'Retail',
-                      val: '$1.2M',
-                      status: 'Proposal',
-                      pct: 65,
-                    },
-                    {
-                      id: 'U',
-                      name: 'Unilever',
-                      type: 'CPG',
-                      val: '$1.2M',
-                      status: 'Negotiation',
-                      pct: 55,
-                    },
-                    {
-                      id: 'G',
-                      name: 'Google',
-                      type: 'Technology',
-                      val: '$1.2M',
-                      status: 'Discovery',
-                      pct: 44,
-                    },
-                    {
-                      id: 'D',
-                      name: 'Disney',
-                      type: 'Media',
-                      val: '$1.2M',
-                      status: 'Qualification',
-                      pct: 23,
-                    },
-                  ].map((opp) => (
-                    <div
-                      key={opp.name}
-                      className="bg-bg-default border border-border-default rounded-lg px-3 py-2 flex items-center justify-between gap-2"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-[6px] bg-bg-muted flex items-center justify-center font-medium text-text-primary text-sm">
-                          {opp.id}
-                        </div>
-                        <div>
-                          <p className="font-medium text-body-sm text-text-primary">
-                            {opp.name}{' '}
-                            <span className="text-text-secondary font-normal">• {opp.type}</span>
-                          </p>
-                          <p className="text-helper text-text-secondary">{opp.val}</p>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-helper border border-border-default rounded-full px-3 py-1 text-text-secondary bg-bg-default">
-                          {opp.status}
-                        </span>
-                        <ProgressRing value={opp.pct} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Key Tasks */}
-              <div className="bg-bg-default border border-border-default rounded-xl px-3 pb-3 pt-4 flex flex-col">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-semibold flex items-center gap-2">
-                    <CheckCircleIcon className="w-4 h-4 text-accent-teal" /> Key Tasks{' '}
-                    <span className="opacity-30 bg-bg-muted rounded-full px-2 py-0.5 inline-flex items-center justify-center">
-                      <span className="text-text-primary text-helper font-normal font-['Graphik'] leading-5">
-                        09
-                      </span>
-                    </span>
-                  </h3>
-                  <a
-                    href="#"
-                    className="text-text-primary text-xs font-medium font-['Graphik'] flex items-center gap-1"
-                  >
-                    View all
-                    <img src={ChevronRightSmallIcon} alt="" className="w-1.5 h-2.5" />
-                  </a>
-                </div>
-                <div className="flex flex-col gap-1 flex-1 justify-evenly">
-                  <div className="border border-border-default rounded-lg p-2">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <p className="font-medium text-body-sm text-text-primary">
-                        Complete competitive analysis
-                      </p>
-                      <span className="flex items-center gap-1">
-                        <SparkleIcon className="w-2.5 h-2.5 text-accent-gold" />{' '}
-                        <span className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                          In-Progress
-                        </span>
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">Nike Strategy</span>
-                      <span className="flex items-center gap-1">
-                        <CalendarIcon className="w-3.5 h-3.5" /> Today
-                      </span>
-                    </div>
-                  </div>
-                  <div className="border border-border-default rounded-lg p-2">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <p className="font-medium text-body-sm text-text-primary">
-                        Update pricing model
-                      </p>
-                      <span className="text-helper text-text-tertiary flex items-center gap-1">
-                        <SparkleIcon className="w-2.5 h-2.5" /> Yet to Start
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">Unilever RFP</span>
-                      <span className="flex items-center gap-1">
-                        <CalendarIcon className="w-3.5 h-3.5" /> Tomorrow
-                      </span>
-                    </div>
-                  </div>
-                  <div className="border border-border-default rounded-lg p-2">
-                    <div className="flex items-center gap-2 mb-0.5">
-                      <p className="font-medium text-body-sm text-text-primary">
-                        Schedule stakeholder meeting
-                      </p>
-                      <span className="text-helper text-text-tertiary flex items-center gap-1">
-                        <SparkleIcon className="w-2.5 h-2.5" /> Yet to Start
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">Google Cloud</span>
-                      <span className="flex items-center gap-1">
-                        <CalendarIcon className="w-3.5 h-3.5" /> Jan 20, 2026
-                      </span>
-                    </div>
-                  </div>
-                  <div className="border border-border-default rounded-lg p-2">
-                    <div className="flex items-center gap-2 mb-1">
-                      <p className="font-medium text-body-sm text-text-primary">
-                        Finalize SOW document
-                      </p>
-                      <span className="flex items-center gap-1">
-                        <SparkleIcon className="w-2.5 h-2.5 text-success" />{' '}
-                        <span className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                          Completed
-                        </span>
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1">Nike Strategy</span>
-                      <span className="flex items-center gap-1">
-                        <CalendarIcon className="w-3.5 h-3.5" /> Jan 26, 2026
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <div className="flex min-h-[280px] min-w-0 lg:col-span-1 lg:min-h-0">
+              <MarketplaceCard
+                title={data.marketplace.title}
+                viewAllHref={data.marketplace.viewAllHref}
+                stats={data.marketplace.stats}
+                className="w-full lg:h-full"
+              />
             </div>
           </div>
 
-          {/* Right 1/3 */}
-          <div className="flex flex-col gap-2 md:gap-3">
-            {/* Today's Priorities */}
-            <div className="bg-bg-default border border-border-default rounded-xl p-4 flex flex-col">
-              <div className="flex justify-between items-center mb-3">
-                <h3 className="font-semibold flex items-center gap-2">
-                  <TargetIcon className="w-5 h-5 text-accent-teal" /> Today's Priorities{' '}
-                  <span className="bg-bg-muted text-helper px-2 py-0.5 rounded-full ml-1 text-text-secondary">
-                    14
+          {/* Column rhythm: gap-6 (24px); nested list rows use muted surface inside white/panel sections */}
+          <div className="grid min-h-0 min-w-0 grid-cols-1 items-start gap-6 pb-1 xl:grid-cols-3 xl:gap-6">
+            <section className="flex min-h-0 w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <SectionHeader
+                title={data.activeOpportunities.title}
+                href={data.activeOpportunities.viewAllHref}
+                leadingIcon={
+                  <span className="text-primary shrink-0">
+                    <SummaryMetricIcon iconKey="opportunities" className="h-4 w-4" />
                   </span>
-                </h3>
-                <a
-                  href="#"
-                  className="text-body-sm font-semibold text-text-primary hover:text-text-primary flex items-center"
-                >
-                  View all <IoChevronForward />
-                </a>
+                }
+              />
+              <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
+                {projectsLoadError ? (
+                  <p className="text-helper text-text-secondary py-2 leading-relaxed">{projectsLoadError}</p>
+                ) : data.activeOpportunities.items.length === 0 ? (
+                  <p className="text-helper text-text-secondary py-2 leading-relaxed">{EMPTY_OPPORTUNITIES}</p>
+                ) : (
+                  data.activeOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
+                )}
               </div>
-              <div className="space-y-2">
-                {[
-                  {
-                    task: 'Prepare Nike proposal deck',
-                    priority: 'High',
-                    color: 'text-danger',
-                    client: 'Nike',
-                    time: '2:00 PM',
-                  },
-                  {
-                    task: 'Follow up on Unilever RFP',
-                    priority: 'Medium',
-                    color: 'text-accent-gold',
-                    client: 'Unilever',
-                    time: '3:00 PM',
-                  },
-                  {
-                    task: 'Review Disney contract terms',
-                    priority: 'High',
-                    color: 'text-danger',
-                    client: 'Disney Corporation',
-                    time: '6:00 PM',
-                  },
-                ].map((item, idx) => (
-                  <div key={idx} className="border border-border-default rounded-lg p-3">
-                    <div className="flex items-center gap-2 mb-2">
-                      <p className="font-medium text-body-sm">{item.task}</p>
-                      <span className="flex items-center gap-1">
-                        <SparkleIcon className={`w-2.5 h-2.5 ${item.color}`} />{' '}
-                        <span className="text-text-secondary text-xs font-normal font-['Graphik'] leading-5">
-                          {item.priority}
-                        </span>
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-4 text-helper text-text-secondary">
-                      <span className="flex items-center gap-1 ml-4">{item.client}</span>
-                      <span className="flex items-center gap-1 ml-4">{item.time}</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
+            </section>
 
-            {/* Calendar Widget */}
-            <div className="bg-bg-default border border-border-default rounded-md p-2 sm:p-3 md:p-4 flex flex-col justify-between">
-              <div className="flex items-center gap-1 sm:gap-2 mb-2 sm:mb-4 font-medium">
-                <CalendarIcon className="w-4 h-4 sm:w-5 sm:h-5 text-accent-teal shrink-0" />
-                <span className="text-helper sm:text-body-sm md:text-body-md font-normal text-text-primary truncate">
-                  January 2026
-                </span>
+            <section className="flex min-h-0 w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <SectionHeader
+                title={data.activeProjects.title}
+                href={data.activeProjects.viewAllHref}
+                leadingIcon={<ProjectsFolderIcon className="h-5 w-5 shrink-0" />}
+              />
+              <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
+                {projectsLoadError ? (
+                  <p className="text-helper text-text-secondary py-2 leading-relaxed">{projectsLoadError}</p>
+                ) : data.activeProjects.items.length === 0 ? (
+                  <p className="text-helper text-text-secondary py-2 leading-relaxed">{EMPTY_PROJECTS}</p>
+                ) : (
+                  data.activeProjects.items.map((row) => <ListRowCard key={row.id} row={row} />)
+                )}
               </div>
-              <div className="h-[1px] bg-border-default mb-2 sm:mb-4" />
-              <div className="flex items-center gap-2">
-                <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-bg-hover shrink-0 text-sm">
-                  &lt;
-                </button>
-                <div className="flex-1 min-w-0">
-                  {/* Show Sun–Sat (7 days) on dashboard, 4 days when in tab */}
-                  {(() => {
-                    const allDays = [
-                      { day: 'Sun', date: '04', active: false },
-                      { day: 'Mon', date: '05', active: false },
-                      { day: 'Tue', date: '06', active: false },
-                      { day: 'Wed', date: '07', active: false },
-                      { day: 'Thu', date: '08', active: true },
-                      { day: 'Fri', date: '23', active: false },
-                      { day: 'Sat', date: '23', active: false },
-                    ];
-                    const days = inTab ? allDays.slice(2, 6) : allDays;
-                    return (
+            </section>
+
+            <aside className="flex flex-col gap-6 min-w-0 w-full overflow-visible">
+              <section className="rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+                <SectionHeader
+                  title={data.keyTasks.title}
+                  href={data.keyTasks.viewAllHref}
+                  leadingIcon={
+                    <span className="text-primary shrink-0">
+                      <SummaryMetricIcon iconKey="tasks" className="h-4 w-4" />
+                    </span>
+                  }
+                />
+                <div className="flex flex-col gap-3">
+                  {keyTasksLoadError ? (
+                    <p className="text-helper text-text-secondary py-2 leading-relaxed">{keyTasksLoadError}</p>
+                  ) : keyTasksLoading ? (
+                    <p className="text-helper text-text-secondary py-2 leading-relaxed">Loading tasks…</p>
+                  ) : data.keyTasks.items.length === 0 ? (
+                    <p className="text-helper text-text-secondary py-2 leading-relaxed">{EMPTY_TASKS}</p>
+                  ) : (
+                    data.keyTasks.items.map((task) => (
                       <div
-                        className={`grid ${inTab ? 'grid-cols-4' : 'grid-cols-7'} gap-1 text-center`}
+                        key={task.id}
+                        className="min-w-0 rounded-xl border border-border-light bg-bg-white px-3.5 py-3 shadow-sm dark:bg-bg-panel"
                       >
-                        {days.map((d) => (
-                          <div key={d.day} className="min-w-0">
-                            <div
-                              className={`text-xs font-['Graphik'] leading-5 ${d.active ? 'text-text-primary font-semibold' : 'text-text-secondary font-normal'}`}
-                            >
-                              {d.day}
-                            </div>
-                            <div
-                              className={`text-base font-['Graphik'] leading-5 ${d.active ? 'text-text-primary font-semibold' : 'text-text-secondary font-normal'}`}
-                            >
-                              {d.date}
-                            </div>
-                          </div>
-                        ))}
+                        <div className="min-w-0 overflow-hidden">
+                          <TruncatedWithTooltip
+                            text={task.taskName}
+                            className="block min-w-0 truncate font-semibold text-body-sm text-text-primary tracking-tight"
+                          />
+                        </div>
+                        <div className="mt-1.5 min-w-0 overflow-hidden">
+                          <TruncatedWithTooltip
+                            text={task.client}
+                            className="block min-w-0 truncate text-helper text-text-secondary"
+                          />
+                        </div>
                       </div>
-                    );
-                  })()}
-                  <div className="relative mt-3 h-[1px] bg-border-default">
-                    <div
-                      className={`absolute top-[-2px] ${inTab ? 'left-[87.5%]' : 'left-[64.3%]'} -translate-x-1/2 h-[3px] w-8 rounded-full bg-gradient-to-r from-primary to-accent-gold-dark`}
-                    />
-                  </div>
+                    ))
+                  )}
                 </div>
-                <button className="w-8 h-8 flex items-center justify-center border border-border-default rounded-lg hover:bg-bg-hover shrink-0 text-sm">
-                  &gt;
-                </button>
-              </div>
-              <div className="mb-5" />
-              <div className="border border-primary rounded-xl px-5 py-4 flex justify-between items-center">
-                <div>
-                  <p className="text-helper font-normal text-text-secondary">Today's Schedule</p>
-                  <p className="text-body-sm font-normal text-text-primary">4 meetings, 2 calls</p>
+              </section>
+
+              <section className="rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+                <SectionHeader
+                  title={data.favorites.title}
+                  href={data.favorites.viewAllHref}
+                  leadingIcon={
+                    <span className="text-primary shrink-0">
+                      <IoBookmarkOutline className="h-4 w-4" aria-hidden />
+                    </span>
+                  }
+                />
+                <div className="flex flex-col gap-3">
+                  {favoritesLoadError ? (
+                    <p className="text-helper text-text-secondary py-2 leading-relaxed">{favoritesLoadError}</p>
+                  ) : apiFavorites.length > 0 ? (
+                    apiFavorites.map((source) => {
+                      const row = favoriteResponseToListRow(source, projectById);
+                      return (
+                        <FavoriteListRowCard
+                          key={row.id}
+                          row={row}
+                          source={source}
+                          onOpen={(f) => void openFavorite(f)}
+                        />
+                      );
+                    })
+                  ) : (
+                    <p className="text-helper text-text-secondary">{EMPTY_FAVORITES}</p>
+                  )}
                 </div>
-                <div className="text-text-secondary cursor-pointer hover:text-text-primary">
-                  <IoEyeOutline size={18} />
-                </div>
-              </div>
-            </div>
+              </section>
+            </aside>
           </div>
         </div>
       </div>

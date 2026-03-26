@@ -55,6 +55,7 @@ export interface ChatMessage {
   url?: string;
   fileName?: string;
   timestamp: Date;
+  timeTakenSeconds?: number;
   isStreaming?: boolean; // Indicates if message is currently being streamed
   preMetadataText?: string; // DEPRECATED: Use parts instead
   postMetadataText?: string; // DEPRECATED: Use parts instead

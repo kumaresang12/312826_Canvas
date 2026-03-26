@@ -5,6 +5,7 @@ from typing import Optional
 from uuid import UUID
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
+from app.models.project_context import ProjectContextResponse
 
 
 def _normalize_csv_field(value: str | list[str] | None) -> str | None:
@@ -92,13 +93,28 @@ class ProjectAttachmentResponse(BaseModel):
     )
 
     
+class ProjectChatSessionInfo(BaseModel):
+    """Chat session info for a project, including last message time."""
+
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    chat_id: UUID = Field(validation_alias=AliasChoices("chat_id", "chatId"))
+    title: Optional[str] = None
+    last_accessed: Optional[datetime] = Field(
+        default=None,
+        validation_alias=AliasChoices("last_accessed", "lastAccessed"),
+    )
+
+
 class ProjectResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True, populate_by_name=True)
 
     project_id: UUID
     tenant_id: str
-    chat_session_id: UUID | None = None
-    chat_session_ids: list[UUID] = Field(default_factory=list)
+    chat_sessions: list[ProjectChatSessionInfo] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("chat_sessions", "chatSessions"),
+    )
     journey_id: UUID | None = None
 
     project_name: str = Field(
@@ -121,12 +137,14 @@ class ProjectResponse(BaseModel):
     description: Optional[str] = None
     attachments: list[ProjectAttachmentResponse] = Field(default_factory=list)
     classification: str | None = None
+    context: Optional[list[ProjectContextResponse]] = None
 
 
     project_start_date: Optional[datetime] = None
     project_end_date: Optional[datetime] = None
 
     status: Optional[str] = None
+    project_type: Optional[str] = None
     current_version: int = Field(default=1)
 
     created_at: datetime
@@ -193,7 +211,8 @@ class ProjectAgentSelectionPolicyDropdownResponse(BaseModel):
 class ProjectTeamMember(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    id: str
+    # Stored JSONB uses user_id; clients may send id or user_id on PUT.
+    id: str = Field(validation_alias=AliasChoices("id", "userId", "user_id"))
     first_name: str = Field(validation_alias=AliasChoices("first_name", "firstName"))
     last_name: str = Field(validation_alias=AliasChoices("last_name", "lastName"))
     role: str

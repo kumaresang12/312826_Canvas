@@ -12,7 +12,8 @@ import {
   type EdgeTypes,
   type NodeTypes,
 } from '@xyflow/react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LuDownload, LuShare2, LuUsers } from 'react-icons/lu';
 
 import { useUpdateJourneyDraft } from '../../api/session-api';
 import {
@@ -43,10 +44,12 @@ const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
 const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
 const TOPBAR_ACTIONS = [
-  { key: 'save', src: img('journey-save.svg'), ariaLabel: 'Save' },
-  { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
-  { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
-  { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
+  { key: 'project-view', src: img('project-save.svg'), ariaLabel: 'View Project' },
+  { key: 'journey-save', src: img('journey-save.svg'), ariaLabel: 'Save Journey' },
+  { key: 'menu', src: img('3-dots.svg'), ariaLabel: 'Menu' },
+  // { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
+  // { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
+  // { key: 'download', src: img('journey-download.svg'), ariaLabel: 'Download' },
 ] as const;
 
 const nodeTypes: NodeTypes = {
@@ -65,7 +68,7 @@ export interface JourneyFlowDiagramReactFlowViewProps {
   isPreviewSelected?: boolean;
   onTogglePreview?: (toPreview: boolean) => void;
   onShare?: () => void;
-  onOpenProjectConfig?: () => void;
+  onOpenProjectConfig?: (mode: 'save' | 'view') => void;
   /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
   enableAddPhase?: boolean;
 }
@@ -73,19 +76,23 @@ export interface JourneyFlowDiagramReactFlowViewProps {
 function DiagramFlowInner({
   nodes,
   edges,
-  onShare,
   onOpenProjectConfig,
+  onShare,
   journeyRunStarted = false,
   isPreviewSelected = false,
   onTogglePreview,
+  menuDropdown,
+  setMenuDropdown,
 }: {
   nodes: ReturnType<typeof strategyFlowToDiagramFlow>['nodes'];
   edges: ReturnType<typeof strategyFlowToDiagramFlow>['edges'];
   onShare?: () => void;
-  onOpenProjectConfig?: () => void;
+  onOpenProjectConfig?: (mode: 'save' | 'view') => void;
   journeyRunStarted?: boolean;
   isPreviewSelected?: boolean;
   onTogglePreview?: (toPreview: boolean) => void;
+  menuDropdown: HTMLElement | null;
+  setMenuDropdown: (element: HTMLElement | null) => void;
 }) {
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
@@ -150,11 +157,62 @@ function DiagramFlowInner({
               className="app-canvas__action-icon"
               aria-label={ariaLabel}
               title={ariaLabel}
-              onClick={key === 'share' ? onShare : key === 'save' ? onOpenProjectConfig : undefined}
+              onClick={(e) => {
+                if (key === 'journey-save') {
+                  onOpenProjectConfig?.('save');
+                } else if (key === 'project-view') {
+                  onOpenProjectConfig?.('view');
+                } else if (key === 'menu') {
+                  setMenuDropdown(menuDropdown ? null : e.currentTarget);
+                }
+              }}
             >
               <img src={src} alt="" aria-hidden className="app-canvas__action-icon-img" />
             </button>
           ))}
+          {menuDropdown && (
+            <div className="app-canvas__menu-dropdown">
+              <button
+                type="button"
+                className="app-canvas__menu-item"
+                onClick={() => {
+                  setMenuDropdown(null);
+                  // Handle team members action
+                }}
+              >
+                <span className="app-canvas__menu-item-icon" aria-hidden>
+                  <LuUsers size={16} />
+                </span>
+                Team Members
+              </button>
+              <button
+                type="button"
+                className="app-canvas__menu-item"
+                onClick={() => {
+                  setMenuDropdown(null);
+                  onShare?.();
+                }}
+              >
+                <span className="app-canvas__menu-item-icon" aria-hidden>
+                  <LuShare2 size={16} />
+                </span>
+                Share
+              </button>
+              <button
+                type="button"
+                className="app-canvas__menu-item"
+                onClick={() => {
+                  setMenuDropdown(null);
+                  // Handle download action
+                }}
+              >
+                <span className="app-canvas__menu-item-icon" aria-hidden>
+                  <LuDownload size={16} />
+                </span>
+                Download
+              </button>
+            </div>
+          )}
         </div>
       </div>
       <div className="journey-flow-diagram-reactflow-wrapper">
@@ -228,7 +286,20 @@ function JourneyFlowDiagramReactFlowView({
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
   const [addStepPopover, setAddStepPopover] = useState<AddStepPopoverState | null>(null);
   const [addPhasePopover, setAddPhasePopover] = useState<AddPhasePopoverState | null>(null);
+  const [menuDropdown, setMenuDropdown] = useState<HTMLElement | null>(null);
   const completedStepKeys = useMemo(() => new Set(completedSteps), [completedSteps]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuDropdown && !(e.target instanceof HTMLElement && menuDropdown.contains(e.target))) {
+        setMenuDropdown(null);
+      }
+    };
+    if (menuDropdown) {
+      document.addEventListener('click', handleClickOutside);
+      return () => document.removeEventListener('click', handleClickOutside);
+    }
+  }, [menuDropdown]);
 
   const handleRequestDeleteStep = useCallback(
     async (stepId: string) => {
@@ -358,17 +429,19 @@ function JourneyFlowDiagramReactFlowView({
         toggleStepCollapsed(addStepPopover.stepId);
       }
       setAddStepPopover(null);
-      if (journeyId && nextDoc && prevDoc) {
-        const prevStepIds = new Set(prevDoc.steps.map((s) => s.id));
+      const nextDocForSave = nextDoc as StrategyFlowDocument | null;
+      const prevDocForSave = prevDoc as StrategyFlowDocument | null;
+      if (journeyId && nextDocForSave && prevDocForSave) {
+        const prevStepIds = new Set(prevDocForSave.steps.map((s) => s.id));
         const newStepIds = new Set(
-          nextDoc.steps.filter((s) => !prevStepIds.has(s.id)).map((s) => s.id)
+          nextDocForSave.steps.filter((s) => !prevStepIds.has(s.id)).map((s) => s.id)
         );
         const apiPayload: Record<string, unknown> = {
-          ...nextDoc,
-          steps: nextDoc.steps.map((s) =>
+          ...nextDocForSave,
+          steps: nextDocForSave.steps.map((s) =>
             newStepIds.has(s.id) ? { ...s, id: null, step_id: null } : { ...s }
           ),
-          edges: nextDoc.edges.filter(
+          edges: nextDocForSave.edges.filter(
             (e) => !newStepIds.has(e.source) && !newStepIds.has(e.target)
           ),
         };
@@ -489,6 +562,8 @@ function JourneyFlowDiagramReactFlowView({
         journeyRunStarted={journeyRunStarted}
         isPreviewSelected={isPreviewSelected}
         onTogglePreview={onTogglePreview}
+        menuDropdown={menuDropdown}
+        setMenuDropdown={setMenuDropdown}
       />
       <AddNewStepPopover
         anchorEl={addStepPopover?.anchorEl ?? null}

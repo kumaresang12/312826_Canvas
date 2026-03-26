@@ -30,6 +30,11 @@ export type MarketplaceAgentRecord = {
   rating?: number;
   userCount?: number;
   category?: string;
+  /** e.g. `"Finance"` — used on dashboard for industry counts. */
+  department?: string;
+  /** ISO or parseable date strings from API (snake_case or camelCase). */
+  updated_at?: string;
+  updatedAt?: string;
   tag?: string[];
   similarAgents?: number[];
   status?: string;
@@ -66,7 +71,14 @@ export const useMarketplaceAgentsStore = create<MarketplaceAgentsStore>((set, ge
     }
 
     if (inFlight) {
-      return inFlight;
+      if (!forceRefresh) {
+        return inFlight;
+      }
+      try {
+        await inFlight;
+      } catch {
+        /* prior attempt failed; continue with a fresh fetch */
+      }
     }
 
     const request = (async () => {
@@ -82,9 +94,10 @@ export const useMarketplaceAgentsStore = create<MarketplaceAgentsStore>((set, ge
       } catch (error) {
         const message =
           error instanceof Error ? error.message : 'Failed to load marketplace agents';
-        set({ loading: false, error: message });
+        set({ loading: false, error: message, fetchedAt: null });
       } finally {
-        set({ inFlight: null });
+        // Only clear if this request is still the active one (avoids wiping a newer inFlight).
+        set((s) => (s.inFlight === request ? { inFlight: null } : {}));
       }
     })();
 

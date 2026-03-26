@@ -3,7 +3,6 @@
  */
 
 $-mcp-letter-spacing-body: -0.14px;
-$-mcp-chat-copy-font-size: 16px;
 
 .mcp-renderer {
   padding: var(--spacing-sm, 8px) 0;
@@ -13,7 +12,7 @@ $-mcp-chat-copy-font-size: 16px;
 .mcp-renderer--fallback {
   color: var(--color-text-muted, #666);
   font-family: var(--font-family-primary);
-  font-size: $-mcp-chat-copy-font-size;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
@@ -35,13 +34,13 @@ $-mcp-chat-copy-font-size: 16px;
   flex: 1;
   box-sizing: border-box;
   margin: var(--spacing-md) 0;
-  font-size: $-mcp-chat-copy-font-size;
+  font-size: var(--font-size-chat-regular);
   line-height: var(--font-line-height-body-md-chat);
 }
 
 .mcp-form__cta {
   font-family: var(--font-family-primary);
-  font-size: $-mcp-chat-copy-font-size;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
@@ -71,6 +70,41 @@ $-mcp-chat-copy-font-size: 16px;
   }
 }
 
+// Continue button - bordered style inside form
+.mcp-form__continue-btn {
+  font-family: var(--font-family-primary);
+  font-size: var(--font-size-chat-regular);
+  font-weight: var(--font-weight-body-md);
+  line-height: var(--font-line-height-body-md-chat);
+  letter-spacing: $-mcp-letter-spacing-body;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  user-select: none;
+  margin-top: var(--spacing-md);
+  align-self: flex-start;
+  border: 1px solid var(--color-border-default);
+  background: var(--color-bg-default);
+  padding: var(--spacing-sm) var(--spacing-lg);
+  border-radius: var(--radius-md);
+  text-align: center;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+
+  &:hover {
+    border-color: var(--color-primary);
+    background: var(--color-bg-subtle, #f9fafb);
+  }
+
+  &:focus {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Text field
 // ---------------------------------------------------------------------------
@@ -87,16 +121,16 @@ $-mcp-chat-copy-font-size: 16px;
 .mcp-field__label,
 .mcp-field__group-heading {
   font-family: var(--font-family-primary);
-  font-size: $-mcp-chat-copy-font-size;
+  font-size: var(--font-size-chat-small);
   font-weight: var(--font-weight-body-md);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
-  color: var(--color-text-primary);
+  color: var(--color-mcp-label);
 }
 
 .mcp-field__helper {
   font-family: var(--font-family-primary);
-  font-size: $-mcp-chat-copy-font-size;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
@@ -110,7 +144,7 @@ $-mcp-chat-copy-font-size: 16px;
   border: 1px solid var(--color-border-default);
   border-radius: var(--radius-md);
   font-family: var(--font-family-primary);
-  font-size: $-mcp-chat-copy-font-size;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md-chat);
@@ -126,7 +160,7 @@ $-mcp-chat-copy-font-size: 16px;
 
   &::placeholder {
     font-family: var(--font-family-primary);
-    font-size: $-mcp-chat-copy-font-size;
+    font-size:var(--font-size-chat-regular);
     font-weight: var(--font-weight-body-md);
     line-height: var(--font-line-height-body-md-chat);
     letter-spacing: $-mcp-letter-spacing-body;
@@ -160,7 +194,7 @@ $-mcp-chat-copy-font-size: 16px;
   cursor: pointer;
   user-select: none;
   font-family: var(--font-family-primary);
-  font-size: $-mcp-chat-copy-font-size;
+  font-size:var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
@@ -168,17 +202,18 @@ $-mcp-chat-copy-font-size: 16px;
 }
 
 .mcp-field__checkbox {
-  width: 1.125rem;
-  height: 1.125rem;
+  width: 1rem;
+  height: 1rem;
   cursor: pointer;
   flex-shrink: 0;
   margin: 0;
+  border-color:  var(--color-border-default);;
 }
 
 .mcp-field__option-text {
   font-family: var(--font-family-primary);
-  font-size: $-mcp-chat-copy-font-size;
-  font-weight: var(--font-weight-body-md);
+  font-size:var(--font-size-chat-regular);
+  font-weight: var(--font-weight-body-sm);
   color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
@@ -204,7 +239,7 @@ $-mcp-chat-copy-font-size: 16px;
   cursor: pointer;
   transition: all 0.2s ease;
   font-family: var(--font-family-primary);
-  font-size: $-mcp-chat-copy-font-size;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;

@@ -55,6 +55,7 @@ COPY web/nginx.conf /etc/nginx/conf.d/default.conf
 
 COPY --from=build /app/web/dist /usr/share/nginx/html
 
+# Add non-root user
 RUN adduser -D -g '' appuser && \
     chown -R appuser:appuser /usr/share/nginx/html && \
     chown -R appuser:appuser /var/cache/nginx && \
@@ -62,8 +63,10 @@ RUN adduser -D -g '' appuser && \
     touch /var/run/nginx.pid && \
     chown -R appuser:appuser /var/run/nginx.pid
 
+# Expose port
 EXPOSE 80
 
+# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
     CMD wget --quiet --tries=1 --spider http://localhost:80/health || exit 1
 

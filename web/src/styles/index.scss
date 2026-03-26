@@ -17,6 +17,7 @@
 /* MCP UI (dynamic forms in chat) */
 @use './mcp.scss' as *;
 @use './preview.scss' as *;
+@use './notification-center.scss' as *;
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -256,46 +257,49 @@ body.login-no-scroll::-webkit-scrollbar {
 
 /* Login card wrapper: 547×418px, contents centered */
 .login-card-wrapper {
-  width: 547px;
-  height: 418px;
-  min-height: 418px;
+  width: 460px;
+  max-width: calc(100vw - (var(--spacing-2xl) * 2));
+  min-height: auto;
+  padding: 1px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--login-card-wrapper-radius);
-  border: var(--login-card-wrapper-border-width) solid transparent;
-  background:
-    var(--login-card-bg-gradient) padding-box,
-    var(--login-card-border-gradient) border-box;
-  box-shadow: var(--login-card-shadow-1), var(--login-card-shadow-2), var(--login-card-shadow-3);
+  border-radius: 18px;
+  border: 0;
+  background: var(--login-card-border-gradient);
+  box-shadow:
+    0 0 0 20px color-mix(in srgb, var(--color-brand-teal) 12%, transparent),
+    0 0 52px color-mix(in srgb, var(--color-brand-teal) 22%, transparent);
 }
 
 /* Inner card content: centered within wrapper */
 .login-card-content {
-  width: var(--login-card-content-width);
+  width: 100%;
   max-width: 100%;
   margin: 0 auto;
-  background: transparent;
-  border-radius: var(--login-card-content-radius);
-  box-shadow: none;
+  background: color-mix(in srgb, var(--color-white) 88%, transparent);
+  border-radius: 17px;
+  padding: 56px 48px;
+  box-shadow: inset 0 0 30px 10px color-mix(in srgb, var(--color-white) 15%, transparent);
+  backdrop-filter: blur(8px);
 }
 
 .login-form {
   display: flex;
   flex-direction: column;
-  gap: var(--login-form-gap);
-  width: 379px;
+  gap: var(--spacing-lg);
+  width: 100%;
 }
 
 .login-card-title {
-  margin: 0 0 var(--spacing-lg);
+  margin: 0 0 var(--spacing-xl);
   color: var(--login-card-title-color);
   font-family: var(--login-card-title-font-family);
-  font-size: var(--login-card-title-size);
+  font-size: 28px;
   font-style: normal;
-  font-weight: var(--login-card-title-weight);
-  line-height: var(--login-card-title-line-height);
-  letter-spacing: var(--login-card-title-letter-spacing);
+  font-weight: var(--font-weight-subheading);
+  line-height: 1.2;
+  letter-spacing: -0.06em !important;
 }
 
 /* Login page AI-DRIVEN button */
@@ -321,7 +325,19 @@ body.login-no-scroll::-webkit-scrollbar {
   border-radius: var(--radius-md) !important;
   background: var(--login-submit-gradient) !important;
   color: var(--login-submit-text-color) !important;
-  height: var(--login-submit-height) !important;
+  height: 46px !important;
+  font-size: var(--font-size-sm) !important;
+  font-weight: var(--font-weight-medium) !important;
+  letter-spacing: 0.02em !important;
+}
+
+.btn-login-gradient {
+  background: var(--login-card-border-gradient) !important;
+  color: var(--color-text-inverse) !important;
+}
+
+.btn-login-gradient:hover {
+  filter: brightness(0.98);
 }
 
 .login-submit-btn:hover {
@@ -390,9 +406,57 @@ body.login-no-scroll::-webkit-scrollbar {
 }
 
 .login-help-text {
-  font-size: var(--login-help-text-size);
-  line-height: var(--login-help-text-line-height);
-  letter-spacing: var(--login-help-text-letter-spacing);
+  margin-top: var(--spacing-md);
+  font-size: 13px;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--color-text-secondary);
+}
+
+.login-sso-card {
+  position: relative;
+  width: 460px;
+  max-width: calc(100vw - (var(--spacing-2xl) * 2));
+  overflow: visible;
+}
+
+.login-sso-card__glow {
+  position: absolute;
+  inset: -20px;
+  pointer-events: none;
+  border-radius: 22px;
+  background: var(--login-card-accent-glow-gradient);
+  filter: blur(24px);
+}
+
+.login-sso-card__border {
+  position: relative;
+  border-radius: 18px;
+  padding: 1px;
+  background: var(--login-card-accent-border-gradient);
+}
+
+.login-sso-card__inner {
+  border-radius: 17px;
+  padding: 56px 48px;
+  background: color-mix(in srgb, var(--color-white) 88%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow: inset 0 0 30px 10px color-mix(in srgb, var(--color-white) 15%, transparent);
+}
+
+.login-sso-btn {
+  height: 46px;
+  border-radius: var(--radius-md);
+  font-size: var(--font-size-body-sm);
+  font-weight: var(--font-weight-body-md);
+  line-height: 1.25;
+  letter-spacing: 0 !important;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-left: var(--spacing-md);
+  padding-right: var(--spacing-md);
 }
 
 .login-footer {

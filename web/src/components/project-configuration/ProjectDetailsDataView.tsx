@@ -1,0 +1,653 @@
+import type { FC } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FiArrowRight, FiBookmark, FiEdit2, FiMessageSquare, FiMoreVertical } from 'react-icons/fi';
+import { useNavigate } from 'react-router-dom';
+
+import type {
+  GetProjectResponse,
+  GetProjectTeamMember,
+  ProjectChatSessionInfo,
+} from '../../api/session-api';
+import { useGetProject } from '../../api/session-api';
+import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
+import closeIcon from '../../icons/x.svg';
+import { ROUTE_PATHS } from '../../router/routes';
+import { readProjectsUpdatedDetail } from '../../types/projectsEvents';
+
+type TabId =
+  | 'chat-sessions'
+  | 'general'
+  | 'context'
+  | 'team-members'
+  | 'properties'
+  | 'activity-log';
+
+interface TabDef {
+  id: TabId;
+  label: string;
+  disabled?: boolean;
+}
+
+const TABS: TabDef[] = [
+  { id: 'chat-sessions', label: 'Chat Sessions' },
+  { id: 'general', label: 'General' },
+  { id: 'context', label: 'Context' },
+  { id: 'team-members', label: 'Team members' },
+  { id: 'properties', label: 'Policies', disabled: true },
+  { id: 'activity-log', label: 'Activity log' },
+];
+
+const DEFAULT_HEIGHT_PX = 340;
+const MIN_HEIGHT_PX = 70;
+const MAX_HEIGHT_RATIO = 0.75;
+const FALLBACK_VIEWPORT_HEIGHT_PX = 900;
+const getMaxHeightPx = (): number =>
+  Math.round(
+    (typeof window !== 'undefined' ? window.innerHeight : FALLBACK_VIEWPORT_HEIGHT_PX) *
+      MAX_HEIGHT_RATIO
+  );
+const KEYBOARD_STEP_PX = 10;
+
+const CHAT_TITLE_FALLBACK = 'Untitled';
+
+interface ProjectDetailsViewProps {
+  className?: string;
+  projectId?: string;
+  onClose?: () => void;
+  onEdit?: () => void;
+}
+
+function formatDateOnly(value?: string | null): string {
+  if (!value) return 'Not specified';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Not specified';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  }).format(date);
+}
+
+function formatDateTime(value?: string | null): string {
+  if (!value) return 'Unavailable';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return 'Unavailable';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function formatChatSessionDate(value?: string | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: '2-digit',
+  }).format(date);
+}
+
+function formatLastAccessed(value?: string | null): string {
+  if (!value) return '—';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '—';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(date);
+}
+
+function getChatSessionDisplayTitle(title?: string | null): string {
+  const trimmed = title?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : CHAT_TITLE_FALLBACK;
+}
+
+function toDisplayValue(value?: string | null): string {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : 'Not specified';
+}
+
+function formatCollectionField(value: unknown): string {
+  if (Array.isArray(value)) {
+    const parts = value
+      .map((item) => {
+        if (typeof item === 'string') return item.trim();
+        if (item && typeof item === 'object') {
+          const candidate = item as Record<string, unknown>;
+          if (typeof candidate.value === 'string') return candidate.value.trim();
+          if (typeof candidate.name === 'string') return candidate.name.trim();
+          if (typeof candidate.label === 'string') return candidate.label.trim();
+        }
+        return '';
+      })
+      .filter((item) => item.length > 0);
+
+    return parts.length > 0 ? parts.join(', ') : 'Not specified';
+  }
+
+  if (typeof value === 'string') {
+    return toDisplayValue(value);
+  }
+
+  return 'Not specified';
+}
+
+function normalizeTeamMembers(input: unknown): GetProjectTeamMember[] {
+  if (!Array.isArray(input)) return [];
+
+  const normalized: Array<GetProjectTeamMember | null> = input.map(
+    (member): GetProjectTeamMember | null => {
+      if (!member || typeof member !== 'object') return null;
+      const candidate = member as Record<string, unknown>;
+      const id = typeof candidate.id === 'string' ? candidate.id : '';
+      const firstName = typeof candidate.first_name === 'string' ? candidate.first_name : '';
+      const lastName = typeof candidate.last_name === 'string' ? candidate.last_name : '';
+      const role = typeof candidate.role === 'string' ? candidate.role : null;
+
+      if (!id && !firstName && !lastName && !role) return null;
+
+      return {
+        id,
+        first_name: firstName,
+        last_name: lastName,
+        role,
+      };
+    }
+  );
+
+  return normalized.filter((member): member is GetProjectTeamMember => member !== null);
+}
+
+function teamMemberName(member: GetProjectTeamMember): string {
+  const name = `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim();
+  return name.length > 0 ? name : member.id;
+}
+
+function normalizeAttachmentLabels(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+
+  return input
+    .map((attachment) => {
+      if (typeof attachment === 'string') return attachment;
+      if (attachment && typeof attachment === 'object') {
+        const candidate = attachment as Record<string, unknown>;
+        if (typeof candidate.file_name === 'string' && candidate.file_name.trim().length > 0) {
+          return candidate.file_name.trim();
+        }
+        if (typeof candidate.name === 'string' && candidate.name.trim().length > 0) {
+          return candidate.name.trim();
+        }
+        if (
+          typeof candidate.document_path === 'string' &&
+          candidate.document_path.trim().length > 0
+        ) {
+          const segments = candidate.document_path.split('/');
+          return segments[segments.length - 1] ?? candidate.document_path;
+        }
+      }
+      return '';
+    })
+    .filter((name) => name.length > 0);
+}
+
+interface DetailFieldProps {
+  label: string;
+  value: string;
+  className?: string;
+}
+
+const DetailField: FC<DetailFieldProps> = ({ label, value, className = '' }) => {
+  return (
+    <div className={className}>
+      <p className="mb-2 text-xs text-[color:var(--color-text-secondary)]">{label}</p>
+      <p className="break-words text-sm leading-6 text-[color:var(--color-text-primary)]">
+        {value}
+      </p>
+    </div>
+  );
+};
+
+const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
+  className = '',
+  projectId,
+  onClose,
+  onEdit,
+}) => {
+  const [activeTab, setActiveTab] = useState<TabId>('chat-sessions');
+  const [heightPx, setHeightPx] = useState(() => Math.min(DEFAULT_HEIGHT_PX, getMaxHeightPx()));
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [project, setProject] = useState<GetProjectResponse | null>(null);
+  const dragStartRef = useRef<{ y: number; height: number } | null>(null);
+
+  const getProject = useGetProject();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    if (!projectId) {
+      setProject(null);
+      setIsLoading(false);
+      setError('No project is linked to this session yet.');
+      return;
+    }
+
+    setIsLoading(true);
+    setError(null);
+
+    getProject(projectId)
+      .then((response) => {
+        if (isCancelled) return;
+        setProject(response);
+      })
+      .catch((err) => {
+        if (isCancelled) return;
+        setError(err instanceof Error ? err.message : 'Failed to load project details');
+        setProject(null);
+      })
+      .finally(() => {
+        if (isCancelled) return;
+        setIsLoading(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [getProject, projectId]);
+
+  useEffect(() => {
+    const onProjectsUpdated = (event: Event) => {
+      const detail = readProjectsUpdatedDetail(event);
+      if (!detail || !projectId || detail.projectId !== projectId) return;
+      setProject((prev) =>
+        prev ? { ...prev, project_name: detail.project_name } : prev
+      );
+    };
+    window.addEventListener('projects-updated', onProjectsUpdated);
+    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
+  }, [projectId]);
+
+  const teamMembers = useMemo(() => normalizeTeamMembers(project?.team_members), [project]);
+  const attachments = useMemo(() => normalizeAttachmentLabels(project?.attachments), [project]);
+  const chatSessions = useMemo<ProjectChatSessionInfo[]>(
+    () => project?.chat_sessions ?? [],
+    [project]
+  );
+
+  const handleOpenChat = useCallback(
+    (chatId: string) => {
+      if (!projectId) return;
+
+      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+        state: {
+          sessionId: chatId,
+          projectId,
+          project_id: projectId,
+          chatInitiator: 'project-detail',
+        },
+      });
+    },
+    [navigate, projectId]
+  );
+
+  const handleDragStart = useCallback(
+    (e: React.PointerEvent) => {
+      e.preventDefault();
+      dragStartRef.current = { y: e.clientY, height: heightPx };
+    },
+    [heightPx]
+  );
+
+  const handlePointerMove = useCallback((e: PointerEvent) => {
+    const start = dragStartRef.current;
+    if (start === null) return;
+
+    const deltaY = start.y - e.clientY;
+    const maxHeightPx = getMaxHeightPx();
+    const next = Math.min(maxHeightPx, Math.max(MIN_HEIGHT_PX, start.height + deltaY));
+    setHeightPx(next);
+  }, []);
+
+  const handlePointerUp = useCallback(() => {
+    dragStartRef.current = null;
+  }, []);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    const maxHeightPx = getMaxHeightPx();
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setHeightPx((h) => Math.min(maxHeightPx, h + KEYBOARD_STEP_PX));
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setHeightPx((h) => Math.max(MIN_HEIGHT_PX, h - KEYBOARD_STEP_PX));
+    }
+  }, []);
+
+  useEffect(() => {
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerUp);
+    document.addEventListener('pointercancel', handlePointerUp);
+    return () => {
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerUp);
+      document.removeEventListener('pointercancel', handlePointerUp);
+    };
+  }, [handlePointerMove, handlePointerUp]);
+
+  const renderLoading = () => (
+    <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
+      Loading project details...
+    </div>
+  );
+
+  const renderError = () => (
+    <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-danger)]">
+      {error}
+    </div>
+  );
+
+  const renderEmpty = () => (
+    <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
+      No project metadata available.
+    </div>
+  );
+
+  const renderGeneralTab = () => {
+    if (!project) return renderEmpty();
+
+    return (
+      <div className="grid grid-cols-1 gap-x-8 gap-y-6 md:grid-cols-2">
+        <DetailField
+          label="Project name"
+          value={toDisplayValue(project.project_name)}
+          className="md:col-span-2"
+        />
+        <DetailField label="Client" value={toDisplayValue(project.client)} />
+        <DetailField label="Industry" value={formatCollectionField(project.industry)} />
+        <DetailField
+          label="Description"
+          value={toDisplayValue(project.description)}
+          className="md:col-span-2"
+        />
+        <DetailField label="Start date" value={formatDateOnly(project.project_start_date)} />
+        <DetailField label="End date" value={formatDateOnly(project.project_end_date)} />
+      </div>
+    );
+  };
+
+  const renderChatSessionsTab = () => {
+    if (isLoading) return renderLoading();
+    if (error) return renderError();
+    if (!project) return renderEmpty();
+
+    if (chatSessions.length === 0) {
+      return (
+        <div className="flex min-h-[140px] h-full items-center justify-center text-sm text-[color:var(--color-text-secondary)]">
+          No chat sessions linked to this project.
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-3">
+        {chatSessions.map((session) => (
+          <div
+            key={session.chat_id}
+            className="flex items-center justify-between rounded-xl border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-3"
+          >
+            <div className="flex min-w-0 items-start gap-3">
+              <span className="mt-0.5 inline-flex h-5 w-5 items-center justify-center text-[color:var(--color-text-secondary)]">
+                <FiMessageSquare className="h-4 w-4" aria-hidden />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="truncate text-[16px] font-medium text-[color:var(--color-text-primary)]">
+                    {getChatSessionDisplayTitle(session.title)}
+                  </p>
+                  <span className="rounded-full bg-[var(--color-bg-muted)] px-2 py-0.5 text-[10px] text-[color:var(--color-text-secondary)]">
+                    {formatChatSessionDate(session.last_accessed)}
+                  </span>
+                </div>
+                <p className="mt-1 text-sm text-[color:var(--color-text-secondary)]">
+                  Last accessed: {formatLastAccessed(session.last_accessed)}
+                </p>
+              </div>
+            </div>
+            <div className="ml-3 flex items-center gap-2">
+              <button
+                type="button"
+                aria-label="Bookmark session"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+              >
+                <FiBookmark className="h-4 w-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                aria-label="Session menu"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
+              >
+                <FiMoreVertical className="h-4 w-4" aria-hidden />
+              </button>
+              <button
+                type="button"
+                aria-label="Open session"
+                onClick={() => handleOpenChat(session.chat_id)}
+                className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-r from-[#42b7bd] to-[#d5a93a] text-[var(--color-white)]"
+              >
+                <FiArrowRight className="h-4 w-4" aria-hidden />
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderContextTab = () => {
+    if (!project) return renderEmpty();
+
+    return (
+      <div className="space-y-6">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <DetailField label="Purpose" value={toDisplayValue(project.purpose)} />
+          <DetailField label="Classification" value={toDisplayValue(project.classification)} />
+        </div>
+        <div>
+          <h3 className="mb-2 text-sm font-medium text-[color:var(--color-text-primary)]">
+            Attachments
+          </h3>
+          {attachments.length === 0 ? (
+            <p className="text-sm text-[color:var(--color-text-secondary)]">No attachments.</p>
+          ) : (
+            <ul className="space-y-2">
+              {attachments.map((name) => (
+                <li
+                  key={name}
+                  className="rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm text-[color:var(--color-text-primary)]"
+                >
+                  {name}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+    );
+  };
+
+  const renderTeamMembersTab = () => {
+    if (!project) return renderEmpty();
+
+    if (teamMembers.length === 0) {
+      return (
+        <p className="text-sm text-[color:var(--color-text-secondary)]">
+          No team members specified.
+        </p>
+      );
+    }
+
+    return (
+      <div className="space-y-2">
+        {teamMembers.map((member) => {
+          const name = teamMemberName(member);
+          const role = toDisplayValue(member.role);
+          return (
+            <div
+              key={`${member.id}-${name}`}
+              className="grid grid-cols-1 gap-2 rounded-md border border-[var(--color-border-default)] px-3 py-2 text-sm md:grid-cols-3"
+            >
+              <div className="text-[color:var(--color-text-primary)]">{name}</div>
+              <div className="text-[color:var(--color-text-secondary)]">{role}</div>
+              <div className="break-all text-[color:var(--color-text-tertiary)]">{member.id}</div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const renderPropertiesTab = () => {
+    if (!project) return renderEmpty();
+
+    return (
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <DetailField label="Models" value={formatCollectionField(project.models)} />
+        <DetailField
+          label="Agent selection policy"
+          value={toDisplayValue(project.agent_selection_policy)}
+        />
+      </div>
+    );
+  };
+
+  const renderActivityLogTab = () => {
+    if (!project) return renderEmpty();
+
+    return (
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        <DetailField label="Status" value={toDisplayValue(project.status)} />
+        <DetailField
+          label="Current version"
+          value={String(project.current_version ?? 'Not specified')}
+        />
+        <DetailField label="Project ID" value={toDisplayValue(project.project_id)} />
+        <DetailField label="Journey ID" value={toDisplayValue(project.journey_id)} />
+        <DetailField label="Tenant ID" value={toDisplayValue(project.tenant_id)} />
+        <DetailField label="Created on" value={formatDateTime(project.created_at)} />
+        <DetailField label="Updated on" value={formatDateTime(project.updated_at)} />
+        <DetailField label="Deleted on" value={formatDateTime(project.deleted_at)} />
+      </div>
+    );
+  };
+
+  const renderTabContent = () => {
+    if (activeTab === 'chat-sessions') return renderChatSessionsTab();
+
+    if (isLoading) return renderLoading();
+    if (error) return renderError();
+
+    if (activeTab === 'general') return renderGeneralTab();
+    if (activeTab === 'context') return renderContextTab();
+    if (activeTab === 'team-members') return renderTeamMembersTab();
+    if (activeTab === 'properties') return renderPropertiesTab();
+    return renderActivityLogTab();
+  };
+
+  return (
+    <div
+      className={`bg-[var(--color-bg-white)] border border-[var(--color-border-default)] flex flex-col relative ${className}`}
+      style={{
+        height: `${heightPx}px`,
+        maxHeight: '75vh',
+      }}
+    >
+      <div
+        className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
+        style={{ height: '1px' }}
+        onPointerDown={handleDragStart}
+        onKeyDown={handleKeyDown}
+        role="separator"
+        aria-label="Resize project details panel"
+        tabIndex={0}
+      />
+
+      <div className="flex items-center justify-between rounded-t-md border-b border-[var(--color-border-default)] border-t-2 border-t-[var(--color-primary)] bg-bg-default px-4 py-3 shrink-0">
+        <div className="flex items-center gap-2 text-base font-medium leading-4 text-[color:var(--color-text-primary)] font-['Graphik']">
+          <span>Project Details</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-[color:var(--color-text-secondary)]">
+            Created on {project?.created_at ? formatDateTime(project.created_at) : 'Unavailable'}
+          </span>
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label="Edit project"
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
+          >
+            <FiEdit2 className="h-3.5 w-3.5 text-[color:var(--color-text-primary)]" />
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
+          >
+            <img src={closeIcon} alt="" aria-hidden className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="relative flex h-full w-48 flex-shrink-0 flex-col overflow-hidden border-r border-[var(--color-border-default)]">
+          {TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => !tab.disabled && setActiveTab(tab.id)}
+                disabled={tab.disabled}
+                className={`relative flex h-14 w-48 flex-shrink-0 items-center justify-between border-0 bg-transparent pl-4 pr-3 text-left text-sm transition-colors duration-200 focus:outline-none ${
+                  tab.disabled
+                    ? 'opacity-40 cursor-not-allowed text-[color:var(--color-text-secondary)]'
+                    : isActive
+                      ? '!bg-[var(--color-bg-muted)] z-10 text-[color:var(--color-text-primary)] font-medium hover:bg-[var(--color-bg-muted)]'
+                      : 'text-[color:var(--color-text-secondary)] font-normal hover:bg-[var(--color-bg-muted)] focus-visible:bg-[var(--color-bg-muted)] active:bg-[var(--color-bg-muted)]'
+                }`}
+                aria-pressed={isActive}
+                aria-label={`${tab.label} tab`}
+              >
+                <span className="truncate">{tab.label}</span>
+                {isActive && (
+                  <img
+                    src={arrowNarrowRightIcon}
+                    alt=""
+                    width="16"
+                    height="16"
+                    aria-hidden="true"
+                    className="shrink-0"
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-6 py-5 [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]">
+          {renderTabContent()}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default ProjectDetailsView;

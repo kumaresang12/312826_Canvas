@@ -11,12 +11,14 @@ import CollectionsPage from '../pages/CollectionsPage';
 import DashboardPage from '../pages/DashboardPage';
 import DropdownDemo from '../pages/DropdownDemo';
 import ExampleScreen from '../pages/ExampleScreen';
+import FavoritesPage from '../pages/FavoritesPage';
 import HomePage from '../pages/HomePage';
 import IconShowcasePage from '../pages/IconShowcasePage';
 import JourneyPage from '../pages/JourneyPage';
 import LoginPage from '../pages/LoginPage';
 import MarketplacePage from '../pages/MarketplacePage';
 import NotFoundPage from '../pages/NotFoundPage';
+import ProjectDetailPage from '../pages/ProjectDetailPage';
 import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
@@ -43,6 +45,7 @@ export const ROUTE_PATHS = {
   COLLECTIONS: '/collections',
   PROJECTS: '/projects',
   WORKLIST: '/worklist',
+  FAVORITES: '/favorites',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -72,7 +75,9 @@ export const routes: RouteObject[] = [
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'collections', element: <CollectionsPage /> },
       { path: 'projects', element: <ProjectsPage /> },
+      { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
+      { path: 'favorites', element: <FavoritesPage /> },
     ],
   },
   {
@@ -123,5 +128,6 @@ export const routes: RouteObject[] = [
   { path: ROUTE_PATHS.MARKETPLACE, element: <MarketplacePage /> },
   { path: ROUTE_PATHS.DASHBOARD, element: <DashboardPage /> },
   { path: ROUTE_PATHS.WORKLIST, element: <WorklistPage /> },
+  { path: ROUTE_PATHS.FAVORITES, element: <FavoritesPage /> },
   { path: '*', element: <NotFoundPage /> },
 ];

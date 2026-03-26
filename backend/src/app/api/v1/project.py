@@ -2,7 +2,7 @@
 
 Endpoints:
 - GET /v1/projects/{project_id}   (header: access_token) -> returns full project details
-- POST /v1/projects/create        (header: access_token) -> creates project and returns { project_id }
+- POST /v1/projects/              (header: access_token) -> creates project and returns { project_id, em_project_id, chat_sessions }
 - GET /v1/projects/all            (header: access_token) -> returns list of projects for tenant
 - GET /v1/projects/               (header: access_token) -> returns list of projects for logged-in user
 """
@@ -14,19 +14,20 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile, status, Query
+from pydantic import ValidationError as PydanticValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from minio.error import S3Error
 from starlette.concurrency import run_in_threadpool
 
-from app.api.exceptions import NotFoundError, ValidationError
+from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user, require_any_role
 from app.models.project import (
     ProjectAgentSelectionPolicyDropdownResponse,
     ProjectClientDropdownResponse,
-    ProjectCreateRequest,
-    ProjectCreateResponse,
+    ProjectCreateRequest as ProjectCreateRequestLegacy,
+    ProjectCreateResponse as ProjectCreateResponseLegacy,
     ProjectIndustryDropdownResponse,
     ProjectModelDropdownResponse,
     ProjectListByUserResponse,
@@ -37,15 +38,28 @@ from app.models.project import (
     ProjectUpdateRequest,
     ProjectUserDropdownResponse,
 )
+from app.models.project_new import (
+    CreateProjectRequest,
+    CreateProjectResponse,
+    ProjectEntityResponse,
+    ProjectTeamMemberInput,
+    UpdateProjectRequest,
+    UpdateProjectResponse,
+)
 from app.services.keycloak_admin_service import KeycloakAdminError, list_all_keycloak_users
 from app.services.project_service import (
-    create_project ,
+    create_project as create_project_legacy,
     get_project ,
     list_projects_for_tenant ,
     list_projects_for_user ,
     list_projects_for_user_categorized,
     update_project ,
     delete_project ,
+)
+from app.services.project_service_new import (
+    create_project,
+    get_project_entity,
+    update_project as update_project_new,
 )
 from app.utils.file_validation import (
     read_upload_file_bytes,
@@ -77,6 +91,12 @@ INDUSTRY_DROPDOWN_VALUES = [
     {"id": 3, "key": "RETAIL", "value": "Retail", "description": "Businesses selling consumer goods directly to customers", "code": "RTL", "is_active": True},
     {"id": 4, "key": "MANUFACTURING", "value": "Manufacturing", "description": "Industries involved in the production of goods and equipment", "code": "MFG", "is_active": True},
     {"id": 5, "key": "TECHNOLOGY", "value": "Technology", "description": "Companies developing software, hardware, and digital services", "code": "TECH", "is_active": True},
+]
+
+PROJECT_TYPE_DROPDOWN_VALUES = [
+    "Research",
+    "Opportunity",
+    "Delivery",
 ]
 
 TEAM_MEMBERS_DROPDOWN_VALUES = [
@@ -263,7 +283,7 @@ def _create_project_from_request(
     project_id: UUID,
     tenant_id: str,
     user_id: str,
-    request: ProjectCreateRequest,
+    request: ProjectCreateRequestLegacy,
     uploaded_attachments: list[dict] | None = None,
 ) -> UUID:
     payload = request
@@ -280,7 +300,7 @@ def _create_project_from_request(
             dumped["id"] = user_id
         resolved_team_members.append(dumped)
 
-    return create_project(
+    return create_project_legacy(
         project_id=project_id,
         tenant_id=tenant_id,
         user_id=str(user_id),
@@ -300,7 +320,7 @@ def _create_project_from_request(
 
 @router.post(
     "/create",
-    response_model=ProjectCreateResponse,
+    response_model=ProjectCreateResponseLegacy,
 )
 async def create(
     chat_session_id: str | None = Form(None),
@@ -330,7 +350,7 @@ async def create(
         normalized_team_members = _parse_team_members_form(team_members)
         typed_team_members = [ProjectTeamMember.model_validate(member) for member in normalized_team_members]
 
-        payload = ProjectCreateRequest(
+        payload = ProjectCreateRequestLegacy(
             chat_session_id=normalized_chat_session_id,
             project_name=project_name,
             client=client,
@@ -367,7 +387,7 @@ async def create(
             uploaded_attachments=uploaded_attachments,
         )
 
-        return ProjectCreateResponse(project_id=created_project_id)
+        return ProjectCreateResponseLegacy(project_id=created_project_id)
 
     except ValidationError as e:
         raise HTTPException(
@@ -403,6 +423,233 @@ async def create(
         ) from e
 
 
+@router.post(
+    "",
+    response_model=CreateProjectResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_project_handler(
+    project_name: str = Form(...),
+    project_type: str = Form(...),
+    project_description: str | None = Form(None),
+    client: str | None = Form(None),
+    industry: str | None = Form(None),
+    project_start_date: datetime | None = Form(None),
+    project_end_date: datetime | None = Form(None),
+    team_members: str | None = Form(None),
+    models: str | None = Form(None),
+    agent_selection_policy: str | None = Form(None),
+    x_api_key: str | None = Header(default=None, alias="x-api-key"),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+    chat_session_id: str | None = Form(None),
+):
+    """Create a new project with team members.
+    
+    POST /v1/projects/
+    
+    Args:
+        project_name: Name of the project
+        project_type: Type of the project
+        project_description: Description of the project
+        client: Client name
+        industry: Comma-separated industries or JSON array string
+        project_start_date: Start date
+        project_end_date: End date
+        team_members: JSON array string with team member objects
+        models: Comma-separated models or JSON array string
+        agent_selection_policy: Selection policy for agents
+        credentials: Authorization token
+    
+    """
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+        
+        # Parse industry
+        parsed_industry = None
+        if industry:
+            if industry.strip().startswith("["):
+                try:
+                    parsed_industry = json.loads(industry)
+                except json.JSONDecodeError:
+                    raise ValidationError("industry must be valid JSON array or comma-separated string")
+            else:
+                parsed_industry = [item.strip() for item in industry.split(",") if item.strip()]
+        
+        # Parse models
+        parsed_models = None
+        if models:
+            if models.strip().startswith("["):
+                try:
+                    parsed_models = json.loads(models)
+                except json.JSONDecodeError:
+                    raise ValidationError("models must be valid JSON array or comma-separated string")
+            else:
+                parsed_models = [item.strip() for item in models.split(",") if item.strip()]
+        
+        # Parse and validate team members (persisted on Project.team_members JSONB)
+        typed_team_members: list[ProjectTeamMemberInput] = []
+        if team_members is not None and str(team_members).strip():
+            try:
+                raw_list = json.loads(team_members)
+                if not isinstance(raw_list, list):
+                    raise ValidationError("team_members must be a JSON array")
+                for idx, item in enumerate(raw_list):
+                    if not isinstance(item, dict):
+                        raise ValidationError(
+                            f"team_members[{idx}] must be an object with id, first_name, last_name, role"
+                        )
+                    try:
+                        typed_team_members.append(ProjectTeamMemberInput.model_validate(item))
+                    except PydanticValidationError as e:
+                        raise ValidationError(
+                            f"team_members[{idx}] is invalid: {e!s}"
+                        ) from e
+            except json.JSONDecodeError as e:
+                raise ValidationError(f"team_members must be valid JSON: {str(e)}") from e
+        
+        # Build request object
+        request = CreateProjectRequest(
+            project_name=project_name,
+            project_type=project_type,
+            project_description=project_description,
+            client=client,
+            industry=parsed_industry,
+            project_start_date=project_start_date,
+            project_end_date=project_end_date,
+            team_members=typed_team_members if typed_team_members else None,
+            models=parsed_models,
+            agent_selection_policy=agent_selection_policy,
+            chat_session_id=UUID(chat_session_id) if chat_session_id else None,
+        )
+        
+        # Create project
+        project_id, em_project_id, chat_sessions = create_project(
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            request=request,
+            access_token=credentials.credentials,
+            x_api_key=x_api_key,
+        )
+
+        return CreateProjectResponse(
+            project_id=project_id,
+            em_project_id=em_project_id,
+            chat_sessions=chat_sessions,
+        )
+    
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e)),
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in create project: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to create project",
+        ) from e
+
+
+@router.put(
+    "/edit/{project_id}",
+    response_model=UpdateProjectResponse,
+)
+async def edit_project_handler(
+    project_id: UUID,
+    project_name: str = Form(...),
+    project_type: str = Form(...),
+    project_description: str | None = Form(None),
+    client: str | None = Form(None),
+    industry: str | None = Form(None),
+    project_start_date: datetime | None = Form(None),
+    project_end_date: datetime | None = Form(None),
+    team_members: str | None = Form(None),
+    models: str | None = Form(None),
+    agent_selection_policy: str | None = Form(None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Edit an existing project without context updates.
+
+    PUT /v1/projects/edit/{project_id}
+    """
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        parsed_industry = None
+        if industry:
+            if industry.strip().startswith("["):
+                try:
+                    parsed_industry = json.loads(industry)
+                except json.JSONDecodeError:
+                    raise ValidationError("industry must be valid JSON array or comma-separated string")
+            else:
+                parsed_industry = [item.strip() for item in industry.split(",") if item.strip()]
+
+        parsed_models = None
+        if models:
+            if models.strip().startswith("["):
+                try:
+                    parsed_models = json.loads(models)
+                except json.JSONDecodeError:
+                    raise ValidationError("models must be valid JSON array or comma-separated string")
+            else:
+                parsed_models = [item.strip() for item in models.split(",") if item.strip()]
+
+        parsed_team_members = None
+        if team_members is not None:
+            if not team_members.strip():
+                parsed_team_members = []
+            else:
+                try:
+                    parsed_team_members = json.loads(team_members)
+                    if not isinstance(parsed_team_members, list):
+                        raise ValidationError("team_members must be a JSON array")
+                except json.JSONDecodeError as e:
+                    raise ValidationError(f"team_members must be valid JSON: {str(e)}")
+
+        request = UpdateProjectRequest(
+            project_name=project_name,
+            project_type=project_type,
+            project_description=project_description,
+            client=client,
+            industry=parsed_industry,
+            project_start_date=project_start_date,
+            project_end_date=project_end_date,
+            team_members=parsed_team_members,
+            models=parsed_models,
+            agent_selection_policy=agent_selection_policy,
+        )
+
+        updated_project_id = update_project_new(
+            project_id=project_id,
+            tenant_id=tenant_id,
+            request=request,
+        )
+
+        return UpdateProjectResponse(project_id=updated_project_id)
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=e.message if hasattr(e, "message") else str(e),
+        ) from e
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e)),
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in edit project: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to edit project",
+        ) from e
+
+
 @router.get("/all", response_model=list[ProjectResponse])
 async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     """Return all projects that belong to the authenticated tenant."""
@@ -421,13 +668,14 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = De
         ) from e
 
 
-@router.get("/", response_model=ProjectListByUserResponse)
-async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+@router.get("", response_model=ProjectListByUserResponse)
+@router.get("/", response_model=ProjectListByUserResponse, include_in_schema=False)
+async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security), project_type: str | None = Query(default=None)):
     """Return projects for the authenticated user split into 'created_by_me' and 'assigned_to_me'."""
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
 
-        return list_projects_for_user_categorized(tenant_id, str(user_id))
+        return list_projects_for_user_categorized(tenant_id, str(user_id), project_type=project_type)
 
     except HTTPException:
         raise
@@ -468,6 +716,24 @@ async def get_industries(credentials: HTTPAuthorizationCredentials | None = Depe
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to list industries",
         ) from e
+
+
+@router.get("/type", response_model=list[str])
+async def get_project_types(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+    try:
+        _tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return PROJECT_TYPE_DROPDOWN_VALUES
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list project types: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list project types",
+        ) from e
+
+
 
 
 @router.get("/team-members", response_model=list[ProjectTeamMemberDropdownResponse])
@@ -563,25 +829,58 @@ async def get_keycloak_users(
         ) from e
 
 
-@router.get("/{project_id}", response_model=ProjectResponse)
+# @router.get("/{project_id}", response_model=ProjectResponse)
+# async def api_get_project(
+#     project_id: UUID, credentials: HTTPAuthorizationCredentials | None = Depends(security)
+# ):
+#     try:
+#         tenant_id, user_id = extract_tenant_and_user(credentials)
+
+#         project = get_project(project_id, str(user_id))
+
+#         if project.tenant_id != tenant_id:
+#             raise HTTPException(
+#                 status_code=status.HTTP_403_FORBIDDEN, detail="Access to project denied"
+#             )
+
+#         return project
+
+#     except NotFoundError as e:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)
+#         ) from e
+#     except HTTPException:
+#         raise
+#     except Exception as e:
+#         logger.error("Unexpected error in get project: %s", e, exc_info=True)
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail="Failed to get project",
+#         ) from e
+
+
+@router.get("/{project_id}", response_model=ProjectEntityResponse)
 async def api_get_project(
-    project_id: UUID, credentials: HTTPAuthorizationCredentials | None = Depends(security)
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
-
-        project = get_project(project_id, str(user_id))
-
-        if project.tenant_id != tenant_id:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN, detail="Access to project denied"
-            )
-
-        return project
-
+        return get_project_entity(project_id, tenant_id, str(user_id))
+    except ForbiddenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=e.message,
+        ) from e
     except NotFoundError as e:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(e.message)
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=e.message,
+        ) from e
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=e.details if getattr(e, "details", None) is not None else e.message,
         ) from e
     except HTTPException:
         raise
@@ -674,6 +973,11 @@ async def delete_project_by_id(
             status_code=status.HTTP_404_NOT_FOUND,
             detail=str(e.message),
         ) from e
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=e.message if hasattr(e, "message") else str(e),
+        ) from e    
     except HTTPException:
         raise
     except Exception as e:

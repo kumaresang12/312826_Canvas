@@ -1,23 +1,27 @@
 import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BsCheck,
+  BsHandThumbsDown,
+  BsHandThumbsDownFill,
+  BsHandThumbsUp,
+  BsHandThumbsUpFill,
+} from 'react-icons/bs';
 
 import { API_BASE_URL, useGetPresignedArtifactUrl } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import { isEventForActiveChat, type ChatScopedEventDetail } from '../events/chatEvents';
 import type { ChatMessage, FileUploadItem } from '../hooks/useSession';
+import arrowClose from '../icons/arrow-close.svg';
 import copyIcon from '../icons/copy.svg';
 import downloadIcon from '../icons/download.svg';
 import fileIcon from '../icons/file.svg';
 import loaderIcon from '../icons/loader.svg';
-import microphoneIcon from '../icons/microphone.svg';
 import plusIcon from '../icons/plus.svg';
 import refreshIcon from '../icons/refresh.svg';
 import sendIcon from '../icons/send.svg';
 // import sendIcon from '../icons/send.svg';
-import shareIcon from '../icons/share.svg';
-import threeDotsMenuIcon from '../icons/three-dots-menu.svg';
-import thumbsDownIcon from '../icons/thumbs-down.svg';
-import thumbsUpIcon from '../icons/thumbs-up.svg';
+import timeIcon from '../icons/time.svg';
 import { LLMFormProvider, useLLMForm } from '../llm-form-engine';
 import { DynamicFormRenderer } from '../llm-form-engine/DynamicFormRenderer';
 import { FormMessagePlugin } from '../llm-form-engine/FormMessagePlugin';
@@ -31,6 +35,7 @@ import {
   useTabContentStore,
   useTabUiStore,
 } from '../stores';
+import { getAssistantMessageCopyText } from '../utils/assistantMessageCopy';
 import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 
 import BrainModelMenu from './BrainModelMenu';
@@ -210,7 +215,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   isStreaming: isStreamingProp = false,
   activeStreams: activeStreamsProp = 0,
   onSendMessage,
-  // onCloseChat,
+  onCloseChat,
   onMetadataSubmit,
   projectId,
   chatSessionId,
@@ -245,12 +250,24 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [toolLockToast, setToolLockToast] = useState<{ title: string; message: string } | null>(
     null
   );
+  const [copyToast, setCopyToast] = useState<{
+    title: string;
+    message: string;
+    variant: 'success' | 'error' | 'info';
+  } | null>(null);
+  const [copiedMessageId, setCopiedMessageId] = useState<string | null>(null);
+  const copySuccessTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Local-only feedback until feedback API exists: 'up' | 'down' per assistant message id */
+  const [thumbVoteByMessageId, setThumbVoteByMessageId] = useState<Record<string, 'up' | 'down'>>(
+    {}
+  );
   const [activeToolLock, setActiveToolLock] = useState<{
     messageId: string;
     toolName: string;
   } | null>(null);
   const [downloadingPptMessageId, setDownloadingPptMessageId] = useState<string | null>(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
+  const [thinkingLoaderText, setThinkingLoaderText] = useState('Thinking...');
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -381,6 +398,60 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       window.removeEventListener('assistant-thinking-start', start);
       window.removeEventListener('assistant-thinking-stop', stop);
     };
+  }, [chatSessionId]);
+
+  useEffect(() => {
+    return () => {
+      if (copySuccessTimeoutRef.current) {
+        clearTimeout(copySuccessTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const formatThinkingLoaderLabel = useCallback((eventStatus: unknown): string => {
+    if (typeof eventStatus !== 'string' || !eventStatus.trim()) {
+      return 'Thinking...';
+    }
+    const t = eventStatus.trim();
+    if (t.endsWith('...') || t.endsWith('…')) {
+      return t;
+    }
+    return `${t}...`;
+  }, []);
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ev = e as CustomEvent<
+        Record<string, unknown> & { chatSessionId?: string; event?: string; eventStatus?: string }
+      >;
+      const d = ev.detail;
+      if (!d) return;
+      if (d.chatSessionId != null && chatSessionId != null && d.chatSessionId !== chatSessionId) {
+        return;
+      }
+      if (d.event !== 'agent_activity') return;
+      setThinkingLoaderText(formatThinkingLoaderLabel(d.eventStatus));
+    };
+    window.addEventListener('llm-system-event', handler);
+    return () => window.removeEventListener('llm-system-event', handler);
+  }, [chatSessionId, formatThinkingLoaderLabel]);
+
+  const prevActiveStreamsRef = useRef<number>(0);
+  useEffect(() => {
+    if (prevActiveStreamsRef.current === 0 && activeStreamsProp > 0) {
+      setThinkingLoaderText('Thinking...');
+    }
+    prevActiveStreamsRef.current = activeStreamsProp;
+  }, [activeStreamsProp]);
+
+  useEffect(() => {
+    if (activeStreamsProp === 0 && !isThinkingFromTools) {
+      setThinkingLoaderText('Thinking...');
+    }
+  }, [activeStreamsProp, isThinkingFromTools]);
+
+  useEffect(() => {
+    setThinkingLoaderText('Thinking...');
   }, [chatSessionId]);
 
   useEffect(() => {
@@ -758,25 +829,127 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     };
   }, [messages]);
 
-  const renderAssistantReactionBar = (assistantMsg: ChatMessage) => (
-    <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
-      <button type="button" className="reactionBtn" aria-label="Copy">
-        <img src={copyIcon} alt="" width="16" height="16" />
-      </button>
-      <button type="button" className="reactionBtn" aria-label="Thumbs up">
-        <img src={thumbsUpIcon} alt="" width="16" height="16" />
-      </button>
-      <button type="button" className="reactionBtn" aria-label="Thumbs down">
-        <img src={thumbsDownIcon} alt="" width="16" height="16" />
-      </button>
-      <button type="button" className="reactionBtn" aria-label="Share">
-        <img src={shareIcon} alt="" width="16" height="16" />
-      </button>
-      <button type="button" className="reactionBtn" aria-label="More options">
-        <img src={threeDotsMenuIcon} alt="" width="16" height="16" />
-      </button>
-    </div>
-  );
+  const handleCopyAssistantMessage = useCallback(async (assistantMsg: ChatMessage) => {
+    const text = getAssistantMessageCopyText(assistantMsg);
+    if (!text) {
+      setCopyToast({
+        title: 'Nothing to copy',
+        message: 'This message has no text content to copy.',
+        variant: 'info',
+      });
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopyToast({
+        title: 'Copied',
+        message: 'Assistant message copied to clipboard.',
+        variant: 'success',
+      });
+      if (copySuccessTimeoutRef.current) {
+        clearTimeout(copySuccessTimeoutRef.current);
+      }
+      setCopiedMessageId(assistantMsg.id);
+      copySuccessTimeoutRef.current = setTimeout(() => {
+        setCopiedMessageId(null);
+        copySuccessTimeoutRef.current = null;
+      }, 3000);
+    } catch {
+      setCopyToast({
+        title: 'Copy failed',
+        message: 'Could not access the clipboard. Check your browser permissions.',
+        variant: 'error',
+      });
+    }
+  }, []);
+
+  const handleThumbVote = useCallback((messageId: string, vote: 'up' | 'down') => {
+    setThumbVoteByMessageId((prev) => {
+      if (prev[messageId] === vote) {
+        const next = { ...prev };
+        delete next[messageId];
+        return next;
+      }
+      return { ...prev, [messageId]: vote };
+    });
+  }, []);
+
+  const renderAssistantReactionBar = (assistantMsg: ChatMessage) => {
+    const showCopied = copiedMessageId === assistantMsg.id;
+    const thumbVote = thumbVoteByMessageId[assistantMsg.id];
+    const durationSeconds = assistantMsg.timeTakenSeconds;
+    const showDuration = typeof durationSeconds === 'number' && durationSeconds > 0;
+    return (
+      <div className="reactionBar" data-reaction-message-id={assistantMsg.id}>
+        <span
+          className={`reactionTime${showDuration ? '' : ' reactionTime--icon-only'}`}
+          aria-label={showDuration ? `Response time ${durationSeconds}s` : 'Response time'}
+        >
+          <img src={timeIcon} alt="" width="16" height="16" aria-hidden />
+          {showDuration && <span className="reactionTime__text">{durationSeconds}s</span>}
+        </span>
+        <button
+          type="button"
+          className={`reactionBtn${showCopied ? ' reactionBtn--copied' : ''}`}
+          aria-label={showCopied ? 'Copied' : 'Copy message'}
+          title={showCopied ? 'Copied' : 'Copy message'}
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            void handleCopyAssistantMessage(assistantMsg);
+          }}
+        >
+          {showCopied ? (
+            <BsCheck className="reactionBtn__copiedIcon" aria-hidden size={18} />
+          ) : (
+            <img src={copyIcon} alt="" width="16" height="16" />
+          )}
+        </button>
+        <button
+          type="button"
+          className={`reactionBtn${thumbVote === 'up' ? ' reactionBtn--thumb-selected' : ''}`}
+          aria-label={thumbVote === 'up' ? 'Remove thumbs up' : 'Thumbs up'}
+          aria-pressed={thumbVote === 'up'}
+          title="Thumbs up"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleThumbVote(assistantMsg.id, 'up');
+          }}
+        >
+          {thumbVote === 'up' ? (
+            <BsHandThumbsUpFill
+              className="reactionBtn__thumbIcon reactionBtn__thumbIcon--filled"
+              size={16}
+            />
+          ) : (
+            <BsHandThumbsUp className="reactionBtn__thumbIcon" size={16} aria-hidden />
+          )}
+        </button>
+        <button
+          type="button"
+          className={`reactionBtn${thumbVote === 'down' ? ' reactionBtn--thumb-selected' : ''}`}
+          aria-label={thumbVote === 'down' ? 'Remove thumbs down' : 'Thumbs down'}
+          aria-pressed={thumbVote === 'down'}
+          title="Thumbs down"
+          onClick={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            handleThumbVote(assistantMsg.id, 'down');
+          }}
+        >
+          {thumbVote === 'down' ? (
+            <BsHandThumbsDownFill
+              className="reactionBtn__thumbIcon reactionBtn__thumbIcon--filled"
+              size={16}
+            />
+          ) : (
+            <BsHandThumbsDown className="reactionBtn__thumbIcon" size={16} aria-hidden />
+          )}
+        </button>
+      </div>
+    );
+  };
 
   const showReactionsOnAssistantBubble = (assistantMsg: ChatMessage) =>
     shouldShowReactions(assistantMsg) && !assistantIdsDeferMcpReactions.has(assistantMsg.id);
@@ -1208,10 +1381,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <button
             type="button"
             className="app-chat__header-icon-btn"
-            aria-label="More options"
-            onClick={() => {}}
+            aria-label="Close chat"
+            onClick={() => onCloseChat?.()}
           >
-            <img src={threeDotsMenuIcon} alt="" width="3" height="15" />
+            <img src={arrowClose} alt="" width="12" />
           </button>
         </div>
       </div>
@@ -1242,16 +1415,16 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <div
                 className="app-chat__thinking-loader"
                 aria-live="polite"
-                aria-label="Assistant is thinking"
+                aria-label={thinkingLoaderText}
               >
                 <div className="app-chat__thinking-loader__spinner-wrapper">
                   <img
                     src={loaderIcon}
-                    alt="Loading"
+                    alt=""
                     className="app-chat__thinking-loader__spinner-icon"
                   />
                 </div>
-                <span className="app-chat__thinking-loader__text">Thinking...</span>
+                <span className="app-chat__thinking-loader__text">{thinkingLoaderText}</span>
               </div>
             )}
             {/* Scroll anchor for auto-scroll */}
@@ -1270,9 +1443,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       {/* Input area */}
       <div className="app-chat__input-wrapper">
         <div
-          className={`chatTextareaContainer ${
-            isToolLockActive ? 'chatTextareaContainer--locked' : ''
-          }`}
+          className={`chatTextareaContainer 
+            ${isToolLockActive ? 'chatTextareaContainer--locked' : ''} 
+            ${canSend ? 'active' : ''}
+          `}
         >
           <input
             ref={fileInputRef}
@@ -1360,20 +1534,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               </button>
               <button
                 type="button"
-                className="bubbleIcon"
-                aria-label="Voice input"
-                disabled={isLoading || isStreaming || isToolLockActive}
-              >
-                <img src={microphoneIcon} alt="" width="18" height="18" />
-              </button>
-              <button
-                type="button"
                 className={`bubbleIcon sendBubble sendBtn ${canSend ? 'active' : ''}`}
                 aria-label="Send"
                 onClick={handleSend}
                 disabled={isLoading || isStreaming || isToolLockActive || !canSend}
               >
-                <img src={sendIcon} alt="" width="10" height="14" />
+                <img src={sendIcon} className="sendIcon" alt="" width="10" height="14" />
               </button>
             </div>
           </div>
@@ -1393,6 +1559,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           message={toolLockToast.message}
           variant="info"
           onClose={() => setToolLockToast(null)}
+        />
+      )}
+      {copyToast && (
+        <Toast
+          title={copyToast.title}
+          message={copyToast.message}
+          variant={copyToast.variant}
+          onClose={() => setCopyToast(null)}
         />
       )}
     </aside>

@@ -1,11 +1,12 @@
 import { EllipseLoader, Toast, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdAdd, MdClose, MdDescription } from 'react-icons/md';
-import { useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { useGetJourneyDetails } from '../api/session-api';
 import type { RightPanelContentProps } from '../contexts/RightPanelContext';
 import Collections from '../pages/CollectionsPage';
+import FavoritesPage from '../pages/FavoritesPage';
 import ProjectsPage from '../pages/ProjectsPage';
 import {
   useCanvasSessionStore,
@@ -18,6 +19,7 @@ import {
 } from '../stores';
 import type { TabMetadataStore } from '../stores/useTabMetadataStore';
 import { useTabMetadataStore } from '../stores/useTabMetadataStore';
+import type { ProjectConfigPanelMode } from '../stores/useTabUiStore';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
@@ -28,8 +30,9 @@ import JourneyFlowDiagramReactFlowView from './journey-flow/JourneyFlowDiagramRe
 import Preview from './Preview';
 import PreviewMarkdown from './PreviewMarkdown';
 import ProjectConfigurationTabs from './project-configuration/ProjectConfigurationTabs';
+import ProjectDetailsPanel from './project-configuration/ProjectDetailsDataView';
 import StepsList from './StepsList';
-import Worklist from './Worklist';
+import Worklist from './WorklistView';
 
 interface CanvasProps {
   isLoading?: boolean;
@@ -63,10 +66,11 @@ type DocTab = {
   title: string;
   chatSessionId?: string;
   isMarketplace?: boolean;
-  isDashboard?: boolean;
   isWorklist?: boolean;
   isCollections?: boolean;
   isProjects?: boolean;
+  isFavorites?: boolean;
+  isDashboard?: boolean;
 };
 type ViewTab = 'journey-canvas' | 'preview';
 
@@ -121,6 +125,13 @@ const Canvas: React.FC<CanvasProps> = ({
   const [bottomPanelHeightVh, setBottomPanelHeightVh] = useState(BOTTOM_PANEL_HEIGHT_DEFAULT_VH);
   const [contentPanelHeightVh, setContentPanelHeightVh] = useState(CONTENT_PANEL_HEIGHT_DEFAULT_VH);
   const [showProjectSavedToast, setShowProjectSavedToast] = useState(false);
+  /** Project create/edit save: spinner in canvas content only (not full viewport). */
+  const [canvasProjectSaveOverlay, setCanvasProjectSaveOverlay] = useState<null | {
+    mode: 'create' | 'edit';
+  }>(null);
+  const [effectiveProjectId, setEffectiveProjectId] = useState<string | null | undefined>(
+    sessionProjectId
+  );
   const lastSyncedTitleRef = useRef(defaultTitle);
   const pendingChatBindingTabRef = useRef<string | null>(null);
   const handledSidebarIntentLocationKeyRef = useRef<string | null>(null);
@@ -144,6 +155,9 @@ const Canvas: React.FC<CanvasProps> = ({
   const setProjectConfigOpen = useTabMetadataStore(
     (state: TabMetadataStore) => state.setProjectConfigOpen
   );
+  const setProjectConfigMode = useTabMetadataStore(
+    (state: TabMetadataStore) => state.setProjectConfigMode
+  );
   const setPreviewPanelOpen = useTabMetadataStore(
     (state: TabMetadataStore) => state.setPreviewPanelOpen
   );
@@ -162,10 +176,15 @@ const Canvas: React.FC<CanvasProps> = ({
   const setConversationTitle = useConversationTitleStore((s) => s.setConversationTitle);
   const { resetProgress } = useStepProgress();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const location = useLocation();
   const locationState = location.state as {
     sessionId?: string;
     conversationTitle?: string;
+    openProjectConfiguration?: boolean;
+    projectConfigMode?: ProjectConfigPanelMode;
+    projectId?: string;
+    project_id?: string;
   } | null;
   const requestedSidebarChatId = locationState?.sessionId;
 
@@ -458,6 +477,13 @@ const Canvas: React.FC<CanvasProps> = ({
   const { projectId } = useParams<{ projectId?: string }>();
   const { openStepConfig, serializePanelState, contentProps, setContentProps } = useRightPanel();
   const showProjectConfiguration = activeTabMetadata?.ui.isProjectConfigOpen ?? false;
+
+  useEffect(() => {
+    if (!showProjectConfiguration) {
+      setCanvasProjectSaveOverlay(null);
+    }
+  }, [showProjectConfiguration]);
+  const projectConfigurationMode = activeTabMetadata?.ui.projectConfigMode ?? 'save';
   const isPreviewPanelOpenForCurrentChat = activeTabMetadata?.ui.isPreviewPanelOpen ?? false;
   const activeStepConfigForCurrentChat = activeTabMetadata?.ui.stepConfig;
   const activeStepIdForCurrentChat = activeStepConfigForCurrentChat?.stepId ?? undefined;
@@ -468,12 +494,68 @@ const Canvas: React.FC<CanvasProps> = ({
   }, [activeChatSessionId, ensureTabMetadata]);
 
   const setShowProjectConfigurationForActiveChat = useCallback(
-    (isOpen: boolean) => {
+    (isOpen: boolean, mode?: ProjectConfigPanelMode) => {
       if (!activeChatSessionId) return;
+      if (mode) {
+        setProjectConfigMode(activeChatSessionId, mode);
+      }
       setProjectConfigOpen(activeChatSessionId, isOpen);
     },
-    [activeChatSessionId, setProjectConfigOpen]
+    [activeChatSessionId, setProjectConfigMode, setProjectConfigOpen]
   );
+
+  const openProjectConfigurationForActiveChat = useCallback(
+    (mode: ProjectConfigPanelMode) => {
+      setShowProjectConfigurationForActiveChat(true, mode);
+    },
+    [setShowProjectConfigurationForActiveChat]
+  );
+
+  useEffect(() => {
+    if (!locationState?.openProjectConfiguration) {
+      return;
+    }
+
+    if (!activeChatSessionId) {
+      return;
+    }
+
+    if (locationState.sessionId && locationState.sessionId !== activeChatSessionId) {
+      return;
+    }
+
+    const requestedMode = locationState.projectConfigMode ?? 'save';
+    const requestedProjectId = locationState.projectId ?? locationState.project_id;
+
+    // Explicit create intent should not reuse any previously selected project.
+    if (requestedMode === 'save' && !requestedProjectId) {
+      setEffectiveProjectId(null);
+    }
+    if (requestedProjectId) {
+      setEffectiveProjectId(requestedProjectId);
+    }
+
+    openProjectConfigurationForActiveChat(requestedMode);
+
+    const nextState = { ...(locationState ?? {}) };
+    delete nextState.openProjectConfiguration;
+    delete nextState.projectConfigMode;
+    delete nextState.projectId;
+    delete nextState.project_id;
+
+    navigate(location.pathname + location.search, {
+      replace: true,
+      state: nextState,
+    });
+  }, [
+    locationState,
+    activeChatSessionId,
+    openProjectConfigurationForActiveChat,
+    setEffectiveProjectId,
+    navigate,
+    location.pathname,
+    location.search,
+  ]);
 
   const setPreviewPanelForActiveChat = useCallback(
     (isOpen: boolean) => {
@@ -587,6 +669,8 @@ const Canvas: React.FC<CanvasProps> = ({
         e as CustomEvent<{
           event?: string;
           chatSessionId?: string;
+          chat_id?: string;
+          title?: string;
           journey_id?: string;
           journeyId?: string;
           step_uuid?: string;
@@ -598,6 +682,21 @@ const Canvas: React.FC<CanvasProps> = ({
       ).detail;
 
       if (!meta?.event) {
+        return;
+      }
+
+      // Handle conversation_title from system_generated (backend extracts from stream)
+      if (meta.event === 'conversation_title' && meta.title) {
+        const targetChatSessionId = meta.chatSessionId ?? meta.chat_id ?? activeChatSessionId;
+        const titleStr = meta.title.trim();
+        setConversationTitle(titleStr, targetChatSessionId ?? undefined);
+        if (targetChatSessionId) {
+          setDocTabs((prev) =>
+            prev.map((tab) =>
+              tab.chatSessionId === targetChatSessionId ? { ...tab, title: titleStr } : tab
+            )
+          );
+        }
         return;
       }
 
@@ -672,7 +771,8 @@ const Canvas: React.FC<CanvasProps> = ({
         meta.event === 'project_configuration_requested' ||
         meta.event === 'show_project_configuration'
       ) {
-        setShowProjectConfigurationForActiveChat(true);
+        const eventProjectId = meta.project_id ?? meta.projectId;
+        setShowProjectConfigurationForActiveChat(true, eventProjectId ? 'view' : 'save');
       }
 
       // Handle project save/close events
@@ -689,6 +789,8 @@ const Canvas: React.FC<CanvasProps> = ({
     setCanvasDocument,
     sessionProjectId,
     activeChatSessionId,
+    setConversationTitle,
+    setDocTabs,
   ]);
 
   // When opening a session that has a journey (e.g. from Recent Sessions with journey_ids),
@@ -781,54 +883,88 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     // Listen for custom 'project-configuration' event
     const handleProjectConfigurationEvent = (event: Event) => {
-      const customEvent = event as CustomEvent<{ action?: 'show' | 'toggle' | 'hide' | 'close' }>;
+      const customEvent = event as CustomEvent<{
+        action?: 'show' | 'toggle' | 'hide' | 'close';
+        mode?: ProjectConfigPanelMode;
+      }>;
       const action = customEvent.detail?.action;
+      const mode = customEvent.detail?.mode;
 
       if (action === 'toggle') {
-        setShowProjectConfigurationForActiveChat(!showProjectConfiguration);
+        if (showProjectConfiguration) {
+          setShowProjectConfigurationForActiveChat(false);
+        } else {
+          setShowProjectConfigurationForActiveChat(true, mode ?? 'save');
+        }
       } else if (action === 'hide' || action === 'close') {
         setShowProjectConfigurationForActiveChat(false);
       } else {
         // Default to 'show'
-        setShowProjectConfigurationForActiveChat(true);
+        setShowProjectConfigurationForActiveChat(true, mode ?? 'save');
       }
     };
 
     window.addEventListener('project-configuration', handleProjectConfigurationEvent);
 
     // Expose function to window for console access
-    const triggerProjectConfiguration = (action: 'show' | 'toggle' | 'hide' = 'show') => {
+    const triggerProjectConfiguration = (
+      action: 'show' | 'toggle' | 'hide' = 'show',
+      mode?: ProjectConfigPanelMode
+    ) => {
       window.dispatchEvent(
         new CustomEvent('project-configuration', {
-          detail: { action },
+          detail: { action, mode },
         })
       );
     };
 
-    (
-      window as Window & { triggerProjectConfiguration?: typeof triggerProjectConfiguration }
-    ).triggerProjectConfiguration = triggerProjectConfiguration;
+    const windowWithTrigger = window as Window & {
+      triggerProjectConfiguration?: typeof triggerProjectConfiguration;
+    };
+
+    windowWithTrigger.triggerProjectConfiguration = triggerProjectConfiguration;
 
     return () => {
       window.removeEventListener('project-configuration', handleProjectConfigurationEvent);
-      delete (window as Window & { triggerProjectConfiguration?: unknown })
-        .triggerProjectConfiguration;
+      delete windowWithTrigger.triggerProjectConfiguration;
     };
   }, [showProjectConfiguration, setShowProjectConfigurationForActiveChat]);
 
+  // Sync effectiveProjectId when the session's linked project changes from outside.
+  // Also seed from location state so the details panel shows immediately on project click
+  // (before the session API responds with sessionProjectId).
+  useEffect(() => {
+    const locationProjectId = locationState?.projectId ?? locationState?.project_id;
+    const nextProjectId = sessionProjectId ?? locationProjectId;
+    if (nextProjectId) {
+      setEffectiveProjectId(nextProjectId);
+    }
+  }, [sessionProjectId, locationState?.projectId, locationState?.project_id]);
+
   // Handle project configuration save
-  const handleProjectSave = useCallback(() => {
-    // Dispatch event to notify other components
-    window.dispatchEvent(
-      new CustomEvent('project-saved', {
-        detail: { projectId: sessionProjectId },
-      })
-    );
-    // Close project configuration panel
-    setShowProjectConfigurationForActiveChat(false);
-    // Show success toast
-    setShowProjectSavedToast(true);
-  }, [sessionProjectId, setShowProjectConfigurationForActiveChat]);
+  const handleProjectSave = useCallback(
+    (projectId?: string) => {
+      const resolvedId = projectId ?? effectiveProjectId ?? sessionProjectId;
+      if (projectId) {
+        setEffectiveProjectId(projectId);
+      }
+      // Dispatch event to notify other components
+      window.dispatchEvent(
+        new CustomEvent('project-saved', {
+          detail: { projectId: resolvedId },
+        })
+      );
+      // Show success toast
+      setShowProjectSavedToast(true);
+      // Switch to details view when we have a project ID, otherwise close
+      if (resolvedId) {
+        setShowProjectConfigurationForActiveChat(true, 'view');
+      } else {
+        setShowProjectConfigurationForActiveChat(false);
+      }
+    },
+    [effectiveProjectId, sessionProjectId, setShowProjectConfigurationForActiveChat]
+  );
 
   // Handle project configuration close
   const handleProjectClose = useCallback(() => {
@@ -957,21 +1093,6 @@ const Canvas: React.FC<CanvasProps> = ({
       setDocTabs((prev) => [...prev, { id: tabId, title: 'Marketplace', isMarketplace: true }]);
       setActiveDocTabId(tabId);
     };
-    const handleDashboard = (e: Event) => {
-      const customEvent = e as CustomEvent<{ tabId: string }>;
-      const tabId = customEvent.detail.tabId;
-
-      // Check if dashboard tab already exists
-      const existingDashboardTab = docTabsRef.current.find((tab) => tab.isDashboard);
-      if (existingDashboardTab) {
-        setActiveDocTabId(existingDashboardTab.id);
-        return;
-      }
-      // Create new dashboard tab
-      setDocTabs((prev) => [...prev, { id: tabId, title: 'Dashboard', isDashboard: true }]);
-      setActiveDocTabId(tabId);
-    };
-
     const handleOpenCollections = (e: Event) => {
       const customEvent = e as CustomEvent<{ tabId: string }>;
       const tabId = customEvent.detail.tabId;
@@ -1015,26 +1136,59 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenFavorites = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if favorites tab already exists
+      const existingFavoritesTab = docTabsRef.current.find((tab) => tab.isFavorites);
+      if (existingFavoritesTab) {
+        setActiveDocTabId(existingFavoritesTab.id);
+        return;
+      }
+      // Create new favorites tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Favorites', isFavorites: true }]);
+      setActiveDocTabId(tabId);
+    };
+
+    const handleOpenDashboard = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if dashboard tab already exists
+      const existingDashboardTab = docTabsRef.current.find((tab) => tab.isDashboard);
+      if (existingDashboardTab) {
+        setActiveDocTabId(existingDashboardTab.id);
+        return;
+      }
+      // Create new dashboard tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'Dashboard', isDashboard: true }]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener('open-marketplace', handleOpenMarketplace);
-    window.addEventListener('open-dashboard', handleDashboard);
     window.addEventListener('open-collections', handleOpenCollections);
     window.addEventListener('open-projects', handleOpenProjects);
     window.addEventListener('open-worklist', handleWorklist);
+    window.addEventListener('open-favorites', handleOpenFavorites);
+    window.addEventListener('open-dashboard', handleOpenDashboard);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
-      window.removeEventListener('open-dashboard', handleDashboard);
       window.removeEventListener('open-collections', handleOpenCollections);
       window.removeEventListener('open-projects', handleOpenProjects);
       window.removeEventListener('open-worklist', handleWorklist);
+      window.removeEventListener('open-favorites', handleOpenFavorites);
+      window.removeEventListener('open-dashboard', handleOpenDashboard);
     };
   }, []);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
   const isMarketplaceActive = activeTab?.isMarketplace === true;
-  const isDashboardActive = activeTab?.isDashboard === true;
   const isCollectionsActive = activeTab?.isCollections === true;
   const isProjectsActive = activeTab?.isProjects === true;
   const isWorklistActive = activeTab?.isWorklist === true;
+  const isFavoritesActive = activeTab?.isFavorites === true;
+  const isDashboardActive = activeTab?.isDashboard === true;
 
   return (
     <>
@@ -1117,13 +1271,6 @@ const Canvas: React.FC<CanvasProps> = ({
                 headerVariant="compact"
               />
             </div>
-          ) : isDashboardActive ? (
-            <div
-              className="w-full overflow-hidden"
-              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
-            >
-              <MarketplaceDashboard inTab={true} />
-            </div>
           ) : isCollectionsActive ? (
             <div
               className="w-full overflow-hidden"
@@ -1144,6 +1291,20 @@ const Canvas: React.FC<CanvasProps> = ({
               style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <Worklist />
+            </div>
+          ) : isFavoritesActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
+            >
+              <FavoritesPage />
+            </div>
+          ) : isDashboardActive ? (
+            <div
+              className="w-full overflow-hidden bg-bg-default px-[var(--spacing-xl)]"
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
+            >
+              <MarketplaceDashboard />
             </div>
           ) : (
             <>
@@ -1169,17 +1330,50 @@ const Canvas: React.FC<CanvasProps> = ({
                         isPreviewSelected={isPreviewSelected}
                         onTogglePreview={handleTogglePreview}
                         onShare={handleShare}
-                        onOpenProjectConfig={() => setShowProjectConfigurationForActiveChat(true)}
+                        onOpenProjectConfig={openProjectConfigurationForActiveChat}
                       />
                       {/* Project Configuration Panel */}
                       {showProjectConfiguration && (
                         <div className="relative w-full shrink-0 z-20 bg-[var(--color-bg-default)] border-t border-[var(--color-border-default)]">
-                          <ProjectConfigurationTabs
-                            chatSessionId={activeChatSessionId}
-                            onSave={handleProjectSave}
-                            onClose={handleProjectClose}
-                            existingProjectId={sessionProjectId}
-                          />
+                          {(() => {
+                            const requestedProjectIdFromLocation =
+                              locationState?.projectId ?? locationState?.project_id;
+                            const isForcedCreateFromNavigation =
+                              locationState?.openProjectConfiguration === true &&
+                              (locationState?.projectConfigMode ?? 'save') === 'save' &&
+                              !requestedProjectIdFromLocation;
+                            const resolvedProjectId = isForcedCreateFromNavigation
+                              ? undefined
+                              : (effectiveProjectId ?? requestedProjectIdFromLocation ?? undefined);
+                            const shouldShowDetailsPanel =
+                              projectConfigurationMode === 'view' && Boolean(resolvedProjectId);
+
+                            if (!shouldShowDetailsPanel) {
+                              return (
+                                <ProjectConfigurationTabs
+                                  chatSessionId={activeChatSessionId}
+                                  onSave={handleProjectSave}
+                                  onClose={handleProjectClose}
+                                  existingProjectId={resolvedProjectId}
+                                  onProjectSaveLoadingChange={(loading, mode) => {
+                                    if (loading && mode) {
+                                      setCanvasProjectSaveOverlay({ mode });
+                                    } else if (!loading) {
+                                      setCanvasProjectSaveOverlay(null);
+                                    }
+                                  }}
+                                />
+                              );
+                            }
+
+                            return (
+                              <ProjectDetailsPanel
+                                projectId={resolvedProjectId}
+                                onClose={handleProjectClose}
+                                onEdit={() => openProjectConfigurationForActiveChat('save')}
+                              />
+                            );
+                          })()}
                         </div>
                       )}
                       {journeyDocument !== null && (
@@ -1264,13 +1458,31 @@ const Canvas: React.FC<CanvasProps> = ({
                         </>
                       )}
                     </div>
-                    {isLoading && (
+                    {(isLoading || canvasProjectSaveOverlay) && (
                       <div
                         className="app-canvas__content-loading-overlay"
                         aria-busy="true"
-                        aria-label="Loading session"
+                        aria-label={
+                          canvasProjectSaveOverlay
+                            ? canvasProjectSaveOverlay.mode === 'edit'
+                              ? 'Saving project details'
+                              : 'Creating project'
+                            : 'Loading session'
+                        }
                       >
-                        <EllipseLoader size={102} speed={2} />
+                        <div className="flex flex-col items-center gap-4">
+                          <EllipseLoader size={102} speed={2} />
+                          {canvasProjectSaveOverlay && (
+                            <Typography
+                              variant="body-lg"
+                              className="text-[color:var(--color-text-primary)]"
+                            >
+                              {canvasProjectSaveOverlay.mode === 'edit'
+                                ? 'Saving project details...'
+                                : 'Creating project...'}
+                            </Typography>
+                          )}
+                        </div>
                       </div>
                     )}
                   </div>

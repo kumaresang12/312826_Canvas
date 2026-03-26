@@ -1,13 +1,18 @@
 import { Dropdown, type DropdownOption, IconButton, Input } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { FiCheck, FiSearch } from 'react-icons/fi';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 import { IoFilter } from 'react-icons/io5';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
-export type TeamMemberRole = 'Owner' | 'Reviewer' | 'Editor';
+export type TeamMemberRole =
+  | 'Sub Journey Owner'
+  | 'Journey Orchestrator'
+  | 'Step Owner'
+  | 'Step Executor'
+  | 'Reviewer';
 
 export interface TeamMember extends StrategyFlowStepUser {
   first_name: string;
@@ -55,29 +60,28 @@ const AVAILABLE_USERS = [
   },
 ];
 
-const AVATAR_STYLES: Record<string, string> = {
-  'current-user': 'bg-blue-100 outline-blue-400',
-  u1: 'bg-blue-100 outline-blue-400',
-  u2: 'bg-pink-100 outline-pink-400',
-  u3: 'bg-teal-100 outline-teal-400',
-  u4: 'bg-pink-100 outline-pink-300',
-  u5: 'bg-purple-100 outline-purple-300',
+const BASE_AVATAR_STYLES: Record<string, string> = {
+  u1: 'bg-blue-100/30 outline-blue-400',
+  u2: 'bg-pink-100/30 outline-pink-400',
+  u3: 'bg-teal-100/30 outline-teal-400',
+  u4: 'bg-pink-100/30 outline-pink-300',
+  u5: 'bg-purple-100/30 outline-purple-300',
 };
+
+const CURRENT_USER_AVATAR_STYLE = 'bg-blue-100/30 outline-blue-400';
 
 // Role options for dropdowns
-const OWNER_ROLE_OPTION: DropdownOption = {
-  id: 'owner',
-  label: 'Owner',
-  value: 'Owner',
-};
-
-const NON_OWNER_ROLE_OPTIONS: DropdownOption[] = [
-  { id: 'editor', label: 'Editor', value: 'Editor' },
+const PROJECT_ROLE_OPTIONS: DropdownOption[] = [
+  { id: 'sub-journey-owner', label: 'Sub Journey Owner', value: 'Sub Journey Owner' },
+  { id: 'journey-orchestrator', label: 'Journey Orchestrator', value: 'Journey Orchestrator' },
+  { id: 'step-owner', label: 'Step Owner', value: 'Step Owner' },
+  { id: 'step-executor', label: 'Step Executor', value: 'Step Executor' },
   { id: 'reviewer', label: 'Reviewer', value: 'Reviewer' },
 ];
 
-const getAvatarClasses = (userId: string) =>
-  AVATAR_STYLES[userId] ?? 'bg-bg-muted border-border-default text-text-secondary';
+const OWNER_ROLE_OPTION: DropdownOption = PROJECT_ROLE_OPTIONS[0];
+
+const NON_OWNER_ROLE_OPTIONS: DropdownOption[] = PROJECT_ROLE_OPTIONS;
 
 const getInitials = (name: string) => {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -87,20 +91,45 @@ const getInitials = (name: string) => {
   return `${first}${last}`.toUpperCase();
 };
 
+const getFirstInitial = (name: string) => {
+  const trimmed = name.trim();
+  return trimmed ? trimmed[0].toUpperCase() : '';
+};
+
 interface TeamMembersManagerProps {
   initialMembers?: TeamMember[];
   onMembersChange?: (members: TeamMember[]) => void;
+  variant?: 'default' | 'project';
 }
 
-const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMembersChange }) => {
+const TeamMembersManager: FC<TeamMembersManagerProps> = ({
+  initialMembers,
+  onMembersChange,
+  variant = 'default',
+}) => {
   const { user: currentUser } = useAuth();
+
+  const avatarStyles = useMemo(() => {
+    const styles: Record<string, string> = { ...BASE_AVATAR_STYLES };
+    if (currentUser?.id) {
+      styles[currentUser.id] = CURRENT_USER_AVATAR_STYLE;
+    }
+    return styles;
+  }, [currentUser?.id]);
+
+  const getAvatarClasses = useCallback(
+    (userId: string) =>
+      avatarStyles[userId] ?? 'bg-bg-muted border-border-default text-text-secondary',
+    [avatarStyles]
+  );
+
   const [query, setQuery] = useState('');
   const [showAddUsers, setShowAddUsers] = useState(false);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
   const dropdownRef = useRef<HTMLDivElement>(null);
   const inputId = useId();
 
-  // Initialize team members with the logged-in user as Owner when no initial list (undefined or empty)
+  // Initialize team members with the logged-in user as Sub Journey Owner when no initial list (undefined or empty)
   const [teamMembers, setTeamMembers] = useState<TeamMember[]>(() => {
     if (initialMembers !== undefined && initialMembers.length > 0) {
       return initialMembers;
@@ -112,12 +141,12 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : '';
 
     const owner: TeamMember = {
-      id: 'current-user',
+      id: currentUser?.id ?? 'current-user',
       name: fullName,
       first_name: firstName,
       last_name: lastName,
       email: currentUser?.email,
-      role: 'Owner',
+      role: 'Sub Journey Owner',
     };
 
     return [owner];
@@ -145,12 +174,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
   const handleRoleChange = (memberId: string, newRole: TeamMemberRole) => {
     // Prevent changing the owner's role
     const member = teamMembers.find((m) => m.id === memberId);
-    if (member?.role === 'Owner') {
-      return;
-    }
-
-    // Prevent changing any user to Owner role
-    if (newRole === 'Owner') {
+    if (member?.role === 'Sub Journey Owner') {
       return;
     }
 
@@ -172,7 +196,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
       first_name: u.first_name,
       last_name: u.last_name,
       email: u.email,
-      role: 'Editor' as TeamMemberRole,
+      role: 'Reviewer' as TeamMemberRole,
     }));
 
     setTeamMembers((prev) => {
@@ -205,7 +229,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
     });
   };
 
-  // Close dropdown when clicking outside
+  // Close add-users dropdown when clicking outside
   useEffect(() => {
     if (!showAddUsers) return;
 
@@ -230,51 +254,209 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
     };
   }, [showAddUsers]);
 
+  const isProjectVariant = variant === 'project';
+  const ownerMembers = teamMembers.filter((m) => m.role === 'Sub Journey Owner');
+  const nonOwnerMembers = teamMembers.filter((m) => m.role !== 'Sub Journey Owner');
+
   return (
-    <div className="flex flex-col gap-spacing-md">
+    <div className={isProjectVariant ? 'flex flex-col gap-4' : 'flex flex-col gap-spacing-md'}>
+      {isProjectVariant && (
+        <div className="flex flex-col gap-0.5">
+          <h3 className="text-sm font-semibold text-[color:var(--color-text-primary)]">
+            Team Members ({teamMembers.length})
+          </h3>
+          <p className="text-xs text-[color:var(--color-text-secondary)]">
+            List of team members to review and collaborate in this project
+          </p>
+        </div>
+      )}
+
+      {isProjectVariant && (
+        <div className="flex flex-col gap-2">
+          <div className="text-xs font-semibold text-text-primary">Project Owner</div>
+          {ownerMembers.map((member) => (
+            <div
+              key={member.id}
+              className="flex items-center justify-between gap-4 rounded-lg border border-border-default bg-bg-default px-4 py-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div
+                  className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full outline outline-1 outline-offset-[-1px] text-xs font-medium ${getAvatarClasses(member.id)}`}
+                >
+                  <span className="text-[color:var(--color-text-primary)]">
+                    {getFirstInitial(member.name)}
+                  </span>
+                </div>
+                <div className="min-w-0 flex flex-col">
+                  <span className="text-sm font-semibold text-text-primary truncate">
+                    {member.name}
+                  </span>
+                  {member.email ? (
+                    <span className="text-xs text-text-secondary truncate">{member.email}</span>
+                  ) : (
+                    <span className="text-xs text-text-secondary truncate">
+                      {member.name.toLowerCase().replace(/\s+/g, '.')}@email.com
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="min-w-[120px] shrink-0">
+                <Dropdown
+                  options={[OWNER_ROLE_OPTION]}
+                  size="sm"
+                  value={member.role || 'Sub Journey Owner'}
+                  onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
+                  className="w-full"
+                  placeholder="Select role"
+                  disabled={true}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Add Users Section */}
-      <div ref={dropdownRef} className="relative flex flex-col gap-spacing-sm">
-        <div className="flex items-end gap-spacing-sm">
-          <div className="flex-1">
-            <Input
-              id={inputId}
-              label="Add email, names"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                if (event.target.value.trim() !== '') {
-                  setShowAddUsers(true);
-                }
-              }}
-              onFocus={() => {
-                if (query.trim() !== '' || filteredAvailableUsers.length > 0) {
-                  setShowAddUsers(true);
-                }
-              }}
-              placeholder="Search"
-              aria-label="Add email or names"
-              startIcon={<FiSearch className="h-4 w-4" />}
-              className="w-full h-10 py-0 focus:ring-offset-0"
+      <div
+        ref={dropdownRef}
+        className={
+          isProjectVariant
+            ? 'relative flex flex-col gap-2'
+            : 'relative flex flex-col gap-spacing-sm'
+        }
+      >
+        {isProjectVariant ? (
+          <>
+            <label htmlFor={inputId} className="text-xs text-[color:var(--color-text-primary)]">
+              Add Members
+            </label>
+            <div className="relative">
+              <FiSearch className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[color:var(--color-text-tertiary)]" />
+              <input
+                id={inputId}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  if (event.target.value.trim() !== '') {
+                    setShowAddUsers(true);
+                  }
+                }}
+                onFocus={() => {
+                  if (query.trim() !== '' || filteredAvailableUsers.length > 0) {
+                    setShowAddUsers(true);
+                  }
+                }}
+                placeholder="Search by name or email"
+                aria-label="Add email or names"
+                className="h-10 w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] pl-9 pr-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
+              />
+            </div>
+          </>
+        ) : (
+          <div className="flex items-end gap-spacing-sm">
+            <div className="flex-1">
+              <Input
+                id={inputId}
+                label="Add Members"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  if (event.target.value.trim() !== '') {
+                    setShowAddUsers(true);
+                  }
+                }}
+                onFocus={() => {
+                  if (query.trim() !== '' || filteredAvailableUsers.length > 0) {
+                    setShowAddUsers(true);
+                  }
+                }}
+                placeholder="Search"
+                aria-label="Add email or names"
+                startIcon={<FiSearch className="h-4 w-4" />}
+                className="w-full h-10 py-0 focus:ring-offset-0"
+              />
+            </div>
+            <IconButton
+              icon={IoFilter}
+              iconSize={20}
+              aria-label="Filter users"
+              size="xl"
+              variant="outlined"
+              color="primary"
+              shape="rounded"
+              className="!border-border-default !bg-bg-default !text-text-secondary hover:!bg-bg-hover"
             />
           </div>
-          <IconButton
-            icon={IoFilter}
-            iconSize={20}
-            aria-label="Filter users"
-            size="xl"
-            variant="outlined"
-            color="primary"
-            shape="rounded"
-            className="!border-border-default !bg-bg-default !text-text-secondary hover:!bg-bg-hover"
-          />
-        </div>
+        )}
 
         {/* Added Members (non-owners) shown below search */}
-        {teamMembers.filter((m) => m.role !== 'Owner').length > 0 && (
-          <div className="flex flex-col gap-spacing-xs">
-            {teamMembers
-              .filter((m) => m.role !== 'Owner')
-              .map((member) => (
+        {nonOwnerMembers.length > 0 && (
+          <div
+            className={isProjectVariant ? 'flex flex-col gap-2' : 'flex flex-col gap-spacing-xs'}
+          >
+            {nonOwnerMembers.map((member) => {
+              if (isProjectVariant) {
+                return (
+                  <div
+                    key={member.id}
+                    className="flex items-center justify-between gap-4 rounded-lg border border-border-default bg-bg-default px-4 py-3"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full outline outline-1 outline-offset-[-1px] text-sm font-medium ${getAvatarClasses(member.id)}`}
+                      >
+                        <span className="text-[color:var(--color-text-primary)]">
+                          {getFirstInitial(member.name)}
+                        </span>
+                      </div>
+                      <div className="min-w-0 flex flex-col">
+                        <span className="text-sm font-semibold text-[color:var(--color-text-primary)] truncate">
+                          {member.name}
+                        </span>
+                        {member.email ? (
+                          <span className="text-xs text-[color:var(--color-text-secondary)] truncate">
+                            {member.email}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[color:var(--color-text-secondary)] truncate">
+                            {member.name.toLowerCase().replace(/\s+/g, '.')}@email.com
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-4">
+                      <div className="min-w-[120px]">
+                        <Dropdown
+                          options={PROJECT_ROLE_OPTIONS}
+                          size="sm"
+                          value={member.role ?? ''}
+                          onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
+                          className="w-full"
+                          placeholder="Select role"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Calendar for ${member.name}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#1b203c]"
+                      >
+                        <FiCalendar className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveMember(member.id)}
+                        aria-label={`Remove ${member.name}`}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#dc2626]"
+                      >
+                        <FiTrash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
                 <div
                   key={member.id}
                   className="flex items-center justify-between rounded-md border border-border-default bg-bg-default pl-[6px] pr-spacing-md py-[6px]"
@@ -293,7 +475,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                     <div className="min-w-[120px]">
                       <Dropdown
                         options={NON_OWNER_ROLE_OPTIONS}
-                        value={member.role || 'Editor'}
+                        value={member.role || 'Reviewer'}
                         onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                         className="w-full"
                         placeholder="Select role"
@@ -309,16 +491,29 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                     </button>
                   </div>
                 </div>
-              ))}
+              );
+            })}
           </div>
         )}
 
         {/* Available Users to Add */}
         {showAddUsers && (
-          <div className="absolute top-full left-0 right-0 z-50 mt-1 border border-border-default rounded-lg bg-bg-default shadow-lg overflow-hidden">
-            <div className="flex flex-col gap-spacing-xs max-h-64 overflow-y-auto p-spacing-sm">
+          <div className="absolute top-full left-0 right-0 z-50 mt-1 rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-lg overflow-hidden">
+            <div
+              className={
+                isProjectVariant
+                  ? 'flex max-h-64 flex-col gap-1 overflow-y-auto p-2'
+                  : 'flex flex-col gap-spacing-xs max-h-64 overflow-y-auto p-spacing-sm'
+              }
+            >
               {filteredAvailableUsers.length === 0 ? (
-                <div className="py-spacing-md text-center text-body-sm text-text-secondary">
+                <div
+                  className={
+                    isProjectVariant
+                      ? 'py-3 text-center text-sm text-[color:var(--color-text-secondary)]'
+                      : 'py-spacing-md text-center text-body-sm text-text-secondary'
+                  }
+                >
                   No users found
                 </div>
               ) : (
@@ -329,16 +524,24 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                       key={user.id}
                       type="button"
                       onClick={() => toggleUserSelection(user.id)}
-                      className={`flex w-full items-center justify-between rounded-md border px-spacing-sm py-spacing-xs text-left transition-colors ${
+                      className={`flex w-full items-center justify-between rounded-md border text-left transition-colors ${
+                        isProjectVariant ? 'px-2 py-1.5' : 'px-spacing-sm py-spacing-xs'
+                      } ${
                         isSelected
-                          ? 'border-border-default bg-bg-muted'
-                          : 'border-transparent bg-transparent hover:bg-bg-hover'
+                          ? 'border-[var(--color-border-default)] bg-[var(--color-bg-muted)]'
+                          : 'border-transparent bg-transparent hover:bg-[var(--color-bg-hover)]'
                       }`}
                     >
-                      <span className="flex items-center gap-spacing-sm">
+                      <span
+                        className={
+                          isProjectVariant
+                            ? 'flex items-center gap-2'
+                            : 'flex items-center gap-spacing-sm'
+                        }
+                      >
                         {isSelected && (
                           <span
-                            className="flex h-5 w-5 items-center justify-center rounded border-2 border-text-primary bg-text-primary text-text-inverse"
+                            className="flex h-5 w-5 items-center justify-center rounded border-2 border-[var(--color-text-primary)] bg-[var(--color-text-primary)] text-[var(--color-text-inverse)]"
                             aria-hidden="true"
                           >
                             <FiCheck className="h-3 w-3" />
@@ -346,19 +549,37 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                         )}
                         {!isSelected && (
                           <span
-                            className="flex h-5 w-5 items-center justify-center rounded border-2 border-border-default bg-bg-default"
+                            className="flex h-5 w-5 items-center justify-center rounded border-2 border-[var(--color-border-default)] bg-[var(--color-bg-default)]"
                             aria-hidden="true"
                           />
                         )}
-                        <div
-                          className={`w-6 h-6 px-1.5 rounded-xl outline outline-1 outline-offset-[-1px] inline-flex flex-col justify-center items-center gap-2 ${getAvatarClasses(user.id)}`}
-                        >
-                          <div className="justify-start text-indigo-950 text-[10px] font-normal font-['Graphik'] leading-5">
-                            {getInitials(user.name)}
+                        {isProjectVariant ? (
+                          <div
+                            className={`inline-flex h-8 w-8 items-center justify-center rounded-full outline outline-1 outline-offset-[-1px] text-xs font-medium ${getAvatarClasses(user.id)}`}
+                          >
+                            <span className="text-[color:var(--color-text-primary)]">
+                              {getFirstInitial(user.name)}
+                            </span>
                           </div>
-                        </div>
+                        ) : (
+                          <div
+                            className={`w-6 h-6 px-1.5 rounded-xl outline outline-1 outline-offset-[-1px] inline-flex flex-col justify-center items-center gap-2 ${getAvatarClasses(user.id)}`}
+                          >
+                            <div className="justify-start text-indigo-950 text-[10px] font-normal font-['Graphik'] leading-5">
+                              {getFirstInitial(user.name)}
+                            </div>
+                          </div>
+                        )}
                         <div className="flex flex-col">
-                          <span className="text-body-sm text-text-primary">{user.name}</span>
+                          <span
+                            className={
+                              isProjectVariant
+                                ? 'text-sm font-semibold text-text-primary'
+                                : 'text-body-sm text-text-primary'
+                            }
+                          >
+                            {user.name}, <span className="font-normal">{user.email}</span>
+                          </span>
                         </div>
                       </span>
                     </button>
@@ -368,11 +589,21 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
             </div>
 
             {/* Action Buttons */}
-            <div className="flex justify-end gap-spacing-sm px-spacing-sm py-spacing-sm border-t border-border-default bg-bg-default">
+            <div
+              className={
+                isProjectVariant
+                  ? 'flex justify-end gap-2 border-t border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-2 py-2'
+                  : 'flex justify-end gap-spacing-sm px-spacing-sm py-spacing-sm border-t border-border-default bg-bg-default'
+              }
+            >
               <button
                 type="button"
                 onClick={handleResetSearch}
-                className="px-spacing-md py-spacing-xs text-body-sm text-text-secondary hover:text-text-primary transition-colors"
+                className={
+                  isProjectVariant
+                    ? 'px-3 py-1 text-sm text-[color:var(--color-text-secondary)] hover:text-[color:var(--color-text-primary)] transition-colors'
+                    : 'px-spacing-md py-spacing-xs text-body-sm text-text-secondary hover:text-text-primary transition-colors'
+                }
               >
                 Reset
               </button>
@@ -380,7 +611,11 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                 type="button"
                 onClick={handleAddSelectedUsers}
                 disabled={selectedUserIds.length === 0}
-                className="px-spacing-md py-spacing-xs rounded bg-accent-teal text-white text-body-sm font-medium hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
+                className={
+                  isProjectVariant
+                    ? 'rounded bg-[var(--color-primary)] px-3 py-1 text-sm font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed transition-all'
+                    : 'px-spacing-md py-spacing-xs rounded bg-accent-teal text-white text-body-sm font-medium hover:brightness-95 disabled:opacity-50 disabled:cursor-not-allowed transition-all'
+                }
               >
                 Add
               </button>
@@ -389,11 +624,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
         )}
       </div>
 
-      {/* Owner row */}
-      <div className="flex flex-col gap-spacing-sm">
-        {teamMembers
-          .filter((m) => m.role === 'Owner')
-          .map((member) => (
+      {!isProjectVariant && (
+        <div className="flex flex-col gap-spacing-sm">
+          {ownerMembers.map((member) => (
             <div
               key={member.id}
               className="flex items-center justify-between rounded-md border border-border-default bg-bg-default pl-[6px] pr-spacing-md py-[6px]"
@@ -403,7 +636,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
                   className={`w-6 h-6 px-1.5 rounded-xl outline outline-1 outline-offset-[-1px] inline-flex flex-col justify-center items-center gap-2 ${getAvatarClasses(member.id)}`}
                 >
                   <div className="justify-start text-indigo-950 text-[10px] font-normal font-['Graphik'] leading-5">
-                    {getInitials(member.name)}
+                    {getFirstInitial(member.name)}
                   </div>
                 </div>
                 <span className="text-body-md text-text-primary">{member.name}</span>
@@ -411,7 +644,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
               <div className="min-w-[140px]">
                 <Dropdown
                   options={[OWNER_ROLE_OPTION]}
-                  value={member.role || 'Owner'}
+                  value={member.role || 'Sub Journey Owner'}
                   onChange={(value) => handleRoleChange(member.id, value as TeamMemberRole)}
                   className="w-full"
                   placeholder="Select role"
@@ -420,7 +653,8 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({ initialMembers, onMem
               </div>
             </div>
           ))}
-      </div>
+        </div>
+      )}
     </div>
   );
 };

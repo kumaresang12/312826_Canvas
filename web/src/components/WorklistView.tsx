@@ -1,0 +1,828 @@
+import { Toast } from '@reinvention-ai/canvas-core';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  LuArrowDown,
+  LuArrowRight,
+  LuArrowUp,
+  LuArrowUpDown,
+  LuChevronLeft,
+  LuChevronRight,
+  LuGitBranch,
+  LuList,
+  LuSearch,
+  LuSlidersHorizontal,
+  LuUndo2,
+} from 'react-icons/lu';
+import { useNavigate } from 'react-router-dom';
+
+import {
+  useGetWorklistFilters,
+  useListWorklistTasks,
+  type WorklistTaskItem,
+} from '../api/session-api';
+import { useTheme } from '../contexts/ThemeProvider';
+import { readProjectsUpdatedDetail } from '../types/projectsEvents';
+
+type TaskType = 'Review' | 'Approval' | 'Input Required';
+type TaskStatus = 'Completed' | 'Mark as Completed';
+type SortField = 'client' | 'projectTitle' | 'stepTask' | 'taskType';
+type SortDirection = 'asc' | 'desc';
+
+interface WorklistItem {
+  id: string;
+  projectTitle: string;
+  stepTask: string;
+  client: string;
+  taskType: TaskType;
+  status: TaskStatus;
+  journey_ids: string;
+  projectId: string;
+}
+
+const normalizeTaskType = (taskType: string): TaskType => {
+  const normalized = taskType.trim().toLowerCase();
+
+  if (normalized === 'approve' || normalized === 'approval') {
+    return 'Approval';
+  }
+
+  if (normalized === 'provide input' || normalized === 'input required') {
+    return 'Input Required';
+  }
+
+  return 'Review';
+};
+
+const normalizeStatus = (status: string): TaskStatus => {
+  const normalized = status.trim().toLowerCase();
+  return normalized === 'completed' ? 'Completed' : 'Mark as Completed';
+};
+
+const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
+  id: task.task_id,
+  projectTitle: task.project_name,
+  stepTask: task.step_name,
+  client: task.client_name,
+  taskType: normalizeTaskType(task.task_type),
+  status: normalizeStatus(task.status),
+  journey_ids: task.journey_id,
+  projectId: task.project_id,
+});
+
+const taskTypeDotColor: Record<TaskType, string> = {
+  Review: 'bg-info',
+  Approval: 'bg-danger',
+  'Input Required': 'bg-primary',
+};
+
+const statusClassName: Record<TaskStatus, string> = {
+  Completed: 'bg-success-light text-success-text',
+  'Mark as Completed': 'bg-bg-muted text-text-secondary',
+};
+
+const markAsCompletedButtonClassName =
+  'inline-flex rounded-md border border-border-default bg-bg-white px-3 py-1 text-xs font-medium text-text-secondary transition hover:bg-bg-muted';
+
+export default function WorklistView() {
+  const { mode } = useTheme();
+  const navigate = useNavigate();
+  const listWorklistTasks = useListWorklistTasks(); // TODO: restore for real API
+  const getWorklistFilters = useGetWorklistFilters(); // TODO: restore for real API
+  const filterAreaRef = useRef<HTMLDivElement | null>(null);
+  const [items, setItems] = useState<WorklistItem[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [filterClients, setFilterClients] = useState<string[]>([]);
+  const [filterProjects, setFilterProjects] = useState<string[]>([]);
+  const [filterTasks, setFilterTasks] = useState<TaskType[]>([]);
+  const [apiTotal, setApiTotal] = useState(0);
+  const [apiOffset, setApiOffset] = useState(0);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [selectedClients, setSelectedClients] = useState<string[]>([]);
+  const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
+  const [selectedTasks, setSelectedTasks] = useState<TaskType[]>([]);
+  const [resultsPerPage, setResultsPerPage] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [statusById, setStatusById] = useState<Record<string, TaskStatus>>({});
+  const [sortField, setSortField] = useState<SortField | null>(null);
+  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [toastMessage, setToastMessage] = useState<{ title: string; visible: boolean } | null>(
+    null
+  );
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    getWorklistFilters()
+      .then((data) => {
+        if (isCancelled) return;
+        setFilterClients([...data.client_names].sort((a, b) => a.localeCompare(b)));
+        setFilterProjects([...data.project_names].sort((a, b) => a.localeCompare(b)));
+        setFilterTasks(
+          data.task_types.map(normalizeTaskType).filter((t, i, arr) => arr.indexOf(t) === i)
+        );
+      })
+      .catch((err) => {
+        if (!isCancelled) console.error('Failed to fetch worklist filters:', err);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [getWorklistFilters]);
+
+  useEffect(() => {
+    const onProjectsUpdated = (event: Event) => {
+      const detail = readProjectsUpdatedDetail(event);
+      if (!detail) return;
+      const { projectId, project_name, previous_project_name } = detail;
+      setItems((prev) =>
+        prev.map((item) =>
+          item.projectId === projectId ? { ...item, projectTitle: project_name } : item
+        )
+      );
+      if (previous_project_name) {
+        setFilterProjects((prev) =>
+          prev.map((n) => (n === previous_project_name ? project_name : n))
+        );
+        setSelectedProjects((prev) =>
+          prev.map((n) => (n === previous_project_name ? project_name : n))
+        );
+      }
+    };
+    window.addEventListener('projects-updated', onProjectsUpdated);
+    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
+  }, []);
+
+  const toggleRowStatus = (id: string, projectTitle: string) => {
+    setStatusById((prev) => {
+      const currentStatus = prev[id] ?? 'Mark as Completed';
+      const nextStatus = currentStatus === 'Mark as Completed' ? 'Completed' : 'Mark as Completed';
+
+      setToastMessage({
+        title:
+          nextStatus === 'Completed'
+            ? `${projectTitle} marked as completed`
+            : `${projectTitle} marked as pending`,
+        visible: true,
+      });
+
+      return {
+        ...prev,
+        [id]: nextStatus,
+      };
+    });
+  };
+
+  const toggleTaskFilter = (value: TaskType) => {
+    setSelectedTasks((prev) =>
+      prev.includes(value) ? prev.filter((item) => item !== value) : [...prev, value]
+    );
+  };
+
+  const clearFilters = () => {
+    setSelectedClients([]);
+    setSelectedProjects([]);
+    setSelectedTasks([]);
+  };
+
+  const handleSort = (field: SortField) => {
+    setCurrentPage(1);
+    if (sortField === field) {
+      setSortDirection((prevDirection) => (prevDirection === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    const fetchTasks = async () => {
+      setIsLoading(true);
+      setLoadError(null);
+
+      try {
+        const offset = (currentPage - 1) * resultsPerPage;
+        const response = await listWorklistTasks({ limit: resultsPerPage, offset });
+        const mappedItems = response.tasks.map(mapApiTaskToWorklistItem);
+
+        if (isCancelled) return;
+
+        setItems(mappedItems);
+        setApiTotal(response.total);
+        setApiOffset(response.offset);
+        setStatusById(Object.fromEntries(mappedItems.map((item) => [item.id, item.status])));
+      } catch (error) {
+        if (isCancelled) return;
+
+        console.error('Failed to fetch worklist tasks:', error);
+        setLoadError(error instanceof Error ? error.message : 'Failed to load worklist tasks');
+      } finally {
+        if (!isCancelled) setIsLoading(false);
+      }
+    };
+
+    fetchTasks();
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [listWorklistTasks, currentPage, resultsPerPage]);
+
+  const filteredItems = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+
+    return items.filter((item) => {
+      // Keyword-based search across visible fields: Project title, Client, Step/Tasks, Task type
+      const searchableText = [item.projectTitle, item.client, item.stepTask, item.taskType]
+        .join(' ')
+        .toLowerCase();
+
+      const matchesSearch = query.length === 0 || searchableText.includes(query);
+      const matchesClient =
+        selectedClients.length === 0 ||
+        selectedClients.some((client) => {
+          const normalizedClient = client.toLowerCase();
+          const normalizedItemClient = item.client.toLowerCase();
+
+          return (
+            normalizedItemClient.includes(normalizedClient) ||
+            normalizedClient.includes(normalizedItemClient)
+          );
+        });
+      const matchesProject =
+        selectedProjects.length === 0 ||
+        selectedProjects.some((project) => {
+          const normalizedProject = project.toLowerCase();
+
+          return (
+            item.projectTitle.toLowerCase().includes(normalizedProject) ||
+            item.stepTask.toLowerCase().includes(normalizedProject) ||
+            item.client.toLowerCase().includes(normalizedProject)
+          );
+        });
+      const matchesTask = selectedTasks.length === 0 || selectedTasks.includes(item.taskType);
+
+      return matchesSearch && matchesClient && matchesProject && matchesTask;
+    });
+  }, [items, searchQuery, selectedClients, selectedProjects, selectedTasks]);
+
+  const sortedItems = useMemo(() => {
+    if (!sortField) {
+      return filteredItems;
+    }
+
+    const multiplier = sortDirection === 'asc' ? 1 : -1;
+
+    return [...filteredItems].sort((a, b) => {
+      const left = a[sortField].toString().toLowerCase();
+      const right = b[sortField].toString().toLowerCase();
+      return left.localeCompare(right) * multiplier;
+    });
+  }, [filteredItems, sortDirection, sortField]);
+
+  const totalPages = Math.max(1, Math.ceil(apiTotal / resultsPerPage));
+  const displayStart = apiTotal === 0 ? 0 : apiOffset + 1;
+  const displayEnd = Math.min(apiOffset + sortedItems.length, apiTotal);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [resultsPerPage]);
+
+  useEffect(() => {
+    if (currentPage > totalPages) {
+      setCurrentPage(totalPages);
+    }
+  }, [currentPage, totalPages]);
+
+  useEffect(() => {
+    if (!isFilterOpen) {
+      return;
+    }
+
+    const handleClickOutside = (event: MouseEvent | TouchEvent) => {
+      if (
+        filterAreaRef.current &&
+        event.target instanceof Node &&
+        !filterAreaRef.current.contains(event.target)
+      ) {
+        setIsFilterOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, [isFilterOpen]);
+
+  return (
+    <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
+      <div className="flex w-full min-w-0 flex-col gap-4">
+        <header>
+          <h1 className="text-[28px] font-normal text-text-primary">My Worklist</h1>
+          <p className="text-sm leading-5 text-text-secondary">
+            Tasks assigned to you across all projects
+          </p>
+        </header>
+
+        <div ref={filterAreaRef} className="relative flex flex-wrap items-center gap-3">
+          <label className="relative min-w-[280px] flex-1">
+            <LuSearch
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary"
+            />
+            <input
+              type="text"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              placeholder="Search projects or clients..."
+              className="h-10 w-full rounded-lg border border-border-default bg-bg-white pl-9 pr-3 text-sm text-text-primary outline-none transition focus:border-primary"
+            />
+          </label>
+
+          <button
+            type="button"
+            aria-label="Filter"
+            onClick={() => setIsFilterOpen((prev) => !prev)}
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border bg-bg-white text-text-secondary transition hover:bg-bg-muted ${
+              isFilterOpen ? 'border-text-primary text-text-primary' : 'border-border-default'
+            }`}
+          >
+            <LuSlidersHorizontal size={16} />
+          </button>
+
+          <div className="inline-flex overflow-hidden rounded-lg border border-border-default bg-bg-white">
+            <button
+              type="button"
+              aria-label="List view"
+              aria-pressed={true}
+              className="inline-flex h-10 w-10 items-center justify-center bg-bg-muted text-text-primary transition hover:bg-bg-hover"
+            >
+              <LuList size={16} />
+            </button>
+            <button
+              type="button"
+              aria-label="Hierarchy view"
+              aria-pressed={false}
+              className="inline-flex h-10 w-10 items-center justify-center border-l border-border-default text-text-secondary transition hover:bg-bg-muted"
+            >
+              <LuGitBranch size={16} />
+            </button>
+          </div>
+
+          {isFilterOpen && (
+            <div className="absolute right-0 top-14 z-20 w-full max-w-[700px] rounded-2xl border border-border-default bg-bg-white p-6 shadow-dropdown">
+              <h3 className="text-h3 font-normal text-text-primary">Filters</h3>
+              <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="md:pr-5 md:border-r md:border-border-default">
+                  <p className="text-[12px] font-normal uppercase tracking-wide text-text-secondary">
+                    CLIENT
+                  </p>
+                  <div className="mt-3 max-h-52 space-y-2 overflow-auto pr-2">
+                    {filterClients.map((client) => (
+                      <label
+                        key={client}
+                        className="flex cursor-pointer items-center gap-3 text-body-md text-text-primary"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedClients.includes(client)}
+                          onChange={() =>
+                            setSelectedClients((prev) =>
+                              prev.includes(client)
+                                ? prev.filter((item) => item !== client)
+                                : [...prev, client]
+                            )
+                          }
+                          className="sr-only"
+                        />
+                        <span
+                          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
+                            selectedClients.includes(client)
+                              ? 'border-accent-teal bg-accent-teal'
+                              : 'border-[#cfcfcf] bg-bg-white'
+                          }`}
+                        >
+                          {selectedClients.includes(client) && (
+                            <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
+                              <path
+                                d="M1 4L4 7L10 1"
+                                stroke="white"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="leading-6">{client}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="md:px-5 md:border-r md:border-border-default">
+                  <p className="text-[12px] font-normal uppercase tracking-wide text-text-secondary">
+                    PROJECT
+                  </p>
+                  <div className="mt-3 max-h-52 space-y-2 overflow-auto pr-2">
+                    {filterProjects.map((project) => (
+                      <label
+                        key={project}
+                        className="flex cursor-pointer items-center gap-3 text-body-md text-text-primary"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedProjects.includes(project)}
+                          onChange={() =>
+                            setSelectedProjects((prev) =>
+                              prev.includes(project)
+                                ? prev.filter((item) => item !== project)
+                                : [...prev, project]
+                            )
+                          }
+                          className="sr-only"
+                        />
+                        <span
+                          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
+                            selectedProjects.includes(project)
+                              ? 'border-accent-teal bg-accent-teal'
+                              : 'border-[#cfcfcf] bg-bg-white'
+                          }`}
+                        >
+                          {selectedProjects.includes(project) && (
+                            <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
+                              <path
+                                d="M1 4L4 7L10 1"
+                                stroke="white"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="leading-6">{project}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="md:pl-5">
+                  <p className="text-[12px] font-normal uppercase tracking-wide text-text-secondary">
+                    TASK
+                  </p>
+                  <div className="mt-3 max-h-52 space-y-2 overflow-auto pr-2">
+                    {filterTasks.map((task) => (
+                      <label
+                        key={task}
+                        className="flex cursor-pointer items-center gap-3 text-body-md text-text-primary"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedTasks.includes(task)}
+                          onChange={() => toggleTaskFilter(task)}
+                          className="sr-only"
+                        />
+                        <span
+                          className={`flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-[4px] border transition-colors ${
+                            selectedTasks.includes(task)
+                              ? 'border-accent-teal bg-accent-teal'
+                              : 'border-[#cfcfcf] bg-bg-white'
+                          }`}
+                        >
+                          {selectedTasks.includes(task) && (
+                            <svg width="11" height="8" viewBox="0 0 11 8" fill="none">
+                              <path
+                                d="M1 4L4 7L10 1"
+                                stroke="white"
+                                strokeWidth="1.5"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                              />
+                            </svg>
+                          )}
+                        </span>
+                        <span className="leading-6">{task}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-6 flex items-center justify-between border-t border-border-default pt-5">
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="text-body-md font-medium text-text-primary transition hover:text-text-secondary"
+                >
+                  Clear All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsFilterOpen(false)}
+                  className="rounded-md bg-reinvent-gradient px-6 py-2 text-body-md font-medium text-text-inverse"
+                >
+                  Apply
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div className="overflow-x-auto">
+          <div className="overflow-hidden rounded-t-xl border border-border-default border-b-0 bg-bg-white">
+            <table className="w-full min-w-[980px] table-fixed border-collapse">
+              <colgroup>
+                <col className="w-[28%]" />
+                <col className="w-[24%]" />
+                <col className="w-[20%]" />
+                <col className="w-[14%]" />
+                <col className="w-[10%]" />
+                <col className="w-[4%]" />
+              </colgroup>
+              <thead>
+                <tr className="border-b border-border-default bg-bg-white text-left">
+                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('client')}
+                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                    >
+                      Client
+                      {sortField === 'client' ? (
+                        sortDirection === 'asc' ? (
+                          <LuArrowUp size={13} />
+                        ) : (
+                          <LuArrowDown size={13} />
+                        )
+                      ) : (
+                        <LuArrowUpDown size={13} />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('projectTitle')}
+                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                    >
+                      Project
+                      {sortField === 'projectTitle' ? (
+                        sortDirection === 'asc' ? (
+                          <LuArrowUp size={13} />
+                        ) : (
+                          <LuArrowDown size={13} />
+                        )
+                      ) : (
+                        <LuArrowUpDown size={13} />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('stepTask')}
+                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                    >
+                      Step
+                      {sortField === 'stepTask' ? (
+                        sortDirection === 'asc' ? (
+                          <LuArrowUp size={13} />
+                        ) : (
+                          <LuArrowDown size={13} />
+                        )
+                      ) : (
+                        <LuArrowUpDown size={13} />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                    <button
+                      type="button"
+                      onClick={() => handleSort('taskType')}
+                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                    >
+                      Task
+                      {sortField === 'taskType' ? (
+                        sortDirection === 'asc' ? (
+                          <LuArrowUp size={13} />
+                        ) : (
+                          <LuArrowDown size={13} />
+                        )
+                      ) : (
+                        <LuArrowUpDown size={13} />
+                      )}
+                    </button>
+                  </th>
+                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                    Status
+                  </th>
+                  <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
+                    &nbsp;
+                  </th>
+                </tr>
+              </thead>
+            </table>
+          </div>
+
+          <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
+            <table className="w-full min-w-[980px] table-fixed border-collapse">
+              <colgroup>
+                <col className="w-[28%]" />
+                <col className="w-[24%]" />
+                <col className="w-[20%]" />
+                <col className="w-[14%]" />
+                <col className="w-[10%]" />
+                <col className="w-[4%]" />
+              </colgroup>
+              <tbody className="bg-bg-white">
+                {isLoading && (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-4 py-8 text-center text-body-md text-text-secondary"
+                    >
+                      Loading tasks...
+                    </td>
+                  </tr>
+                )}
+                {!isLoading && loadError && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-body-md text-danger">
+                      {loadError}
+                    </td>
+                  </tr>
+                )}
+                {!isLoading &&
+                  !loadError &&
+                  sortedItems.map((item) => (
+                    <tr
+                      key={item.id}
+                      className="group border-b border-border-default last:border-b-0"
+                    >
+                      {/** Status can be updated per row when user clicks Mark as Completed */}
+                      {(() => {
+                        const effectiveStatus = statusById[item.id] ?? item.status;
+
+                        return (
+                          <>
+                            <td className="px-4 py-3 text-sm font-normal text-text-primary">
+                              {item.client}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-text-secondary">
+                              {item.projectTitle}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-text-secondary">
+                              {item.stepTask}
+                            </td>
+                            <td className="px-4 py-3 text-sm text-text-primary">
+                              <span className="inline-flex items-center gap-2">
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${taskTypeDotColor[item.taskType]}`}
+                                />
+                                {item.taskType}
+                              </span>
+                            </td>
+                            <td className="py-3">
+                              {effectiveStatus === 'Mark as Completed' ? (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  className={markAsCompletedButtonClassName}
+                                >
+                                  Mark as Completed
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition hover:opacity-85 ${statusClassName[effectiveStatus]}`}
+                                >
+                                  {effectiveStatus}
+                                  <LuUndo2 size={12} />
+                                </button>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex items-center justify-end gap-2 text-text-secondary">
+                                <button
+                                  type="button"
+                                  aria-label={`Open ${item.projectTitle}`}
+                                  onClick={() =>
+                                    navigate(`/playground/${item.id}`, {
+                                      state: {
+                                        sessionId: item.id,
+                                        journey_ids: item.journey_ids ?? [],
+                                        project_id: item.projectId,
+                                        projectId: item.projectId,
+                                      },
+                                    })
+                                  }
+                                  className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-reinvent-gradient text-text-inverse opacity-0 transition hover:bg-bg-muted group-hover:opacity-100 focus-visible:opacity-100"
+                                >
+                                  <LuArrowRight size={14} />
+                                </button>
+                              </div>
+                            </td>
+                          </>
+                        );
+                      })()}
+                    </tr>
+                  ))}
+                {!isLoading && !loadError && sortedItems.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={6}
+                      className="px-4 py-8 text-center text-body-md text-text-secondary"
+                    >
+                      No tasks found.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-4 py-2">
+          <div className="flex flex-wrap items-center gap-4 text-body-md text-text-secondary">
+            <p>
+              Showing {displayStart}-{displayEnd} of {apiTotal} results
+            </p>
+            <label className="inline-flex items-center gap-2">
+              <span>Results per page</span>
+              <select
+                aria-label="Results per page"
+                value={resultsPerPage}
+                onChange={(event) => setResultsPerPage(Number(event.target.value))}
+                className="h-9 rounded-lg border border-border-default bg-bg-white px-3 text-body-md text-text-primary outline-none"
+              >
+                <option value={10}>10</option>
+                <option value={20}>20</option>
+                <option value={50}>50</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="inline-flex items-center gap-2">
+            <button
+              type="button"
+              aria-label="Previous page"
+              disabled={currentPage === 1}
+              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <LuChevronLeft size={16} />
+            </button>
+
+            {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+              <button
+                key={page}
+                type="button"
+                aria-label={`Page ${page}`}
+                aria-current={currentPage === page ? 'page' : undefined}
+                onClick={() => setCurrentPage(page)}
+                className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition ${
+                  currentPage === page
+                    ? mode === 'dark'
+                      ? 'border-white bg-white text-black'
+                      : 'border-[#020202] bg-[#020202] text-text-inverse'
+                    : 'border-border-default bg-bg-white text-text-secondary hover:bg-bg-muted'
+                }`}
+              >
+                {page}
+              </button>
+            ))}
+
+            <button
+              type="button"
+              aria-label="Next page"
+              disabled={currentPage === totalPages || apiTotal === 0}
+              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <LuChevronRight size={16} />
+            </button>
+          </div>
+        </div>
+
+        <footer className="pt-6 text-right text-body-md text-text-secondary">
+          <p>© 2026 Accenture. All rights reserved.</p>
+        </footer>
+      </div>
+
+      {/* Toast Notification */}
+      {toastMessage?.visible && (
+        <Toast title={toastMessage.title} variant="success" onClose={() => setToastMessage(null)} />
+      )}
+    </section>
+  );
+}

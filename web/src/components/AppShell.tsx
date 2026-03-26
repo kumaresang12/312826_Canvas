@@ -13,6 +13,7 @@ import type { ChatMessage } from '../hooks/useSession';
 import { useSession } from '../hooks/useSession';
 import { ROUTE_PATHS } from '../router/routes';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+import { useNotificationStore } from '../stores/notificationStore';
 import { useStrategyFlowChannel, useStrategyFlowStore } from '../stores/strategyFlowStore';
 import { useCanvasRuntimeStore } from '../stores/useCanvasRuntimeStore';
 import { useChatSessionRuntimeStore } from '../stores/useChatSessionRuntimeStore';
@@ -29,7 +30,9 @@ import {
 
 import { BackgroundGradient } from './BackgroundGradient';
 import Canvas from './Canvas';
+import ChatFloatingBubble from './ChatFloatingBubble';
 import Header from './Header';
+import { NotificationCenter } from './NotificationCenter';
 import RightPanel from './RightPanel';
 import Sidebar from './Sidebar';
 import { StepProgressEffects } from './StepProgressEffects';
@@ -249,6 +252,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isUserMenuOpen, setIsUserMenuOpen] = useState(false);
   const [userMenuPosition, setUserMenuPosition] = useState({ x: 0, y: 0 });
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
+  /** Chat panel minimized via header close; does not hide sidebar (unlike canvas fullscreen). */
+  const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
   const mainContentRef = useRef<HTMLDivElement>(null);
   const [mainContentWidth, setMainContentWidth] = useState<number | null>(null);
   const mainContentWidthRef = useRef<number | null>(null);
@@ -783,9 +788,13 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsCanvasFullscreen(isFullscreen);
   };
 
-  // Handle close chat - hide chat panel by entering fullscreen mode
+  // Close chat panel only (sidebar stays visible); floating bubble restores the panel
   const handleCloseChat = () => {
-    setIsCanvasFullscreen(true);
+    setIsChatPanelCollapsed(true);
+  };
+
+  const handleOpenChatFromBubble = () => {
+    setIsChatPanelCollapsed(false);
   };
 
   const handleUserMenuToggle = (_event: React.MouseEvent, position: { x: number; y: number }) => {
@@ -844,9 +853,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     location.pathname === ROUTE_PATHS.PLAYGROUND ||
     location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
   const hasGradientBackground = isPlaygroundRoute;
+  const isExpanded = useNotificationStore((s) => s.isExpanded);
 
   const rightPanelWrapperWidth =
     !isCanvasFullscreen &&
+    !isChatPanelCollapsed &&
     (() => {
       const containerW =
         mainContentWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -872,12 +883,18 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
           ))}
           {hasGradientBackground && <BackgroundGradient />}
           <Header isFixed={false} />
+          <NotificationCenter />
           {!isCanvasFullscreen && (
             <div className="app-shell__sidebar relative z-20 h-[calc(100%-20px)] min-h-0 mr-spacing-md flex flex-col overflow-visible">
               <Sidebar onUserMenuToggle={handleUserMenuToggle} isUserMenuOpen={isUserMenuOpen} />
             </div>
           )}
-          <div ref={mainContentRef} className="app-shell__main">
+          {/* Main content: hidden when notification expanded (stays mounted so Canvas/RightPanel state is preserved). */}
+          <div
+            ref={mainContentRef}
+            className="app-shell__main"
+            style={isExpanded ? { display: 'none' } : undefined}
+          >
             <Canvas
               isLoading={isChatLoading}
               error={error}
@@ -936,7 +953,17 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
               </div>
             )}
           </div>
+          {/* Slot for expanded notification view (NotificationCenter portals into here). */}
+          <div
+            id="notification-expanded-root"
+            className="app-shell__notification-expanded"
+            style={!isExpanded ? { display: 'none' } : undefined}
+            aria-hidden={!isExpanded}
+          />
         </div>
+        {isChatPanelCollapsed && !isCanvasFullscreen && (
+          <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />
+        )}
       </CustomMessageProvider>
       {isUserMenuOpen && (
         <UserMenu

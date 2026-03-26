@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ChatSessionRequest(BaseModel):
@@ -60,6 +60,8 @@ class ChatStreamEvent(BaseModel):
 class ConversationMessage(BaseModel):
     """Represents a single message in conversation history."""
 
+    model_config = ConfigDict(populate_by_name=True)
+
     message_id: UUID
     chat_id: UUID
     project_id: UUID | None = None
@@ -74,6 +76,8 @@ class ConversationMessage(BaseModel):
     token_count: int | None = None
     minio_bucket_name: str | None = None
     document_path: str | None = None
+    mcp_ui: str | None = Field(default=None, alias="mcp-ui")
+    time_taken_ms: int | None = None
     created_at: datetime
 
 

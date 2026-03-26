@@ -7,7 +7,18 @@ interface ActivityEntry {
   description: string;
 }
 
-const ProjectActivityLog: FC = () => {
+interface ProjectActivityLogProps {
+  isEmpty?: boolean;
+}
+
+const ProjectActivityLog: FC<ProjectActivityLogProps> = ({ isEmpty = false }) => {
+  if (isEmpty) {
+    return (
+      <div className="flex items-center justify-center py-8 text-sm text-text-secondary">
+        No activity yet.
+      </div>
+    );
+  }
   const getCurrentDateTimeFormatted = (offsetMinutes = 0): { date: string; time: string } => {
     const now = new Date();
     now.setMinutes(now.getMinutes() + offsetMinutes);

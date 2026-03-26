@@ -1,18 +1,13 @@
 import type { ReactNode } from 'react';
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 import type { ListProjectItem } from '../api/session-api';
 import { useListProjects } from '../api/session-api';
+import { useAuth } from '../auth/hooks/useAuth';
 
 /**
- * Projects Context
- *
- * Single source of truth for the saved projects list.
- * Exposes a `refreshProjects` function that fetches the user's projects from the backend (GET /v1/projects/).
- * Projects are also appended locally when the user clicks "Save" in ProjectConfigurationTabs
- * so the sidebar updates immediately without waiting for a refetch.
- * Consumed by Sidebar to render the Projects accordion, which calls `refreshProjects` on mount
- * to perform the initial fetch.
+ * Projects context — sidebar list + optimistic create. Does not duplicate dashboard
+ * `fetchListProjects` calls; dashboard loads its own data on route.
  */
 export interface Project {
   project_id: string;
@@ -22,17 +17,18 @@ export interface Project {
 export interface ProjectsContextValue {
   projects: Project[];
   hasCreatedProject: boolean;
-  /** Add a project locally (optimistic update after create). */
   addProject: (name: string, projectId?: string) => void;
+  /** Remove a project locally (e.g. after delete); avoids merge keeping stale server-backed rows. */
+  removeProject: (projectId: string) => void;
+  /** Update display name locally (e.g. after rename PUT). */
+  updateProjectName: (projectId: string, name: string) => void;
   /** Re-fetch projects from the backend. */
   refreshProjects: () => void;
-  /** True while the initial fetch is in progress. */
   loading: boolean;
 }
 
 const ProjectsContext = createContext<ProjectsContextValue | undefined>(undefined);
 
-/** Map API item to the minimal shape consumed by the sidebar. */
 function toProject(item: ListProjectItem): Project {
   return { project_id: item.project_id, project_name: item.project_name };
 }
@@ -41,21 +37,26 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [projects, setProjects] = useState<Project[]>([]);
   const [hasCreatedProject, setHasCreatedProject] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [hasInitialized, setHasInitialized] = useState(false);
   const listProjects = useListProjects();
+  const { status: authStatus } = useAuth();
 
   const fetchProjects = useCallback(() => {
     setLoading(true);
     listProjects()
-      .then((items) => {
-        const backendProjects = items.map(toProject);
-        // Merge with existing projects to preserve optimistic updates that might not be in backend yet
+      .then((result) => {
+        const serviceProjects = result.all.map(toProject);
         setProjects((prev) => {
-          const backendProjectIds = new Set(backendProjects.map((p) => p.project_id));
-          // Keep optimistic projects that aren't in backend response yet (by project_id)
-          const optimisticProjects = prev.filter((p) => !backendProjectIds.has(p.project_id));
-          // Combine: backend projects first (authoritative), then optimistic ones that aren't in backend yet
-          // This prevents duplicates and ensures backend data takes precedence
-          return [...backendProjects, ...optimisticProjects];
+          const serviceProjectIds = new Set(serviceProjects.map((p) => p.project_id));
+          const serviceProjectNames = new Set(
+            serviceProjects.map((p) => p.project_name.toLowerCase()),
+          );
+          const optimisticProjects = prev.filter(
+            (p) =>
+              !serviceProjectIds.has(p.project_id) &&
+              !serviceProjectNames.has(p.project_name.toLowerCase()),
+          );
+          return [...optimisticProjects, ...serviceProjects];
         });
       })
       .catch((err) => console.error('[ProjectsContext] Failed to fetch projects', err))
@@ -70,9 +71,38 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
     setHasCreatedProject(true);
   }, []);
 
+  const removeProject = useCallback((projectId: string) => {
+    setProjects((prev) => prev.filter((p) => p.project_id !== projectId));
+  }, []);
+
+  const updateProjectName = useCallback((projectId: string, name: string) => {
+    setProjects((prev) =>
+      prev.map((p) => (p.project_id === projectId ? { ...p, project_name: name } : p))
+    );
+  }, []);
+
+  // Fetch projects on mount when user is authenticated
+  useEffect(() => {
+    if (authStatus === 'authenticated' && !hasInitialized) {
+      setHasInitialized(true);
+      fetchProjects();
+    } else if (authStatus === 'unauthenticated' && hasInitialized) {
+      setHasInitialized(false);
+      setProjects([]);
+    }
+  }, [authStatus, hasInitialized, fetchProjects]);
+
   return (
     <ProjectsContext.Provider
-      value={{ projects, hasCreatedProject, addProject, refreshProjects: fetchProjects, loading }}
+      value={{
+        projects,
+        hasCreatedProject,
+        addProject,
+        removeProject,
+        updateProjectName,
+        refreshProjects: fetchProjects,
+        loading,
+      }}
     >
       {children}
     </ProjectsContext.Provider>
