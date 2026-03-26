@@ -27,30 +27,25 @@ export interface SessionRouteParams {
  */
 export function getSessionRouteParams(
   location: Location,
-  params: Params<{
-    sessionId?: string;
-    journeyId?: string;
-    projectId?: string;
-    chatSessionId?: string;
-  }>,
+  params: Readonly<Params<string>>,
   searchParams: URLSearchParams
 ): SessionRouteParams {
   const locationState = location.state as SessionLocationState | null;
   const journeyId =
-    params.journeyId ||
+    params['journeyId'] ||
     searchParams.get('journeyId') ||
     locationState?.journey_ids?.[0] ||
     undefined;
   const projectId =
-    params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
+    params['projectId'] || locationState?.projectId || searchParams.get('projectId') || undefined;
   const playgroundPrefix = `${ROUTE_PATHS.PLAYGROUND}/`;
   const pathnameSessionId = location.pathname.startsWith(playgroundPrefix)
     ? location.pathname.slice(playgroundPrefix.length).split('/')[0] || undefined
     : undefined;
   const sessionId =
-    params.chatSessionId ||
+    params['chatSessionId'] ||
     locationState?.sessionId ||
-    params.sessionId ||
+    params['sessionId'] ||
     pathnameSessionId ||
     searchParams.get('sessionId') ||
     undefined;

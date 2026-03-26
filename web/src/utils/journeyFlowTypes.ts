@@ -55,7 +55,7 @@ export interface StrategyFlowStep {
   stepUuid?: string;
   status?: string;
   stepType?: string;
-  mapStepId?: string;
+  mapStepId?: string | null;
   hasActions?: boolean;
   layout?: StepLayout;
   agent?: StrategyFlowStepAgent | null;
