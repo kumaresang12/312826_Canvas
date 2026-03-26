@@ -1,5 +1,6 @@
-import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef } from 'react';
+
+import { Typography } from './Typography';
 import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX, BsXCircle } from 'react-icons/bs';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info';

@@ -1,5 +1,7 @@
-import { IconButton, TextArea } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useRef } from 'react';
+
+import { IconButton } from './IconButton';
+import TextArea from './TextArea';
 import type { IconType } from 'react-icons';
 import { MdAttachFile } from 'react-icons/md';
 

@@ -6,7 +6,8 @@
     "composite": false,
     "incremental": false,
     "declarationDir": "./dist",
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"]
   },
   "include": [
     "index.ts",
