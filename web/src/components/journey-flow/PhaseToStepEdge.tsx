@@ -1,13 +1,14 @@
 import type { EdgeProps } from '@xyflow/react';
 import React from 'react';
 
-const STROKE = '#566F71';
-/** Phase-to-step stroke – match Figma curve weight. */
-const STROKE_WIDTH = 1;
-const ARROW_SIZE = 3;
-const ARROW_COLOR = '#566F71';
+const STROKE = 'color-mix(in srgb, var(--color-border-default) 60%, var(--color-icon-default) 40%)';
+const STROKE_WIDTH = 1.2;
+const ARROW_SIZE = 4;
+const ARROW_COLOR =
+  'color-mix(in srgb, var(--color-border-default) 60%, var(--color-icon-default) 40%)';
 const ARROW_STROKE_WIDTH = 1;
-const DOT_R = 3;
+const DOT_R = 3.5;
+const DOT_COLOR = 'var(--color-brand-teal)';
 /** Rounded curve radius – match Figma curve proportions. */
 const R = 12;
 /** Junction hook length - small horizontal offset at the branching point. */
@@ -85,7 +86,7 @@ const PhaseToStepEdge: React.FC<EdgeProps> = ({ id, sourceX, sourceY, targetX, t
 
   return (
     <>
-      <circle cx={sourceX} cy={sourceY} r={DOT_R} fill={STROKE} />
+      <circle cx={sourceX} cy={sourceY} r={DOT_R} fill={DOT_COLOR} />
       <path
         id={id}
         d={path}

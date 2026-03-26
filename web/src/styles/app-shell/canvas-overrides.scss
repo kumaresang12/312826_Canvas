@@ -80,6 +80,52 @@
   }
 }
 
+.app-canvas__menu-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  background: var(--color-bg-default);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  z-index: 1000;
+  overflow: hidden;
+}
+
+.app-canvas__menu-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: none;
+  background: transparent;
+  color: var(--color-text-primary);
+  cursor: pointer;
+  font-size: 14px;
+  text-align: left;
+  transition:
+    background 0.15s,
+    color 0.15s;
+
+  &:hover {
+    background: var(--color-bg-hover-light);
+    color: var(--color-text-primary);
+  }
+
+  .app-canvas__menu-item-icon {
+    width: 16px;
+    height: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+  }
+}
+
 .app-canvas__content {
   flex: 1;
   display: flex;
@@ -116,6 +162,7 @@
   display: flex;
   align-items: center;
   gap: 18px;
+  position: relative;
 }
 
 /* View toggle: oval pill with eye (Preview) | teal thumb with icon (Journey/Preview) */

@@ -6,6 +6,7 @@ import {
   resetMetadataDetector,
   type MetadataDetectionState,
 } from '../llm-form-engine/streamMetadataDetector';
+import { useTabContentStore } from '../stores/useTabContentStore';
 import { processStreamedJSON } from '../utils/streamDecoder';
 
 import {
@@ -553,6 +554,26 @@ export function createHandleSSEMessage(ctx: SessionStreamingContext): HandleSSEM
               },
             })
           );
+
+          // Trigger session list refresh when execution completes
+          try {
+            if (
+              meta &&
+              typeof meta === 'object' &&
+              ('event' in meta || 'eventStatus' in meta)
+            ) {
+              const event = (meta as any).event;
+              const eventStatus = (meta as any).eventStatus;
+              if (
+                event === 'journey_run_completed' ||
+                eventStatus === 'journey_run_completed'
+              ) {
+                useTabContentStore.getState().triggerSessionListRefresh();
+              }
+            }
+          } catch (error) {
+            console.error('Failed to trigger session list refresh:', error);
+          }
         });
 
         const metaEndIdx = chunk.toLowerCase().indexOf('</metadata>');

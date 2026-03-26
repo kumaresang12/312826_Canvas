@@ -121,3 +121,52 @@
   opacity: 1;
   visibility: visible;
 }
+
+/* Portal context menu (Projects + Recent chats ⋯) — matches design: white card, 12px radius, soft shadow */
+.sidebar-context-menu {
+  min-width: 192px;
+  padding: 12px;
+  background: #ffffff;
+  border-radius: 12px;
+  border: 1px solid #e5e7eb;
+  box-shadow:
+    0 10px 15px -3px rgb(0 0 0 / 0.08),
+    0 4px 6px -4px rgb(0 0 0 / 0.06);
+  font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  -webkit-font-smoothing: antialiased;
+}
+
+.sidebar-context-menu__item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 6px;
+  padding: 10px 12px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.25;
+  color: #1e1b4b;
+  transition: background-color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-muted);
+  }
+
+  &:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+}
+
+.sidebar-context-menu__item--muted {
+  color: #6b7280;
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-muted);
+    color: #6b7280;
+  }
+}

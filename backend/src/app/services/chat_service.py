@@ -76,6 +76,23 @@ def _resolve_stream_event_name(event_type: str | None, event_data: dict[str, Any
     if isinstance(event_data, dict) and str(event_data.get("type") or "").lower() == "event":
         en = event_data.get("eventName")
         if isinstance(en, str) and en.strip():
+            en_lower = en.strip().lower()
+            if en_lower == "journey_lifecycle":
+                estatus = event_data.get("eventStatus")
+                if isinstance(estatus, str) and estatus.strip():
+                    return estatus.strip()
+            # IH ends execution with stream_lifecycle + completed (and journey_status / step counts).
+            if en_lower == "stream_lifecycle":
+                estatus = str(event_data.get("eventStatus") or "").strip().lower()
+                if estatus == "failed":
+                    return "journey_run_failed"
+                if estatus == "completed":
+                    if str(event_data.get("task_name") or "").strip().lower() == "execution":
+                        js = str(event_data.get("journey_status") or "").strip().lower()
+                        if js == "failed":
+                            return "journey_run_failed"
+                    return "journey_run_completed"
+                return en.strip()
             return en.strip()
     event_name = str(event_type or "").strip()
     payload_event = event_data.get("event")
@@ -96,7 +113,15 @@ def _should_bypass_post_format_buffer(event_name: str) -> bool:
     name_lc = str(event_name or "").strip().lower()
     if name_lc == "journey_run_started":
         return True
+    if name_lc == "journey_run_completed":
+        return True
+    if name_lc == "journey_run_failed":
+        return True
+    if name_lc == "journey_started":
+        return True
     if name_lc == "agent_activity":
+        return True
+    if name_lc == "project_init_response":
         return True
     if name_lc.startswith("step"):
         return True
@@ -1211,8 +1236,6 @@ async def stream_and_log_chat_completion(
     }
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
-    if settings.ih_api_key:
-        headers["x-api-key"] = settings.ih_api_key
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
@@ -1235,7 +1258,8 @@ async def stream_and_log_chat_completion(
     metadata_buffer = ""
     in_metadata = False
     journey_title = None
-    journey_run_completed_flag=False
+    journey_run_completed_flag = False
+    journey_run_failed_flag = False
     journey_run_accumulation_active = False
     journey_run_content_parts: list[str] = []
     journey_run_content = ""
@@ -1256,6 +1280,7 @@ async def stream_and_log_chat_completion(
         "in_metadata": in_metadata,
         "journey_title": journey_title,
         "journey_run_completed_flag": journey_run_completed_flag,
+        "journey_run_failed_flag": journey_run_failed_flag,
         "journey_run_accumulation_active": journey_run_accumulation_active,
         "journey_run_content_parts": journey_run_content_parts,
         "journey_run_content": journey_run_content,
@@ -1324,31 +1349,6 @@ async def stream_and_log_chat_completion(
                         except Exception:
                             continue
 
-                        # Only process if this is a chat completion chunk with content
-                        delta = None
-                        if event_data.get("object") == "chat.completion.chunk" and event_data.get("choices"):
-                            delta = event_data["choices"][0].get("delta", {})
-                        content = delta.get("content") if delta else None
-
-                        if content:
-                            # Start buffering if <metadata> appears
-                            if "<metadata>" in content:
-                                in_metadata = True
-                                metadata_buffer = ""  # reset buffer
-
-                            if in_metadata:
-                                metadata_buffer += content
-
-                            # Stop buffering and extract if </metadata> appears
-                            if "</metadata>" in content and in_metadata:
-                                in_metadata = False
-                                # Now extract ConversationTitle
-                                match = re.search(r'name="ConversationTitle"[^>]*value="([^"]+?)"', metadata_buffer, re.DOTALL)
-                                if match:
-                                    journey_title = match.group(1)
-                                    update_chat_session_title(str(chat_id), journey_title)
-                                metadata_buffer = ""
-                        
                         try:
                             event_data = json.loads(data_str)
                             event_type = event_data.get("type")
@@ -1410,6 +1410,7 @@ async def stream_and_log_chat_completion(
                                                     _mcp_src
                                                 )
                                                 if _mcp_emit and _mcp_ui:
+                                                    _stream_state["mcp_ui_content"] = _mcp_ui
                                                     yield (
                                                         "data: "
                                                         + json.dumps(
@@ -1443,6 +1444,7 @@ async def stream_and_log_chat_completion(
                                                 draft_update_context=_stream_context.get(
                                                     "draft_update_context"
                                                 ),
+                                                mcp_ui_content=_stream_state.get("mcp_ui_content"),
                                             )
 
                                             if journey_id:
@@ -1548,6 +1550,7 @@ async def stream_and_log_chat_completion(
                     if _mcp_src:
                         _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
                         if _mcp_emit and _mcp_ui:
+                            _stream_state["mcp_ui_content"] = _mcp_ui
                             yield (
                                 "data: "
                                 + json.dumps({"type": "mcp-ui", "content": _mcp_ui})
@@ -1577,6 +1580,7 @@ async def stream_and_log_chat_completion(
                         formattedChatResponse=formatted_chat_response,
                         rawChatResponse=chat_response_for_persist,
                         draft_update_context=_stream_context.get("draft_update_context"),
+                        mcp_ui_content=_stream_state.get("mcp_ui_content"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -1677,23 +1681,6 @@ def _parse_ih_execution_payload_from_raw(raw: str | None) -> dict[str, Any] | No
         return None
 
 
-def _extract_indicative_journey_steps_json_string(raw: str | None) -> str | None:
-    """First fenced JSON block that is a list of IH indicative step rows."""
-    if not raw:
-        return None
-    for m in re.finditer(r"```json\s*([\s\S]*?)\s*```", str(raw), re.IGNORECASE | re.DOTALL):
-        inner = m.group(1).strip()
-        try:
-            data = json.loads(inner)
-        except Exception:
-            continue
-        if isinstance(data, list) and data and isinstance(data[0], dict):
-            keys = {str(k).lower() for k in data[0].keys()}
-            if "step no." in keys or "step name" in keys:
-                return inner
-    return None
-
-
 async def handleIHResponse(
     chatResponse: str,
     journeyJson: str,
@@ -1712,6 +1699,7 @@ async def handleIHResponse(
     formattedChatResponse: str | None = None,
     rawChatResponse: str | None = None,
     draft_update_context: dict | None = None,
+    mcp_ui_content: str | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -1729,6 +1717,7 @@ async def handleIHResponse(
         model_used: Model used for the response
         formattedChatResponse: Optional formatted assistant content for FE/history display
         rawChatResponse: Optional raw assistant content for backend context replay
+        mcp_ui_content: Serialized MCP UI JSON (same string as SSE mcp-ui ``content``) to store on the assistant chat_message row
 
     Returns:
         Tuple of (journey_id, journey_message_id) if a journey was created, (None, None) otherwise
@@ -1771,8 +1760,14 @@ async def handleIHResponse(
         else chatResponse
     )
 
-    if display_chat_response:
-        remaining_content = display_chat_response
+    mcp_ui_to_store = (
+        mcp_ui_content.strip()
+        if isinstance(mcp_ui_content, str) and mcp_ui_content.strip()
+        else None
+    )
+
+    if display_chat_response or mcp_ui_to_store:
+        remaining_content = display_chat_response or ""
 
         # Pattern to match ```json...``` blocks
         pattern = r"```json\s*.*?\s*```"
@@ -1780,12 +1775,12 @@ async def handleIHResponse(
             pattern, "", remaining_content, flags=re.DOTALL
         ).strip()
 
-        # Log remaining content if any
-        if remaining_content:
+        # Log remaining content and/or MCP UI on the same assistant chat_message row
+        if remaining_content or mcp_ui_to_store:
             try:
                 # If a workflow_event is present, append it as an EXECUTION_PAYLOAD block
                 content_to_log = remaining_content
-                if workflow_event and isinstance(workflow_event, dict):
+                if remaining_content and workflow_event and isinstance(workflow_event, dict):
                     try:
                         payload = _build_execution_payload_from_draft(chat_id, workflow_event)
                         payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
@@ -1815,6 +1810,7 @@ async def handleIHResponse(
                     token_count=token_count,
                     minio_bucket_name=minio_bucket_name,
                     document_path=document_path,
+                    mcp_ui=mcp_ui_to_store,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
@@ -1843,8 +1839,9 @@ async def handleIHResponse(
                     try:
                         payload = _build_execution_payload_from_draft(chat_id, workflow_event)
                         payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
+                        # Do not duplicate indicative steps JSON in content; EXECUTION_PAYLOAD is enough.
                         journey_content_to_log = (
-                            f"{extracted_json}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+                            f"<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
                         )
                     except Exception:
                         journey_content_to_log = extracted_json
@@ -1903,12 +1900,10 @@ async def handleIHResponse(
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]
-                    extracted = _extract_indicative_journey_steps_json_string(raw_chat_response)
-                    if not extracted:
-                        extracted = json.dumps(matches, ensure_ascii=False, indent=2)
                     payload_str = json.dumps(exec_payload, ensure_ascii=False, indent=2)
+                    # Do not persist the indicative steps array in content; matches live in EXECUTION_PAYLOAD.
                     journey_content_to_log = (
-                        f"{extracted}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+                        f"<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
                     )
                     try:
                         token_count = _estimate_token_count(journey_content_to_log)

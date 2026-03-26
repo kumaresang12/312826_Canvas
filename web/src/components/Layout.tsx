@@ -94,7 +94,10 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
 
   const isMarketplace = pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace');
   const isCollectionsRoute = pathname.endsWith('/collections');
-  const isProjectsRoute = pathname === ROUTE_PATHS.PROJECTS || pathname.endsWith('/projects');
+  const isProjectsRoute =
+    pathname === ROUTE_PATHS.PROJECTS ||
+    pathname.endsWith('/projects') ||
+    /\/projects\/[^/]+/.test(pathname);
 
   const hasGradientBackground =
     isHomeRoute ||
@@ -124,7 +127,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isProjectsRoute ||
           isWorklistRoute
             ? 'pb-0'
-            : 'pb-[80px]'
+            : 'pb-0'
         }`}
       >
         {(isHomeRoute ||
@@ -136,7 +139,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
           isProjectsRoute ||
           isWorklistRoute) && <BackgroundGradient />}
         <Header isFixed={false} showLogo showRightActions />
-        <div className="relative z-20 flex-1 flex min-h-0 overflow-visible flex-row items-stretch">
+        <div className="relative z-20 flex-1 flex min-h-0 overflow-hidden flex-row items-stretch">
           <div className="flex-shrink-0 overflow-visible min-h-0 self-stretch h-full">
             <Sidebar
               onToggle={handleSidebarToggle}
@@ -145,7 +148,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
             />
           </div>
           <main
-            className={`flex-1 min-h-0 self-stretch overflow-hidden ${
+            className={`flex-1 min-h-0 self-stretch ${
+              isProjectsRoute ? 'overflow-y-auto' : 'overflow-hidden'
+            } ${
               isHomeRoute
                 ? 'p-0'
                 : `py-spacing-xl pl-[32px] pr-[32px] ${isMarketplace || isDashboardRoute || isCollectionsRoute || isProjectsRoute || isWorklistRoute ? 'pt-0 pb-0' : ''}`

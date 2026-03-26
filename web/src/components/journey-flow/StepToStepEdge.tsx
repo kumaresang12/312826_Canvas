@@ -1,10 +1,11 @@
 import type { EdgeProps } from '@xyflow/react';
 import React from 'react';
 
-const STROKE = '#4B5563';
-const STROKE_WIDTH = 1.5;
+const STROKE = 'color-mix(in srgb, var(--color-border-default) 60%, var(--color-icon-default) 40%)';
+const STROKE_WIDTH = 1.2;
 const ARROW_SIZE = 4;
-const ARROW_COLOR = '#4B5563';
+const ARROW_COLOR =
+  'color-mix(in srgb, var(--color-border-default) 60%, var(--color-icon-default) 40%)';
 const CORNER_R = 8;
 
 type EdgeData = {

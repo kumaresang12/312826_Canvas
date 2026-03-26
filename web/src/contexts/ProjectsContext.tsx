@@ -1,18 +1,19 @@
 import type { ReactNode } from 'react';
-import React, { createContext, useCallback, useContext, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 
 import type { ListProjectItem } from '../api/session-api';
 import { useListProjects } from '../api/session-api';
+import { useAuth } from '../auth/hooks/useAuth';
 
 /**
  * Projects Context
  *
  * Single source of truth for the saved projects list.
- * Exposes a `refreshProjects` function that fetches the user's projects from the backend (GET /v1/projects/).
+ * Automatically fetches projects from the Projects Service (GET /v1/projects/) on mount when user is authenticated.
+ * Exposes a `refreshProjects` function to manually re-fetch projects.
  * Projects are also appended locally when the user clicks "Save" in ProjectConfigurationTabs
  * so the sidebar updates immediately without waiting for a refetch.
- * Consumed by Sidebar to render the Projects accordion, which calls `refreshProjects` on mount
- * to perform the initial fetch.
+ * Consumed by Sidebar to render the Projects accordion.
  */
 export interface Project {
   project_id: string;
@@ -41,21 +42,30 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
   const [projects, setProjects] = useState<Project[]>([]);
   const [hasCreatedProject, setHasCreatedProject] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [hasInitialized, setHasInitialized] = useState(false);
   const listProjects = useListProjects();
+  const { status: authStatus } = useAuth();
 
   const fetchProjects = useCallback(() => {
     setLoading(true);
     listProjects()
       .then((items) => {
-        const backendProjects = items.map(toProject);
-        // Merge with existing projects to preserve optimistic updates that might not be in backend yet
+        const serviceProjects = items.map(toProject);
+        // Merge with existing projects to preserve optimistic updates that might not be in the Projects Service yet
         setProjects((prev) => {
-          const backendProjectIds = new Set(backendProjects.map((p) => p.project_id));
-          // Keep optimistic projects that aren't in backend response yet (by project_id)
-          const optimisticProjects = prev.filter((p) => !backendProjectIds.has(p.project_id));
-          // Combine: backend projects first (authoritative), then optimistic ones that aren't in backend yet
-          // This prevents duplicates and ensures backend data takes precedence
-          return [...backendProjects, ...optimisticProjects];
+          const serviceProjectIds = new Set(serviceProjects.map((p) => p.project_id));
+          const serviceProjectNames = new Set(
+            serviceProjects.map((p) => p.project_name.toLowerCase())
+          );
+          // Keep optimistic projects that aren't represented in the Projects Service response yet (by id OR name)
+          const optimisticProjects = prev.filter(
+            (p) =>
+              !serviceProjectIds.has(p.project_id) &&
+              !serviceProjectNames.has(p.project_name.toLowerCase())
+          );
+          // Place optimistic projects first so newly created projects remain at the top of the list,
+          // then append authoritative Projects Service results.
+          return [...optimisticProjects, ...serviceProjects];
         });
       })
       .catch((err) => console.error('[ProjectsContext] Failed to fetch projects', err))
@@ -69,6 +79,19 @@ export const ProjectsProvider: React.FC<{ children: ReactNode }> = ({ children }
     ]);
     setHasCreatedProject(true);
   }, []);
+
+  // Fetch projects on mount when user is authenticated
+  useEffect(() => {
+    if (authStatus === 'authenticated' && !hasInitialized) {
+      // Only fetch once when authenticated and not yet initialized
+      setHasInitialized(true);
+      fetchProjects();
+    } else if (authStatus === 'unauthenticated' && hasInitialized) {
+      // Reset initialization flag when user logs out, so projects will be fetched again on next login
+      setHasInitialized(false);
+      setProjects([]);
+    }
+  }, [authStatus, hasInitialized, fetchProjects]);
 
   return (
     <ProjectsContext.Provider

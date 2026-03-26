@@ -1,7 +1,8 @@
-import { Dropdown, type DropdownOption, IconButton, Typography } from '@reinvention-ai/canvas-core';
+import { IconButton, Typography } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MdClose } from 'react-icons/md';
+import { FiCopy, FiEdit2, FiSearch } from 'react-icons/fi';
+import { MdCheck, MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
 
 import type { ProjectClientOption, ProjectIndustryOption } from '../../api/session-api';
@@ -24,10 +25,95 @@ const getFilesFromDataTransfer = (dataTransfer: DataTransfer): File[] => {
   return files;
 };
 
+const formatFileSize = (bytes: number): string => {
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10}MB`;
+  }
+  if (bytes >= 1024) {
+    return `${Math.round(bytes / 1024)}KB`;
+  }
+  return `${bytes}B`;
+};
+
+const formatFileDate = (lastModified: number): string => {
+  const date = new Date(lastModified);
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short',
+    day: '2-digit',
+  }).format(date);
+};
+
+const fileKey = (file: File): string => `${file.name}-${file.size}-${file.lastModified}`;
+
+const contextTitle = (fileName: string): string => {
+  const dot = fileName.lastIndexOf('.');
+  if (dot <= 0) return fileName;
+  return fileName.slice(0, dot);
+};
+
+const createContextId = (): string =>
+  `custom-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+interface PresetContextItem {
+  id: string;
+  title: string;
+  description: string;
+  dateLabel: string;
+  attachmentLabels?: string[];
+  /** Files for upload when context was added via Add Context form (not added to uploadedFiles to avoid duplicate display) */
+  files?: File[];
+}
+
+type ContextListItem =
+  | {
+      key: string;
+      kind: 'preset';
+      id: string;
+      title: string;
+      description: string;
+      dateLabel: string;
+      attachmentLabels: string[];
+    }
+  | {
+      key: string;
+      kind: 'file';
+      title: string;
+      description: string;
+      dateLabel: string;
+      attachmentLabels: string[];
+      fileIndex: number;
+    };
+
+const DEFAULT_CONTEXT_ITEMS: PresetContextItem[] = [];
+
+const stripAttachmentSizeSuffix = (label: string): string =>
+  label.replace(/\s+\((?:\d+(?:\.\d+)?)(?:KB|MB|B)\)$/i, '').trim();
+
+const normalizeContextAttachments = (attachmentLabels?: string | string[]): string[] => {
+  if (!attachmentLabels) return [];
+  const labels = Array.isArray(attachmentLabels) ? attachmentLabels : [attachmentLabels];
+  return labels
+    .map((label) => label.trim())
+    .filter(Boolean)
+    .map((label) => stripAttachmentSizeSuffix(label));
+};
+
+export interface ProjectContextPayloadItem {
+  title: string;
+  description: string;
+  attachments: string[];
+  /** Display label for attachment (e.g. "Compliance_guide.pdf (284KB)") */
+  attachmentLabel?: string;
+  em_document_id: string;
+  status: boolean;
+}
+
 export interface ProjectContextData {
   client: string;
   industry: string;
   attachments?: File[];
+  contexts?: ProjectContextPayloadItem[];
+  emDocumentId?: string;
 }
 
 interface ProjectContextProps {
@@ -35,6 +121,10 @@ interface ProjectContextProps {
   onChange?: (data: Partial<ProjectContextData>) => void;
   clientOptions?: ProjectClientOption[];
   industryOptions?: ProjectIndustryOption[];
+  fullWidth?: boolean;
+  showClientIndustry?: boolean;
+  /** When set, we are editing an existing project and should init presetContexts from data.contexts */
+  existingProjectId?: string;
 }
 
 const ProjectContext: FC<ProjectContextProps> = ({
@@ -43,44 +133,251 @@ const ProjectContext: FC<ProjectContextProps> = ({
     industry: '',
   },
   onChange,
-  clientOptions = [],
-  industryOptions = [],
+  clientOptions: _clientOptions = [],
+  industryOptions: _industryOptions = [],
+  fullWidth: _fullWidth = false,
+  showClientIndustry: _showClientIndustry = true,
+  existingProjectId,
 }) => {
-  const client = data.client;
-  const industry = data.industry;
-
-  const clientDropdownOptions: DropdownOption[] = useMemo(
-    () =>
-      clientOptions.map((c) => ({
-        id: String(c.client_id),
-        label: c.client_name,
-        value: c.client_name,
-      })),
-    [clientOptions]
-  );
-
-  const industryDropdownOptions: DropdownOption[] = useMemo(
-    () =>
-      industryOptions
-        .filter((i) => i.is_active)
-        .map((i) => ({
-          id: String(i.id),
-          label: i.value,
-          value: i.value,
-        })),
-    [industryOptions]
-  );
   const [uploadedFiles, setUploadedFiles] = useState<File[]>(data.attachments || []);
+  const [presetContexts, setPresetContexts] = useState<PresetContextItem[]>(DEFAULT_CONTEXT_ITEMS);
   const [uploadError, setUploadError] = useState<string>('');
   const [isDragOver, setIsDragOver] = useState(false);
+  const [searchText, setSearchText] = useState('');
+  const [enabledContexts, setEnabledContexts] = useState<Record<string, boolean>>({});
+  const [selectedContexts, setSelectedContexts] = useState<Record<string, boolean>>({});
+  const [fileContextOverrides, setFileContextOverrides] = useState<
+    Record<string, { title?: string; description?: string; attachmentLabel?: string }>
+  >({});
+  const [isAddContextPanelOpen, setIsAddContextPanelOpen] = useState(false);
+  const [editingContextKey, setEditingContextKey] = useState<string | null>(null);
+  const [newContextName, setNewContextName] = useState('');
+  const [newContextDescription, setNewContextDescription] = useState('');
+  const [newContextFiles, setNewContextFiles] = useState<File[]>([]);
+  const [isNewContextFileDragOver, setIsNewContextFileDragOver] = useState(false);
+  const [addContextError, setAddContextError] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const addContextFileInputRef = useRef<HTMLInputElement>(null);
 
-  // Sync with data prop when it changes externally
+  // Sync with data prop when it changes externally.
+  // Exclude files that belong to preset contexts (added via Add Context) to avoid duplicate line items -
+  // those files are stored on presets and would otherwise appear as both preset and file items.
   useEffect(() => {
-    if (data.attachments) {
-      setUploadedFiles(data.attachments);
+    if (!data.attachments || data.attachments.length === 0) return;
+    const presetFiles = presetContexts.flatMap((c) => c.files ?? []);
+    const isPresetFile = (f: File) =>
+      presetFiles.some((p) => p === f || (p.name === f.name && p.size === f.size));
+    const standalone = data.attachments.filter((f) => !isPresetFile(f));
+    setUploadedFiles(standalone);
+  }, [data.attachments, presetContexts]);
+
+  // Initialize presetContexts from API data when loading existing project.
+  // Skip when creating (no existingProjectId): we own presetContexts and must not overwrite when
+  // data.contexts comes from our own onChange – that would replace custom- presets with api- ones
+  // (no .file) and cause duplicate fallback file items.
+  const lastInitializedContextsRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!existingProjectId) return;
+
+    const apiContexts = data.contexts;
+    if (!apiContexts || apiContexts.length === 0) {
+      lastInitializedContextsRef.current = null;
+      return;
     }
-  }, [data.attachments]);
+    const sig = JSON.stringify(
+      apiContexts.map((c) => ({ t: c.title, d: c.description, a: c.attachments }))
+    );
+    if (lastInitializedContextsRef.current === sig) return;
+    lastInitializedContextsRef.current = sig;
+
+    const converted: PresetContextItem[] = apiContexts.map(
+      (ctx: ProjectContextPayloadItem, index: number) => {
+        const attLabels = [
+          ...(ctx.attachmentLabel ? [ctx.attachmentLabel] : []),
+          ...(Array.isArray(ctx.attachments) ? ctx.attachments : []),
+        ].filter(Boolean);
+        return {
+          id: `api-${index}-${Date.now()}`,
+          title: ctx.title ?? '',
+          description: ctx.description ?? '',
+          dateLabel: '—',
+          attachmentLabels: Array.from(new Set(attLabels)),
+        };
+      }
+    );
+    setPresetContexts(converted);
+    const nextSelected: Record<string, boolean> = {};
+    converted.forEach((c) => {
+      nextSelected[`preset-${c.id}`] = true;
+    });
+    setSelectedContexts(nextSelected);
+  }, [data.contexts, existingProjectId]);
+
+  const allContexts = useMemo<ContextListItem[]>(() => {
+    const presetItems: ContextListItem[] = presetContexts.map((context) => ({
+      key: `preset-${context.id}`,
+      kind: 'preset',
+      id: context.id,
+      title: context.title,
+      description: context.description,
+      dateLabel: context.dateLabel,
+      attachmentLabels: context.attachmentLabels ?? [],
+    }));
+
+    const hasUserAddedPresetWithFile = presetContexts.some(
+      (c) => (c.files?.length ?? 0) > 0 || (c.attachmentLabels?.length ?? 0) > 0
+    );
+
+    const presetFiles = presetContexts.flatMap((c) => c.files ?? []);
+    const presetAttachmentNames = presetContexts
+      .filter((c) => (c.files?.length ?? 0) > 0)
+      .map((c) => normalizeContextAttachments(c.attachmentLabels))
+      .flat()
+      .filter(Boolean);
+    const isFileCoveredByPreset = (file: File) =>
+      presetFiles.some((p) => p === file || (p.name === file.name && p.size === file.size)) ||
+      presetAttachmentNames.some((name) => file.name === name || file.name.endsWith(name));
+
+    const fileItems: ContextListItem[] = hasUserAddedPresetWithFile
+      ? []
+      : uploadedFiles
+          .map((file, index) => ({ file, index }))
+          .filter(({ file }) => !isFileCoveredByPreset(file))
+          .map(({ file, index }) => {
+            const key = `file-${fileKey(file)}`;
+            const overrides = fileContextOverrides[key];
+
+            return {
+              key,
+              kind: 'file',
+              title: overrides?.title ?? contextTitle(file.name),
+              description: overrides?.description ?? 'Uploaded file context for this project.',
+              dateLabel: formatFileDate(file.lastModified),
+              attachmentLabels: [
+                overrides?.attachmentLabel ?? `${file.name} (${formatFileSize(file.size)})`,
+              ],
+              fileIndex: index,
+            };
+          });
+
+    return [...presetItems, ...fileItems];
+  }, [presetContexts, uploadedFiles, fileContextOverrides]);
+
+  useEffect(() => {
+    setEnabledContexts((prev) => {
+      const next: Record<string, boolean> = {};
+      allContexts.forEach((context) => {
+        next[context.key] = prev[context.key] ?? true;
+      });
+      return next;
+    });
+
+    setSelectedContexts((prev) => {
+      const next: Record<string, boolean> = {};
+      allContexts.forEach((context) => {
+        // Default true so new contexts are included in save + POST /v1/projects/context payload
+        next[context.key] = prev[context.key] ?? true;
+      });
+      return next;
+    });
+  }, [allContexts]);
+
+  const visibleContexts = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    return allContexts.filter((context) => {
+      if (!query) return true;
+      return (
+        context.title.toLowerCase().includes(query) ||
+        context.description.toLowerCase().includes(query) ||
+        context.attachmentLabels.some((label) => label.toLowerCase().includes(query))
+      );
+    });
+  }, [allContexts, searchText]);
+
+  const editingContext = useMemo(
+    () =>
+      editingContextKey
+        ? (allContexts.find((context) => context.key === editingContextKey) ?? null)
+        : null,
+    [allContexts, editingContextKey]
+  );
+
+  const selectedContextItems = useMemo(
+    () => allContexts.filter((context) => selectedContexts[context.key]),
+    [allContexts, selectedContexts]
+  );
+
+  const contextPayloadItems = useMemo<ProjectContextPayloadItem[]>(
+    () =>
+      selectedContextItems
+        .map((context) => ({
+          title: context.title.trim(),
+          description: context.description.trim(),
+          attachments: normalizeContextAttachments(context.attachmentLabels),
+          em_document_id: data.emDocumentId?.trim() ?? '',
+          status: enabledContexts[context.key] ?? true,
+        }))
+        .filter(
+          (context) =>
+            context.title.length > 0 ||
+            context.description.length > 0 ||
+            context.attachments.length > 0 ||
+            context.em_document_id.length > 0
+        ),
+    [data.emDocumentId, enabledContexts, selectedContextItems]
+  );
+
+  const selectedContextCount = selectedContextItems.length;
+  const showBulkActionsPopup = !isAddContextPanelOpen && selectedContextCount > 0;
+  const hasAnyContexts = allContexts.length > 0;
+  const hasVisibleContexts = visibleContexts.length > 0;
+
+  useEffect(() => {
+    onChange?.({ contexts: contextPayloadItems });
+  }, [contextPayloadItems, onChange]);
+
+  // Sync attachments for upload: preset files + standalone uploaded files
+  const allAttachments = useMemo(() => {
+    const presetFiles = presetContexts.flatMap((c) => c.files ?? []);
+    return [...presetFiles, ...uploadedFiles];
+  }, [presetContexts, uploadedFiles]);
+
+  useEffect(() => {
+    onChange?.({ attachments: allAttachments });
+  }, [allAttachments, onChange]);
+
+  const handleRemovePresetAttachment = useCallback((presetId: string, attachmentIndex: number) => {
+    setPresetContexts((prev) =>
+      prev.map((context) => {
+        if (context.id !== presetId) return context;
+
+        const nextLabels = (context.attachmentLabels ?? []).filter(
+          (_, idx) => idx !== attachmentIndex
+        );
+        const nextFiles = (context.files ?? []).filter((_, idx) => idx !== attachmentIndex);
+
+        return {
+          ...context,
+          attachmentLabels: nextLabels,
+          files: nextFiles,
+        };
+      })
+    );
+  }, []);
+
+  const handleToggleContext = useCallback((key: string, enabled: boolean) => {
+    setEnabledContexts((prev) => ({
+      ...prev,
+      [key]: !enabled,
+    }));
+  }, []);
+
+  const handleSelectContext = useCallback((key: string, selected: boolean) => {
+    setSelectedContexts((prev) => ({
+      ...prev,
+      [key]: !selected,
+    }));
+  }, []);
 
   const handleFileSelection = useCallback(
     (files: File[]) => {
@@ -94,9 +391,9 @@ const ProjectContext: FC<ProjectContextProps> = ({
 
       const newFiles = [...uploadedFiles, ...files];
       setUploadedFiles(newFiles);
-      onChange?.({ attachments: newFiles });
+      // Attachments sync via useEffect
     },
-    [uploadedFiles, onChange]
+    [uploadedFiles]
   );
 
   const handleFileInputChange = useCallback(
@@ -113,6 +410,294 @@ const ProjectContext: FC<ProjectContextProps> = ({
   const handleBrowseClick = useCallback(() => {
     fileInputRef.current?.click();
   }, []);
+
+  const resetAddContextForm = useCallback(() => {
+    setEditingContextKey(null);
+    setNewContextName('');
+    setNewContextDescription('');
+    setNewContextFiles([]);
+    setIsNewContextFileDragOver(false);
+    setAddContextError('');
+  }, []);
+
+  const handleOpenAddContextPanel = useCallback(() => {
+    resetAddContextForm();
+    setIsAddContextPanelOpen(true);
+  }, [resetAddContextForm]);
+
+  const handleCancelAddContext = useCallback(() => {
+    setIsAddContextPanelOpen(false);
+    resetAddContextForm();
+  }, [resetAddContextForm]);
+
+  const handleNewContextFileSelection = useCallback(
+    (files: File[]) => {
+      if (files.length === 0) return;
+      setAddContextError('');
+
+      const validation = validateFiles(newContextFiles, files);
+      if (!validation.valid) {
+        setAddContextError(validation.errors.join(' '));
+        return;
+      }
+
+      setNewContextFiles((prev) => {
+        const dedupe = new Map(prev.map((file) => [fileKey(file), file]));
+        files.forEach((file) => dedupe.set(fileKey(file), file));
+        return Array.from(dedupe.values());
+      });
+    },
+    [newContextFiles]
+  );
+
+  const handleNewContextFileInputChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const files = e.target.files ? Array.from(e.target.files) : [];
+      handleNewContextFileSelection(files);
+      e.target.value = '';
+    },
+    [handleNewContextFileSelection]
+  );
+
+  const handleNewContextBrowseClick = useCallback(() => {
+    addContextFileInputRef.current?.click();
+  }, []);
+
+  const handleNewContextFileDrop = useCallback(
+    (e: React.DragEvent<HTMLDivElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsNewContextFileDragOver(false);
+      const files = getFilesFromDataTransfer(e.dataTransfer);
+      handleNewContextFileSelection(files);
+    },
+    [handleNewContextFileSelection]
+  );
+
+  const handleNewContextFileDragOver = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer.types.includes('Files')) {
+      e.dataTransfer.dropEffect = 'copy';
+    }
+  }, []);
+
+  const handleNewContextFileDragEnter = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.dataTransfer.types.includes('Files')) {
+      setIsNewContextFileDragOver(true);
+    }
+  }, []);
+
+  const handleNewContextFileDragLeave = useCallback((e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX;
+    const y = e.clientY;
+    if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom) {
+      setIsNewContextFileDragOver(false);
+    }
+  }, []);
+
+  const handleSubmitAddContext = useCallback(() => {
+    const title = newContextName.trim();
+    if (!title) {
+      setAddContextError('Context name is required.');
+      return;
+    }
+
+    if (!editingContext && newContextFiles.length === 0) {
+      setAddContextError('At least one file is required to create a context.');
+      return;
+    }
+
+    const description = newContextDescription.trim() || 'No description provided.';
+    const selectedAttachmentLabels = newContextFiles.map(
+      (file) => `${file.name} (${formatFileSize(file.size)})`
+    );
+
+    if (editingContext) {
+      if (editingContext.kind === 'preset') {
+        setPresetContexts((prev) =>
+          prev.map((context) =>
+            context.id === editingContext.id
+              ? {
+                  ...context,
+                  title,
+                  description,
+                  attachmentLabels:
+                    selectedAttachmentLabels.length > 0
+                      ? selectedAttachmentLabels
+                      : context.attachmentLabels,
+                  files: newContextFiles.length > 0 ? newContextFiles : context.files,
+                }
+              : context
+          )
+        );
+        if (newContextFiles.length > 0) {
+          const selectedKeys = new Set(newContextFiles.map((file) => fileKey(file)));
+          setUploadedFiles((prev) => prev.filter((file) => !selectedKeys.has(fileKey(file))));
+        }
+      } else {
+        setFileContextOverrides((prev) => ({
+          ...prev,
+          [editingContext.key]: {
+            ...prev[editingContext.key],
+            title,
+            description,
+            attachmentLabel:
+              selectedAttachmentLabels[0] ??
+              prev[editingContext.key]?.attachmentLabel ??
+              editingContext.attachmentLabels[0],
+          },
+        }));
+      }
+    } else {
+      const newContext: PresetContextItem = {
+        id: createContextId(),
+        title,
+        description,
+        dateLabel: formatFileDate(Date.now()),
+        attachmentLabels: selectedAttachmentLabels,
+        files: newContextFiles,
+      };
+
+      setPresetContexts((prev) => [newContext, ...prev]);
+      if (newContextFiles.length > 0) {
+        const selectedKeys = new Set(newContextFiles.map((file) => fileKey(file)));
+        setUploadedFiles((prev) => prev.filter((file) => !selectedKeys.has(fileKey(file))));
+      }
+    }
+
+    setIsAddContextPanelOpen(false);
+    resetAddContextForm();
+  }, [editingContext, newContextDescription, newContextFiles, newContextName, resetAddContextForm]);
+
+  const handleEditContext = useCallback((context: ContextListItem) => {
+    setEditingContextKey(context.key);
+    setNewContextName(context.title);
+    setNewContextDescription(context.description);
+    setNewContextFiles([]);
+    setIsNewContextFileDragOver(false);
+    setAddContextError('');
+    setIsAddContextPanelOpen(true);
+  }, []);
+
+  const handleDuplicateContext = useCallback((context: ContextListItem) => {
+    const duplicated: PresetContextItem = {
+      id: createContextId(),
+      title: `${context.title} Copy`,
+      description: context.description,
+      dateLabel: formatFileDate(Date.now()),
+      attachmentLabels: context.attachmentLabels,
+    };
+
+    setPresetContexts((prev) => [duplicated, ...prev]);
+  }, []);
+
+  const clearSelectedContexts = useCallback(() => {
+    setSelectedContexts((prev) => {
+      const next = { ...prev };
+      Object.keys(next).forEach((key) => {
+        next[key] = false;
+      });
+      return next;
+    });
+  }, []);
+
+  const handleDisableSelectedContexts = useCallback(() => {
+    setEnabledContexts((prev) => {
+      const next = { ...prev };
+      selectedContextItems.forEach((context) => {
+        next[context.key] = false;
+      });
+      return next;
+    });
+
+    clearSelectedContexts();
+  }, [clearSelectedContexts, selectedContextItems]);
+
+  const handleDuplicateSelectedContexts = useCallback(() => {
+    if (selectedContextItems.length === 0) return;
+
+    const duplicated: PresetContextItem[] = selectedContextItems.map((context) => ({
+      id: createContextId(),
+      title: `${context.title} Copy`,
+      description: context.description,
+      dateLabel: formatFileDate(Date.now()),
+      attachmentLabels: context.attachmentLabels,
+    }));
+
+    setPresetContexts((prev) => [...duplicated, ...prev]);
+    clearSelectedContexts();
+  }, [clearSelectedContexts, selectedContextItems]);
+
+  const handleDeleteSelectedContexts = useCallback(() => {
+    if (selectedContextItems.length === 0) return;
+
+    const selectedKeys = new Set(selectedContextItems.map((context) => context.key));
+    const presetIdsToDelete = new Set(
+      selectedContextItems
+        .filter(
+          (context): context is Extract<ContextListItem, { kind: 'preset' }> =>
+            context.kind === 'preset'
+        )
+        .map((context) => context.id)
+    );
+    const fileKeysToDelete = new Set(
+      selectedContextItems
+        .filter(
+          (context): context is Extract<ContextListItem, { kind: 'file' }> =>
+            context.kind === 'file'
+        )
+        .map((context) => context.key)
+    );
+
+    if (presetIdsToDelete.size > 0) {
+      setPresetContexts((prev) => prev.filter((context) => !presetIdsToDelete.has(context.id)));
+    }
+
+    if (fileKeysToDelete.size > 0) {
+      setUploadedFiles((prev) => {
+        const remainingFiles = prev.filter(
+          (file) => !fileKeysToDelete.has(`file-${fileKey(file)}`)
+        );
+        onChange?.({ attachments: remainingFiles });
+        return remainingFiles;
+      });
+
+      setFileContextOverrides((prev) => {
+        const next: Record<
+          string,
+          { title?: string; description?: string; attachmentLabel?: string }
+        > = {};
+        Object.entries(prev).forEach(([key, value]) => {
+          if (!fileKeysToDelete.has(key)) {
+            next[key] = value;
+          }
+        });
+        return next;
+      });
+    }
+
+    setEnabledContexts((prev) => {
+      const next = { ...prev };
+      selectedKeys.forEach((key) => {
+        delete next[key];
+      });
+      return next;
+    });
+
+    setSelectedContexts((prev) => {
+      const next = { ...prev };
+      selectedKeys.forEach((key) => {
+        delete next[key];
+      });
+      return next;
+    });
+  }, [onChange, selectedContextItems]);
 
   const handleDrop = useCallback(
     (e: React.DragEvent<HTMLDivElement>) => {
@@ -159,9 +744,22 @@ const ProjectContext: FC<ProjectContextProps> = ({
       const newFiles = uploadedFiles.filter((_, i) => i !== index);
       setUploadedFiles(newFiles);
       setUploadError('');
-      onChange?.({ attachments: newFiles });
+      // Attachments sync via useEffect
     },
-    [uploadedFiles, onChange]
+    [uploadedFiles]
+  );
+
+  const handleRemoveContextAttachment = useCallback(
+    (context: ContextListItem, attachmentIndex: number) => {
+      if (context.kind === 'file') {
+        handleRemoveFile(context.fileIndex);
+        return;
+      }
+      if (context.attachmentLabels.length > 0) {
+        handleRemovePresetAttachment(context.id, attachmentIndex);
+      }
+    },
+    [handleRemoveFile, handleRemovePresetAttachment]
   );
 
   useEffect(() => {
@@ -182,120 +780,358 @@ const ProjectContext: FC<ProjectContextProps> = ({
   }, []);
 
   return (
-    <div className="flex flex-col gap-6 w-full">
-      {/* Row 1: Client */}
-      <div className="flex gap-6">
-        {/* Client */}
-        <div className="flex flex-col">
-          <label className="text-xs text-text-secondary font-normal font-sans leading-6">
-            Client
-          </label>
-          <div className="w-96">
-            <Dropdown
-              options={clientDropdownOptions}
-              value={client}
-              onChange={(value) => onChange?.({ client: value })}
-              placeholder="Select client"
-              className="w-full"
-            />
-          </div>
+    <div
+      className="flex flex-col gap-4 w-full"
+      onDrop={handleDrop}
+      onDragOver={handleDragOver}
+      onDragEnter={handleDragEnter}
+      onDragLeave={handleDragLeave}
+    >
+      <input
+        ref={fileInputRef}
+        type="file"
+        multiple
+        accept=".pdf,.ppt,.pptx,.xls,.xlsx"
+        className="hidden"
+        onChange={handleFileInputChange}
+        aria-label="Upload context files"
+      />
+
+      <div className="flex items-center justify-between gap-3">
+        <div className="text-sm font-medium text-[color:var(--color-text-primary)]">
+          Contexts ({allContexts.length})
         </div>
+        <button
+          type="button"
+          onClick={handleOpenAddContextPanel}
+          className="inline-flex items-center gap-1.5 rounded-sm bg-[var(--color-primary)] px-3 py-2 text-xs font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
+        >
+          <span aria-hidden>+</span>
+          <span>Add Context</span>
+        </button>
       </div>
 
-      {/* Row 2: Industry */}
-      <div className="flex flex-col">
-        <label className="text-xs text-text-secondary font-normal font-sans leading-6">
-          Industry
-        </label>
-        <div className="w-96">
-          <Dropdown
-            options={industryDropdownOptions}
-            value={industry}
-            onChange={(value) => onChange?.({ industry: value })}
-            placeholder="Select industry"
-            className="w-full"
+      {!isAddContextPanelOpen && (
+        <div
+          className={`w-full rounded-md border bg-[var(--color-bg-white)] px-3 py-2 flex items-center gap-2 transition-colors ${
+            isDragOver
+              ? 'border-[var(--color-border-focus)] bg-[var(--color-bg-hover-light)]'
+              : 'border-[var(--color-border-default)]'
+          }`}
+        >
+          <FiSearch className="w-4 h-4 text-[color:var(--color-text-tertiary)]" />
+          <input
+            type="text"
+            value={searchText}
+            onChange={(e) => setSearchText(e.target.value)}
+            placeholder="Search contexts"
+            className="w-full border-0 bg-transparent text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none"
           />
         </div>
-      </div>
+      )}
+      <div className="flex flex-col gap-6 w-full">
+        {isAddContextPanelOpen && (
+          <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-3">
+            <div className="text-sm font-semibold text-[color:var(--color-text-primary)]">
+              {editingContext ? 'Edit Context' : 'Add New Contexts'}
+            </div>
 
-      {/* Row 3: Add attachments */}
-      <div
-        className="flex flex-col"
-        onDrop={handleDrop}
-        onDragOver={handleDragOver}
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-      >
-        <label className="text-xs text-text-secondary font-normal font-sans leading-6">
-          Add attachments
-        </label>
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          accept=".pdf,.ppt,.pptx,.xls,.xlsx"
-          className="hidden"
-          onChange={handleFileInputChange}
-          aria-label="Upload documents"
-        />
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={handleBrowseClick}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              handleBrowseClick();
-            }
-          }}
-          className={`
-            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-[var(--color-bg-white)] px-2 py-2 min-h-[2rem] w-[795px]
-            transition-colors duration-150 cursor-pointer
-            ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
-            hover:bg-bg-hover-light
-            ${uploadError ? 'border-red-400' : ''}
-          `}
-          aria-label="Drag and drop files or click to browse"
-        >
-          <span className="text-center text-text-primary">
-            <Typography variant="body-sm" as="span">
-              Drag and Drop /{' '}
-            </Typography>
-            <Typography variant="body-sm" as="span" className="font-semibold">
-              Browse
-            </Typography>
-          </span>
-        </div>
-
-        {uploadedFiles.length > 0 && (
-          <div className="mt-3 flex flex-wrap gap-2">
-            {uploadedFiles.map((file, index) => (
-              <div
-                key={`${file.name}-${index}`}
-                className="inline-flex items-center gap-2 px-3 py-1.5 bg-bg-muted/70 rounded-full border border-border-muted"
-              >
-                <RiAttachment2 className="w-4 h-4 text-text-secondary flex-shrink-0" />
-                <Typography variant="body-sm" as="span" title={file.name}>
-                  {file.name}
-                </Typography>
-                <IconButton
-                  icon={MdClose}
-                  aria-label={`Remove ${file.name}`}
-                  size="xs"
-                  variant="minimal"
-                  shape="rounded"
-                  className="ml-1 text-text-secondary hover:bg-bg-hover-light"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleRemoveFile(index);
-                  }}
+            <div className="mt-3 flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-xs text-[color:var(--color-text-secondary)]">
+                  Context Name
+                </label>
+                <input
+                  type="text"
+                  value={newContextName}
+                  onChange={(e) => setNewContextName(e.target.value)}
+                  placeholder="Enter Context Name"
+                  className="w-full h-9 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-3 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
                 />
               </div>
-            ))}
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs text-[color:var(--color-text-secondary)]">
+                  Description
+                </label>
+                <textarea
+                  value={newContextDescription}
+                  onChange={(e) => setNewContextDescription(e.target.value)}
+                  placeholder="Add short description about the context (optional)"
+                  rows={3}
+                  className="w-full rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-3 py-2 text-sm text-[color:var(--color-text-primary)] placeholder:text-[color:var(--color-text-tertiary)] resize-none focus:outline-none focus:ring-1 focus:ring-[var(--color-border-focus)]"
+                />
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <label className="text-xs text-[color:var(--color-text-secondary)]">Document</label>
+                <input
+                  ref={addContextFileInputRef}
+                  type="file"
+                  multiple
+                  accept=".pdf,.ppt,.pptx,.xls,.xlsx"
+                  className="hidden"
+                  onChange={handleNewContextFileInputChange}
+                  aria-label="Upload context document"
+                />
+
+                <div
+                  role="button"
+                  tabIndex={0}
+                  onClick={handleNewContextBrowseClick}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleNewContextBrowseClick();
+                    }
+                  }}
+                  onDrop={handleNewContextFileDrop}
+                  onDragOver={handleNewContextFileDragOver}
+                  onDragEnter={handleNewContextFileDragEnter}
+                  onDragLeave={handleNewContextFileDragLeave}
+                  className={`w-full rounded-md border border-dashed px-4 py-3 text-center text-sm cursor-pointer transition-colors ${
+                    isNewContextFileDragOver
+                      ? 'border-[var(--color-border-focus)] bg-[var(--color-bg-hover-light)] text-[color:var(--color-text-primary)]'
+                      : 'border-[var(--color-border-default)] bg-[var(--color-bg-white)] text-[color:var(--color-text-secondary)]'
+                  }`}
+                  aria-label="Drag and drop file or click to browse"
+                >
+                  <Typography variant="body-sm" as="span">
+                    Drag and Drop /{' '}
+                  </Typography>
+                  <Typography variant="body-sm" as="span" className="font-semibold">
+                    Browse
+                  </Typography>
+                </div>
+
+                {newContextFiles.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {newContextFiles.map((file, index) => (
+                      <div
+                        key={fileKey(file)}
+                        className="inline-flex w-fit items-center gap-2 rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
+                      >
+                        <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
+                        <Typography variant="body-sm" as="span" title={file.name}>
+                          {`${file.name} (${formatFileSize(file.size)})`}
+                        </Typography>
+                        <IconButton
+                          icon={MdClose}
+                          aria-label="Remove selected document"
+                          size="xs"
+                          variant="minimal"
+                          shape="rounded"
+                          className="ml-1 text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-hover-light)]"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNewContextFiles((prev) => prev.filter((_, idx) => idx !== index));
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-4 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleCancelAddContext}
+                className="h-8 px-3 text-sm text-[color:var(--color-text-primary)] hover:bg-[var(--color-bg-muted)] rounded-md transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSubmitAddContext}
+                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--color-primary)] px-3 text-sm font-medium text-[color:var(--color-white)] hover:bg-[var(--color-primary-hover)] transition-colors"
+              >
+                <MdCheck className="h-4 w-4" />
+                <span>{editingContext ? 'Update' : 'Submit'}</span>
+              </button>
+            </div>
+
+            {addContextError && (
+              <p className="mt-2 text-xs text-[color:var(--color-danger)]">{addContextError}</p>
+            )}
           </div>
         )}
 
-        {uploadError && <span className="text-xs text-red-500 mt-1">{uploadError}</span>}
+        {!isAddContextPanelOpen && hasVisibleContexts && (
+          <div className="flex flex-col gap-3">
+            {visibleContexts.map((context) => {
+              const key = context.key;
+              const enabled = enabledContexts[key] ?? true;
+              const selected = selectedContexts[key] ?? false;
+              const isDisabled = !enabled;
+
+              return (
+                <div
+                  key={key}
+                  className={`w-full rounded-lg border border-[var(--color-border-default)] px-4 py-3 ${
+                    isDisabled ? 'bg-[var(--color-bg-muted)]' : 'bg-[var(--color-bg-white)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-3 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={() => handleSelectContext(key, selected)}
+                        className="mt-1 h-4 w-4 rounded border-[var(--color-border-default)]"
+                        aria-label={`Select ${context.title}`}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Typography
+                            variant="body-md"
+                            as="span"
+                            className="font-semibold truncate text-text-primary"
+                          >
+                            {context.title}
+                          </Typography>
+                          <span className="text-xs text-text-tertiary whitespace-nowrap rounded-full border border-border-default bg-bg-muted px-2">
+                            {context.dateLabel}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[color:var(--color-text-secondary)] mt-0.5">
+                          {context.description}
+                        </p>
+
+                        {context.attachmentLabels.length > 0 && (
+                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                            {context.attachmentLabels.map((attachmentLabel, attachmentIndex) => (
+                              <div
+                                key={`${key}-attachment-${attachmentIndex}`}
+                                className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
+                              >
+                                <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
+                                <Typography variant="body-sm" as="span" title={attachmentLabel}>
+                                  {attachmentLabel}
+                                </Typography>
+                                <IconButton
+                                  icon={MdClose}
+                                  aria-label={`Remove attachment for ${context.title}`}
+                                  size="xs"
+                                  variant="minimal"
+                                  shape="rounded"
+                                  className="ml-1 text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-hover-light)]"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleRemoveContextAttachment(context, attachmentIndex);
+                                  }}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={enabled}
+                        aria-label={`Toggle ${context.title}`}
+                        onClick={() => handleToggleContext(key, enabled)}
+                        className="relative inline-flex h-[10px] w-[26px] items-center rounded-full bg-[var(--color-border-default)] transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-border-focus)]"
+                      >
+                        <span
+                          className={`inline-block h-[12px] w-[12px] rounded-full bg-[var(--color-text-secondary)] shadow-[0_0_0_1px_var(--color-border-default)] transition-transform duration-150 ${
+                            enabled ? 'translate-x-[14px]' : 'translate-x-0'
+                          }`}
+                        />
+                      </button>
+                      <span className="h-5 w-px bg-[var(--color-border-default)]" aria-hidden />
+                      <button
+                        type="button"
+                        disabled={isDisabled}
+                        onClick={() => handleEditContext(context)}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                        aria-label={`Edit ${context.title}`}
+                      >
+                        <FiEdit2 className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isDisabled}
+                        onClick={() => handleDuplicateContext(context)}
+                        className="inline-flex h-7 w-7 items-center justify-center rounded text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent"
+                        aria-label={`Duplicate ${context.title}`}
+                      >
+                        <FiCopy className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {!isAddContextPanelOpen && !hasVisibleContexts && hasAnyContexts && (
+          <div className="w-full rounded-lg border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-4 py-6 text-center text-sm text-[color:var(--color-text-secondary)]">
+            No contexts match your search.
+          </div>
+        )}
+
+        {!isAddContextPanelOpen && !hasAnyContexts && (
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={handleBrowseClick}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleBrowseClick();
+              }
+            }}
+            className={`w-full rounded-lg border px-4 py-8 text-center text-sm transition-colors cursor-pointer ${
+              isDragOver
+                ? 'border-[var(--color-border-focus)] bg-[var(--color-bg-hover-light)] text-[color:var(--color-text-primary)]'
+                : 'border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] bg-[var(--color-bg-white)]'
+            }`}
+            aria-label="Drag and drop files or click to browse"
+          >
+            Drag and drop files here or click Add Context to upload.
+          </div>
+        )}
+
+        {showBulkActionsPopup && (
+          <div className="sticky bottom-2 z-20 flex w-full justify-center">
+            <div className="inline-flex items-center rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-2 py-1.5 shadow-[0_8px_20px_rgba(0,0,0,0.12)]">
+              <button
+                type="button"
+                onClick={handleDisableSelectedContexts}
+                className="px-2 py-0.5 text-sm text-[color:var(--color-text-primary)] hover:text-[color:var(--color-primary)]"
+              >
+                Disable
+              </button>
+              <span className="mx-1 h-4 w-px bg-[var(--color-border-default)]" aria-hidden />
+              <button
+                type="button"
+                onClick={handleDuplicateSelectedContexts}
+                className="px-2 py-0.5 text-sm text-[color:var(--color-text-primary)] hover:text-[color:var(--color-primary)]"
+              >
+                Duplicate
+              </button>
+              <span className="mx-1 h-4 w-px bg-[var(--color-border-default)]" aria-hidden />
+              <button
+                type="button"
+                onClick={handleDeleteSelectedContexts}
+                className="px-2 py-0.5 text-sm text-[color:var(--color-text-primary)] hover:text-[color:var(--color-danger)]"
+              >
+                Delete
+              </button>
+            </div>
+          </div>
+        )}
+
+        {uploadError && (
+          <span className="text-xs text-[color:var(--color-danger)] mt-1">{uploadError}</span>
+        )}
       </div>
     </div>
   );

@@ -416,6 +416,7 @@ async def stream_chat_handler(
 @router.get(
     "/{chat_id}/history",
     response_model=ConversationHistoryResponse,
+    response_model_by_alias=True,
     status_code=status.HTTP_200_OK,
 )
 async def get_chat_history_handler(
@@ -476,6 +477,7 @@ async def get_chat_history_handler(
                 token_count=msg["token_count"],
                 minio_bucket_name=msg["minio_bucket_name"],
                 document_path=msg["document_path"],
+                mcp_ui=msg.get("mcp_ui"),
                 created_at=msg["created_at"],
             )
             for msg in messages_data

@@ -1,0 +1,2 @@
+# PyPI serves no distributions for litellm (project quarantined). Install from Git.
+litellm @ git+https://github.com/BerriAI/litellm.git@v1.82.3

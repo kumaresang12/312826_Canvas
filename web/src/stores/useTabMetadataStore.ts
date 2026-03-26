@@ -5,7 +5,7 @@ import type { ChatMessage } from '../hooks/useSession';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 
 import { useTabContentStore } from './useTabContentStore';
-import { useTabUiStore } from './useTabUiStore';
+import { useTabUiStore, type ProjectConfigPanelMode } from './useTabUiStore';
 
 export interface TabMetadata {
   chatSessionId: string;
@@ -14,6 +14,7 @@ export interface TabMetadata {
   chatHistory: ChatMessage[];
   ui: {
     isProjectConfigOpen: boolean;
+    projectConfigMode: ProjectConfigPanelMode;
     isPreviewPanelOpen: boolean;
     stepConfig?: RightPanelContentProps;
   };
@@ -29,6 +30,7 @@ export interface TabMetadataStore {
   setChatHistory: (chatSessionId: string, chatHistory: ChatMessage[]) => void;
   getChatHistory: (chatSessionId: string) => ChatMessage[];
   setProjectConfigOpen: (chatSessionId: string, isProjectConfigOpen: boolean) => void;
+  setProjectConfigMode: (chatSessionId: string, projectConfigMode: ProjectConfigPanelMode) => void;
   setPreviewPanelOpen: (chatSessionId: string, isPreviewPanelOpen: boolean) => void;
   setStepConfig: (chatSessionId: string, stepConfig?: RightPanelContentProps) => void;
 }
@@ -40,6 +42,7 @@ const createEmptyTabMetadata = (chatSessionId: string): TabMetadata => ({
   chatHistory: [],
   ui: {
     isProjectConfigOpen: false,
+    projectConfigMode: 'save',
     isPreviewPanelOpen: false,
     stepConfig: undefined,
   },
@@ -128,6 +131,26 @@ export const useTabMetadataStore = create<TabMetadataStore>((set, get) => ({
             ui: {
               ...existing.ui,
               isProjectConfigOpen,
+            },
+            updatedAt: Date.now(),
+          },
+        },
+      };
+    });
+  },
+
+  setProjectConfigMode: (chatSessionId, projectConfigMode) => {
+    useTabUiStore.getState().setProjectConfigMode(chatSessionId, projectConfigMode);
+    set((state) => {
+      const existing = state.tabs[chatSessionId] ?? createEmptyTabMetadata(chatSessionId);
+      return {
+        tabs: {
+          ...state.tabs,
+          [chatSessionId]: {
+            ...existing,
+            ui: {
+              ...existing.ui,
+              projectConfigMode,
             },
             updatedAt: Date.now(),
           },

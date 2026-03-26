@@ -45,6 +45,10 @@ export interface TabSessionSnapshot {
 
 interface TabContentStore {
   contentByChatId: Record<string, TabContentState>;
+  /** Timestamp trigger to refresh session lists in UI (e.g., when execution completes) */
+  sessionListRefreshTrigger: number;
+  /** Call this to trigger session list refresh in components like Sidebar */
+  triggerSessionListRefresh: () => void;
   ensureTabContent: (chatSessionId: string) => void;
   removeTabContent: (chatSessionId: string) => void;
   setCanvasDocument: (chatSessionId: string, canvasDocument: StrategyFlowDocument | null) => void;
@@ -98,6 +102,11 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
 
 export const useTabContentStore = create<TabContentStore>((set, get) => ({
   contentByChatId: {},
+  sessionListRefreshTrigger: 0,
+
+  triggerSessionListRefresh: () => {
+    set({ sessionListRefreshTrigger: Date.now() });
+  },
 
   ensureTabContent: (chatSessionId) => {
     set((state) => {

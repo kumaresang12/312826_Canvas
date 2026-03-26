@@ -62,6 +62,8 @@ const JourneyPage: React.FC = () => {
       initialFiles?: File[];
       combinedUserMessage?: boolean;
       chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+      openProjectConfiguration?: boolean;
+      projectConfigMode?: 'save' | 'view';
     } | null;
     const stateSessionId = state?.sessionId;
     const requestedSessionId = chatSessionIdParam || stateSessionId || null;
@@ -165,6 +167,8 @@ const JourneyPage: React.FC = () => {
           initialFiles?: File[];
           combinedUserMessage?: boolean;
           chatInitiator?: 'home' | 'new-tab' | 'journey-page';
+          openProjectConfiguration?: boolean;
+          projectConfigMode?: 'save' | 'view';
         } | null;
 
         const chatInitiator = latestState?.chatInitiator
@@ -182,6 +186,8 @@ const JourneyPage: React.FC = () => {
             initialFiles: latestState?.initialFiles,
             combinedUserMessage: latestState?.combinedUserMessage,
             chatInitiator,
+            openProjectConfiguration: latestState?.openProjectConfiguration,
+            projectConfigMode: latestState?.projectConfigMode,
             projectId: (locationStateRef.current as { projectId?: string } | null)?.projectId,
             project_id: (locationStateRef.current as { project_id?: string } | null)?.project_id,
             journey_ids: (locationStateRef.current as { journey_ids?: string[] } | null)

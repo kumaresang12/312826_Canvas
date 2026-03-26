@@ -1,13 +1,22 @@
-import { Typography } from '@reinvention-ai/canvas-core';
-import React, { useEffect, useRef, useState } from 'react';
+import { Toast, Typography } from '@reinvention-ai/canvas-core';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
 
-import { useListChatSessions, type ChatSessionData } from '../api/session-api';
+import {
+  addtoFavoriteChat,
+  useCreateChatSession,
+  useListChatSessions,
+  type ChatSessionData,
+} from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { useProjects } from '../contexts/ProjectsContext';
+import chatIcon from '../icons/chat.svg';
 import folderCheckIcon from '../icons/folder-check.svg';
 import folderPlusIcon from '../icons/folder-plus.svg';
+import startNewChatIcon from '../icons/StartNewChat.svg';
 import { ROUTE_PATHS } from '../router/routes';
+import { useTabContentStore } from '../stores/useTabContentStore';
 import { img } from '../utils/assets';
 
 const AVATAR_IMAGE = img('user_avatar.svg');
@@ -33,6 +42,56 @@ const getCssVarPx = (name: string, fallback: number) => {
   return Number.isNaN(parsed) ? fallback : parsed;
 };
 
+const CHAT_MENU_PAD = 8;
+const CHAT_MENU_GAP = 4;
+
+type SidebarContextMenuState =
+  | {
+    kind: 'chat';
+    chatId: string;
+    anchor: DOMRect;
+    left: number;
+    top: number;
+  }
+  | {
+    kind: 'project';
+    projectId: string;
+    projectName: string;
+    anchor: DOMRect;
+    left: number;
+    top: number;
+  };
+
+function MoreHorizontalIcon() {
+  return (
+    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+      <circle cx="3" cy="8" r="1.5" />
+      <circle cx="8" cy="8" r="1.5" />
+      <circle cx="13" cy="8" r="1.5" />
+    </svg>
+  );
+}
+
+function clampChatMenuToViewport(menu: HTMLElement, anchor: DOMRect) {
+  let left = anchor.left;
+  let top = anchor.bottom + CHAT_MENU_GAP;
+  const { offsetWidth: mw, offsetHeight: mh } = menu;
+  const vpW = window.innerWidth;
+  const vpH = window.innerHeight;
+
+  if (top + mh > vpH - CHAT_MENU_PAD) {
+    top = Math.max(CHAT_MENU_PAD, anchor.top - mh - CHAT_MENU_GAP);
+  }
+  if (left + mw > vpW - CHAT_MENU_PAD) {
+    left = vpW - mw - CHAT_MENU_PAD;
+  }
+  if (left < CHAT_MENU_PAD) left = CHAT_MENU_PAD;
+  if (top + mh > vpH - CHAT_MENU_PAD) {
+    top = Math.max(CHAT_MENU_PAD, vpH - mh - CHAT_MENU_PAD);
+  }
+  return { left, top };
+}
+
 const Sidebar: React.FC<SidebarProps> = ({
   onToggle,
   onUserMenuToggle,
@@ -41,17 +100,28 @@ const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState('NewChat');
-  const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(false);
+  const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
+  const [sidebarContextMenu, setSidebarContextMenu] = useState<SidebarContextMenuState | null>(
+    null
+  );
+  const [expandedProjectIds, setExpandedProjectIds] = useState<Record<string, boolean>>({});
+  const [isAddingFavorite, setIsAddingFavorite] = useState(false);
+  const [favoriteSuccessToastTitle, setFavoriteSuccessToastTitle] = useState<string | null>(null);
+  const [isCreatingProjectSession, setIsCreatingProjectSession] = useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
   const { projects, refreshProjects } = useProjects();
   const { user } = useAuth();
+  const createChatSession = useCreateChatSession();
   const listChatSessions = useListChatSessions();
+  const sessionListRefreshTrigger = useTabContentStore((state) => state.sessionListRefreshTrigger);
+  const addChatToFavorite = addtoFavoriteChat();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const sidebarRef = useRef<HTMLDivElement>(null);
+  const contextMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
 
   useEffect(() => {
@@ -71,7 +141,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       setActiveItem('Collection');
       return;
     }
-    if (pathname.endsWith('/projects')) {
+    if (pathname.endsWith('/projects') || /\/projects\/[^/]+/.test(pathname)) {
       setActiveItem('Projects');
       return;
     }
@@ -81,6 +151,9 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
     if (pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist')) {
       setActiveItem('Worklist');
+    }
+    if (pathname === ROUTE_PATHS.FAVORITES || pathname.endsWith('/favorites')) {
+      setActiveItem('Favorites');
     }
   }, [pathname]);
 
@@ -93,7 +166,8 @@ const Sidebar: React.FC<SidebarProps> = ({
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
     { id: 'Marketplace', label: 'Marketplace', iconSrc: img('grid.svg') },
     { id: 'Projects', label: 'Projects', iconSrc: folderCheckIcon },
-    { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
+    { id: 'Favorites', label: 'Favorites', iconSrc: img('bookmark.svg') },
+    //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
   const handleToggle = () => {
@@ -106,8 +180,46 @@ const Sidebar: React.FC<SidebarProps> = ({
     setIsProjectsOpen(!isProjectsOpen);
   };
 
+  const handleOpenProject = (projectId: string) => {
+    navigate(`${ROUTE_PATHS.HOME}/projects/${projectId}`, { replace: true });
+  };
+
   const handleRecentChatsToggle = () => {
     setIsRecentChatsOpen((prev) => !prev);
+  };
+
+  const handleOpenProjectPanel = async (projectId?: string) => {
+    if (isCreatingProjectSession) {
+      return;
+    }
+
+    const projectConfigMode = projectId ? 'view' : 'save';
+
+    setIsCreatingProjectSession(true);
+    try {
+      const created = await createChatSession();
+      const chatId = created.chat_id;
+
+      if (!chatId) {
+        throw new Error('Chat session id missing in create response');
+      }
+
+      navigate(ROUTE_PATHS.PLAYGROUND, {
+        replace: true,
+        state: {
+          sessionId: chatId,
+          chatInitiator: 'journey-page',
+          openProjectConfiguration: true,
+          projectConfigMode,
+          // Add this only for create-new (no existing projectId):
+          ...(projectId ? { projectId, project_id: projectId } : { initialMessage: 'Hello' }),
+        },
+      });
+    } catch (error) {
+      console.error('[Sidebar] Failed to open project panel from sidebar:', error);
+    } finally {
+      setIsCreatingProjectSession(false);
+    }
   };
 
   const handleMenuItemClick = (itemId: string) => {
@@ -204,6 +316,22 @@ const Sidebar: React.FC<SidebarProps> = ({
         navigate(`${ROUTE_PATHS.HOME}/worklist`, { replace: true });
       }
     }
+
+    if (itemId === 'Favorites') {
+      const isOnPlayground =
+        location.pathname === ROUTE_PATHS.PLAYGROUND ||
+        location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+
+      if (isOnPlayground) {
+        window.dispatchEvent(
+          new CustomEvent('open-favorites', {
+            detail: { tabId: `favorites-${Date.now()}` },
+          })
+        );
+      } else {
+        navigate(`${ROUTE_PATHS.HOME}/favorites`, { replace: true });
+      }
+    }
   };
 
   useEffect(() => {
@@ -241,6 +369,22 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
   }, [isCollapsed, listChatSessions, refreshProjects]);
 
+  // Refresh recent sessions when execution completes (triggered by TabContentStore)
+  useEffect(() => {
+    if (isCollapsed || sessionListRefreshTrigger === 0) return;
+
+    const refreshSessions = async () => {
+      try {
+        const sessions = await listChatSessions();
+        setRecentChats(sessions || []);
+      } catch (error) {
+        console.error('Failed to refresh recent sessions after execution:', error);
+      }
+    };
+
+    refreshSessions();
+  }, [sessionListRefreshTrigger, isCollapsed, listChatSessions]);
+
   // Collapse sidebar when base route changes (e.g. /home -> /playground/...); do not close on outside click
   const prevBaseRouteRef = useRef<string | null>(null);
   useEffect(() => {
@@ -252,6 +396,42 @@ const Sidebar: React.FC<SidebarProps> = ({
       onToggle?.(true);
     }
   }, [pathname, onToggle]);
+
+  // Expand the matching project row when navigating to that project (shows nested chats).
+  useEffect(() => {
+    const m = pathname.match(/\/projects\/([^/]+)/);
+    const id = m?.[1];
+    if (!id) return;
+    setExpandedProjectIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+  }, [pathname]);
+
+  const sidebarContextMenuKey =
+    sidebarContextMenu == null
+      ? null
+      : sidebarContextMenu.kind === 'chat'
+        ? `chat:${sidebarContextMenu.chatId}`
+        : `project:${sidebarContextMenu.projectId}`;
+
+  useLayoutEffect(() => {
+    if (!sidebarContextMenu || !contextMenuRef.current) return;
+    setSidebarContextMenu((prev) => {
+      if (!prev || !contextMenuRef.current) return prev;
+      const { left, top } = clampChatMenuToViewport(contextMenuRef.current, prev.anchor);
+      if (prev.left === left && prev.top === top) return prev;
+      return { ...prev, left, top };
+    });
+  }, [sidebarContextMenuKey]);
+
+  useEffect(() => {
+    if (!sidebarContextMenu) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+        setSidebarContextMenu(null);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [sidebarContextMenuKey]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
@@ -270,6 +450,77 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   };
 
+  const handleAddFavorite = async () => {
+    if (!sidebarContextMenu || isAddingFavorite) return;
+
+    try {
+      setIsAddingFavorite(true);
+      if (sidebarContextMenu.kind === 'chat') {
+        const chatId = sidebarContextMenu.chatId;
+        const chat = recentChats.find((item) => item.chat_id === chatId);
+        await addChatToFavorite({
+          entity_type: 'chat_session',
+          chat_session_id: chatId,
+          project_id: chat?.project_id ?? null,
+          flag: true,
+        });
+        const chatTitle = chat?.title?.trim() || 'Untitled';
+        setFavoriteSuccessToastTitle(`Chat Session: ${chatTitle} added to favorites.`);
+      } else {
+        await addChatToFavorite({
+          entity_type: 'project',
+          project_id: sidebarContextMenu.projectId,
+          flag: true,
+        });
+        const name = sidebarContextMenu.projectName.trim() || 'Untitled';
+        setFavoriteSuccessToastTitle(`Project: ${name} added to favorites.`);
+      }
+      window.dispatchEvent(new CustomEvent('favorites-updated'));
+    } catch (error) {
+      console.error('Failed to add favorite', error);
+    } finally {
+      setIsAddingFavorite(false);
+      setSidebarContextMenu(null);
+    }
+  };
+
+  const toggleProjectExpanded = (projectId: string) => {
+    setExpandedProjectIds((prev) => ({ ...prev, [projectId]: !prev[projectId] }));
+  };
+
+  const openSidebarContextMenuFromButton = (
+    e: React.MouseEvent<HTMLButtonElement>,
+    next:
+      | { kind: 'chat'; chatId: string }
+      | { kind: 'project'; projectId: string; projectName: string }
+  ) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const anchor = {
+      anchor: rect,
+      left: rect.left,
+      top: rect.bottom + CHAT_MENU_GAP,
+    };
+    const full: SidebarContextMenuState =
+      next.kind === 'chat'
+        ? { kind: 'chat', chatId: next.chatId, ...anchor }
+        : {
+          kind: 'project',
+          projectId: next.projectId,
+          projectName: next.projectName,
+          ...anchor,
+        };
+
+    setSidebarContextMenu((prev) => {
+      if (prev?.kind === 'chat' && next.kind === 'chat' && prev.chatId === next.chatId) {
+        return null;
+      }
+      if (prev?.kind === 'project' && next.kind === 'project' && prev.projectId === next.projectId) {
+        return null;
+      }
+      return full;
+    });
+  };
+
   const contentScrollClasses = disableScroll
     ? 'overflow-hidden'
     : 'overflow-y-auto overflow-x-visible [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full';
@@ -284,10 +535,9 @@ const Sidebar: React.FC<SidebarProps> = ({
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
         col-[1] row-[2] self-stretch
         transition-all duration-[var(--transition-slow)] ease-in-out
-        ${
-          isCollapsed
-            ? 'w-[var(--size-sidebar-collapsed)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
-            : 'w-[var(--size-sidebar-expanded)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
+        ${isCollapsed
+          ? 'w-[var(--size-sidebar-collapsed)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
+          : 'w-[var(--size-sidebar-expanded)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
         }
       `}
     >
@@ -300,10 +550,9 @@ const Sidebar: React.FC<SidebarProps> = ({
       <div
         className={`
           relative z-10 flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
-          ${
-            isCollapsed
-              ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
-              : 'pt-[var(--spacing-sm)] px-[var(--spacing-md)]'
+          ${isCollapsed
+            ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
+            : 'pt-[var(--spacing-sm)] px-[var(--spacing-md)]'
           }
         `}
       >
@@ -340,10 +589,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                 className={`
                   flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--size-xxs)]
                   transition-all duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
-                  ${
-                    activeItem === item.id
-                      ? 'rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]'
-                      : 'text-[var(--color-icon-default)]'
+                  ${activeItem === item.id
+                    ? 'rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]'
+                    : 'text-[var(--color-icon-default)]'
                   }
                 `}
               >
@@ -387,13 +635,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent projects"
                   aria-expanded={isProjectsOpen}
                 >
-                  <span className="font-normal text-[16px] text-text-secondary leading-[1rem] pr-[6px]">
+                  <span className="font-normal text-[12px] text-text-primary leading-[1rem] pr-[6px]">
                     Projects
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
-                      isProjectsOpen ? 'rotate-180' : ''
-                    }`}
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${isProjectsOpen ? 'rotate-180' : ''
+                      }`}
                     viewBox="0 0 20 20"
                     width={18}
                     height={18}
@@ -410,9 +657,16 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </svg>
                 </button>
                 {isProjectsOpen && (
-                  <div className="mt-[var(--spacing-xs)]">
+                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-5)]">
                     {/* Create Project action */}
-                    <div className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] cursor-pointer">
+                    <button
+                      type="button"
+                      className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-10)] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left disabled:cursor-not-allowed disabled:opacity-60"
+                      onClick={() => {
+                        void handleOpenProjectPanel();
+                      }}
+                      disabled={isCreatingProjectSession}
+                    >
                       <img
                         src={folderPlusIcon}
                         alt=""
@@ -421,28 +675,151 @@ const Sidebar: React.FC<SidebarProps> = ({
                         height={14}
                       />
                       <span className="font-normal text-[14px] text-text-secondary pl-[8px]">
-                        Create Project
+                        {isCreatingProjectSession ? 'Opening panel...' : 'Create Project'}
                       </span>
-                    </div>
-                    {/* Project list */}
-                    <div className="flex flex-col gap-[var(--spacing-2xs)]">
-                      {projects.map((project) => (
-                        <div
-                          key={project.project_id}
-                          className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] text-[length:var(--font-size-body-sm)] text-[color:var(--color-text-secondary)] cursor-pointer rounded-[var(--radius-md)] hover:bg-[var(--color-bg-muted)] hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)]"
-                        >
-                          <img
-                            src={folderCheckIcon}
-                            alt=""
-                            className="flex-shrink-0"
-                            width={14}
-                            height={14}
-                          />
-                          <span className="font-normal text-[var(--font-size-tag-label)] text-[var(--color-text-secondary)] truncate pl-[var(--spacing-sm)]">
-                            {project.project_name}
-                          </span>
-                        </div>
-                      ))}
+                    </button>
+                    {/* Project list (expandable when chats exist for that project) */}
+                    <div className="flex flex-col gap-[var(--spacing-10)]">
+                      {projects.map((project) => {
+                        const projectChats = recentChats.filter(
+                          (c): c is ChatSessionData & { chat_id: string } =>
+                            Boolean(c.chat_id) && c.project_id === project.project_id
+                        );
+                        const isExpanded = expandedProjectIds[project.project_id] ?? false;
+                        const projectMenuOpen =
+                          sidebarContextMenu?.kind === 'project' &&
+                          sidebarContextMenu.projectId === project.project_id;
+
+                        return (
+                          <div key={project.project_id} className="flex flex-col">
+                            <div className="group/project-item relative flex items-center gap-[var(--spacing-2xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]">
+                              <div className="flex items-center gap-[var(--spacing-xs)] flex-1 min-w-0">
+                                <img
+                                  src={folderCheckIcon}
+                                  alt=""
+                                  className="flex-shrink-0"
+                                  width={14}
+                                  height={14}
+                                />
+                                <button
+                                  type="button"
+                                  className="font-normal text-[14px] text-text-secondary pl-[8px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer font-normal text-[var(--font-size-tag-label)] text-[var(--color-text-secondary)] group-hover/project-item:text-[var(--color-text-primary)] truncate pl-[var(--spacing-sm)] disabled:cursor-not-allowed disabled:opacity-60"
+                                  onClick={() => handleOpenProject(project.project_id)}
+                                  disabled={isCreatingProjectSession}
+                                >
+                                  {project.project_name}
+                                </button>
+                              </div>
+                              {projectChats.length > 0 && (
+                                <button
+                                  type="button"
+                                  className="flex-shrink-0 flex items-center justify-center w-[22px] h-[22px] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)]"
+                                  aria-label={isExpanded ? 'Collapse project chats' : 'Expand project chats'}
+                                  aria-expanded={isExpanded}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    toggleProjectExpanded(project.project_id);
+                                  }}
+                                >
+                                  <svg
+                                    className={`svg-icon !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] transition-transform duration-[var(--transition-base)] ${isExpanded ? 'rotate-180' : ''
+                                      }`}
+                                    viewBox="0 0 20 20"
+                                    width={14}
+                                    height={14}
+                                    fill="none"
+                                    aria-hidden="true"
+                                  >
+                                    <path
+                                      d="M5 7.5L10 12.5L15 7.5"
+                                      stroke="currentColor"
+                                      strokeWidth="1.5"
+                                      strokeLinecap="round"
+                                      strokeLinejoin="round"
+                                    />
+                                  </svg>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${projectMenuOpen
+                                  ? 'opacity-100'
+                                  : 'opacity-0 group-hover/project-item:opacity-100'
+                                  }`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openSidebarContextMenuFromButton(e, {
+                                    kind: 'project',
+                                    projectId: project.project_id,
+                                    projectName: project.project_name,
+                                  });
+                                }}
+                                aria-label="Project options"
+                              >
+                                <MoreHorizontalIcon />
+                              </button>
+                            </div>
+                            {isExpanded && projectChats.length > 0 && (
+                              <div className="mt-[var(--spacing-2xs)] ml-[10px] pl-[var(--spacing-md)] border-l border-[var(--color-border-light)] flex flex-col gap-[var(--spacing-2xs)]">
+                                {projectChats.map((chat) => {
+                                  const nestedMenuOpen =
+                                    sidebarContextMenu?.kind === 'chat' &&
+                                    sidebarContextMenu.chatId === chat.chat_id;
+                                  return (
+                                    <div
+                                      key={chat.chat_id}
+                                      className="group/nested-chat relative flex items-center gap-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
+                                    >
+                                      <img
+                                        src={chatIcon}
+                                        alt=""
+                                        className="flex-shrink-0"
+                                        width={14}
+                                        height={14}
+                                      />
+                                      <button
+                                        type="button"
+                                        className="flex-1 min-w-0 py-[var(--spacing-6)] pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer"
+                                        onClick={() => {
+                                          navigate(`/playground/${chat.chat_id}`, {
+                                            state: {
+                                              sessionId: chat.chat_id,
+                                              journey_ids: chat.journey_ids ?? [],
+                                              project_id: chat.project_id ?? undefined,
+                                              projectId: chat.project_id,
+                                            },
+                                          });
+                                        }}
+                                      >
+                                        <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                          {chat.title || 'Untitled'}
+                                        </span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${nestedMenuOpen
+                                          ? 'opacity-100'
+                                          : 'opacity-0 group-hover/nested-chat:opacity-100'
+                                          }`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          openSidebarContextMenuFromButton(e, {
+                                            kind: 'chat',
+                                            chatId: chat.chat_id,
+                                          });
+                                        }}
+                                        aria-label="More options"
+                                      >
+                                        <MoreHorizontalIcon />
+                                      </button>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
@@ -457,13 +834,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                   aria-label="Toggle recent chats"
                   aria-expanded={isRecentChatsOpen}
                 >
-                  <span className="font-normal text-[16px] text-text-secondary leading-[1rem] pr-[6px]">
-                    Recent Sessions
+                  <span className="font-normal text-[12px] text-[var(--color-text-primary)] leading-[1rem] pr-[6px]">
+                    Recent Chats
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
-                      isRecentChatsOpen ? 'rotate-180' : ''
-                    }`}
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${isRecentChatsOpen ? 'rotate-180' : ''
+                      }`}
                     viewBox="0 0 20 20"
                     width={18}
                     height={18}
@@ -480,7 +856,28 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </svg>
                 </button>
                 {isRecentChatsOpen && (
-                  <div className="mt-[var(--spacing-xs)] pl-[var(--spacing-sm)]">
+                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-2xs)]">
+                    <button
+                      type="button"
+                      className="flex items-center gap-[var(--spacing-xs)] px-[var(--spacing-sm)] py-[var(--spacing-10)] w-full rounded-[var(--radius-md)] cursor-pointer border-none bg-transparent text-left transition-colors duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]"
+                      onClick={() => {
+                        if (location.pathname !== ROUTE_PATHS.HOME) {
+                          navigate(ROUTE_PATHS.HOME, { replace: true });
+                        }
+                        setActiveItem('NewChat');
+                      }}
+                    >
+                      <img
+                        src={startNewChatIcon}
+                        alt=""
+                        className="flex-shrink-0"
+                        width={14}
+                        height={14}
+                      />
+                      <span className="font-normal text-[14px] text-[var(--color-text-secondary)] pl-[2px] truncate">
+                        Start new chat
+                      </span>
+                    </button>
                     {isLoadingRecentChats && (
                       <Typography
                         variant="caption"
@@ -511,27 +908,55 @@ const Sidebar: React.FC<SidebarProps> = ({
                             Boolean(chat.chat_id)
                           )
                           .map((chat) => (
-                            <button
+                            <div
                               key={chat.chat_id}
-                              type="button"
-                              className="flex flex-col items-start w-full px-[var(--spacing-xs)] py-[var(--spacing-2xs)] rounded-[var(--radius-sm)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)] text-left"
-                              onClick={() => {
-                                if (!chat.chat_id) return;
-                                navigate(ROUTE_PATHS.PLAYGROUND, {
-                                  state: {
-                                    sessionId: chat.chat_id,
-                                    conversationTitle: chat.title,
-                                    journey_ids: chat.journey_ids ?? [],
-                                    project_id: chat.project_id ?? undefined,
-                                    projectId: chat.project_id,
-                                  },
-                                });
-                              }}
+                              className="group/chat-item relative flex items-center gap-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
                             >
-                              <span className="font-normal text-[12px] leading-[1rem] block max-w-full overflow-hidden text-ellipsis whitespace-nowrap">
-                                {chat.title || 'Untitled'}
-                              </span>
-                            </button>
+                              <img
+                                src={chatIcon}
+                                alt=""
+                                className="flex-shrink-0"
+                                width={14}
+                                height={14}
+                              />
+                              <button
+                                type="button"
+                                className="flex-1 min-w-0 py-[var(--spacing-6)] pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer"
+                                onClick={() => {
+                                  if (!chat.chat_id) return;
+                                  navigate(`/playground/${chat.chat_id}`, {
+                                    state: {
+                                      sessionId: chat.chat_id,
+                                      journey_ids: chat.journey_ids ?? [],
+                                      project_id: chat.project_id ?? undefined,
+                                      projectId: chat.project_id,
+                                    },
+                                  });
+                                }}
+                              >
+                                <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                  {chat.title || 'Untitled'}
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${sidebarContextMenu?.kind === 'chat' &&
+                                  sidebarContextMenu.chatId === chat.chat_id
+                                  ? 'opacity-100'
+                                  : 'opacity-0 group-hover/chat-item:opacity-100'
+                                  }`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openSidebarContextMenuFromButton(e, {
+                                    kind: 'chat',
+                                    chatId: chat.chat_id,
+                                  });
+                                }}
+                                aria-label="More options"
+                              >
+                                <MoreHorizontalIcon />
+                              </button>
+                            </div>
                           ))}
                       </div>
                     )}
@@ -543,9 +968,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         <div
-          className={`relative mt-auto pb-[var(--spacing-md)] ${
-            isCollapsed ? 'translate-y-[var(--size-sidebar-avatar-collapsed-offset-y)]' : ''
-          }`}
+          className={`relative mt-auto pb-[var(--spacing-md)] ${isCollapsed ? 'translate-y-[var(--size-sidebar-avatar-collapsed-offset-y)]' : ''
+            }`}
         >
           <button
             type="button"
@@ -597,11 +1021,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                   />
                 </div>
                 <div
-                  className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[length:length:var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
-                  style={{
-                    top: 0,
-                    right: 0,
-                  }}
+                  className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
+                  style={{ top: '7px', right: isCollapsed ? '8px' : 0 }}
                 />
               </div>
               <div
@@ -630,6 +1051,44 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
+      {sidebarContextMenu &&
+        createPortal(
+          <div
+            ref={contextMenuRef}
+            className="sidebar-context-menu fixed z-popover"
+            style={{ left: sidebarContextMenu.left, top: sidebarContextMenu.top }}
+          >
+            <button
+              type="button"
+              className="sidebar-context-menu__item"
+              onClick={handleAddFavorite}
+              disabled={isAddingFavorite}
+            >
+              {isAddingFavorite ? 'Adding...' : 'Add to Favorites'}
+            </button>
+            {(
+              [{ label: 'Rename' }, { label: 'Share' }, { label: 'Delete', muted: true }] as {
+                label: string;
+                muted?: boolean;
+              }[]
+            ).map(({ label, muted }) => (
+              <button
+                key={label}
+                type="button"
+                className={
+                  muted
+                    ? 'sidebar-context-menu__item sidebar-context-menu__item--muted'
+                    : 'sidebar-context-menu__item'
+                }
+                onClick={() => setSidebarContextMenu(null)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>,
+          document.body
+        )}
+
       <button
         className={`
           collapse-toggle
@@ -651,6 +1110,14 @@ const Sidebar: React.FC<SidebarProps> = ({
           className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? '' : 'scale-x-[-1]'}`}
         />
       </button>
+
+      {favoriteSuccessToastTitle && (
+        <Toast
+          title={favoriteSuccessToastTitle}
+          variant="success"
+          onClose={() => setFavoriteSuccessToastTitle(null)}
+        />
+      )}
     </div>
   );
 };

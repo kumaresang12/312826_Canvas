@@ -51,6 +51,7 @@ def log_conversation_message(
     token_count: int | None = None,
     minio_bucket_name: str | None = None,
     document_path: str | None = None,
+    mcp_ui: str | None = None,
 ) -> str:
     # Ensure tenant exists
     if not tenant_exists(tenant_id):
@@ -80,6 +81,7 @@ def log_conversation_message(
                 token_count=token_count,
                 minio_bucket_name=minio_bucket_name,
                 document_path=document_path,
+                mcp_ui=mcp_ui,
                 source=source,
                 created_at=datetime.now(timezone.utc),
             )

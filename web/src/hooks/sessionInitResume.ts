@@ -5,7 +5,7 @@ import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useStepProgressStore } from '../stores/stepProgressStore';
 import { useTabContentStore } from '../stores/useTabContentStore';
 
-import { historyMessageToChatMessage, isProjectInitHiddenOnlyMessage } from './sessionHelpers';
+import { historyApiMessageToChatMessages, isProjectInitHiddenOnlyMessage } from './sessionHelpers';
 import type { SessionLocationState } from './sessionRouteParams';
 import type { MessagePart, SessionData, SessionStatus } from './sessionTypes';
 
@@ -189,7 +189,7 @@ export async function runResumeSession(
 
     const messages: SessionData['messages'] = (historyResponse.messages ?? [])
       .filter((msg) => !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization')
-      .map(historyMessageToChatMessage);
+      .flatMap(historyApiMessageToChatMessages);
 
     // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
     const resolvedJourneyId = journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;
@@ -227,9 +227,11 @@ export async function runResumeSession(
           }))
         : null;
     if (mappedStepStatuses) {
-      useStepProgressStore.getState().setProgressFromJourneyStepStatuses(mappedStepStatuses);
+      useStepProgressStore
+        .getState()
+        .setProgressFromJourneyStepStatuses(mappedStepStatuses, sessionIdParam);
     } else {
-      useStepProgressStore.getState().resetProgress();
+      useStepProgressStore.getState().resetProgress(sessionIdParam);
     }
     // Persist per-session so the historyHydrated fast path can restore progress on tab switch.
     useTabContentStore.getState().setJourneyStepStatuses(sessionIdParam, mappedStepStatuses);

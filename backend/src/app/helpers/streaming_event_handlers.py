@@ -34,6 +34,99 @@ def _make_sse(event: Dict[str, Any]) -> str:
     return f"data: {json.dumps(event)}\n\n"
 
 
+# IH sometimes sends ProjectInit as HIDDEN metadata inside a ```json fence in content
+# instead of a dedicated project_init_response event.
+_PROJECT_INIT_JSON_OPEN = "```json"
+
+_PROJECT_INIT_JSON_SCAN_BUF_MAX = 49152
+
+
+def _iter_json_fence_inners(buf: str):
+    """Yield inner text of ```json ... ``` blocks using linear scans (avoids ReDoS on DOTALL + lazy quantifiers)."""
+    lower = buf.lower()
+    marker = _PROJECT_INIT_JSON_OPEN
+    pos = 0
+    while True:
+        i = lower.find(marker, pos)
+        if i < 0:
+            return
+        inner_start = i + len(marker)
+        while inner_start < len(buf) and buf[inner_start].isspace():
+            inner_start += 1
+        close = buf.find("```", inner_start)
+        if close < 0:
+            return
+        yield buf[inner_start:close]
+        pos = close + 3
+
+
+def _project_init_field_value_is_true(val: Any) -> bool:
+    if val is True:
+        return True
+    if isinstance(val, str):
+        return val.strip().lower() == "true"
+    return False
+
+
+def _parsed_json_has_project_init_hidden(parsed: Any) -> bool:
+    if not isinstance(parsed, dict):
+        return False
+    meta = parsed.get("metadata")
+    if not isinstance(meta, dict):
+        return False
+    fields = meta.get("fields")
+    if not isinstance(fields, list):
+        return False
+    for item in fields:
+        if not isinstance(item, dict):
+            continue
+        name = item.get("name")
+        if str(name or "").strip() != "ProjectInit":
+            continue
+        type_hint = item.get("type")
+        if type_hint is not None and str(type_hint).strip().upper() != "HIDDEN":
+            continue
+        if _project_init_field_value_is_true(item.get("value")):
+            return True
+    return False
+
+
+def _emit_project_init_if_json_detected(state: Dict[str, Any], new_chunk: str) -> List[str]:
+    """If accumulated content contains a complete ```json``` block with ProjectInit HIDDEN true, emit once."""
+    if state.get("project_init_response_emitted"):
+        return []
+
+    buf = (state.get("project_init_json_scan_buf") or "") + new_chunk
+    if len(buf) > _PROJECT_INIT_JSON_SCAN_BUF_MAX:
+        buf = buf[-_PROJECT_INIT_JSON_SCAN_BUF_MAX :]
+    state["project_init_json_scan_buf"] = buf
+
+    for inner in _iter_json_fence_inners(buf):
+        inner = inner.strip()
+        try:
+            parsed = json.loads(inner)
+        except json.JSONDecodeError:
+            continue
+        if not _parsed_json_has_project_init_hidden(parsed):
+            continue
+
+        state["project_init_response_emitted"] = True
+        state["project_init"] = True
+        return [
+            _make_sse(
+                {
+                    "type": "system_generated",
+                    "metadata": {
+                        "event": "project_init_response",
+                        "message": "User initiated project save",
+                    },
+                }
+            )
+        ]
+
+    return []
+
+
 def _extract_journey_id_from_state_or_event(state: Dict, event_data: Dict[str, Any]) -> UUID | None:
     for candidate in (
         event_data.get("journey_id"),
@@ -54,6 +147,7 @@ def _extract_step_identifier(event_type: str | None, event_data: Dict[str, Any])
         event_data.get("step_id"),
         event_data.get("stepName"),
         event_data.get("stepIndex"),
+        event_data.get("step_number"),
     ):
         if candidate is not None and str(candidate).strip() != "":
             return candidate
@@ -71,6 +165,7 @@ def _has_step_hint(event_data: Dict[str, Any]) -> bool:
         event_data.get("stepIndex"),
         event_data.get("stepName"),
         event_data.get("step_index"),
+        event_data.get("step_number"),
     ):
         if candidate is None:
             continue
@@ -78,6 +173,86 @@ def _has_step_hint(event_data: Dict[str, Any]) -> bool:
             continue
         return True
     return False
+
+
+def _ih_output_is_usable(val: Any) -> bool:
+    if val is None:
+        return False
+    if isinstance(val, str):
+        return bool(val.strip())
+    return True
+
+
+def _coalesce_step_visualization_output(event_data: Dict[str, Any], out: Dict[str, Any]) -> None:
+    """IH step_lifecycle payloads may put HTML in data.output, data.result.output, top-level result, or step_output.
+
+    Prefer the first non-empty string so handle_step_completed_visualization always sees ``output`` at top level.
+    """
+    candidates: list[Any] = []
+    data = event_data.get("data")
+    if isinstance(data, dict):
+        candidates.append(data.get("output"))
+        nested_res = data.get("result")
+        if isinstance(nested_res, dict):
+            candidates.append(nested_res.get("output"))
+        candidates.append(data.get("step_output"))
+    top_res = event_data.get("result")
+    if isinstance(top_res, dict):
+        candidates.append(top_res.get("output"))
+    candidates.append(event_data.get("step_output"))
+    candidates.append(event_data.get("output"))
+    # merged copy may already have output from setdefault; still allow a better candidate to win
+    candidates.append(out.get("output"))
+    for c in candidates:
+        if _ih_output_is_usable(c) and isinstance(c, str):
+            out["output"] = c
+            return
+        if _ih_output_is_usable(c):
+            out["output"] = str(c)
+            return
+
+
+def _merge_ih_wrapped_event_payload(event_data: Dict[str, Any]) -> Dict[str, Any]:
+    """Flatten Integration Hub `data` / `step` nests so existing handlers see top-level fields."""
+    out = dict(event_data)
+    data = event_data.get("data")
+    if isinstance(data, dict):
+        for k, v in data.items():
+            out.setdefault(k, v)
+        res = data.get("result")
+        if isinstance(res, dict) and out.get("output") is None and res.get("output") is not None:
+            out.setdefault("output", res.get("output"))
+        if out.get("output") is None and data.get("step_output") is not None:
+            out.setdefault("output", data.get("step_output"))
+    step = event_data.get("step")
+    if isinstance(step, dict):
+        out.setdefault("step_id", step.get("step_id"))
+        out.setdefault("stepName", step.get("name"))
+        if out.get("stepIndex") is None:
+            sn = step.get("step_number")
+            if isinstance(sn, int):
+                out.setdefault("stepIndex", sn)
+            elif isinstance(sn, str):
+                m = re.search(r"(\d+)", sn)
+                if m:
+                    out.setdefault("stepIndex", int(m.group(1)))
+    if not out.get("message"):
+        em = out.get("eventMessage")
+        if isinstance(em, str) and em.strip():
+            out["message"] = em
+    _coalesce_step_visualization_output(event_data, out)
+    return out
+
+
+def _canonical_step_stream_event_suffix(step_id: Any, step_number: Any, lifecycle: str) -> str:
+    """Event names must match canvas StepProgressEffects: Step: N_started|in_progress|completed."""
+    for candidate in (step_id, step_number):
+        if candidate is None:
+            continue
+        m = re.search(r"(\d+)", str(candidate))
+        if m:
+            return f"Step: {m.group(1)}_{lifecycle}"
+    return f"step_{lifecycle}"
 
 
 def _matches_step_lifecycle_event(event_name: str, event_data: Dict[str, Any], lifecycle: str) -> bool:
@@ -208,6 +383,7 @@ def _extract_metadata_blocks(content: str) -> List[str]:
 
 
 def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Forward IH journey run start to the client as ``system_generated`` (same shape as ``handle_agent_activity``)."""
     events: List[str] = []
     state["stream_started"] = True
     state["journey_run_accumulation_active"] = True
@@ -222,11 +398,30 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     _append_journey_run_content(state, stream_content_event.get("content"))
     events.append(_make_sse(stream_content_event))
 
-    journey_run_started_event = {
-        "type": "system_generated",
-        "metadata": {"event": "journey_run_started", "message": "Journey run has started"},
-    }
-    events.append(_make_sse(journey_run_started_event))
+    try:
+        ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
+        metadata: Dict[str, Any] = {
+            "event": "journey_run_started",
+            "message": ih_msg or "Journey run has started",
+        }
+        est = event_data.get("eventStatus")
+        if est is not None:
+            metadata["eventStatus"] = est
+        for key in ("total_steps", "workflow_id", "timestamp"):
+            val = event_data.get(key)
+            if val is not None:
+                metadata[key] = val
+        nested = event_data.get("data")
+        if isinstance(nested, dict):
+            for k, v in nested.items():
+                if v is not None and k not in metadata:
+                    metadata[k] = v
+    except Exception:
+        logger.exception("handle_journey_run_started: building metadata")
+        metadata = {"event": "journey_run_started", "message": "Journey run has started"}
+
+    events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
+
     _persist_journey_execution_status(event_data, state, context, status="execution_started")
     return events, state
 
@@ -420,6 +615,12 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
 
 
 def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Finalize journey run success; supports ``journey_lifecycle`` and ``stream_lifecycle`` (IH) payloads."""
+    if state.get("journey_run_completed_flag"):
+        return [], state
+    if state.get("journey_run_failed_flag"):
+        return [], state
+
     events: List[str] = []
     state["journey_run_completed_flag"] = True
     content = event_data.get("message")
@@ -436,11 +637,46 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
         state["journey_run_content"] = ""
     state["journey_run_accumulation_active"] = False
 
-    journey_run_completed_event = {
-        "type": "system_generated",
-        "metadata": {"event": "journey_run_completed", "message": "Journey run has completed"},
-    }
-    events.append(_make_sse(journey_run_completed_event))
+    try:
+        ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
+        metadata: Dict[str, Any] = {
+            "event": "journey_run_completed",
+            "message": ih_msg or "Journey run has completed",
+        }
+        est = event_data.get("eventStatus")
+        if est is not None:
+            metadata["eventStatus"] = est
+        ih_en = str(event_data.get("eventName") or "").strip()
+        if ih_en:
+            metadata["eventName"] = ih_en
+        for key in (
+            "journey_status",
+            "steps_completed",
+            "steps_failed",
+            "steps_skipped",
+            "total_steps",
+            "total_time_ms",
+            "total_chunks",
+            "total_characters",
+            "timestamp",
+            "task_name",
+            "task_response",
+            "is_task_complete",
+            "workflow_id",
+        ):
+            val = event_data.get(key)
+            if val is not None:
+                metadata[key] = val
+        nested = event_data.get("data")
+        if isinstance(nested, dict):
+            for k, v in nested.items():
+                if v is not None and k not in metadata:
+                    metadata[k] = v
+    except Exception:
+        logger.exception("handle_journey_run_completed: building metadata")
+        metadata = {"event": "journey_run_completed", "message": "Journey run has completed"}
+
+    events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     _persist_journey_execution_status(event_data, state, context, status="execution_completed")
     # Do not finalize persistence here; some IH providers emit additional
     # `content` (e.g., post-run prompts/metadata) after journey_run_completed.
@@ -449,20 +685,57 @@ def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, contex
 
 
 def handle_journey_run_failed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Finalize journey run failure; supports ``journey_lifecycle`` and ``stream_lifecycle`` (IH) payloads."""
+    if state.get("journey_run_failed_flag"):
+        return [], state
+    if state.get("journey_run_completed_flag"):
+        return [], state
+
     events: List[str] = []
+    state["journey_run_failed_flag"] = True
     content = event_data.get("message") or "Journey run failed."
     events.append(_make_sse({"type": "content", "content": f"{content}\n\n"}))
-    events.append(
-        _make_sse(
-            {
-                "type": "system_generated",
-                "metadata": {
-                    "event": "journey_run_failed",
-                    "message": "Journey run has failed",
-                },
-            }
-        )
-    )
+
+    try:
+        ih_msg = (event_data.get("message") or event_data.get("eventMessage") or "").strip()
+        metadata: Dict[str, Any] = {
+            "event": "journey_run_failed",
+            "message": ih_msg or "Journey run has failed",
+        }
+        est = event_data.get("eventStatus")
+        if est is not None:
+            metadata["eventStatus"] = est
+        ih_en = str(event_data.get("eventName") or "").strip()
+        if ih_en:
+            metadata["eventName"] = ih_en
+        for key in (
+            "journey_status",
+            "steps_completed",
+            "steps_failed",
+            "steps_skipped",
+            "total_steps",
+            "total_time_ms",
+            "total_chunks",
+            "total_characters",
+            "timestamp",
+            "task_name",
+            "task_response",
+            "is_task_complete",
+            "workflow_id",
+        ):
+            val = event_data.get(key)
+            if val is not None:
+                metadata[key] = val
+        nested = event_data.get("data")
+        if isinstance(nested, dict):
+            for k, v in nested.items():
+                if v is not None and k not in metadata:
+                    metadata[k] = v
+    except Exception:
+        logger.exception("handle_journey_run_failed: building metadata")
+        metadata = {"event": "journey_run_failed", "message": "Journey run has failed"}
+
+    events.append(_make_sse({"type": "system_generated", "metadata": metadata}))
     _persist_journey_execution_status(event_data, state, context, status="execution_failed")
     # Do NOT set stream_ended; let the outer loop emit [DONE] after handleIHResponse completes
     state["needs_handleIH"] = True
@@ -477,6 +750,58 @@ def handle_content_event(event_data: Dict[str, Any], state: Dict, context: Dict)
         return events, state
 
     content_str = str(content)
+
+    # Extract ConversationTitle from stream content. IH may send:
+    # - Raw JSON: {"metadata":{"fields":[{"name":"ConversationTitle","type":"HIDDEN","value":"..."}]}}
+    # - Fenced: ```json{"metadata":{"fields":[{"name":"ConversationTitle",...}]}}```
+    def _extract_title_from_parsed(parsed: Any) -> str | None:
+        if not isinstance(parsed, dict):
+            return None
+        meta = parsed.get("metadata") or {}
+        fields_list = meta.get("fields") or []
+        if not isinstance(fields_list, list):
+            return None
+        for f in fields_list:
+            if isinstance(f, dict) and f.get("name") == "ConversationTitle":
+                v = f.get("value")
+                if v and isinstance(v, str) and v.strip():
+                    return v.strip()
+        return None
+
+    title_str = None
+    try:
+        parsed = json.loads(content_str.strip())
+        title_str = _extract_title_from_parsed(parsed)
+    except (json.JSONDecodeError, TypeError):
+        for inner in _iter_json_fence_inners(content_str):
+            try:
+                parsed = json.loads(inner.strip())
+                title_str = _extract_title_from_parsed(parsed)
+                if title_str:
+                    break
+            except (json.JSONDecodeError, TypeError):
+                continue
+
+    if title_str:
+        state["journey_title"] = title_str
+        update_chat_title = context.get("update_chat_session_title")
+        if callable(update_chat_title):
+            try:
+                update_chat_title(str(context.get("chat_id")), title_str)
+            except Exception:
+                logger.exception("Failed to update chat session title from stream content")
+        events.append(
+            _make_sse({
+                "type": "system_generated",
+                "metadata": {
+                    "event": "conversation_title",
+                    "title": title_str,
+                    "chat_id": str(context.get("chat_id", "")),
+                },
+            })
+        )
+
+    events.extend(_emit_project_init_if_json_detected(state, content_str))
 
     if state.get("journey_run_completed_flag"):
         _append_chat_response_content(state, content_str)
@@ -928,10 +1253,18 @@ def handle_agent_activity(event_data: Dict[str, Any], state: Dict, context: Dict
         est = event_data.get("eventStatus")
         if est is not None:
             metadata["eventStatus"] = est
+        en = event_data.get("eventName")
+        if isinstance(en, str) and en.strip():
+            metadata["eventName"] = en.strip()
         if isinstance(data, dict):
             for k, v in data.items():
                 if v is not None:
                     metadata[k] = v
+        # IH also sends these at top level after payload merge (flat protocol).
+        for k in ("workflow_id", "timestamp", "status", "total_steps"):
+            v = event_data.get(k)
+            if v is not None:
+                metadata.setdefault(k, v)
     except Exception:
         logger.exception("handle_agent_activity: building metadata")
         metadata = {"event": "agent_activity", "message": "Agent activity"}
@@ -1099,23 +1432,67 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     event_name_str = str(event_name or "")
     event_name_lc = event_name_str.lower()
 
+    work_data: Dict[str, Any] | Any = event_data
+    if isinstance(event_data, dict):
+        work_data = _merge_ih_wrapped_event_payload(event_data)
+        ih_en = str(event_data.get("eventName") or "").strip().lower()
+        ih_estatus = str(event_data.get("eventStatus") or "").strip().lower()
+
+        if ih_en == "journey_lifecycle":
+            if ih_estatus == "journey_run_started":
+                return handle_journey_run_started(work_data, state, context)
+            if ih_estatus == "journey_run_completed":
+                return handle_journey_run_completed(work_data, state, context)
+            if ih_estatus == "journey_run_failed":
+                return handle_journey_run_failed(work_data, state, context)
+
+        # IH ends journey execution with stream_lifecycle (stats + journey_status), not only journey_lifecycle.
+        if ih_en == "stream_lifecycle":
+            if ih_estatus == "started":
+                return [], state
+            if ih_estatus == "failed":
+                return handle_journey_run_failed(work_data, state, context)
+            if ih_estatus == "completed":
+                tm = str(work_data.get("task_name") or "").strip().lower()
+                js = str(work_data.get("journey_status") or "").strip().lower()
+                if tm == "execution" and js == "failed":
+                    return handle_journey_run_failed(work_data, state, context)
+                return handle_journey_run_completed(work_data, state, context)
+
+        if ih_en == "step_lifecycle":
+            step_hint_id = work_data.get("step_id")
+            step_hint_num = work_data.get("step_number")
+            if ih_estatus in ("started", "in_progress"):
+                suffix = "in_progress" if ih_estatus == "in_progress" else "started"
+                canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, suffix)
+                return handle_step_started(work_data, state, context, event_name=canon)
+            if ih_estatus == "completed":
+                canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "completed")
+                return handle_step_completed_visualization(work_data, state, context, event_name=canon)
+            if ih_estatus == "failed":
+                canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "failed")
+                return handle_step_failed(work_data, state, context, event_name=canon)
+
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
         from . import streaming_event_handlers  # local import safe
 
+    if not isinstance(work_data, dict):
+        return [], state
+
     if event_name_str == "project_init_response":
-        return handle_save_project(event_data, state, context)
+        return handle_save_project(work_data, state, context)
 
     if event_name_lc == "agent_activity":
-        return handle_agent_activity(event_data, state, context)
+        return handle_agent_activity(work_data, state, context)
 
     if event_name_str == "journey_run_started":
-        return handle_journey_run_started(event_data, state, context)
+        return handle_journey_run_started(work_data, state, context)
 
     # allow runtime preference to choose source of journey flow_json
     prefer_agentic = False
     try:
-        if isinstance(event_data, dict) and event_data.get("prefer_agentic_metadata"):
+        if work_data.get("prefer_agentic_metadata"):
             prefer_agentic = True
         elif context.get("prefer_agentic_metadata"):
             prefer_agentic = True
@@ -1126,42 +1503,42 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
         # if prefer agentic metadata, skip journey_building_context processing
         if prefer_agentic:
             return [], state
-        return handle_journey_building_context(event_data, state, context)
+        return handle_journey_building_context(work_data, state, context)
 
     if event_name_str == "agentic_metadata":
         # if caller explicitly prefers journey_building_context, skip agentic
-        if context.get("prefer_agentic_metadata") is False and isinstance(event_data, dict) and event_data.get("prefer_agentic_metadata") is False:
+        if context.get("prefer_agentic_metadata") is False and work_data.get("prefer_agentic_metadata") is False:
             return [], state
-        return handle_agentic_metadata(event_data, state, context)
+        return handle_agentic_metadata(work_data, state, context)
 
     if event_name_str == "journey_run_completed":
-        return handle_journey_run_completed(event_data, state, context)
+        return handle_journey_run_completed(work_data, state, context)
 
     if event_name_str == "journey_run_failed":
-        return handle_journey_run_failed(event_data, state, context)
+        return handle_journey_run_failed(work_data, state, context)
     
     if event_name_str == "conversation_title":
-        return handle_conversation_title(event_data, state, context)
+        return handle_conversation_title(work_data, state, context)
     
     if event_name_str == "workflow_step_generation_complete":
-        return handle_workflow_step_generation_complete(event_data, state, context)
+        return handle_workflow_step_generation_complete(work_data, state, context)
     
     if event_name_str == "content":
-        return handle_content_event(event_data, state, context)
+        return handle_content_event(work_data, state, context)
 
-    if _matches_step_lifecycle_event(event_name_str, event_data, lifecycle="started"):
-        return handle_step_started(event_data, state, context, event_name=event_name_str)
+    if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="started"):
+        return handle_step_started(work_data, state, context, event_name=event_name_str)
 
     # Accept flexible completed variants including "Step: X_completed" and
     # payload-driven "<step-id>_completed".
-    if _matches_step_lifecycle_event(event_name_str, event_data, lifecycle="completed"):
-        return handle_step_completed_visualization(event_data, state, context, event_name=event_name_str)
+    if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="completed"):
+        return handle_step_completed_visualization(work_data, state, context, event_name=event_name_str)
 
-    if _matches_step_lifecycle_event(event_name_str, event_data, lifecycle="failed"):
-        return handle_step_failed(event_data, state, context, event_name=event_name_str)
+    if _matches_step_lifecycle_event(event_name_str, work_data, lifecycle="failed"):
+        return handle_step_failed(work_data, state, context, event_name=event_name_str)
 
     # handle raw chat.completion.chunk objects if present
-    if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
+    if work_data.get("object") == "chat.completion.chunk":
         return handle_chat_completion_chunk(event_data, state, context)
 
     # default: no events, return state unchanged
@@ -1195,8 +1572,9 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
 
     content = delta.get("content") if delta else None
     if content:
+        events.extend(_emit_project_init_if_json_detected(state, str(content)))
         _append_journey_run_content(state, content)
-        # Start buffering if <metadata> appears
+        # ProjectInit extraction from XML metadata (ConversationTitle now comes from content stream)
         if "<metadata>" in content:
             state["in_metadata"] = True
             state["metadata_buffer"] = state.get("metadata_buffer", "")
@@ -1204,7 +1582,6 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
         if state.get("in_metadata"):
             state["metadata_buffer"] = state.get("metadata_buffer", "") + (content or "")
 
-        # Stop buffering and extract if </metadata> appears
         if "</metadata>" in content and state.get("in_metadata"):
             state["in_metadata"] = False
             buf = state.get("metadata_buffer", "")
@@ -1218,16 +1595,6 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
                     )
                 }
                 fields_ci = {str(k).strip().lower(): v for k, v in fields.items()}
-
-                journey_title = fields.get("ConversationTitle") or fields_ci.get("conversationtitle")
-                if journey_title:
-                    state["journey_title"] = journey_title
-                    update_chat_title = context.get("update_chat_session_title")
-                    if callable(update_chat_title):
-                        try:
-                            update_chat_title(str(context.get("chat_id")), journey_title)
-                        except Exception:
-                            logger.exception("Failed to update chat session title from metadata")
 
                 project_init_val = fields.get("ProjectInit") or fields_ci.get("projectinit")
                 if (

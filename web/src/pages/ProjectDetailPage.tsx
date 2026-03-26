@@ -1,0 +1,1646 @@
+import {
+  Dropdown,
+  EllipseLoader,
+  Toast,
+  Typography,
+  type DropdownOption,
+} from '@reinvention-ai/canvas-core';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useNavigate, useParams } from 'react-router-dom';
+
+import type {
+  GetProjectResponse,
+  GetProjectTeamMember,
+  ProjectChatSessionInfo,
+  ProjectIndustryOption,
+} from '../api/session-api';
+import {
+  useGetProject,
+  useGetProjectClients,
+  useGetProjectIndustries,
+  useListFavorites,
+  useSetFavorite,
+  useUpdateProject,
+} from '../api/session-api';
+import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
+import type { TeamMember } from '../components/TeamMembersManager';
+import BookmarkCheckIcon from '../icons/bookmark-check.svg';
+import BookmarkIcon from '../icons/bookmark.svg';
+import ChevronDownIcon from '../icons/chevron-down.svg';
+import CopyIcon from '../icons/copy.svg';
+import DotsVerticalIcon from '../icons/dots-vertical.svg';
+import EditIcon from '../icons/edit-icon.svg';
+import FolderOpenIcon from '../icons/folder-green.svg';
+import { ROUTE_PATHS } from '../router/routes';
+import { validateFiles } from '../utils/validation';
+
+interface AddContextFormData {
+  title: string;
+  description: string;
+  attachment: File | null;
+}
+
+/** Shared input border style: thin light-grey border, rounded corners, matches reference design */
+const INPUT_STYLE =
+  'w-full rounded-md border border-[#e1e6ea] bg-white px-3 py-2 text-[15px] text-[#1b203c] placeholder:text-[#9ca3af] focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary';
+const INPUT_READONLY_STYLE =
+  'w-full rounded-md border border-[#e1e6ea] bg-[#f3f4f6] px-3 py-2 text-[15px] text-[#ABB2B3]';
+
+/** Minimum time the update overlay stays visible so the spinner is not a flash. */
+const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
+interface ContextItem {
+  id: string;
+  title: string;
+  date: string;
+  description: string;
+  attachment: string | null;
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${Math.round((bytes / (1024 * 1024)) * 10) / 10}MB`;
+  }
+  if (bytes >= 1024) {
+    return `${Math.round(bytes / 1024)}KB`;
+  }
+  return `${bytes}B`;
+}
+
+function attachmentsToContextItems(
+  attachments: Array<Record<string, unknown> | string> | undefined
+): ContextItem[] {
+  if (!attachments || attachments.length === 0) return [];
+
+  return attachments.map((att, index) => {
+    if (typeof att === 'string') {
+      return {
+        id: `context-att-${index}-${att}`,
+        title: att,
+        date: '—',
+        description: '',
+        attachment: att,
+      };
+    }
+    const name = (att.filename ?? att.name ?? att.file_name ?? 'Document') as string;
+    const size = att.size != null ? formatFileSize(Number(att.size)) : '—';
+    const attachmentLabel = `${name} (${size})`;
+    const uploadedAt = att.uploaded_at ?? att.last_modified;
+    const dateStr =
+      typeof uploadedAt === 'string'
+        ? (() => {
+          try {
+            const d = new Date(uploadedAt);
+            return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
+          } catch {
+            return '—';
+          }
+        })()
+        : '—';
+    const dot = name.lastIndexOf('.');
+    const title = dot > 0 ? name.slice(0, dot) : name;
+
+    return {
+      id: `context-att-${index}-${(att.object_path ?? name) as string}`,
+      title,
+      date: dateStr,
+      description: '',
+      attachment: attachmentLabel,
+    };
+  });
+}
+
+function normalizeProjectContextList(
+  context: GetProjectResponse['context']
+): Record<string, unknown>[] {
+  if (context == null) return [];
+  const arr: unknown[] = Array.isArray(context) ? context : [context];
+  const out: Record<string, unknown>[] = [];
+  for (const c of arr) {
+    if (c != null && typeof c === 'object' && !Array.isArray(c)) {
+      out.push(c as Record<string, unknown>);
+    }
+  }
+  return out;
+}
+
+function formatContextEntityDate(value: unknown): string {
+  if (typeof value !== 'string') return '—';
+  try {
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return '—';
+    return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
+  } catch {
+    return '—';
+  }
+}
+
+function attachmentEntryToDisplayLabel(entry: unknown): string {
+  if (typeof entry === 'string') return entry.trim() || 'Attachment';
+  if (!entry || typeof entry !== 'object') return 'Attachment';
+  const o = entry as Record<string, unknown>;
+  const filename = o.filename ?? o.name ?? o.file_name;
+  if (typeof filename === 'string' && filename) {
+    const size = o.size != null ? formatFileSize(Number(o.size)) : null;
+    return size ? `${filename} (${size})` : filename;
+  }
+  const path = o.minio_path ?? o.object_path;
+  if (typeof path === 'string' && path) {
+    const base = path.split('/').pop() ?? path;
+    return base || 'Attachment';
+  }
+  if (typeof o.document_id === 'string' && o.document_id) return o.document_id;
+  return 'Attachment';
+}
+
+/**
+ * Map API `context` (project context entities or UI payload shape) to overview tiles.
+ */
+function projectContextToContextItems(api: GetProjectResponse): ContextItem[] {
+  const list = normalizeProjectContextList(api.context);
+  return list.map((c, index) => {
+    const titleRaw =
+      (c.context_title ?? c.title ?? c.name ?? c.contextTitle) as string | undefined;
+    const descRaw =
+      (c.context_description ?? c.description ?? c.desc ?? c.contextDescription) as
+      | string
+      | undefined;
+    const updated = c.updated_at ?? c.updatedAt ?? c.created_at ?? c.createdAt;
+    const dateStr = formatContextEntityDate(updated);
+    const rawAtts = c.attachments;
+    let attachment: string | null = null;
+    if (Array.isArray(rawAtts) && rawAtts.length > 0) {
+      attachment = rawAtts.map(attachmentEntryToDisplayLabel).filter(Boolean).join(', ');
+    }
+    const idBase = c.context_id ?? c.contextId ?? c.id ?? index;
+    return {
+      id: `context-entity-${String(idBase)}`,
+      title: (titleRaw ?? '').trim() || `Context ${index + 1}`,
+      date: dateStr,
+      description: (descRaw ?? '').trim(),
+      attachment: attachment || null,
+    };
+  });
+}
+
+/** Overview: prefer structured `context` from GET project; fall back to flat `attachments`. */
+function contextItemsFromProject(api: GetProjectResponse): ContextItem[] {
+  const fromContext = projectContextToContextItems(api);
+  if (fromContext.length > 0) return fromContext;
+  return attachmentsToContextItems(api.attachments);
+}
+
+const PROJECT_TYPE_OPTIONS: DropdownOption[] = [
+  { id: 'workflow-generation', label: 'Workflow Generation', value: 'Workflow Generation' },
+  { id: 'process-automation', label: 'Process Automation', value: 'Process Automation' },
+  { id: 'data-migration', label: 'Data Migration', value: 'Data Migration' },
+  {
+    id: 'application-rationalization',
+    label: 'Application Rationalization',
+    value: 'Application Rationalization',
+  },
+  { id: 'cloud-migration', label: 'Cloud Migration', value: 'Cloud Migration' },
+  { id: 'other', label: 'Other', value: 'Other' },
+];
+
+function ChevronIcon({ open }: { open: boolean }) {
+  return (
+    <img
+      src={ChevronDownIcon}
+      alt=""
+      className={`w-4 h-4 transition-transform ${open ? 'rotate-180' : ''}`}
+    />
+  );
+}
+
+interface AddContextDocumentInputProps {
+  file: File | null;
+  onFileChange: (file: File | null) => void;
+}
+
+function AddContextDocumentInput({ file, onFileChange }: AddContextDocumentInputProps) {
+  const [isDragOver, setIsDragOver] = useState(false);
+  const [error, setError] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const handleSelect = useCallback(
+    (files: File[]) => {
+      if (files.length === 0) return;
+      const validation = validateFiles([], [files[0]]);
+      if (!validation.valid) {
+        setError(validation.errors.join(' '));
+        return;
+      }
+      setError('');
+      onFileChange(files[0]);
+    },
+    [onFileChange]
+  );
+
+  const handleDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragOver(false);
+      const items = e.dataTransfer?.files;
+      if (items?.length) handleSelect(Array.from(items));
+    },
+    [handleSelect]
+  );
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".pdf,.ppt,.pptx,.xls,.xlsx"
+        className="hidden"
+        onChange={(e) => {
+          const list = e.target.files ? Array.from(e.target.files) : [];
+          if (list.length) handleSelect(list);
+          e.target.value = '';
+        }}
+      />
+      {file ? (
+        <div className="flex items-center justify-between gap-4 rounded-lg border border-[#e5e7eb] bg-white px-4 py-3">
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[14px] font-medium text-[#1b203c]">{file.name}</p>
+            <p className="mt-0.5 text-[12px] text-[#6a7282]">{formatFileSize(file.size)}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onFileChange(null)}
+            className="flex size-8 items-center justify-center rounded text-[#75787a] hover:bg-[#f3f4f6] hover:text-[#dc2626]"
+            aria-label="Remove document"
+          >
+            ×
+          </button>
+        </div>
+      ) : (
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => inputRef.current?.click()}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' || e.key === ' ') {
+              e.preventDefault();
+              inputRef.current?.click();
+            }
+          }}
+          onDrop={handleDrop}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.dataTransfer.types.includes('Files')) {
+              e.dataTransfer.dropEffect = 'copy';
+              setIsDragOver(true);
+            }
+          }}
+          onDragLeave={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setIsDragOver(false);
+          }}
+          className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm cursor-pointer transition-colors ${isDragOver ? 'border-primary bg-primary/5' : 'border-[#e1e6ea] bg-white'
+            }`}
+          aria-label="Drag and drop document or click to browse"
+        >
+          Drag and Drop / Browse
+        </div>
+      )}
+      {error && <p className="text-[12px] text-[#dc2626] mt-1">{error}</p>}
+    </>
+  );
+}
+
+function formatDate(dateStr: string | null | undefined): string {
+  if (!dateStr) return '';
+  try {
+    const d = new Date(dateStr);
+    return d.toLocaleDateString('en-US', { month: 'short', year: 'numeric' });
+  } catch {
+    return '';
+  }
+}
+
+function getInitials(firstName: string, lastName: string): string {
+  const first = firstName?.charAt(0)?.toUpperCase() || '';
+  const last = lastName?.charAt(0)?.toUpperCase() || '';
+  return first + last;
+}
+
+const LEGACY_ROLE_MAP: Record<string, TeamMember['role']> = {
+  Owner: 'Sub Journey Owner',
+  Editor: 'Step Executor',
+  Contributor: 'Step Owner',
+  Viewer: 'Reviewer',
+};
+
+function apiTeamMembersToTeamMemberFormat(
+  members: GetProjectTeamMember[] | undefined
+): TeamMember[] {
+  if (!members || members.length === 0) return [];
+  const validRoles = new Set<TeamMember['role']>([
+    'Sub Journey Owner',
+    'Journey Orchestrator',
+    'Step Owner',
+    'Step Executor',
+    'Reviewer',
+  ]);
+  return members.map((m) => {
+    const firstName = m.first_name ?? '';
+    const lastName = m.last_name ?? '';
+    const name = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
+    const rawRole = m.role?.trim();
+    const role =
+      (validRoles.has(rawRole as TeamMember['role'])
+        ? (rawRole as TeamMember['role'])
+        : LEGACY_ROLE_MAP[rawRole ?? '']) ?? undefined;
+    const memberId = (m.id ?? m.user_id ?? '').trim();
+    return {
+      id: memberId,
+      first_name: firstName,
+      last_name: lastName,
+      name,
+      email: undefined,
+      role,
+    };
+  });
+}
+
+function apiProjectToDisplay(api: GetProjectResponse) {
+  const teamMembers =
+    api.team_members?.map((m) => ({
+      id: m.id ?? m.user_id ?? '',
+      initials: getInitials(m.first_name ?? '', m.last_name ?? ''),
+      name: [m.first_name, m.last_name].filter(Boolean).join(' ') || 'Unknown',
+    })) ?? [];
+  const createdFormatted = api.created_at
+    ? new Date(api.created_at).toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    })
+    : '';
+  return {
+    id: api.project_id,
+    title: api.project_name ?? '',
+    description: api.description ?? '',
+    associatedEntity: api.client ?? '',
+    date: formatDate(api.project_end_date ?? api.created_at),
+    createdFormatted,
+    teamMembers,
+    industry: api.industry?.[0] ?? 'Healthcare',
+    projectStartDate: api.project_start_date,
+    projectEndDate: api.project_end_date,
+  };
+}
+
+interface GeneralEditForm {
+  title: string;
+  projectType: string;
+  industry: string;
+  description: string;
+  associatedEntity: string;
+  projectStartDate: string;
+  projectEndDate: string;
+}
+
+export default function ProjectDetailPage() {
+  const { projectId } = useParams<{ projectId: string }>();
+  const navigate = useNavigate();
+  const getProject = useGetProject();
+  const updateProject = useUpdateProject();
+  const getProjectClients = useGetProjectClients();
+  const getProjectIndustries = useGetProjectIndustries();
+  const listFavorites = useListFavorites();
+  const setFavorite = useSetFavorite();
+
+  const [project, setProject] = useState<ReturnType<typeof apiProjectToDisplay> | null>(null);
+  const [chatSessions, setChatSessions] = useState<ProjectChatSessionInfo[]>([]);
+  const [clientOptions, setClientOptions] = useState<{ client_id: number; client_name: string }[]>(
+    []
+  );
+  const [_industryOptions, setIndustryOptions] = useState<ProjectIndustryOption[]>([]);
+  const [contextItems, setContextItems] = useState<ContextItem[]>([]);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
+  const [isAddContextModalOpen, setIsAddContextModalOpen] = useState(false);
+  const [addContextForm, setAddContextForm] = useState<AddContextFormData>({
+    title: '',
+    description: '',
+    attachment: null,
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isProjectFavorite, setIsProjectFavorite] = useState(false);
+  const [favoriteToast, setFavoriteToast] = useState<{
+    title: string;
+    variant: 'success' | 'error';
+  } | null>(null);
+
+  const [activeTab, setActiveTab] = useState<'overview' | 'chat-sessions'>('overview');
+  const [isGeneralEditing, setIsGeneralEditing] = useState(false);
+  const [editForm, setEditForm] = useState<GeneralEditForm>({
+    title: '',
+    projectType: 'Workflow Generation',
+    industry: 'Healthcare',
+    description: '',
+    associatedEntity: '',
+    projectStartDate: '',
+    projectEndDate: '',
+  });
+  const [expandedSections, setExpandedSections] = useState<Record<string, boolean>>({
+    general: true,
+    context: true,
+    'team-members': true,
+    policies: true,
+    'activity-log': true,
+  });
+  const [contextToggles, setContextToggles] = useState<Record<string, boolean>>({
+    'project-description': false,
+    'project-overview': false,
+    'compliance-guidelines': false,
+  });
+  const [editingContextId, setEditingContextId] = useState<string | null>(null);
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const contextTilesRef = useRef<HTMLDivElement>(null);
+
+  const closeMenu = useCallback(() => setIsMenuOpen(false), []);
+
+  const closeAddContextModal = useCallback(() => {
+    setIsAddContextModalOpen(false);
+    setEditingContextId(null);
+    setAddContextForm({ title: '', description: '', attachment: null });
+  }, []);
+
+  /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
+  const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
+    setProject(apiProjectToDisplay(api));
+    setChatSessions(api.chat_sessions ?? []);
+    const items = contextItemsFromProject(api);
+    setContextItems(items);
+    setTeamMembers(apiTeamMembersToTeamMemberFormat(api.team_members));
+    setContextToggles((prev) => {
+      const next = { ...prev };
+      items.forEach((item) => {
+        if (!(item.id in next)) next[item.id] = false;
+      });
+      return next;
+    });
+  }, []);
+
+  const handleEditContext = useCallback((item: ContextItem) => {
+    setAddContextForm({
+      title: item.title,
+      description: item.description,
+      attachment: null,
+    });
+    setEditingContextId(item.id);
+    setIsAddContextModalOpen(true);
+  }, []);
+
+  const handleCopyContext = useCallback((item: ContextItem) => {
+    const newItem: ContextItem = {
+      ...item,
+      id: `context-copy-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+    };
+    setContextItems((prev) => {
+      const idx = prev.findIndex((c) => c.id === item.id);
+      const insertIdx = idx >= 0 ? idx + 1 : prev.length;
+      return [...prev.slice(0, insertIdx), newItem, ...prev.slice(insertIdx)];
+    });
+    setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
+  }, []);
+
+  useEffect(() => {
+    if (!isMenuOpen) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeMenu();
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isMenuOpen, closeMenu]);
+
+  useEffect(() => {
+    if (!isAddContextModalOpen) return;
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeAddContextModal();
+    };
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [isAddContextModalOpen, closeAddContextModal]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    let isCancelled = false;
+    setLoading(true);
+    setError(null);
+    setIsProjectFavorite(false);
+    Promise.all([getProject(projectId), listFavorites('project')])
+      .then(([api, projectFavoriteItems]) => {
+        if (isCancelled) return;
+        const favoriteProjectIds = new Set(
+          projectFavoriteItems
+            .filter(
+              (item) => item.entity_type === 'project' && item.is_favorite && item.project_id
+            )
+            .map((item) => item.project_id as string)
+        );
+        setIsProjectFavorite(favoriteProjectIds.has(projectId));
+        applyProjectApiToDetailState(api);
+      })
+      .catch((e) => {
+        if (!isCancelled) setError(e instanceof Error ? e.message : String(e));
+      })
+      .finally(() => {
+        if (!isCancelled) setLoading(false);
+      });
+    return () => {
+      isCancelled = true;
+    };
+    // Intentionally only refetch when projectId changes (avoid re-running on getProject identity changes).
+  }, [projectId, applyProjectApiToDetailState, getProject, listFavorites]);
+
+  useEffect(() => {
+    getProjectClients()
+      .then((clients) => setClientOptions(clients))
+      .catch((err) => console.warn('[ProjectDetailPage] Failed to fetch clients', err));
+  }, [getProjectClients]);
+
+  useEffect(() => {
+    getProjectIndustries()
+      .then((industries) => setIndustryOptions(industries))
+      .catch((err) => console.warn('[ProjectDetailPage] Failed to fetch industries', err));
+  }, [getProjectIndustries]);
+
+  const handleAddContext = useCallback(() => {
+    const title = addContextForm.title || 'New Context';
+    const description = addContextForm.description || 'Context added';
+    const attachmentFromFile = addContextForm.attachment
+      ? `${addContextForm.attachment.name} (${formatFileSize(addContextForm.attachment.size)})`
+      : null;
+    const now = new Date();
+    const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
+
+    if (editingContextId) {
+      const existingItem = contextItems.find((c) => c.id === editingContextId);
+      const attachment = attachmentFromFile ?? existingItem?.attachment ?? null;
+      setContextItems((prev) =>
+        prev.map((c) =>
+          c.id === editingContextId ? { ...c, title, description, date: dateStr, attachment } : c
+        )
+      );
+    } else {
+      const newItem: ContextItem = {
+        id: `context-${Date.now()}`,
+        title,
+        date: dateStr,
+        description,
+        attachment: attachmentFromFile,
+      };
+      setContextItems((prev) => [...prev, newItem]);
+      setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
+    }
+
+    setAddContextForm({ title: '', description: '', attachment: null });
+    setEditingContextId(null);
+    setIsAddContextModalOpen(false);
+  }, [addContextForm, editingContextId, contextItems]);
+
+  const clientDropdownOptions: DropdownOption[] = useMemo(
+    () =>
+      clientOptions.map((c) => ({
+        id: String(c.client_id),
+        label: c.client_name,
+        value: c.client_name,
+      })),
+    [clientOptions]
+  );
+
+  const toggleSection = (key: string) => {
+    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleEditClick = useCallback(() => {
+    if (!project) return;
+    setEditForm({
+      title: project.title,
+      projectType: 'Workflow Generation',
+      industry: project.industry ?? 'Healthcare',
+      description: project.description ?? '',
+      associatedEntity: project.associatedEntity ?? '',
+      projectStartDate: project.projectStartDate
+        ? new Date(project.projectStartDate).toISOString().slice(0, 10)
+        : '',
+      projectEndDate: project.projectEndDate
+        ? new Date(project.projectEndDate).toISOString().slice(0, 10)
+        : '',
+    });
+    setActiveTab('overview');
+    setExpandedSections((prev) => ({
+      ...prev,
+      general: true,
+      context: true,
+      'team-members': true,
+    }));
+    setIsGeneralEditing(true);
+    closeMenu();
+  }, [project, closeMenu]);
+
+  const handleSaveEdits = useCallback(async () => {
+    if (!projectId || !project || isSaving) return;
+    setIsSaving(true);
+    setSaveError(null);
+    const saveStartedAt = Date.now();
+    try {
+      const startDate = editForm.projectStartDate
+        ? new Date(editForm.projectStartDate).toISOString().slice(0, 10)
+        : null;
+      const endDate = editForm.projectEndDate
+        ? new Date(editForm.projectEndDate).toISOString().slice(0, 10)
+        : null;
+      const payload = {
+        project_name: editForm.title.trim() || undefined,
+        description: editForm.description.trim() || null,
+        client: editForm.associatedEntity.trim() || null,
+        industry: editForm.industry ? [editForm.industry] : null,
+        project_start_date: startDate,
+        project_end_date: endDate,
+        team_members: teamMembers.map((m) => ({
+          id: (m.id ?? '').trim(),
+          first_name: m.first_name ?? '',
+          last_name: m.last_name ?? '',
+          role: m.role ?? '',
+        })),
+      };
+      await updateProject(projectId, payload);
+      const fresh = await getProject(projectId);
+      applyProjectApiToDetailState(fresh);
+      setIsGeneralEditing(false);
+      window.dispatchEvent(
+        new CustomEvent('project-saved', {
+          detail: { projectId, message: 'Project saved successfully.' },
+        })
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to save project';
+      setSaveError(message);
+      console.error('[ProjectDetailPage] Failed to save:', err);
+    } finally {
+      const elapsed = Date.now() - saveStartedAt;
+      const remaining = Math.max(0, MIN_PROJECT_UPDATE_LOADING_MS - elapsed);
+      if (remaining > 0) {
+        await new Promise((resolve) => setTimeout(resolve, remaining));
+      }
+      setIsSaving(false);
+    }
+  }, [
+    projectId,
+    project,
+    editForm,
+    teamMembers,
+    updateProject,
+    getProject,
+    applyProjectApiToDetailState,
+    isSaving,
+  ]);
+
+  const handleCancelEdits = useCallback(() => {
+    if (!project) return;
+    setSaveError(null);
+    setEditForm({
+      title: project.title,
+      projectType: 'Workflow Generation',
+      industry: project.industry ?? 'Healthcare',
+      description: project.description ?? '',
+      associatedEntity: project.associatedEntity ?? '',
+      projectStartDate: project.projectStartDate
+        ? new Date(project.projectStartDate).toISOString().slice(0, 10)
+        : '',
+      projectEndDate: project.projectEndDate
+        ? new Date(project.projectEndDate).toISOString().slice(0, 10)
+        : '',
+    });
+    setIsGeneralEditing(false);
+  }, [project]);
+
+  const handleBack = () => {
+    navigate(`${ROUTE_PATHS.HOME}/projects`);
+  };
+
+  const handleProjectFavoriteToggle = useCallback(async () => {
+    if (!projectId) return;
+    const nextIsFavorite = !isProjectFavorite;
+    const name = project?.title?.trim() || 'Project';
+    setIsProjectFavorite(nextIsFavorite);
+    try {
+      await setFavorite({
+        entity_type: 'project',
+        project_id: projectId,
+        flag: nextIsFavorite,
+      });
+      setFavoriteToast({
+        title: nextIsFavorite
+          ? `Project: ${name} added to favorites.`
+          : `Project: ${name} removed from favorites.`,
+        variant: 'success',
+      });
+      window.dispatchEvent(new CustomEvent('favorites-updated'));
+    } catch (err) {
+      console.error('Failed to update favorite:', err);
+      setIsProjectFavorite(!nextIsFavorite);
+      setFavoriteToast({
+        title: 'Could not update favorites. Try again.',
+        variant: 'error',
+      });
+    }
+  }, [projectId, project, isProjectFavorite, setFavorite]);
+
+  if (!projectId) {
+    navigate(`${ROUTE_PATHS.HOME}/projects`);
+    return null;
+  }
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12">
+        <p className="text-text-secondary">Loading project...</p>
+      </div>
+    );
+  }
+
+  if (error || !project) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12">
+        <p className="text-text-secondary mb-4">{error ?? 'Project not found'}</p>
+        <button type="button" onClick={handleBack} className="text-primary hover:underline">
+          Back to All Projects
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <>
+      <div
+        className={`flex min-h-0 flex-col items-start pt-4 px-5 w-full ${isGeneralEditing ? 'pb-24' : 'pb-8'}`}
+      >
+        {/* Back link */}
+        <button
+          type="button"
+          onClick={handleBack}
+          className="flex items-center gap-1.5 text-[13px] text-[#1b203c] hover:text-primary mb-5"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 14 14"
+            fill="none"
+            className="text-primary shrink-0"
+          >
+            <path
+              d="M8.75 3.5L5.25 7L8.75 10.5"
+              stroke="currentColor"
+              strokeWidth="1.17"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+          All Projects
+        </button>
+
+        {/* Card: px-6 py-6 (project header) */}
+        <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full overflow-hidden px-6 py-6">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex items-start gap-4 min-w-0">
+              <div className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-[rgba(89,192,183,0.1)]">
+                <img src={FolderOpenIcon} className="w-5 h-5" alt="" />
+              </div>
+              <div className="min-w-0">
+                <h2 className="text-[18px] font-semibold text-[#1a1c1e] leading-7">
+                  {project.title}
+                </h2>
+                <p className="text-[14px] text-[#75787a] mt-0.5">{project.associatedEntity}</p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
+                aria-label={
+                  isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'
+                }
+                onClick={() => {
+                  void handleProjectFavoriteToggle();
+                }}
+              >
+                <img
+                  src={isProjectFavorite ? BookmarkCheckIcon : BookmarkIcon}
+                  className="w-5 h-5"
+                  alt={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                />
+              </button>
+              <button
+                ref={menuButtonRef}
+                type="button"
+                className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
+                aria-label="More options"
+                aria-expanded={isMenuOpen}
+                aria-haspopup="menu"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIsMenuOpen((prev) => !prev);
+                }}
+              >
+                <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
+              </button>
+            </div>
+          </div>
+          {isMenuOpen &&
+            menuButtonRef.current &&
+            createPortal(
+              <>
+                <div
+                  role="presentation"
+                  className="fixed inset-0 z-[998]"
+                  aria-hidden
+                  onClick={closeMenu}
+                />
+                <div
+                  role="menu"
+                  className="fixed z-[999] min-w-[140px] rounded-xl border border-[#e1e6ea] bg-white py-2 shadow-lg"
+                  style={{
+                    left: menuButtonRef.current.getBoundingClientRect().right - 140,
+                    top: menuButtonRef.current.getBoundingClientRect().bottom + 4,
+                  }}
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleEditClick();
+                    }}
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      closeMenu();
+                      // TODO: Delete action
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+              </>,
+              document.body
+            )}
+          <p className="text-[14px] text-[#75787a] leading-[22px] mt-4">{project.description}</p>
+          <div className="flex items-center gap-2 mt-4 text-[14px] text-[#75787a]">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className="shrink-0">
+              <path
+                d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
+                stroke="#75787A"
+                strokeWidth="1.17"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span className="font-medium text-[#1b203c]">Created on</span>
+            <span>{project.createdFormatted || project.date}</span>
+          </div>
+        </div>
+
+        {/* Transparent gap - shows gradient background */}
+        <div className="h-4 shrink-0" aria-hidden />
+
+        {/* Card: Tabs */}
+        <div className=" w-full overflow-hidden">
+          <div className="px-6">
+            <div className="flex gap-8">
+              <button
+                type="button"
+                onClick={() => setActiveTab('overview')}
+                className={`pb-3 pt-4 text-[14px] transition-colors ${activeTab === 'overview'
+                  ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
+                  : 'text-[#75787a] font-normal hover:text-[#1b203c]'
+                  }`}
+              >
+                Overview
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('chat-sessions')}
+                className={`pb-3 pt-4 text-[14px] transition-colors ${activeTab === 'chat-sessions'
+                  ? 'text-[#1b203c] font-medium border-b-2 border-primary -mb-px'
+                  : 'text-[#75787a] font-normal hover:text-[#1b203c]'
+                  }`}
+              >
+                Chat Sessions
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Transparent gap - shows gradient background */}
+        <div className="h-4 shrink-0" aria-hidden />
+
+        {/* Tab-specific content */}
+        {activeTab === 'chat-sessions' ? (
+          <div className="bg-white rounded-2xl border border-[#e1e6ea] w-full overflow-hidden mb-5">
+            <ChatSessionsList
+              projectId={project.id}
+              chatSessions={chatSessions}
+              isProjectFavorite={isProjectFavorite}
+              onProjectFavoriteToggle={handleProjectFavoriteToggle}
+            />
+          </div>
+        ) : (
+          (() => {
+            const overviewSections = [
+              'general',
+              'context',
+              'team-members',
+              'policies',
+              'activity-log',
+            ] as const;
+            return overviewSections.map((section, idx) => {
+              const label =
+                section === 'general'
+                  ? 'General'
+                  : section === 'team-members'
+                    ? 'Team members'
+                    : section === 'activity-log'
+                      ? 'Activity log'
+                      : section === 'context'
+                        ? isAddContextModalOpen
+                          ? 'Add New Context'
+                          : 'Context'
+                        : 'Policies';
+              const isOpen = expandedSections[section] ?? true;
+
+              return (
+                <Fragment key={section}>
+                  {idx > 0 && <div className="h-4 shrink-0" aria-hidden />}
+                  <div
+                    className={`bg-white rounded-2xl border border-[#e1e6ea] w-full px-4 ${section === 'team-members' && isOpen
+                      ? 'relative z-20 overflow-visible'
+                      : 'overflow-hidden'
+                      } ${idx === overviewSections.length - 1 ? 'mb-5' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => toggleSection(section)}
+                      className="w-full flex items-center justify-between py-4 hover:bg-bg-muted/50 transition-colors"
+                    >
+                      <span className="text-[15px] font-medium text-[#1b203c]">{label}</span>
+                      <ChevronIcon open={isOpen} />
+                    </button>
+                    {isOpen && (
+                      <div className="pb-5 pt-0">
+                        {section === 'general' && (
+                          <div className="py-4">
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                              <div>
+                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                  Project Name
+                                </label>
+                                {isGeneralEditing ? (
+                                  <input
+                                    type="text"
+                                    value={editForm.title}
+                                    onChange={(e) =>
+                                      setEditForm((prev) => ({ ...prev, title: e.target.value }))
+                                    }
+                                    placeholder="Enter Project Name"
+                                    className={INPUT_STYLE}
+                                  />
+                                ) : (
+                                  <p className="text-[15px] text-[#1b203c]">{project.title}</p>
+                                )}
+                              </div>
+                              <div>
+                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                  Project Type
+                                </label>
+                                {isGeneralEditing ? (
+                                  <Dropdown
+                                    options={PROJECT_TYPE_OPTIONS}
+                                    value={editForm.projectType}
+                                    onChange={(value) =>
+                                      setEditForm((prev) => ({ ...prev, projectType: value }))
+                                    }
+                                    placeholder="Select project type"
+                                    className="w-full"
+                                  />
+                                ) : (
+                                  <p className="text-[15px] text-[#1b203c]">Workflow Generation</p>
+                                )}
+                              </div>
+                              <div>
+                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                  Industry
+                                </label>
+                                {isGeneralEditing ? (
+                                  <div className={INPUT_READONLY_STYLE}>
+                                    {project.industry ?? 'Healthcare'}
+                                  </div>
+                                ) : (
+                                  <p className="text-[15px] text-[#1b203c]">
+                                    {project.industry ?? 'Healthcare'}
+                                  </p>
+                                )}
+                              </div>
+                              <div className="md:col-span-3">
+                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                  Description
+                                </label>
+                                {isGeneralEditing ? (
+                                  <textarea
+                                    value={editForm.description}
+                                    onChange={(e) =>
+                                      setEditForm((prev) => ({
+                                        ...prev,
+                                        description: e.target.value,
+                                      }))
+                                    }
+                                    placeholder="Add short description about the project"
+                                    className={`${INPUT_STYLE} h-[69px] min-h-[69px] resize-none`}
+                                  />
+                                ) : (
+                                  <p className="text-[15px] text-[#1b203c] leading-6">
+                                    {project.description}
+                                  </p>
+                                )}
+                              </div>
+                              <div>
+                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                  Client
+                                </label>
+                                {isGeneralEditing ? (
+                                  <Dropdown
+                                    options={clientDropdownOptions}
+                                    value={editForm.associatedEntity}
+                                    onChange={(value) =>
+                                      setEditForm((prev) => ({
+                                        ...prev,
+                                        associatedEntity: value,
+                                      }))
+                                    }
+                                    placeholder="Select client"
+                                    className="w-full"
+                                  />
+                                ) : (
+                                  <p className="text-[15px] text-[#1b203c]">
+                                    {project.associatedEntity}
+                                  </p>
+                                )}
+                              </div>
+                              <div>
+                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                  Start date
+                                </label>
+                                {isGeneralEditing ? (
+                                  <input
+                                    type="date"
+                                    value={editForm.projectStartDate}
+                                    onChange={(e) =>
+                                      setEditForm((prev) => ({
+                                        ...prev,
+                                        projectStartDate: e.target.value,
+                                      }))
+                                    }
+                                    className={INPUT_STYLE}
+                                  />
+                                ) : (
+                                  <p className="text-[15px] text-[#1b203c]">
+                                    {project.projectStartDate
+                                      ? new Date(project.projectStartDate).toLocaleDateString(
+                                        'en-US'
+                                      )
+                                      : '—'}
+                                  </p>
+                                )}
+                              </div>
+                              <div>
+                                <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                  End date
+                                </label>
+                                {isGeneralEditing ? (
+                                  <input
+                                    type="date"
+                                    value={editForm.projectEndDate}
+                                    onChange={(e) =>
+                                      setEditForm((prev) => ({
+                                        ...prev,
+                                        projectEndDate: e.target.value,
+                                      }))
+                                    }
+                                    className={INPUT_STYLE}
+                                  />
+                                ) : (
+                                  <p className="text-[15px] text-[#1b203c]">
+                                    {project.projectEndDate
+                                      ? new Date(project.projectEndDate).toLocaleDateString('en-US')
+                                      : '—'}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        )}
+                        {section === 'context' && (
+                          <div className="py-4">
+                            {isAddContextModalOpen ? (
+                              <div className="w-full rounded-lg border border-[#ABB2B3] bg-white p-4">
+                                <div className="flex flex-col gap-6 w-full">
+                                  <div className="flex flex-col w-full">
+                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                      Context Name
+                                    </label>
+                                    <input
+                                      type="text"
+                                      value={addContextForm.title}
+                                      onChange={(e) =>
+                                        setAddContextForm((prev) => ({
+                                          ...prev,
+                                          title: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="Enter context name"
+                                      className={INPUT_STYLE}
+                                    />
+                                  </div>
+                                  <div className="flex flex-col w-full">
+                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                      Description
+                                    </label>
+                                    <textarea
+                                      value={addContextForm.description}
+                                      onChange={(e) =>
+                                        setAddContextForm((prev) => ({
+                                          ...prev,
+                                          description: e.target.value,
+                                        }))
+                                      }
+                                      placeholder="Enter description"
+                                      className={`${INPUT_STYLE} h-[69px] min-h-[69px] resize-none`}
+                                    />
+                                  </div>
+                                  <div className="flex flex-col w-full">
+                                    <label className="block text-[12px] font-medium text-[#75787a] mb-1">
+                                      Document
+                                    </label>
+                                    <AddContextDocumentInput
+                                      file={addContextForm.attachment}
+                                      onFileChange={(file) =>
+                                        setAddContextForm((prev) => ({ ...prev, attachment: file }))
+                                      }
+                                    />
+                                  </div>
+                                </div>
+                                <div className="flex justify-end gap-2 mt-4">
+                                  <button
+                                    type="button"
+                                    onClick={closeAddContextModal}
+                                    className="rounded-md border border-[#e1e6ea] px-4 py-2 text-[14px] font-medium text-[#1b203c] hover:bg-bg-muted"
+                                  >
+                                    Cancel
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={handleAddContext}
+                                    className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90"
+                                  >
+                                    {editingContextId ? 'Submit' : 'Add'}
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <>
+                                {isGeneralEditing && (
+                                  <div className="flex items-center justify-between mb-4">
+                                    <span className="text-[15px] font-medium text-[#1b203c]">
+                                      Context ({contextItems.length})
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => setIsAddContextModalOpen(true)}
+                                      className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 transition-opacity flex items-center gap-1.5"
+                                    >
+                                      <span>+</span>
+                                      Add Context
+                                    </button>
+                                  </div>
+                                )}
+                                <div ref={contextTilesRef} className="space-y-3">
+                                  {contextItems.map((item) => (
+                                    <div
+                                      key={item.id}
+                                      className={`flex items-center justify-between gap-4 rounded-lg p-4 ${isGeneralEditing
+                                        ? 'border border-[#ABB2B3] bg-white'
+                                        : 'border border-[#e5e7eb] bg-white'
+                                        }`}
+                                    >
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center gap-2 mb-1">
+                                          <p className="text-[14px] font-medium text-[#1d163d]">
+                                            {item.title}
+                                          </p>
+                                          <span className="shrink-0 text-[12px] text-[#6a7282]">
+                                            {item.date}
+                                          </span>
+                                        </div>
+                                        <p className="text-[12px] text-[#6a7282] mb-2">
+                                          {item.description}
+                                        </p>
+                                        {item.attachment && (
+                                          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[12px] text-[#6a7282] bg-[#f5f8f8]">
+                                            <span>{item.attachment}</span>
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div
+                                        className={`flex shrink-0 items-center gap-2 ${!isGeneralEditing ? 'opacity-50 pointer-events-none' : ''
+                                          }`}
+                                      >
+                                        <button
+                                          type="button"
+                                          role="switch"
+                                          aria-checked={contextToggles[item.id]}
+                                          disabled={!isGeneralEditing}
+                                          onClick={() =>
+                                            isGeneralEditing &&
+                                            setContextToggles((prev) => ({
+                                              ...prev,
+                                              [item.id]: !prev[item.id],
+                                            }))
+                                          }
+                                          className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${contextToggles[item.id] ? 'bg-primary' : 'bg-[#d1d5db]'
+                                            }`}
+                                        >
+                                          <span
+                                            className={`absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition-transform ${contextToggles[item.id]
+                                              ? 'translate-x-4'
+                                              : 'translate-x-0'
+                                              }`}
+                                          />
+                                        </button>
+                                        <div className="h-5 w-px bg-[#e5e7eb]" aria-hidden />
+                                        <button
+                                          type="button"
+                                          disabled={!isGeneralEditing}
+                                          className="flex size-8 items-center justify-center rounded hover:bg-[#f3f4f6] text-[#75787a] disabled:cursor-not-allowed"
+                                          aria-label="Edit"
+                                          onClick={() =>
+                                            isGeneralEditing && handleEditContext(item)
+                                          }
+                                        >
+                                          <img src={EditIcon} alt="" className="w-4 h-4" />
+                                        </button>
+                                        <button
+                                          type="button"
+                                          disabled={!isGeneralEditing}
+                                          className="flex size-8 items-center justify-center rounded hover:bg-[#f3f4f6] text-[#75787a] disabled:cursor-not-allowed"
+                                          aria-label="Copy"
+                                          onClick={() =>
+                                            isGeneralEditing && handleCopyContext(item)
+                                          }
+                                        >
+                                          <img src={CopyIcon} alt="" className="w-4 h-4" />
+                                        </button>
+                                      </div>
+                                    </div>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                        {section === 'team-members' && (
+                          <div className="py-4">
+                            {isGeneralEditing ? (
+                              <ProjectTeamMembers
+                                teamMembers={teamMembers}
+                                onTeamMembersChange={setTeamMembers}
+                              />
+                            ) : (
+                              <div className="grid grid-cols-1 gap-3">
+                                {project.teamMembers.map((member) => (
+                                  <div
+                                    key={member.id}
+                                    className="flex w-full min-w-0 items-center justify-between p-4 rounded-xl border border-[#e1e6ea]"
+                                  >
+                                    <div className="flex items-center gap-4">
+                                      <div className="flex size-10 items-center justify-center rounded-full bg-[rgba(89,192,183,0.15)] text-[13px] font-medium text-[#59c0b7]">
+                                        {member.initials}
+                                      </div>
+                                      <div>
+                                        <p className="text-[14px] font-medium text-[#1b203c]">
+                                          {member.name}
+                                        </p>
+                                        <p className="text-[12px] text-[#6a7282]">
+                                          {member.name.toLowerCase().replace(' ', '.')}@example.com
+                                        </p>
+                                      </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                      <div className="w-2 h-2 rounded-full bg-[#17b530]" />
+                                      <span className="text-[14px] text-[#1b203c]">Available</span>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        {section === 'policies' && <div className="py-4">No Policy Available</div>}
+                        {section === 'activity-log' && (
+                          <div className="space-y-3 py-4">
+                            <div className="flex items-center gap-4 py-3 border-b border-[#e5e7eb]">
+                              <div className="size-5 rounded bg-[#A100FF]/20" />
+                              <div className="flex-1">
+                                <p className="text-[14px] font-medium text-[#1d163d]">
+                                  <span className="font-semibold">{project.title}</span>
+                                  <span className="text-[#6a7282]"> project created in </span>
+                                  <span className="font-semibold">Draft</span>
+                                  <span className="text-[#6a7282]"> Status</span>
+                                </p>
+                                <span className="px-2 py-0.5 rounded bg-[#f0ebfd] text-[12px] text-[#1d163d]">
+                                  General
+                                </span>
+                              </div>
+                              <p className="text-[12px] text-[#6a7282]">
+                                Mar 11, 2026 • Current Users
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-4 py-3">
+                              <svg
+                                width="24"
+                                height="24"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                className="text-[#224BFF] shrink-0"
+                              >
+                                <path
+                                  d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"
+                                  stroke="currentColor"
+                                  strokeWidth="1.5"
+                                  strokeLinecap="round"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                              <div className="flex-1">
+                                <p className="text-[14px] font-medium text-[#1d163d]">
+                                  <span className="font-semibold">Objectives and Insights</span>
+                                  <span className="text-[#6a7282]"> has created</span>
+                                </p>
+                                <span className="px-2 py-0.5 rounded bg-[#f0ebfd] text-[12px] text-[#1d163d]">
+                                  Steps
+                                </span>
+                              </div>
+                              <p className="text-[12px] text-[#6a7282]">
+                                Mar 11, 2026 • Current Users
+                              </p>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </Fragment>
+              );
+            });
+          })()
+        )}
+      </div>
+
+      {/* Full-screen save overlay (same pattern as canvas project save) */}
+      {isSaving &&
+        isGeneralEditing &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[1000] flex flex-col items-center justify-center bg-bg-default"
+            aria-busy="true"
+            role="status"
+            aria-label="Updating project"
+          >
+            <div className="flex flex-col items-center gap-4">
+              <EllipseLoader size={102} speed={2} />
+              <Typography variant="body-lg" className="text-[color:var(--color-text-primary)]">
+                Updating project...
+              </Typography>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* Floating footer with Save & Cancel when editing */}
+      {isGeneralEditing &&
+        createPortal(
+          <div
+            className="fixed bottom-0 left-0 right-0 z-[997] flex flex-col justify-end gap-3 px-6 py-4 bg-white shadow-[0_-4px_20px_rgba(0,0,0,0.08)]"
+            aria-label="Edit actions"
+          >
+            {saveError && (
+              <p className="text-[14px] text-[#dc2626]" role="alert">
+                {saveError}
+              </p>
+            )}
+            <div className="flex justify-end items-center gap-3">
+              <button
+                type="button"
+                onClick={handleCancelEdits}
+                className="h-10 px-6 rounded-full border border-[#d1d5db] bg-transparent text-[#1b203c] text-[14px] font-medium hover:bg-[#f9fafb] transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEdits}
+                disabled={isSaving}
+                className="h-10 px-6 rounded-full text-white text-[14px] font-medium transition-opacity hover:opacity-95 disabled:opacity-60 shadow-[0_2px_8px_rgba(70,175,184,0.35)]"
+                style={{
+                  background:
+                    'linear-gradient(90deg, rgb(70, 175, 184) 0%, rgb(217, 164, 57) 100%)',
+                }}
+              >
+                {isSaving ? 'Saving...' : 'Save'}
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {favoriteToast && (
+        <Toast
+          title={favoriteToast.title}
+          variant={favoriteToast.variant}
+          onClose={() => setFavoriteToast(null)}
+        />
+      )}
+    </>
+  );
+}
+
+const CHAT_TITLE_FALLBACK = 'Chat Title';
+
+function formatLastAccessed(dateStr: string | null | undefined): string {
+  if (!dateStr) return '—';
+  try {
+    const d = new Date(dateStr);
+    return d.toLocaleString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    return '—';
+  }
+}
+
+function getChatSessionDisplayTitle(title: string | null | undefined): string {
+  const t = (title ?? '').trim();
+  return t || CHAT_TITLE_FALLBACK;
+}
+
+function ChatSessionCardIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" className="text-[#75787A] shrink-0">
+      <path
+        d="M2.5 6.66667C2.5 5.28595 2.5 4.59564 2.77248 4.06086C3.01217 3.59046 3.39462 3.20801 3.86502 2.96833C4.3998 2.69583 5.09987 2.69583 6.5 2.69583H13.5C14.9001 2.69583 15.6002 2.69583 16.135 2.96833C16.6054 3.20801 16.9878 3.59046 17.2275 4.06086C17.5 4.59564 17.5 5.28595 17.5 6.66667V14.1667C17.5 14.7667 17.5 15.0667 17.363 15.3017C17.2383 15.5152 17.0484 15.6828 16.8233 15.7799C16.5741 15.8875 16.2617 15.8875 15.6367 15.8875H10.8333L7.5 18.3333V15.8875H6.5C5.09987 15.8875 4.3998 15.8875 3.86502 15.615C3.39462 15.3753 3.01217 14.9929 2.77248 14.5225C2.5 13.9877 2.5 13.2974 2.5 11.9167V6.66667Z"
+        stroke="currentColor"
+        strokeWidth="1.25"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+function ChatSessionsList({
+  projectId,
+  chatSessions,
+  isProjectFavorite,
+  onProjectFavoriteToggle,
+}: {
+  projectId: string;
+  chatSessions: ProjectChatSessionInfo[];
+  isProjectFavorite: boolean;
+  onProjectFavoriteToggle: () => void;
+}) {
+  const navigate = useNavigate();
+
+  const handleOpenChat = useCallback(
+    (chatId: string) => {
+      navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
+        state: {
+          sessionId: chatId,
+          projectId,
+          project_id: projectId,
+          chatInitiator: 'project-detail',
+        },
+      });
+    },
+    [navigate, projectId]
+  );
+
+  if (!chatSessions || chatSessions.length === 0) {
+    return (
+      <div className="flex flex-col w-full border-t border-[#e1e6ea] px-6 py-12 text-center text-[#75787a]">
+        No chat sessions for this project.
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col w-full border-t border-[#e1e6ea]">
+      {chatSessions.map((session, idx) => (
+        <div
+          key={session.chat_id}
+          className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[#e1e6ea]' : ''}`}
+        >
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[rgba(89,192,183,0.1)]">
+              <ChatSessionCardIcon />
+            </div>
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-[15px] font-semibold leading-5 text-[#1a1c1e]">
+                {getChatSessionDisplayTitle(session.title)}
+              </h2>
+              <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#75787a]">
+                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" className="shrink-0">
+                  <path
+                    d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
+                    stroke="currentColor"
+                    strokeWidth="1.17"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+                <span className="font-medium text-[#1b203c]">Last accessed</span>
+                <span>{formatLastAccessed(session.last_accessed)}</span>
+              </div>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <button
+              type="button"
+              className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
+              aria-label={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              onClick={() => {
+                void onProjectFavoriteToggle();
+              }}
+            >
+              <img
+                src={isProjectFavorite ? BookmarkCheckIcon : BookmarkIcon}
+                className="w-4 h-4"
+                alt={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
+              />
+            </button>
+            <button
+              type="button"
+              className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
+              aria-label="More options"
+            >
+              <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
+            </button>
+            <button
+              type="button"
+              onClick={() => handleOpenChat(session.chat_id)}
+              className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
+              style={{
+                background:
+                  'linear-gradient(142.297deg, rgb(70, 175, 184) 21.799%, rgb(217, 164, 57) 79.495%)',
+              }}
+              aria-label="Open chat"
+            >
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <path
+                  d="M6 12L10 8L6 4"
+                  stroke="currentColor"
+                  strokeWidth="1.33"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </button>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

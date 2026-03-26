@@ -83,15 +83,7 @@ data:
   # These values should be configured per environment
   # ==========================================================================
   TOOLS_REGION: '${TOOLS_REGION}'
-  TOOLS_SERVICE_URL: '${TOOLS_SERVICE_URL}'
-  TOOLS_NAME: '${TOOLS_NAME}'
-  TOOLS_TENANT_ID: '${TOOLS_TENANT_ID}'
-  TOOLS_CLASSIFICATION_CONTEXT: '${TOOLS_CLASSIFICATION_CONTEXT}'
-  TOOL_TEMPERATURE: '0.7'
-  TOOL_MAX_TOKENS: '4096'
-  TOOL_SYNTHESIS_MODEL: '${TOOL_SYNTHESIS_MODEL}'
-  TOOL_EXTRACT_MODEL: '${TOOL_EXTRACT_MODEL}'
-  TOOL_FALLBACK_MODEL: '${TOOL_FALLBACK_MODEL}'
+  TOOLS_SERVICE_URL: '${ENVIRONMENT_URL}/riai/tools-mcp/mcp'
 
   # =========================
   # Canvas LLM Layer
@@ -120,5 +112,6 @@ data:
   MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: 'https://reinvention-marketplace.gvsmb.com/auth/realms/devopsplatform/protocol/openid-connect/token'
   MP_GRANT_TYPE: 'client_credentials'
   MP_CLIENT_ID: 'devops'
+  # MP_CLIENT_SECRET: ''
   #MP_CLIENT_ID: '${MP_CLIENT_ID}'
   MP_CLIENT_SECRET: '${MP_CLIENT_SECRET}'

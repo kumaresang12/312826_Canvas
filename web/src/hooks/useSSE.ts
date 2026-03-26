@@ -18,6 +18,8 @@ export interface SSEMessage {
   object_path?: string; // From upload_complete event (backend sends snake_case)
   metadata?: {
     event?: string;
+    /** e.g. agent_activity + eventStatus updates the chat thinking loader label */
+    eventStatus?: string;
     journey_id?: string;
     journeyId?: string;
     message?: string;

@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 from typing import Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean
+from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from pydantic import model_validator
 from sqlalchemy.orm import declared_attr
 
@@ -60,6 +60,10 @@ class Project(SQLModel, table=True):
         default=None,
         sa_column=Column(ForeignKey("user.user_id"), nullable=True),
     )
+    created_by: Optional[str] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("user.user_id"), nullable=True),
+    )
     chat_session_id: Optional[uuid.UUID] = Field(
         default=None,
         sa_column=Column(ForeignKey("chat_session.chat_id", ondelete="SET NULL"), nullable=True),
@@ -74,10 +78,12 @@ class Project(SQLModel, table=True):
     )
 
     # Requirement: Create in "Draft" state
-    status: str = Field(default="Draft", nullable=False) 
+    status: str = Field(default="Draft", nullable=False)
+    project_type: Optional[str] = Field(default=None)
     client: Optional[str] = Field(default=None)
     industry: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
-    team_members: List["ProjectTeamMember"] = Relationship(back_populates="project")
+    team_members: list[dict] = Field(sa_column=Column(JSONB), default_factory=list)
+    context: Optional[list[str]] = Field(default=None, sa_column=Column(JSONB, nullable=True))
     models: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     agent_selection_policy: Optional[str] = Field(default=None)
     attachments: List[dict] = Field(sa_column=Column(JSONB), default_factory=list)
@@ -85,13 +91,19 @@ class Project(SQLModel, table=True):
     description: Optional[str] = Field(default=None)
     project_start_date: Optional[datetime] = Field(default=None)
     project_end_date: Optional[datetime] = Field(default=None)
+    em_project_id: str = Field(nullable=False, index=True)
+    ingestion_id: Optional[str] = Field(default=None, index=True)
     
     classification: Optional[str] = Field(default=None)
     current_version: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
     created_at: datetime = Field(sa_column=Column(TIMESTAMP, server_default=text("now()")))
-    updated_at: Optional[datetime] = Field(default=None)
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )
     deleted_at: Optional[datetime] = Field(default=None)
     tenant: Optional["Tenant"] = Relationship(back_populates="projects")
+    contexts: List["ProjectContext"] = Relationship(back_populates="project")
 
     versions: List["ProjectVersion"] = Relationship(back_populates="project")
     blocks: List["Block"] = Relationship(back_populates="project")
@@ -119,7 +131,250 @@ class ProjectTeamMember(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True))
     )
 
-    project: Optional["Project"] = Relationship(back_populates="team_members")
+
+class ProjectContext(SQLModel, table=True):
+    """Store project contexts with attachments as JSONB."""
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "project_context"
+
+    context_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    project_id: uuid.UUID = Field(
+        sa_column=Column(ForeignKey("project.project_id", ondelete="CASCADE"), nullable=False)
+    )
+    context_title: str = Field(nullable=False)
+    context_description: Optional[str] = Field(default=None)
+    status: Optional[str] = Field(default=None)
+    ingestion_id: Optional[str] = Field(default=None, index=True)
+    attachments: list[dict] = Field(sa_column=Column(JSONB), default_factory=list)
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )
+    
+    project: Optional["Project"] = Relationship(back_populates="contexts")
+
+
+
+class WorklistTask(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "worklist_task"
+
+    __table_args__ = (
+        CheckConstraint(
+            "task_type IN ('Review', 'Approve', 'Provide Input')",
+            name="ck_worklist_task_type",
+        ),
+        CheckConstraint(
+            "status IN ('pending', 'in_progress', 'completed')",
+            name="ck_worklist_status",
+        ),
+        Index(
+            "ix_worklist_scope_status_assigned",
+            "tenant_id",
+            "assignee_user_id",
+            "status",
+            "assigned_at",
+        ),
+        Index(
+            "ix_worklist_project_filter",
+            "tenant_id",
+            "project_id",
+            "status",
+            "assigned_at",
+        ),
+        Index(
+            "ix_worklist_task_type_filter",
+            "tenant_id",
+            "task_type",
+            "status",
+            "assigned_at",
+        ),
+        Index(
+            "ix_worklist_client_name",
+            "tenant_id",
+            "client_name",
+        ),
+    )
+
+    task_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    tenant_id: str = Field(
+        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False, index=True)
+    )
+    assignee_user_id: str = Field(
+        sa_column=Column(ForeignKey("user.user_id"), nullable=False, index=True)
+    )
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("project.project_id", ondelete="SET NULL"), nullable=True),
+    )
+    journey_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("journey.journey_id", ondelete="SET NULL"), nullable=True),
+    )
+    step_id: Optional[str] = Field(default=None, max_length=255)
+
+    project_name: Optional[str] = Field(default=None, max_length=255)
+    client_name: Optional[str] = Field(default=None, max_length=255)
+    step_name: Optional[str] = Field(default=None, max_length=255)
+
+    task_type: str = Field(max_length=32, nullable=False)
+    status: str = Field(default="pending", max_length=32, nullable=False)
+
+    due_date: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    assigned_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    completed_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+
+    is_valid: bool = Field(
+        default=True,
+        sa_column=Column(Boolean, nullable=False, server_default=text("true")),
+    )
+    is_deleted: bool = Field(
+        default=False,
+        sa_column=Column(Boolean, nullable=False, server_default=text("false")),
+    )
+    deleted_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+
+    created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    updated_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+
+class Favorite(SQLModel, table=True):
+    """Generic favorites table – supports projects, chat sessions, agents, and tools.
+
+    Rules:
+    - entity_type = 'project'      → project_id  is set, others NULL
+    - entity_type = 'chat_session' → chat_session_id is set, others NULL
+    - entity_type = 'agent'        → agent_id is set, others NULL
+    - entity_type = 'tool'         → tool_id is set, others NULL
+
+    Uniqueness is enforced via partial unique indexes so that NULL values
+    (in the unused FK columns) don't break PostgreSQL's NULL != NULL semantics.
+    """
+
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "favorite"
+
+    __table_args__ = (
+        CheckConstraint(
+            """
+            (entity_type = 'project' AND project_id IS NOT NULL AND chat_session_id IS NULL AND agent_id IS NULL AND tool_id IS NULL)
+            OR
+            (entity_type = 'chat_session' AND chat_session_id IS NOT NULL AND project_id IS NULL AND agent_id IS NULL AND tool_id IS NULL)
+            OR
+            (entity_type = 'agent' AND agent_id IS NOT NULL AND project_id IS NULL AND chat_session_id IS NULL AND tool_id IS NULL)
+            OR
+            (entity_type = 'tool' AND tool_id IS NOT NULL AND project_id IS NULL AND chat_session_id IS NULL AND agent_id IS NULL)
+            """,
+            name="ck_favorite_entity_reference",
+        ),
+        # Partial unique index: one project favorite per (tenant, user, project)
+        Index(
+            "uq_favorite_project",
+            "tenant_id",
+            "user_id",
+            "project_id",
+            unique=True,
+            postgresql_where=text("entity_type = 'project' AND project_id IS NOT NULL"),
+        ),
+        # Partial unique index: one chat-session favorite per (tenant, user, session)
+        Index(
+            "uq_favorite_chat_session",
+            "tenant_id",
+            "user_id",
+            "chat_session_id",
+            unique=True,
+            postgresql_where=text("entity_type = 'chat_session' AND chat_session_id IS NOT NULL"),
+        ),
+        # Partial unique index: one agent favorite per (tenant, user, agent)
+        Index(
+            "uq_favorite_agent",
+            "tenant_id",
+            "user_id",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("entity_type = 'agent' AND agent_id IS NOT NULL"),
+        ),
+        # Partial unique index: one tool favorite per (tenant, user, tool)
+        Index(
+            "uq_favorite_tool",
+            "tenant_id",
+            "user_id",
+            "tool_id",
+            unique=True,
+            postgresql_where=text("entity_type = 'tool' AND tool_id IS NOT NULL"),
+        ),
+    )
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    tenant_id: str = Field(
+        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
+    )
+    user_id: str = Field(
+        sa_column=Column(ForeignKey("user.user_id"), nullable=False)
+    )
+    # Discriminator: 'project' | 'chat_session' | 'agent' | 'tool'
+    entity_type: str = Field(
+        sa_column=Column(String(20), nullable=False)
+    )
+    project_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("project.project_id", ondelete="CASCADE"),
+            nullable=True,
+        ),
+    )
+    chat_session_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(
+            ForeignKey("chat_session.chat_id", ondelete="CASCADE"),
+            nullable=True,
+        ),
+    )
+    agent_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    tool_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(PG_UUID(as_uuid=True), nullable=True),
+    )
+    favorite_created_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), server_default=text("now()")),
+    )
+    entity_created_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+    entity_updated_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True),
+    )
+
 
 
 
@@ -400,6 +655,10 @@ class ConversationHistory(SQLModel, table=True):
     token_count: Optional[int] = Field(default=None)
     minio_bucket_name: Optional[str] = Field(default=None, max_length=255)
     document_path: Optional[str] = Field(default=None, max_length=1024)
+    mcp_ui: Optional[str] = Field(
+        default=None,
+        sa_column=Column(Text, nullable=True),
+    )
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
