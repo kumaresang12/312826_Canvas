@@ -680,6 +680,7 @@ def persist_flow_json_and_emit_event(
     flow_json: dict,
     existing_journey_id: UUID | None = None,
     draft_update_context: dict | None = None,
+    tenant_id: str | None = None,
 ) -> tuple[UUID | None, dict | None]:
     """Create or update a journey's flow_json and return (journey_id, system_event).
 
@@ -789,6 +790,7 @@ def persist_flow_json_and_emit_event(
             chat_id=str(chat_id),
             flow_json=flow_to_store,
             project_id=str(project_id) if project_id else None,
+            tenant_id=tenant_id,
         )
 
         new_jid = UUID(journey_dict["journey_id"])
@@ -809,7 +811,7 @@ def persist_flow_json_and_emit_event(
         raise
 
 
-def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: dict) -> UUID:
+def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: dict, tenant_id: str | None = None) -> UUID:
     """Thin wrapper around `create_journey` that returns a UUID."""
     from app.services.journey_service import create_journey
 
@@ -817,6 +819,7 @@ def create_journey_from_flow(chat_id: UUID, project_id: UUID | None, flow_json: 
         chat_id=str(chat_id),
         flow_json=flow_json,
         project_id=str(project_id) if project_id else None,
+        tenant_id=tenant_id,
     )
     return UUID(journey_dict["journey_id"])
 def convert_flow_to_workflow_definition(flow_json: dict, workflow_id: str | None = None, title: str | None = None) -> dict:
