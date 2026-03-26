@@ -1,0 +1,22 @@
+{
+  "extends": "../../../../tsconfig.base.json",
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": ".",
+    "composite": false,
+    "incremental": false,
+    "declarationDir": "./dist",
+    "jsx": "react-jsx"
+  },
+  "include": [
+    "index.ts",
+    "types.ts",
+    "core/**/*.ts",
+    "nodes/**/*.ts",
+    "connections/**/*.ts",
+    "components/**/*.tsx",
+    "tsup.config.ts",
+    "vitest.config.ts"
+  ],
+  "exclude": ["node_modules", "dist", "**/*.test.ts", "**/*.spec.ts"]
+}

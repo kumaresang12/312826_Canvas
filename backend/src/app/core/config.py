@@ -1,0 +1,178 @@
+"""Application configuration with environment-based settings."""
+
+from enum import Enum
+
+from pydantic import Field, field_validator
+from pydantic_settings import BaseSettings
+
+
+class Environment(str, Enum):
+    """Environment types."""
+
+    DEV = "dev"
+    STAGING = "staging"
+    PROD = "prod"
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
+    # App settings
+    app_name: str = Field(default="", description="Application name")
+    environment: Environment = Field(
+        default=Environment.DEV, description="Environment type"
+    )
+    debug: bool = Field(default=False, description="Enable debug mode")
+    version: str = Field(default="", description="Application version")
+
+    # Server settings
+    server_host: str = Field(default="", description="Server host address")
+    server_port: int = Field(default=0, description="Server port number")
+
+    # Logging
+    log_level: str = Field(default="", description="Logging level")
+
+    # Database settings
+    db_host: str = Field(default="", description="Database host")
+    db_port: int = Field(default=0, description="Database port")
+    db_name: str = Field(default="", description="Database name")
+    db_user: str = Field(default="", description="Database user")
+    db_password: str = Field(default="", description="Database password")
+    db_sslmode: str = Field(default="", description="Database SSL mode")
+
+    # Keycloak settings
+    keycloak_url: str = Field(default="", description="Keycloak server URL")
+    keycloak_realm: str = Field(default="", description="Keycloak realm name")
+    keycloak_client_id: str = Field(default="", description="Keycloak client ID")
+    keycloak_admin_client_id: str = Field(default="", description="Keycloak admin client ID used for admin API calls")
+    keycloak_admin_client_secret: str = Field(default="", description="Keycloak admin client secret used for admin API calls")
+    keycloak_client_secret: str = Field(default="", description="Keycloak client secret")
+    keycloak_verify_ssl: bool = Field(
+        default=True, description="Verify SSL when fetching Keycloak JWKS"
+    )
+    redirect_uri: str = Field(default="", description="OAuth redirect URI")
+    post_logout_redirect_uri: str = Field(
+        default="", description="Post-logout redirect URI"
+    )
+
+    # Integration Hub settings
+    ih_url: str = Field(default="", description="Integration Hub API URL")
+    ih_tenant_id: str = Field(default="", description="Integration Hub tenant ID")
+    ih_audience: str = Field(default="", description="Audience for Integration Hub access tokens")
+    # Docs/OpenAPI protection settings
+    valid_api_keys: str = Field(
+        default="",
+        description="Comma-separated API keys allowed for docs and OpenAPI access",
+    )
+    
+    # MinIO settings
+    minio_endpoint: str = Field(
+        default="", description="MinIO server endpoint"
+    )
+    minio_access_key: str = Field(default="", description="MinIO access key")
+    minio_secret_key: str = Field(default="", description="MinIO secret key")
+    minio_secure: bool = Field(default=False, description="Use HTTPS for MinIO")
+    minio_bucket_name: str = Field(default="", description="Default MinIO bucket name")
+
+    # Upload limits
+    upload_max_files: int = Field(
+        default=10,
+        description="Maximum number of files allowed in a single upload request",
+    )
+    upload_allow_all_file_types: bool = Field(
+        default=False,
+        description="Allow all file types when true; otherwise enforce upload_allowed_file_types",
+    )
+    upload_allowed_file_types: str = Field(
+        default=(
+            "application/pdf,application/vnd.ms-excel,"
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,"
+            ".pdf,.xls,.xlsx,.csv,.txt"
+        ),
+        description="Comma-separated allowed MIME types and/or extensions (e.g. application/pdf,.pdf)",
+    )
+    max_upload_size_mb: int = Field(
+        default=50,
+        description="Maximum allowed upload file size in megabytes",
+    )
+    max_upload_size_bytes: int | None = Field(
+        default=None,
+        description="Optional max upload size in bytes. If set, overrides max_upload_size_mb.",
+    )
+
+    # Enterprise Memory settings
+    em_api_url: str = Field(default="", description="Enterprise Memory API URL")
+    em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
+    em_api_key: str = Field(default="",description="Enterprise Memory API key")
+
+    # Tools settings
+    tools_region: str = Field(default="", description="Tools region")
+    tools_service_url: str = Field(default="", description="Tools service URL")
+    tools_name: str = Field(default="tools.rfp.generateSummary", description="Tools name to invoke in MCP")
+    tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
+    tools_classification_context: str = Field(default="Internal", description="Classification context to pass in MCP execution context for tools")
+    tool_temperature: str = Field(default="1", description="Temperature setting for tools")
+    tool_max_tokens: str = Field(default="2500", description="Max tokens setting for tools")
+    tool_synthesis_model: str = Field(default="gpt-5.2-chat", description="Model to use for synthesis in tools")
+    tool_extract_model: str = Field(default="gpt-5.2-chat", description="Model to use for information extraction in tools")
+    tool_fallback_model: str = Field(default="gpt-5.2-chat", description="Fallback model to use in tools if primary models fail")
+
+    # Canvas LLM layer ??? LiteLLM proxy (mirrors IH MCPConnector pattern)
+    llm_proxy_url: str = Field(default="", description="LiteLLM proxy base URL e.g. http://litellm:4000")
+    llm_proxy_api_key: str = Field(default="", description="Bearer token for the LiteLLM proxy")
+    llm_model_name: str = Field(default="sonnet-4-5", description="Default model name sent to the proxy")
+    llm_request_timeout: int = Field(default=60, description="HTTP timeout in seconds for LLM proxy requests")
+
+    # Marketplace settings
+    marketplace_service_url: str = Field(default="", description="Marketplace MCP endpoint URL")
+    # Marketplace access token generation settings
+    marketplace_access_token_generation_url: str = Field(default="", description="Marketplace access token generation URL")
+    mp_grant_type: str = Field(default="", description="Grant type for marketplace access token generation")
+    mp_client_id: str = Field(default="", description="Client ID for marketplace access token generation")
+    mp_client_secret: str = Field(default="", description="Client secret for marketplace access token generation")
+
+    class Config:
+        env_file = ".env"
+        case_sensitive = False
+
+    @field_validator("environment", mode="before")
+    @classmethod
+    def validate_environment(cls, v: str) -> Environment:
+        """Validate and normalize environment."""
+        if isinstance(v, Environment):
+            return v
+        return Environment(v.lower())
+
+    @property
+    def is_prod(self) -> bool:
+        """Check if running in production."""
+        return self.environment == Environment.PROD
+
+    @property
+    def is_dev(self) -> bool:
+        """Check if running in development."""
+        return self.environment == Environment.DEV
+
+    @property
+    def effective_max_upload_size_bytes(self) -> int:
+        """Return effective max upload size in bytes."""
+        if self.max_upload_size_bytes is not None and self.max_upload_size_bytes > 0:
+            return self.max_upload_size_bytes
+        return self.max_upload_size_mb * 1024 * 1024
+
+    @property
+    def allowed_upload_file_types_set(self) -> set[str]:
+        """Return normalized allowed MIME types/extensions from settings."""
+        entries = [item.strip().lower() for item in self.upload_allowed_file_types.split(",")]
+        normalized: set[str] = set()
+        for entry in entries:
+            if not entry:
+                continue
+            if "/" in entry:
+                normalized.add(entry)
+                continue
+            normalized.add(entry if entry.startswith(".") else f".{entry}")
+        return normalized
+
+
+settings = Settings()

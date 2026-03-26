@@ -1,0 +1,690 @@
+"""Business logic for Journey operations."""
+import logging
+from uuid import UUID
+from datetime import datetime, timezone
+
+from sqlmodel import Session, select
+from sqlalchemy import desc
+
+from app.api.exceptions import DatabaseError, NotFoundError
+from app.db.engine import engine
+from app.db.models import Journey, JourneyDraft, JourneyChatSession, ChatSession, JourneyVersion, User
+from app.helpers.journey_helpers import append_or_create_draft
+
+logger = logging.getLogger(__name__)
+
+
+def _get_journey_link_and_chat_session(
+    session: Session,
+    journey_uuid: UUID,
+    tenant_id: str,
+    user_id: str,
+) -> tuple[JourneyChatSession, ChatSession]:
+    link_statement = (
+        select(JourneyChatSession)
+        .where(JourneyChatSession.journey_id == journey_uuid)
+        .where(JourneyChatSession.user_id == user_id)
+    )
+    link_result = session.exec(link_statement)
+    journey_link = link_result.first()
+
+    if not journey_link:
+        raise NotFoundError(
+            message=f"Journey {journey_uuid} not found",
+            resource="journey",
+        )
+
+    chat_statement = (
+        select(ChatSession)
+        .where(ChatSession.chat_id == journey_link.chat_id)
+        .where(ChatSession.tenant_id == tenant_id)
+        .where(ChatSession.user_id == user_id)
+    )
+    chat_result = session.exec(chat_statement)
+    chat_session = chat_result.first()
+
+    if not chat_session:
+        raise NotFoundError(
+            message=f"Journey {journey_uuid} not found",
+            resource="journey",
+        )
+
+    return journey_link, chat_session
+
+
+def create_journey(
+    chat_id: str, 
+    flow_json: dict | None = None,
+    project_id: str | None = None,
+) -> dict:
+    """Create a new Journey linked to a ChatSession.
+    
+    Creates:
+    1. Journey entry
+    2. JourneyDraft entry with initial flow_json
+    3. JourneyChatSession link between Journey and ChatSession
+    
+    Args:
+        chat_id: UUID of the chat session
+        flow_json: Initial flow JSON for the journey (optional, defaults to {})
+        project_id: Optional project UUID (inferred from chat session if not provided)
+    
+    Returns:
+        Journey entity as dict
+    
+    Raises:
+        DatabaseError: If creation fails
+    """
+    try:
+        with Session(engine) as session:
+            # Fetch chat session to get user_id and project_id
+            chat_statement = select(ChatSession).where(
+                ChatSession.chat_id == UUID(chat_id)
+            )
+            chat_result = session.exec(chat_statement)
+            chat_session = chat_result.first()
+            
+            if not chat_session:
+                raise DatabaseError(
+                    message="Chat session not found",
+                    details=f"chat_id={chat_id}"
+                )
+            
+            # Use provided project_id or fall back to chat session's project_id
+            final_project_id = UUID(project_id) if project_id else chat_session.project_id
+            
+            # Create Journey entity
+            journey = Journey(
+                project_id=final_project_id,
+                status="DRAFT",
+                created_at=datetime.now(timezone.utc),
+            )
+            
+            session.add(journey)
+            session.flush()  # Flush to get the journey_id without committing
+            
+            # Create JourneyDraft entry
+            initial_flow = flow_json if flow_json is not None else {}
+            journey_draft = JourneyDraft(
+                journey_id=journey.journey_id,
+                project_id=final_project_id,
+                flow_json=initial_flow,
+                flow_metadata={},
+                version=1,
+                status="ACTIVE",
+                is_auto_save=True,
+                updated_at=datetime.now(timezone.utc),
+            )
+            
+            session.add(journey_draft)
+            session.flush()
+            
+            # Create JourneyChatSession link
+            journey_chat_link = JourneyChatSession(
+                journey_id=journey.journey_id,
+                project_id=final_project_id,
+                user_id=chat_session.user_id,
+                chat_id=UUID(chat_id),
+                status="LINKED",
+                created_at=datetime.now(timezone.utc),
+            )
+            
+            session.add(journey_chat_link)
+            session.commit()
+            session.refresh(journey)
+            
+            return journey.model_dump(mode="json")
+
+    except DatabaseError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error creating journey for chat_id %s: %s",
+            chat_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create journey", details=str(e)
+        ) from e
+
+
+def get_journey_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Retrieve a Journey by ID scoped to tenant/user ownership.
+
+    Validates access by checking that the journey is linked (via JourneyChatSession)
+    to a chat session owned by the requesting tenant/user.
+
+    Args:
+        journey_id: UUID of the journey
+        tenant_id: Tenant identifier from auth context
+        user_id: User identifier from auth context
+
+    Returns:
+        Journey entity as dict
+
+    Raises:
+        NotFoundError: If journey does not exist or requester has no access
+        DatabaseError: If query fails
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+            )
+            link_result = session.exec(link_statement)
+            journey_link = link_result.first()
+
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            chat_statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == journey_link.chat_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            chat_result = session.exec(chat_statement)
+            chat_session = chat_result.first()
+
+            if not chat_session:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            statement = select(Journey).where(Journey.journey_id == journey_uuid)
+            result = session.exec(statement)
+            journey = result.first()
+
+            if not journey:
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            return journey.model_dump(mode="json")
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error fetching journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch journey", details=str(e)
+        ) from e
+
+
+def get_journey_draft_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Retrieve the current draft for a journey scoped to tenant/user ownership.
+
+    Validates access by checking that the journey is linked (via JourneyChatSession)
+    to a chat session owned by the requesting tenant/user.
+
+    Args:
+        journey_id: UUID of the journey
+        tenant_id: Tenant identifier from auth context
+        user_id: User identifier from auth context
+
+    Returns:
+        JourneyDraft entity as dict
+
+    Raises:
+        NotFoundError: If journey draft does not exist or requester has no access
+        DatabaseError: If query fails
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+            )
+            link_result = session.exec(link_statement)
+            journey_link = link_result.first()
+
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            chat_statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == journey_link.chat_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            chat_result = session.exec(chat_statement)
+            chat_session = chat_result.first()
+
+            if not chat_session:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .order_by(
+                    desc(getattr(JourneyDraft, "updated_at")),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+
+            result = session.exec(statement)
+            draft = result.first()
+
+            if not draft:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            result = draft.model_dump(mode="json")
+            result["journey_title"] = chat_session.title
+            return result
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error fetching draft for journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch journey draft", details=str(e)
+        ) from e
+
+
+def update_journey_draft_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+    flow_json: dict,
+    flow_metadata: dict | None = None,
+) -> dict:
+    """Update the latest draft for a journey scoped to tenant/user ownership.
+
+    Args:
+        journey_id: UUID of the journey
+        tenant_id: Tenant identifier from auth context
+        user_id: User identifier from auth context
+        flow_json: Updated flow JSON for the draft
+        flow_metadata: Optional updated flow metadata
+
+    Returns:
+        Updated JourneyDraft entity as dict
+
+    Raises:
+        NotFoundError: If journey draft does not exist or requester has no access
+        DatabaseError: If update fails
+    """
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+
+            link_statement = (
+                select(JourneyChatSession)
+                .where(JourneyChatSession.journey_id == journey_uuid)
+                .where(JourneyChatSession.user_id == user_id)
+            )
+            link_result = session.exec(link_statement)
+            journey_link = link_result.first()
+
+            if not journey_link:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            chat_statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == journey_link.chat_id)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+            )
+            chat_result = session.exec(chat_statement)
+            chat_session = chat_result.first()
+
+            if not chat_session:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .order_by(
+                    desc(getattr(JourneyDraft, "updated_at")),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            result = session.exec(statement)
+            draft = result.first()
+
+            if not draft:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            existing_flow_metadata = draft.flow_metadata or {}
+
+            append_or_create_draft(
+                journey_id=journey_uuid,
+                project_id=journey_link.project_id or chat_session.project_id,
+                flow_json=flow_json,
+                flow_metadata=flow_metadata if flow_metadata is not None else existing_flow_metadata,
+            )
+
+            session.expire_all()
+            session.commit()
+
+            refreshed_statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .order_by(
+                    desc(getattr(JourneyDraft, "updated_at")),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            refreshed_result = session.exec(refreshed_statement)
+            refreshed_draft = refreshed_result.first()
+
+            if not refreshed_draft:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            if flow_metadata is not None:
+                refreshed_draft.flow_metadata = flow_metadata
+                refreshed_draft.updated_at = datetime.now(timezone.utc)
+                session.add(refreshed_draft)
+                session.commit()
+                session.refresh(refreshed_draft)
+
+            return refreshed_draft.model_dump(mode="json")
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error updating draft for journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to update journey draft", details=str(e)
+        ) from e
+
+
+def get_journey_draft_context_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> tuple[UUID, UUID | None, dict]:
+    """Return (chat_id, project_id, current_flow_json) for a journey."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            journey_link, chat_session = _get_journey_link_and_chat_session(
+                session, journey_uuid, tenant_id, user_id
+            )
+
+            statement = (
+                select(JourneyDraft)
+                .where(JourneyDraft.journey_id == journey_uuid)
+                .order_by(
+                    desc(getattr(JourneyDraft, "updated_at")),
+                    desc(JourneyDraft.draft_id),
+                )
+            )
+            result = session.exec(statement)
+            draft = result.first()
+
+            current_flow = draft.flow_json if draft and draft.flow_json else {"steps": []}
+
+            return (
+                journey_link.chat_id,
+                journey_link.project_id or chat_session.project_id,
+                current_flow,
+            )
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error building draft context for journey %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to build journey draft context", details=str(e)
+        ) from e
+
+
+def create_journey_version_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+    draft_id: str | None = None,
+) -> dict:
+    """Create a JourneyVersion from a draft snapshot."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+
+            journey_statement = (
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .with_for_update()
+            )
+            journey_result = session.exec(journey_statement)
+            if not journey_result.first():
+                raise NotFoundError(
+                    message=f"Journey {journey_id} not found",
+                    resource="journey",
+                )
+
+            if draft_id:
+                draft_statement = (
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .where(JourneyDraft.draft_id == UUID(draft_id))
+                )
+            else:
+                draft_statement = (
+                    select(JourneyDraft)
+                    .where(JourneyDraft.journey_id == journey_uuid)
+                    .order_by(
+                        desc(getattr(JourneyDraft, "updated_at")),
+                        desc(JourneyDraft.draft_id),
+                    )
+                )
+
+            draft_result = session.exec(draft_statement)
+            draft = draft_result.first()
+
+            if not draft:
+                raise NotFoundError(
+                    message=f"Draft for journey {journey_id} not found",
+                    resource="journey_draft",
+                )
+
+            latest_version_statement = (
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_id == journey_uuid)
+                .order_by(desc(JourneyVersion.version_number))
+            )
+            latest_version_result = session.exec(latest_version_statement)
+            latest_version = latest_version_result.first()
+
+            next_version_number = 1 if not latest_version else latest_version.version_number + 1
+            parent_version_id = latest_version.journey_version_id if latest_version else None
+
+            created_by = None
+            try:
+                user_statement = select(User).where(User.user_id == user_id)
+                user_result = session.exec(user_statement)
+                if user_result.first():
+                    created_by = user_id
+            except Exception:
+                created_by = None
+
+            journey_version = JourneyVersion(
+                journey_id=journey_uuid,
+                version_number=next_version_number,
+                snapshot_json=draft.flow_json,
+                parent_version_id=parent_version_id,
+                created_by=created_by,
+            )
+
+            session.add(journey_version)
+            session.commit()
+            session.refresh(journey_version)
+
+            return journey_version.model_dump(mode="json")
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error creating journey version for %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to create journey version", details=str(e)
+        ) from e
+
+
+def list_journey_versions_for_user(
+    journey_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> list[dict]:
+    """List JourneyVersions for a journey scoped to tenant/user ownership."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+
+            statement = (
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_id == journey_uuid)
+                .order_by(desc(JourneyVersion.version_number))
+            )
+            result = session.exec(statement)
+            versions = result.all()
+
+            return [version.model_dump(mode="json") for version in versions]
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error listing journey versions for %s (tenant=%s, user=%s): %s",
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to list journey versions", details=str(e)
+        ) from e
+
+
+def get_journey_version_for_user(
+    journey_id: str,
+    journey_version_id: str,
+    tenant_id: str,
+    user_id: str,
+) -> dict:
+    """Retrieve a specific JourneyVersion for a journey scoped to tenant/user."""
+    try:
+        with Session(engine) as session:
+            journey_uuid = UUID(journey_id)
+            version_uuid = UUID(journey_version_id)
+            _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
+
+            statement = (
+                select(JourneyVersion)
+                .where(JourneyVersion.journey_id == journey_uuid)
+                .where(JourneyVersion.journey_version_id == version_uuid)
+            )
+            result = session.exec(statement)
+            version = result.first()
+
+            if not version:
+                raise NotFoundError(
+                    message=f"Journey version {journey_version_id} not found",
+                    resource="journey_version",
+                )
+
+            return version.model_dump(mode="json")
+
+    except NotFoundError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error fetching journey version %s for journey %s (tenant=%s, user=%s): %s",
+            journey_version_id,
+            journey_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch journey version", details=str(e)
+        ) from e

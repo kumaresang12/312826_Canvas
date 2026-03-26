@@ -1,0 +1,186 @@
+"""FastAPI application factory and setup."""
+
+import asyncio
+import logging
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.api.router import api_router
+from app.core.config import settings
+from app.core.logging import init_logging
+from app.db.init_db import init_db
+from app.middleware.auth_api_key import APIKeyMiddleware
+
+init_logging()  # Reads log level from settings
+logger = logging.getLogger(__name__)
+
+
+def _parse_valid_api_keys(raw_keys: str) -> set[str]:
+    """Parse comma-separated VALID_API_KEYS into a normalized set."""
+    return {key.strip() for key in raw_keys.split(",") if key.strip()}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
+    """Manage application startup and shutdown events.
+
+    Startup:
+    - Log application startup
+    - Validate DB connections
+    - Initialize Database Tables
+    - Set up resources
+
+    Shutdown:
+    - Close DB connections
+    - Clean up resources
+    """
+    # Startup
+    logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
+    
+    try:
+        # Incremental schema changes are handled by Alembic migrations
+        await asyncio.to_thread(init_db)
+    except Exception as e:
+        logger.error(f"Startup DB initialization failed: {e}")
+        raise e
+
+    try:
+        yield
+    except asyncio.CancelledError:
+        # Expected during shutdown - suppress verbose traceback
+        logger.debug("Application shutdown initiated")
+        raise
+    finally:
+        # Shutdown
+        logger.info(f"Shutting down {settings.app_name}")
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application.
+
+    Returns:
+        Configured FastAPI application instance
+    """
+    app = FastAPI(
+        title=settings.app_name,
+        version=settings.version,
+        description="Backend BFF (Backend for Frontend) API",
+        debug=settings.debug,
+        lifespan=lifespan,
+        docs_url="/docs",
+        openapi_url="/openapi.json",
+        redoc_url="/redoc",
+        root_path="/riai/canvas-backend",
+    )
+
+    auth_api_keys = _parse_valid_api_keys(settings.valid_api_keys)
+    if auth_api_keys:
+        logger.info(
+            "Docs API key protection enabled with %d configured keys",
+            len(auth_api_keys),
+        )
+    else:
+        logger.warning(
+            "VALID_API_KEYS is empty; docs endpoints will reject all requests"
+        )
+
+    app.add_middleware(APIKeyMiddleware, valid_keys=auth_api_keys)
+
+    @app.get("/", tags=["Health"])
+    async def root():
+        """Root endpoint for server status."""
+        return {"message": "Server successfully running"}
+
+    @app.get("/health", tags=["Health"])
+    async def health_check():
+        """Health check endpoint for readiness/liveness probes."""
+        return {"status": "ok"}
+
+    # Configure CORS based on environment
+    # Development: Allow all origins for testing
+    # Production: Restrict to configured origins
+    if settings.debug:
+        allowed_origins = ["*"]
+        allow_credentials = False  # Wildcard cannot be used with credentials=True
+        logger.info("CORS: Development mode - allowing all origins")
+    else:
+        allowed_origins = [
+            "http://localhost:3000",
+            "https://localhost:3000",
+            "http://localhost:5173",
+            "https://localhost:5173",
+        ]
+        allow_credentials = True
+        logger.info(f"CORS: Production mode - allowed origins: {allowed_origins}")
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=allowed_origins,
+        allow_credentials=allow_credentials,
+        allow_methods=["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"],
+        allow_headers=["*"],
+        max_age=3600,  # Cache preflight requests for 1 hour
+    )
+
+    # Include all API routes
+    app.include_router(api_router)
+
+    # Add exception handlers
+    @app.exception_handler(ValueError)
+    async def value_error_handler(_: Request, exc: ValueError):
+        logger.error(f"ValueError: {exc}")
+        return JSONResponse(
+            status_code=400,
+            content={
+                "error": "ValidationError",
+                "status_code": 400,
+                "detail": str(exc),
+            },
+        )
+
+    @app.exception_handler(Exception)
+    async def general_exception_handler(_: Request, exc: Exception):
+        logger.error(f"Unexpected error: {exc}", exc_info=True)
+        status_code = 500
+        detail = "Internal server error"
+
+        if settings.debug:
+            detail = str(exc)
+
+        return JSONResponse(
+            status_code=status_code,
+            content={
+                "error": "InternalServerError",
+                "status_code": status_code,
+                "detail": detail,
+            },
+        )
+
+    return app
+
+
+app = create_app()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run(
+        "app.main:app",
+        host=settings.server_host,
+        port=settings.server_port,
+        reload=settings.debug,
+        log_level=settings.log_level.lower(),
+    )

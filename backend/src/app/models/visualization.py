@@ -1,0 +1,27 @@
+from __future__ import annotations
+from datetime import datetime
+from uuid import UUID
+from pydantic import BaseModel
+from typing import Optional, Dict, List
+
+class VisualizationResponse(BaseModel):
+    visualization_id: UUID
+    message_id: Optional[UUID]
+    journey_id: Optional[UUID] = None
+    step_id: Optional[UUID] = None
+    visualization_type: str
+    data: Dict
+    raw_output: Dict
+    created_at: datetime
+
+class VisualizationListResponse(BaseModel):
+    """Response model for list of visualizations (e.g., HTML and Markdown for same step)."""
+    visualizations: List[VisualizationResponse]
+
+class VisualizationCreateRequest(BaseModel):
+    message_id: UUID
+    journey_id: UUID
+    step_id: UUID
+    html_output: str
+    raw_output: Optional[Dict] = None
+    visualization_type: str = "html"

@@ -1,0 +1,43 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: canvas-web
+  namespace: canvas
+  labels:
+    app.kubernetes.io/name: canvas-web
+    app.kubernetes.io/component: frontend
+  annotations:
+    # NGINX Ingress Controller annotations
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/proxy-body-size: "10m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+
+    # Rewrite to strip /riai/canvas-web prefix
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/use-regex: "true"
+
+    # Rate limiting
+    nginx.ingress.kubernetes.io/limit-rps: "100"
+    nginx.ingress.kubernetes.io/limit-connections: "50"
+
+    # TLS certificate management with cert-manager
+    # cert-manager.io/cluster-issuer: "letsencrypt-prod"
+spec:
+  ingressClassName: nginx
+  # TLS configuration
+  # tls:
+  #   - hosts:
+  #       - canvas.example.com
+  #     secretName: canvas-web-tls
+  rules:
+    # - host: canvas.example.com  # Replace with your domain
+    - http:
+        paths:
+          - path: /riai/canvas-web(/|$)(.*)
+            pathType: Prefix
+            backend:
+              service:
+                name: canvas-web
+                port:
+                  name: http
