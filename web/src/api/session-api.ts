@@ -1412,7 +1412,7 @@ export function addtoFavoriteChat() {
       throw new Error(errorMessage);
     }
 
-    const data: any = await response.json();
+    const data: FavoriteResponse = await response.json();
     return data;
   };
 }
