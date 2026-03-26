@@ -27,7 +27,7 @@ type MarketplaceAgent = {
   serialNumber: number;
   name: string;
   description: string;
-  category: any[];
+  category: string;
   rating: number;
   userCount: number;
   price: string;
