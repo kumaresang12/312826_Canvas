@@ -101,6 +101,7 @@ class Project(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+    is_deleted: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
     deleted_at: Optional[datetime] = Field(default=None)
     tenant: Optional["Tenant"] = Relationship(back_populates="projects")
     contexts: List["ProjectContext"] = Relationship(back_populates="project")
@@ -659,6 +660,7 @@ class ConversationHistory(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+    time_taken_ms: Optional[int] = Field(default=None)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))

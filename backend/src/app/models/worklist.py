@@ -4,7 +4,7 @@ from datetime import datetime
 from enum import Enum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class WorklistTaskType(str, Enum):
@@ -70,3 +70,40 @@ class WorklistTaskListResponse(BaseModel):
     limit: int
     offset: int
     has_more: bool
+
+
+class WorklistFiltersResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    project_names: list[str]
+    client_names: list[str]
+    task_types: list[WorklistTaskType]
+    total: int
+
+
+class WorklistTaskCreateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    assignee_user_id: str = Field(min_length=1, max_length=255)
+    project_id: UUID
+    journey_id: UUID
+    step_id: str = Field(min_length=1, max_length=255)
+    step_name: str = Field(min_length=1, max_length=255)
+    task_type: WorklistTaskType
+    due_date: datetime | None = None
+
+    @field_validator("assignee_user_id", "step_id", "step_name")
+    @classmethod
+    def strip_and_require_value(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Field cannot be empty")
+        return value
+
+
+class WorklistTaskStatusResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    task_id: UUID
+    status: WorklistTaskStatus
+    completed_at: datetime | None = None

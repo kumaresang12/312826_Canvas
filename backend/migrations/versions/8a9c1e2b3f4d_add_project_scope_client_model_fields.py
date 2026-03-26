@@ -12,91 +12,115 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
-# revision identifiers, used by Alembic.
 revision: str = "8a9c1e2b3f4d"
 down_revision: Union[str, Sequence[str], None] = "503b79054b12"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
+def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
+    op.execute(sa.text(f"""
+        DO $$ BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_name = '{table}' AND column_name = '{column}'
+            ) THEN
+                ALTER TABLE {table} ADD COLUMN {column} {definition};
+            END IF;
+        END$$;
+    """))
+
+
+def _create_constraint_if_not_exists(constraint_name: str, ddl: str) -> None:
+    op.execute(sa.text(f"""
+        DO $$ BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM information_schema.table_constraints
+                WHERE constraint_name = '{constraint_name}'
+            ) THEN
+                {ddl};
+            END IF;
+        END$$;
+    """))
+
+
 def upgrade() -> None:
-    op.add_column("project", sa.Column("services_in_scope", sa.String(), nullable=True))
-    op.add_column("project", sa.Column("client", sa.String(), nullable=True))
-    op.add_column("project", sa.Column("industry", sa.String(), nullable=True))
-    op.add_column("project", sa.Column("team_members", postgresql.JSONB(astext_type=sa.Text()), nullable=True))
-    op.add_column("project", sa.Column("models", sa.String(), nullable=True))
-    op.add_column("project", sa.Column("agent_selection_policy", sa.String(), nullable=True))
-    op.add_column("project", sa.Column("attachments", postgresql.JSONB(astext_type=sa.Text()), nullable=True))
-    op.add_column("project", sa.Column("status", sa.String(), nullable=True))
-    op.add_column("project", sa.Column("description", sa.Text(), nullable=True))
-    op.add_column("project", sa.Column("purpose", sa.Text(), nullable=True))
-    op.add_column("project", sa.Column("classification", sa.String(), nullable=True))
-    op.add_column(
-        "project",
-        sa.Column("project_start_date", sa.DateTime(timezone=True), nullable=True),
+    _add_column_if_not_exists("project", "services_in_scope", "VARCHAR")
+    _add_column_if_not_exists("project", "client", "VARCHAR")
+    _add_column_if_not_exists("project", "industry", "VARCHAR")
+    _add_column_if_not_exists("project", "team_members", "JSONB")
+    _add_column_if_not_exists("project", "models", "VARCHAR")
+    _add_column_if_not_exists("project", "agent_selection_policy", "VARCHAR")
+    _add_column_if_not_exists("project", "attachments", "JSONB")
+    _add_column_if_not_exists("project", "status", "VARCHAR")
+    _add_column_if_not_exists("project", "description", "TEXT")
+    _add_column_if_not_exists("project", "purpose", "TEXT")
+    _add_column_if_not_exists("project", "classification", "VARCHAR")
+    _add_column_if_not_exists(
+        "project", "project_start_date", "TIMESTAMP WITH TIME ZONE"
     )
-    op.add_column(
-        "project",
-        sa.Column("project_end_date", sa.DateTime(timezone=True), nullable=True),
+    _add_column_if_not_exists(
+        "project", "project_end_date", "TIMESTAMP WITH TIME ZONE"
     )
-    op.add_column("project", sa.Column("user_id", sa.String(), nullable=True))
-    op.add_column(
-        "project",
-        sa.Column("chat_session_id", postgresql.UUID(as_uuid=True), nullable=True),
-    )
-    op.create_unique_constraint(
+    _add_column_if_not_exists("project", "user_id", "VARCHAR")
+    _add_column_if_not_exists("project", "chat_session_id", "UUID")
+
+    _create_constraint_if_not_exists(
         "uq_project_title_per_tenant",
-        "project",
-        ["tenant_id", "title"],
+        "ALTER TABLE project ADD CONSTRAINT uq_project_title_per_tenant "
+        "UNIQUE (tenant_id, title)",
     )
-    op.create_foreign_key(
+    _create_constraint_if_not_exists(
         "fk_project_user_id",
-        "project",
-        "user",
-        ["user_id"],
-        ["user_id"],
+        'ALTER TABLE project ADD CONSTRAINT fk_project_user_id '
+        'FOREIGN KEY (user_id) REFERENCES "user" (user_id)',
     )
-    op.create_foreign_key(
+    _create_constraint_if_not_exists(
         "fk_project_chat_session_id",
-        "project",
-        "chat_session",
-        ["chat_session_id"],
-        ["chat_id"],
-        ondelete="SET NULL",
+        "ALTER TABLE project ADD CONSTRAINT fk_project_chat_session_id "
+        "FOREIGN KEY (chat_session_id) REFERENCES chat_session (chat_id) "
+        "ON DELETE SET NULL",
     )
-    op.execute("UPDATE project SET status = 'Draft' WHERE status IS NULL")
-    op.alter_column(
-        "project",
-        "status",
-        existing_type=sa.String(),
-        nullable=False,
-        server_default=sa.text("'Draft'"),
-    )
+
+    op.execute(sa.text(
+        "UPDATE project SET status = 'Draft' WHERE status IS NULL"
+    ))
+
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            ALTER TABLE project ALTER COLUMN status SET NOT NULL;
+            ALTER TABLE project ALTER COLUMN status SET DEFAULT 'Draft';
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
 
 
 def downgrade() -> None:
-    op.alter_column(
-        "project",
-        "status",
-        existing_type=sa.String(),
-        nullable=True,
-        server_default=None,
-    )
-    op.drop_constraint("fk_project_chat_session_id", "project", type_="foreignkey")
-    op.drop_constraint("fk_project_user_id", "project", type_="foreignkey")
-    op.drop_constraint("uq_project_title_per_tenant", "project", type_="unique")
-    op.drop_column("project", "chat_session_id")
-    op.drop_column("project", "user_id")
-    op.drop_column("project", "project_end_date")
-    op.drop_column("project", "project_start_date")
-    op.drop_column("project", "classification")
-    op.drop_column("project", "purpose")
-    op.drop_column("project", "description")
-    op.drop_column("project", "status")
-    op.drop_column("project", "attachments")
-    op.drop_column("project", "agent_selection_policy")
-    op.drop_column("project", "models")
-    op.drop_column("project", "team_members")
-    op.drop_column("project", "industry")
-    op.drop_column("project", "client")
-    op.drop_column("project", "services_in_scope")
+    op.execute(sa.text("""
+        ALTER TABLE project ALTER COLUMN status DROP NOT NULL;
+        ALTER TABLE project ALTER COLUMN status DROP DEFAULT;
+    """))
+    op.execute(sa.text(
+        "ALTER TABLE project DROP CONSTRAINT IF EXISTS fk_project_chat_session_id"
+    ))
+    op.execute(sa.text(
+        "ALTER TABLE project DROP CONSTRAINT IF EXISTS fk_project_user_id"
+    ))
+    op.execute(sa.text(
+        "ALTER TABLE project DROP CONSTRAINT IF EXISTS uq_project_title_per_tenant"
+    ))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS chat_session_id"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS user_id"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS project_end_date"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS project_start_date"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS classification"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS purpose"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS description"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS status"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS attachments"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS agent_selection_policy"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS models"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS team_members"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS industry"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS client"))
+    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS services_in_scope"))

@@ -12,7 +12,7 @@ from fastapi.responses import JSONResponse
 from app.api.router import api_router
 from app.core.config import settings
 from app.core.logging import init_logging
-from app.db.init_db import init_db, sync_db
+from app.db.init_db import init_db
 from app.middleware.auth_api_key import APIKeyMiddleware
 
 init_logging()  # Reads log level from settings
@@ -42,13 +42,10 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
     
     try:
-        # Initialize DB schema (create tables if not exist)
+        # Incremental schema changes are handled by Alembic migrations
         await asyncio.to_thread(init_db)
-
-        # Synchronize DB schema with models
-        await asyncio.to_thread(sync_db)
     except Exception as e:
-        logger.error(f"Startup DB Synchronization failed: {e}")
+        logger.error(f"Startup DB initialization failed: {e}")
         raise e
 
     try:

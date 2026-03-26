@@ -80,6 +80,7 @@ def init_db():
         logger.error(f"Failed to initialize database: {e}")
         raise
 
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    sync_db()
+    init_db()
