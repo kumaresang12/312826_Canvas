@@ -70,6 +70,7 @@ vi.mock('../../src/components/Canvas', () => ({
     activeChatSessionId?: string;
     onRequestNewChatTab?: () => void;
     onSelectChatTab?: (chatSessionId: string) => void;
+    onCloseChatTab?: (chatSessionId?: string) => void;
   }) => (
     <div data-testid="canvas-mock">
       <div data-testid="canvas-active-chat">{props.activeChatSessionId ?? ''}</div>

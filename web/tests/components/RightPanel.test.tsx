@@ -3,11 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
-import {
-  RightPanelProvider,
-  serializePanelStateToQuery,
-  useRightPanel,
-} from '../../src/contexts/RightPanelContext';
+import { RightPanelProvider, serializePanelStateToQuery } from '../../src/contexts/RightPanelContext';
+import { useRightPanel } from '../../src/stores';
 
 /**
  * Test helper that displays current panel state and triggers context actions.

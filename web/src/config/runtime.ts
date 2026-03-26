@@ -26,7 +26,11 @@ export interface RuntimeConfig {
   VITE_KEYCLOAK_REALM?: string;
   VITE_KEYCLOAK_CLIENT_ID?: string;
   VITE_REDIRECT_URI?: string;
+  VITE_KEYCLOAK_REDIRECT_URI?: string;
   VITE_POST_LOGOUT_REDIRECT_URI?: string;
+  VITE_KEYCLOAK_POST_LOGOUT_REDIRECT_URI?: string;
+  VITE_USE_PKCE?: string;
+  VITE_KEYCLOAK_IDENTITY_PROVIDER?: string;
 }
 
 /**
