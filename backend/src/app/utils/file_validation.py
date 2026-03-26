@@ -33,10 +33,10 @@ MAX_SIGNATURE_READ: int = 8192
 # PDF files start with "%PDF"
 _PDF_SIGNATURE = b"%PDF"
 
-# Legacy Microsoft Office (OLE2 Compound Document) – covers .xls, .doc, .ppt
+# Legacy Microsoft Office (OLE2 Compound Document) ??? covers .xls, .doc, .ppt
 _OLE2_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
-# ZIP-based formats (OOXML) – covers .xlsx, .docx, .pptx
+# ZIP-based formats (OOXML) ??? covers .xlsx, .docx, .pptx
 _ZIP_SIGNATURE = b"PK\x03\x04"
 
 # Mapping from declared MIME type to a validator function.
@@ -65,7 +65,7 @@ def _is_csv(data: bytes) -> bool:
 
     CSV has no magic bytes, so we verify that the content is valid UTF-8 (or
     ASCII) text and contains at least one comma or tab delimiter within the
-    first 8 KB.  This is intentionally lenient – the real parsing happens
+    first 8 KB.  This is intentionally lenient ??? the real parsing happens
     downstream in Enterprise Memory.
     """
     sample = data[:8192]

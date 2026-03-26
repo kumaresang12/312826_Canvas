@@ -1,6 +1,6 @@
 import { Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef } from 'react';
-import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX, BsXCircle } from 'react-icons/bs';
+import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX } from 'react-icons/bs';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
@@ -21,7 +21,7 @@ const variantStyles: Record<ToastVariant, { ring: string; icon: string; bg: stri
 
 const variantIcon: Record<ToastVariant, React.ReactNode> = {
   success: <BsCheck className="text-sm" />,
-  error: <BsXCircle className="text-sm" />,
+  error: <BsX className="text-base" aria-hidden />,
   warning: <BsExclamationTriangle className="text-sm" />,
   info: <BsInfoCircle className="text-sm" />,
 };

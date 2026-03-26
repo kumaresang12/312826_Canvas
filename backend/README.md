@@ -12,26 +12,26 @@ A production-ready FastAPI backend (Backend for Frontend) with:
 
 ```
 backend/
-├── app/
-│   ├── main.py                 # FastAPI app factory with lifespan
-│   ├── api/
-│   │   ├── exceptions.py       # Custom exception classes
-│   │   ├── router.py           # Central router
-│   │   └── v1/                 # API v1 endpoints
-│   ├── core/
-│   │   ├── config.py           # Settings management
-│   │   ├── keycloak_config.py  # Keycloak configuration
-│   │   ├── logging.py          # Logging setup
-│   │   ├── security.py         # Auth dependencies
-│   │   └── lifespan.py         # Startup/shutdown
-│   ├── models/                 # Pydantic request/response models
-│   ├── services/               # Business logic
-│   ├── repositories/           # Data access layer
-│   ├── db/                     # Database initialization
-│   └── utils/                  # Utilities (keycloak, ids, time)
-├── .env.example                # Example environment variables
-├── requirements.txt            # Python dependencies
-└── README.md                   # This file
+????????? app/
+???   ????????? main.py                 # FastAPI app factory with lifespan
+???   ????????? api/
+???   ???   ????????? exceptions.py       # Custom exception classes
+???   ???   ????????? router.py           # Central router
+???   ???   ????????? v1/                 # API v1 endpoints
+???   ????????? core/
+???   ???   ????????? config.py           # Settings management
+???   ???   ????????? keycloak_config.py  # Keycloak configuration
+???   ???   ????????? logging.py          # Logging setup
+???   ???   ????????? security.py         # Auth dependencies
+???   ???   ????????? lifespan.py         # Startup/shutdown
+???   ????????? models/                 # Pydantic request/response models
+???   ????????? services/               # Business logic
+???   ????????? repositories/           # Data access layer
+???   ????????? db/                     # Database initialization
+???   ????????? utils/                  # Utilities (keycloak, ids, time)
+????????? .env.example                # Example environment variables
+????????? requirements.txt            # Python dependencies
+????????? README.md                   # This file
 ```
 
 ## Docker Deployment (Recommended)
@@ -274,7 +274,7 @@ curl -X POST http://localhost:8000/v1/auth/chat \
 
 ## Security Notes
 
-- Auth endpoints are marked **"🧪 Auth Testing (Dev)"** in Swagger
+- Auth endpoints are marked **"???? Auth Testing (Dev)"** in Swagger
 - These should NOT be enabled in production
 - Use proper OAuth2/OIDC setup in production
 - Keep `.env` and secrets out of version control

@@ -5,8 +5,10 @@ For Keycloak-based auth, see app/api/v1/auth.py and app/utils/keycloak.py
 """
 
 import logging
+import os
 from collections.abc import Iterable
 
+import requests
 from fastapi import HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from app.utils.keycloak import validate_access_token
@@ -185,7 +187,7 @@ def require_any_role(
     # fall back to the Keycloak Admin API to look up the user's actual roles.
     if not token_roles:
         logger.info(
-            "No roles in token for user %s — falling back to Keycloak Admin API role lookup",
+            "No roles in token for user %s ??? falling back to Keycloak Admin API role lookup",
             user_id,
         )
         try:
@@ -211,3 +213,119 @@ def require_any_role(
         )
 
     return tenant_id, user_id
+
+
+def exchange_token_for_audience(
+    access_token: str,
+    audience_key: str,
+    x_api_key: str | None = None,
+) -> str:
+    """Exchange access token for a new token with specified audience.
+
+    Performs Keycloak token exchange to retrieve a new access token
+    with the specified audience (EM for Enterprise Memory or IH for Integration Hub).
+
+    Args:
+        access_token: The current access token to exchange
+        audience_key: Target audience key - either 'EM' or 'IH'
+
+    Returns:
+        New access token with specified audience
+
+    Raises:
+        ValueError: If audience_key is not 'EM' or 'IH'
+        HTTPException: If token exchange fails
+    """
+    # Validate audience key
+    if audience_key not in ("EM", "IH"):
+        raise ValueError(f"Invalid audience_key: {audience_key}. Must be 'EM' or 'IH'")
+
+    # Map audience key to environment variable name
+    audience_map = {
+        "EM": os.getenv("EM_AUDIENCE", ""),
+        "IH": os.getenv("IH_AUDIENCE", ""),
+    }
+
+    target_audience = audience_map.get(audience_key)
+    if not target_audience:
+        raise ValueError(f"Audience value not configured for {audience_key}_AUDIENCE")
+
+    # Get Keycloak configuration from environment
+    keycloak_url = os.getenv("KEYCLOAK_URL", "")
+    keycloak_realm = os.getenv("KEYCLOAK_REALM", "")
+    client_id = os.getenv("KEYCLOAK_CLIENT_ID", "")
+    client_secret = os.getenv("KEYCLOAK_CLIENT_SECRET", "")
+
+    if not all([keycloak_url, keycloak_realm, client_id, client_secret]):
+        logger.error("Missing Keycloak configuration in environment variables")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Keycloak configuration is missing",
+        )
+
+    # Construct token exchange endpoint URL
+    token_url = (
+        f"{keycloak_url.rstrip('/')}/realms/{keycloak_realm}/protocol/openid-connect/token"
+    )
+
+    # Prepare token exchange request data
+    token_exchange_data = {
+        "client_id": client_id,
+        "client_secret": client_secret,
+        "subject_token": access_token,
+        "subject_token_type": "urn:ietf:params:oauth:token-type:access_token",
+        "scope": "openid roles",
+        "audience": target_audience,
+        "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+    }
+
+    request_headers = {"content-type": "application/x-www-form-urlencoded"}
+    if x_api_key:
+        request_headers["x-api-key"] = x_api_key
+
+    try:
+        response = requests.post(
+            token_url,
+            data=token_exchange_data,
+            headers=request_headers,
+            timeout=10,
+        )
+        response.raise_for_status()
+    except requests.exceptions.RequestException as e:
+        error_detail: object = f"Failed to exchange token for {audience_key} audience"
+        response_status = status.HTTP_401_UNAUTHORIZED
+        if hasattr(e, "response") and e.response is not None:
+            response_status = e.response.status_code or response_status
+            try:
+                error_detail = e.response.json()
+            except ValueError:
+                error_detail = e.response.text or str(e)
+
+        logger.error("Token exchange failed for audience %s: %s", audience_key, error_detail)
+        raise HTTPException(
+            status_code=response_status,
+            detail=error_detail,
+        ) from e
+
+    try:
+        response_data = response.json()
+        new_token = response_data.get("access_token")
+
+        if not new_token:
+            logger.error(
+                f"No access_token in token exchange response for {audience_key}"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token exchange did not return an access token",
+            )
+
+        logger.info(f"Successfully exchanged token for {audience_key} audience")
+        return new_token
+
+    except ValueError as e:
+        logger.error(f"Failed to parse token exchange response: {e}")
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Invalid response from token exchange endpoint",
+        ) from e

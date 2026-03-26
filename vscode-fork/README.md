@@ -8,11 +8,11 @@ Canvas VS Code is a customized fork of Visual Studio Code with Reinvention.AI Ca
 
 ## Features
 
-- 🖥️ **Native Desktop Performance** - Electron-based for optimal performance
-- 📝 **Code-First Design** - Design workflows directly alongside your code
-- 🔌 **Extension Ecosystem** - Full VS Code extension compatibility
-- 💾 **Local-First** - Work offline with cloud sync when available
-- 🔗 **Editor Sync** - Link canvas nodes to code locations
+- ??????? **Native Desktop Performance** - Electron-based for optimal performance
+- ???? **Code-First Design** - Design workflows directly alongside your code
+- ???? **Extension Ecosystem** - Full VS Code extension compatibility
+- ???? **Local-First** - Work offline with cloud sync when available
+- ???? **Editor Sync** - Link canvas nodes to code locations
 
 ## Installation
 
@@ -29,12 +29,12 @@ pnpm dev
 
 ```
 vscode-fork/
-├── src/
-│   ├── extension/    # VS Code extension activation
-│   ├── canvas/       # Canvas panel and provider
-│   ├── editor/       # Editor synchronization
-│   └── types.ts      # Type definitions
-└── ...
+????????? src/
+???   ????????? extension/    # VS Code extension activation
+???   ????????? canvas/       # Canvas panel and provider
+???   ????????? editor/       # Editor synchronization
+???   ????????? types.ts      # Type definitions
+????????? ...
 ```
 
 ## Commands

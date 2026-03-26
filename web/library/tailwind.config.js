@@ -127,10 +127,22 @@ export default {
             letterSpacing: 'var(--font-letter-spacing-document-title-first)',
           },
         ],
+        'notification-title': [
+          'var(--font-notification-title)',
+          { lineHeight: 'var(--font-notification-line-height)', letterSpacing: 'var(--font-notification-letter-spacing)' },
+        ],
+        'notification-body': [
+          'var(--font-notification-body)',
+          { lineHeight: 'var(--font-notification-line-height)', letterSpacing: 'var(--font-notification-letter-spacing)' },
+        ],
+        'notification-caption': [
+          'var(--font-notification-caption)',
+          { lineHeight: 'var(--font-notification-line-height)', letterSpacing: 'var(--font-notification-letter-spacing)' },
+        ],
       },
 
       /* =====================================================
-         COLORS — SEMANTIC ONLY
+         COLORS ??? SEMANTIC ONLY
          ===================================================== */
       colors: {
         primary: {
@@ -301,6 +313,11 @@ export default {
         'login-left': 'var(--login-left-section-max-width)',
       },
 
+      maxHeight: {
+        'notification-panel': 'var(--size-notification-panel-max-height)',
+        'notification-list': 'var(--size-notification-list-max-height)',
+      },
+
       gap: {
         'login-section': 'var(--login-section-gap)',
       },
@@ -318,6 +335,7 @@ export default {
         'size-48': 'var(--size-48)',
         'size-64': 'var(--size-64)',
         'size-80': 'var(--size-80)',
+        'notification-panel': 'var(--size-notification-panel-width)',
         'size-header-logo': 'var(--size-header-logo)',
         'size-header-action-button': 'var(--size-header-action-button)',
         'size-header-action-icon': 'var(--size-header-action-icon)',
@@ -346,6 +364,12 @@ export default {
         'size-avatar-inner': 'var(--size-avatar-inner)',
         'size-hairline': 'var(--size-hairline)',
         'size-sidebar-avatar-collapsed-offset-y': 'var(--size-sidebar-avatar-collapsed-offset-y)',
+        'notification-search': 'var(--size-notification-search-height)',
+        'notification-badge': 'var(--size-notification-badge-height)',
+      },
+
+      minWidth: {
+        'notification-badge': 'var(--size-notification-badge-min-width)',
       },
 
       height: {
@@ -384,6 +408,8 @@ export default {
         'size-avatar-inner': 'var(--size-avatar-inner)',
         'size-hairline': 'var(--size-hairline)',
         'size-sidebar-avatar-collapsed-offset-y': 'var(--size-sidebar-avatar-collapsed-offset-y)',
+        'notification-search': 'var(--size-notification-search-height)',
+        'notification-badge': 'var(--size-notification-badge-height)',
       },
 
       /* =====================================================
@@ -391,6 +417,8 @@ export default {
          ===================================================== */
       borderRadius: {
         sm: 'var(--radius-sm)',
+        'notification-panel': 'var(--size-notification-panel-radius)',
+        'notification-card': 'var(--size-notification-card-radius)',
         md: 'var(--radius-md)',
         lg: 'var(--radius-lg)',
         xl: 'var(--radius-xl)',
@@ -401,6 +429,7 @@ export default {
         'glass-lg': 'var(--radius-glass-lg)',
         'glass-3xl': 'var(--radius-3xl)',
         full: 'var(--radius-full)',
+        'notification-tag': 'var(--radius-notification-tag)',
       },
 
       /* =====================================================

@@ -45,7 +45,7 @@
      TEXT COLORS
      ====================================================== */
 
-  --color-text-primary: #1d163d;
+--color-text-primary: #1d163d;
   --color-text-secondary: #74777a;
   --color-text-tertiary: #9ca3af;
   --color-text-caption: var(--color-text-secondary);
@@ -92,6 +92,8 @@
     #fbfbf8 100%
   );
 
+  --gradient-chat-send: linear-gradient(135deg, hsl(175, 45%, 55%), hsl(40, 60%, 60%));
+
   /* ======================================================
      BORDER COLORS
      ====================================================== */
@@ -121,6 +123,41 @@
   --color-info: #3b82f6;
   --color-info-light: #dbeafe;
   --color-info-text: #1e40af;
+
+  --color-mcp-label: #75787A;
+
+  /* Notification center */
+  --color-bg-notification-panel: #faf9f6;
+  --color-bg-notification-badge: #e8e8e8;
+  --color-bg-notification-selected: #e8f4f5;
+  /* Priority: light background + dark text for tags and icon badges (border-radius 4px) */
+  --color-notification-priority-high-bg: #e7e1ff;
+  --color-notification-priority-high-text: #5b21b6;
+  --color-notification-priority-medium-bg: #fef3c4;
+  --color-notification-priority-medium-text: #92400e;
+  --color-notification-priority-low-bg: #dfedff;
+  --color-notification-priority-low-text: #1e40af;
+  --radius-notification-tag: 4px;
+
+  /* Notification panel layout & typography */
+  --size-notification-panel-radius: 16px;
+  --size-notification-card-radius: 12px;
+  --size-notification-search-height: 36px;
+  --size-notification-item-height: 110px;
+  /* Panel max height: 80% of viewport. Dynamic height = min(content, this). List scrolls when content exceeds list-max. */
+  --size-notification-panel-max-height: 80vh;
+  --size-notification-list-max-height: calc(var(--size-notification-panel-max-height) - 7rem); /* ~header + search */
+  --size-notification-list-padding-x: 1rem; /* horizontal gap between panel edge and card */
+  --size-notification-panel-width: 480px;
+  --font-notification-title: 14px;
+  --font-notification-body: 14px;
+  --font-notification-caption: 12px;
+  --font-notification-letter-spacing: -0.01em; /* -1% */
+  --font-notification-line-height: 1; /* 100% */
+  --font-notification-description-line-height: 1.5; /* 150% for description block */
+  --size-notification-badge-min-width: 1.25rem;
+  --size-notification-badge-height: 1.25rem;
+  --size-notification-filter-dropdown-gap: 4px;
 
   /* ======================================================
      GRADIENTS
@@ -187,6 +224,12 @@
   --font-size-caption-sm: 0.6875rem;
   --font-size-helper: 0.75rem;
 
+
+   /* chat-font size*/
+   --font-size-chat-regular: 0.875rem;
+   --font-size-chat-small: 0.75rem;
+
+
   --font-size-sidebar-section: 0.625rem;
   --font-size-sidebar-item: 0.8125rem;
 
@@ -197,8 +240,8 @@
   --font-line-height-subheading: 1.1875rem;
   --font-line-height-body-lg: 1.25rem;
   --font-line-height-body-md: 1rem;
-  --font-line-height-body-md-chat: 1.25rem;
-  /* 20px for chat messages */
+  --font-line-height-body-md-chat: 1.625;
+ /* Unitless 1.625 line-height for chat messages */
   --font-line-height-body-sm: 1.25rem;
   --font-line-height-caption: 1.125rem;
   --font-line-height-helper: 1rem;
@@ -213,6 +256,7 @@
   --font-weight-body-sm: 400;
   --font-weight-caption: 400;
   --font-weight-helper: 400;
+
 
   /* ======================================================
      SPACING (8px GRID, theme-overridable)
@@ -399,6 +443,18 @@
     var(--color-reinvent-gradient-start) 5.05%,
     var(--color-reinvent-gradient-end) 97.15%
   );
+  --login-card-accent-border-gradient: linear-gradient(
+    135deg,
+    hsl(175 55% 60%) 0%,
+    hsl(150 35% 58%) 50%,
+    hsl(40 60% 58%) 100%
+  );
+  --login-card-accent-glow-gradient: linear-gradient(
+    135deg,
+    hsl(175 55% 60% / 0.35) 0%,
+    hsl(150 35% 58% / 0.35) 50%,
+    hsl(40 60% 58% / 0.35) 100%
+  );
   --login-card-shadow-1: 0 24px 60px rgba(70, 175, 184, 0.1);
   --login-card-shadow-2: 0 12px 28px rgba(217, 164, 57, 0.08);
   --login-card-shadow-3: 0 10px 18px rgba(0, 0, 0, 0.04);
@@ -543,6 +599,15 @@
   --color-bg-accordion: #2a2a3a;
   --color-bg-panel: #1f1f2e;
   --color-bg-white: #14141f;
+  --color-bg-notification-panel: #1f1f2e;
+  --color-bg-notification-badge: #2a3137;
+  --color-bg-notification-selected: #2a3a3d;
+  --color-notification-priority-high-bg: #3d3660;
+  --color-notification-priority-high-text: #c4b5fd;
+  --color-notification-priority-medium-bg: #5c4a1a;
+  --color-notification-priority-medium-text: #fde68a;
+  --color-notification-priority-low-bg: #1e3a5f;
+  --color-notification-priority-low-text: #93c5fd;
   --color-bg-canvas: #14141f;
   --color-bg-elevated: #1a1a27;
   --color-bg-overlay: rgba(0, 0, 0, 0.7);

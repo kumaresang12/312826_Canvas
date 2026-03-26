@@ -91,7 +91,7 @@ class VisualizationService:
         statement = select(Visualization).where(Visualization.step_id == step_id)
         
         # If tenant_id and user_id are provided, enforce authorization by joining
-        # Visualization → ConversationHistory and checking tenant/user match
+        # Visualization ??? ConversationHistory and checking tenant/user match
         if tenant_id is not None and user_id is not None:
             statement = (
                 statement

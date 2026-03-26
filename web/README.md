@@ -12,15 +12,15 @@ real-time collaboration.
 
 ## Features
 
-- ⚛️ **React 18** - Modern React with hooks and functional components
-- 🚀 **Vite** - Lightning-fast development server and build tool
-- 🧭 **React Router** - Client-side routing for navigation
-- 🎨 **Tailwind CSS** - Utility-first CSS framework
-- 💅 **SASS/SCSS** - CSS preprocessor for advanced styling
-- 🔄 **Real-Time Collaboration** - Work together in real-time
-- 🎨 **Visual Workflow Builder** - Intuitive drag-and-drop interface
-- 🧠 **AI-Native Nodes** - Pre-built nodes for AI operations
-- ↩️ **Undo/Redo** - Full history support
+- ?????? **React 18** - Modern React with hooks and functional components
+- ???? **Vite** - Lightning-fast development server and build tool
+- ???? **React Router** - Client-side routing for navigation
+- ???? **Tailwind CSS** - Utility-first CSS framework
+- ???? **SASS/SCSS** - CSS preprocessor for advanced styling
+- ???? **Real-Time Collaboration** - Work together in real-time
+- ???? **Visual Workflow Builder** - Intuitive drag-and-drop interface
+- ???? **AI-Native Nodes** - Pre-built nodes for AI operations
+- ?????? **Undo/Redo** - Full history support
 
 ## Tech Stack
 
@@ -43,10 +43,10 @@ This application uses a **shared design system** from
 - **Reusable components** are available from `@reinvention-ai/canvas-core`
 
 **Display scaling:** The UI adapts to different system scale and resolution
-(e.g. your machine vs a colleague’s). The root uses `font-size: 100%` so the
+(e.g. your machine vs a colleague???s). The root uses `font-size: 100%` so the
 browser follows OS text size, and layout uses **rem-based tokens** (e.g.
 `--size-sidebar-collapsed`, `--size-right-panel-width`). Sizing in rem scales
-with the user’s display and browser zoom, so the app looks consistent across
+with the user???s display and browser zoom, so the app looks consistent across
 devices.
 
 For comprehensive documentation, see:
@@ -137,28 +137,28 @@ pnpm preview
 
 ```
 packages/canvas/web/
-├── src/
-│   ├── main.tsx          # Application entry point
-│   ├── App.tsx           # Main app component with routing
-│   ├── components/       # Reusable React components
-│   │   └── CanvasView.tsx
-│   ├── pages/           # Page components
-│   │   ├── HomePage.tsx
-│   │   └── CanvasPage.tsx
-│   ├── hooks/           # Custom React hooks
-│   │   ├── use-canvas.ts
-│   │   └── use-websocket.ts
-│   ├── api/             # API clients
-│   │   └── canvas-client.ts
-│   └── styles/          # Stylesheets
-│       ├── index.css    # Tailwind imports
-│       ├── app.scss     # Main SASS styles
-│       └── variables.scss # SASS variables
-├── index.html           # HTML entry point
-├── vite.config.ts       # Vite configuration
-├── tailwind.config.js   # Tailwind CSS configuration
-├── postcss.config.js    # PostCSS configuration
-└── package.json
+????????? src/
+???   ????????? main.tsx          # Application entry point
+???   ????????? App.tsx           # Main app component with routing
+???   ????????? components/       # Reusable React components
+???   ???   ????????? CanvasView.tsx
+???   ????????? pages/           # Page components
+???   ???   ????????? HomePage.tsx
+???   ???   ????????? CanvasPage.tsx
+???   ????????? hooks/           # Custom React hooks
+???   ???   ????????? use-canvas.ts
+???   ???   ????????? use-websocket.ts
+???   ????????? api/             # API clients
+???   ???   ????????? canvas-client.ts
+???   ????????? styles/          # Stylesheets
+???       ????????? index.css    # Tailwind imports
+???       ????????? app.scss     # Main SASS styles
+???       ????????? variables.scss # SASS variables
+????????? index.html           # HTML entry point
+????????? vite.config.ts       # Vite configuration
+????????? tailwind.config.js   # Tailwind CSS configuration
+????????? postcss.config.js    # PostCSS configuration
+????????? package.json
 ```
 
 ## Styling

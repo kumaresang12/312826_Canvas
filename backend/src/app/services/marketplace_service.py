@@ -119,11 +119,11 @@ def _extract_agents_list(payload: dict[str, Any]) -> list[Any]:
     return a stable ``{"result": [...]}`` envelope to the frontend.
 
     Resolution order:
-    1. ``payload["result"]``  – already the expected envelope key.
-    2. ``payload["data"]``    – produced when the MCP response is a bare list.
-    3. First ``list`` value found among all top-level dict values – covers
+    1. ``payload["result"]``  ??? already the expected envelope key.
+    2. ``payload["data"]``    ??? produced when the MCP response is a bare list.
+    3. First ``list`` value found among all top-level dict values ??? covers
        arbitrary structuredContent shapes (e.g. ``{"agents": [...]}``,
-       ``{"items": [...]}``, …).
+       ``{"items": [...]}``, ???).
     4. Empty list as a safe fallback.
     """
     for key in ("result", "data"):

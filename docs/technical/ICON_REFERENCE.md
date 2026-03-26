@@ -295,10 +295,10 @@ Icons inherit color from their parent by default. Use color variants with
 Always provide `aria-label` when using icons:
 
 ```tsx
-// ✅ Good
+// ??? Good
 <IconButton icon={MdSearch} aria-label="Search" />
 
-// ❌ Bad - no accessible label
+// ??? Bad - no accessible label
 <IconButton icon={MdSearch} />
 ```
 
@@ -313,10 +313,10 @@ For decorative icons (no action), use `aria-hidden`:
 Icons are tree-shakeable. Only import what you need:
 
 ```tsx
-// ✅ Good - only imports what you use
+// ??? Good - only imports what you use
 import { MdSearch, MdHome } from 'react-icons/md';
 
-// ❌ Bad - imports entire icon set
+// ??? Bad - imports entire icon set
 import * as MdIcons from 'react-icons/md';
 ```
 

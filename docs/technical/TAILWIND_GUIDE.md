@@ -147,7 +147,7 @@ Graphik supports the following weights:
 
 ## When to Extend Tailwind
 
-### ✅ When to Add Custom Tokens
+### ??? When to Add Custom Tokens
 
 Extend Tailwind configuration when:
 
@@ -159,7 +159,7 @@ Extend Tailwind configuration when:
    standardized
 4. **Consistent spacing scale** - When a custom spacing system is required
 
-### ❌ When NOT to Extend Tailwind
+### ??? When NOT to Extend Tailwind
 
 Do NOT extend Tailwind when:
 
@@ -173,9 +173,9 @@ Do NOT extend Tailwind when:
 
 ```
 Need a custom value?
-├─ Is it used once? → Use arbitrary value: text-[16px]
-├─ Is it used 2-3 times? → Consider arbitrary or wait
-└─ Is it used consistently? → Add to Tailwind config
+?????? Is it used once? ??? Use arbitrary value: text-[16px]
+?????? Is it used 2-3 times? ??? Consider arbitrary or wait
+?????? Is it used consistently? ??? Add to Tailwind config
 ```
 
 ## How to Add Custom Font Sizes
@@ -244,10 +244,10 @@ Our design system follows a phased approach:
 
 ### Phase 1: Use Tailwind Defaults (Current State)
 
-- ✅ Rely on Tailwind's default utilities
-- ✅ Use arbitrary values for one-off needs: `text-[16px]`
-- ✅ Graphik font configured globally
-- ✅ Minimal custom configuration
+- ??? Rely on Tailwind's default utilities
+- ??? Use arbitrary values for one-off needs: `text-[16px]`
+- ??? Graphik font configured globally
+- ??? Minimal custom configuration
 
 ### Phase 2: Add Semantic Tokens (As Designs Stabilize)
 
@@ -267,7 +267,7 @@ Our design system follows a phased approach:
 
 ## Best Practices & Rules
 
-### ✅ Do
+### ??? Do
 
 - **Always use Tailwind utility classes** in React components
 - **Prefer composition** - Combine utilities:
@@ -276,7 +276,7 @@ Our design system follows a phased approach:
 - **Keep Tailwind config as single source of truth** for design tokens
 - **Use arbitrary values** for one-off styling needs
 
-### ❌ Don't
+### ??? Don't
 
 - **Don't use Sass variables directly in JSX** - Use Tailwind classes instead
 - **Don't write custom CSS** unless absolutely necessary (complex animations,
@@ -288,7 +288,7 @@ Our design system follows a phased approach:
 ### Component Styling Pattern
 
 ```tsx
-// ✅ Good: Tailwind utilities
+// ??? Good: Tailwind utilities
 const Card = ({ title, children }) => (
   <div className="bg-white p-6 rounded-lg shadow-md">
     <h2 className="text-2xl font-bold text-gray-900 mb-4">{title}</h2>
@@ -296,7 +296,7 @@ const Card = ({ title, children }) => (
   </div>
 );
 
-// ❌ Bad: Custom CSS or inline styles
+// ??? Bad: Custom CSS or inline styles
 const Card = ({ title, children }) => (
   <div style={{ padding: '24px', borderRadius: '8px' }}>
     <h2 style={{ fontSize: '24px', fontWeight: 'bold' }}>{title}</h2>
@@ -322,9 +322,9 @@ const Card = ({ title, children }) => (
 
 If you're unsure whether to:
 
-- Add a custom token → Ask the team lead or design system owner
-- Use an arbitrary value → Generally fine for one-off cases
-- Write custom CSS → Discuss with the team first
+- Add a custom token ??? Ask the team lead or design system owner
+- Use an arbitrary value ??? Generally fine for one-off cases
+- Write custom CSS ??? Discuss with the team first
 
 **Remember:** When in doubt, use Tailwind defaults. They're designed to work
 well together.

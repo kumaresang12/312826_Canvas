@@ -17,7 +17,7 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/reinvention-ai/reinvention.ai.workspace.git",
-    "directory": "web"
+    "directory": "packages/canvas/web"
   },
   "type": "module",
   "scripts": {
@@ -26,7 +26,7 @@
     "preview": "vite preview",
     "clean": "rimraf dist .turbo tsconfig.tsbuildinfo",
     "typecheck": "tsc --noEmit",
-    "lint": "pnpm -w run lint",
+    "lint": "eslint src --ext .ts,.tsx",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage"
@@ -55,7 +55,6 @@
     "@types/node": "^22.10.2",
     "@types/react": "^18.3.0",
     "@types/react-dom": "^18.3.0",
-    "@vitest/coverage-v8": "^2.1.9",
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.4.20",
     "jsdom": "^27.4.0",
@@ -64,7 +63,6 @@
     "tailwindcss": "^3.4.14",
     "typescript": "^5.7.2",
     "vite": "^5.4.11",
-    "vitest": "^2.1.9",
-    "rimraf": "^6.0.1"
+    "vitest": "^2.1.9"
   }
 }

@@ -209,7 +209,7 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
                         disabled={disabled}
                         aria-label={`Remove ${file.name}`}
                       >
-                        <span className="text-xs leading-none">×</span>
+                        <span className="text-xs leading-none">??</span>
                       </button>
                     </div>
                   ))}

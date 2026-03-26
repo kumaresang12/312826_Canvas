@@ -28,9 +28,9 @@ This story implements the version restore functionality. Canvas uses an **immuta
 - A `reason: "restore"` is recorded with `source_version` pointing to what was restored
 
 This approach ensures:
-- **Complete audit trail** — every state is preserved
-- **No data loss** — you can restore the "restore" if needed
-- **Compliance** — regulators can see the full history
+- **Complete audit trail** ??? every state is preserved
+- **No data loss** ??? you can restore the "restore" if needed
+- **Compliance** ??? regulators can see the full history
 
 ---
 
@@ -733,7 +733,7 @@ export function RestoreConfirmationDialog({
         {/* Warning */}
         <div className="bg-amber-50 border border-amber-200 rounded-lg p-3">
           <div className="flex gap-2">
-            <span className="text-amber-600">⚠️</span>
+            <span className="text-amber-600">??????</span>
             <p className="text-sm text-amber-800">
               The canvas will immediately display the restored content.
             </p>
@@ -1110,12 +1110,12 @@ class TestRestoreAPI:
 
 ```
 Before restore (version 3 selected):
-    v1 ──► v2 ──► v3 ──► v4 ──► v5 (head)
+    v1 ????????? v2 ????????? v3 ????????? v4 ????????? v5 (head)
 
 After restore:
-    v1 ──► v2 ──► v3 ──► v4 ──► v5 ──► v6 (head)
-                    │                    │
-                    └────── copied to ───┘
+    v1 ????????? v2 ????????? v3 ????????? v4 ????????? v5 ????????? v6 (head)
+                    ???                    ???
+                    ????????????????????? copied to ????????????
                     
     v6.parent_id = v5
     v6.source_version = v3

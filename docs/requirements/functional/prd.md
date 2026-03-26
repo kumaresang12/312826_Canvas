@@ -9,9 +9,9 @@
 ## Table of Contents
 
 1. [Overview](#1-overview)
-2. [Interface Layer — Canvas BFF](#2-interface-layer--canvas-bff-backend-for-frontend)
-3. [Core Service — Document Engine](#3-core-service--document-engine-canvas-core)
-4. [Collaboration Engine — Lite Mode](#4-collaboration-engine--lite-mode-mvp)
+2. [Interface Layer ??? Canvas BFF](#2-interface-layer--canvas-bff-backend-for-frontend)
+3. [Core Service ??? Document Engine](#3-core-service--document-engine-canvas-core)
+4. [Collaboration Engine ??? Lite Mode](#4-collaboration-engine--lite-mode-mvp)
 5. [AI Actions Service](#5-ai-actions-service--diff-only-safe-ai-integration)
 6. [Export Subsystem](#6-export-subsystem--async-pipeline)
 7. [Admin & Ops Backend](#7-admin--ops-backend--control-plane)
@@ -27,7 +27,7 @@ This document details the 7 Canvas Backend architectural components, organized b
 
 ---
 
-## 2. Interface Layer — Canvas BFF (Backend for Frontend)
+## 2. Interface Layer ??? Canvas BFF (Backend for Frontend)
 
 ### 2.1 Role & Responsibility
 
@@ -65,17 +65,17 @@ The BFF is the **unified entry point** and boundary.
 
 #### 2.2.2 Service Boundary Enforcement
 
-- ✅ Clients **NEVER** call internal services directly
-- ✅ Client compatibility logic lives **ONLY** in the BFF
-- ✅ Internal services stay client-agnostic
+- ??? Clients **NEVER** call internal services directly
+- ??? Client compatibility logic lives **ONLY** in the BFF
+- ??? Internal services stay client-agnostic
 
 ---
 
-### 2.3 Version Skew Management — "Skew Shims"
+### 2.3 Version Skew Management ??? "Skew Shims"
 
 Hybrid authoring creates version skew:
 - **Web**: Updates continuously
-- **VSCode**: Updates via rings → may lag
+- **VSCode**: Updates via rings ??? may lag
 
 #### Mandatory Policy
 
@@ -122,11 +122,11 @@ BFF is the **enforcement point** for Residency-First architecture.
 
 | Header | Required | Notes |
 |--------|----------|-------|
-| `idempotency_key` | ✅ Always | Required for all writes |
-| `tenant_id` | ✅ Always | Tenant identifier |
-| `region` | ✅ Always | Must match tenant region |
-| `trace_id` | ✅ Always | For distributed tracing |
-| `classification` | ✅ Create only | Cannot be downgraded on updates |
+| `idempotency_key` | ??? Always | Required for all writes |
+| `tenant_id` | ??? Always | Tenant identifier |
+| `region` | ??? Always | Must match tenant region |
+| `trace_id` | ??? Always | For distributed tracing |
+| `classification` | ??? Create only | Cannot be downgraded on updates |
 
 > **Note**: Classification is required on create. For updates, server reads stored classification and enforces policy (clients cannot "downgrade"/fake it).
 
@@ -160,7 +160,7 @@ BFF is the **enforcement point** for Residency-First architecture.
 
 ---
 
-## 3. Core Service — Document Engine (Canvas Core)
+## 3. Core Service ??? Document Engine (Canvas Core)
 
 ### 3.1 Role & Responsibility
 
@@ -169,7 +169,7 @@ BFF is the **enforcement point** for Residency-First architecture.
 - Owns immutable version graph
 - Guarantees integrity and consistency
 
-> ⚠️ **No policy enforcement, skew logic, or client behavior here.**
+> ?????? **No policy enforcement, skew logic, or client behavior here.**
 
 ---
 
@@ -185,11 +185,11 @@ POST /v1/canvases
 
 | Field | Required | Notes |
 |-------|----------|-------|
-| `title` | ✅ | Canvas title |
-| `tags` | ✅ | Categorization tags |
-| `owners` | ✅ | Owner identifiers |
-| `classification` | ✅ **MANDATORY** | Data classification |
-| `region` | ✅ **MANDATORY** | Immutable after creation |
+| `title` | ??? | Canvas title |
+| `tags` | ??? | Categorization tags |
+| `owners` | ??? | Owner identifiers |
+| `classification` | ??? **MANDATORY** | Data classification |
+| `region` | ??? **MANDATORY** | Immutable after creation |
 
 ---
 
@@ -304,7 +304,7 @@ Enforces schema, integrity, and CRDT future compatibility.
 
 #### 3.3.2 Block ID Requirements
 
-> **MANDATORY**: Stable block IDs — Immutable IDs across edits/reorders/restores
+> **MANDATORY**: Stable block IDs ??? Immutable IDs across edits/reorders/restores
 
 ---
 
@@ -318,16 +318,16 @@ Enforces schema, integrity, and CRDT future compatibility.
 
 ---
 
-## 4. Collaboration Engine — Lite Mode (MVP)
+## 4. Collaboration Engine ??? Lite Mode (MVP)
 
 ### 4.1 Role & Scope
 
-**Sprint 1–7: Safe co-editing only**
+**Sprint 1???7: Safe co-editing only**
 - Presence awareness
 - Session lifecycle
 - Optimistic concurrency + explicit conflicts
 
-> ⚠️ **CRDT real-time merge deferred to GA.**
+> ?????? **CRDT real-time merge deferred to GA.**
 
 ---
 
@@ -364,25 +364,25 @@ DELETE /v1/canvases/{id}/sessions/{sessionId}
 |------|----------------|
 | **Write Path** | Writes go through Core update with `If-Match` |
 | **Mismatch** | Returns `409 Conflict` |
-| **No silent overwrite** | ❌ Never allowed |
-| **No implicit merge** | ❌ Never allowed |
+| **No silent overwrite** | ??? Never allowed |
+| **No implicit merge** | ??? Never allowed |
 
 ---
 
 ### 4.4 Future-Proofing Constraints
 
-- ✅ Stable block IDs
-- ✅ Deterministic block ordering (CRDT-ready)
+- ??? Stable block IDs
+- ??? Deterministic block ordering (CRDT-ready)
 
 ---
 
-## 5. AI Actions Service — Diff-Only (Safe AI Integration)
+## 5. AI Actions Service ??? Diff-Only (Safe AI Integration)
 
 ### 5.1 Role & Responsibility
 
 **Safe airlock to LLMs.**
 
-> 🔒 **Non-negotiable**: AI **NEVER** mutates state directly. Humans apply diffs.
+> ???? **Non-negotiable**: AI **NEVER** mutates state directly. Humans apply diffs.
 
 ---
 
@@ -400,7 +400,7 @@ POST /v1/canvases/{id}/actions
 GET /v1/actions/{actionId}
 ```
 
-> Read-only fetch/status — does **not** imply approval
+> Read-only fetch/status ??? does **not** imply approval
 
 #### 5.2.3 Apply Action
 
@@ -449,7 +449,7 @@ POST /v1/actions/{actionId}:cancel
 
 ---
 
-## 6. Export Subsystem — Async Pipeline
+## 6. Export Subsystem ??? Async Pipeline
 
 ### 6.1 Role & Responsibility
 
@@ -526,7 +526,7 @@ POST /v1/exports/{exportId}:cancel
 
 ---
 
-## 7. Admin & Ops Backend — Control Plane
+## 7. Admin & Ops Backend ??? Control Plane
 
 ### 7.1 Role & Responsibility
 
@@ -535,7 +535,7 @@ POST /v1/exports/{exportId}:cancel
 - Metadata
 - Aggregated signals
 
-> ⚠️ **No live document content.**
+> ?????? **No live document content.**
 
 ---
 
@@ -601,7 +601,7 @@ GET /v1/tenants/{tenantId}/usage
 
 ---
 
-## 8. Infrastructure & Security Hooks — Horizontal Enforcement Layer
+## 8. Infrastructure & Security Hooks ??? Horizontal Enforcement Layer
 
 ### 8.1 Role & Responsibility
 
@@ -613,7 +613,7 @@ GET /v1/tenants/{tenantId}/usage
 
 ---
 
-### 8.2 Audit Sink — Immutable Event Trail
+### 8.2 Audit Sink ??? Immutable Event Trail
 
 | Requirement | Implementation |
 |-------------|----------------|
@@ -629,11 +629,11 @@ GET /v1/tenants/{tenantId}/usage
 | **Actions** | `requested` / `completed` / `applied` / `failed` |
 | **Exports** | `requested` / `completed` / `failed` / `downloaded` / `cancelled` |
 
-> 🔒 **Critical constraint**: No raw prompts/responses/content in audit
+> ???? **Critical constraint**: No raw prompts/responses/content in audit
 
 ---
 
-### 8.3 Residency Enforcer — Sovereign Boundary Gate
+### 8.3 Residency Enforcer ??? Sovereign Boundary Gate
 
 | Rule | Implementation |
 |------|----------------|
@@ -644,12 +644,12 @@ GET /v1/tenants/{tenantId}/usage
 
 | Header | Required |
 |--------|----------|
-| `idempotency_key` | ✅ |
-| `tenant_id` | ✅ |
-| `region` | ✅ |
-| `trace_id` | ✅ |
+| `idempotency_key` | ??? |
+| `tenant_id` | ??? |
+| `region` | ??? |
+| `trace_id` | ??? |
 
-> Region mismatch ⇒ **Reject at ingress**
+> Region mismatch ??? **Reject at ingress**
 
 ---
 
@@ -689,11 +689,11 @@ GET /v1/tenants/{tenantId}/usage
 
 ## 9. Architecture Truth Table
 
-### Layer × Responsibility × API × Policy
+### Layer ?? Responsibility ?? API ?? Policy
 
 | Layer | Primary Responsibilities | Minimum/Key APIs | Non-Negotiable Policies |
 |-------|-------------------------|------------------|------------------------|
-| **1. Canvas BFF** | Gateway, routing, AuthN/Z enforcement, tenant isolation, skew shims, residency gate, audit/trace propagation, contract governance, rate limits | `GET /v1/client/policy` | Skew N=3, deny cross-region, rate limits, required headers for writes, idempotency on mutating ops, no direct client→internal svc, SemVer + deprecation, redacted telemetry |
+| **1. Canvas BFF** | Gateway, routing, AuthN/Z enforcement, tenant isolation, skew shims, residency gate, audit/trace propagation, contract governance, rate limits | `GET /v1/client/policy` | Skew N=3, deny cross-region, rate limits, required headers for writes, idempotency on mutating ops, no direct client???internal svc, SemVer + deprecation, redacted telemetry |
 | **2. Canvas Core** | Canonical block model, immutable version graph, CRUD, restore-by-new-head, schema enforcement, share/perm | `POST /v1/canvases`, `GET /v1/canvases/{id}`, `PATCH /v1/canvases/{id}`, `GET /versions`, `POST :share`, `GET /permissions`, `POST :restore`, `DELETE (soft)` | Append-only versions, OCC If-Match + 409, stable block IDs, no blob storage (refs only), auditable sharing, restore creates new head, delete is tombstone |
 | **3. Collaboration (Lite)** | Presence + sessions, safe co-editing without merges, explicit conflict signaling | `POST /sessions`, `WS /stream`, `DELETE /sessions/{sid}` (optional) | No silent overwrites, explicit conflicts, heartbeat expiry, stable IDs + deterministic ordering |
 | **4. AI Actions** | Diff-only airlock, HITL apply, guardrails, budgets, in-region inference | `POST /actions`, `GET /actions/{id}`, `POST :apply`, `POST :cancel` | Diff-only, apply explicit + idempotent, context minimization, prompt injection allowlists, tenant model/action allow/deny, budgets/QPS, no raw content logging, in-region inference |
@@ -703,7 +703,7 @@ GET /v1/tenants/{tenantId}/usage
 
 ---
 
-## 10. C4 Model — Components
+## 10. C4 Model ??? Components
 
 ### 10.1 BFF Components
 

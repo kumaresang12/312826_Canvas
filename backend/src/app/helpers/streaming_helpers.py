@@ -73,7 +73,7 @@ def _load_step_icon_filenames() -> list[str]:
                 # sort for stable ordering
                 return sorted(files)
     except Exception:
-        # be resilient — fall back to defaults on any error
+        # be resilient ??? fall back to defaults on any error
         pass
     return DEFAULT_STEP_ICON_FILENAMES.copy()
 
@@ -220,7 +220,7 @@ def build_step_obj(current_step: int, step_name: str, model_used: str | None, ev
         if not step.get("stepDescription"):
             step["stepDescription"] = event_payload.get("step_description") or event_payload.get("description") or event_payload.get("stepDescription")
     except Exception:
-        # be resilient — do not fail building step if payload shape is unexpected
+        # be resilient ??? do not fail building step if payload shape is unexpected
         pass
 
     # Normalize through Pydantic to ensure consistent shape (agent_matches stringified etc.)

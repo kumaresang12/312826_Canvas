@@ -1,6 +1,6 @@
 # Input Component
 
-A reusable, design-system–ready **Input** component built with **React +
+A reusable, design-system???ready **Input** component built with **React +
 TypeScript + Tailwind CSS**. This component supports:
 
 - Labels

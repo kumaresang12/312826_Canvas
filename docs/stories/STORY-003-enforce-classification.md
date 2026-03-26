@@ -23,10 +23,10 @@
 Data classification is a **critical compliance requirement**. Every canvas must have a classification level assigned at creation time. This classification:
 
 - **Cannot be changed** after creation (immutable for compliance)
-- **Controls access** — who can view/edit based on clearance
-- **Affects export** — watermarks, restrictions on sharing
-- **Drives audit** — higher classifications have stricter audit requirements
-- **Determines storage** — may affect encryption tier
+- **Controls access** ??? who can view/edit based on clearance
+- **Affects export** ??? watermarks, restrictions on sharing
+- **Drives audit** ??? higher classifications have stricter audit requirements
+- **Determines storage** ??? may affect encryption tier
 
 ### Classification Levels
 
@@ -724,7 +724,7 @@ async def test_classification_immutable(
 
 - **Compliance**: Regulators require consistent classification trails
 - **Access Control**: Changing classification could inadvertently expose data
-- **Audit**: Historical accuracy — what was it when created?
+- **Audit**: Historical accuracy ??? what was it when created?
 - **Best Practice**: Create new canvas with correct classification if change needed
 
 ### 11.2 Default Classification

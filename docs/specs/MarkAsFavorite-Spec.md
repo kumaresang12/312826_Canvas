@@ -1,10 +1,10 @@
 <!--
-Copyright © 2025 Accenture. All rights reserved.
+Copyright ?? 2025 Accenture. All rights reserved.
 Author: chitresh.goyal
 Description: Full specification for Mark-as-Favorite (projects, chat sessions, and agents).
 -->
 
-# Mark-as-Favorite – Full Specification
+# Mark-as-Favorite ??? Full Specification
 
 This document defines endpoints, payloads, responses, and schema for the
 Mark-as-Favorite feature (see [MarkAsFavorite.md](../../MarkAsFavorite.md) for
@@ -12,8 +12,8 @@ user stories and acceptance criteria). Agent favorites are included as
 **(futuristic)**.
 
 **JIRA:** [RIAI-2430](https://acn-reinvention-ai.atlassian.net/browse/RIAI-2430)
-· [RIAI-2417](https://acn-reinvention-ai.atlassian.net/browse/RIAI-2417) ·
-[RIAI-2416](https://acn-reinvention-ai.atlassian.net/browse/RIAI-2416) ·
+?? [RIAI-2417](https://acn-reinvention-ai.atlassian.net/browse/RIAI-2417) ??
+[RIAI-2416](https://acn-reinvention-ai.atlassian.net/browse/RIAI-2416) ??
 [RIAI-1463](https://acn-reinvention-ai.atlassian.net/browse/RIAI-1463)
 
 ---
@@ -92,7 +92,7 @@ if needed.
 
 ### PUT `/v1/favorites/projects/{project_id}`
 
-- **200 OK** — Success (added, removed, or already in desired state).
+- **200 OK** ??? Success (added, removed, or already in desired state).
 
 Body:
 
@@ -112,7 +112,7 @@ Body:
 
 ### PUT `/v1/favorites/chat-sessions/{chat_id}`
 
-- **200 OK** — Success.
+- **200 OK** ??? Success.
 
 Body:
 
@@ -132,7 +132,7 @@ Body:
 
 ### PUT `/v1/favorites/agents/{agent_id}` (futuristic)
 
-- **200 OK** — Success (added, removed, or already in desired state).
+- **200 OK** ??? Success (added, removed, or already in desired state).
 
 Body:
 
@@ -152,7 +152,7 @@ Body:
 
 ### GET `/v1/favorites`
 
-- **200 OK** — List of favorites for the current user.
+- **200 OK** ??? List of favorites for the current user.
 
 Body:
 
@@ -215,58 +215,58 @@ Body:
 
 ### Error responses (all endpoints)
 
-- **400** — Invalid payload (e.g. missing `mark_favorite`).
-- **401** — Missing or invalid token.
-- **403** — User has no access to the project/chat.
-- **404** — Project or chat session not found.
-- **500** — Server error.
+- **400** ??? Invalid payload (e.g. missing `mark_favorite`).
+- **401** ??? Missing or invalid token.
+- **403** ??? User has no access to the project/chat.
+- **404** ??? Project or chat session not found.
+- **500** ??? Server error.
 
 ---
 
-## 4. Schema – New table
+## 4. Schema ??? New table
 
 **Table name:** `user_favorite`
 
 | Column            | Type         | Nullable | Default             | Description                                                                                                                                                                                          |
 | ----------------- | ------------ | -------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `id`              | UUID         | NO       | `gen_random_uuid()` | Primary key.                                                                                                                                                                                         |
-| `tenant_id`       | VARCHAR(255) | NO       | —                   | FK → `tenant.tenant_id`.                                                                                                                                                                             |
-| `user_id`         | VARCHAR(255) | NO       | —                   | FK → `user.user_id`.                                                                                                                                                                                 |
-| `entity_type`     | VARCHAR(20)  | NO       | —                   | `'project'`, `'chat_session'`, or `'agent'`.                                                                                                                                                         |
-| `project_id`      | UUID         | YES      | —                   | When `entity_type = 'project'`: the favorited project. When `entity_type = 'chat_session'`: the project this chat belongs to (if any); NULL for standalone chats. NULL when `entity_type = 'agent'`. |
-| `chat_session_id` | UUID         | YES      | —                   | When `entity_type = 'chat_session'`: the favorited chat session. NULL when `entity_type = 'project'` or `'agent'`.                                                                                   |
-| `agent_id`        | VARCHAR(512) | YES      | —                   | When `entity_type = 'agent'`: the agent identifier (opaque string; format TBD by marketplace). NULL when `entity_type = 'project'` or `'chat_session'`. (Futuristic.)                                |
+| `tenant_id`       | VARCHAR(255) | NO       | ???                   | FK ??? `tenant.tenant_id`.                                                                                                                                                                             |
+| `user_id`         | VARCHAR(255) | NO       | ???                   | FK ??? `user.user_id`.                                                                                                                                                                                 |
+| `entity_type`     | VARCHAR(20)  | NO       | ???                   | `'project'`, `'chat_session'`, or `'agent'`.                                                                                                                                                         |
+| `project_id`      | UUID         | YES      | ???                   | When `entity_type = 'project'`: the favorited project. When `entity_type = 'chat_session'`: the project this chat belongs to (if any); NULL for standalone chats. NULL when `entity_type = 'agent'`. |
+| `chat_session_id` | UUID         | YES      | ???                   | When `entity_type = 'chat_session'`: the favorited chat session. NULL when `entity_type = 'project'` or `'agent'`.                                                                                   |
+| `agent_id`        | VARCHAR(512) | YES      | ???                   | When `entity_type = 'agent'`: the agent identifier (opaque string; format TBD by marketplace). NULL when `entity_type = 'project'` or `'chat_session'`. (Futuristic.)                                |
 | `created_at`      | TIMESTAMPTZ  | NO       | `now()`             | When the favorite was added.                                                                                                                                                                         |
 
 **Rationale (project_id for chat_session favorites)**  
-The hierarchy is **Journey → project → chat_session**. When a user favorites a
+The hierarchy is **Journey ??? project ??? chat_session**. When a user favorites a
 chat session, we need to know whether that chat is under a project so the UI/API
 can tell them: "this favorite is under Project X." Therefore `project_id` is
 stored for chat_session favorites when the session belongs to a project; it is
 NULL for standalone chat sessions. This supports listing favorites with project
 context (e.g. "Chat: My design discussion" under "Project Alpha") and respects
-the Journey → project → chat_session model.
+the Journey ??? project ??? chat_session model.
 
 **Constraints**
 
 - **Primary key:** `id`.
 - **Unique (project favorites):** Partial unique index on
-  `(tenant_id, user_id, project_id)` where `project_id IS NOT NULL` — at most
+  `(tenant_id, user_id, project_id)` where `project_id IS NOT NULL` ??? at most
   one favorite per user per project.
 - **Unique (chat session favorites):** Partial unique index on
-  `(tenant_id, user_id, chat_session_id)` where `chat_session_id IS NOT NULL` —
+  `(tenant_id, user_id, chat_session_id)` where `chat_session_id IS NOT NULL` ???
   at most one favorite per user per chat session.
 - **Unique (agent favorites, futuristic):** Partial unique index on
-  `(tenant_id, user_id, agent_id)` where `agent_id IS NOT NULL` — at most one
+  `(tenant_id, user_id, agent_id)` where `agent_id IS NOT NULL` ??? at most one
   favorite per user per agent.
 - **Foreign keys:**
-  - `tenant_id` → `tenant.tenant_id`.
-  - `user_id` → `user.user_id`.
+  - `tenant_id` ??? `tenant.tenant_id`.
+  - `user_id` ??? `user.user_id`.
 - **Check (optional):** `entity_type IN ('project', 'chat_session', 'agent')`.
 
 **Indexes**
 
-- `idx_user_favorite_tenant_user` on `(tenant_id, user_id)` — for "list my
+- `idx_user_favorite_tenant_user` on `(tenant_id, user_id)` ??? for "list my
   favorites" and "is favorited?".
 - Partial unique indexes above serve for upsert/delete by project, chat session,
   or agent (no single `entity_id` column).
@@ -304,7 +304,7 @@ class MarkFavoriteResponse(BaseModel):
     favorite: bool
 ```
 
-### GET favorites – list item models
+### GET favorites ??? list item models
 
 ```python
 class FavoriteProjectItem(BaseModel):
@@ -369,41 +369,41 @@ missed.
 
 | Requirement                                               | Covered by                                                                         | Notes                         |
 | --------------------------------------------------------- | ---------------------------------------------------------------------------------- | ----------------------------- |
-| Mark/unmark standalone chat as Favorite                   | PUT `/v1/favorites/chat-sessions/{chat_id}` with `mark_favorite: true/false`       | ✓                             |
-| Session appears in user's Favorites section               | GET `/v1/favorites` → `chat_sessions` (include those with `project_id: null`)      | ✓                             |
-| Favorite status user-specific                             | Schema: `tenant_id`, `user_id`; auth from token                                    | ✓                             |
-| Favorite state persists across sessions                   | Stored in `user_favorite` table                                                    | ✓                             |
-| If standalone session deleted, auto-remove from Favorites | Cascade behavior: delete `user_favorite` rows when chat_session deleted            | ✓                             |
-| Empty state when no Favorite standalone sessions exist    | GET returns `chat_sessions: []`; frontend shows empty state when both arrays empty | ✓                             |
+| Mark/unmark standalone chat as Favorite                   | PUT `/v1/favorites/chat-sessions/{chat_id}` with `mark_favorite: true/false`       | ???                             |
+| Session appears in user's Favorites section               | GET `/v1/favorites` ??? `chat_sessions` (include those with `project_id: null`)      | ???                             |
+| Favorite status user-specific                             | Schema: `tenant_id`, `user_id`; auth from token                                    | ???                             |
+| Favorite state persists across sessions                   | Stored in `user_favorite` table                                                    | ???                             |
+| If standalone session deleted, auto-remove from Favorites | Cascade behavior: delete `user_favorite` rows when chat_session deleted            | ???                             |
+| Empty state when no Favorite standalone sessions exist    | GET returns `chat_sessions: []`; frontend shows empty state when both arrays empty | ???                             |
 | Toggle icon on standalone session list                    | List endpoint must expose `is_favorite` (see checklist item 5)                     | Backend: extend list response |
 
 ### Story 2: Mark Chat Session Within a Project as Favorite
 
 | Requirement                                     | Covered by                                                                                 | Notes                         |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------- |
-| Mark/unmark project-linked session as Favorite  | Same PUT `/v1/favorites/chat-sessions/{chat_id}`                                           | ✓                             |
-| Session appears in Favorites section (side nav) | GET `/v1/favorites` → `chat_sessions` (with `project_id` + `project_name` when applicable) | ✓                             |
-| User-specific, persists across sessions         | Same as Story 1                                                                            | ✓                             |
+| Mark/unmark project-linked session as Favorite  | Same PUT `/v1/favorites/chat-sessions/{chat_id}`                                           | ???                             |
+| Session appears in Favorites section (side nav) | GET `/v1/favorites` ??? `chat_sessions` (with `project_id` + `project_name` when applicable) | ???                             |
+| User-specific, persists across sessions         | Same as Story 1                                                                            | ???                             |
 | Toggle icon in project session list             | List endpoint must expose `is_favorite` (see checklist item 5)                             | Backend: extend list response |
 
 ### Story 3: Access Favorite Projects
 
 | Requirement                                                   | Covered by                                                                    | Notes |
 | ------------------------------------------------------------- | ----------------------------------------------------------------------------- | ----- |
-| Favorites section visible in navigation                       | Frontend: show section; backend provides GET `/v1/favorites`                  | ✓     |
-| Only that user's Favorite Projects displayed                  | GET `/v1/favorites` scoped by `tenant_id` + `user_id` from token              | ✓     |
-| Open Favorite Project → see project details and chat sessions | Use existing `GET /v1/projects/{project_id}`; no new endpoint                 | ✓     |
-| Empty state when no Favorite Projects                         | GET returns `projects: []`; frontend shows empty state when both arrays empty | ✓     |
-| User-specific isolation (other users' Favorites not visible)  | Auth + `user_id` in `user_favorite`                                           | ✓     |
-| Persistence across sessions (logout/login)                    | Data in DB; token identifies same user                                        | ✓     |
+| Favorites section visible in navigation                       | Frontend: show section; backend provides GET `/v1/favorites`                  | ???     |
+| Only that user's Favorite Projects displayed                  | GET `/v1/favorites` scoped by `tenant_id` + `user_id` from token              | ???     |
+| Open Favorite Project ??? see project details and chat sessions | Use existing `GET /v1/projects/{project_id}`; no new endpoint                 | ???     |
+| Empty state when no Favorite Projects                         | GET returns `projects: []`; frontend shows empty state when both arrays empty | ???     |
+| User-specific isolation (other users' Favorites not visible)  | Auth + `user_id` in `user_favorite`                                           | ???     |
+| Persistence across sessions (logout/login)                    | Data in DB; token identifies same user                                        | ???     |
 
 ### Story 4: Mark Project as Favorite
 
 | Requirement                             | Covered by                                                                 | Notes                         |
 | --------------------------------------- | -------------------------------------------------------------------------- | ----------------------------- |
-| Mark/unmark project as Favorite         | PUT `/v1/favorites/projects/{project_id}` with `mark_favorite: true/false` | ✓                             |
-| Project appears in Favorites section    | GET `/v1/favorites` → `projects`                                           | ✓                             |
-| User-specific, persists across sessions | Same as above stories                                                      | ✓                             |
+| Mark/unmark project as Favorite         | PUT `/v1/favorites/projects/{project_id}` with `mark_favorite: true/false` | ???                             |
+| Project appears in Favorites section    | GET `/v1/favorites` ??? `projects`                                           | ???                             |
+| User-specific, persists across sessions | Same as above stories                                                      | ???                             |
 | Toggle icon on project list             | List projects endpoint must expose `is_favorite` (see checklist item 5)    | Backend: extend list response |
 
 ### Summary of spec completeness

@@ -802,7 +802,7 @@ export function TextBlock({
           className="p-1 text-gray-400 hover:text-gray-600"
           title="Drag to reorder"
         >
-          ⋮⋮
+          ??????
         </button>
       </div>
       
@@ -1430,7 +1430,7 @@ class TestAddBlockAPI:
 ### 11.3 Performance
 
 - Block operations create new versions (append-only)
-- Large canvases may accumulate many blocks — consider lazy loading
+- Large canvases may accumulate many blocks ??? consider lazy loading
 - Debounce content updates to reduce API calls
 
 ---

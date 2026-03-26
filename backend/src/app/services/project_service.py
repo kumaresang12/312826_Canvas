@@ -12,7 +12,8 @@ from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
 from app.db.models import ChatSession, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
 from app.db.postgres import get_connection
 from app.db.engine import engine
-from app.models.project import ProjectResponse, ProjectTeamMember
+from app.models.project import ProjectChatSessionInfo, ProjectResponse, ProjectTeamMember
+from app.models.project_context import ProjectContextResponse
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -34,8 +35,66 @@ COALESCE(
         LEFT JOIN \"user\" u ON u.user_id = ptm.user_id
         WHERE ptm.project_id = p.project_id
     ),
+    NULLIF(p.team_members, '[]'::jsonb),
     '[]'::jsonb
 )
+"""
+
+# LATERAL subquery for chat sessions with last_accessed (from conversation_history).
+# Use %s placeholders for tenant_id and optionally user_id.
+# For tenant-only (all sessions linked to the project): CHAT_SESSIONS_LATERAL_SQL % (tenant_id,)
+# For user-scoped (only that user's sessions on the project): CHAT_SESSIONS_LATERAL_SQL_USER % (tenant_id, user_id)
+CHAT_SESSIONS_LATERAL_SQL = """
+LEFT JOIN LATERAL (
+    SELECT COALESCE(
+        (
+            SELECT jsonb_agg(
+                jsonb_build_object(
+                    'chat_id', x.chat_id::text,
+                    'title', COALESCE(x.title, ''),
+                    'last_accessed', x.last_accessed
+                ) ORDER BY x.last_accessed DESC NULLS LAST, x.chat_id
+            )
+            FROM (
+                SELECT
+                    cs.chat_id,
+                    cs.title,
+                    (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
+                FROM chat_session cs
+                WHERE cs.project_id = p.project_id
+                  AND cs.tenant_id = %s
+            ) x
+        ),
+        '[]'::jsonb
+    ) AS chat_sessions
+) chat_sessions_lateral ON TRUE
+"""
+
+CHAT_SESSIONS_LATERAL_SQL_USER = """
+LEFT JOIN LATERAL (
+    SELECT COALESCE(
+        (
+            SELECT jsonb_agg(
+                jsonb_build_object(
+                    'chat_id', x.chat_id::text,
+                    'title', COALESCE(x.title, ''),
+                    'last_accessed', x.last_accessed
+                ) ORDER BY x.last_accessed DESC NULLS LAST, x.chat_id
+            )
+            FROM (
+                SELECT
+                    cs.chat_id,
+                    cs.title,
+                    (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
+                FROM chat_session cs
+                WHERE cs.project_id = p.project_id
+                  AND cs.tenant_id = %s
+                  AND cs.user_id = %s
+            ) x
+        ),
+        '[]'::jsonb
+    ) AS chat_sessions
+) chat_sessions_lateral ON TRUE
 """
 
 
@@ -50,6 +109,140 @@ def _split_display_name(display_name: str | None) -> tuple[str, str]:
     if len(parts) == 1:
         return parts[0], ""
     return parts[0], " ".join(parts[1:])
+
+def _parse_chat_sessions(chat_sessions_raw: object) -> list[ProjectChatSessionInfo]:
+    """Parse chat_sessions from JSON/DB into list[ProjectChatSessionInfo]."""
+    if not chat_sessions_raw:
+        return []
+    if not isinstance(chat_sessions_raw, list):
+        return []
+    result: list[ProjectChatSessionInfo] = []
+    for item in chat_sessions_raw:
+        if isinstance(item, dict) and item.get("chat_id"):
+            try:
+                result.append(ProjectChatSessionInfo.model_validate(item))
+            except Exception:
+                continue
+    return result
+
+
+def _normalize_project_context_ids(context_raw: object) -> list[str]:
+    if not isinstance(context_raw, list):
+        return []
+
+    normalized: list[str] = []
+    for item in context_raw:
+        if isinstance(item, dict):
+            context_id = item.get("context_id")
+        else:
+            context_id = item
+
+        context_id_str = str(context_id or "").strip()
+        if context_id_str:
+            normalized.append(context_id_str)
+
+    return normalized
+
+
+def _fetch_project_contexts(conn, context_raw: object, project_id: UUID | str) -> list[ProjectContextResponse]:
+    context_ids = _normalize_project_context_ids(context_raw)
+    if not context_ids:
+        return []
+
+    try:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    pc.context_id::text AS context_id,
+                    pc.project_id::text AS project_id,
+                    pc.context_title,
+                    pc.context_description,
+                    pc.status,
+                    pc.attachments,
+                    pc.created_at,
+                    pc.updated_at
+                FROM project_context pc
+                WHERE pc.project_id::text = %s
+                  AND pc.context_id::text = ANY(%s::text[])
+                ORDER BY array_position(%s::text[], pc.context_id::text)
+                """,
+                (str(project_id), context_ids, context_ids),
+            )
+            rows = cur.fetchall()
+    except Exception as e:
+        logger.error("Error fetching project contexts: %s", e, exc_info=True)
+        return []
+
+    result: list[ProjectContextResponse] = []
+    for row in rows:
+        try:
+            result.append(ProjectContextResponse.model_validate(row))
+        except Exception:
+            continue
+    return result
+
+
+def _fetch_all_project_contexts(
+    conn, rows: list[dict]
+) -> dict[str, list[ProjectContextResponse]]:
+    """Fetch contexts for all project rows in a single query.
+
+    Returns a dict mapping project_id -> list[ProjectContextResponse] ordered
+    by each project's context JSON field.
+    """
+    project_context_ids: dict[str, list[str]] = {}
+    for row in rows:
+        pid = row["project_id"]
+        cids = _normalize_project_context_ids(row.get("context"))
+        if cids:
+            project_context_ids[pid] = cids
+
+    if not project_context_ids:
+        return {}
+
+    all_project_ids = list(project_context_ids.keys())
+    all_context_ids = list({cid for cids in project_context_ids.values() for cid in cids})
+
+    try:
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    pc.context_id::text AS context_id,
+                    pc.project_id::text AS project_id,
+                    pc.context_title,
+                    pc.context_description,
+                    pc.status,
+                    pc.attachments,
+                    pc.created_at,
+                    pc.updated_at
+                FROM project_context pc
+                WHERE pc.project_id::text = ANY(%s::text[])
+                  AND pc.context_id::text = ANY(%s::text[])
+                """,
+                (all_project_ids, all_context_ids),
+            )
+            db_rows = cur.fetchall()
+    except Exception as e:
+        logger.error("Error bulk-fetching project contexts: %s", e, exc_info=True)
+        return {}
+
+    contexts_by_project: dict[str, dict[str, ProjectContextResponse]] = {}
+    for db_row in db_rows:
+        pid = db_row["project_id"]
+        try:
+            ctx = ProjectContextResponse.model_validate(db_row)
+        except Exception:
+            continue
+        contexts_by_project.setdefault(pid, {})[db_row["context_id"]] = ctx
+
+    return {
+        pid: [ctx_map[cid] for cid in cids if cid in ctx_map]
+        for pid, cids in project_context_ids.items()
+        if (ctx_map := contexts_by_project.get(pid, {}))
+    }
+
 
 def _normalize_team_members_for_response(team_members: object) -> list[ProjectTeamMember]:
     if not isinstance(team_members, list):
@@ -224,6 +417,63 @@ def get_chat_sessions_for_project(
                 conn.close()
 
 
+def get_chat_sessions_detail_for_project(
+    project_id: UUID, user_id: str | None = None
+) -> list[ProjectChatSessionInfo]:
+    """Return chat session details (chat_id, title, last_accessed) for a project."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            if user_id:
+                cur.execute(
+                    """
+                    SELECT
+                        cs.chat_id::text AS chat_id,
+                        cs.title,
+                        (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
+                    FROM chat_session cs
+                    WHERE cs.project_id = %s AND cs.user_id = %s
+                    ORDER BY (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) DESC NULLS LAST
+                    """,
+                    (str(project_id), user_id),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT
+                        cs.chat_id::text AS chat_id,
+                        cs.title,
+                        (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) AS last_accessed
+                    FROM chat_session cs
+                    WHERE cs.project_id = %s
+                    ORDER BY (SELECT MAX(ch.created_at) FROM conversation_history ch WHERE ch.chat_id = cs.chat_id) DESC NULLS LAST
+                    """,
+                    (str(project_id),),
+                )
+            rows = cur.fetchall()
+            return [
+                ProjectChatSessionInfo(
+                    chat_id=row["chat_id"],
+                    title=row["title"],
+                    last_accessed=row["last_accessed"],
+                )
+                for row in rows
+            ]
+    except Exception as e:
+        logger.error(
+            "Error fetching chat session details for project %s: %s",
+            project_id,
+            e,
+            exc_info=True,
+        )
+        return []
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
 def get_chat_session_for_project(
     project_id: UUID, user_id: str | None = None
 ) -> UUID | None:
@@ -285,12 +535,12 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                 SELECT
                     p.project_id::text AS project_id,
                     p.tenant_id,
-                    lcs.chat_id::text AS chat_session_id,
-                    csa.chat_session_ids,
+                    chat_sessions_lateral.chat_sessions AS chat_sessions,
                     ljcs.journey_id::text AS journey_id,
                     p.title AS project_name,
                     p.client,
                     p.industry,
+                    p.context,
                     {TEAM_MEMBERS_JSON_SQL} AS team_members,
                     p.models,
                     p.agent_selection_policy AS agent_selection_policy,
@@ -299,29 +549,17 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                     p.project_start_date,
                     p.project_end_date,
                     p.status,
+                    p.project_type,
                     p.current_version,
                     p.created_at,
                     p.updated_at,
                     p.deleted_at
                 FROM project p
-                LEFT JOIN LATERAL (
-                    SELECT cs.chat_id, cs.created_at
-                    FROM chat_session cs
-                    WHERE cs.project_id = p.project_id
-                      AND cs.tenant_id = p.tenant_id
-                    ORDER BY cs.created_at DESC
-                    LIMIT 1
-                ) lcs ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT ARRAY_AGG(cs.chat_id::text ORDER BY cs.created_at DESC) AS chat_session_ids
-                    FROM chat_session cs
-                    WHERE cs.project_id = p.project_id
-                      AND cs.tenant_id = p.tenant_id
-                ) csa ON TRUE
+                {CHAT_SESSIONS_LATERAL_SQL}
                 LEFT JOIN LATERAL (
                     SELECT jcs.journey_id
                     FROM journey_chat_session jcs
-                    WHERE jcs.chat_id = lcs.chat_id
+                    WHERE jcs.chat_id = (chat_sessions_lateral.chat_sessions->0->>'chat_id')::uuid
                     ORDER BY jcs.created_at DESC
                     LIMIT 1
                 ) ljcs ON TRUE
@@ -329,16 +567,17 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                   AND p.deleted_at IS NULL
                 ORDER BY p.created_at DESC
                 """,
-                (tenant_id,),
+                (tenant_id, tenant_id),
             )
             rows = cur.fetchall()
+
+        contexts_by_project = _fetch_all_project_contexts(conn, rows)
 
         for row in rows:
             project = ProjectResponse(
                 project_id=row["project_id"],
                 tenant_id=row["tenant_id"],
-                chat_session_id=row["chat_session_id"],
-                chat_session_ids=row.get("chat_session_ids") or [],
+                chat_sessions=_parse_chat_sessions(row.get("chat_sessions")),
                 journey_id=row["journey_id"],
                 project_name=row["project_name"],
                 client=row["client"],
@@ -348,9 +587,11 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                 agent_selection_policy=row["agent_selection_policy"],
                 description=row["description"],
                 attachments=row["attachments"] or [],
+                context=contexts_by_project.get(row["project_id"], []),
                 project_start_date=row["project_start_date"],
                 project_end_date=row["project_end_date"],
                 status=row["status"],
+                project_type=row["project_type"],
                 current_version=row["current_version"],
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
@@ -384,12 +625,12 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                 SELECT
                     p.project_id::text AS project_id,
                     p.tenant_id,
-                    lcs.chat_id::text AS chat_session_id,
-                    csa.chat_session_ids,
+                    chat_sessions_lateral.chat_sessions AS chat_sessions,
                     ljcs.journey_id::text AS journey_id,
                     p.title AS project_name,
                     p.client,
                     p.industry,
+                    p.context,
                     {TEAM_MEMBERS_JSON_SQL} AS team_members,
                     p.models,
                     p.agent_selection_policy AS agent_selection_policy,
@@ -398,38 +639,24 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                     p.project_start_date,
                     p.project_end_date,
                     p.status,
+                    p.project_type,
                     p.current_version,
                     p.created_at,
                     p.updated_at,
                     p.deleted_at
                 FROM project p
-                LEFT JOIN LATERAL (
-                    SELECT cs.chat_id, cs.created_at
-                    FROM chat_session cs
-                    WHERE cs.project_id = p.project_id
-                      AND cs.tenant_id = %s
-                      AND cs.user_id = %s
-                    ORDER BY cs.created_at DESC
-                    LIMIT 1
-                ) lcs ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT ARRAY_AGG(cs.chat_id::text ORDER BY cs.created_at DESC) AS chat_session_ids
-                    FROM chat_session cs
-                    WHERE cs.project_id = p.project_id
-                      AND cs.tenant_id = %s
-                      AND cs.user_id = %s
-                ) csa ON TRUE
+                {CHAT_SESSIONS_LATERAL_SQL}
                 LEFT JOIN LATERAL (
                     SELECT jcs.journey_id
                     FROM journey_chat_session jcs
-                    WHERE jcs.chat_id = lcs.chat_id
+                    WHERE jcs.chat_id = (chat_sessions_lateral.chat_sessions->0->>'chat_id')::uuid
                     ORDER BY jcs.created_at DESC
                     LIMIT 1
                 ) ljcs ON TRUE
                 WHERE p.tenant_id = %s
                   AND p.deleted_at IS NULL
                   AND (
-                      lcs.chat_id IS NOT NULL
+                      jsonb_array_length(COALESCE(chat_sessions_lateral.chat_sessions, '[]'::jsonb)) > 0
                       OR p.user_id = %s
                       OR EXISTS (
                           SELECT 1
@@ -440,17 +667,17 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                   )
                 ORDER BY p.created_at DESC
                 """,
-                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id, user_id),
-                    (tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id, user_id),
+                (tenant_id, tenant_id, user_id, user_id),
             )
             rows = cur.fetchall()
+
+        contexts_by_project = _fetch_all_project_contexts(conn, rows)
 
         for row in rows:
             project = ProjectResponse(
                 project_id=row["project_id"],
                 tenant_id=row["tenant_id"],
-                chat_session_id=row["chat_session_id"],
-                chat_session_ids=row.get("chat_session_ids") or [],
+                chat_sessions=_parse_chat_sessions(row.get("chat_sessions")),
                 journey_id=row["journey_id"],
                 project_name=row["project_name"],
                 client=row["client"],
@@ -460,9 +687,11 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
                 agent_selection_policy=row["agent_selection_policy"],
                 description=row["description"],
                 attachments=row["attachments"] or [],
+                context=contexts_by_project.get(row["project_id"], []),
                 project_start_date=row["project_start_date"],
                 project_end_date=row["project_end_date"],
                 status=row["status"],
+                project_type=row["project_type"],
                 current_version=row["current_version"],
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
@@ -490,6 +719,7 @@ def list_projects_for_user(tenant_id: str, user_id: str) -> list[ProjectResponse
 def list_projects_for_user_categorized(
     tenant_id: str,
     user_id: str,
+    project_type: str | None = None,
 ) -> dict:
     """Return projects for a user split into 'created_by_me' and 'assigned_to_me' lists."""
     from app.models.project import ProjectListByUserResponse
@@ -503,12 +733,12 @@ def list_projects_for_user_categorized(
                 SELECT
                     p.project_id::text AS project_id,
                     p.tenant_id,
-                    lcs.chat_id::text AS chat_session_id,
-                    csa.chat_session_ids,
+                    chat_sessions_lateral.chat_sessions AS chat_sessions,
                     ljcs.journey_id::text AS journey_id,
                     p.title AS project_name,
                     p.client,
                     p.industry,
+                    p.context,
                     {TEAM_MEMBERS_JSON_SQL} AS team_members,
                     p.models,
                     p.agent_selection_policy AS agent_selection_policy,
@@ -517,6 +747,7 @@ def list_projects_for_user_categorized(
                     p.project_start_date,
                     p.project_end_date,
                     p.status,
+                    p.project_type,
                     p.current_version,
                     p.created_at,
                     p.updated_at,
@@ -529,31 +760,17 @@ def list_projects_for_user_categorized(
                           AND ptm.user_id = %s
                     ) AS is_assigned_to_me
                 FROM project p
-                LEFT JOIN LATERAL (
-                    SELECT cs.chat_id, cs.created_at
-                    FROM chat_session cs
-                    WHERE cs.project_id = p.project_id
-                      AND cs.tenant_id = %s
-                      AND cs.user_id = %s
-                    ORDER BY cs.created_at DESC
-                    LIMIT 1
-                ) lcs ON TRUE
-                LEFT JOIN LATERAL (
-                    SELECT ARRAY_AGG(cs.chat_id::text ORDER BY cs.created_at DESC) AS chat_session_ids
-                    FROM chat_session cs
-                    WHERE cs.project_id = p.project_id
-                      AND cs.tenant_id = %s
-                      AND cs.user_id = %s
-                ) csa ON TRUE
+                {CHAT_SESSIONS_LATERAL_SQL}
                 LEFT JOIN LATERAL (
                     SELECT jcs.journey_id
                     FROM journey_chat_session jcs
-                    WHERE jcs.chat_id = lcs.chat_id
+                    WHERE jcs.chat_id = (chat_sessions_lateral.chat_sessions->0->>'chat_id')::uuid
                     ORDER BY jcs.created_at DESC
                     LIMIT 1
                 ) ljcs ON TRUE
                 WHERE p.tenant_id = %s
                   AND p.deleted_at IS NULL
+                                    AND (%s::text IS NULL OR LOWER(p.project_type) = LOWER(%s::text))
                   AND (
                       p.user_id = %s
                       OR EXISTS (
@@ -565,9 +782,20 @@ def list_projects_for_user_categorized(
                   )
                 ORDER BY p.created_at DESC
                 """,
-                (user_id, user_id, tenant_id, user_id, tenant_id, user_id, tenant_id, user_id, user_id),
+                (
+                    user_id,
+                    user_id,
+                    tenant_id,
+                    tenant_id,
+                    project_type,
+                    project_type,
+                    user_id,
+                    user_id,
+                ),
             )
             rows = cur.fetchall()
+
+        contexts_by_project = _fetch_all_project_contexts(conn, rows)
 
         created_by_me: list[ProjectResponse] = []
         assigned_to_me: list[ProjectResponse] = []
@@ -576,8 +804,7 @@ def list_projects_for_user_categorized(
             project = ProjectResponse(
                 project_id=row["project_id"],
                 tenant_id=row["tenant_id"],
-                chat_session_id=row["chat_session_id"],
-                chat_session_ids=row.get("chat_session_ids") or [],
+                chat_sessions=_parse_chat_sessions(row.get("chat_sessions")),
                 journey_id=row["journey_id"],
                 project_name=row["project_name"],
                 client=row["client"],
@@ -587,9 +814,11 @@ def list_projects_for_user_categorized(
                 agent_selection_policy=row["agent_selection_policy"],
                 description=row["description"],
                 attachments=row["attachments"] or [],
+                context=contexts_by_project.get(row["project_id"], []),
                 project_start_date=row["project_start_date"],
                 project_end_date=row["project_end_date"],
                 status=row["status"],
+                project_type=row["project_type"],
                 current_version=row["current_version"],
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
@@ -642,6 +871,7 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
                     title AS project_name,
                     client,
                     industry,
+                    context,
                     {TEAM_MEMBERS_JSON_SQL} AS team_members,
                     models,
                     agent_selection_policy AS agent_selection_policy,
@@ -650,6 +880,7 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
                     project_start_date,
                     project_end_date,
                     status,
+                    project_type,
                     current_version,
                     created_at,
                     updated_at,
@@ -668,19 +899,19 @@ def get_project(project_id: UUID, user_id: str) -> ProjectResponse:
             )
 
         # Lookup related chat_sessions and journey (user-scoped)
-        chat_session_ids = get_chat_sessions_for_project(project_id, user_id)
-        chat_id = chat_session_ids[0] if chat_session_ids else None
+        chat_sessions = get_chat_sessions_detail_for_project(project_id, user_id)
         journey_id = None
-        if chat_id:
-            journey_id = get_journey_for_chat(chat_id)
+        if chat_sessions:
+            journey_id = get_journey_for_chat(chat_sessions[0].chat_id)
 
         return ProjectResponse.model_validate(
             {
                 **row,
                 "team_members": _normalize_team_members_for_response(row.get("team_members")),
                 "attachments": row.get("attachments") or [],
-                "chat_session_id": chat_id,
-                "chat_session_ids": chat_session_ids,
+                "context": _fetch_project_contexts(conn, row.get("context"), project_id),
+                "project_type": row.get("project_type"),
+                "chat_sessions": chat_sessions,
                 "journey_id": journey_id,
             }
         )
@@ -784,6 +1015,14 @@ def chat_session_id_exists(session: Session, chat_session_id: UUID) -> bool:
     return session.exec(statement).first() is not None
 
 
+def project_exists_for_tenant(session: Session, project_id: UUID, tenant_id: str) -> bool:
+    # Only select the primary key to avoid depending on optional/non-migrated columns
+    statement = select(Project.project_id).where(
+        Project.project_id == project_id,
+        Project.tenant_id == tenant_id,
+        Project.deleted_at == None,
+    )
+    return session.exec(statement).first() is not None
 
 
 def create_project(
@@ -1073,12 +1312,14 @@ def update_project(
         ) from e
 
 def delete_project(project_id: UUID, tenant_id: str) -> None:
+    """Soft-delete a project by setting deleted_at for DELETE /v1/projects/{project_id}."""
     try:
         with Session(engine) as session:
             statement = select(Project).where(
                 Project.project_id == project_id,
                 Project.tenant_id == tenant_id,
                 Project.deleted_at == None,
+                Project.is_deleted == False,
             )
             project = session.exec(statement).first()
 
@@ -1088,6 +1329,7 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
                 )
 
             now = datetime.now(timezone.utc)
+            project.is_deleted = True
             project.deleted_at = now
             project.updated_at = now
 

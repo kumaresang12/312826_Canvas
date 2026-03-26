@@ -24,7 +24,6 @@ boto3 = "^1.35.0"
 python-multipart = ">=0.0.7"
 psycopg2-binary = "^2.9.11"
 langchain-mcp-adapters = "^0.1.0"
-litellm = "^1.0.0"
 
 [tool.poetry.group.dev.dependencies]
 ruff = "^0.6.0"

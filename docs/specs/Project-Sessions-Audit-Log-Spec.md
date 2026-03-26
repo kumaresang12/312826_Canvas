@@ -1,10 +1,10 @@
 <!--
-Copyright © 2025 Accenture. All rights reserved.
+Copyright ?? 2025 Accenture. All rights reserved.
 Author: chitresh.goyal
-Description: Canvas audit log — projects, sessions, journey, tasks, execution, sharing.
+Description: Canvas audit log ??? projects, sessions, journey, tasks, execution, sharing.
 -->
 
-# Canvas Audit Log — Specification (Projects, Sessions & Product Actions)
+# Canvas Audit Log ??? Specification (Projects, Sessions & Product Actions)
 
 | Phase       | What                                            | Rationale                                                         |
 | ----------- | ----------------------------------------------- | ----------------------------------------------------------------- |
@@ -38,18 +38,18 @@ request path succeeds (backend or BFF).
 
 | User action                     | Typical Canvas path                        | Audit domain (this spec)                 |
 | ------------------------------- | ------------------------------------------ | ---------------------------------------- |
-| Save journey draft              | e.g. `PUT /v1/journeys/{id}/draft`         | §3.2 `journey_draft.*`                   |
-| Add/update step or phase (flow) | Journey draft / diagram APIs               | §3.2 `journey_step.*`, `journey_phase.*` |
-| Assign task to user             | BFF → IH → response                        | §3.3 `task.assigned`, etc.               |
-| Start / observe execution       | Streams / APIs surface execution in Canvas | §3.4 `execution.*`                       |
-| Share project / invite          | Share API from Canvas                      | §3.5 `share.*` / `project.shared`        |
+| Save journey draft              | e.g. `PUT /v1/journeys/{id}/draft`         | ??3.2 `journey_draft.*`                   |
+| Add/update step or phase (flow) | Journey draft / diagram APIs               | ??3.2 `journey_step.*`, `journey_phase.*` |
+| Assign task to user             | BFF ??? IH ??? response                        | ??3.3 `task.assigned`, etc.               |
+| Start / observe execution       | Streams / APIs surface execution in Canvas | ??3.4 `execution.*`                       |
+| Share project / invite          | Share API from Canvas                      | ??3.5 `share.*` / `project.shared`        |
 
 ---
 
 ## 3. Event types (full taxonomy)
 
-Emit **after** the operation succeeds from Canvas’s perspective (including
-successful BFF→IH round-trip where applicable). **Do not emit** on failed
+Emit **after** the operation succeeds from Canvas???s perspective (including
+successful BFF???IH round-trip where applicable). **Do not emit** on failed
 requests.
 
 ### 3.1 Project & chat session
@@ -77,16 +77,16 @@ requests.
 | `journey_phase.updated`     | `phase`         | Phase changed                                            |
 | `journey.version.published` | `journey`       | Version published (e.g. `POST .../versions`) success     |
 
-_Consolidation:_ If the product only exposes a single “save draft” call,
+_Consolidation:_ If the product only exposes a single ???save draft??? call,
 **`journey_draft.saved`** may be enough; finer events can be phased.
 
 ### 3.3 Task assignment & worklist
 
 | `event_type`          | `resource_type` | When                                                            |
 | --------------------- | --------------- | --------------------------------------------------------------- |
-| `task.assigned`       | `task`          | User assigns a task to another user (from Canvas UI; BFF→IH OK) |
+| `task.assigned`       | `task`          | User assigns a task to another user (from Canvas UI; BFF???IH OK) |
 | `task.unassigned`     | `task`          | Assignment cleared                                              |
-| `task.status_changed` | `task`          | Status changed (e.g. pending → in_progress)                     |
+| `task.status_changed` | `task`          | Status changed (e.g. pending ??? in_progress)                     |
 
 Put **`project_id` / `journey_id` / `step_id`** on the row as nullable columns
 when applicable; use **`event_data`** for extras (e.g. `assignee_user_id`).
@@ -122,9 +122,9 @@ column later.
 ### 4.1 Rules
 
 - **Fixed columns:** identity, tenancy, actor, primary resource, optional
-  **scope** (`project_id`, `journey_id`, `step_id` — all nullable).
-- **`event_data` (JSONB):** only **extra** metadata — e.g. `changed_fields`,
-  `assignee_user_id`, `error_code`, `session_context`, `draft_revision` —
+  **scope** (`project_id`, `journey_id`, `step_id` ??? all nullable).
+- **`event_data` (JSONB):** only **extra** metadata ??? e.g. `changed_fields`,
+  `assignee_user_id`, `error_code`, `session_context`, `draft_revision` ???
   **not** duplicate ids that already have columns.
 - **Exclude from everywhere:** message bodies, file bytes, secrets, full IH
   payloads.
@@ -136,7 +136,7 @@ column later.
 | `event_type`             | string        | No       | e.g. `project.updated`, `task.assigned`      |
 | `event_version`          | string        | No       | Schema version (e.g. `1.0`)                  |
 | `tenant_id`              | string        | No       | Tenant isolation                             |
-| `user_id`                | string        | Yes      | Actor (nullable only if system event — rare) |
+| `user_id`                | string        | Yes      | Actor (nullable only if system event ??? rare) |
 | `resource_type`          | string        | No       | e.g. `project`, `task`, `execution`          |
 | `resource_id`            | UUID / string | No       | Primary entity this event is about           |
 | `project_id`             | UUID          | **Yes**  | Scope: project when relevant                 |
@@ -146,23 +146,23 @@ column later.
 | `recorded_at`            | timestamptz   | No       | Insert time (default now)                    |
 | `classification`         | string        | No       | e.g. `RESTRICTED`                            |
 | `trace_id`, `request_id` | string        | Yes      | Optional correlation                         |
-| `event_data`             | JSONB         | No       | `{}` allowed — **extras only**               |
+| `event_data`             | JSONB         | No       | `{}` allowed ??? **extras only**               |
 
 ### 4.3 `event_data` examples (non-exhaustive)
 
 - **`project.updated`:**
-  `{ "changed_fields": ["title","description","team_members"] }` — `project_id`
+  `{ "changed_fields": ["title","description","team_members"] }` ??? `project_id`
   also set on row when known (often same as `resource_id` for project events).
-- **`journey_draft.saved`:** `{ "draft_revision": 12 }` — set **`journey_id`**
+- **`journey_draft.saved`:** `{ "draft_revision": 12 }` ??? set **`journey_id`**
   (and **`project_id`**) on columns.
-- **`task.assigned`:** `{ "assignee_user_id": "…" }` — set **`project_id` /
+- **`task.assigned`:** `{ "assignee_user_id": "???" }` ??? set **`project_id` /
   `journey_id` / `step_id`** on columns; `resource_id` = task id.
-- **`execution.failed`:** `{ "execution_id": "…", "error_code": "…" }` — set
+- **`execution.failed`:** `{ "execution_id": "???", "error_code": "???" }` ??? set
   **`project_id` / `journey_id` / `step_id`** on columns when available (no
   stack trace).
-- **`session.updated`:** `{ "session_context": "project_linked" }` — set
+- **`session.updated`:** `{ "session_context": "project_linked" }` ??? set
   **`project_id`** (and **`journey_id`** if linked) on columns.
-- **`project.shared`:** `{ "share_target_type": "user" }` — `resource_id` =
+- **`project.shared`:** `{ "share_target_type": "user" }` ??? `resource_id` =
   project; **`project_id`** column may mirror it.
 
 ---
@@ -222,7 +222,7 @@ or BFF handler after IH returns OK).
 
 **BFF:** If journey/task calls are **only** on BFF, implement `emit_audit_event`
 in BFF with the same schema writing to a store BFF can reach (shared DB or
-service) — **team decision** (D8).
+service) ??? **team decision** (D8).
 
 ---
 
@@ -265,28 +265,28 @@ service) — **team decision** (D8).
 
 ## 9. Implementation phases
 
-### Phase 1 — Infrastructure
+### Phase 1 ??? Infrastructure
 
 - Alembic migration, `emit_audit_event`, unit tests (audit failure does not
   break API).
 
-### Phase 2 — Project & session
+### Phase 2 ??? Project & session
 
 - Wire `project.*`, `session.*` to Phase 1.
 
-### Phase 3 — Journey & draft
+### Phase 3 ??? Journey & draft
 
 - Wire `journey_draft.saved`, `journey.*`, step/phase events to journey routes
   (or consolidate to draft saved + version published).
 
-### Phase 4 — Task, execution, sharing
+### Phase 4 ??? Task, execution, sharing
 
 - Wire `task.*` when assignment APIs exist in Canvas stack.
 - Wire `execution.*` where execution outcome is surfaced (stream handler /
   callback).
 - Wire `project.shared` / permission events when share APIs exist.
 
-### Phase 5 — Optional
+### Phase 5 ??? Optional
 
 - `GET /v1/audit/events`, integrity hashes, partitioning, `session.deleted`.
 
@@ -297,7 +297,7 @@ service) — **team decision** (D8).
 - **Canvas `audit_events`:** User-initiated **product** actions and
   **Canvas-observable** outcomes (assign task, save draft, execution status
   shown in UI).
-- **IH internal audit** (if any): Workflow engine, retries, worker-only events —
+- **IH internal audit** (if any): Workflow engine, retries, worker-only events ???
   **does not replace** Canvas product audit; teams may keep **both** with
   different retention policies.
 
@@ -306,7 +306,7 @@ service) — **team decision** (D8).
 ## 11. Retention & query API
 
 - Retention per org policy; audit often **longer** than notifications.
-- Query API for admins/support — Phase 5.
+- Query API for admins/support ??? Phase 5.
 
 ---
 
@@ -314,9 +314,9 @@ service) — **team decision** (D8).
 
 | Question                                      | Answer                                                                                                                                                   |
 | --------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Do we audit even when IH does the heavy work? | **Yes** — when the **user action completes successfully** through Canvas (including BFF→IH), emit from Canvas stack.                                     |
-| Duplicate with IH?                            | Canvas = **product** accountability; IH = **workflow** depth — define retention; reference IH ids in **`event_data`** if needed (scope ids use columns). |
-| v1 vs v2?                                     | This spec lists **all event types**; **phasing** is implementation order (§9), not “v2 only” for journey/task.                                           |
+| Do we audit even when IH does the heavy work? | **Yes** ??? when the **user action completes successfully** through Canvas (including BFF???IH), emit from Canvas stack.                                     |
+| Duplicate with IH?                            | Canvas = **product** accountability; IH = **workflow** depth ??? define retention; reference IH ids in **`event_data`** if needed (scope ids use columns). |
+| v1 vs v2?                                     | This spec lists **all event types**; **phasing** is implementation order (??9), not ???v2 only??? for journey/task.                                           |
 
 ---
 
@@ -324,7 +324,7 @@ service) — **team decision** (D8).
 
 | #   | Topic                                                                                           |
 | --- | ----------------------------------------------------------------------------------------------- |
-| D1  | `changed_fields` on `project.updated` — v1 or later                                             |
+| D1  | `changed_fields` on `project.updated` ??? v1 or later                                             |
 | D2  | Emitter in API vs service layer                                                                 |
 | D3  | **BFF-only routes:** does BFF write to same Postgres as backend, or call an audit microservice? |
 | D4  | Execution: emit on every stream tick vs debounced state transitions only                        |
@@ -336,12 +336,12 @@ service) — **team decision** (D8).
 
 | Term               | Meaning                                                                                           |
 | ------------------ | ------------------------------------------------------------------------------------------------- |
-| **Canvas stack**   | UI + BFF + Canvas backend — wherever the successful user call completes                           |
+| **Canvas stack**   | UI + BFF + Canvas backend ??? wherever the successful user call completes                           |
 | **`audit_events`** | Single append-only table for all types in this spec                                               |
 | **`event_data`**   | JSONB for **extra** fields only; `project_id` / `journey_id` / `step_id` live as nullable columns |
 | **Metadata only**  | No chat text, no file content, minimal PII                                                        |
 
 ---
 
-_Version 1.3 — Schema: nullable `project_id`, `journey_id`, `step_id` columns;
+_Version 1.3 ??? Schema: nullable `project_id`, `journey_id`, `step_id` columns;
 simplified `event_data`._

@@ -4,7 +4,7 @@ This folder contains all user story documents for the Canvas project, derived fr
 
 ---
 
-## 📊 Stories Index — EPIC-001: Canvas Authoring
+## ???? Stories Index ??? EPIC-001: Canvas Authoring
 
 ### Canvas Creation
 
@@ -57,7 +57,7 @@ This folder contains all user story documents for the Canvas project, derived fr
 
 ---
 
-## 📈 Story Point Summary
+## ???? Story Point Summary
 
 | Category | Total Points | P0 Points | P1 Points |
 |----------|--------------|-----------|-----------|
@@ -70,7 +70,7 @@ This folder contains all user story documents for the Canvas project, derived fr
 
 ---
 
-## 📋 User Story Template
+## ???? User Story Template
 
 Use this template when creating new stories:
 
@@ -170,7 +170,7 @@ Then [expected outcome]
 
 ---
 
-## 🏷️ Story Status Labels
+## ??????? Story Status Labels
 
 | Status | Description |
 |--------|-------------|
@@ -183,7 +183,7 @@ Then [expected outcome]
 
 ---
 
-## 🎯 Priority Guide
+## ???? Priority Guide
 
 | Priority | Description | SLA |
 |----------|-------------|-----|
@@ -193,7 +193,7 @@ Then [expected outcome]
 
 ---
 
-## 📐 Story Point Guide
+## ???? Story Point Guide
 
 | Points | Complexity | Typical Duration | Example |
 |--------|------------|------------------|---------|
@@ -206,7 +206,7 @@ Then [expected outcome]
 
 ---
 
-## 🔗 Related Documents
+## ???? Related Documents
 
 - [EPIC-001 - Canvas Authoring](../epics/EPIC-001-canvas-authoring.md)
 - [EPIC-002 - Collaboration](../epics/EPIC-002-collaboration.md)
@@ -215,9 +215,9 @@ Then [expected outcome]
 
 ---
 
-## 📅 Sprint Allocation
+## ???? Sprint Allocation
 
-### Sprint 2 — Foundation
+### Sprint 2 ??? Foundation
 - STORY-001: Create canvas
 - STORY-003: Classification enforcement
 - STORY-004: Region enforcement
@@ -228,7 +228,7 @@ Then [expected outcome]
 - STORY-022: OCC with ETag
 - STORY-023: Conflict errors
 
-### Sprint 3 — History & Blocks
+### Sprint 3 ??? History & Blocks
 - STORY-007: Code block
 - STORY-008: Table block
 - STORY-009: Reference block
@@ -240,7 +240,7 @@ Then [expected outcome]
 - STORY-019: Restore semantics
 - STORY-020: Restore audit
 
-### Sprint 4 — Polish
+### Sprint 4 ??? Polish
 - STORY-002: Tags
 - STORY-015: Version diff
 - STORY-021: Version preview

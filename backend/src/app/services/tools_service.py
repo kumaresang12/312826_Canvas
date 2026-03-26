@@ -154,7 +154,7 @@ class ToolsService:
             # Build ExecutionContext
             execution_context = {
                 "ctx":{
-                    "tenant_id": settings.tools_tenant_id,
+                    "tenant_id": settings.tools_tenant_id or "emtanant1",
                     "region": settings.tools_region,
                     "classification_context": settings.tools_classification_context,
                     "idempotency_key": idempotency_key,
@@ -177,7 +177,7 @@ class ToolsService:
             logger.info(f"Invoking MCP tool with execution context: {execution_context}")
             result = await target_tool.ainvoke(execution_context)
 
-            # Parse result – MCP tools may return a JSON string or dict
+            # Parse result ??? MCP tools may return a JSON string or dict
             if isinstance(result, str):
                 try:
                     return json.loads(result)

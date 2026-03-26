@@ -2,18 +2,18 @@
 
 This folder contains all requirement documents for the Canvas project.
 
-## 📁 Structure
+## ???? Structure
 
 ```
 requirements/
-├── README.md                      # This file
-├── functional/                    # Functional requirements
-│   └── REQ-001-*.md              # Individual functional requirements
-└── non-functional/                # Non-functional requirements
-    └── REQ-NFR-001-*.md          # Individual non-functional requirements
+????????? README.md                      # This file
+????????? functional/                    # Functional requirements
+???   ????????? REQ-001-*.md              # Individual functional requirements
+????????? non-functional/                # Non-functional requirements
+    ????????? REQ-NFR-001-*.md          # Individual non-functional requirements
 ```
 
-## 📋 Requirement Document Template
+## ???? Requirement Document Template
 
 ```markdown
 # REQ-XXX: [Requirement Title]
@@ -51,7 +51,7 @@ requirements/
 [Additional notes or considerations]
 ```
 
-## 📊 Requirements Index
+## ???? Requirements Index
 
 | ID | Title | Type | Priority | Status |
 |----|-------|------|----------|--------|

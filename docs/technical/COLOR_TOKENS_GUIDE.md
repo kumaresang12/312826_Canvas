@@ -12,11 +12,11 @@ custom properties (variables), which serve as the single source of truth.
 
 ```
 Figma Design
-    ↓
+    ???
 CSS Variables (tokens.scss)
-    ↓
+    ???
 Tailwind Config (theme.extend.colors)
-    ↓
+    ???
 Tailwind Utilities (used in components)
 ```
 
@@ -247,10 +247,10 @@ When the Figma design is updated, follow these steps:
 1. Open the Figma file: `AI-Reinvention-UIUX`
 2. Select the design node (6:6823) or relevant screen
 3. Inspect all elements:
-   - **Text layers** → Check fill colors
-   - **Shape layers** → Check fill and stroke colors
-   - **Background layers** → Check background colors
-   - **Component instances** → Check component styles
+   - **Text layers** ??? Check fill colors
+   - **Shape layers** ??? Check fill and stroke colors
+   - **Background layers** ??? Check background colors
+   - **Component instances** ??? Check component styles
 4. Check if colors use **Figma Styles** (preferred - these are design tokens)
 5. If no styles exist, extract raw hex values
 6. Deduplicate colors and group by semantic meaning
@@ -294,7 +294,7 @@ When the Figma design is updated, follow these steps:
 
 ## Rules & Best Practices
 
-### ✅ Do
+### ??? Do
 
 - **Always use Tailwind utilities** that reference CSS variables
 - **Use semantic token names** (primary, text-primary, not blue-500)
@@ -302,9 +302,9 @@ When the Figma design is updated, follow these steps:
 - **Update tokens.scss first**, then Tailwind config
 - **Document new tokens** in this file
 
-### ❌ Don't
+### ??? Don't
 
-- **Don't use raw hex values** in components: `bg-[#4f46e5]` ❌
+- **Don't use raw hex values** in components: `bg-[#4f46e5]` ???
 - **Don't hardcode colors** in component styles
 - **Don't create tokens preemptively** - wait until needed
 - **Don't use visual names** like `blue-500`, `gray-700`
@@ -318,7 +318,7 @@ When the Figma design is updated, follow these steps:
 
 ## Current Token Status
 
-⚠️ **Note**: The current token values in `tokens.scss` are placeholders based on
+?????? **Note**: The current token values in `tokens.scss` are placeholders based on
 common design patterns.
 
 **Action Required**: Extract actual colors from Figma design (node 6:6823) and

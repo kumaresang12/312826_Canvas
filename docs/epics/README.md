@@ -4,32 +4,32 @@ This folder contains all epic documents for the Canvas project, covering both th
 
 ---
 
-## 📊 Epics Index
+## ???? Epics Index
 
 | ID | Epic | Status | Priority | Target | Sprints |
 |----|------|--------|----------|--------|---------|
-| [EPIC-001](./EPIC-001-canvas-authoring.md) | Canvas Authoring — Document Creation & Management | Draft | P0 (MVP) | MVP v1.0 | 4 |
-| [EPIC-002](./EPIC-002-collaboration.md) | Collaboration — Presence & Safe Co-Editing | Draft | P0 (MVP) | MVP v1.0 (Lite), GA v2.0 (CRDT) | 3 (MVP), 6 (GA) |
-| [EPIC-003](./EPIC-003-safe-ai-actions.md) | Safe AI Actions — Human-in-the-Loop LLM Integration | Draft | P0 (MVP) | MVP v1.0 | 4 |
-| [EPIC-004](./EPIC-004-export-pipeline.md) | Export Pipeline — Multi-Format Compliance Export | Draft | P0 (MVP) | MVP v1.0 | 3 |
-| [EPIC-005](./EPIC-005-offline-cache.md) | Offline Cache — VSCode Desktop Offline Editing | Draft | P1 (MVP) | MVP v1.0 | 4 |
-| [EPIC-006](./EPIC-006-admin-control-plane.md) | Admin & Ops — Control Plane for Tenant Management | Draft | P0 (MVP) | MVP v1.0 | 3 |
-| [EPIC-007](./EPIC-007-platform-foundation.md) | Platform Foundation — Security, Compliance & Infrastructure | Draft | P0 (MVP) | MVP v1.0 | 5 |
+| [EPIC-001](./EPIC-001-canvas-authoring.md) | Canvas Authoring ??? Document Creation & Management | Draft | P0 (MVP) | MVP v1.0 | 4 |
+| [EPIC-002](./EPIC-002-collaboration.md) | Collaboration ??? Presence & Safe Co-Editing | Draft | P0 (MVP) | MVP v1.0 (Lite), GA v2.0 (CRDT) | 3 (MVP), 6 (GA) |
+| [EPIC-003](./EPIC-003-safe-ai-actions.md) | Safe AI Actions ??? Human-in-the-Loop LLM Integration | Draft | P0 (MVP) | MVP v1.0 | 4 |
+| [EPIC-004](./EPIC-004-export-pipeline.md) | Export Pipeline ??? Multi-Format Compliance Export | Draft | P0 (MVP) | MVP v1.0 | 3 |
+| [EPIC-005](./EPIC-005-offline-cache.md) | Offline Cache ??? VSCode Desktop Offline Editing | Draft | P1 (MVP) | MVP v1.0 | 4 |
+| [EPIC-006](./EPIC-006-admin-control-plane.md) | Admin & Ops ??? Control Plane for Tenant Management | Draft | P0 (MVP) | MVP v1.0 | 3 |
+| [EPIC-007](./EPIC-007-platform-foundation.md) | Platform Foundation ??? Security, Compliance & Infrastructure | Draft | P0 (MVP) | MVP v1.0 | 5 |
 
 ---
 
-## 🎯 MVP Feature Summary
+## ???? MVP Feature Summary
 
 ### Functional Features
 
 | Feature | Epic | Description |
 |---------|------|-------------|
-| **Authoring** | EPIC-001 | Create canvas → Edit blocks → Version history → Restore |
+| **Authoring** | EPIC-001 | Create canvas ??? Edit blocks ??? Version history ??? Restore |
 | **Collaboration** | EPIC-002 | Presence awareness, Safe co-editing (explicit conflicts) |
-| **Safe AI** | EPIC-003 | Request action → Preview diff → Explicit apply → Audit trail |
-| **Export** | EPIC-004 | Multi-format export → Watermark/banner → Signed URL → Audit download |
-| **Offline/Cache** | EPIC-005 | Encrypted cache → Offline edit → Resync with conflict handling |
-| **Admin** | EPIC-006 | Tenant policies → Usage monitoring → Diagnostics → Incident response |
+| **Safe AI** | EPIC-003 | Request action ??? Preview diff ??? Explicit apply ??? Audit trail |
+| **Export** | EPIC-004 | Multi-format export ??? Watermark/banner ??? Signed URL ??? Audit download |
+| **Offline/Cache** | EPIC-005 | Encrypted cache ??? Offline edit ??? Resync with conflict handling |
+| **Admin** | EPIC-006 | Tenant policies ??? Usage monitoring ??? Diagnostics ??? Incident response |
 
 ### Non-Functional Posture
 
@@ -43,7 +43,7 @@ This folder contains all epic documents for the Canvas project, covering both th
 
 ---
 
-## 🗄️ Database Summary
+## ??????? Database Summary
 
 | Database | Purpose | Used By |
 |----------|---------|---------|
@@ -56,19 +56,19 @@ This folder contains all epic documents for the Canvas project, covering both th
 
 ---
 
-## 🔗 Epic Dependencies
+## ???? Epic Dependencies
 
 ```
 EPIC-007 (Platform Foundation)
-    │
-    ├──► EPIC-001 (Authoring)
-    │        │
-    │        ├──► EPIC-002 (Collaboration)
-    │        ├──► EPIC-003 (Safe AI)
-    │        ├──► EPIC-004 (Export)
-    │        └──► EPIC-005 (Offline Cache)
-    │
-    └──► EPIC-006 (Admin)
+    ???
+    ???????????? EPIC-001 (Authoring)
+    ???        ???
+    ???        ???????????? EPIC-002 (Collaboration)
+    ???        ???????????? EPIC-003 (Safe AI)
+    ???        ???????????? EPIC-004 (Export)
+    ???        ???????????? EPIC-005 (Offline Cache)
+    ???
+    ???????????? EPIC-006 (Admin)
 ```
 
 **Key Dependencies:**
@@ -79,7 +79,7 @@ EPIC-007 (Platform Foundation)
 
 ---
 
-## 📅 Sprint Planning Overview
+## ???? Sprint Planning Overview
 
 | Sprint | Focus Areas |
 |--------|-------------|
@@ -93,7 +93,7 @@ EPIC-007 (Platform Foundation)
 
 ---
 
-## 📋 Epic Document Template
+## ???? Epic Document Template
 
 ```markdown
 # EPIC-XXX: [Epic Title]
@@ -151,14 +151,14 @@ EPIC-007 (Platform Foundation)
 ## Timeline
 | Milestone | Target Date | Status |
 |-----------|-------------|--------|
-| Design Complete | YYYY-MM-DD | ⏳ |
-| Development Start | YYYY-MM-DD | ⏳ |
-| MVP Release | YYYY-MM-DD | ⏳ |
+| Design Complete | YYYY-MM-DD | ??? |
+| Development Start | YYYY-MM-DD | ??? |
+| MVP Release | YYYY-MM-DD | ??? |
 ```
 
 ---
 
-## ✅ Status Labels
+## ??? Status Labels
 
 | Status | Description |
 |--------|-------------|
@@ -170,7 +170,7 @@ EPIC-007 (Platform Foundation)
 
 ---
 
-## 📚 Related Documents
+## ???? Related Documents
 
 - [Product Requirements Document](../requirements/functional/prd.md)
 - [Stories Index](../stories/README.md)

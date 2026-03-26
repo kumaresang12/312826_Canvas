@@ -35,7 +35,7 @@ async def api_get_visualization(
     Returns both HTML and Markdown visualizations if they exist.
     
     Authorization: Only returns visualizations that belong to the authenticated user's tenant.
-    Access is scoped by joining Visualization → ConversationHistory and validating
+    Access is scoped by joining Visualization ??? ConversationHistory and validating
     tenant_id and user_id match.
     
     Args:
