@@ -24,6 +24,42 @@ def _pretty_log(payload: dict) -> str:
 	return json.dumps(payload, indent=2, sort_keys=True, default=str, ensure_ascii=True)
 
 
+def _build_attachments_from_em_documents(documents: list[dict], source_id: str) -> list[dict]:
+	"""Normalize EM documents payload into project_context.attachments records."""
+	attachments: list[dict] = []
+	for idx, document in enumerate(documents):
+		if not isinstance(document, dict):
+			raise ValidationError(f"EM response documents[{idx}] must be an object")
+
+		document_id = str(document.get("document_id") or "").strip()
+		filename = str(document.get("filename") or "").strip()
+		minio_path = str(document.get("minio_path") or "").strip()
+		status = str(document.get("status") or "").strip()
+		if not document_id or not filename or not minio_path or not status:
+			raise ValidationError(
+				"EM response document is missing one or more required fields: "
+				"document_id, filename, minio_path, status"
+			)
+
+		file_size_raw = document.get("file_size")
+		file_size = file_size_raw if isinstance(file_size_raw, int) else None
+
+		attachments.append(
+			{
+				"document_id": document_id,
+				"filename": filename,
+				"minio_path": minio_path,
+				"status": status,
+				"file_size": file_size,
+				"source_id": str(document.get("source_id") or source_id),
+				"is_latest": bool(document.get("is_latest", True)),
+				"version": document.get("version"),
+			}
+		)
+
+	return attachments
+
+
 def _get_project_for_tenant(session: Session, tenant_id: str, project_id: UUID) -> Project:
 	statement = select(Project).where(
 		Project.project_id == project_id,
@@ -370,3 +406,280 @@ def create_batch_contexts_with_files(
 		)
 		
 		return project_id, ingestion_id
+
+
+def update_project_context(
+	tenant_id: str,
+	context_id: UUID,
+	project_id: UUID,
+	context_title: str | None,
+	context_description: str | None,
+	document_list: list[dict],
+	files_by_context: dict[int, list[tuple[str, bytes]]],
+	access_token: str,
+	x_api_key: Optional[str] = None,
+) -> dict:
+	"""Update an existing project context."""
+	if not isinstance(document_list, list) or not document_list:
+		raise ValidationError("document_list must be a non-empty array")
+
+	all_files = files_by_context.get(0, [])
+	if not all_files:
+		raise ValidationError("No files provided for context update")
+
+	if len(all_files) != len(document_list):
+		raise ValidationError("The number of uploaded files must match document_list entries")
+
+	sanitized_document_list: list[dict] = []
+	for idx, document in enumerate(document_list):
+		if not isinstance(document, dict):
+			raise ValidationError(f"document_list entry at index {idx} must be an object")
+
+		filename = str(document.get("filename") or "").strip()
+		if not filename:
+			raise ValidationError(f"document_list entry at index {idx} is missing 'filename'")
+
+		uploaded_filename = str(all_files[idx][0] or "").strip()
+		if filename != uploaded_filename:
+			raise ValidationError(
+				f"Filename mismatch at index {idx}: document_list has '{filename}' but uploaded file is '{uploaded_filename}'"
+			)
+
+		sanitized_document = {"filename": filename}
+		document_id = document.get("document_id")
+		if document_id is not None:
+			document_id_str = str(document_id).strip()
+			if not document_id_str:
+				raise ValidationError(f"document_list entry at index {idx} has invalid 'document_id'")
+			sanitized_document["document_id"] = document_id_str
+
+		sanitized_document_list.append(sanitized_document)
+
+	with Session(engine) as session:
+		project = _get_project_for_tenant(session, tenant_id, project_id)
+
+		statement = select(ProjectContext).where(
+			ProjectContext.project_id == project_id,
+			ProjectContext.context_id == context_id,
+		)
+		context = session.exec(statement).first()
+		if context is None:
+			raise NotFoundError("Project context not found", resource="project_context")
+
+		if context_title is not None:
+			resolved_context_title = context_title.strip()
+			if not resolved_context_title:
+				raise ValidationError("context_title cannot be empty if provided")
+		else:
+			resolved_context_title = str(context.context_title or "").strip()
+
+		if not resolved_context_title:
+			raise ValidationError("context_title is required")
+
+		if context_description is not None:
+			resolved_context_description = context_description.strip()
+			if not resolved_context_description:
+				raise ValidationError("context_description cannot be empty if provided")
+		else:
+			resolved_context_description = context.context_description
+
+		em_project_id = str(project.em_project_id or "").strip()
+		if not em_project_id:
+			raise ValidationError("Project is missing em_project_id required for ingestion update")
+
+		ingestion_id = str(context.ingestion_id or project.ingestion_id or "").strip()
+		if not ingestion_id:
+			raise ValidationError("Context is missing ingestion_id required for ingestion update")
+
+		try:
+			em_token = exchange_token_for_audience(
+				access_token,
+				"EM",
+				x_api_key=x_api_key,
+			)
+		except HTTPException as e:
+			logger.error("Failed to exchange token for EM audience: %s", e.detail)
+			detail = e.detail if isinstance(e.detail, (dict, list, str)) else str(e.detail)
+			raise ValidationError(
+				str(detail),
+				details=detail if isinstance(detail, (dict, list)) else None,
+			) from e
+		except Exception as e:
+			logger.error("Failed to exchange token for EM audience: %s", e)
+			raise ValidationError(f"Failed to obtain EM authorization: {str(e)}")
+
+		em_api_url = os.getenv("EM_API_URL", "").rstrip("/")
+		em_tenant_id = os.getenv("EM_TENANT_ID", "").strip()
+		em_api_key = os.getenv("EM_API_KEY", "").strip()
+
+		if not em_api_url:
+			logger.error("EM_API_URL not configured")
+			raise ValidationError("Enterprise Memory API is not configured")
+		if not em_tenant_id:
+			logger.error("EM_TENANT_ID not configured")
+			raise ValidationError("Enterprise Memory API tenant ID is not configured")
+
+		ingestions_endpoint = f"{em_api_url}/v1/ingestions"
+		headers = {
+			"Authorization": f"Bearer {em_token}",
+			"Classification-Context": "sop",
+			"Language": "en",
+			"Tenant-ID": em_tenant_id,
+		}
+		effective_api_key = em_api_key or (x_api_key or "").strip()
+		if effective_api_key:
+			headers["x-api-key"] = effective_api_key
+
+		files_form = [("files", (filename, file_content)) for filename, file_content in all_files]
+		payload = {
+			"source_id": em_project_id,
+			"ingestion_id": ingestion_id,
+			"document_list": json.dumps(sanitized_document_list),
+		}
+
+		redacted_headers = dict(headers)
+		if "Authorization" in redacted_headers:
+			redacted_headers["Authorization"] = "Bearer ***REDACTED***"
+		if "x-api-key" in redacted_headers:
+			redacted_headers["x-api-key"] = "***REDACTED***"
+		logger.info(
+			"EM ingestion update request:\n%s",
+			_pretty_log(
+				{
+					"endpoint": ingestions_endpoint,
+					"headers": redacted_headers,
+					"files": [f[1][0] for f in files_form],
+					"payload": {
+						"source_id": em_project_id,
+						"ingestion_id": ingestion_id,
+						"document_list": sanitized_document_list,
+					},
+				}
+			),
+		)
+
+		try:
+			response = requests.post(
+				ingestions_endpoint,
+				files=files_form,
+				data=payload,
+				headers=headers,
+				timeout=60,
+			)
+			response.raise_for_status()
+		except requests.exceptions.RequestException as e:
+			error_detail = str(e)
+			if hasattr(e, "response") and e.response is not None:
+				try:
+					error_detail = e.response.json()
+				except Exception:
+					error_detail = e.response.text
+
+			logger.error("EM ingestion update failed: %s", error_detail)
+			if isinstance(error_detail, dict):
+				raise ValidationError(
+					str(error_detail.get("detail", "Enterprise Memory ingestion update failed")),
+					details=error_detail,
+				)
+
+			raise ValidationError(str(error_detail))
+
+		try:
+			em_response = response.json()
+		except ValueError as e:
+			logger.error("Failed to parse EM ingestions response: %s", e)
+			raise ValidationError("Invalid response from Enterprise Memory API") from e
+
+		logger.info(
+			"EM ingestion update response:\n%s",
+			_pretty_log(
+				{
+					"ingestion_id": em_response.get("ingestion_id"),
+					"source_id": em_response.get("source_id"),
+					"ingestion_status": em_response.get("ingestion_status"),
+					"total_documents": em_response.get("total_documents"),
+					"successful_uploads": em_response.get("successful_uploads"),
+					"failed_uploads": em_response.get("failed_uploads"),
+					"documents": [
+						{
+							"document_id": d.get("document_id"),
+							"filename": d.get("filename"),
+							"status": d.get("status"),
+						}
+						for d in em_response.get("documents", [])
+						if isinstance(d, dict)
+					],
+				}
+			),
+		)
+		logger.debug("EM ingestion update full response:\n%s", _pretty_log(em_response))
+
+		response_ingestion_id = str(em_response.get("ingestion_id") or "").strip()
+		if not response_ingestion_id:
+			raise ValidationError("EM response is missing required field 'ingestion_id'")
+
+		response_source_id = str(em_response.get("source_id") or "").strip()
+		if not response_source_id:
+			raise ValidationError("EM response is missing required field 'source_id'")
+
+		if response_source_id != em_project_id:
+			raise ValidationError(
+				"EM response source_id does not match project em_project_id"
+			)
+
+		documents = em_response.get("documents", [])
+		if not isinstance(documents, list) or not documents:
+			raise ValidationError("EM response is missing required non-empty field 'documents'")
+
+		updated_attachments = _build_attachments_from_em_documents(documents, response_source_id)
+
+		em_ingestion_id = em_response.get("ingestion_id")
+		updated_ingestion_id = ingestion_id
+		if isinstance(em_ingestion_id, str) and em_ingestion_id.strip():
+			updated_ingestion_id = em_ingestion_id.strip()
+
+		now = datetime.now(timezone.utc)
+		context.context_title = resolved_context_title
+		context.context_description = resolved_context_description
+		context.ingestion_id = updated_ingestion_id
+		context.attachments = updated_attachments
+		context.updated_at = now
+
+		project_context_ids = list(project.context or [])
+		new_context_id = str(context_id)
+		if new_context_id not in project_context_ids:
+			project_context_ids.append(new_context_id)
+		project.context = project_context_ids
+		project.ingestion_id = updated_ingestion_id
+		project.updated_at = now
+
+		logger.info(
+			"DB update pending (project_context edit):\n%s",
+			_pretty_log(
+				{
+					"project_id": str(project_id),
+					"context_id": str(context_id),
+					"context_title": resolved_context_title,
+					"context_description": resolved_context_description,
+					"ingestion_id": updated_ingestion_id,
+					"attachments_count": len(updated_attachments),
+
+					"project_context_count_after_update": len(project.context or []),
+				}
+			),
+		)
+
+		session.add(context)
+		session.add(project)
+		session.commit()
+
+		document_ids = [
+			str(attachment.get("document_id"))
+			for attachment in updated_attachments
+			if attachment.get("document_id")
+		]
+		return {
+			"ingestion_id": updated_ingestion_id,
+			"document_ids": document_ids,
+			"em_response": em_response,
+		}

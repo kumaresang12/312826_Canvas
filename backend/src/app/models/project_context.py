@@ -75,6 +75,15 @@ class DocumentAttachment(BaseModel):
 	file_size: int
 
 
+class ProjectContextUpdateResponse(BaseModel):
+	"""Response body for project context update."""
+
+	message: str
+	ingestion_id: Optional[str] = None
+	document_ids: list[str] = Field(default_factory=list)
+	# em_response: Optional[dict] = None
+
+
 class ContextDocumentInfo(BaseModel):
 	"""Represents context with associated documents."""
 

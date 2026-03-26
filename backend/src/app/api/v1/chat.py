@@ -478,6 +478,7 @@ async def get_chat_history_handler(
                 minio_bucket_name=msg["minio_bucket_name"],
                 document_path=msg["document_path"],
                 mcp_ui=msg.get("mcp_ui"),
+                time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
             )
             for msg in messages_data

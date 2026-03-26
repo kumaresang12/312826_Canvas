@@ -86,25 +86,12 @@ data:
   TOOLS_SERVICE_URL: '${ENVIRONMENT_URL}/riai/tools-mcp/mcp'
 
   # =========================
-  # Canvas LLM Layer
+  # Canvas LLM Layer (LiteLLM proxy)
   # =========================
-  # Backend selector: 'proxy' (default) or 'azure'
-  # - proxy: calls the LiteLLM proxy directly (same pattern as Integration Hub)
-  # - azure: calls Azure OpenAI directly via litellm
-  # Whichever is primary falls back to the other automatically on failure.
-  LLM_BACKEND: 'proxy'
-
-  # LiteLLM Proxy backend
   LLM_PROXY_URL: '${LLM_PROXY_URL}'
   LLM_PROXY_API_KEY: '${LLM_PROXY_API_KEY}'
   LLM_MODEL_NAME: 'sonnet-4-5'
   LLM_REQUEST_TIMEOUT: '60'
-
-  # Azure OpenAI backend (used when LLM_BACKEND=azure, or as automatic fallback)
-  AZURE_OPENAI_API_KEY: '${AZURE_OPENAI_API_KEY}'
-  AZURE_OPENAI_ENDPOINT: '${AZURE_OPENAI_ENDPOINT}'
-  AZURE_OPENAI_DEPLOYMENT: 'gpt-4o'
-  AZURE_OPENAI_API_VERSION: '2024-02-01'
 
   # Marketplace settings
   MARKETPLACE_SERVICE_URL: 'https://reinvention-marketplace.gvsmb.com/marketplacemcp/mcp'

@@ -2,9 +2,11 @@
 
 import json
 import logging
+from typing import Optional
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status, Form, UploadFile, File
+from fastapi import APIRouter, Depends, Header, HTTPException, status, Form, UploadFile, File
+from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import NotFoundError, ValidationError
@@ -14,6 +16,7 @@ from app.models.project_context import (
 	ProjectContextCreateResponse,
 	ProjectContextResponse,
 	BatchContextCreateResponse,
+	ProjectContextUpdateResponse,
 )
 from app.services.project_context_service import (
 	create_project_context,
@@ -21,6 +24,7 @@ from app.services.project_context_service import (
 	list_all_project_contexts,
 	list_project_contexts,
 	create_batch_contexts_with_files,
+	update_project_context,
 )
 
 logger = logging.getLogger(__name__)
@@ -28,6 +32,98 @@ logger = logging.getLogger(__name__)
 security = HTTPBearer(auto_error=False)
 router = APIRouter()
 
+
+# ---------------------------------------------------------------------------
+# Shared validation helpers
+# ---------------------------------------------------------------------------
+
+def _parse_uuid_form(value: str, field_name: str) -> UUID:
+	"""Parse a form string as UUID, raising ValidationError on bad format."""
+	try:
+		return UUID(value)
+	except ValueError:
+		raise ValidationError(f"Invalid {field_name} format: {value}")
+
+
+def _parse_document_list_json(raw_json: str) -> list[dict]:
+	"""Deserialize and structurally validate the document_list form field."""
+	try:
+		data = json.loads(raw_json) if isinstance(raw_json, str) else raw_json
+		if not isinstance(data, list):
+			raise TypeError("document_list must be an array")
+	except json.JSONDecodeError as e:
+		raise ValidationError(f"Invalid JSON in document_list field: {e}") from e
+	except TypeError as e:
+		raise ValidationError(str(e)) from e
+
+	if not data:
+		raise ValidationError("At least one document entry is required in document_list")
+
+	for idx, doc in enumerate(data):
+		if not isinstance(doc, dict):
+			raise ValidationError(f"Document entry at index {idx} must be an object")
+		if "filename" not in doc:
+			raise ValidationError(f"Document entry at index {idx} is missing required field 'filename'")
+		if not isinstance(doc["filename"], str) or not doc["filename"].strip():
+			raise ValidationError(f"Document entry at index {idx} has invalid 'filename' value")
+		if "document_id" in doc and (not isinstance(doc["document_id"], str) or not doc["document_id"].strip()):
+			raise ValidationError(f"Document entry at index {idx} has invalid 'document_id' value")
+
+	return data
+
+
+async def _read_and_validate_uploads(files: list[UploadFile]) -> list[tuple[str, bytes]]:
+	"""Read upload file contents asynchronously and validate filenames / non-empty bodies."""
+	contents: list[tuple[str, bytes]] = []
+	for upload_file in files:
+		if upload_file.filename is None or not upload_file.filename.strip():
+			raise ValidationError("Uploaded files must include a valid filename")
+		data = await upload_file.read()
+		if not data:
+			raise ValidationError(f"Uploaded file '{upload_file.filename}' is empty")
+		contents.append((upload_file.filename, data))
+
+	if not contents:
+		raise ValidationError("At least one file is required for context update")
+
+	return contents
+
+
+def _validate_document_file_alignment(
+	documents: list[dict],
+	file_contents: list[tuple[str, bytes]],
+) -> None:
+	"""Ensure document_list entries and uploaded files match in count and filename order."""
+	if len(file_contents) != len(documents):
+		raise ValidationError(
+			"The number of uploaded files does not match the number of document entries"
+		)
+
+	for idx, doc in enumerate(documents):
+		expected = str(doc.get("filename", "")).strip()
+		actual = str(file_contents[idx][0]).strip()
+		if expected != actual:
+			raise ValidationError(
+				f"Filename mismatch at index {idx}: "
+				f"document_list has '{expected}' but uploaded file is '{actual}'"
+			)
+
+
+def _require_access_token(
+	credentials: HTTPAuthorizationCredentials | None,
+) -> str:
+	"""Extract the bearer token or raise 401."""
+	if credentials and credentials.credentials:
+		return credentials.credentials
+	raise HTTPException(
+		status_code=status.HTTP_401_UNAUTHORIZED,
+		detail="Missing authorization credentials",
+	)
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
 
 @router.post(
 	"/context",
@@ -236,4 +332,73 @@ async def get_context_by_id(
 		raise HTTPException(
 			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
 			detail="Failed to fetch project context",
+		) from e
+
+@router.put("/context/edit/{context_id}", response_model=ProjectContextUpdateResponse)
+async def edit_context(
+	context_id: UUID,
+	project_id: str = Form(...),
+	context_title: Optional[str] = Form(None),
+	context_description: Optional[str] = Form(None),
+	document_list: str = Form(...),
+	files: list[UploadFile] = File(...),
+	x_api_key: str | None = Header(default=None, alias="x-api-key"),
+	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+	"""Update project context with file uploads to Enterprise Memory.
+
+	Expected payload (multipart/form-data):
+	- project_id: "<uuid>"
+	- document_list: JSON array [{filename, document_id?}, ...]
+	- files: Uploaded files (order must match document_list)
+	- context_title: Optional updated title
+	- context_description: Optional updated description
+	"""
+	try:
+		tenant_id, _user_id = extract_tenant_and_user(credentials)
+		project_uuid = _parse_uuid_form(project_id, "project_id")
+
+		if context_title is not None and not context_title.strip():
+			raise ValidationError("context_title cannot be empty if provided")
+		if context_description is not None and not context_description.strip():
+			raise ValidationError("context_description cannot be empty if provided")
+
+		documents_data = _parse_document_list_json(document_list)
+		file_contents = await _read_and_validate_uploads(files)
+		_validate_document_file_alignment(documents_data, file_contents)
+
+		access_token = _require_access_token(credentials)
+
+		update_result = await run_in_threadpool(
+			update_project_context,
+			tenant_id=tenant_id,
+			context_id=context_id,
+			project_id=project_uuid,
+			context_title=context_title,
+			context_description=context_description,
+			document_list=documents_data,
+			files_by_context={0: file_contents},
+			access_token=access_token,
+			x_api_key=x_api_key,
+		)
+
+		return ProjectContextUpdateResponse(
+			message="Context updated successfully",
+			ingestion_id=str(update_result.get("ingestion_id") or "") or None,
+			document_ids=list(update_result.get("document_ids") or []),
+			# em_response=update_result.get("em_response"),
+		)
+
+	except ValidationError as e:
+		logger.warning("Validation error in edit context: %s", e.message)
+		raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
+	except NotFoundError as e:
+		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+	except HTTPException:
+		raise
+	except Exception as e:
+		logger.error("Unexpected error in edit context: %s", e, exc_info=True)
+		raise HTTPException(
+			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+			detail="Failed to update project contexts",
 		) from e

@@ -18,10 +18,16 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.add_column(
-        "conversation_history",
-        sa.Column("mcp_ui", sa.Text(), nullable=True),
-    )
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF NOT EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'conversation_history' AND column_name = 'mcp_ui'
+            ) THEN
+                ALTER TABLE conversation_history ADD COLUMN mcp_ui TEXT;
+            END IF;
+        END$$;
+    """))
 
 
 def downgrade() -> None:

@@ -1312,12 +1312,14 @@ def update_project(
         ) from e
 
 def delete_project(project_id: UUID, tenant_id: str) -> None:
+    """Soft-delete a project by setting deleted_at for DELETE /v1/projects/{project_id}."""
     try:
         with Session(engine) as session:
             statement = select(Project).where(
                 Project.project_id == project_id,
                 Project.tenant_id == tenant_id,
                 Project.deleted_at == None,
+                Project.is_deleted == False,
             )
             project = session.exec(statement).first()
 
@@ -1327,6 +1329,7 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
                 )
 
             now = datetime.now(timezone.utc)
+            project.is_deleted = True
             project.deleted_at = now
             project.updated_at = now
 

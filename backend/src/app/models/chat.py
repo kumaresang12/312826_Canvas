@@ -77,6 +77,7 @@ class ConversationMessage(BaseModel):
     minio_bucket_name: str | None = None
     document_path: str | None = None
     mcp_ui: str | None = Field(default=None, alias="mcp-ui")
+    time_taken_ms: int | None = None
     created_at: datetime
 
 

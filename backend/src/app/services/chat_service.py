@@ -1,5 +1,6 @@
 import json
 import logging
+import time
 import uuid
 from collections.abc import AsyncGenerator
 from datetime import datetime, timezone
@@ -1157,7 +1158,8 @@ async def stream_and_log_chat_completion(
         httpx.HTTPError: If the request to Integration Hub fails
     """
 
-    
+    _stream_start_time = time.monotonic()
+
     # If documents are provided but no message, use a default prompt
     if documents and not message.strip():
         message = "Here is the document for reference."
@@ -1424,6 +1426,8 @@ async def stream_and_log_chat_completion(
                                                 for _ev in queued_events:
                                                     yield _ev
 
+                                            _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+
                                             journey_id, journey_message_id = await handleIHResponse(
                                                 chatResponse=chat_response_for_persist,
                                                 journeyJson=_stream_state.get("journeyJson", ""),
@@ -1445,6 +1449,7 @@ async def stream_and_log_chat_completion(
                                                     "draft_update_context"
                                                 ),
                                                 mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                                                time_taken_ms=_elapsed_ms,
                                             )
 
                                             if journey_id:
@@ -1497,7 +1502,8 @@ async def stream_and_log_chat_completion(
             logger.exception("Failed to yield error event")
         # Optionally yield stream_end and [DONE] markers
         try:
-            yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+            _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
+            yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
             yield "data: [DONE]\n\n"
             if '_stream_state' in locals():
                 _stream_state["stream_ended"] = True
@@ -1518,7 +1524,8 @@ async def stream_and_log_chat_completion(
         except Exception:
             logger.exception("Failed to yield error event")
         try:
-            yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+            _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
+            yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
             yield "data: [DONE]\n\n"
         except Exception:
             logger.debug("Failed to yield final stream_end/[DONE] after error")
@@ -1562,6 +1569,8 @@ async def stream_and_log_chat_completion(
                         for _ev in queued_events:
                             yield _ev
 
+                    _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
+
                     journey_id, journey_message_id = await handleIHResponse(
                         chatResponse=chat_response_for_persist,
                         journeyJson=_stream_state.get("journeyJson", ""),
@@ -1581,6 +1590,7 @@ async def stream_and_log_chat_completion(
                         rawChatResponse=chat_response_for_persist,
                         draft_update_context=_stream_context.get("draft_update_context"),
                         mcp_ui_content=_stream_state.get("mcp_ui_content"),
+                        time_taken_ms=_elapsed_ms,
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -1618,7 +1628,8 @@ async def stream_and_log_chat_completion(
         # ensure stream_end and final [DONE] are emitted if handlers didn't
         try:
             if not _stream_state.get("stream_ended"):
-                yield "data: " + json.dumps({"type": "stream_end"}) + "\n\n"
+                _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
+                yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _total_ms}) + "\n\n"
                 yield "data: [DONE]\n\n"
                 _stream_state["stream_ended"] = True
         except Exception:
@@ -1700,6 +1711,7 @@ async def handleIHResponse(
     rawChatResponse: str | None = None,
     draft_update_context: dict | None = None,
     mcp_ui_content: str | None = None,
+    time_taken_ms: int | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -1811,6 +1823,7 @@ async def handleIHResponse(
                     minio_bucket_name=minio_bucket_name,
                     document_path=document_path,
                     mcp_ui=mcp_ui_to_store,
+                    time_taken_ms=time_taken_ms,
                 )
                 # attach workflow event to this assistant message if available (system_event as well)
                 if workflow_event and msg_id:
