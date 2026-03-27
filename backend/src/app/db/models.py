@@ -456,6 +456,14 @@ class Journey(SQLModel, table=True):
         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=True),
     )
     status: str = Field(nullable=False)
+    summary: Optional[str] = Field(
+        default=None,
+        sa_column=Column(Text, nullable=True)
+    )
+    summary_updated_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=True)
+    )
     created_at: datetime = Field(
         sa_column=Column(
             TIMESTAMP,

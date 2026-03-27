@@ -3,6 +3,7 @@
 import json
 import logging
 import uuid
+from datetime import datetime
 from urllib.parse import unquote, urlparse
 
 from langchain_mcp_adapters.client import MultiServerMCPClient
@@ -18,6 +19,12 @@ from app.helpers.conversation_helpers import (
 
 
 logger = logging.getLogger(__name__)
+
+def _generate_summary_idempotency_key() -> str:
+    """Generate key in format rfp-cumulative-summary-011-20260336."""
+    suffix_3 = str(uuid.uuid4().int % 1000).zfill(3)
+    suffix_8 = datetime.utcnow().strftime("%Y%m%d")
+    return f"rfp-cumulative-summary-{suffix_3}-{suffix_8}"
 
 def _get_minio_client() -> MinioClient:
     """Create a MinIO client from application settings."""
@@ -193,3 +200,135 @@ class ToolsService:
                 status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
                 detail="Failed to invoke PPT generation tool",
             ) from e
+
+    async def invoke_cumulative_summary_mcp(self, tool_input: dict) -> dict:
+        """Invoke tools.rfp.generateCumulativeSummary using a prebuilt payload."""
+        tools_url = settings.tools_service_url.rstrip("/")
+        mcp_client = MultiServerMCPClient({
+            "reinvention-ai-tools": {
+                "transport": "streamable_http",
+                "url": tools_url,
+            }
+        })
+        cumulative_summary_tool_name = "tools.rfp.generateCumulativeSummary"
+
+        try:
+            execution_context = {
+                "ctx": {
+                    "tenant_id": tool_input.get("tenant_id") or settings.tools_tenant_id or "emtanant1",
+                    "region": tool_input.get("region"),
+                    "classification_context": tool_input.get("classification_context"),
+                    "idempotency_key": tool_input.get("idempotency_key"),
+                    "trace_id": tool_input.get("trace_id"),
+                    "hub_run_id": tool_input.get("hub_run_id"),
+                    # "auth_claims": {},
+                    "params": tool_input.get("params", {}),
+                }
+            }
+
+            log_execution_context = {
+                "ctx": {
+                    **execution_context["ctx"],
+                    "params": {
+                        **execution_context["ctx"].get("params", {}),
+                    },
+                }
+            }
+            log_execution_context["ctx"]["params"].pop("chat_history", None)
+
+            logger.info(
+                json.dumps(
+                    {
+                        "tool": cumulative_summary_tool_name,
+                        "mcp_url": tools_url,
+                        "trace_id": execution_context["ctx"]["trace_id"],
+                        "idempotency_key": execution_context["ctx"]["idempotency_key"],
+                        "execution_context": log_execution_context,
+                    },
+                    default=str,
+                )
+            )
+
+            tools = await mcp_client.get_tools(server_name="reinvention-ai-tools")
+
+            # Verifying the target tool exists in the MCP server's tool registry
+            target_tool = next(
+                (t for t in tools if t.name == cumulative_summary_tool_name), None
+            )
+            if target_tool is None:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail=f"Tool '{cumulative_summary_tool_name}' not found in MCP server",
+                )
+
+            result = await target_tool.ainvoke(execution_context)
+
+            # Parse result - MCP tools may return a JSON string or dict
+            if isinstance(result, str):
+                try:
+                    return json.loads(result)
+                except json.JSONDecodeError:
+                    return {"raw_response": result}
+            return result if isinstance(result, dict) else {"raw_response": str(result)}
+
+        except HTTPException:
+            raise
+        except Exception as e:
+            logger.error("Cumulative summary MCP tool failed: %s", e)
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=str(e),
+            ) from e
+
+    async def generate_cumulative_summary(self, summary_context: dict) -> dict:
+        """Generate cumulative summary output for prepared summary context."""
+        tool_input = self.build_cumulative_summary_tool_input(summary_context)
+
+        chat_history = tool_input.get("params", {}).get("chat_history", [])
+        if not chat_history:
+            raise ValueError("No chat history found for summary generation")
+
+        return await self.invoke_cumulative_summary_mcp(tool_input)
+
+    def build_cumulative_summary_tool_input(
+        self,
+        summary_context: dict,
+    ) -> dict:
+        """Build input payload for tools.rfp.generateCumulativeSummary."""
+        history = summary_context.get("history", [])
+        filtered_history = summary_context.get("filtered_history", history)
+        chat_history = summary_context.get("chat_history", [])
+
+        document_refs = [
+            {
+                "bucket": msg.get("minio_bucket_name") or settings.minio_bucket_name,
+                "path": msg["document_path"],
+            }
+            for msg in filtered_history
+            if msg.get("type") == "document" and msg.get("document_path")
+        ]
+        document_urls = [
+            self.minio_client.generate_presigned_url(
+                bucket_name=ref["bucket"],
+                object_name=ref["path"],
+            )
+            for ref in document_refs
+        ]
+
+        last_summary = summary_context.get("last_summary") or "Conversation started. No prior cumulative summary is available yet."
+
+        payload = {
+            "tenant_id": "acme",
+            "region": settings.tools_region,
+            "classification_context": "CONFIDENTIAL",
+            "idempotency_key":  _generate_summary_idempotency_key(),
+            "trace_id": None,
+            "hub_run_id": None,
+            "params": {
+                "last_summary": last_summary, 
+                "chat_history": chat_history,
+                "document_urls": document_urls,
+            },
+        }
+
+        return payload
