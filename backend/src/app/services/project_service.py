@@ -487,22 +487,34 @@ def get_chat_session_for_project(
     return chat_ids[0]
 
 
-def get_journey_for_chat(chat_id: UUID) -> UUID | None:
+def get_journey_for_chat(chat_id: UUID, tenant_id: str | None = None) -> UUID | None:
     """Return the journey_id for the given chat_id or None if not found."""
     conn = None
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    id::text, journey_id::text, project_id::text, user_id, chat_id::text, status, created_at, last_activity_at
-                FROM journey_chat_session
-                WHERE chat_id = %s
-                LIMIT 1
-                """,
-                (str(chat_id),),
-            )
+            if tenant_id:
+                cur.execute(
+                    """
+                    SELECT
+                        id::text, journey_id::text, project_id::text, user_id, chat_id::text, status, created_at, last_activity_at
+                    FROM journey_chat_session
+                    WHERE chat_id = %s AND tenant_id = %s
+                    LIMIT 1
+                    """,
+                    (str(chat_id), tenant_id),
+                )
+            else:
+                cur.execute(
+                    """
+                    SELECT
+                        id::text, journey_id::text, project_id::text, user_id, chat_id::text, status, created_at, last_activity_at
+                    FROM journey_chat_session
+                    WHERE chat_id = %s
+                    LIMIT 1
+                    """,
+                    (str(chat_id),),
+                )
             row = cur.fetchone()
             if not row:
                 return None
