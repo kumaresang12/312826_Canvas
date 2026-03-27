@@ -66,13 +66,18 @@ const titleCase = (value: string): string =>
 
 const normalizePerformanceStats = (stats: PerformanceStat[] | undefined): PerformanceStat[] =>
   Array.isArray(stats)
-    ? stats.filter(
-        (stat) =>
-          typeof stat?.label === 'string' &&
-          stat.label.trim().length > 0 &&
-          typeof stat?.value === 'string' &&
-          stat.value.trim().length > 0
-      )
+    ? stats
+        .map((stat) => {
+          // Support both camelCase and snake_case keys
+          const label = (stat as any).label ?? (stat as any).Label ?? (stat as any).name;
+          const value = (stat as any).value ?? (stat as any).Value ?? (stat as any).val;
+          return { label, value } as PerformanceStat;
+        })
+        .filter(
+          (stat) =>
+            typeof stat?.label === 'string' && stat.label.trim().length > 0 &&
+            typeof stat?.value === 'string' && stat.value.trim().length > 0
+        )
     : [];
 
 const normalizeConfigureItems = (items: ConfigureItem[] | undefined): ConfigureItem[] =>
@@ -87,77 +92,156 @@ const normalizeConfigureItems = (items: ConfigureItem[] | undefined): ConfigureI
       )
     : [];
 
-const normalizeCategory = (tags: string[] | undefined): string => {
-  if (!Array.isArray(tags) || tags.length === 0) {
-    return 'General';
+const normalizeCategory = (categoryField: any): string => {
+  // New schema may provide category as array of objects: [{ name: 'PPL Functions', values: ['Customer Service'] }]
+  if (Array.isArray(categoryField) && categoryField.length > 0) {
+    const first = categoryField[0];
+    if (first && typeof first === 'object') {
+      const name = typeof first.name === 'string' ? first.name.trim() : undefined;
+      const values = Array.isArray(first.values) ? first.values : undefined;
+      if (values && values.length > 0 && typeof values[0] === 'string') {
+        return titleCase(values[0]);
+      }
+      if (name) return titleCase(name);
+    }
   }
 
-  const firstTag = tags.find((tag) => typeof tag === 'string' && tag.trim().length > 0);
-  return firstTag ? titleCase(firstTag) : 'General';
+  // Fallback: tags array or comma-separated tags string
+  if (Array.isArray(categoryField) && categoryField.length > 0) {
+    const firstTag = categoryField.find((tag) => typeof tag === 'string' && tag.trim().length > 0);
+    return firstTag ? titleCase(firstTag) : 'General';
+  }
+
+  if (typeof categoryField === 'string' && categoryField.trim().length > 0) {
+    // comma separated
+    const parts = categoryField.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 0) return titleCase(parts[0]);
+  }
+
+  return 'General';
 };
 
-const normalizeRating = (value: number | undefined, fallback: number): number => {
+const normalizeRating = (value: number | string | undefined, fallback: number): number => {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return Math.max(0, Math.min(5, value));
+  }
+
+  if (typeof value === 'string') {
+    // support formats like "4.8/5.0" or "4.8"
+    const match = value.match(/([0-9]+\.?[0-9]*)/);
+    if (match) {
+      const n = Number.parseFloat(match[1]);
+      if (Number.isFinite(n)) return Math.max(0, Math.min(5, n));
+    }
   }
 
   return fallback;
 };
 
-const normalizeUserCount = (value: number | undefined): number => {
+const normalizeUserCount = (value: number | string | undefined): number => {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    // return Math.max(0, Math.round(value));
-    return 15419; // Temporarily return 15419 for all agents until user count data is available from the backend
+    return Math.max(0, Math.round(value));
   }
 
-  // return 0;
-  return 15419; // Temporarily return 15419 for all agents until user count data is available from the backend
+  if (typeof value === 'string') {
+    const n = Number.parseInt(value.replace(/[^0-9]/g, ''), 10);
+    if (Number.isFinite(n)) return Math.max(0, n);
+  }
+
+  // Fallback placeholder until backend provides user count
+  return 15419;
 };
 
 const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgent[] =>
   records
-    .filter(
-      (agent) =>
-        (typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0) ||
-        (typeof agent?.stepName === 'string' && agent.stepName.trim().length > 0)
-    )
+    .filter((agent) => {
+      const hasName = (typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0) ||
+        (typeof agent?.stepName === 'string' && agent.stepName.trim().length > 0) 
+      return hasName;
+    })
     .map((agent, index) => {
-      const name = typeof agent.agentName === 'string' ? agent.agentName.trim() : '';
-      const stepName = agent.stepName?.trim() || name;
-      const description = (agent.shortDescription || agent.description || '').trim();
+      const rawAgent = agent as any;
+
+      const name = (typeof rawAgent.agentName === 'string' && rawAgent.agentName.trim().length > 0)
+        ? rawAgent.agentName.trim()
+        : (typeof rawAgent.name === 'string' && rawAgent.name.trim().length > 0)
+        ? rawAgent.name.trim()
+        : (typeof rawAgent.stepName === 'string' ? rawAgent.stepName.trim() : `Agent ${index + 1}`);
+
+      const stepName = (typeof rawAgent.stepName === 'string' && rawAgent.stepName.trim().length > 0)
+        ? rawAgent.stepName.trim()
+        : name;
+
+      const descriptionRaw = (rawAgent.shortDescription ?? rawAgent.description ?? rawAgent.catalogPolicies?.metaData?.summary ?? '') as string;
+      const description = (typeof descriptionRaw === 'string' ? descriptionRaw.trim() : '');
       const normalizedDescription = description || `Discover what ${name} can do.`;
-      const performanceStats = normalizePerformanceStats(agent.performanceStats);
-      const status = agent.status?.toLowerCase().trim();
-      const tags = Array.isArray(agent.tag)
-        ? agent.tag.filter((tag) => typeof tag === 'string' && tag.trim().length > 0)
-        : [];
+
+      const performanceStats = normalizePerformanceStats((rawAgent.performanceStats ?? rawAgent.performance_stats) as PerformanceStat[] | undefined);
+
+      const status = (rawAgent.status || rawAgent.state || '').toString().toLowerCase().trim();
+
+      // tags may live under tag array or catalogPolicies.metaData.tagsAndkeywords (comma separated)
+      let tags: string[] = [];
+      if (Array.isArray(rawAgent.tag)) {
+        tags = rawAgent.tag.filter((t: any) => typeof t === 'string' && t.trim().length > 0);
+      } else if (typeof rawAgent.catalogPolicies?.metaData?.tagsAndkeywords === 'string') {
+        tags = rawAgent.catalogPolicies.metaData.tagsAndkeywords.split(',').map((s: string) => s.trim()).filter(Boolean);
+      }
+
+      const normalizeToStrings = (arr: any): string[] => {
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .map((it) => {
+            if (typeof it === 'string') return it.trim();
+            if (it && typeof it === 'object') return (it.title ?? it.name ?? it.value ?? '').toString();
+            return '';
+          })
+          .map((s) => (typeof s === 'string' ? s.trim() : ''))
+          .filter(Boolean);
+      };
+
+      const category = rawAgent.category ?? rawAgent.catalogPolicies?.metaData?.category ?? tags;
+
+      const ratingSource = rawAgent.rating ?? rawAgent.usage?.rating ?? rawAgent.usage?.rating;
+
+      const userCountSource = rawAgent.userCount ?? rawAgent.usage?.total_runs ?? rawAgent.usage?.totalRuns ?? rawAgent.metrics?.total_runs;
+
+      const similar = Array.isArray(rawAgent.similarAgents) ? rawAgent.similarAgents : rawAgent.similar_agents ?? [];
+
+      // price fallback: explicit cost or roiAndValue.pricing.pricePerRun
+      const price = (rawAgent.cost && typeof rawAgent.cost === 'string' && rawAgent.cost.trim().length > 0)
+        ? rawAgent.cost.trim()
+        : (rawAgent.roiAndValue?.pricing?.pricePerRun ?? rawAgent.price ?? 'FREE');
+
+      const capabilitiesArr = normalizeToStrings(rawAgent.capabilities ?? rawAgent.capability ?? rawAgent.capabilities_list ?? []);
+      const useCasesArr = normalizeToStrings(rawAgent.useCases ?? rawAgent.usecases ?? rawAgent.use_cases ?? rawAgent.useCasesList ?? []);
+      const integrationsArr = normalizeToStrings(rawAgent.integrations ?? rawAgent.integration ?? rawAgent.integrations_list ?? []);
+      const tagsArr = normalizeToStrings(tags);
 
       return {
         id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
-        serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
+        serialNumber: typeof rawAgent.serialNumber === 'number' ? rawAgent.serialNumber : index + 1,
         name,
         description: normalizedDescription,
-        category: agent?.category?.[0]?.name?.trim() || normalizeCategory(tags),
-        rating: normalizeRating(agent.rating, 4.8), // Temporarily default to 4.8 for all agents until rating data is available from the backend
-        userCount: normalizeUserCount(agent.userCount),
-        price: agent.cost?.trim() || 'FREE',
-        isInstalled: status === 'installed',
-        similarAgents: Array.isArray(agent.similarAgents)
-          ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
-          : [],
+        category: normalizeCategory(category),
+        rating: normalizeRating(ratingSource, 4.8),
+        userCount: normalizeUserCount(userCountSource),
+        price: typeof price === 'string' ? price : 'FREE',
+        isInstalled: status === 'installed' || rawAgent.isInstalled === true,
+        similarAgents: Array.isArray(similar) ? similar.filter((serial: any) => Number.isInteger(serial)) : [],
         details: {
           stepName,
-          description: agent.description?.trim() || normalizedDescription,
-          about: agent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
-          capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : [],
-          useCases: Array.isArray(agent.useCases) ? agent.useCases : [],
+          description: (rawAgent.description?.trim && rawAgent.description.trim()) || normalizedDescription,
+          about: rawAgent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
+          capabilities: capabilitiesArr,
+          useCases: useCasesArr,
           performanceStats,
-          integrations: Array.isArray(agent.integrations) ? agent.integrations : [],
-          tags,
-          configureInputs: normalizeConfigureItems(agent.Inputs),
-          configureOutputs: normalizeConfigureItems(agent.Outputs),
-          provider: agent.provider?.trim() || 'Unknown',
-          model: agent.model?.trim() || 'Unknown',
+          integrations: integrationsArr,
+          tags: tagsArr,
+          configureInputs: normalizeConfigureItems(rawAgent.Inputs ?? rawAgent.input ?? rawAgent.input_output?.input?.input_parameters?.required),
+          configureOutputs: normalizeConfigureItems(rawAgent.Outputs ?? rawAgent.output ?? rawAgent.input_output?.output),
+          provider: (rawAgent.provider?.trim && rawAgent.provider.trim()) || (rawAgent.runtime?.runtime_platforms?.selected ?? rawAgent.runtime?.runtime_name) || 'Unknown',
+          model: (rawAgent.model?.trim && rawAgent.model.trim()) || rawAgent.runtime?.model_deployment || 'Unknown',
         },
       };
     });
