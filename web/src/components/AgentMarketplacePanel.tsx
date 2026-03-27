@@ -68,9 +68,10 @@ const normalizePerformanceStats = (stats: PerformanceStat[] | undefined): Perfor
     ? stats
         .map((stat) => {
           // Support both camelCase and snake_case keys
-          const label = (stat as any).label ?? (stat as any).Label ?? (stat as any).name;
-          const value = (stat as any).value ?? (stat as any).Value ?? (stat as any).val;
-          return { label, value } as PerformanceStat;
+          const statObj = stat as Record<string, unknown>;
+          const label = statObj.label ?? statObj.Label ?? statObj.name;
+          const value = statObj.value ?? statObj.Value ?? statObj.val;
+          return { label: String(label), value: String(value) };
         })
         .filter(
           (stat) =>
@@ -91,7 +92,7 @@ const normalizeConfigureItems = (items: ConfigureItem[] | undefined): ConfigureI
       )
     : [];
 
-const normalizeCategory = (categoryField: any): string => {
+const normalizeCategory = (categoryField: unknown): string => {
   // New schema may provide category as array of objects: [{ name: 'PPL Functions', values: ['Customer Service'] }]
   if (Array.isArray(categoryField) && categoryField.length > 0) {
     const first = categoryField[0];
@@ -182,17 +183,20 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       // tags may live under tag array or catalogPolicies.metaData.tagsAndkeywords (comma separated)
       let tags: string[] = [];
       if (Array.isArray(rawAgent.tag)) {
-        tags = rawAgent.tag.filter((t: any) => typeof t === 'string' && t.trim().length > 0);
+        tags = rawAgent.tag.filter((t: unknown) => typeof t === 'string' && t.trim().length > 0);
       } else if (typeof rawAgent.catalogPolicies?.metaData?.tagsAndkeywords === 'string') {
         tags = rawAgent.catalogPolicies.metaData.tagsAndkeywords.split(',').map((s: string) => s.trim()).filter(Boolean);
       }
 
-      const normalizeToStrings = (arr: any): string[] => {
+      const normalizeToStrings = (arr: unknown): string[] => {
         if (!Array.isArray(arr)) return [];
         return arr
           .map((it) => {
             if (typeof it === 'string') return it.trim();
-            if (it && typeof it === 'object') return (it.title ?? it.name ?? it.value ?? '').toString();
+            if (it && typeof it === 'object') {
+              const obj = it as { title?: unknown; name?: unknown; value?: unknown };
+              return (obj.title ?? obj.name ?? obj.value ?? '').toString();
+            }
             return '';
           })
           .map((s) => (typeof s === 'string' ? s.trim() : ''))
@@ -205,7 +209,7 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
 
       const userCountSource = rawAgent.userCount ?? rawAgent.usage?.total_runs ?? rawAgent.usage?.totalRuns ?? rawAgent.metrics?.total_runs;
 
-      const similar = Array.isArray(rawAgent.similarAgents) ? rawAgent.similarAgents : rawAgent.similar_agents ?? [];
+      const similar = Array.isArray(rawAgent.similarAgents) ? rawAgent.similarAgents : (rawAgent.similar_agents ?? []);
 
       // price fallback: explicit cost or roiAndValue.pricing.pricePerRun
       const price = (rawAgent.cost && typeof rawAgent.cost === 'string' && rawAgent.cost.trim().length > 0)
@@ -217,31 +221,24 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       const integrationsArr = normalizeToStrings(rawAgent.integrations ?? rawAgent.integration ?? rawAgent.integrations_list ?? []);
       const tagsArr = normalizeToStrings(tags);
 
-      // Extract category - handle both array and object formats
-      let categoryValue = 'General';
-      if (Array.isArray(agent.category) && agent.category.length > 0) {
-        const firstCat = agent.category[0];
-        categoryValue = typeof firstCat === 'string' ? firstCat : (firstCat?.name ?? 'General');
-      } else if (typeof agent.category === 'string') {
-        categoryValue = agent.category;
-      }
-      categoryValue = categoryValue.trim() || normalizeCategory(tags);
+      // Extract category - prefer string, fallback to tags
+      // categoryValue is not used, so removed unused variable
 
       return {
         id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
         serialNumber: typeof rawAgent.serialNumber === 'number' ? rawAgent.serialNumber : index + 1,
         name,
         description: normalizedDescription,
-  category: normalizeCategory(category),
-  rating: normalizeRating(ratingSource ?? agent.rating, 4.8),
-  userCount: normalizeUserCount(userCountSource ?? agent.userCount),
-  price: typeof price === 'string' ? price : (agent.cost?.trim() || 'FREE'),
-  isInstalled: status === 'installed' || rawAgent.isInstalled === true,
-  similarAgents: Array.isArray(similar)
-    ? similar.filter((serial: any) => Number.isInteger(serial))
-    : Array.isArray(agent.similarAgents)
-      ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
-      : [],
+        category: normalizeCategory(category),
+        rating: normalizeRating(ratingSource ?? agent.rating, 4.8),
+        userCount: normalizeUserCount(userCountSource ?? agent.userCount),
+        price: typeof price === 'string' ? price : (agent.cost?.trim() || 'FREE'),
+        isInstalled: status === 'installed' || rawAgent.isInstalled === true,
+        similarAgents: Array.isArray(similar)
+          ? similar.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
+          : Array.isArray(agent.similarAgents)
+            ? agent.similarAgents.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
+            : [],
         details: {
           stepName,
           description: (rawAgent.description?.trim && rawAgent.description.trim()) || normalizedDescription,

@@ -470,7 +470,7 @@ function MarketplaceCard({
           <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
           <p>Unable to load marketplace data. Please try again later.</p>
         </div>
-      ) : loading ? (
+      ) : loading && stats.length === 0 ? (
         <div className="flex items-center justify-center py-8">
           <EllipseLoader size={64}/>
         </div>

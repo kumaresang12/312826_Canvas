@@ -109,7 +109,6 @@ const toPerformanceStats = (value: unknown): PerformanceStat[] => {
       if (!item || typeof item !== "object") {
         return false;
       }
-
       const candidate = item as Partial<PerformanceStat>;
       return (
         typeof candidate.label === "string" &&
@@ -117,11 +116,17 @@ const toPerformanceStats = (value: unknown): PerformanceStat[] => {
       );
     })
     .map((item) => {
-      const anyItem = item as any;
-      const label = anyItem.label ?? anyItem.Label ?? anyItem.name ?? "";
-      const value =
-        anyItem.value ?? anyItem.Value ?? anyItem.val ?? anyItem.v ?? "";
-      return { label: String(label), value: String(value) } as PerformanceStat;
+      // Accept both camelCase and snake_case keys
+      const label = (item as Record<string, unknown>)["label"]
+        ?? (item as Record<string, unknown>)["Label"]
+        ?? (item as Record<string, unknown>)["name"]
+        ?? "";
+      const value = (item as Record<string, unknown>)["value"]
+        ?? (item as Record<string, unknown>)["Value"]
+        ?? (item as Record<string, unknown>)["val"]
+        ?? (item as Record<string, unknown>)["v"]
+        ?? "";
+      return { label: String(label), value: String(value) };
     })
     .filter(
       (s) =>
@@ -238,7 +243,7 @@ const toMarketplaceAgents = (
         description,
         category: normalizeCategory(
           agent.category ??
-            (agent as any).catalogPolicies?.metaData?.category ??
+            (agent as { catalogPolicies?: { metaData?: { category?: unknown } } }).catalogPolicies?.metaData?.category ??
             agent.tag ??
             "General",
         ),
@@ -248,7 +253,7 @@ const toMarketplaceAgents = (
         model: agent.model,
         type: agent.type,
         similarAgents: Array.isArray(agent.similarAgents)
-          ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
+          ? agent.similarAgents.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
           : [],
         details: toMarketplaceDetails(agent),
       };
