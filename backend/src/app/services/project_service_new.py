@@ -425,8 +425,10 @@ def create_project(
                     chat_session.project_id = project_id
                     session.add(chat_session)
 
-                    journey_link_stmt = select(JourneyChatSession).where(
-                        JourneyChatSession.chat_id == request.chat_session_id
+                    journey_link_stmt = (
+                        select(JourneyChatSession)
+                        .where(JourneyChatSession.chat_id == request.chat_session_id)
+                        .where(JourneyChatSession.tenant_id == tenant_id)
                     )
                     journey_link = session.exec(journey_link_stmt).first()
                     if journey_link:
@@ -516,8 +518,10 @@ def update_project(
                     chat_session.project_id = project_id
                     session.add(chat_session)
 
-                    journey_link_stmt = select(JourneyChatSession).where(
-                        JourneyChatSession.chat_id == request.chat_session_id
+                    journey_link_stmt = (
+                        select(JourneyChatSession)
+                        .where(JourneyChatSession.chat_id == request.chat_session_id)
+                        .where(JourneyChatSession.tenant_id == tenant_id)
                     )
                     journey_link = session.exec(journey_link_stmt).first()
                     if journey_link:
