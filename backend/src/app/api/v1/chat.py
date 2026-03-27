@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from app.api.exceptions import DatabaseError
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
     ChatSessionResponse,
@@ -717,6 +718,13 @@ async def delete_chat_session_handler(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=str(e),
         ) from e
+
+    except DatabaseError as exc:
+        logger.warning("Delete chat session failed: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Chat session not found",
+        ) from exc
 
     except Exception as exc:
         logger.error("Failed to delete chat session: %s", exc)

@@ -2098,27 +2098,18 @@ def delete_chat_session(
                     details=f"chat_id={chat_id}",
                 )
 
-            # Bulk soft-delete associated messages that are not already deleted
-            # Check first if there are records available with chat_id associated then perform update
-            statement = select(ConversationHistory).where(
-                ConversationHistory.chat_id == chat_uuid,
-                ConversationHistory.tenant_id == tenant_id,
-                ConversationHistory.is_deleted == False,
-            )
-            messages = session.exec(statement).all()
-            if messages:
-                session.exec(
-                    update(ConversationHistory)
-                    .where(
-                        ConversationHistory.chat_id == chat_uuid,
-                        ConversationHistory.tenant_id == tenant_id,
-                        ConversationHistory.is_deleted == False,  # noqa: E712
-                    )
-                    .values(is_deleted=True, deleted_at=now)                                
+            # Bulk soft-delete associated messages (safe even if 0 rows match)
+            session.exec(
+                update(ConversationHistory)
+                .where(
+                    ConversationHistory.chat_id == chat_uuid,
+                    ConversationHistory.tenant_id == tenant_id,
+                    ConversationHistory.is_deleted == False,  # noqa: E712
+                )
+                .values(is_deleted=True, deleted_at=now)
             )
 
             # Soft-delete the chat session itself
-            chat_session.status = "Inactive"
             chat_session.is_deleted = True
             chat_session.deleted_at = now
             session.add(chat_session)
