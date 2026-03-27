@@ -1,7 +1,7 @@
 """add phase and chat fields to worklist
 
 Revision ID: 4f2c8d1a9b6e
-Revises: 0dbefd93031e, f5e9a2c1d3b7
+Revises: merge_0dbef_f5e9
 Create Date: 2026-03-27 13:30:00.000000
 
 """
@@ -11,7 +11,7 @@ from alembic import op
 
 
 revision: str = "4f2c8d1a9b6e"
-down_revision: Union[str, Sequence[str], None] = ("0dbefd93031e", "f5e9a2c1d3b7")
+down_revision: Union[str, Sequence[str], None] = "merge_0dbef_f5e9"
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
