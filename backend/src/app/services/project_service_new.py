@@ -142,6 +142,9 @@ def list_project_chat_sessions_for_project(
             )
         )
         last_accessed = session.exec(max_stmt).first()
+        # Fallback to chat session's last_activity_at if no conversation history exists
+        if last_accessed is None:
+            last_accessed = cs.last_activity_at
         raw_title = (cs.title or "").strip()
         items.append(
             ProjectChatSessionInfo(
