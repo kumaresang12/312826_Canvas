@@ -51,6 +51,8 @@ interface CanvasProps {
   onCloseChatTab?: (chatSessionId: string) => void;
   /** Journey status from session API (journey_started, journey_completed, etc.) */
   journeyStatus?: string;
+  /** Called whenever the active canvas tab changes — true when it is a journey tab, false for marketplace/projects/etc. */
+  onActiveTabChange?: (isJourneyTab: boolean) => void;
 }
 
 /**
@@ -111,6 +113,7 @@ const Canvas: React.FC<CanvasProps> = ({
   onSelectChatTab,
   onCloseChatTab,
   journeyStatus,
+  onActiveTabChange,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const defaultTitle = sessionTitle || 'New tab';
@@ -1183,6 +1186,12 @@ const Canvas: React.FC<CanvasProps> = ({
   }, []);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
+
+  useEffect(() => {
+    const isJourneyTab = !!activeTab?.chatSessionId;
+    onActiveTabChange?.(isJourneyTab);
+  }, [activeDocTabId, docTabs, onActiveTabChange]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isCollectionsActive = activeTab?.isCollections === true;
   const isProjectsActive = activeTab?.isProjects === true;

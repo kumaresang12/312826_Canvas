@@ -45,7 +45,9 @@
      TEXT COLORS
      ====================================================== */
 
-  --color-text-primary: #1d163d;
+  --color-text-primary: #1e163c;
+  /* User chat bubble copy — same hue as primary */
+  --color-chat-user-message-text: var(--color-text-primary);
   --color-text-secondary: #74777a;
   --color-text-tertiary: #9ca3af;
   --color-text-caption: var(--color-text-secondary);
@@ -586,10 +588,11 @@
 
   /* Text colors - light text on dark background */
   --color-text-primary: #ffffff;
+  --color-chat-user-message-text: #ffffff;
   --color-text-secondary: #a7adb4;
   --color-text-tertiary: #6b7280;
   --color-text-caption: var(--color-text-secondary);
-  --color-text-inverse: #1d163d;
+  --color-text-inverse: #1e163c;;
 
   /* Icon colors */
   --color-icon-default: #9ca3af;
