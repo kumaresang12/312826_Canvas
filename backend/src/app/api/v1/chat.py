@@ -17,6 +17,7 @@ from app.models.chat import (
     ConversationMessage,
 )
 from app.services.chat_service import (
+    delete_chat_session,
     get_chat_session_by_id,
     get_conversation_history,
     list_chat_sessions_for_user,
@@ -662,4 +663,64 @@ async def rename_chat_session_title_handler(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Chat session title update failed: {exc!s}",
+        ) from exc
+
+@router.delete(
+    "/{chat_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_chat_session_handler(
+    chat_id: UUID,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Soft-delete a chat session by ID for the authenticated user.
+
+    Marks the chat session and its associated conversation messages as deleted
+    without physically removing any records from the database.
+
+    Args:
+        chat_id: UUID of the chat session to delete (from URL path)
+        credentials: Authorization bearer token
+
+    Returns:
+        204 No Content on success
+    """
+    try:
+        # Extract and validate access token
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        # Verify the chat session exists and belongs to the authenticated user
+        existing_chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not existing_chat_session:
+            logger.warning(
+                "Unauthorized delete attempt or chat not found: chat_id=%s, tenant=%s, user=%s",
+                chat_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
+
+        # Soft-delete the chat session and associated messages
+        delete_chat_session(str(chat_id))
+
+        return None
+
+    except HTTPException:
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to delete chat session: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Chat session deletion failed: {exc!s}",
         ) from exc

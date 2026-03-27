@@ -8,6 +8,7 @@ from typing import Any
 from uuid import UUID
 import re
 import httpx
+from sqlalchemy import update
 from sqlmodel import Session, desc, select
 
 from app.api.exceptions import DatabaseError
@@ -724,6 +725,7 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
                 select(ChatSession)
                 .where(ChatSession.tenant_id == tenant_id)
                 .where(ChatSession.user_id == user_id)
+                .where(ChatSession.is_deleted == False)
                 .order_by(
                     desc(ChatSession.last_activity_at),
                     desc(ChatSession.created_at),
@@ -773,6 +775,7 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
                 .where(ChatSession.chat_id == UUID(chat_id))
                 .where(ChatSession.tenant_id == tenant_id)
                 .where(ChatSession.user_id == user_id)
+                .where(ChatSession.is_deleted == False)
             )
             result = session.exec(statement)
             chat_session = result.first()
@@ -2022,7 +2025,7 @@ def rename_chat_session_title(
             result = session.exec(statement)
             chat_session = result.first()
             
-            if not chat_session:
+            if not chat_session or chat_session.is_deleted:
                 raise DatabaseError(
                     message="Chat session not found",
                     details=f"chat_id={chat_id}",
@@ -2055,3 +2058,76 @@ def rename_chat_session_title(
         raise DatabaseError(
             message="Failed to update chat_session", details=str(e)
         ) from e
+
+def delete_chat_session(
+    chat_id: str,
+) -> None:
+    """Soft-delete a chat session and its associated conversation messages.
+
+    Sets ``is_deleted = True`` and ``deleted_at`` on the chat session and all
+    non-deleted conversation history rows linked to it.  No records are
+    physically removed from the database.
+
+    Args:
+        chat_id: UUID of the chat session to soft-delete.
+
+    Raises:
+        DatabaseError: If the chat session is not found, already deleted,
+            or the update fails.
+    """
+    try:
+        with Session(engine) as session:
+            chat_uuid = UUID(chat_id)
+            now = datetime.now(timezone.utc)
+
+            # Look up the chat session
+            statement = select(ChatSession).where(
+                ChatSession.chat_id == chat_uuid
+            )
+            chat_session = session.exec(statement).first()
+
+            if not chat_session or chat_session.is_deleted:
+                raise DatabaseError(
+                    message="Chat session not found",
+                    details=f"chat_id={chat_id}",
+                )
+
+            # Bulk soft-delete associated messages that are not already deleted
+            # Check first if there are records available with chat_id associated then perform update
+            statement = select(ConversationHistory).where(
+                ConversationHistory.chat_id == chat_uuid,
+                ConversationHistory.is_deleted == False,  # noqa: E712
+            )
+            messages = session.exec(statement).all()
+            if messages:
+                session.exec(
+                    update(ConversationHistory)
+                    .where(
+                        ConversationHistory.chat_id == chat_uuid,
+                        ConversationHistory.is_deleted == False,  # noqa: E712
+                    )
+                    .values(is_deleted=True, deleted_at=now)                                
+            )
+
+            # Soft-delete the chat session itself
+            chat_session.status = "Inactive"
+            chat_session.is_deleted = True
+            chat_session.deleted_at = now
+            session.add(chat_session)
+
+            session.commit()
+
+    except DatabaseError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error deleting chat_session %s: %s",
+            chat_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to delete chat_session", details=str(e)
+        ) from e
+
