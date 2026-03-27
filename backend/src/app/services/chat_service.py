@@ -38,6 +38,7 @@ from app.helpers.response_formatter import (
     transform_json_to_mcp_ui,
 )
 from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
+from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -1376,6 +1377,48 @@ async def stream_and_log_chat_completion(
                             _stream_context["model_used"] = model_used
                             # Give handlers first chance to handle the event
                             try:
+                                # Special-case: generate subject + persist chain_of_thought for reasoning_content events
+                                try:
+                                    if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "reasoning_content":
+                                        # extract likely content from payload
+                                        content_val = None
+                                        if isinstance(event_data, dict):
+                                            content_val = (
+                                                event_data.get("content")
+                                                or event_data.get("message")
+                                                or event_data.get("output")
+                                                or event_data.get("step_output")
+                                            )
+                                        content_val = content_val or ""
+
+                                        try:
+                                            subject = await generate_reasoning_subject(content_val or "")
+                                        except Exception:
+                                            subject = None
+
+                                        # emit subject event immediately
+                                        try:
+                                            subj_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content_subject", "content": subject or ""}}
+                                            yield "data: " + json.dumps(subj_evt) + "\n\n"
+                                        except Exception:
+                                            logger.exception("Failed to yield reasoning_content_subject SSE")
+
+                                        # also emit a system_generated reasoning_content event with the full content
+                                        try:
+                                            content_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content", "content": content_val or ""}}
+                                            yield "data: " + json.dumps(content_evt) + "\n\n"
+                                        except Exception:
+                                            logger.exception("Failed to yield reasoning_content SSE")
+
+                                        # persist into conversation_history.chain_of_thought
+                                        try:
+                                            append_chain_of_thought(chat_id, tenant_id, user_id, subject, content_val or "")
+                                        except Exception:
+                                            logger.exception("Failed to append chain_of_thought")
+
+                                except Exception:
+                                    logger.exception("Pre-handler reasoning_content processing failed")
+
                                 sse_events, _stream_state = handle_stream_event(event_type, event_data, _stream_state, _stream_context)
                                 if sse_events:
                                     emit_events = _filter_deferred_sse_events(
