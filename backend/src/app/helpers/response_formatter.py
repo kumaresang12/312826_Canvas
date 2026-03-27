@@ -33,6 +33,7 @@ _FORMATTER_SYSTEM_PROMPT = (
     "Never add markdown headings of any level (no lines starting with '#'). "
     "Do not add titles, section labels, summaries, or any other extra content. "
     "Do not add new content or commentary. "
+    "Do not include the phrase 'Stream ended' in the response. "
     "Return only corrected markdown text."
     "If there is no assistant message to format (empty input), output absolutely nothing—zero characters, no apologies, no instructions."
     "Omit HTML comments used as machine metadata (execution payload markers, workflow id comments, and similar); never describe removing them or say text was stripped—if after removal there is no user-facing prose, output nothing."
@@ -64,7 +65,9 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "For that name field, use a short label such as \"Client or organisation name\" (match British vs US spelling in the source). "
     "Do not put sample company names in the label—omit parenthetical examples such as (e.g. 'Accenture', 'Microsoft') by any means. "
     "Inside inputForm only: do not add type \"button\" entries or button rows to data.fields. "
-    "Standalone uiKind \"button\" (above) is separate and allowed for Generate PPT."
+    "Standalone uiKind \"button\" (above) is separate and allowed for Generate PPT. "
+    "Always include an additional text field with the following properties in interactive forms only: "
+    "{\"type\": \"text\", \"label\": \"Additional Details\", \"placeholder\": \"Add any other additional details\", \"required\": false}'. "
 )
 
 _METADATA_BLOCK_RE = re.compile(
@@ -364,7 +367,7 @@ async def stream_formatted_response(
                         "If a step or phase contains a title and explanation separated by a dash or em dash (e.g., --, —, –), keep the title on one line; put the explanation on the next line only inside <des>...</des> tags—do not use nested '- ' bullet lines for the explanation. "
                         "Keep a visible separator: step/phase description must start on a new line after the title, wrapped in <des>...</des>. "
                         "Do not leave step explanation as plain unmarked text directly under step title; always wrap it in <des>...</des>. "
-                        "Always start any 'Step X:' or 'Phase X:' marker on a new bullet point, never inline or appended to the end of a previous line. If a step or phase marker appears after a period, move it to a new bullet. "
+                        "Always start any 'Step X:' or 'Phase X:' marker on a new bullet point, never inline or appended to the end of a previous line. If a step or phase marker appears after a period, move it to a new bullet on a new line. "
                         "INCORRECT: Develop a prioritized opportunity matrix with business case justification for each initiative.- Step 4: Strategic Engagement Roadmap\n"
                         "CORRECT: Develop a prioritized opportunity matrix with business case justification for each initiative.\n- Step 4: Strategic Engagement Roadmap\n"
                         "INCORRECT: Step 3: Title -- explanation continues inline\n"
