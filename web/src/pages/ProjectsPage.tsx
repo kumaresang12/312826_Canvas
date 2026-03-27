@@ -279,14 +279,14 @@ export default function ProjectsPage() {
       <TransparentSection>
         {/* Header */}
         <div className="flex items-center justify-between px-8 pt-5 pb-0">
-          <div>
-            <h1 className="mb-1.5 text-[28px] font-medium leading-tight tracking-[-0.56px] text-text-primary">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">
               Projects
             </h1>
-            <p className="text-sm tracking-[-0.14px] text-text-secondary">
+            <p className="text-sm leading-5 text-text-secondary">
               Manage and track all your transformation initiatives
             </p>
-          </div>
+          </header>
           <button
             className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
             style={{ background: 'var(--gradient-reinvent)' }}
@@ -493,7 +493,7 @@ export default function ProjectsPage() {
                   </div>
 
                   {/* Project Title */}
-                  <h3 className="mb-2 text-[16px] font-semibold leading-tight tracking-[-0.16px] text-text-primary">
+                  <h3 className="mb-2 text-[16px] font-medium leading-tight tracking-[-0.16px] text-text-primary">
                     {project.title}
                   </h3>
 
