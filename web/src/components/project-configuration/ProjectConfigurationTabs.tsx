@@ -1009,7 +1009,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 agentSelectionPolicyOptions={agentSelectionPolicyOptions}
               />
             )}
-            {activeTab === 'activity-log' && <ProjectActivityLog isEmpty={!isEditMode} />}
+            {activeTab === 'activity-log' && (
+              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} />
+            )}
           </div>
           <div
             className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"
