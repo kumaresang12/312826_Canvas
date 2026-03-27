@@ -225,6 +225,16 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                       })
                     );
 
+                    // Forward reasoning thread events to onMessage so useSession can persist them
+                    // into the current streaming message (reasoningThread field)
+                    const evtType = meta.event;
+                    if (
+                      evtType === 'reasoning_content_subject' ||
+                      evtType === 'reasoning_content'
+                    ) {
+                      onMessage?.(data);
+                    }
+
                     // system_generated marks the end of the "thinking" phase: hide the loader and re-enable input.
                     // The stream may not be fully complete—stream_end may follow, and content chunks can still
                     // arrive after this event. We clear streaming state here so the UI does not stay stuck

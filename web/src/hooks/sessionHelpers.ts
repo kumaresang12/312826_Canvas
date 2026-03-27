@@ -176,6 +176,49 @@ function buildChatMessageFromHistoryContent(apiMessage: ChatSessionHistoryMessag
 }
 
 /**
+ * Post-process: scan raw history messages for system_generated entries that carry a
+ * `chain_of_thought` array, and attach them as `reasoningThread` to the first
+ * assistant ChatMessage that follows in the array (mirrors the streaming flow where
+ * reasoning events are emitted before the content for the same reply).
+ *
+ * Call this after `flatMap(historyApiMessageToChatMessages)` so the ChatMessage ids
+ * are already resolved.
+ */
+export function mergeHistoryChainOfThought(
+  rawMessages: ChatSessionHistoryMessage[],
+  chatMessages: ChatMessage[]
+): ChatMessage[] {
+  if (!rawMessages.length || !chatMessages.length) return chatMessages;
+
+  // Build a map: assistant message_id → reasoningThread to attach
+  const threadByMsgId = new Map<string, Array<{ subject: string; content: string }>>();
+  let pending: Array<{ subject: string; content: string }> = [];
+
+  for (const raw of rawMessages) {
+    if (raw.type === 'system_generated' && Array.isArray(raw.chain_of_thought) && raw.chain_of_thought.length > 0) {
+      for (const entry of raw.chain_of_thought) {
+        if (entry.subject || entry.content) {
+          pending.push({ subject: entry.subject ?? '', content: entry.content ?? '' });
+        }
+      }
+    } else if (raw.role === 'assistant' && pending.length > 0) {
+      threadByMsgId.set(raw.message_id, pending);
+      pending = [];
+    } else if (raw.role === 'user') {
+      // User turn resets any orphaned pending reasoning (shouldn't happen, but be safe)
+      pending = [];
+    }
+  }
+
+  if (threadByMsgId.size === 0) return chatMessages;
+
+  return chatMessages.map((msg) => {
+    const thread = threadByMsgId.get(msg.id);
+    return thread ? { ...msg, reasoningThread: thread } : msg;
+  });
+}
+
+/**
  * Map one history API row to one or more ChatMessages (same ordering as live stream: prose, then MCP_UI).
  * - `mcp-ui` / `mcp_ui` beside `content` → assistant text bubble + separate MCP_UI message.
  * - `type: journey_json` → skip (not shown in chat).
@@ -183,7 +226,6 @@ function buildChatMessageFromHistoryContent(apiMessage: ChatSessionHistoryMessag
 export function historyApiMessageToChatMessages(
   apiMessage: ChatSessionHistoryMessage
 ): ChatMessage[] {
-  const content = apiMessage.content ?? '';
 
   if (apiMessage.type === 'document') {
     const documentPath = apiMessage.document_path ?? '';

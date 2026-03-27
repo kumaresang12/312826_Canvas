@@ -39,6 +39,7 @@ import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
+import ThinkingThread from './chat/ThinkingThread';
 
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Agent', label: 'Agent', value: 'Agent' },
@@ -1090,6 +1091,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
         >
+          {message.reasoningThread && message.reasoningThread.length > 0 && (
+            <ThinkingThread entries={message.reasoningThread} />
+          )}
           <StepsRenderer steps={message.structuredData.steps} />
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
@@ -1157,6 +1161,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
         >
+          {/* Reasoning thread: collapsible thinking steps from system_generated events */}
+          {message.reasoningThread && message.reasoningThread.length > 0 && (
+            <ThinkingThread entries={message.reasoningThread} />
+          )}
           {/* Fallback: render message.content first if first part is metadata (text was lost) */}
           {message.content &&
             message.content.trim().length > 0 &&
@@ -1269,6 +1277,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           message.isStreaming ? 'app-chat__message--streaming' : ''
         }`}
       >
+        {/* Reasoning thread: collapsible thinking steps from system_generated events */}
+        {message.reasoningThread && message.reasoningThread.length > 0 && (
+          <ThinkingThread entries={message.reasoningThread} />
+        )}
         {/* Text before metadata - render with markdown support */}
         {hasMetadata && preMetadataText && (
           <div className="app-chat__message-content">
