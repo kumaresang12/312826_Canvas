@@ -704,7 +704,7 @@ async def delete_chat_session_handler(
             )
 
         # Soft-delete the chat session and associated messages
-        delete_chat_session(str(chat_id))
+        delete_chat_session(str(chat_id), tenant_id, user_id)
 
         return None
 

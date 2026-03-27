@@ -2061,6 +2061,8 @@ def rename_chat_session_title(
 
 def delete_chat_session(
     chat_id: str,
+    tenant_id: str,
+    user_id: str,
 ) -> None:
     """Soft-delete a chat session and its associated conversation messages.
 
@@ -2070,6 +2072,8 @@ def delete_chat_session(
 
     Args:
         chat_id: UUID of the chat session to soft-delete.
+        tenant_id: Tenant identifier (scoping guard).
+        user_id: User identifier (ownership guard).
 
     Raises:
         DatabaseError: If the chat session is not found, already deleted,
@@ -2080,9 +2084,11 @@ def delete_chat_session(
             chat_uuid = UUID(chat_id)
             now = datetime.now(timezone.utc)
 
-            # Look up the chat session
+            # Look up the chat session scoped to tenant + user
             statement = select(ChatSession).where(
-                ChatSession.chat_id == chat_uuid
+                ChatSession.chat_id == chat_uuid,
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.user_id == user_id,
             )
             chat_session = session.exec(statement).first()
 
@@ -2096,7 +2102,8 @@ def delete_chat_session(
             # Check first if there are records available with chat_id associated then perform update
             statement = select(ConversationHistory).where(
                 ConversationHistory.chat_id == chat_uuid,
-                ConversationHistory.is_deleted == False,  # noqa: E712
+                ConversationHistory.tenant_id == tenant_id,
+                ConversationHistory.is_deleted == False,
             )
             messages = session.exec(statement).all()
             if messages:
@@ -2104,6 +2111,7 @@ def delete_chat_session(
                     update(ConversationHistory)
                     .where(
                         ConversationHistory.chat_id == chat_uuid,
+                        ConversationHistory.tenant_id == tenant_id,
                         ConversationHistory.is_deleted == False,  # noqa: E712
                     )
                     .values(is_deleted=True, deleted_at=now)                                
