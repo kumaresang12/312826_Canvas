@@ -3,7 +3,9 @@
 import json
 import logging
 import os
+import re
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 from uuid import UUID, uuid4
 
@@ -12,9 +14,11 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from app.api.exceptions import NotFoundError, ValidationError
+from app.core.config import settings
 from app.core.security import exchange_token_for_audience
 from app.db.engine import engine
 from app.db.models import Project, ProjectContext
+from app.utils.minio_client import MinioClient
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +26,61 @@ logger = logging.getLogger(__name__)
 def _pretty_log(payload: dict) -> str:
 	"""Serialize a dictionary in a readable log-friendly format."""
 	return json.dumps(payload, indent=2, sort_keys=True, default=str, ensure_ascii=True)
+
+
+def _get_canvas_minio_client() -> MinioClient:
+	"""Build a MinIO client from Canvas settings."""
+	return MinioClient(
+		endpoint=settings.minio_endpoint,
+		access_key=settings.minio_access_key,
+		secret_key=settings.minio_secret_key,
+		secure=settings.minio_secure,
+	)
+
+
+def _build_context_attachment_path(tenant_id: str, project_id: UUID, filename: str) -> str:
+	"""Build a stable and safe object path for context attachments in Canvas MinIO."""
+	normalized_filename = filename.replace("\\", "/").split("/")[-1].strip()
+	base_name = Path(normalized_filename).name or "unnamed"
+	stem = Path(base_name).stem or "file"
+	suffix = Path(base_name).suffix
+
+	safe_stem = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-") or "file"
+	safe_suffix = re.sub(r"[^A-Za-z0-9.]", "", suffix)
+	safe_filename = f"{safe_stem}{safe_suffix}" if safe_suffix else safe_stem
+
+	unique_filename = f"{uuid4()}_{safe_filename}"
+	return f"{tenant_id}/{project_id}/contexts/{unique_filename}"
+
+
+def _upload_files_to_canvas_minio(
+	tenant_id: str,
+	project_id: UUID,
+	all_files: list[tuple[str, bytes, str]],
+) -> dict[int, str]:
+	"""Upload context files to Canvas MinIO and return object path by flattened doc index."""
+	if not settings.minio_bucket_name:
+		raise ValidationError("minio_bucket_name is not configured")
+
+	minio_client = _get_canvas_minio_client()
+	uploaded_paths: dict[int, str] = {}
+
+	for doc_idx, (filename, file_content, content_type) in enumerate(all_files):
+		object_path = _build_context_attachment_path(tenant_id, project_id, filename)
+		minio_client.upload_stream(
+			bucket_name=settings.minio_bucket_name,
+			object_name=object_path,
+			data=file_content,
+			content_type=content_type,
+		)
+		uploaded_paths[doc_idx] = object_path
+
+	logger.info(
+		"Canvas MinIO upload complete | bucket=%s | uploaded_count=%d",
+		settings.minio_bucket_name,
+		len(uploaded_paths),
+	)
+	return uploaded_paths
 
 
 def _build_attachments_from_em_documents(documents: list[dict], source_id: str) -> list[dict]:
@@ -46,9 +105,9 @@ def _build_attachments_from_em_documents(documents: list[dict], source_id: str) 
 
 		attachments.append(
 			{
-				"document_id": document_id,
-				"filename": filename,
-				"minio_path": minio_path,
+				"em_document_id": document_id,
+				"em_minio_path": minio_path,
+				"canvas_filename": filename,
 				"status": status,
 				"file_size": file_size,
 				"source_id": str(document.get("source_id") or source_id),
@@ -149,7 +208,7 @@ def create_batch_contexts_with_files(
 	tenant_id: str,
 	project_id: UUID,
 	contexts_data: list[dict],
-	files_by_context: dict[int, list[tuple[str, bytes]]],
+	files_by_context: dict[int, list[tuple[str, bytes, str]]],
 	access_token: str,
 	x_api_key: Optional[str] = None,
 ) -> tuple[UUID, str]:
@@ -179,14 +238,14 @@ def create_batch_contexts_with_files(
 		em_project_id = project.em_project_id
 		
 		# Prepare all files for upload (flatten across contexts)
-		all_files = []
+		all_files: list[tuple[str, bytes, str]] = []
 		context_file_mapping = {}  # Maps context_index to list of document indices
 		
 		for ctx_idx, ctx_data in enumerate(contexts_data):
 			ctx_files = files_by_context.get(ctx_idx, [])
 			context_file_mapping[ctx_idx] = []
-			for file_idx, (filename, file_content) in enumerate(ctx_files):
-				all_files.append((filename, file_content))
+			for filename, file_content, content_type in ctx_files:
+				all_files.append((filename, file_content, content_type))
 				context_file_mapping[ctx_idx].append(len(all_files) - 1)
 		
 		if not all_files:
@@ -235,8 +294,8 @@ def create_batch_contexts_with_files(
 		
 		# Prepare multipart form data
 		files_form = []
-		for filename, file_content in all_files:
-			files_form.append(("files", (filename, file_content)))
+		for filename, file_content, content_type in all_files:
+			files_form.append(("files", (filename, file_content, content_type)))
 		
 		# Log outbound request (with redacted token)
 		redacted_headers = dict(headers)
@@ -319,6 +378,12 @@ def create_batch_contexts_with_files(
 			ingestion_id,
 			len(documents),
 		)
+
+		canvas_minio_paths = _upload_files_to_canvas_minio(
+			tenant_id=tenant_id,
+			project_id=project_id,
+			all_files=all_files,
+		)
 		
 		# Now create ProjectContext entries and map documents to contexts
 		now = datetime.now(timezone.utc)
@@ -337,8 +402,10 @@ def create_batch_contexts_with_files(
 				if doc_idx < len(documents):
 					doc = documents[doc_idx]
 					context_attachments.append({
-						"document_id": doc.get("document_id"),
-						"minio_path": doc.get("minio_path"),
+						"em_document_id": doc.get("document_id"),
+						"em_minio_path": doc.get("minio_path"),
+						"canvas_filename": doc.get("filename"),
+						"canvas_minio_path": canvas_minio_paths.get(doc_idx),
 						"status": doc.get("status"),
 					})
 			
@@ -674,9 +741,9 @@ def update_project_context(
 		session.commit()
 
 		document_ids = [
-			str(attachment.get("document_id"))
+			str(attachment.get("em_document_id"))
 			for attachment in updated_attachments
-			if attachment.get("document_id")
+			if attachment.get("em_document_id")
 		]
 		return {
 			"ingestion_id": updated_ingestion_id,

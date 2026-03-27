@@ -27,6 +27,13 @@ from app.services.project_context_service import (
 	update_project_context,
 )
 from app.services.audit_service import emit_audit_event
+from app.utils.file_validation import (
+	read_upload_file_bytes,
+	resolve_content_type_for_validation,
+	validate_file_content,
+	validate_file_count,
+	validate_file_type_allowed,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -182,9 +189,26 @@ async def create_batch_contexts(
 		# Read all file contents first
 		file_contents = []
 		if files:
+			try:
+				validate_file_count(len(files))
+			except ValueError as e:
+				raise ValidationError(str(e)) from e
+
 			for upload_file in files:
-				content = upload_file.file.read()
-				file_contents.append((upload_file.filename or "unknown", content))
+				file_name = upload_file.filename or "unnamed"
+				content_type = upload_file.content_type or "application/octet-stream"
+				validation_content_type = resolve_content_type_for_validation(
+					file_name,
+					content_type,
+				)
+				try:
+					validate_file_type_allowed(file_name, content_type)
+					content = await read_upload_file_bytes(upload_file)
+				except ValueError as e:
+					raise ValidationError(str(e)) from e
+
+				validate_file_content(content, validation_content_type)
+				file_contents.append((file_name, content, content_type))
 		
 		# Build files_by_context mapping by parsing file indices from each context
 		files_by_context = {}
