@@ -72,6 +72,76 @@ async function forceDownloadFromUrl(url: string, fileName: string): Promise<void
   URL.revokeObjectURL(blobUrl);
 }
 
+/** PPT artifact card: supports direct URL (live generation) or MinIO presigned URL (history) */
+const PptArtifactCard: React.FC<{
+  messageId: string;
+  fileName: string;
+  url?: string;
+  minioBucketName?: string;
+  documentPath?: string;
+  chatSessionId?: string;
+  projectId?: string;
+}> = ({ messageId, fileName, url, minioBucketName, documentPath, chatSessionId, projectId }) => {
+  const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
+  const [downloading, setDownloading] = useState(false);
+
+  const pptName = fileName || 'Generated Presentation.pptx';
+
+  const handleDownload = useCallback(async () => {
+    setDownloading(true);
+    try {
+      let downloadUrl = url;
+      if (!downloadUrl && minioBucketName && documentPath && chatSessionId) {
+        const { presigned_url } = await getPresignedArtifactUrl({
+          chat_id: chatSessionId,
+          bucket_name: minioBucketName,
+          document_path: documentPath,
+          ...(projectId ? { project_id: projectId } : {}),
+        });
+        downloadUrl = presigned_url;
+      }
+      if (!downloadUrl) return;
+      const res = await fetch(downloadUrl, { mode: 'cors' });
+      if (!res.ok) {
+        window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const blob = await res.blob();
+      await forceDownloadFromUrl(URL.createObjectURL(blob), pptName.endsWith('.pptx') ? pptName : `${pptName}.pptx`);
+    } catch {
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloading(false);
+    }
+  }, [url, minioBucketName, documentPath, chatSessionId, projectId, pptName, getPresignedArtifactUrl]);
+
+  return (
+    <div className="app-chat__message app-chat__message--assistant" role="article" key={messageId}>
+      <div className="pptCard">
+        <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
+        <div className="pptCard__text">
+          <div className="pptTitle">{pptName}</div>
+          <div className="pptSub">PPT</div>
+        </div>
+        <button
+          type="button"
+          className={`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}
+          onClick={(e) => { e.stopPropagation(); void handleDownload(); }}
+          disabled={downloading}
+        >
+          {downloading ? (
+            <div className="pptCard__download-loader">
+              <div className="pptCard__download-spinner" role="status" aria-label="Downloading" />
+            </div>
+          ) : (
+            <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+};
+
 /** Single file bubble with download: direct URL or MinIO presigned-url on demand */
 const FileBubbleWithDownload: React.FC<{
   file: FileUploadItem;
@@ -998,6 +1068,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         >
           <McpRenderer
             response={{ type: 'MCP_UI', content: message.content }}
+            chatSessionId={chatSessionId}
+            projectId={projectId}
+            onAppendPPTArtifact={onAppendPPTArtifact}
+            onGeneratePPTFailed={() =>
+              setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+            }
+            onAddUserMessageOnly={onAddUserMessageOnly}
             onConfirmSubmit={async (responseText) => {
               if (onSendMessage && responseText.trim()) {
                 try {
@@ -1017,45 +1094,62 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       );
     }
 
-    // PPT artifact message (direct tool invocation result)
-    if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
-      const url = message.url;
+    // PPT artifact message (direct tool invocation result or history from tools service)
+    if (message.type === 'artifact' && message.artifactType === 'ppt') {
       const msgWithKey = message as ChatMessage & { key?: string };
       const pptName = msgWithKey.key
         ? (String(msgWithKey.key).split('/').pop() ?? 'Generated Presentation.pptx')
         : message.fileName || 'Generated Presentation.pptx';
-      const downloading = downloadingPptMessageId === message.id;
-      return (
-        <div
-          key={message.id}
-          className="app-chat__message app-chat__message--assistant"
-          role="article"
-        >
-          <div className="pptCard">
-            <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
-            <div className="pptCard__text">
-              <div className="pptTitle">{pptName}</div>
-              <div className="pptSub">PPT</div>
+
+      // Live-generated PPT: url is already present — use original inline renderer
+      if (message.url) {
+        const url = message.url;
+        const downloading = downloadingPptMessageId === message.id;
+        return (
+          <div
+            key={message.id}
+            className="app-chat__message app-chat__message--assistant"
+            role="article"
+          >
+            <div className="pptCard">
+              <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
+              <div className="pptCard__text">
+                <div className="pptTitle">{pptName}</div>
+                <div className="pptSub">PPT</div>
+              </div>
+              <button
+                type="button"
+                className={`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDownloadPPT(url, pptName, message.id);
+                }}
+                disabled={downloading}
+              >
+                {downloading ? (
+                  <div className="pptCard__download-loader">
+                    <div className="pptCard__download-spinner" role="status" aria-label="Downloading" />
+                  </div>
+                ) : (
+                  <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
+                )}
+              </button>
             </div>
-            <button
-              type="button"
-              className="{`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDownloadPPT(url, pptName, message.id);
-              }}
-              disabled={downloading}
-            >
-              {downloading ? (
-                <div className="pptCard__download-loader">
-                  <EllipseLoader size={18} />
-                </div>
-              ) : (
-                <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
-              )}
-            </button>
           </div>
-        </div>
+        );
+      }
+
+      // History PPT: no url, fetch presigned URL from MinIO on download
+      return (
+        <PptArtifactCard
+          key={message.id}
+          messageId={message.id}
+          fileName={pptName}
+          minioBucketName={message.minioBucketName}
+          documentPath={message.documentPath}
+          chatSessionId={chatSessionId}
+          projectId={projectId}
+        />
       );
     }
 
