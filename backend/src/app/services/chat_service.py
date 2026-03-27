@@ -1952,4 +1952,64 @@ async def handleIHResponse(
 
     return journey_id, journey_message_id
 
+def rename_chat_session_title(
+    chat_id: str,
+    title: str,
+) -> dict:
+    """Update an existing chat_session title.
 
+    Only updates the title if provided. Always updates last_activity_at to mark session as active.
+
+    Args:
+        chat_id: UUID of the chat session to update
+        title: New title for the chat session
+
+    Returns:
+        The updated chat_session as dict
+
+    Raises:
+        DatabaseError: If update fails or chat_session not found
+    """
+    try:
+        with Session(engine) as session:
+            # Query for the chat session
+            statement = select(ChatSession).where(
+                ChatSession.chat_id == UUID(chat_id)
+            )
+            result = session.exec(statement)
+            chat_session = result.first()
+            
+            if not chat_session:
+                raise DatabaseError(
+                    message="Chat session not found",
+                    details=f"chat_id={chat_id}",
+                )
+            
+            # Update fields if provided
+            if title is not None:
+                chat_session.title = title
+            
+            # Always update last_activity_at
+            chat_session.last_activity_at = datetime.now(timezone.utc)
+            
+            session.add(chat_session)
+            session.commit()
+            session.refresh(chat_session)
+
+            row = chat_session.model_dump(mode="json")
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id))
+            return row
+
+    except DatabaseError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error updating chat_session %s: %s",
+            chat_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to update chat_session", details=str(e)
+        ) from e

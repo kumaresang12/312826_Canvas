@@ -102,3 +102,7 @@ class IntegrationHubResponse(BaseModel):
     session_id: str
     status: str
     expires_at: datetime
+
+
+class ChatSessionTitleUpdateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255)
