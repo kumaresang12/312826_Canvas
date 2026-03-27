@@ -479,6 +479,7 @@ export default function ProjectDetailPage() {
     variant: 'success' | 'error';
   } | null>(null);
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
+  const lastChatUpdate = useEntitySyncStore((s) => s.lastChatUpdate);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'chat-sessions'>('overview');
   const [isGeneralEditing, setIsGeneralEditing] = useState(false);
@@ -617,6 +618,23 @@ export default function ProjectDetailPage() {
     if (lastProjectUpdate.kind !== 'deleted') return;
     navigate(`${ROUTE_PATHS.HOME}/projects`);
   }, [projectId, lastProjectUpdate, navigate]);
+
+  useEffect(() => {
+    if (!lastChatUpdate) return;
+    if (lastChatUpdate.kind === 'deleted') {
+      setChatSessions((prev) => prev.filter((session) => session.chat_id !== lastChatUpdate.chatId));
+      return;
+    }
+    if (lastChatUpdate.kind === 'renamed') {
+      setChatSessions((prev) =>
+        prev.map((session) =>
+          session.chat_id === lastChatUpdate.chatId
+            ? { ...session, title: lastChatUpdate.title }
+            : session
+        )
+      );
+    }
+  }, [lastChatUpdate]);
 
   useEffect(() => {
     getProjectClients()
@@ -1668,6 +1686,7 @@ function ChatSessionsList({
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
         state: {
           sessionId: chatId,
+          conversationTitle: chatSessions.find((session) => session.chat_id === chatId)?.title ?? undefined,
           projectId,
           project_id: projectId,
           chatInitiator: 'project-detail',

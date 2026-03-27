@@ -9,6 +9,7 @@ import {
   useDeleteProject,
   useGetFavorites,
   useListChatSessions,
+  useRenameChatSession,
   useUpdateProject,
   type ChatSessionData,
 } from '../api/session-api';
@@ -20,6 +21,7 @@ import folderPlusIcon from '../icons/folder-plus.svg';
 import startNewChatIcon from '../icons/StartNewChat.svg';
 import { ROUTE_PATHS } from '../router/routes';
 import { useTabContentStore } from '../stores/useTabContentStore';
+import { useConversationTitleByChatStore } from '../stores/conversationTitleByChatStore';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { img } from '../utils/assets';
@@ -58,10 +60,14 @@ const getCssVarPx = (name: string, fallback: number) => {
 const CHAT_MENU_PAD = 8;
 const CHAT_MENU_GAP = 4;
 
+type ChatRenameSource = 'project' | 'recent';
+
 type SidebarContextMenuState =
   | {
     kind: 'chat';
     chatId: string;
+    chatTitle: string;
+    source: ChatRenameSource;
     anchor: DOMRect;
     left: number;
     top: number;
@@ -128,20 +134,34 @@ const Sidebar: React.FC<SidebarProps> = ({
     draft: string;
     originalName: string;
   } | null>(null);
+  const [chatRename, setChatRename] = useState<{
+    chatId: string;
+    draft: string;
+    originalTitle: string;
+    source: ChatRenameSource;
+  } | null>(null);
   const projectRenameRef = useRef(projectRename);
   const projectRenameInputRef = useRef<HTMLInputElement>(null);
   const projectRenameSaveLock = useRef(false);
   const skipProjectRenameBlurRef = useRef(false);
+  const chatRenameRef = useRef(chatRename);
+  const chatRenameInputRef = useRef<HTMLInputElement>(null);
+  const chatRenameSaveLock = useRef(false);
+  const skipChatRenameBlurRef = useRef(false);
   projectRenameRef.current = projectRename;
+  chatRenameRef.current = chatRename;
   const [isCreatingProjectSession, setIsCreatingProjectSession] = useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
   const { projects, refreshProjects, removeProject, updateProjectName } = useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const listChatSessions = useListChatSessions();
+  const renameChatSession = useRenameChatSession();
   const sessionListRefreshTrigger = useTabContentStore((state) => state.sessionListRefreshTrigger);
   const markProjectUpdated = useEntitySyncStore((state) => state.markProjectUpdated);
+  const markChatUpdated = useEntitySyncStore((state) => state.markChatUpdated);
   const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
+  const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
   const addChatToFavorite = addtoFavoriteChat();
   const getFavorites = useGetFavorites();
   const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
@@ -153,6 +173,12 @@ const Sidebar: React.FC<SidebarProps> = ({
   const sidebarRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+
+  const applyChatTitleToRecentChats = useCallback((chatId: string, title: string) => {
+    setRecentChats((prev) =>
+      prev.map((chat) => (chat.chat_id === chatId ? { ...chat, title } : chat))
+    );
+  }, []);
 
   const showToast = useCallback(
     (toast: Omit<NonNullable<SidebarToastState>, 'id'>) => {
@@ -213,6 +239,55 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   }, [putUpdateProject, updateProjectName, refreshProjects, showToast, markProjectUpdated]);
 
+  const finalizeChatRename = useCallback(async () => {
+    const current = chatRenameRef.current;
+    if (!current) return;
+    if (chatRenameSaveLock.current) return;
+
+    const trimmed = current.draft.trim();
+    const original = current.originalTitle.trim();
+
+    if (!trimmed) {
+      setChatRename(null);
+      return;
+    }
+    if (trimmed === original) {
+      setChatRename(null);
+      return;
+    }
+
+    chatRenameSaveLock.current = true;
+    try {
+      await renameChatSession(current.chatId, { title: trimmed });
+      applyChatTitleToRecentChats(current.chatId, trimmed);
+      useConversationTitleByChatStore.getState().setTitleForChat(current.chatId, trimmed);
+      markChatUpdated({
+        chatId: current.chatId,
+        title: trimmed,
+        previous_title: original || undefined,
+        kind: 'renamed',
+      });
+      setChatRename(null);
+      showToast({
+        title: 'Chat renamed successfully',
+        variant: 'success',
+      });
+    } catch (err) {
+      console.error('[Sidebar] Failed to rename chat', err);
+      const detail =
+        err instanceof Error && err.message.trim() !== ''
+          ? err.message
+          : 'Something went wrong. Please try again.';
+      showToast({
+        title: 'Couldn’t rename chat',
+        message: detail,
+        variant: 'error',
+      });
+    } finally {
+      chatRenameSaveLock.current = false;
+    }
+  }, [applyChatTitleToRecentChats, markChatUpdated, renameChatSession, showToast]);
+
   useLayoutEffect(() => {
     if (!projectRename) return;
     const el = projectRenameInputRef.current;
@@ -220,6 +295,14 @@ const Sidebar: React.FC<SidebarProps> = ({
     el.focus();
     el.select();
   }, [projectRename?.projectId]);
+
+  useLayoutEffect(() => {
+    if (!chatRename) return;
+    const el = chatRenameInputRef.current;
+    if (!el) return;
+    el.focus();
+    el.select();
+  }, [chatRename?.chatId, chatRename?.source]);
 
   useEffect(() => {
     if (pathname === ROUTE_PATHS.HOME) {
@@ -509,6 +592,20 @@ const Sidebar: React.FC<SidebarProps> = ({
     setRecentChats((prev) => prev.filter((chat) => chat.project_id !== lastProjectUpdate.projectId));
   }, [lastProjectUpdate, removeProject]);
 
+  useEffect(() => {
+    if (!lastChatUpdate) return;
+    if (lastChatUpdate.kind === 'deleted') {
+      setRecentChats((prev) => prev.filter((chat) => chat.chat_id !== lastChatUpdate.chatId));
+      return;
+    }
+    if (lastChatUpdate.kind === 'renamed') {
+      applyChatTitleToRecentChats(lastChatUpdate.chatId, lastChatUpdate.title);
+      useConversationTitleByChatStore
+        .getState()
+        .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
+    }
+  }, [applyChatTitleToRecentChats, lastChatUpdate]);
+
   const sidebarContextMenuKey =
     sidebarContextMenu == null
       ? null
@@ -661,7 +758,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const openSidebarContextMenuFromButton = (
     e: React.MouseEvent<HTMLButtonElement>,
     next:
-      | { kind: 'chat'; chatId: string }
+      | { kind: 'chat'; chatId: string; chatTitle: string; source: ChatRenameSource }
       | { kind: 'project'; projectId: string; projectName: string }
   ) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -672,7 +769,13 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
     const full: SidebarContextMenuState =
       next.kind === 'chat'
-        ? { kind: 'chat', chatId: next.chatId, ...anchor }
+        ? {
+          kind: 'chat',
+          chatId: next.chatId,
+          chatTitle: next.chatTitle,
+          source: next.source,
+          ...anchor,
+        }
         : {
           kind: 'project',
           projectId: next.projectId,
@@ -990,11 +1093,15 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       />
                                       <button
                                         type="button"
-                                        className="flex-1 min-w-0 py-[var(--spacing-6)] pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer"
+                                        className={`flex-1 min-w-0 pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer ${chatRename?.chatId === chat.chat_id && chatRename.source === 'project'
+                                          ? 'flex items-center py-0'
+                                          : 'py-[var(--spacing-6)]'
+                                          }`}
                                         onClick={() => {
                                           navigate(`/playground/${chat.chat_id}`, {
                                             state: {
                                               sessionId: chat.chat_id,
+                                              conversationTitle: chat.title ?? undefined,
                                               journey_ids: chat.journey_ids ?? [],
                                               project_id: chat.project_id ?? undefined,
                                               projectId: chat.project_id,
@@ -1002,9 +1109,43 @@ const Sidebar: React.FC<SidebarProps> = ({
                                           });
                                         }}
                                       >
-                                        <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
-                                          {chat.title || 'Untitled'}
-                                        </span>
+                                        {chatRename?.chatId === chat.chat_id &&
+                                        chatRename.source === 'project' ? (
+                                          <input
+                                            ref={chatRenameInputRef}
+                                            type="text"
+                                            className="sidebar-project-rename-input text-left"
+                                            value={chatRename.draft}
+                                            onChange={(event) => {
+                                              const value = event.target.value;
+                                              setChatRename((prev) =>
+                                                prev ? { ...prev, draft: value } : prev
+                                              );
+                                            }}
+                                            onKeyDown={(event) => {
+                                              if (event.key === 'Enter') {
+                                                event.preventDefault();
+                                                void finalizeChatRename();
+                                              } else if (event.key === 'Escape') {
+                                                event.preventDefault();
+                                                skipChatRenameBlurRef.current = true;
+                                                setChatRename(null);
+                                              }
+                                            }}
+                                            onBlur={() => {
+                                              if (skipChatRenameBlurRef.current) {
+                                                skipChatRenameBlurRef.current = false;
+                                                return;
+                                              }
+                                              void finalizeChatRename();
+                                            }}
+                                            aria-label="Chat name"
+                                          />
+                                        ) : (
+                                          <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                            {chat.title || 'Untitled'}
+                                          </span>
+                                        )}
                                       </button>
                                       <button
                                         type="button"
@@ -1017,6 +1158,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                                           openSidebarContextMenuFromButton(e, {
                                             kind: 'chat',
                                             chatId: chat.chat_id,
+                                            chatTitle: chat.title ?? '',
+                                            source: 'project',
                                           });
                                         }}
                                         aria-label="More options"
@@ -1132,12 +1275,16 @@ const Sidebar: React.FC<SidebarProps> = ({
                               />
                               <button
                                 type="button"
-                                className="flex-1 min-w-0 py-[var(--spacing-6)] pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer"
+                                className={`flex-1 min-w-0 pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer ${chatRename?.chatId === chat.chat_id && chatRename.source === 'recent'
+                                  ? 'flex items-center py-0'
+                                  : 'py-[var(--spacing-6)]'
+                                  }`}
                                 onClick={() => {
                                   if (!chat.chat_id) return;
                                   navigate(`/playground/${chat.chat_id}`, {
                                     state: {
                                       sessionId: chat.chat_id,
+                                      conversationTitle: chat.title ?? undefined,
                                       journey_ids: chat.journey_ids ?? [],
                                       project_id: chat.project_id ?? undefined,
                                       projectId: chat.project_id,
@@ -1145,9 +1292,43 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   });
                                 }}
                               >
-                                <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
-                                  {chat.title || 'Untitled'}
-                                </span>
+                                {chatRename?.chatId === chat.chat_id &&
+                                chatRename.source === 'recent' ? (
+                                  <input
+                                    ref={chatRenameInputRef}
+                                    type="text"
+                                    className="sidebar-project-rename-input text-left"
+                                    value={chatRename.draft}
+                                    onChange={(event) => {
+                                      const value = event.target.value;
+                                      setChatRename((prev) =>
+                                        prev ? { ...prev, draft: value } : prev
+                                      );
+                                    }}
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Enter') {
+                                        event.preventDefault();
+                                        void finalizeChatRename();
+                                      } else if (event.key === 'Escape') {
+                                        event.preventDefault();
+                                        skipChatRenameBlurRef.current = true;
+                                        setChatRename(null);
+                                      }
+                                    }}
+                                    onBlur={() => {
+                                      if (skipChatRenameBlurRef.current) {
+                                        skipChatRenameBlurRef.current = false;
+                                        return;
+                                      }
+                                      void finalizeChatRename();
+                                    }}
+                                    aria-label="Chat name"
+                                  />
+                                ) : (
+                                  <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                    {chat.title || 'Untitled'}
+                                  </span>
+                                )}
                               </button>
                               <button
                                 type="button"
@@ -1161,6 +1342,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   openSidebarContextMenuFromButton(e, {
                                     kind: 'chat',
                                     chatId: chat.chat_id,
+                                    chatTitle: chat.title ?? '',
+                                    source: 'recent',
                                   });
                                 }}
                                 aria-label="More options"
@@ -1292,6 +1475,17 @@ const Sidebar: React.FC<SidebarProps> = ({
                     : 'sidebar-context-menu__item'
                 }
                 onClick={() => {
+                  if (label === 'Rename' && sidebarContextMenu.kind === 'chat') {
+                    const { chatId, chatTitle, source } = sidebarContextMenu;
+                    setSidebarContextMenu(null);
+                    setChatRename({
+                      chatId,
+                      draft: chatTitle,
+                      originalTitle: chatTitle,
+                      source,
+                    });
+                    return;
+                  }
                   if (label === 'Rename' && sidebarContextMenu.kind === 'project') {
                     const { projectId, projectName } = sidebarContextMenu;
                     setSidebarContextMenu(null);

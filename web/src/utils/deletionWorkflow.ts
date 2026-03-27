@@ -42,5 +42,9 @@ export function syncDeletionSuccess(options: SyncDeletionSuccessOptions): void {
   favoritesStore.toggle('chat_session', entityId, false);
   tabContentStore.removeTabContent(entityId);
   tabContentStore.triggerSessionListRefresh();
-  useEntitySyncStore.getState().bumpChatSync();
+  useEntitySyncStore.getState().markChatUpdated({
+    chatId: entityId,
+    title: '',
+    kind: 'deleted',
+  });
 }

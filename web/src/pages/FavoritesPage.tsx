@@ -184,6 +184,7 @@ const FavoritesPage: React.FC = () => {
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
   const chatSyncVersion = useEntitySyncStore((s) => s.chatSyncVersion);
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
+  const lastChatUpdate = useEntitySyncStore((s) => s.lastChatUpdate);
 
   // Immediately remove deleted project's favorites from local state without waiting for API re-fetch.
   useEffect(() => {
@@ -194,6 +195,27 @@ const FavoritesPage: React.FC = () => {
       )
     );
   }, [lastProjectUpdate]);
+
+  useEffect(() => {
+    if (!lastChatUpdate) return;
+    if (lastChatUpdate.kind === 'deleted') {
+      setFavorites((prev) =>
+        prev.filter(
+          (item) => !(item.entity_type === 'chat_session' && item.chat_session_id === lastChatUpdate.chatId)
+        )
+      );
+      return;
+    }
+    if (lastChatUpdate.kind === 'renamed') {
+      setFavorites((prev) =>
+        prev.map((item) =>
+          item.entity_type === 'chat_session' && item.chat_session_id === lastChatUpdate.chatId
+            ? { ...item, title: lastChatUpdate.title }
+            : item
+        )
+      );
+    }
+  }, [lastChatUpdate]);
 
   useEffect(() => {
     let cancelled = false;

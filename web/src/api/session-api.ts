@@ -1087,6 +1087,57 @@ export function useGetChatSessionById() {
   };
 }
 
+export interface RenameChatSessionRequest {
+  title: string;
+}
+
+/**
+ * Rename chat session.
+ * PUT /v1/chat-sessions/rename/{chat_id}
+ */
+export function useRenameChatSession() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string, body: RenameChatSessionRequest): Promise<ChatSessionResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/rename/${encodeURIComponent(chatId)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(body),
+        }
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw = errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : '';
+          errorMessage = fromApi || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: ChatSessionResponse = await response.json();
+      return data;
+    },
+    [user]
+  );
+}
+
 /** Single message in GET /v1/chat-sessions/{chat_id}/history response */
 export interface ChatSessionHistoryMessage {
   message_id: string;
