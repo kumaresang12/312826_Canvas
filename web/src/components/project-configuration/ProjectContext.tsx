@@ -276,7 +276,7 @@ const ProjectContext: FC<ProjectContextProps> = ({
       const next: Record<string, boolean> = {};
       allContexts.forEach((context) => {
         // Default true so new contexts are included in save + POST /v1/projects/context payload
-        next[context.key] = prev[context.key] ?? true;
+        next[context.key] = prev[context.key] ?? false;
       });
       return next;
     });

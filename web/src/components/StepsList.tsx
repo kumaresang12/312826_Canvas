@@ -4,7 +4,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useUpdateJourneyDraft } from '../api/session-api';
 import { usePostCustomMessage } from '../contexts/CustomMessageContext';
 import { useProjects } from '../contexts/ProjectsContext';
-import dataflowIcon from '../icons/dataflow-01.svg';
+import correctIcon from '../icons/correct.svg';
+import gitMergeIcon from '../icons/git-merge.svg';
 import xIcon from '../icons/x.svg';
 import {
   useCanvasSessionStore,
@@ -339,40 +340,54 @@ const StepsList: FC<StepsListProps> = ({
   }, [handlePointerMove, handlePointerUp]);
 
   const headerBlock = (
-    <div className="p-2 pb-3 border-b border-[var(--color-border-default)] bg-[var(--color-bg-white)] shrink-0 border-t-2 border-t-[var(--color-primary)] rounded-t-md">
-      <div className="flex items-center justify-between gap-2 pt-2">
+    <div className="p-2 pb-3 border-b border-border-default bg-bg-white shrink-0 border-t-2 border-t-primary rounded-t-md">
+      <div className="flex items-center justify-between gap-2 pt-2 px-[14px]">
         <div className="flex items-center gap-2">
-          <img src={dataflowIcon} alt="" width="20" height="20" aria-hidden="true" />
-          <div className="justify-start text-[var(--color-text-primary)] text-sm font-medium font-['Inter'] leading-4">
-            {overviewFormData?.stepName?.trim()
-              ? overviewFormData.stepName
-              : step
-                ? getStepDisplayTitle(step)
-                : ''}
+          <img src={gitMergeIcon} alt="" width="20" height="20" aria-hidden="true" />
+          <div className="flex flex-col leading-4 not-italic">
+            <p className="font-graphik font-medium text-text-primary text-body-sm tracking-[-0.14px] h-[16px] mb-[2px]">
+              Configuration
+            </p>
+            <p className="font-graphik font-normal text-text-secondary text-helper tracking-[-0.12px] h-[16px]">
+              {overviewFormData?.stepName?.trim()
+                ? overviewFormData.stepName
+                : step
+                  ? getStepDisplayTitle(step)
+                  : ''}
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center">
           {activeTab === 'agent' && !collapsed && (
             <button
               type="button"
               onClick={() => setShowAgentMarketplace(true)}
-              className="h-[var(--size-control-md)] px-[var(--spacing-lg)] py-[var(--spacing-sm)] rounded-md bg-[var(--color-bg-elevated)] border border-[var(--color-border-default)] flex items-center justify-center text-[color:var(--color-text-primary)] text-[length:var(--font-size-body-sm)] font-normal leading-normal transition-colors hover:bg-[var(--color-bg-hover-light)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-[var(--color-primary)]"
-              style={{ fontFamily: 'Graphik' }}
+              className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal mr-3"
             >
               Explore Agents
             </button>
           )}
 
           {!collapsed && (
-            <button
-              type="button"
-              onClick={() => void handleSave()}
-              disabled={isSaving}
-              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px] disabled:opacity-70 disabled:cursor-not-allowed"
-            >
-              {isSaving ? 'Saving...' : 'Save'}
-            </button>
+            <>
+              <button
+                type="button"
+                className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
+              >
+                Approve Step
+              </button>
+              <div className="mx-3 h-[25.5px] w-px bg-border-default" />
+              <button
+                type="button"
+                onClick={() => void handleSave()}
+                disabled={isSaving}
+                aria-label={isSaving ? 'Saving step' : 'Save step'}
+                className="w-8 h-8 rounded-[100px] border border-border-default flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed mr-3"
+              >
+                <img src={correctIcon} alt="" className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </>
           )}
 
           <button
@@ -381,7 +396,7 @@ const StepsList: FC<StepsListProps> = ({
               setContentProps?.(undefined);
             }}
             aria-label="Close step list"
-            className="flex items-center justify-center w-8 h-8 rounded-sm border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+            className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
           >
             <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
           </button>
@@ -391,20 +406,16 @@ const StepsList: FC<StepsListProps> = ({
   );
 
   if (collapsed) {
-    return (
-      <div className="flex flex-col h-full w-full bg-[var(--color-bg-white)] flex-1">
-        {headerBlock}
-      </div>
-    );
+    return <div className="flex flex-col h-full w-full bg-bg-white flex-1">{headerBlock}</div>;
   }
 
   return (
     <div
-      className="flex flex-col h-full w-full bg-[var(--color-bg-white)] flex-1"
+      className="flex flex-col h-full w-full bg-bg-white flex-1"
       // style={{ height: `${stepsListHeightVh}vh` }}
     >
       <div
-        className="border-t-1 border-t-[var(--color-primary)] cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
+        className="border-t-1 border-t-primary cursor-n-resize hover:border-t-opacity-80 transition-all shrink-0"
         style={{ height: '1px' }}
         onPointerDown={handleStepsListDragStart}
         aria-label="Resize steps list"
@@ -426,7 +437,7 @@ const StepsList: FC<StepsListProps> = ({
         <div className="flex-1 relative overflow-hidden">
           <div
             ref={scrollContainerRef}
-            className="h-full overflow-y-auto py-3 px-[var(--spacing-xxl)] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+            className="h-full overflow-y-auto py-3 px-spacing-xxl [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
           >
             {showAgentMarketplace ? (
               <div className="h-full min-h-0">
@@ -440,7 +451,7 @@ const StepsList: FC<StepsListProps> = ({
             )}
           </div>
           <div
-            className="absolute right-0 w-[var(--size-hairline)] bg-[var(--color-border-default)] pointer-events-none"
+            className="absolute right-0 w-size-hairline bg-border-default pointer-events-none"
             style={{
               top: `${scrollIndicatorTop}px`,
               height: INDICATOR_HEIGHT,
