@@ -17,9 +17,9 @@ const STEP_TYPE_OPTIONS: DropdownOption[] = [
   { id: 'review', label: 'Review', value: 'review' },
 ];
 
-const fieldLabelClass = 'mb-[0.25rem] text-caption font-medium text-text-secondary text-left';
+const fieldLabelClass = 'mt-2 mb-[0.1rem] text-helper font-medium text-text-secondary text-left';
 const inputLikeClass =
-  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-[var(--color-bg-white)] text-body-md leading-[1.3125rem] text-text-primary tracking-[-0.01em] placeholder:text-text-tertiary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
+  'w-full min-h-[3rem] px-[0.875rem] py-[0.9375rem] rounded-lg border border-border-default bg-bg-white text-body-sm text-text-primary tracking-[-0.01em] placeholder:text-text-secondary focus:ring-0 focus:ring-offset-0 focus:outline-none focus:border-border-default transition-colors duration-150 disabled:bg-bg-muted disabled:cursor-not-allowed';
 
 const ACCEPT_PLACEHOLDER =
   '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -214,8 +214,32 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
   }, []);
 
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 font-sans">
       <style>{`
+        #step-overview-name-label,
+        #step-overview-description-label,
+        #step-overview-type-label,
+        #step-overview-map-step-label,
+        #step-overview-document-label {
+          font-size: var(--font-size-helper);
+          line-height: var(--font-line-height-helper);
+          font-weight: 500;
+          color: var(--color-text-secondary);
+        }
+        #step-overview-type [role="combobox"],
+        #step-overview-map-step [role="combobox"] {
+          font-size: var(--font-size-body-sm);
+          line-height: var(--font-line-height-body-sm);
+          font-weight: var(--font-weight-body-sm);
+          color: var(--color-text-primary);
+        }
+        [role="listbox"][aria-labelledby="step-overview-type"] [role="option"],
+        [role="listbox"][aria-labelledby="step-overview-map-step"] [role="option"] {
+          font-size: var(--font-size-body-sm);
+          line-height: var(--font-line-height-body-sm);
+          font-weight: var(--font-weight-body-sm);
+          color: var(--color-text-primary);
+        }
         #step-overview-name:focus,
         #step-overview-name:focus-visible {
           border-color: var(--color-border-default);
@@ -244,9 +268,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
       `}</style>
       <div className="flex flex-col">
         <label htmlFor="step-overview-name" className={fieldLabelClass}>
-          <Typography variant="helper" as="span">
-            Step Name
-          </Typography>
+          <span id="step-overview-name-label">Step Name</span>
         </label>
         <Input
           id="step-overview-name"
@@ -254,16 +276,13 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
           value={stepName}
           onChange={handleStepNameChange}
           aria-required
-          className="w-full h-10 rounded-md border border-border-default"
-          style={{ backgroundColor: 'var(--color-bg-white, #ffffff)' }}
+          className="w-full h-10 rounded-md border border-border-default bg-bg-white text-body-sm text-text-primary"
         />
       </div>
 
       <div className="flex flex-col">
         <label htmlFor="step-overview-description" className={fieldLabelClass}>
-          <Typography variant="helper" as="span">
-            Description
-          </Typography>
+          <span id="step-overview-description-label">Description</span>
         </label>
         <textarea
           id="step-overview-description"
@@ -277,12 +296,10 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
       <div className="flex flex-row gap-4">
         <div className="flex flex-col flex-1">
           <label htmlFor="step-overview-type" className={fieldLabelClass}>
-            <Typography variant="helper" as="span">
-              Step Type
-            </Typography>
+            <span id="step-overview-type-label">Step Type</span>
           </label>
           {hasNoExistingSteps ? (
-            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-[var(--color-bg-white)] border border-border-default rounded-lg text-body-md text-text-primary flex items-center">
+            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-white border border-border-default rounded-lg text-body-sm text-text-primary flex items-center">
               <span className="flex-1 truncate text-left">
                 {stepType
                   ? STEP_TYPE_OPTIONS.find((opt) => opt.value === stepType)?.label || stepType
@@ -296,18 +313,16 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
               value={stepType}
               placeholder=""
               onChange={handleStepTypeChange}
-              className="[&>div>div]:bg-[var(--color-bg-white)] [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+              className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
             />
           )}
         </div>
         <div className="flex flex-col flex-1">
           <label htmlFor="step-overview-map-step" className={fieldLabelClass}>
-            <Typography variant="helper" as="span">
-              Map Step
-            </Typography>
+            <span id="step-overview-map-step-label">Map Step</span>
           </label>
           {noMapStepId || hasNoExistingSteps || !hasAvailableMapSteps ? (
-            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-[var(--color-bg-white)] border border-border-default rounded-lg text-body-md text-text-tertiary flex items-center">
+            <div className="w-full h-[2.5rem] sm:h-[2.75rem] md:h-[3rem] px-spacing-md py-spacing-sm bg-bg-white border border-border-default rounded-lg text-body-sm text-text-secondary flex items-center">
               <span className="flex-1 truncate text-left">NA</span>
             </div>
           ) : hasOneExistingStep ? (
@@ -318,7 +333,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
               placeholder=""
               disabled={true}
               onChange={handleMappedStepChange}
-              className="[&>div>div]:bg-[var(--color-bg-white)] [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+              className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
             />
           ) : (
             <Dropdown
@@ -327,7 +342,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
               value={mappedStepId || step?.mapStepId || undefined}
               placeholder=""
               onChange={handleMappedStepChange}
-              className="[&>div>div]:bg-[var(--color-bg-white)] [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
+              className="[&>div>div]:bg-bg-white [&>div>div]:text-body-sm [&>div>div]:text-text-primary [&>div>div]:font-normal [&>div>div]:!focus:border-border-default [&>div>div]:!focus:ring-0 [&>div>div]:!focus:ring-offset-0 [&>div>div[aria-expanded='true']]:!ring-0 [&>div>div[aria-expanded='true']]:!border-border-default"
             />
           )}
         </div>
@@ -341,9 +356,7 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
         onDragLeave={handleDragLeave}
       >
         <label className={fieldLabelClass}>
-          <Typography variant="helper" as="span">
-            Document
-          </Typography>
+          <span id="step-overview-document-label">Document</span>
         </label>
         <input
           ref={fileInputRef}
@@ -365,18 +378,22 @@ const StepOverview: FC<StepOverviewProps> = ({ formData, onFormChange, steps = [
             }
           }}
           className={`
-            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-[var(--color-bg-white)] px-4 py-6 min-h-[4.5rem]
+            flex flex-col items-center justify-center gap-2 rounded-lg border border-border-default bg-bg-white px-4 py-6 min-h-[4.5rem]
             transition-colors duration-150 cursor-pointer
             ${isDragOver ? 'border-border-focus bg-bg-hover-light' : ''}
             hover:bg-bg-hover-light
           `}
           aria-label="Drag and drop files or click to browse"
         >
-          <span className="text-center text-text-primary">
-            <Typography variant="body-sm" as="span">
+          <span className="text-center text-text-secondary">
+            <Typography variant="body-sm" as="span" className="text-body-sm text-text-secondary">
               Drag and Drop /{' '}
             </Typography>
-            <Typography variant="body-sm" as="span" className="font-semibold">
+            <Typography
+              variant="body-sm"
+              as="span"
+              className="text-body-sm font-semibold text-text-accent"
+            >
               Browse
             </Typography>
           </span>

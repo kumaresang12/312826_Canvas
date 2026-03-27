@@ -106,6 +106,8 @@ export interface ChatMessage {
   hasMetadata?: boolean; // Indicates if message contains metadata forms
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
+  /** Accumulated reasoning/thinking thread from system_generated events during streaming */
+  reasoningThread?: Array<{ subject: string; content: string }>;
 }
 
 interface UseSessionOptions {
@@ -1397,14 +1399,60 @@ export const useSession = (
 
       // SYSTEM EVENTS
       if (sseMessage.type === 'system_generated' && sseMessage.metadata) {
-        window.dispatchEvent(
-          new CustomEvent('llm-system-event', {
-            detail: {
-              ...sseMessage.metadata,
-              chatSessionId: session.sessionId,
-            },
-          })
-        );
+        const meta = sseMessage.metadata;
+        const reasoningEvent = meta.event;
+        const reasoningContent = typeof meta.content === 'string' ? meta.content : '';
+
+        // Reasoning events are already forwarded from useSSE after dispatching llm-system-event there,
+        // so only dispatch globally for non-reasoning events (which never reach here).
+        // In practice only reasoning_content_subject / reasoning_content reach this handler.
+        if (
+          reasoningEvent !== 'reasoning_content_subject' &&
+          reasoningEvent !== 'reasoning_content'
+        ) {
+          window.dispatchEvent(
+            new CustomEvent('llm-system-event', {
+              detail: {
+                ...meta,
+                chatSessionId: session.sessionId,
+              },
+            })
+          );
+        }
+
+        if (reasoningEvent === 'reasoning_content_subject' && reasoningContent && streamingMessageIdRef.current) {
+          const msgId = streamingMessageIdRef.current;
+          setSession((prev) => {
+            if (!prev) return prev;
+            const idx = prev.messages.findIndex((m) => m.id === msgId);
+            if (idx === -1) return prev;
+            const msg = prev.messages[idx];
+            const updatedMessages = [...prev.messages];
+            updatedMessages[idx] = {
+              ...msg,
+              reasoningThread: [...(msg.reasoningThread ?? []), { subject: reasoningContent, content: '' }],
+            };
+            return { ...prev, messages: updatedMessages };
+          });
+        } else if (reasoningEvent === 'reasoning_content' && streamingMessageIdRef.current) {
+          const msgId = streamingMessageIdRef.current;
+          setSession((prev) => {
+            if (!prev) return prev;
+            const idx = prev.messages.findIndex((m) => m.id === msgId);
+            if (idx === -1) return prev;
+            const msg = prev.messages[idx];
+            const thread = [...(msg.reasoningThread ?? [])];
+            if (thread.length > 0) {
+              thread[thread.length - 1] = { ...thread[thread.length - 1], content: reasoningContent };
+            } else {
+              thread.push({ subject: '', content: reasoningContent });
+            }
+            const updatedMessages = [...prev.messages];
+            updatedMessages[idx] = { ...msg, reasoningThread: thread };
+            return { ...prev, messages: updatedMessages };
+          });
+        }
+
         return;
       }
 

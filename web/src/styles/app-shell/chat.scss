@@ -38,13 +38,15 @@
 }
 
 .app-chat__header {
-  min-height: 48px;
+  /* Reference chat rail: h-11, px-4, border-b, panel background (not a separate muted band) */
+  min-height: 2.75rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 var(--spacing-md);
-  background: var(--color-bg-muted);
+  background: var(--color-bg-default);
   border-bottom: 1px solid var(--color-border-default);
+  flex-shrink: 0;
 }
 
 .app-chat__header-left {
@@ -54,19 +56,19 @@
 }
 
 .app-chat__header-title {
-  font-size: var(--font-size-chat-small);
-  font-weight: 400;
+  font-size: var(--font-size-chat-regular);
+  font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   font-family: var(--font-family-primary);
   font-style: normal;
-  line-height: 20px; /* 166.667% */
+  line-height: 1.25rem;
   letter-spacing: -0.12px;
 }
 
 .app-chat__header-actions {
   display: flex;
   align-items: center;
-  gap: var(--spacing-xs);
+  gap: var(--spacing-10);
 }
 
 .app-chat__header-icon-btn {
@@ -77,16 +79,22 @@
   background: transparent;
   cursor: pointer;
   padding: 4px;
-  transition: opacity 0.2s;
+  transition: color 0.15s ease, opacity 0.15s ease;
   width: 24px;
   height: 24px;
+  color: var(--color-text-tertiary);
 
   &:hover {
-    opacity: 0.8;
+    color: var(--color-text-primary);
   }
 
   img {
     display: block;
+    opacity: 0.85;
+  }
+
+  &:hover img {
+    opacity: 1;
   }
 }
 
@@ -142,15 +150,16 @@
 
 .app-chat__messages {
   flex: 1;
-  font-size: 16px;
-  background: var(--color-bg-white);
+  font-size: var(--font-size-chat-regular);
+  background: var(--color-bg-default);
   background-image: none;
   isolation: isolate;
   overflow-y: auto;
-  padding: var(--spacing-md) var(--spacing-md);
+  /* Reference: px-5 py-5 */
+  padding: var(--spacing-20) var(--spacing-20);
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-lg);
+  gap: var(--spacing-md);
 }
 
 .app-chat__messages-loading {
@@ -187,37 +196,38 @@
 
 /* Markdown Content Styles */
 
-/* User message styling - matches Figma design */
+/* User bubble — reference: bg-muted rounded-2xl rounded-br-md px-3 py-2 max-w-[85%] text-foreground */
 .app-chat__message--user .app-chat__message-text {
   background: var(--color-bg-muted);
-  padding: var(--spacing-chat-message-padding-y) var(--spacing-chat-message-padding-x);
-  border-radius: var(--radius-md);
+  padding: 0.5rem 0.75rem;
+  border-radius: 1rem 1rem var(--radius-md) 1rem;
   font-size: var(--font-size-chat-regular);
-  font-weight: var(--font-weight-body-md);
-  color: var(--color-text-secondary);
-  margin: 0;
-  line-height: var(--font-line-height-body-md-chat);
-  letter-spacing: -0.35px;
-  font-family: var(--font-family-primary);
-  white-space: pre-wrap;
-  word-wrap: break-word;
-  max-width: 100%;
-}
-
-/* Assistant message text styling */
-.app-chat__message--assistant .app-chat__message-text {
-  font-size: 16px;
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   margin: 0;
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: -0.14px;
   font-family: var(--font-family-primary);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  max-width: 85%;
 }
 
-/* Fallback for message-text class when not inside role-specific container */
+/* Assistant plain text — reference: text-[14px] text-foreground py-1 */
+.app-chat__message--assistant .app-chat__message-text {
+  font-size: var(--font-size-chat-regular);
+  font-weight: var(--font-weight-body-md);
+  color: var(--color-text-primary);
+  margin: 0;
+  padding: 0.25rem 0;
+  line-height: var(--font-line-height-body-md-chat);
+  letter-spacing: -0.14px;
+  font-family: var(--font-family-primary);
+}
+
+/* Fallback for message-text when not inside role-specific container */
 .app-chat__message-text {
-  font-size: 16px;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   margin: 0;
@@ -232,7 +242,7 @@
   gap: var(--spacing-md);
   width: 100%;
   max-width: 100%;
-  font-size: 16px;
+  font-size: var(--font-size-chat-regular);
 
   p,
   li,
@@ -380,7 +390,7 @@
 }
 
 .app-chat__message-list-item {
-  font-size: 16px;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md);
@@ -419,7 +429,7 @@
 }
 
 .app-chat__message-phase-title {
-  font-size: 16px;
+  font-size: var(--font-size-chat-regular);
   font-weight: 500;
   color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md);
@@ -450,6 +460,87 @@
   .app-chat__message-phase-label {
     color: var(--color-warning);
   }
+}
+
+// Thinking thread - collapsible reasoning steps shown above assistant reply
+.thinking-thread {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-border-muted, #e5e7eb);
+  border-radius: var(--radius-md, 8px);
+  overflow: hidden;
+  margin-bottom: var(--spacing-sm, 0.5rem);
+  background: var(--color-bg-default, #fff);
+}
+
+.thinking-thread__entry {
+  border-bottom: 1px solid var(--color-border-muted, #e5e7eb);
+
+  &:last-child {
+    border-bottom: none;
+  }
+}
+
+.thinking-thread__header {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-sm, 0.5rem);
+  padding: var(--spacing-xs, 0.25rem) var(--spacing-sm, 0.5rem);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: background var(--transition-base, 150ms ease);
+  min-height: 32px;
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-muted, #f9fafb);
+  }
+
+  &:disabled {
+    cursor: default;
+  }
+}
+
+.thinking-thread__icon-wrapper {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  color: #7c3aed;
+}
+
+.thinking-thread__icon {
+  width: 12px;
+  height: 12px;
+}
+
+.thinking-thread__subject {
+  flex: 1;
+  font-size: var(--font-size-body-sm, 0.8125rem);
+  font-family: var(--font-family-primary, sans-serif);
+  color: var(--color-text-secondary, #6b7280);
+  line-height: var(--font-line-height-body-sm, 1.25rem);
+  font-weight: var(--font-weight-body-md, 400);
+}
+
+.thinking-thread__chevron {
+  display: flex;
+  align-items: center;
+  color: var(--color-text-tertiary, #9ca3af);
+  font-size: 10px;
+  flex-shrink: 0;
+}
+
+.thinking-thread__content {
+  padding: var(--spacing-xs, 0.25rem) var(--spacing-md, 1rem) var(--spacing-sm, 0.5rem) calc(var(--spacing-sm, 0.5rem) + 12px + var(--spacing-sm, 0.5rem));
+  font-size: var(--font-size-body-sm, 0.8125rem);
+  font-family: var(--font-family-primary, sans-serif);
+  color: var(--color-text-secondary, #6b7280);
+  line-height: var(--font-line-height-body-sm, 1.25rem);
+  background: var(--color-bg-muted, #f9fafb);
+  border-top: 1px solid var(--color-border-muted, #e5e7eb);
 }
 
 // Thinking loader (Figma-style with rotating dotted ellipse and gradient text)
@@ -492,7 +583,7 @@
 }
 
 .app-chat__thinking-loader__text {
-  background: linear-gradient(90deg, #1d163d 0%, #aaa 47.6%, #1d163d 94.23%);
+ background: linear-gradient(90deg, #1e163c 0%, #aaa 47.6%, #1e163c 94.23%);
   background-size: 200% auto;
   background-clip: text;
   -webkit-background-clip: text;
@@ -568,7 +659,8 @@
 }
 
 .app-chat__input-wrapper {
-  padding: var(--spacing-md);
+   /* Reference: p-3 */
+  padding: var(--spacing-12);
   border-top: none;
   background: var(--color-bg-default);
   display: flex;
@@ -828,7 +920,7 @@
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 13px;
-  color: var(--color-text-primary, #1d163d);
+ color: var(--color-text-primary, #1e163c);
 }
 
 .fileCard__icon {
@@ -1097,7 +1189,7 @@
   width: 32px;
   height: 32px;
   border-radius: 4px;
-  color: #1d163d;
+ color: #1e163c;
   transition: background-color 0.15s ease;
 
   &:hover {
@@ -1380,7 +1472,7 @@
 }
 
 .app-chat__step-description {
-  font-size: 16px;
+  font-size: var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-md);
   color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md-chat);

@@ -2,7 +2,6 @@ import { Dropdown, IconButton, Input, type DropdownOption } from '@reinvention-a
 import { useEffect, useMemo, useState, type ChangeEvent, type FC, type KeyboardEvent } from 'react';
 import {
   IoArrowBack,
-  IoArrowBackOutline,
   IoArrowDown,
   IoArrowForward,
   IoArrowUp,
@@ -66,13 +65,19 @@ const titleCase = (value: string): string =>
 
 const normalizePerformanceStats = (stats: PerformanceStat[] | undefined): PerformanceStat[] =>
   Array.isArray(stats)
-    ? stats.filter(
-        (stat) =>
-          typeof stat?.label === 'string' &&
-          stat.label.trim().length > 0 &&
-          typeof stat?.value === 'string' &&
-          stat.value.trim().length > 0
-      )
+    ? stats
+        .map((stat) => {
+          // Support both camelCase and snake_case keys
+          const statObj = stat as Record<string, unknown>;
+          const label = statObj.label ?? statObj.Label ?? statObj.name;
+          const value = statObj.value ?? statObj.Value ?? statObj.val;
+          return { label: String(label), value: String(value) };
+        })
+        .filter(
+          (stat) =>
+            typeof stat?.label === 'string' && stat.label.trim().length > 0 &&
+            typeof stat?.value === 'string' && stat.value.trim().length > 0
+        )
     : [];
 
 const normalizeConfigureItems = (items: ConfigureItem[] | undefined): ConfigureItem[] =>
@@ -87,77 +92,204 @@ const normalizeConfigureItems = (items: ConfigureItem[] | undefined): ConfigureI
       )
     : [];
 
-const normalizeCategory = (tags: string[] | undefined): string => {
-  if (!Array.isArray(tags) || tags.length === 0) {
-    return 'General';
+const normalizeCategory = (categoryField: unknown): string => {
+  // New schema may provide category as array of objects: [{ name: 'PPL Functions', values: ['Customer Service'] }]
+  if (Array.isArray(categoryField) && categoryField.length > 0) {
+    const first = categoryField[0];
+    if (first && typeof first === 'object') {
+      const name = typeof first.name === 'string' ? first.name.trim() : undefined;
+      const values = Array.isArray(first.values) ? first.values : undefined;
+      if (values && values.length > 0 && typeof values[0] === 'string') {
+        return titleCase(values[0]);
+      }
+      if (name) return titleCase(name);
+    }
   }
 
-  const firstTag = tags.find((tag) => typeof tag === 'string' && tag.trim().length > 0);
-  return firstTag ? titleCase(firstTag) : 'General';
+  // Fallback: tags array or comma-separated tags string
+  if (Array.isArray(categoryField) && categoryField.length > 0) {
+    const firstTag = categoryField.find((tag) => typeof tag === 'string' && tag.trim().length > 0);
+    return firstTag ? titleCase(firstTag) : 'General';
+  }
+
+  if (typeof categoryField === 'string' && categoryField.trim().length > 0) {
+    // comma separated
+    const parts = categoryField.split(',').map((p) => p.trim()).filter(Boolean);
+    if (parts.length > 0) return titleCase(parts[0]);
+  }
+
+  return 'General';
 };
 
-const normalizeRating = (value: number | undefined, fallback: number): number => {
+const normalizeRating = (value: number | string | undefined, fallback: number): number => {
   if (typeof value === 'number' && Number.isFinite(value)) {
     return Math.max(0, Math.min(5, value));
+  }
+
+  if (typeof value === 'string') {
+    // support formats like "4.8/5.0" or "4.8"
+    const match = value.match(/([0-9]+\.?[0-9]*)/);
+    if (match) {
+      const n = Number.parseFloat(match[1]);
+      if (Number.isFinite(n)) return Math.max(0, Math.min(5, n));
+    }
   }
 
   return fallback;
 };
 
-const normalizeUserCount = (value: number | undefined): number => {
+const normalizeUserCount = (value: number | string | undefined): number => {
   if (typeof value === 'number' && Number.isFinite(value)) {
-    // return Math.max(0, Math.round(value));
-    return 15419; // Temporarily return 15419 for all agents until user count data is available from the backend
+    return Math.max(0, Math.round(value));
   }
 
-  // return 0;
-  return 15419; // Temporarily return 15419 for all agents until user count data is available from the backend
+  if (typeof value === 'string') {
+    const n = Number.parseInt(value.replace(/[^0-9]/g, ''), 10);
+    if (Number.isFinite(n)) return Math.max(0, n);
+  }
+
+  // Fallback placeholder until backend provides user count
+  return 15419;
+};
+
+type MarketplaceAgentRecordWithMetadata = Record<string, unknown> & MarketplaceAgentRecord & {
+  catalogPolicies?: {
+    metaData?: {
+      summary?: string;
+      category?: unknown;
+      tagsAndkeywords?: string;
+    };
+  };
+  usage?: {
+    rating?: unknown;
+    total_runs?: unknown;
+    totalRuns?: unknown;
+  };
+  metrics?: {
+    total_runs?: unknown;
+  };
+  roiAndValue?: {
+    pricing?: {
+      pricePerRun?: unknown;
+    };
+  };
+  runtime?: {
+    runtime_platforms?: {
+      selected?: string;
+    };
+    runtime_name?: string;
+    model_deployment?: string;
+  };
+  input_output?: {
+    input?: {
+      input_parameters?: {
+        required?: unknown;
+      };
+    };
+    output?: unknown;
+  };
 };
 
 const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgent[] =>
   records
-    .filter(
-      (agent) =>
-        (typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0) ||
-        (typeof agent?.stepName === 'string' && agent.stepName.trim().length > 0)
-    )
+    .filter((agent) => {
+      const hasName = (typeof agent?.agentName === 'string' && agent.agentName.trim().length > 0) ||
+        (typeof agent?.stepName === 'string' && agent.stepName.trim().length > 0) 
+      return hasName;
+    })
     .map((agent, index) => {
-      const name = typeof agent.agentName === 'string' ? agent.agentName.trim() : '';
-      const stepName = agent.stepName?.trim() || name;
-      const description = (agent.shortDescription || agent.description || '').trim();
+      const rawAgent = agent as MarketplaceAgentRecordWithMetadata;
+
+      const name = (typeof rawAgent.agentName === 'string' && rawAgent.agentName.trim().length > 0)
+        ? rawAgent.agentName.trim()
+        : (typeof rawAgent.name === 'string' && rawAgent.name.trim().length > 0)
+        ? rawAgent.name.trim()
+        : (typeof rawAgent.stepName === 'string' ? rawAgent.stepName.trim() : `Agent ${index + 1}`);
+
+      const stepName = (typeof rawAgent.stepName === 'string' && rawAgent.stepName.trim().length > 0)
+        ? rawAgent.stepName.trim()
+        : name;
+
+      const descriptionRaw = (rawAgent.shortDescription ?? rawAgent.description ?? rawAgent.catalogPolicies?.metaData?.summary ?? '') as string;
+      const description = (typeof descriptionRaw === 'string' ? descriptionRaw.trim() : '');
       const normalizedDescription = description || `Discover what ${name} can do.`;
-      const performanceStats = normalizePerformanceStats(agent.performanceStats);
-      const status = agent.status?.toLowerCase().trim();
-      const tags = Array.isArray(agent.tag)
-        ? agent.tag.filter((tag) => typeof tag === 'string' && tag.trim().length > 0)
-        : [];
+
+      const performanceStats = normalizePerformanceStats((rawAgent.performanceStats ?? rawAgent.performance_stats) as PerformanceStat[] | undefined);
+
+      const status = (rawAgent.status || rawAgent.state || '').toString().toLowerCase().trim();
+
+      // tags may live under tag array or catalogPolicies.metaData.tagsAndkeywords (comma separated)
+      let tags: string[] = [];
+      if (Array.isArray(rawAgent.tag)) {
+        tags = rawAgent.tag.filter((t: unknown) => typeof t === 'string' && t.trim().length > 0);
+      } else if (typeof rawAgent.catalogPolicies?.metaData?.tagsAndkeywords === 'string') {
+        tags = rawAgent.catalogPolicies.metaData.tagsAndkeywords.split(',').map((s: string) => s.trim()).filter(Boolean);
+      }
+
+      const normalizeToStrings = (arr: unknown): string[] => {
+        if (!Array.isArray(arr)) return [];
+        return arr
+          .map((it) => {
+            if (typeof it === 'string') return it.trim();
+            if (it && typeof it === 'object') {
+              const obj = it as { title?: unknown; name?: unknown; value?: unknown };
+              return (obj.title ?? obj.name ?? obj.value ?? '').toString();
+            }
+            return '';
+          })
+          .map((s) => (typeof s === 'string' ? s.trim() : ''))
+          .filter(Boolean);
+      };
+
+      const category = rawAgent.category ?? rawAgent.catalogPolicies?.metaData?.category ?? tags;
+
+      const ratingSource = rawAgent.rating ?? rawAgent.usage?.rating ?? rawAgent.usage?.rating;
+
+      const userCountSource = rawAgent.userCount ?? rawAgent.usage?.total_runs ?? rawAgent.usage?.totalRuns ?? rawAgent.metrics?.total_runs;
+
+      const similar = Array.isArray(rawAgent.similarAgents) ? rawAgent.similarAgents : (rawAgent.similar_agents ?? []);
+
+      // price fallback: explicit cost or roiAndValue.pricing.pricePerRun
+      const price = (rawAgent.cost && typeof rawAgent.cost === 'string' && rawAgent.cost.trim().length > 0)
+        ? rawAgent.cost.trim()
+        : (rawAgent.roiAndValue?.pricing?.pricePerRun ?? rawAgent.price ?? 'FREE');
+
+      const capabilitiesArr = normalizeToStrings(rawAgent.capabilities ?? rawAgent.capability ?? rawAgent.capabilities_list ?? []);
+      const useCasesArr = normalizeToStrings(rawAgent.useCases ?? rawAgent.usecases ?? rawAgent.use_cases ?? rawAgent.useCasesList ?? []);
+      const integrationsArr = normalizeToStrings(rawAgent.integrations ?? rawAgent.integration ?? rawAgent.integrations_list ?? []);
+      const tagsArr = normalizeToStrings(tags);
+
+      // Extract category - prefer string, fallback to tags
+      // categoryValue is not used, so removed unused variable
 
       return {
         id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
-        serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
+        serialNumber: typeof rawAgent.serialNumber === 'number' ? rawAgent.serialNumber : index + 1,
         name,
         description: normalizedDescription,
-        category: agent?.category?.[0]?.name?.trim() || normalizeCategory(tags),
-        rating: normalizeRating(agent.rating, 4.8), // Temporarily default to 4.8 for all agents until rating data is available from the backend
-        userCount: normalizeUserCount(agent.userCount),
-        price: agent.cost?.trim() || 'FREE',
-        isInstalled: status === 'installed',
-        similarAgents: Array.isArray(agent.similarAgents)
-          ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
-          : [],
+        category: normalizeCategory(category),
+        rating: normalizeRating((ratingSource ?? agent.rating) as string | number | undefined, 4.8),
+        userCount: normalizeUserCount((userCountSource ?? agent.userCount) as string | number | undefined),
+        price: typeof price === 'string' ? price : (agent.cost?.trim() || 'FREE'),
+        isInstalled: status === 'installed' || rawAgent.isInstalled === true,
+        similarAgents: Array.isArray(similar)
+          ? similar.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
+          : Array.isArray(agent.similarAgents)
+            ? agent.similarAgents.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
+            : [],
         details: {
           stepName,
-          description: agent.description?.trim() || normalizedDescription,
-          about: agent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
-          capabilities: Array.isArray(agent.capabilities) ? agent.capabilities : [],
-          useCases: Array.isArray(agent.useCases) ? agent.useCases : [],
+          description: (rawAgent.description?.trim && rawAgent.description.trim()) || normalizedDescription,
+          about: rawAgent.about?.trim() || `${name} helps teams automate and accelerate outcomes.`,
+          capabilities: capabilitiesArr,
+          useCases: useCasesArr,
           performanceStats,
-          integrations: Array.isArray(agent.integrations) ? agent.integrations : [],
-          tags,
-          configureInputs: normalizeConfigureItems(agent.Inputs),
-          configureOutputs: normalizeConfigureItems(agent.Outputs),
-          provider: agent.provider?.trim() || 'Unknown',
-          model: agent.model?.trim() || 'Unknown',
+          integrations: integrationsArr,
+          tags: tagsArr,
+          configureInputs: normalizeConfigureItems((rawAgent.Inputs ?? rawAgent.input ?? rawAgent.input_output?.input?.input_parameters?.required) as ConfigureItem[] | undefined),
+          configureOutputs: normalizeConfigureItems((rawAgent.Outputs ?? rawAgent.output ?? rawAgent.input_output?.output) as ConfigureItem[] | undefined),
+          provider: (rawAgent.provider?.trim && rawAgent.provider.trim()) || (rawAgent.runtime?.runtime_platforms?.selected ?? rawAgent.runtime?.runtime_name) || 'Unknown',
+          model: (rawAgent.model?.trim && rawAgent.model.trim()) || rawAgent.runtime?.model_deployment || 'Unknown',
         },
       };
     });
@@ -327,7 +459,7 @@ const MarketplaceProfileTab: FC<{
               key={stat.label}
               className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md text-center"
             >
-              <p className="text-h4 font-semibold text-text-primary">{stat.value}</p>
+              <p className="text-h4 font-medium text-text-primary">{stat.value}</p>
               <p className="text-helper text-text-secondary mt-spacing-xs">{stat.label}</p>
             </div>
           ))}
@@ -343,7 +475,7 @@ const MarketplaceProfileTab: FC<{
       </div>
       <div className="border-t border-border-default">
         <div className="mb-spacing-md mt-spacing-md">
-          <p className="text-body-md font-semibold text-text-primary">Similar Agent</p>
+          <p className="text-body-md font-medium text-text-primary">Similar Agent</p>
         </div>
         {visibleSimilarAgents.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
@@ -357,7 +489,7 @@ const MarketplaceProfileTab: FC<{
                   key={agent.id}
                   className="min-w-0 rounded-lg border border-border-default bg-bg-elevated p-spacing-md"
                 >
-                  <p className="text-body-sm font-semibold text-text-primary">{agent.name}</p>
+                  <p className="text-body-sm font-medium text-text-primary">{agent.name}</p>
                   <p
                     className="mt-spacing-xs line-clamp-2 text-helper text-text-secondary"
                     title={agent.description}
@@ -618,7 +750,7 @@ const MarketplaceDetailsPanel: FC<{
 
           {/* Agent Name and Description */}
           <div className="mb-spacing-md">
-            <h2 className="text-h3 font-semibold text-text-primary mb-spacing-sm">{agent.name}</h2>
+            <h2 className="text-h3 font-medium text-text-primary mb-spacing-sm">{agent.name}</h2>
             <p className="text-body-md text-text-secondary">{agent.description}</p>
           </div>
 
@@ -798,7 +930,7 @@ const AgentMarketplaceCompactCard: FC<{
       </div>
 
       {/* Agent Name */}
-      <h4 className="text-body-md font-semibold text-text-primary mb-spacing-xs">{agent.name}</h4>
+      <h4 className="text-body-md font-medium text-text-primary mb-spacing-xs">{agent.name}</h4>
 
       {/* Description */}
       <p className="text-body-sm text-text-secondary line-clamp-2 mb-spacing-md">
@@ -830,11 +962,11 @@ const AgentMarketplaceCompactCard: FC<{
 };
 
 const AgentMarketplacePanel: FC<{
-  onBack: () => void;
+  onBack?: () => void;
   embedded?: boolean;
   showHeader?: boolean;
   headerVariant?: 'full' | 'compact';
-}> = ({ onBack, embedded = false, showHeader = true, headerVariant = 'compact' }) => {
+}> = ({ embedded = false, showHeader = true, headerVariant = 'compact' }) => {
   const getMarketplaceAgents = useGetMarketplaceAgents();
   const marketplaceAgentsData = useMarketplaceAgentsStore((state) => state.records);
   const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
@@ -988,31 +1120,20 @@ const AgentMarketplacePanel: FC<{
       }`}
     >
       {showHeader && headerVariant === 'full' && (
-        <div className="border-b-2 border-[var(--color-brand-teal)] bg-bg-default pl-0 pr-spacing-md pb-spacing-md pt-spacing-md">
-          <div className="flex items-center gap-spacing-md">
-            <button
-              type="button"
-              data-ignore-sidebar-close
-              onClick={(e) => {
-                e.stopPropagation();
-                onBack();
-              }}
-              aria-label="Back"
-              className="flex h-size-40 w-size-40 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
-            >
-              <IoArrowBackOutline className="h-size-20 w-size-20" aria-hidden />
-            </button>
-            <h1 className="heading-section">Marketplace</h1>
-          </div>
+        <div className="bg-bg-default pl-0 pr-spacing-md pb-0 pt-spacing-md">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">Marketplace</h1>
+            <p className="text-sm leading-5 text-text-secondary">Explore agents, tools, and integrations</p>
+          </header>
         </div>
       )}
 
       {showHeader && headerVariant === 'compact' && (
-        <div className="border-b border-border-muted bg-bg-default py-spacing-md">
-          <div className="flex flex-col">
-            <h1 className="text-body-xl font-semibold text-text-primary">Marketplace</h1>
-            <h2 className="text-body-sm text-text-secondary">Define next move</h2>
-          </div>
+        <div className="bg-bg-default py-spacing-md pl-0 pr-spacing-md">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">Marketplace</h1>
+            <p className="text-sm leading-5 text-text-secondary">Define next move</p>
+          </header>
         </div>
       )}
 
