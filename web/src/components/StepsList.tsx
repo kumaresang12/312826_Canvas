@@ -16,6 +16,7 @@ import type { StrategyFlowDocument, StrategyFlowStep } from '../utils/journeyFlo
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import AgentMarketplaceGrid from './AgentMarketplaceGrid';
+import { FiCheck } from 'react-icons/fi';
 import StepAgent from './StepAgent';
 import StepExecutionHistory from './StepExecutionHistory';
 import StepOverview, {
@@ -25,6 +26,7 @@ import StepOverview, {
 } from './StepOverview';
 import StepTabs, { type StepTabId } from './StepTabs';
 import StepUsers from './StepUsers';
+import AssignMembers from './AssignMembers';
 
 interface StepsListProps {
   selectedStepId?: string | null;
@@ -46,7 +48,7 @@ const StepsList: FC<StepsListProps> = ({
   collapsed = false,
   chatSessionId,
 }: StepsListProps) => {
-  const { openStepConfig: _openStepConfig, activeStepId, setContentProps } = useRightPanel();
+  const { openStepConfig: _openStepConfig, activeStepId, setContentProps, contentProps } = useRightPanel();
   const { document: storeDocument, updateDocument, getDocumentOrEmpty } = useStrategyFlowStore();
   const { hasCreatedProject } = useProjects();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
@@ -66,6 +68,21 @@ const StepsList: FC<StepsListProps> = ({
   }, [storeDocument, resolvedActiveStepId]);
 
   const [activeTab, setActiveTab] = useState<StepTabId>('overview');
+
+  // Auto-select tab when initialTab is passed via contentProps (e.g. from step menu "Assign Members")
+  useEffect(() => {
+    const tab = contentProps?.initialTab;
+    if (
+      tab === "assign-members" ||
+      tab === "overview" ||
+      tab === "agent" ||
+      tab === "users" ||
+      tab === "history"
+    ) {
+      setActiveTab(tab);
+    }
+  }, [contentProps?.initialTab]);
+
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
   );
@@ -132,6 +149,7 @@ const StepsList: FC<StepsListProps> = ({
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [scrollIndicatorTop, setScrollIndicatorTop] = useState(0);
   const INDICATOR_HEIGHT = 77;
+  const assignSaveRef = useRef<(() => Promise<void>) | null>(null);
 
   const calculateScrollIndicator = useCallback(() => {
     const container = scrollContainerRef.current;
@@ -201,6 +219,26 @@ const StepsList: FC<StepsListProps> = ({
             onUpdateUsers={(u) => handleStepUsersUpdate(u)}
           />
         );
+          case 'assign-members':
+            return (
+              <AssignMembers
+                onMembersChange={(m) => handleStepUsersUpdate(m as StrategyFlowStep['users'])}
+                onRegisterSave={(fn) => {
+                  assignSaveRef.current = fn;
+                  // eslint-disable-next-line no-console
+                  console.debug('[StepsList] assign-members save handler registered');
+                }}
+                taskMeta={
+                  contentProps?.taskMeta ?? {
+                    project_id: storeDocument?.projectId ?? '',
+                    chat_id: chatSessionId ?? '',
+                    journey_id: journeyId ?? '',
+                    step_id: step?.id ?? '',
+                    step_name: overviewFormData.stepName ?? (step ? getStepDisplayTitle(step) : ''),
+                  }
+                }
+              />
+            );
       case 'history':
         return <StepExecutionHistory />;
       default:
@@ -267,14 +305,36 @@ const StepsList: FC<StepsListProps> = ({
     if (journeyId && nextDoc) {
       setIsSaving(true);
       try {
-        await updateJourneyDraft(
+        const draftPromise = updateJourneyDraft(
           journeyId,
           nextDoc as Record<string, unknown>,
           undefined,
           draftStreamHandlers ?? undefined
         );
+
+        // Run assign-members POST in parallel with the draft save — no need to wait for draft first
+        const assignPromise =
+          activeTab === 'assign-members' && assignSaveRef.current
+            ? assignSaveRef.current().catch((err) => {
+                // eslint-disable-next-line no-console
+                console.error('[StepsList] assign-members save failed', err);
+              })
+            : Promise.resolve();
+
+        await Promise.all([draftPromise, assignPromise]);
       } catch (err) {
         console.warn('[StepsList] Failed to save journey draft:', err);
+      } finally {
+        setIsSaving(false);
+      }
+    } else if (activeTab === 'assign-members' && assignSaveRef.current) {
+      // No journey draft to save but still fire assign-members POST
+      setIsSaving(true);
+      try {
+        await assignSaveRef.current();
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.error('[StepsList] assign-members save failed', err);
       } finally {
         setIsSaving(false);
       }
@@ -291,6 +351,7 @@ const StepsList: FC<StepsListProps> = ({
     journeyId,
     draftStreamHandlers,
     chatSessionId,
+    activeTab,
     updateDocument,
     updateJourneyDraft,
     setContentProps,
@@ -369,9 +430,14 @@ const StepsList: FC<StepsListProps> = ({
               type="button"
               onClick={() => void handleSave()}
               disabled={isSaving}
-              className="w-[60px] h-[32px] rounded-[4px] bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px] disabled:opacity-70 disabled:cursor-not-allowed"
+              aria-label="Save"
+              className="w-9 h-9 rounded-full bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px] disabled:opacity-70 disabled:cursor-not-allowed"
             >
-              {isSaving ? 'Saving...' : 'Save'}
+              {isSaving ? (
+                <img src="/src/icons/loader.svg" alt="Loading" className="h-4 w-4" />
+              ) : (
+                <FiCheck className="h-4 w-4" />
+              )}
             </button>
           )}
 
@@ -381,7 +447,7 @@ const StepsList: FC<StepsListProps> = ({
               setContentProps?.(undefined);
             }}
             aria-label="Close step list"
-            className="flex items-center justify-center w-8 h-8 rounded-sm border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
+            className="flex items-center justify-center w-8 h-8 rounded-full border border-[var(--color-border-default)] p-0 transition-colors text-text-secondary hover:bg-bg-hover-light"
           >
             <img src={xIcon} alt="Close" width={18} height={18} aria-hidden="true" />
           </button>

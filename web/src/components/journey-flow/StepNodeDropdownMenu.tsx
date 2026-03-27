@@ -2,10 +2,11 @@ import React, { useCallback, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 
 const MENU_ITEMS = [
-  { id: 'open', label: 'Open' },
-  { id: 'add-sub-step', label: 'Add Sub-Step' },
-  { id: 'run', label: 'Run' },
-  { id: 'delete', label: 'Delete' },
+  { id: "open", label: "Open" },
+  { id: "add-sub-step", label: "Add Sub-Step" },
+  { id: "assign-members", label: "Assign Members" },
+  { id: "run", label: "Run" },
+  { id: "delete", label: "Delete" },
 ] as const;
 
 export type StepNodeMenuActionId = (typeof MENU_ITEMS)[number]['id'];
