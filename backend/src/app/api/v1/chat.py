@@ -3,12 +3,13 @@
 import logging
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Body, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
+    ChatSessionRequest,
     ChatSessionResponse,
     ChatSessionTitleUpdateRequest,
     ChatSessionUpdateRequest,
@@ -50,12 +51,13 @@ def _require_tenant_and_user(
     status_code=status.HTTP_201_CREATED,
 )
 async def create_chat_session_handler(
+    payload: ChatSessionRequest | None = Body(default=None),
     credentials: HTTPAuthorizationCredentials = Depends(security),
 ):
     """Create a new chat session for a user.
 
-    Creates a new chat session for the authenticated user with project_id initially set to NULL.
-    No payload required.
+    Creates a new chat session for the authenticated user.
+    Accepts an optional payload with project_id; when omitted or null, project_id remains NULL.
     """
     try:
         # Extract and validate access token
@@ -67,6 +69,7 @@ async def create_chat_session_handler(
             user_id=user_id,
             status="Active",
             memory_id=None,
+            project_id=str(payload.project_id) if payload and payload.project_id else None,
         )
 
         emit_audit_event(
@@ -76,7 +79,11 @@ async def create_chat_session_handler(
             tenant_id=tenant_id,
             user_id=user_id,
             project_id=row.get("project_id"),
-            event_data={"session_context": "created"},
+            event_data={
+                "session_context": "project_linked_on_create"
+                if row.get("project_id")
+                else "created"
+            },
         )
 
         # Return the created record as JSON (new sessions have no journey links)

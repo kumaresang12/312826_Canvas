@@ -592,7 +592,7 @@ def create_chat_session(
     user_id: str,
     status: str = "Active",
     memory_id: str | None = None,
-    project_id: str | None = None,
+    project_id: str | UUID | None = None,
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
@@ -605,6 +605,14 @@ def create_chat_session(
     
     try:
         with Session(engine) as session:
+            resolved_project_id: UUID | None
+            if project_id is None:
+                resolved_project_id = None
+            elif isinstance(project_id, UUID):
+                resolved_project_id = project_id
+            else:
+                resolved_project_id = UUID(project_id)
+
             # Create new chat session
             chat_session = ChatSession(
                 tenant_id=tenant_id,
@@ -612,7 +620,7 @@ def create_chat_session(
                 title="",
                 status=status,
                 memory_id=UUID(memory_id) if memory_id else None,
-                project_id=UUID(project_id) if project_id else None,
+                project_id=resolved_project_id,
                 created_at=datetime.now(timezone.utc),
                 last_activity_at=datetime.now(timezone.utc),
             )
