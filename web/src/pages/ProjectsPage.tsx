@@ -1,5 +1,5 @@
 import { Toast } from '@reinvention-ai/canvas-core';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import type { ListProjectItemWithMetadata } from '../api/session-api';
@@ -11,6 +11,8 @@ import {
   useSetFavorite,
 } from '../api/session-api';
 import TransparentSection from '../components/TransparentSection';
+import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
+import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
@@ -88,7 +90,6 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isCreatingProjectSession, setIsCreatingProjectSession] = useState(false);
-  const [isDeletingProjectId, setIsDeletingProjectId] = useState<string | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
@@ -240,30 +241,38 @@ export default function ProjectsPage() {
     }
   };
 
-  const handleDeleteProject = async (projectId: string) => {
-    if (isDeletingProjectId) return;
+  const performProjectDelete = useCallback(
+    async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
+      try {
+        await deleteProject(projectId);
+        syncDeletionSuccess({ entityType: 'project', entityId: projectId });
+        setProjects((prev) => prev.filter((p) => p.id !== projectId));
+        setFavoriteToast({
+          title: `Project: ${projectName?.trim() || 'Untitled'} deleted successfully.`,
+          variant: 'success',
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to delete project';
+        setFavoriteToast({
+          title: message,
+          variant: 'error',
+        });
+        throw err;
+      } finally {
+        setOpenDropdownId(null);
+      }
+    },
+    [deleteProject]
+  );
 
-    const targetProject = projects.find((p) => p.id === projectId);
-    setIsDeletingProjectId(projectId);
-    try {
-      await deleteProject(projectId);
-      syncDeletionSuccess({ entityType: 'project', entityId: projectId });
-      setProjects((prev) => prev.filter((p) => p.id !== projectId));
-      setFavoriteToast({
-        title: `Project: ${targetProject?.title?.trim() || 'Untitled'} deleted successfully.`,
-        variant: 'success',
-      });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Failed to delete project';
-      setFavoriteToast({
-        title: message,
-        variant: 'error',
-      });
-    } finally {
-      setIsDeletingProjectId(null);
-      setOpenDropdownId(null);
-    }
-  };
+  const {
+    deleteTarget: projectDeleteTarget,
+    isDeleteDialogOpen: isProjectDeleteDialogOpen,
+    isDeleting: isDeletingProject,
+    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    closeDeleteConfirmation: closeProjectDeleteConfirmation,
+    confirmDelete: confirmProjectDelete,
+  } = useProjectDeleteConfirmation(performProjectDelete);
 
   return (
     <>
@@ -456,11 +465,19 @@ export default function ProjectsPage() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
-                                void handleDeleteProject(project.id);
+                                setOpenDropdownId(null);
+                                requestProjectDeleteConfirmation({
+                                  projectId: project.id,
+                                  projectName: project.title,
+                                });
                               }}
-                              disabled={isDeletingProjectId === project.id}
+                              disabled={
+                                isDeletingProject && projectDeleteTarget?.projectId === project.id
+                              }
                             >
-                              {isDeletingProjectId === project.id ? 'Deleting...' : 'Delete'}
+                              {isDeletingProject && projectDeleteTarget?.projectId === project.id
+                                ? 'Deleting...'
+                                : 'Delete'}
                             </button>
                           </div>
                         </div>
@@ -544,6 +561,16 @@ export default function ProjectsPage() {
           onClose={() => setFavoriteToast(null)}
         />
       )}
+
+      <ProjectDeleteConfirmationDialog
+        isOpen={isProjectDeleteDialogOpen}
+        projectName={projectDeleteTarget?.projectName}
+        isDeleting={isDeletingProject}
+        onCancel={closeProjectDeleteConfirmation}
+        onConfirm={() => {
+          void confirmProjectDelete();
+        }}
+      />
     </>
   );
 }

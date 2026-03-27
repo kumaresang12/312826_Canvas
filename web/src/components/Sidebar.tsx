@@ -15,11 +15,13 @@ import {
 } from '../api/session-api';
 import { useAuth } from '../auth/hooks/useAuth';
 import { useProjects } from '../contexts/ProjectsContext';
+import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import chatIcon from '../icons/chat.svg';
 import folderCheckIcon from '../icons/folder-check.svg';
 import folderPlusIcon from '../icons/folder-plus.svg';
 import startNewChatIcon from '../icons/StartNewChat.svg';
 import { ROUTE_PATHS } from '../router/routes';
+import ProjectDeleteConfirmationDialog from './ProjectDeleteConfirmationDialog';
 import { useTabContentStore } from '../stores/useTabContentStore';
 import { useConversationTitleByChatStore } from '../stores/conversationTitleByChatStore';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
@@ -189,6 +191,47 @@ const Sidebar: React.FC<SidebarProps> = ({
     },
     []
   );
+
+  const performProjectDelete = useCallback(
+    async ({ projectId }: { projectId: string }) => {
+      try {
+        await deleteProject(projectId);
+        syncDeletionSuccess({
+          entityType: 'project',
+          entityId: projectId,
+          onProjectRemoved: removeProject,
+        });
+        setRecentChats((prev) => prev.filter((chat) => chat.project_id !== projectId));
+        refreshProjects();
+        showToast({
+          title: 'Project deleted successfully',
+          variant: 'success',
+        });
+      } catch (err) {
+        console.error('Failed to delete project', err);
+        const detail =
+          err instanceof Error && err.message.trim() !== ''
+            ? err.message
+            : 'Something went wrong. Please try again.';
+        showToast({
+          title: 'Couldn’t delete project',
+          message: detail,
+          variant: 'error',
+        });
+        throw err;
+      }
+    },
+    [deleteProject, refreshProjects, removeProject, showToast]
+  );
+
+  const {
+    deleteTarget: projectDeleteTarget,
+    isDeleteDialogOpen: isProjectDeleteDialogOpen,
+    isDeleting: isDeletingProject,
+    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    closeDeleteConfirmation: closeProjectDeleteConfirmation,
+    confirmDelete: confirmProjectDelete,
+  } = useProjectDeleteConfirmation(performProjectDelete);
 
   const finalizeProjectRename = useCallback(async () => {
     const current = projectRenameRef.current;
@@ -723,37 +766,6 @@ const Sidebar: React.FC<SidebarProps> = ({
   const toggleProjectExpanded = (projectId: string) => {
     setExpandedProjectIds((prev) => ({ ...prev, [projectId]: !prev[projectId] }));
   };
-
-  const handleDeleteProject = useCallback(
-    async (projectId: string) => {
-      try {
-        await deleteProject(projectId);
-        syncDeletionSuccess({
-          entityType: 'project',
-          entityId: projectId,
-          onProjectRemoved: removeProject,
-        });
-        setRecentChats((prev) => prev.filter((chat) => chat.project_id !== projectId));
-        refreshProjects();
-        showToast({
-          title: 'Project deleted successfully',
-          variant: 'success',
-        });
-      } catch (err) {
-        console.error('Failed to delete project', err);
-        const detail =
-          err instanceof Error && err.message.trim() !== ''
-            ? err.message
-            : 'Something went wrong. Please try again.';
-        showToast({
-          title: 'Couldn’t delete project',
-          message: detail,
-          variant: 'error',
-        });
-      }
-    },
-    [deleteProject, removeProject, refreshProjects, showToast]
-  );
 
   const openSidebarContextMenuFromButton = (
     e: React.MouseEvent<HTMLButtonElement>,
@@ -1497,9 +1509,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                     return;
                   }
                   if (label === 'Delete' && sidebarContextMenu.kind === 'project') {
-                    const id = sidebarContextMenu.projectId;
+                    const { projectId, projectName } = sidebarContextMenu;
                     setSidebarContextMenu(null);
-                    void handleDeleteProject(id);
+                    requestProjectDeleteConfirmation({ projectId, projectName });
                     return;
                   }
                   setSidebarContextMenu(null);
@@ -1543,6 +1555,16 @@ const Sidebar: React.FC<SidebarProps> = ({
           onClose={() => setSidebarToast(null)}
         />
       )}
+
+      <ProjectDeleteConfirmationDialog
+        isOpen={isProjectDeleteDialogOpen}
+        projectName={projectDeleteTarget?.projectName}
+        isDeleting={isDeletingProject}
+        onCancel={closeProjectDeleteConfirmation}
+        onConfirm={() => {
+          void confirmProjectDelete();
+        }}
+      />
     </div>
   );
 };

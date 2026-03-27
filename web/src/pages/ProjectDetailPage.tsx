@@ -26,8 +26,10 @@ import {
   useSetFavorite,
   useUpdateProject,
 } from '../api/session-api';
+import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
+import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import ChevronDownIcon from '../icons/chevron-down.svg';
@@ -508,7 +510,6 @@ export default function ProjectDetailPage() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [isDeleting, setIsDeleting] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const contextTilesRef = useRef<HTMLDivElement>(null);
 
@@ -865,31 +866,39 @@ export default function ProjectDetailPage() {
     }
   }, [projectId, project, isProjectFavorite, setFavorite]);
 
-  const handleDeleteProject = useCallback(async () => {
-    if (!projectId || isDeleting) return;
-    setIsDeleting(true);
-    try {
-      await deleteProject(projectId);
-      syncDeletionSuccess({ entityType: 'project', entityId: projectId });
-      setFavoriteToast({
-        title: 'Project deleted successfully.',
-        variant: 'success',
-      });
-      navigate(`${ROUTE_PATHS.HOME}/projects`);
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message.trim() !== ''
-          ? err.message
-          : 'Failed to delete project';
-      setFavoriteToast({
-        title: message,
-        variant: 'error',
-      });
-    } finally {
-      setIsDeleting(false);
-      closeMenu();
-    }
-  }, [projectId, isDeleting, deleteProject, navigate, closeMenu]);
+  const performProjectDelete = useCallback(
+    async ({ projectId: targetProjectId }: { projectId: string }) => {
+      try {
+        await deleteProject(targetProjectId);
+        syncDeletionSuccess({ entityType: 'project', entityId: targetProjectId });
+        setFavoriteToast({
+          title: 'Project deleted successfully.',
+          variant: 'success',
+        });
+        navigate(`${ROUTE_PATHS.HOME}/projects`);
+      } catch (err) {
+        const message =
+          err instanceof Error && err.message.trim() !== ''
+            ? err.message
+            : 'Failed to delete project';
+        setFavoriteToast({
+          title: message,
+          variant: 'error',
+        });
+        throw err;
+      }
+    },
+    [deleteProject, navigate]
+  );
+
+  const {
+    deleteTarget: projectDeleteTarget,
+    isDeleteDialogOpen: isProjectDeleteDialogOpen,
+    isDeleting: isDeletingProject,
+    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    closeDeleteConfirmation: closeProjectDeleteConfirmation,
+    confirmDelete: confirmProjectDelete,
+  } = useProjectDeleteConfirmation(performProjectDelete);
 
   if (!projectId) {
     navigate(`${ROUTE_PATHS.HOME}/projects`);
@@ -1024,11 +1033,14 @@ export default function ProjectDetailPage() {
                     className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
                     onClick={(e) => {
                       e.stopPropagation();
-                      void handleDeleteProject();
+                      closeMenu();
+                      requestProjectDeleteConfirmation({
+                        projectId,
+                        projectName: project.title,
+                      });
                     }}
-                    disabled={isDeleting}
                   >
-                    {isDeleting ? 'Deleting...' : 'Delete'}
+                    Delete
                   </button>
                 </div>
               </>,
@@ -1627,6 +1639,16 @@ export default function ProjectDetailPage() {
           onClose={() => setFavoriteToast(null)}
         />
       )}
+
+      <ProjectDeleteConfirmationDialog
+        isOpen={isProjectDeleteDialogOpen}
+        projectName={projectDeleteTarget?.projectName}
+        isDeleting={isDeletingProject}
+        onCancel={closeProjectDeleteConfirmation}
+        onConfirm={() => {
+          void confirmProjectDelete();
+        }}
+      />
     </>
   );
 }
