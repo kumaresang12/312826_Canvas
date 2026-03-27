@@ -188,7 +188,7 @@ export async function runResumeSession(
     if (controller.signal.aborted) return;
 
     const rawMsgs = historyResponse.messages ?? [];
-    const chatMessages = rawMsgs
+    const flatMessages = rawMsgs
       .filter(
         (msg) =>
           !isProjectInitHiddenOnlyMessage(msg) &&
@@ -196,7 +196,7 @@ export async function runResumeSession(
           msg.type !== 'system_generated'
       )
       .flatMap(historyApiMessageToChatMessages);
-    const messages: SessionData['messages'] = mergeHistoryChainOfThought(rawMsgs, chatMessages);
+    const messages: SessionData['messages'] = mergeHistoryChainOfThought(rawMsgs, flatMessages);
 
     // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
     const resolvedJourneyId = journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;

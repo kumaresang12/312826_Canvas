@@ -1120,8 +1120,8 @@ export interface ChatSessionHistoryMessage {
   'mcp-ui'?: string;
   mcp_ui?: string;
   /**
-   * Reasoning / thinking thread stored by backend for system_generated messages.
-   * Mirrors the reasoning_content_subject + reasoning_content event pairs from streaming.
+   * Reasoning / thinking thread stored for system_generated messages.
+   * Each entry maps to a reasoning_content_subject + reasoning_content pair from the stream.
    */
   chain_of_thought?: Array<{ subject: string; content: string }>;
 }
