@@ -41,7 +41,6 @@ class User(SQLModel, table=True):
     email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
     display_name: Optional[str] = Field(default=None)
 
-
 # --------------------
 # Project Core
 # --------------------
@@ -132,6 +131,26 @@ class ProjectTeamMember(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+
+
+class APPUser(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "app_user"
+
+    user_id: str = Field(primary_key=True, max_length=255)
+    tenant_id: str = Field(primary_key=True, foreign_key="tenant.tenant_id", max_length=255)
+    name: Optional[str] = Field(default=None, max_length=255)
+    email: Optional[str] = Field(default=None, max_length=255)
+    preferred_username: Optional[str] = Field(default=None, max_length=255)
+    given_name: Optional[str] = Field(default=None, max_length=255)
+    family_name: Optional[str] = Field(default=None, max_length=255)
+    roles: List[str] = Field(default_factory=list, sa_column=Column(JSONB))
+    email_verified: bool = Field(default=False)
+    region: Optional[str] = Field(default=None, max_length=50)
+    display_name: Optional[str] = Field(default=None, max_length=255)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
 
 class ProjectContext(SQLModel, table=True):
@@ -715,6 +734,52 @@ class Visualization(SQLModel, table=True):
     )
 
     message: Optional["ConversationHistory"] = Relationship(back_populates="visualizations")
+
+# --------------------
+# Audit
+# --------------------
+
+class AuditEvent(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "audit_events"
+
+    __table_args__ = (
+        Index("idx_audit_events_tenant_time", "tenant_id", "occurred_at"),
+        Index("idx_audit_events_resource", "resource_type", "resource_id", "occurred_at"),
+        Index("idx_audit_events_event_type", "event_type", "occurred_at"),
+        Index("idx_audit_events_project", "tenant_id", "project_id", "occurred_at"),
+        Index("idx_audit_events_journey", "tenant_id", "journey_id", "occurred_at"),
+        Index("idx_audit_events_step", "tenant_id", "step_id", "occurred_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    event_type: str = Field(max_length=100, nullable=False)
+    event_version: str = Field(default="1.0", max_length=10, nullable=False)
+    tenant_id: str = Field(nullable=False, max_length=255)
+    user_id: Optional[str] = Field(default=None, max_length=255)
+    resource_type: str = Field(max_length=50, nullable=False)
+    resource_id: str = Field(max_length=255, nullable=False)
+
+    project_id: Optional[uuid.UUID] = Field(default=None)
+    journey_id: Optional[uuid.UUID] = Field(default=None)
+    step_id: Optional[uuid.UUID] = Field(default=None)
+
+    event_data: dict = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    )
+    occurred_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+    recorded_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    classification: str = Field(default="RESTRICTED", max_length=50, nullable=False)
+    trace_id: Optional[str] = Field(default=None, max_length=64)
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 
 # --------------------

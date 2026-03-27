@@ -1498,3 +1498,178 @@ def append_or_create_draft(
     except Exception as e:
         logger.error("Failed to append/create draft for journey %s: %s", journey_id, e, exc_info=True)
         raise
+
+
+def format_flow_changes_plain_english(existing_flow: dict | None, incoming_flow: dict | None) -> list[str]:
+    """Generate a plain-English list of changes between existing and incoming flows.
+
+    Rules:
+    - Match steps by `id` when present, otherwise by numeric `stepIndex`/`order`.
+    - Classify operations into: Add, Delete, Edit, Reorder.
+
+    Returns a list of strings like:
+    - Add step {Step Name} at {Step Number} position with description as {Step Description}
+    - Delete step {Step Name} at {Step Number}
+    - Edit step {Step Name} at {Step Number}: changed description from "..." to "..."
+    - Reorder step {Step Name} from {OldPos} to {NewPos}
+    """
+    try:
+        existing_steps = list((existing_flow or {}).get("steps") or [])
+    except Exception:
+        existing_steps = []
+    try:
+        incoming_steps = list((incoming_flow or {}).get("steps") or [])
+    except Exception:
+        incoming_steps = []
+
+    def step_name(s: dict | None) -> str:
+        if not isinstance(s, dict):
+            return ""
+        return str(s.get("stepName") or s.get("title") or s.get("Step Name") or "").strip()
+
+    def step_desc(s: dict | None) -> str:
+        if not isinstance(s, dict):
+            return ""
+        return str(s.get("stepDescription") or s.get("description") or "").strip()
+
+    def step_pos(s: dict | None) -> str:
+        if not isinstance(s, dict):
+            return ""
+        pos = s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order")
+        return str(pos) if pos is not None else "?"
+
+    # Index existing and incoming by id where available
+    existing_by_id: dict[str, dict] = {}
+    incoming_by_id: dict[str, dict] = {}
+    existing_by_index: dict[int, dict] = {}
+    incoming_by_index: dict[int, dict] = {}
+
+    for s in existing_steps:
+        if not isinstance(s, dict):
+            continue
+        sid = s.get("id")
+        if sid:
+            existing_by_id[str(sid)] = s
+        try:
+            idx = int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+            existing_by_index[idx] = s
+        except Exception:
+            pass
+
+    for s in incoming_steps:
+        if not isinstance(s, dict):
+            continue
+        sid = s.get("id")
+        if sid:
+            incoming_by_id[str(sid)] = s
+        try:
+            idx = int(s.get("stepIndex") if s.get("stepIndex") is not None else s.get("order"))
+            incoming_by_index[idx] = s
+        except Exception:
+            pass
+
+    changes: list[str] = []
+
+    matched_existing_keys: set[str] = set()
+    matched_incoming_keys: set[str] = set()
+
+    # 1) Match by id
+    for sid, ins in incoming_by_id.items():
+        ex = existing_by_id.get(sid)
+        if ex:
+            matched_existing_keys.add(sid)
+            matched_incoming_keys.add(sid)
+            # check edits
+            edits: list[str] = []
+            name_ex = step_name(ex)
+            name_in = step_name(ins)
+            if name_ex != name_in:
+                edits.append(f"changed name from \"{name_ex}\" to \"{name_in}\"")
+
+            desc_ex = step_desc(ex)
+            desc_in = step_desc(ins)
+            if desc_ex != desc_in:
+                edits.append(f"changed description from \"{desc_ex}\" to \"{desc_in}\"")
+
+            # position/reorder
+            try:
+                pos_ex = int(ex.get("stepIndex") if ex.get("stepIndex") is not None else ex.get("order"))
+            except Exception:
+                pos_ex = None
+            try:
+                pos_in = int(ins.get("stepIndex") if ins.get("stepIndex") is not None else ins.get("order"))
+            except Exception:
+                pos_in = None
+            if pos_ex is not None and pos_in is not None and pos_ex != pos_in:
+                changes.append(f"Reorder step {name_in or sid} from {pos_ex} to {pos_in}")
+
+            if edits:
+                pos = step_pos(ins) or step_pos(ex)
+                changes.append(f"Edit step {name_in or sid} at {pos}: {', '.join(edits)}")
+
+    # 2) Match by numeric index for those without ids
+    # Look for incoming entries that match existing_by_index
+    for idx, ins in incoming_by_index.items():
+        # if incoming step has id already handled above, skip
+        sid = ins.get("id")
+        if sid and str(sid) in matched_incoming_keys:
+            continue
+        ex = existing_by_index.get(idx)
+        if ex:
+            # ensure not already matched by id
+            ex_id = ex.get("id")
+            if ex_id and str(ex_id) in matched_existing_keys:
+                continue
+            # compare by definition
+            name_ex = step_name(ex)
+            name_in = step_name(ins)
+            desc_ex = step_desc(ex)
+            desc_in = step_desc(ins)
+            edits: list[str] = []
+            if name_ex != name_in:
+                edits.append(f"changed name from \"{name_ex}\" to \"{name_in}\"")
+            if desc_ex != desc_in:
+                edits.append(f"changed description from \"{desc_ex}\" to \"{desc_in}\"")
+            if edits:
+                changes.append(f"Edit step {name_in or idx} at {idx}: {', '.join(edits)}")
+            # mark matched
+            if ex.get("id"):
+                matched_existing_keys.add(str(ex.get("id")))
+            matched_incoming_keys.add(str(ins.get("id")) if ins.get("id") else f"idx:{idx}")
+
+    # 3) Detect Adds: incoming items not matched to existing
+    for ins in incoming_steps:
+        sid = ins.get("id")
+        key = str(sid) if sid else f"idx:{ins.get('stepIndex') or ins.get('order') or id(ins)}"
+        if key in matched_incoming_keys:
+            continue
+        name = step_name(ins) or key
+        pos = step_pos(ins)
+        desc = step_desc(ins)
+        if desc:
+            changes.append(f"Add step {name} at {pos} position with description as {desc}")
+        else:
+            changes.append(f"Add step {name} at {pos} position")
+
+    # 4) Detect Deletes: existing items not present in incoming
+    for ex in existing_steps:
+        sid = ex.get("id")
+        key = str(sid) if sid else f"idx:{ex.get('stepIndex') or ex.get('order') or id(ex)}"
+        # find a matching incoming by id or index
+        matched = False
+        if sid and str(sid) in incoming_by_id:
+            matched = True
+        else:
+            try:
+                idx = int(ex.get("stepIndex") if ex.get("stepIndex") is not None else ex.get("order"))
+                if idx in incoming_by_index:
+                    matched = True
+            except Exception:
+                pass
+        if matched:
+            continue
+        name = step_name(ex) or key
+        pos = step_pos(ex)
+        changes.append(f"Delete step {name} at {pos}")
+
+    return changes

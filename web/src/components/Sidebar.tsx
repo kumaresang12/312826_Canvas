@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   addtoFavoriteChat,
   useCreateChatSession,
+  useDeleteChatSession,
   useDeleteProject,
   useGetFavorites,
   useListChatSessions,
@@ -142,6 +143,11 @@ const Sidebar: React.FC<SidebarProps> = ({
     originalTitle: string;
     source: ChatRenameSource;
   } | null>(null);
+  const [chatDeleteTarget, setChatDeleteTarget] = useState<{
+    chatId: string;
+    chatTitle?: string | null;
+  } | null>(null);
+  const [isDeletingChat, setIsDeletingChat] = useState(false);
   const projectRenameRef = useRef(projectRename);
   const projectRenameInputRef = useRef<HTMLInputElement>(null);
   const projectRenameSaveLock = useRef(false);
@@ -168,6 +174,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const getFavorites = useGetFavorites();
   const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
   const favoritedChatSessionIds = useFavoritesStore((s) => s.favoritedChatSessionIds);
+  const deleteChatSession = useDeleteChatSession();
   const deleteProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
   const navigate = useNavigate();
@@ -232,6 +239,56 @@ const Sidebar: React.FC<SidebarProps> = ({
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
   } = useProjectDeleteConfirmation(performProjectDelete);
+
+  const requestChatDeleteConfirmation = useCallback(
+    (target: { chatId: string; chatTitle?: string | null }) => {
+      if (isDeletingChat) return;
+      setChatDeleteTarget(target);
+    },
+    [isDeletingChat]
+  );
+
+  const closeChatDeleteConfirmation = useCallback(() => {
+    if (isDeletingChat) return;
+    setChatDeleteTarget(null);
+  }, [isDeletingChat]);
+
+  const confirmChatDelete = useCallback(async () => {
+    if (!chatDeleteTarget || isDeletingChat) return;
+
+    setIsDeletingChat(true);
+    try {
+      await deleteChatSession(chatDeleteTarget.chatId);
+      syncDeletionSuccess({
+        entityType: 'chat_session',
+        entityId: chatDeleteTarget.chatId,
+      });
+      setRecentChats((prev) => prev.filter((chat) => chat.chat_id !== chatDeleteTarget.chatId));
+      setChatDeleteTarget(null);
+
+      if (pathname === `${ROUTE_PATHS.PLAYGROUND}/${chatDeleteTarget.chatId}`) {
+        navigate(ROUTE_PATHS.HOME, { replace: true });
+      }
+
+      showToast({
+        title: 'Chat deleted successfully',
+        variant: 'success',
+      });
+    } catch (err) {
+      console.error('Failed to delete chat', err);
+      const detail =
+        err instanceof Error && err.message.trim() !== ''
+          ? err.message
+          : 'Something went wrong. Please try again.';
+      showToast({
+        title: 'Couldn’t delete chat',
+        message: detail,
+        variant: 'error',
+      });
+    } finally {
+      setIsDeletingChat(false);
+    }
+  }, [chatDeleteTarget, deleteChatSession, isDeletingChat, navigate, pathname, showToast]);
 
   const finalizeProjectRename = useCallback(async () => {
     const current = projectRenameRef.current;
@@ -1514,6 +1571,12 @@ const Sidebar: React.FC<SidebarProps> = ({
                     requestProjectDeleteConfirmation({ projectId, projectName });
                     return;
                   }
+                  if (label === 'Delete' && sidebarContextMenu.kind === 'chat') {
+                    const { chatId, chatTitle } = sidebarContextMenu;
+                    setSidebarContextMenu(null);
+                    requestChatDeleteConfirmation({ chatId, chatTitle });
+                    return;
+                  }
                   setSidebarContextMenu(null);
                 }}
               >
@@ -1563,6 +1626,16 @@ const Sidebar: React.FC<SidebarProps> = ({
         onCancel={closeProjectDeleteConfirmation}
         onConfirm={() => {
           void confirmProjectDelete();
+        }}
+      />
+
+      <ProjectDeleteConfirmationDialog
+        isOpen={chatDeleteTarget != null}
+        projectName={chatDeleteTarget?.chatTitle}
+        isDeleting={isDeletingChat}
+        onCancel={closeChatDeleteConfirmation}
+        onConfirm={() => {
+          void confirmChatDelete();
         }}
       />
     </div>

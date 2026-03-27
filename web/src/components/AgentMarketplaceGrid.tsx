@@ -109,7 +109,6 @@ const toPerformanceStats = (value: unknown): PerformanceStat[] => {
       if (!item || typeof item !== "object") {
         return false;
       }
-
       const candidate = item as Partial<PerformanceStat>;
       return (
         typeof candidate.label === "string" &&
@@ -117,11 +116,17 @@ const toPerformanceStats = (value: unknown): PerformanceStat[] => {
       );
     })
     .map((item) => {
-      const anyItem = item as any;
-      const label = anyItem.label ?? anyItem.Label ?? anyItem.name ?? "";
-      const value =
-        anyItem.value ?? anyItem.Value ?? anyItem.val ?? anyItem.v ?? "";
-      return { label: String(label), value: String(value) } as PerformanceStat;
+      // Accept both camelCase and snake_case keys
+      const label = (item as Record<string, unknown>)["label"]
+        ?? (item as Record<string, unknown>)["Label"]
+        ?? (item as Record<string, unknown>)["name"]
+        ?? "";
+      const value = (item as Record<string, unknown>)["value"]
+        ?? (item as Record<string, unknown>)["Value"]
+        ?? (item as Record<string, unknown>)["val"]
+        ?? (item as Record<string, unknown>)["v"]
+        ?? "";
+      return { label: String(label), value: String(value) };
     })
     .filter(
       (s) =>
@@ -155,34 +160,36 @@ const titleCase = (value: string): string =>
     .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
     .join(" ");
 
-const normalizeCategory = (categoryField: any): string => {
+const normalizeCategory = (categoryField: unknown): string => {
   if (!categoryField) return "General";
 
   // array of objects [{ name, values: [...] }]
   if (Array.isArray(categoryField) && categoryField.length > 0) {
-    const first = categoryField[0];
+    const first = categoryField[0] as { name?: string; values?: unknown[] } | string | undefined;
     if (first && typeof first === "object") {
+      const obj = first as { name?: unknown; values?: unknown[] };
       if (
-        Array.isArray(first.values) &&
-        first.values.length > 0 &&
-        typeof first.values[0] === "string"
+        Array.isArray(obj.values) &&
+        obj.values.length > 0 &&
+        typeof obj.values[0] === "string"
       ) {
-        return titleCase(first.values[0]);
+        return titleCase(obj.values[0]);
       }
-      if (typeof first.name === "string") return titleCase(first.name);
+      if (typeof obj.name === "string") return titleCase(obj.name);
     }
 
     // array of strings
     const firstString = categoryField.find(
-      (c: any) => typeof c === "string" && c.trim().length > 0,
+      (c: unknown) => typeof c === "string" && c.trim().length > 0,
     );
     if (firstString) return titleCase(firstString);
   }
 
-  if (typeof categoryField === "object") {
+  if (typeof categoryField === "object" && categoryField !== null) {
     // object with name
-    if (typeof categoryField.name === "string")
-      return titleCase(categoryField.name);
+    const obj = categoryField as { name?: unknown };
+    if (typeof obj.name === "string")
+      return titleCase(obj.name);
   }
 
   if (typeof categoryField === "string" && categoryField.trim().length > 0) {
@@ -238,7 +245,7 @@ const toMarketplaceAgents = (
         description,
         category: normalizeCategory(
           agent.category ??
-            (agent as any).catalogPolicies?.metaData?.category ??
+            (agent as { catalogPolicies?: { metaData?: { category?: unknown } } }).catalogPolicies?.metaData?.category ??
             agent.tag ??
             "General",
         ),
@@ -248,7 +255,7 @@ const toMarketplaceAgents = (
         model: agent.model,
         type: agent.type,
         similarAgents: Array.isArray(agent.similarAgents)
-          ? agent.similarAgents.filter((serial) => Number.isInteger(serial))
+          ? agent.similarAgents.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
           : [],
         details: toMarketplaceDetails(agent),
       };
@@ -435,12 +442,8 @@ const MarketplaceConfigureTab: FC<{ details: MarketplaceAgentDetails }> = ({
             }`}
           >
             <div>
-              <p className="text-body-sm font-semibold text-text-primary">
-                {item.title}
-              </p>
-              <p className="text-helper text-text-secondary">
-                {item.description}
-              </p>
+              <p className="text-body-sm font-medium text-text-primary">{item.title}</p>
+              <p className="text-helper text-text-secondary">{item.description}</p>
             </div>
             <div className="flex flex-wrap gap-spacing-sm">
               {item.options.map((option, optionIndex) => (
@@ -491,7 +494,7 @@ const MarketplaceDetailsPanel: FC<{
           <div>
             <p
               id={MARKETPLACE_DETAILS_TITLE_ID}
-              className="text-body-md font-semibold text-text-primary"
+              className="text-body-md font-medium text-text-primary"
             >
               Agent Details
             </p>
@@ -507,9 +510,7 @@ const MarketplaceDetailsPanel: FC<{
         <div className="flex items-start gap-spacing-sm">
           <MarketplaceAgentIcon />
           <div className="min-w-0">
-            <p className="text-body-md font-semibold text-text-primary">
-              {agent.name}
-            </p>
+            <p className="text-body-md font-medium text-text-primary">{agent.name}</p>
             <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
               {agent.description}
             </p>
@@ -577,7 +578,7 @@ const MarketplaceDetailsPanel: FC<{
                       />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-body-sm font-semibold text-text-primary">
+                      <p className="text-body-sm font-medium text-text-primary">
                         {similarAgent.name}
                       </p>
                       <p className="mt-spacing-xs truncate text-helper text-text-secondary">
@@ -638,9 +639,7 @@ const AgentMarketplaceCard: FC<{
             />
           </div>
           <div className="min-w-0">
-            <p className="text-body-md font-semibold text-text-primary">
-              {agent.name}
-            </p>
+            <p className="text-body-md font-medium text-text-primary">{agent.name}</p>
             <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
               {agent.description}
             </p>
@@ -887,9 +886,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
         <div className="border-b border-border-muted bg-bg-elevated px-spacing-lg py-spacing-md">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-heading-lg font-semibold text-text-primary">
-                Marketplace
-              </h1>
+              <h1 className="text-heading-lg font-medium text-text-primary">Marketplace</h1>
               <p className="mt-spacing-xs text-body-sm text-text-secondary">
                 Discover, deploy, and manage intelligent AI agents
               </p>

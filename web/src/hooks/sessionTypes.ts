@@ -54,6 +54,10 @@ export interface ChatMessage {
   artifactType?: 'ppt';
   url?: string;
   fileName?: string;
+  /** For PPT artifact messages from history: MinIO bucket name for on-demand presigned URL */
+  minioBucketName?: string;
+  /** For PPT artifact messages from history: document path in bucket for on-demand presigned URL */
+  documentPath?: string;
   timestamp: Date;
   timeTakenSeconds?: number;
   isStreaming?: boolean; // Indicates if message is currently being streamed
@@ -69,6 +73,8 @@ export interface ChatMessage {
   hasMetadata?: boolean; // Indicates if message contains metadata forms
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
+  /** Accumulated reasoning/thinking thread from system_generated events during streaming */
+  reasoningThread?: Array<{ subject: string; content: string }>;
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';

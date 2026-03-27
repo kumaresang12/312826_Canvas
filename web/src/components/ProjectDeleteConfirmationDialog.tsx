@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect } from "react";
+import { createPortal } from "react-dom";
 
 interface ProjectDeleteConfirmationDialogProps {
   isOpen: boolean;
@@ -11,7 +11,6 @@ interface ProjectDeleteConfirmationDialogProps {
 
 export default function ProjectDeleteConfirmationDialog({
   isOpen,
-  projectName,
   isDeleting = false,
   onCancel,
   onConfirm,
@@ -20,18 +19,16 @@ export default function ProjectDeleteConfirmationDialog({
     if (!isOpen || isDeleting) return;
 
     const handleEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         onCancel();
       }
     };
 
-    window.addEventListener('keydown', handleEscape);
-    return () => window.removeEventListener('keydown', handleEscape);
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
   }, [isDeleting, isOpen, onCancel]);
 
-  if (!isOpen || typeof document === 'undefined') return null;
-
-  const trimmedName = projectName?.trim() || 'Untitled';
+  if (!isOpen || typeof document === "undefined") return null;
 
   return createPortal(
     <div className="fixed inset-0 z-[1200] flex items-center justify-center px-4 py-6 sm:px-6">
@@ -52,12 +49,21 @@ export default function ProjectDeleteConfirmationDialog({
           onClick={onCancel}
           disabled={isDeleting}
         >
-          <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">×</span>
+          <span className="text-[1.125rem] leading-none sm:text-[1.25rem]">
+            ×
+          </span>
         </button>
 
         <div className="flex flex-col items-center text-center">
           <div className="mt-6 flex size-[2.25rem] items-center justify-center rounded-full text-text-primary sm:mt-7 sm:size-[2.5rem]">
-            <svg viewBox="0 0 40 40" width="40" height="40" fill="none" aria-hidden="true" className="sm:h-[2.5rem] sm:w-[2.5rem]">
+            <svg
+              viewBox="0 0 40 40"
+              width="40"
+              height="40"
+              fill="none"
+              aria-hidden="true"
+              className="sm:h-[2.5rem] sm:w-[2.5rem]"
+            >
               <path
                 d="M16.6583 5.83334H23.3416L28.1666 10.6583V17.3417L23.3416 22.1667H16.6583L11.8333 17.3417V10.6583L16.6583 5.83334Z"
                 stroke="currentColor"
@@ -107,12 +113,12 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onConfirm}
               disabled={isDeleting}
             >
-              {isDeleting ? 'Deleting...' : 'Delete'}
+              {isDeleting ? "Deleting..." : "Delete"}
             </button>
           </div>
         </div>
       </div>
     </div>,
-    document.body
+    document.body,
   );
 }

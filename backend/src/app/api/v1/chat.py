@@ -28,6 +28,7 @@ from app.services.chat_service import (
     update_chat_session,
     create_chat_session,
 )
+from app.services.audit_service import emit_audit_event
 
 logger = logging.getLogger(__name__)
 
@@ -68,6 +69,16 @@ async def create_chat_session_handler(
             user_id=user_id,
             status="Active",
             memory_id=None,
+        )
+
+        emit_audit_event(
+            event_type="session.created",
+            resource_type="chat_session",
+            resource_id=str(row["chat_id"]),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=row.get("project_id"),
+            event_data={"session_context": "created"},
         )
 
         # Return the created record as JSON (new sessions have no journey links)
@@ -159,6 +170,29 @@ async def update_chat_session_handler(
             project_id=str(payload.project_id) if payload.project_id else None,
             memory_id=str(payload.memory_id) if payload.memory_id else None,
             status=payload.status,
+        )
+
+        changed_fields = [
+            field_name
+            for field_name, field_value in {
+                "project_id": payload.project_id,
+                "memory_id": payload.memory_id,
+                "status": payload.status,
+            }.items()
+            if field_value is not None
+        ]
+
+        emit_audit_event(
+            event_type="session.updated",
+            resource_type="chat_session",
+            resource_id=str(chat_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            project_id=row.get("project_id"),
+            event_data={
+                "session_context": "project_linked" if payload.project_id else "updated",
+                "changed_fields": changed_fields,
+            },
         )
 
         # Return the updated record as JSON
