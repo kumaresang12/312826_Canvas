@@ -670,6 +670,10 @@ class ConversationHistory(SQLModel, table=True):
         default=None,
         sa_column=Column(Text, nullable=True),
     )
+    chain_of_thought: list[dict] = Field(
+        sa_column=Column(JSONB, nullable=True),
+        default_factory=list,
+    )
     time_taken_ms: Optional[int] = Field(default=None)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),

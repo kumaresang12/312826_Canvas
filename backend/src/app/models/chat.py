@@ -79,6 +79,7 @@ class ConversationMessage(BaseModel):
     mcp_ui: str | None = Field(default=None, alias="mcp-ui")
     time_taken_ms: int | None = None
     created_at: datetime
+    chain_of_thought: list[dict[str, str]] | None = Field(default_factory=list)
 
 
 class ConversationHistoryResponse(BaseModel):
