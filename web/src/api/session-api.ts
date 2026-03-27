@@ -1106,6 +1106,11 @@ export function useGetAgentSelectionPolicies() {
 
 export interface CreateChatSessionResponse {
   chat_id: string;
+  project_id?: string | null;
+}
+
+export interface CreateChatSessionRequest {
+  project_id?: string;
 }
 
 /** Step execution status from GET /v1/chat-sessions (per-session). */
@@ -1143,7 +1148,7 @@ export interface ChatSessionResponse {
 export function useCreateChatSession() {
   const { user } = useAuth();
 
-  return async (): Promise<CreateChatSessionResponse> => {
+  return async (payload?: CreateChatSessionRequest): Promise<CreateChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error('User not authenticated');
@@ -1157,7 +1162,7 @@ export function useCreateChatSession() {
         Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({}),
+      body: JSON.stringify(payload ?? {}),
     });
 
     if (!response.ok) {
