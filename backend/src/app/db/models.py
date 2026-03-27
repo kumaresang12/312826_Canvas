@@ -92,7 +92,7 @@ class Project(SQLModel, table=True):
     project_start_date: Optional[datetime] = Field(default=None)
     project_end_date: Optional[datetime] = Field(default=None)
     em_project_id: str = Field(nullable=False, index=True)
-    ingestion_id: Optional[str] = Field(default=None, index=True)
+    ingestion_id: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     
     classification: Optional[str] = Field(default=None)
     current_version: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})

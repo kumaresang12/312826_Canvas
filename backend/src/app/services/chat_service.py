@@ -54,6 +54,55 @@ _VALID_JOURNEY_EXECUTION_STATUSES = {
 _VALID_STEP_EXECUTION_STATUSES = {"started", "completed", "failed"}
 
 
+def _is_first_message(chat_id: UUID, tenant_id: str) -> bool:
+    """Check if this is the first message in the chat session (empty conversation history)."""
+    try:
+        with Session(engine) as session:
+            statement = select(ConversationHistory).where(
+                ConversationHistory.chat_id == chat_id,
+                ConversationHistory.tenant_id == tenant_id,
+            ).limit(1)
+            result = session.exec(statement).first()
+            return result is None
+    except Exception as e:
+        logger.debug("Error checking if first message: %s", e)
+        return False
+
+
+def _log_project_context_message(
+    chat_id: UUID,
+    project_id: UUID,
+    tenant_id: str,
+    user_id: str,
+    project_context: dict,
+) -> str:
+    """Log project context as a special message type for first message interception."""
+    context_json_str = json.dumps(project_context)
+    return log_conversation_message(
+        chat_id=chat_id,
+        project_id=project_id,
+        tenant_id=tenant_id,
+        user_id=user_id,
+        message=context_json_str,
+        raw_message=context_json_str,
+        role="system",
+        message_type="project_context",
+    )
+
+
+def _format_message_with_project_context(
+    user_message: str,
+    project_context: dict,
+) -> str:
+    """Format user message with project context, separated by a special marker.
+    
+    The marker allows IH to distinguish between project context and user prompt.
+    """
+    context_json = json.dumps(project_context, indent=2)
+    separator = "\n<!-- PROJECT_CONTEXT_END --><!-- USER_PROMPT_START -->\n"
+    return f"<!-- PROJECT_CONTEXT -->\n{context_json}{separator}{user_message}"
+
+
 def _parse_sse_payload(sse_event: str) -> dict[str, Any] | None:
     """Parse a single SSE event string and return JSON payload when available."""
     if not isinstance(sse_event, str) or not sse_event.startswith("data: "):

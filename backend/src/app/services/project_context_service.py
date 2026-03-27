@@ -437,7 +437,11 @@ def create_batch_contexts_with_files(
 			)
 		
 		# Update project with ingestion_id
-		project.ingestion_id = ingestion_id
+		# Append to existing ingestion_id list
+		if not project.ingestion_id:
+			project.ingestion_id = []
+		if ingestion_id not in project.ingestion_id:
+			project.ingestion_id.append(ingestion_id)
 		existing_context_ids = list(project.context or [])
 		for context_id in created_context_ids:
 			if context_id not in existing_context_ids:
