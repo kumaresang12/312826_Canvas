@@ -722,8 +722,10 @@ export function useCreateProjectCreate() {
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
         try {
-          const errorData = await response.json();
-          errorMessage = errorData.detail || errorData.message || errorMessage;
+          const errorData = (await response.json()) as Record<string, unknown>;
+          const raw = errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : '';
+          errorMessage = fromApi || errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
         }
