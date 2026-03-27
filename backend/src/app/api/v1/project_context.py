@@ -10,7 +10,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.api.exceptions import NotFoundError, ValidationError
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
 from app.models.project_context import (
 	ProjectContextCreateRequest,
 	ProjectContextCreateResponse,
@@ -26,6 +26,7 @@ from app.services.project_context_service import (
 	create_batch_contexts_with_files,
 	update_project_context,
 )
+from app.services.audit_service import emit_audit_event
 
 logger = logging.getLogger(__name__)
 
@@ -156,7 +157,7 @@ async def create_batch_contexts(
 	files: [file1, file2, file3, file4, file5]
 	"""
 	try:
-		tenant_id, user_id = extract_tenant_and_user(credentials)
+		tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 		
 		# Parse project_id
 		try:
@@ -233,6 +234,20 @@ async def create_batch_contexts(
 			contexts_data=contexts_data,
 			files_by_context=files_by_context,
 			access_token=access_token,
+		)
+
+		emit_audit_event(
+			event_type="project.context.added",
+			resource_type="project",
+			resource_id=str(result_project_id),
+			tenant_id=tenant_id,
+			user_id=str(user_id),
+			project_id=result_project_id,
+			event_data={
+				"context_count": len(contexts_data),
+				"context_names": [str(ctx.get("name", "")).strip() for ctx in contexts_data if isinstance(ctx, dict)],
+				"message": f"{actor_name} added Context to Project",
+			},
 		)
 		
 		return BatchContextCreateResponse(
