@@ -2,7 +2,6 @@ import { Dropdown, IconButton, Input, type DropdownOption } from '@reinvention-a
 import { useEffect, useMemo, useState, type ChangeEvent, type FC, type KeyboardEvent } from 'react';
 import {
   IoArrowBack,
-  IoArrowBackOutline,
   IoArrowDown,
   IoArrowForward,
   IoArrowUp,
@@ -132,12 +131,22 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
         ? agent.tag.filter((tag) => typeof tag === 'string' && tag.trim().length > 0)
         : [];
 
+      // Extract category - handle both array and object formats
+      let categoryValue = 'General';
+      if (Array.isArray(agent.category) && agent.category.length > 0) {
+        const firstCat = agent.category[0];
+        categoryValue = typeof firstCat === 'string' ? firstCat : (firstCat?.name ?? 'General');
+      } else if (typeof agent.category === 'string') {
+        categoryValue = agent.category;
+      }
+      categoryValue = categoryValue.trim() || normalizeCategory(tags);
+
       return {
         id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
         serialNumber: typeof agent.serialNumber === 'number' ? agent.serialNumber : index + 1,
         name,
         description: normalizedDescription,
-        category: agent?.category?.[0]?.name?.trim() || normalizeCategory(tags),
+        category: categoryValue,
         rating: normalizeRating(agent.rating, 4.8), // Temporarily default to 4.8 for all agents until rating data is available from the backend
         userCount: normalizeUserCount(agent.userCount),
         price: agent.cost?.trim() || 'FREE',
@@ -327,7 +336,7 @@ const MarketplaceProfileTab: FC<{
               key={stat.label}
               className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md text-center"
             >
-              <p className="text-h4 font-semibold text-text-primary">{stat.value}</p>
+              <p className="text-h4 font-medium text-text-primary">{stat.value}</p>
               <p className="text-helper text-text-secondary mt-spacing-xs">{stat.label}</p>
             </div>
           ))}
@@ -343,7 +352,7 @@ const MarketplaceProfileTab: FC<{
       </div>
       <div className="border-t border-border-default">
         <div className="mb-spacing-md mt-spacing-md">
-          <p className="text-body-md font-semibold text-text-primary">Similar Agent</p>
+          <p className="text-body-md font-medium text-text-primary">Similar Agent</p>
         </div>
         {visibleSimilarAgents.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
@@ -357,7 +366,7 @@ const MarketplaceProfileTab: FC<{
                   key={agent.id}
                   className="min-w-0 rounded-lg border border-border-default bg-bg-elevated p-spacing-md"
                 >
-                  <p className="text-body-sm font-semibold text-text-primary">{agent.name}</p>
+                  <p className="text-body-sm font-medium text-text-primary">{agent.name}</p>
                   <p
                     className="mt-spacing-xs line-clamp-2 text-helper text-text-secondary"
                     title={agent.description}
@@ -618,7 +627,7 @@ const MarketplaceDetailsPanel: FC<{
 
           {/* Agent Name and Description */}
           <div className="mb-spacing-md">
-            <h2 className="text-h3 font-semibold text-text-primary mb-spacing-sm">{agent.name}</h2>
+            <h2 className="text-h3 font-medium text-text-primary mb-spacing-sm">{agent.name}</h2>
             <p className="text-body-md text-text-secondary">{agent.description}</p>
           </div>
 
@@ -798,7 +807,7 @@ const AgentMarketplaceCompactCard: FC<{
       </div>
 
       {/* Agent Name */}
-      <h4 className="text-body-md font-semibold text-text-primary mb-spacing-xs">{agent.name}</h4>
+      <h4 className="text-body-md font-medium text-text-primary mb-spacing-xs">{agent.name}</h4>
 
       {/* Description */}
       <p className="text-body-sm text-text-secondary line-clamp-2 mb-spacing-md">
@@ -830,11 +839,11 @@ const AgentMarketplaceCompactCard: FC<{
 };
 
 const AgentMarketplacePanel: FC<{
-  onBack: () => void;
+  onBack?: () => void;
   embedded?: boolean;
   showHeader?: boolean;
   headerVariant?: 'full' | 'compact';
-}> = ({ onBack, embedded = false, showHeader = true, headerVariant = 'compact' }) => {
+}> = ({ embedded = false, showHeader = true, headerVariant = 'compact' }) => {
   const getMarketplaceAgents = useGetMarketplaceAgents();
   const marketplaceAgentsData = useMarketplaceAgentsStore((state) => state.records);
   const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
@@ -988,31 +997,20 @@ const AgentMarketplacePanel: FC<{
       }`}
     >
       {showHeader && headerVariant === 'full' && (
-        <div className="border-b-2 border-[var(--color-brand-teal)] bg-bg-default pl-0 pr-spacing-md pb-spacing-md pt-spacing-md">
-          <div className="flex items-center gap-spacing-md">
-            <button
-              type="button"
-              data-ignore-sidebar-close
-              onClick={(e) => {
-                e.stopPropagation();
-                onBack();
-              }}
-              aria-label="Back"
-              className="flex h-size-40 w-size-40 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
-            >
-              <IoArrowBackOutline className="h-size-20 w-size-20" aria-hidden />
-            </button>
-            <h1 className="heading-section">Marketplace</h1>
-          </div>
+        <div className="bg-bg-default pl-0 pr-spacing-md pb-0 pt-spacing-md">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">Marketplace</h1>
+            <p className="text-sm leading-5 text-text-secondary">Explore agents, tools, and integrations</p>
+          </header>
         </div>
       )}
 
       {showHeader && headerVariant === 'compact' && (
-        <div className="border-b border-border-muted bg-bg-default py-spacing-md">
-          <div className="flex flex-col">
-            <h1 className="text-body-xl font-semibold text-text-primary">Marketplace</h1>
-            <h2 className="text-body-sm text-text-secondary">Define next move</h2>
-          </div>
+        <div className="bg-bg-default py-spacing-md pl-0 pr-spacing-md">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">Marketplace</h1>
+            <p className="text-sm leading-5 text-text-secondary">Define next move</p>
+          </header>
         </div>
       )}
 

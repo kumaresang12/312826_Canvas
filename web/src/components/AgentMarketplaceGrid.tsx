@@ -312,7 +312,7 @@ const MarketplaceConfigureTab: FC<{ details: MarketplaceAgentDetails }> = ({ det
             }`}
           >
             <div>
-              <p className="text-body-sm font-semibold text-text-primary">{item.title}</p>
+              <p className="text-body-sm font-medium text-text-primary">{item.title}</p>
               <p className="text-helper text-text-secondary">{item.description}</p>
             </div>
             <div className="flex flex-wrap gap-spacing-sm">
@@ -350,7 +350,7 @@ const MarketplaceDetailsPanel: FC<{
           <div>
             <p
               id={MARKETPLACE_DETAILS_TITLE_ID}
-              className="text-body-md font-semibold text-text-primary"
+              className="text-body-md font-medium text-text-primary"
             >
               Agent Details
             </p>
@@ -364,7 +364,7 @@ const MarketplaceDetailsPanel: FC<{
         <div className="flex items-start gap-spacing-sm">
           <MarketplaceAgentIcon />
           <div className="min-w-0">
-            <p className="text-body-md font-semibold text-text-primary">{agent.name}</p>
+            <p className="text-body-md font-medium text-text-primary">{agent.name}</p>
             <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
               {agent.description}
             </p>
@@ -429,7 +429,7 @@ const MarketplaceDetailsPanel: FC<{
                       <HiOutlineChartBar className="h-spacing-md w-spacing-md" aria-hidden="true" />
                     </div>
                     <div className="min-w-0">
-                      <p className="text-body-sm font-semibold text-text-primary">
+                      <p className="text-body-sm font-medium text-text-primary">
                         {similarAgent.name}
                       </p>
                       <p className="mt-spacing-xs truncate text-helper text-text-secondary">
@@ -487,7 +487,7 @@ const AgentMarketplaceCard: FC<{
             <HiOutlineChartBar className="h-spacing-md w-spacing-md" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <p className="text-body-md font-semibold text-text-primary">{agent.name}</p>
+            <p className="text-body-md font-medium text-text-primary">{agent.name}</p>
             <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
               {agent.description}
             </p>
@@ -701,7 +701,7 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({ onBack, onUseAgen
         <div className="border-b border-border-muted bg-bg-elevated px-spacing-lg py-spacing-md">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-heading-lg font-semibold text-text-primary">Marketplace</h1>
+              <h1 className="text-heading-lg font-medium text-text-primary">Marketplace</h1>
               <p className="mt-spacing-xs text-body-sm text-text-secondary">
                 Discover, deploy, and manage intelligent AI agents
               </p>
