@@ -508,7 +508,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  color: #7c3aed;
+  color: #000;
 }
 
 .thinking-thread__icon {
@@ -1017,20 +1017,26 @@
 }
 
 .pptCard__download-loader {
-  position: absolute;
-  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 18px;
+  height: 18px;
 }
 
-.pptCard__download-loader {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  color: var(--color-brand-teal);
+.pptCard__download-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(0, 0, 0, 0.12);
+  border-top-color: #000;
+  border-radius: 50%;
+  animation: ppt-spin 0.75s linear infinite;
+}
+
+@keyframes ppt-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .fileType {
