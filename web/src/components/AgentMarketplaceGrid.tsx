@@ -53,6 +53,21 @@ type MarketplaceAgentDetails = {
   configureOutputs: ConfigureItem[];
 };
 
+type MarketplaceCategoryGroup = {
+  name?: unknown;
+  values?: unknown;
+};
+
+type MarketplaceCatalogPolicies = {
+  metaData?: {
+    category?: unknown;
+  };
+};
+
+type MarketplaceAgentWithCatalog = MarketplaceAgentRecord & {
+  catalogPolicies?: MarketplaceCatalogPolicies;
+};
+
 const MARKETPLACE_TABS: { id: MarketplaceTabId; label: string }[] = [
   { id: "all", label: "All Agents" },
   { id: "tenants", label: "By Tenant" },
@@ -117,10 +132,20 @@ const toPerformanceStats = (value: unknown): PerformanceStat[] => {
       );
     })
     .map((item) => {
-      const anyItem = item as any;
-      const label = anyItem.label ?? anyItem.Label ?? anyItem.name ?? "";
+      const candidate = item as Partial<PerformanceStat> & {
+        Label?: unknown;
+        Value?: unknown;
+        name?: unknown;
+        val?: unknown;
+        v?: unknown;
+      };
+      const label = candidate.label ?? candidate.Label ?? candidate.name ?? "";
       const value =
-        anyItem.value ?? anyItem.Value ?? anyItem.val ?? anyItem.v ?? "";
+        candidate.value ??
+        candidate.Value ??
+        candidate.val ??
+        candidate.v ??
+        "";
       return { label: String(label), value: String(value) } as PerformanceStat;
     })
     .filter(
@@ -155,26 +180,27 @@ const titleCase = (value: string): string =>
     .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
     .join(" ");
 
-const normalizeCategory = (categoryField: any): string => {
+const normalizeCategory = (categoryField: unknown): string => {
   if (!categoryField) return "General";
 
   // array of objects [{ name, values: [...] }]
   if (Array.isArray(categoryField) && categoryField.length > 0) {
-    const first = categoryField[0];
+    const first = categoryField[0] as MarketplaceCategoryGroup | unknown;
     if (first && typeof first === "object") {
+      const candidate = first as MarketplaceCategoryGroup;
       if (
-        Array.isArray(first.values) &&
-        first.values.length > 0 &&
-        typeof first.values[0] === "string"
+        Array.isArray(candidate.values) &&
+        candidate.values.length > 0 &&
+        typeof candidate.values[0] === "string"
       ) {
-        return titleCase(first.values[0]);
+        return titleCase(candidate.values[0]);
       }
-      if (typeof first.name === "string") return titleCase(first.name);
+      if (typeof candidate.name === "string") return titleCase(candidate.name);
     }
 
     // array of strings
     const firstString = categoryField.find(
-      (c: any) => typeof c === "string" && c.trim().length > 0,
+      (c: unknown) => typeof c === "string" && c.trim().length > 0,
     );
     if (firstString) return titleCase(firstString);
   }
@@ -238,7 +264,8 @@ const toMarketplaceAgents = (
         description,
         category: normalizeCategory(
           agent.category ??
-            (agent as any).catalogPolicies?.metaData?.category ??
+            (agent as MarketplaceAgentWithCatalog).catalogPolicies?.metaData
+              ?.category ??
             agent.tag ??
             "General",
         ),
