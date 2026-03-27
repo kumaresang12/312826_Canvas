@@ -27,6 +27,7 @@ export { useCanvasRuntimeStore } from './useCanvasRuntimeStore';
 export { useChatSessionRuntimeStore } from './useChatSessionRuntimeStore';
 export { useTabContentStore } from './useTabContentStore';
 export { useTabUiStore } from './useTabUiStore';
+export { useFavoritesStore } from './useFavoritesStore';
 
 export { usePlaygroundDashboardStore } from './playgroundDashboardStore';
 export { useNotificationStore } from './notificationStore';
