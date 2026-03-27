@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { ROUTE_PATHS } from '../../router/routes';
 import { getRouteUrl } from '../../utils/assets';
-import { isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
+import { getAccessToken, isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
 import { exchangeCodeForTokens } from '../services/KeycloakAPI';
 import { clearPKCEParams, retrievePKCEParams, validateState } from '../utils/pkce';
 
@@ -113,6 +113,39 @@ export const AuthCallback: React.FC = () => {
 
       // Clear PKCE params
       clearPKCEParams();
+
+      // Fire-and-forget: POST to /user endpoint to create user in DB
+      // This only runs once after SSO completes (not on page refresh or token refresh)
+      (async () => {
+        try {
+          const accessToken = getAccessToken();
+          if (!accessToken) {
+            console.warn('[AuthCallback] No access token available for user creation');
+            return;
+          }
+
+          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
+          const response = await fetch(`${apiBaseUrl}/v1/users`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+            },
+          });
+
+          if (!response.ok) {
+            console.error(
+              '[AuthCallback] User creation request failed:',
+              response.status,
+              response.statusText
+            );
+            return;
+          }
+
+          console.info('[AuthCallback] User created in DB successfully');
+        } catch (error) {
+          console.error('[AuthCallback] User creation error:', error);
+        }
+      })();
 
       // Get redirect path (default to home if not set or was /login)
       const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);

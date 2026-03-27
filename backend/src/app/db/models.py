@@ -32,14 +32,14 @@ class Tenant(SQLModel, table=True):
     actions: List["LLMAction"] = Relationship(back_populates="tenant")
 
 
-class User(SQLModel, table=True):
-    @declared_attr.directive
-    def __tablename__(cls) -> str:
-        return "user"
+# class User(SQLModel, table=True):
+#     @declared_attr.directive
+#     def __tablename__(cls) -> str:
+#         return "user"
 
-    user_id: str = Field(primary_key=True, max_length=255)
-    email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
-    display_name: Optional[str] = Field(default=None)
+#     user_id: str = Field(primary_key=True, max_length=255)
+#     email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
+#     display_name: Optional[str] = Field(default=None)
 
 # --------------------
 # Project Core
@@ -133,10 +133,10 @@ class ProjectTeamMember(SQLModel, table=True):
     )
 
 
-class APPUser(SQLModel, table=True):
+class User(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:
-        return "app_user"
+        return "user"
 
     user_id: str = Field(primary_key=True, max_length=255)
     tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)

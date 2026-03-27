@@ -100,7 +100,7 @@ def _extract_tenant_and_user_from_payload(payload: dict) -> tuple[str, str]:
 
 
 @router.post(
-    "/",
+    "",
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create or update user from JWT token",
@@ -196,7 +196,7 @@ async def create_or_update_user(
 
 
 @router.get(
-    "/",
+    "",
     response_model=list[UserResponse],
     summary="Get all users for requesting tenant",
     description="Retrieves all users belonging to the requesting tenant from JWT token",

@@ -43,6 +43,45 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     error: null,
   });
 
+  // Task executed after a user is confirmed authenticated.
+  // Fire-and-forget: POST to /user endpoint to create user in DB.
+  // Does not block page load.
+  const runPostAuthTask = useCallback((user: User) => {
+    console.info('[Auth] runPostAuthTask: user authenticated', user);
+
+    // Fire-and-forget async IIFE - does not await in main flow
+    (async () => {
+      try {
+        const accessToken = getAccessToken();
+        if (!accessToken) {
+          console.warn('[Auth] No access token available for user creation');
+          return;
+        }
+
+        const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
+        const response = await fetch(`${apiBaseUrl}/v1/user`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          console.error(
+            '[Auth] User creation request failed:',
+            response.status,
+            response.statusText
+          );
+          return;
+        }
+
+        console.info('[Auth] User created in DB successfully');
+      } catch (error) {
+        console.error('[Auth] User creation error:', error);
+      }
+    })();
+  }, []);
+
   /**
    * Initialize auth on app load
    * - ONLY restores existing valid session
