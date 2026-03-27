@@ -5,11 +5,12 @@ import {
   IoArrowBackOutline,
   // IoCheckmarkCircle,
   IoEyeOutline,
-  IoLink,
   IoStar,
 } from 'react-icons/io5';
 
 import cpuChipIcon from '../icons/cpu-chip-02.svg';
+import linkBrokenIcon from '../icons/link-broken.svg';
+import linkIcon from '../icons/link.svg';
 import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 
 interface StepAgentProps {
@@ -268,41 +269,51 @@ const AgentCard: FC<{
         </div>
       )}
       {model.description ? (
-        <div className="flex flex-col gap-spacing-md sm:flex-row sm:items-start">
+        <div className="flex items-center gap-spacing-md">
           <AgentIcon />
-          <div className="min-w-0 w-full flex-1 text-left">
-            <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-start sm:justify-between sm:gap-spacing-md">
-              <div className="min-w-0 text-left">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-spacing-sm">
+              <div className="min-w-0">
                 <p className="text-body-md font-normal text-text-primary">{model.name}</p>
-                <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
+                {/* <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
                   {model.description}
-                </p>
+                </p> */}
+                <div className="mt-spacing-xs flex flex-wrap items-center gap-spacing-sm">
+                  <AgentChip label={model.badge} />
+                  <AgentRating value={model.ratingDisplay} />
+                </div>
               </div>
-              <div className="flex items-center gap-spacing-sm sm:shrink-0">
-                <div className="flex h-10 min-w-0 w-fit max-w-[12rem] items-center gap-2 rounded border border-border-default bg-bg-default px-2">
-                  <img src={cpuChipIcon} alt="" width="16" height="16" aria-hidden="true" />
+              <div className="flex items-center gap-spacing-sm flex-shrink-0">
+                <div
+                  className="flex h-8 min-w-0 w-fit max-w-[8.5rem] items-center gap-2 rounded border border-border-default bg-bg-white px-2.5 select-none"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <img src={cpuChipIcon} alt="" width="14" height="14" aria-hidden="true" />
                   <Typography
                     variant="body-sm"
                     as="span"
                     title={toolName}
-                    className="block truncate text-text-secondary text-xs font-normal font-['Inter'] leading-5"
+                    className="block truncate text-helper text-text-secondary"
                   >
                     {toolName}
                   </Typography>
                 </div>
-                <div className="inline-flex h-10 items-center gap-2 rounded border border-border-default bg-bg-default px-3">
-                  <div className="justify-start text-text-primary text-xs font-medium font-['Inter'] leading-6">
+                <div
+                  className="inline-flex h-8 items-center rounded border border-border-default bg-bg-white px-3 select-none"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <div className="justify-start text-text-primary text-helper font-medium font-sans leading-6">
                     {model.price}
                   </div>
                   <Typography
                     variant="body-sm"
                     as="span"
-                    className="text-text-secondary text-[length:var(--font-size-sidebar-section)] font-normal font-['Inter'] leading-5"
+                    className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
                   >
                     Per Month
                   </Typography>
                 </div>
-                <div className="flex items-center gap-spacing-sm sm:shrink-0">
+                <div className="flex items-center gap-spacing-sm flex-shrink-0">
                   {isMapped || isPending ? (
                     <button
                       type="button"
@@ -310,9 +321,16 @@ const AgentCard: FC<{
                         e.stopPropagation();
                         onMap?.();
                       }}
-                      className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
+                      className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
                     >
-                      <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+                      <img
+                        src={linkBrokenIcon}
+                        alt=""
+                        width="16"
+                        height="16"
+                        className="mr-2"
+                        aria-hidden="true"
+                      />
                       Remove Mapping
                     </button>
                   ) : (
@@ -323,14 +341,21 @@ const AgentCard: FC<{
                           e.stopPropagation();
                           onMap();
                         }}
-                        className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
+                        className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-4 text-white text-helper font-medium transition hover:opacity-90"
                       >
-                        <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+                        <img
+                          src={linkIcon}
+                          alt=""
+                          width="16"
+                          height="16"
+                          className="mr-2"
+                          aria-hidden="true"
+                        />
                         Map Agent
                       </button>
                     )
                   )}
-                  <div className="h-10 w-10 flex items-center justify-center rounded-md border border-border-default bg-bg-default text-text-secondary">
+                  <div className="h-8 w-8 flex items-center justify-center rounded-md border border-border-default bg-bg-white text-text-secondary">
                     <IconButton
                       icon={IoEyeOutline}
                       aria-label="Open details"
@@ -345,10 +370,6 @@ const AgentCard: FC<{
                 </div>
               </div>
             </div>
-            <div className="mt-spacing-md flex flex-wrap items-center gap-spacing-sm">
-              <AgentChip label={model.badge} />
-              <AgentRating value={model.ratingDisplay} />
-            </div>
           </div>
         </div>
       ) : (
@@ -362,6 +383,28 @@ const AgentCard: FC<{
             </div>
           </div>
           <div className="flex items-center gap-spacing-sm flex-shrink-0">
+            <div
+              className="flex h-8 min-w-0 w-fit max-w-[8.5rem] items-center gap-2 rounded border border-border-default bg-bg-white px-2.5 select-none"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <img src={cpuChipIcon} alt="" width="14" height="14" aria-hidden="true" />
+              <Typography
+                variant="body-sm"
+                as="span"
+                title={toolName}
+                className="block truncate text-helper text-text-secondary"
+              >
+                {toolName}
+              </Typography>
+            </div>
+            <div
+              className="inline-flex h-8 items-center rounded border border-border-default bg-bg-white px-3 select-none"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="justify-start text-text-primary text-helper font-medium font-sans leading-6">
+                FREE
+              </div>
+            </div>
             {isMapped || isPending ? (
               <button
                 type="button"
@@ -369,9 +412,16 @@ const AgentCard: FC<{
                   e.stopPropagation();
                   onMap?.();
                 }}
-                className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
+                className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
               >
-                <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+                <img
+                  src={linkBrokenIcon}
+                  alt=""
+                  width="14"
+                  height="14"
+                  className="mr-2"
+                  aria-hidden="true"
+                />
                 Remove Mapping
               </button>
             ) : (
@@ -382,14 +432,21 @@ const AgentCard: FC<{
                     e.stopPropagation();
                     onMap();
                   }}
-                  className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
+                  className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
                 >
-                  <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+                  <img
+                    src={linkIcon}
+                    alt=""
+                    width="14"
+                    height="14"
+                    className="mr-2"
+                    aria-hidden="true"
+                  />
                   Map Agent
                 </button>
               )
             )}
-            <div className="h-10 w-10 flex items-center justify-center rounded-md border border-border-default bg-bg-default text-text-secondary">
+            <div className="h-8 w-8 flex items-center justify-center rounded-md border border-border-default bg-bg-white text-text-secondary">
               <IconButton
                 icon={IoEyeOutline}
                 aria-label="Open details"
@@ -460,19 +517,19 @@ const AgentSummaryCard: FC<{
             variant="body-sm"
             as="span"
             title={toolName}
-            className="block truncate text-text-secondary text-xs font-normal font-['Inter'] leading-5"
+            className="block truncate text-text-secondary text-helper font-normal font-sans leading-5"
           >
             {toolName}
           </Typography>
         </div>
         <div className="inline-flex h-10 items-center gap-2 rounded border border-border-default bg-bg-default px-3">
-          <div className="justify-start text-text-primary text-xs font-medium font-['Inter'] leading-6">
+          <div className="justify-start text-text-primary text-helper font-medium font-sans leading-6">
             {model.price}
           </div>
           <Typography
             variant="body-sm"
             as="span"
-            className="text-text-secondary text-[length:var(--font-size-sidebar-section)] font-normal font-['Inter'] leading-5"
+            className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
           >
             Per Month
           </Typography>
@@ -485,9 +542,16 @@ const AgentSummaryCard: FC<{
                 e.stopPropagation();
                 onMapAgent();
               }}
-              className="inline-flex h-10 items-center justify-center rounded-md bg-[var(--color-primary)] px-4 text-[var(--color-white)] text-sm font-medium transition hover:opacity-90"
+              className="inline-flex h-8 items-center justify-center rounded-md border border-border-focus bg-bg-white px-4 text-helper font-medium text-text-primary transition-colors hover:bg-bg-hover-light"
             >
-              <IoLink className="h-4 w-4 mr-2" aria-hidden="true" />
+              <img
+                src={linkIcon}
+                alt=""
+                width="14"
+                height="14"
+                className="mr-2"
+                aria-hidden="true"
+              />
               Use This Agent
             </button>
           </div>
@@ -752,8 +816,13 @@ const SimilarAgents: FC<{
   onOpen?: (agent: AgentViewModel) => void;
 }> = ({ onMap, onOpen }) => (
   <div className="mt-spacing-lg">
-    <p className="mb-spacing-md text-body-md text-text-secondary">Similar Agents</p>
-    <div className="grid gap-spacing-md grid-cols-1 sm:grid-cols-2">
+    <div className="mb-spacing-sm flex items-center gap-spacing-sm">
+      <p className="text-body-md text-text-secondary">Similar Agents</p>
+      <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-full border border-border-default px-1.5 text-helper text-text-secondary">
+        {String(SIMILAR_AGENTS.length).padStart(2, '0')}
+      </span>
+    </div>
+    <div className="grid gap-spacing-sm grid-cols-1">
       {SIMILAR_AGENTS.map((agent) => (
         <AgentCard
           key={agent.name}
