@@ -363,7 +363,7 @@ const StepsList: FC<StepsListProps> = ({
             <button
               type="button"
               onClick={() => setShowAgentMarketplace(true)}
-              className="h-[32px] px-3 rounded-[4px] bg-bg-white border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal mr-3"
+              className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal mr-3"
             >
               Explore Agents
             </button>
@@ -373,7 +373,7 @@ const StepsList: FC<StepsListProps> = ({
             <>
               <button
                 type="button"
-                className="h-[32px] px-3 rounded-[4px] bg-bg-white border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
+                className="h-[32px] px-3 rounded-[4px] bg-transparent border border-primary flex items-center justify-center text-text-primary text-helper font-graphik font-medium tracking-[-0.12px] leading-normal"
               >
                 Approve Step
               </button>
@@ -385,7 +385,7 @@ const StepsList: FC<StepsListProps> = ({
                 aria-label={isSaving ? 'Saving step' : 'Save step'}
                 className="w-8 h-8 rounded-[100px] border border-border-default flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
-                <img src={correctIcon} alt="" width={32} height={32} aria-hidden="true" />
+                <img src={correctIcon} alt="" className="w-4 h-4" aria-hidden="true" />
               </button>
             </>
           )}
