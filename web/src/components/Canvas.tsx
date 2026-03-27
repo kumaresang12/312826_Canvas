@@ -1190,7 +1190,7 @@ const Canvas: React.FC<CanvasProps> = ({
   useEffect(() => {
     const isJourneyTab = !!activeTab?.chatSessionId;
     onActiveTabChange?.(isJourneyTab);
-  }, [activeDocTabId, docTabs, onActiveTabChange]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [activeDocTabId, docTabs, onActiveTabChange]);
 
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isCollectionsActive = activeTab?.isCollections === true;

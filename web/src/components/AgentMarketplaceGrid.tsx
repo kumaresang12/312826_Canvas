@@ -160,34 +160,36 @@ const titleCase = (value: string): string =>
     .map((part) => `${part.charAt(0).toUpperCase()}${part.slice(1)}`)
     .join(" ");
 
-const normalizeCategory = (categoryField: any): string => {
+const normalizeCategory = (categoryField: unknown): string => {
   if (!categoryField) return "General";
 
   // array of objects [{ name, values: [...] }]
   if (Array.isArray(categoryField) && categoryField.length > 0) {
-    const first = categoryField[0];
+    const first = categoryField[0] as { name?: string; values?: unknown[] } | string | undefined;
     if (first && typeof first === "object") {
+      const obj = first as { name?: unknown; values?: unknown[] };
       if (
-        Array.isArray(first.values) &&
-        first.values.length > 0 &&
-        typeof first.values[0] === "string"
+        Array.isArray(obj.values) &&
+        obj.values.length > 0 &&
+        typeof obj.values[0] === "string"
       ) {
-        return titleCase(first.values[0]);
+        return titleCase(obj.values[0]);
       }
-      if (typeof first.name === "string") return titleCase(first.name);
+      if (typeof obj.name === "string") return titleCase(obj.name);
     }
 
     // array of strings
     const firstString = categoryField.find(
-      (c: any) => typeof c === "string" && c.trim().length > 0,
+      (c: unknown) => typeof c === "string" && c.trim().length > 0,
     );
     if (firstString) return titleCase(firstString);
   }
 
-  if (typeof categoryField === "object") {
+  if (typeof categoryField === "object" && categoryField !== null) {
     // object with name
-    if (typeof categoryField.name === "string")
-      return titleCase(categoryField.name);
+    const obj = categoryField as { name?: unknown };
+    if (typeof obj.name === "string")
+      return titleCase(obj.name);
   }
 
   if (typeof categoryField === "string" && categoryField.trim().length > 0) {
