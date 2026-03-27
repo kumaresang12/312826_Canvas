@@ -5,9 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   RightPanelProvider,
-  serializePanelStateToQuery,
-  useRightPanel,
 } from '../../src/contexts/RightPanelContext';
+import { serializePanelStateToQuery } from '../../src/contexts/rightPanelUtils';
+import { useRightPanel } from '../../src/stores/rightPanelStore';
 
 /**
  * Test helper that displays current panel state and triggers context actions.

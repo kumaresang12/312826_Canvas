@@ -167,7 +167,7 @@ function normalizeTeamMembers(input: unknown): GetProjectTeamMember[] {
 
 function teamMemberName(member: GetProjectTeamMember): string {
   const name = `${member.first_name ?? ''} ${member.last_name ?? ''}`.trim();
-  return name.length > 0 ? name : member.id;
+  return name.length > 0 ? name : (member.id ?? member.user_id ?? '');
 }
 
 function normalizeAttachmentLabels(input: unknown): string[] {
@@ -189,7 +189,7 @@ function normalizeAttachmentLabels(input: unknown): string[] {
           candidate.document_path.trim().length > 0
         ) {
           const segments = candidate.document_path.split('/');
-          return segments[segments.length - 1] ?? candidate.document_path;
+          return String(segments[segments.length - 1] ?? candidate.document_path);
         }
       }
       return '';

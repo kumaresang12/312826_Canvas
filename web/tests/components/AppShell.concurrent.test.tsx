@@ -92,7 +92,7 @@ vi.mock('../../src/components/Canvas', () => ({
       <button
         data-testid="canvas-close-active"
         type="button"
-        onClick={() => props.onCloseChatTab?.(props.activeChatSessionId)}
+        onClick={() => props.activeChatSessionId && props.onCloseChatTab?.(props.activeChatSessionId)}
       >
         close-active
       </button>
