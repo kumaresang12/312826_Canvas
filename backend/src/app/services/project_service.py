@@ -5,11 +5,12 @@ import logging
 from uuid import UUID, uuid4
 
 from psycopg.rows import dict_row
+from sqlalchemy import delete
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
-from app.db.models import ChatSession, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
+from app.db.models import ChatSession, Favorite, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
 from app.db.postgres import get_connection
 from app.db.engine import engine
 from app.models.project import ProjectChatSessionInfo, ProjectResponse, ProjectTeamMember
@@ -1339,6 +1340,38 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
                 raise NotFoundError(
                     message=f"Project with id {project_id} not found", resource="project"
                 )
+
+            # Remove favourites tied directly to this project.
+            session.exec(
+                delete(Favorite).where(
+                    Favorite.tenant_id == tenant_id,
+                    Favorite.entity_type == "project",
+                    Favorite.project_id == project_id,
+                )
+            )
+
+            # Remove chat-session favourites for sessions that belong to this project.
+            chat_session_ids_subquery = select(ChatSession.chat_id).where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.project_id == project_id,
+            )
+            session.exec(
+                delete(Favorite).where(
+                    Favorite.tenant_id == tenant_id,
+                    Favorite.entity_type == "chat_session",
+                    Favorite.chat_session_id.in_(chat_session_ids_subquery),
+                )
+            )
+
+            # Backward compatibility cleanup: legacy chat-session favourites
+            # that persisted session linkage in project_id.
+            session.exec(
+                delete(Favorite).where(
+                    Favorite.tenant_id == tenant_id,
+                    Favorite.entity_type == "chat_session",
+                    Favorite.project_id == project_id,
+                )
+            )
 
             now = datetime.now(timezone.utc)
             project.is_deleted = True
