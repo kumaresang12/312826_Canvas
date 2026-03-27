@@ -1,5 +1,6 @@
 """Chat session endpoints."""
 
+import json
 import logging
 from uuid import UUID
 
@@ -28,7 +29,11 @@ from app.services.chat_service import (
     stream_and_log_chat_completion,
     update_chat_session,
     create_chat_session,
+    _is_first_message,
+    _log_project_context_message,
+    _format_message_with_project_context,
 )
+from app.services.project_service_new import get_project_context_for_ih
 from app.services.audit_service import emit_audit_event
 
 logger = logging.getLogger(__name__)
@@ -378,6 +383,9 @@ async def stream_chat_handler(
     The message is logged to conversation history as type "chatMessage", then
     sent to Integration Hub along with formatted conversation context.
     
+    On first message in a project-scoped chat: project context is logged separately
+    and included with the user message to IH with a separating marker.
+    
     The assistant's response is streamed back to the client and logged with
     its type determined by the event types received (chatMessage or workflowJson).
     
@@ -412,15 +420,53 @@ async def stream_chat_handler(
         
         # Extract project_id from chat session (can be None)
         project_id = chat_session.get("project_id")
+        
+        # Check if this is the first message in a project-scoped chat
+        message_to_send = payload.message
+        if project_id and _is_first_message(chat_id, tenant_id):
+            logger.info(
+                "First message detected in project-scoped chat %s, project_id=%s. "
+                "Fetching and injecting project context.",
+                chat_id,
+                project_id,
+            )
+            
+            # Fetch project context
+            project_context = get_project_context_for_ih(project_id, tenant_id)
+            
+            if project_context:
+                # Log project context as a special system message
+                _log_project_context_message(
+                    chat_id=chat_id,
+                    project_id=project_id,
+                    tenant_id=tenant_id,
+                    user_id=user_id,
+                    project_context=project_context,
+                )
+                logger.debug(
+                    "Logged project context for chat %s: %s",
+                    chat_id,
+                    json.dumps(project_context, default=str),
+                )
+                
+                # Format message with project context for IH
+                message_to_send = _format_message_with_project_context(
+                    payload.message,
+                    project_context,
+                )
+                logger.debug(
+                    "Formatted message with project context for IH: %s",
+                    message_to_send[:200],
+                )
 
-        # Log message to conversation history
+        # Log user message to conversation history
         user_message_id = log_conversation_message(
             chat_id=chat_id,
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
             message=payload.message,
-            raw_message=payload.message,
+            raw_message=json.dumps({"message": payload.message, "project_id": str(project_id) if project_id else None}),
             role="User",
             message_type="chat_message",
         )
@@ -428,7 +474,7 @@ async def stream_chat_handler(
         # Stream from Integration Hub and log assistant response
         return StreamingResponse(
             stream_and_log_chat_completion(
-                message=payload.message,
+                message=message_to_send,
                 access_token=credentials.credentials,
                 chat_id=chat_id,
                 project_id=project_id,
