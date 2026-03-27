@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
-from app.db.models import ChatSession, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
+from app.db.models import ChatSession, Favorite, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
 from app.db.postgres import get_connection
 from app.db.engine import engine
 from app.models.project import ProjectChatSessionInfo, ProjectResponse, ProjectTeamMember
@@ -1339,6 +1339,33 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
                 raise NotFoundError(
                     message=f"Project with id {project_id} not found", resource="project"
                 )
+
+            # Remove favourites tied directly to this project.
+            project_favorites = session.exec(
+                select(Favorite).where(
+                    Favorite.tenant_id == tenant_id,
+                    Favorite.project_id == project_id,
+                )
+            ).all()
+            for favorite in project_favorites:
+                session.delete(favorite)
+
+            # Remove chat-session favourites for sessions that belong to this project.
+            chat_session_ids = session.exec(
+                select(ChatSession.chat_id).where(
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.project_id == project_id,
+                )
+            ).all()
+            if chat_session_ids:
+                chat_session_favorites = session.exec(
+                    select(Favorite).where(
+                        Favorite.tenant_id == tenant_id,
+                        Favorite.chat_session_id.in_(chat_session_ids),
+                    )
+                ).all()
+                for favorite in chat_session_favorites:
+                    session.delete(favorite)
 
             now = datetime.now(timezone.utc)
             project.is_deleted = True
