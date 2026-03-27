@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useGetFavorites, useUnfavorite, type UnfavoritePayload } from '../api/session-api';
 import { useOpenFavoriteNavigation } from '../hooks/useOpenFavoriteNavigation';
+import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 import SearchIcon from '../icons/search.svg';
 
@@ -180,6 +181,19 @@ const FavoritesPage: React.FC = () => {
   const [cardsViewportHeight, setCardsViewportHeight] = useState(0);
   const [cardsScrollTop, setCardsScrollTop] = useState(0);
   const [hoveredCardId, setHoveredCardId] = useState<string | null>(null);
+  const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
+  const chatSyncVersion = useEntitySyncStore((s) => s.chatSyncVersion);
+  const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
+
+  // Immediately remove deleted project's favorites from local state without waiting for API re-fetch.
+  useEffect(() => {
+    if (!lastProjectUpdate || lastProjectUpdate.kind !== 'deleted') return;
+    setFavorites((prev) =>
+      prev.filter(
+        (item) => !(item.entity_type === 'project' && item.project_id === lastProjectUpdate.projectId)
+      )
+    );
+  }, [lastProjectUpdate]);
 
   useEffect(() => {
     let cancelled = false;
@@ -215,20 +229,20 @@ const FavoritesPage: React.FC = () => {
     };
   }, [favoritesVersion, initialVersion, getFavorites]);
 
-  // Listen for projects-updated event and refresh the favorites list
   useEffect(() => {
-    const handleProjectsUpdated = async () => {
-      try {
-        const newItems = await getFavorites();
-        setFavorites(newItems as FavoriteItem[]);
-      } catch (error) {
+    let cancelled = false;
+    getFavorites()
+      .then((items) => {
+        if (!cancelled) setFavorites(items as FavoriteItem[]);
+      })
+      .catch((error) => {
         const message = error instanceof Error ? error.message : 'Failed to refresh favorites';
-        console.error('[FavoritesPage] Error refreshing after projects-updated:', message);
-      }
+        console.error('[FavoritesPage] Error refreshing favorites:', message);
+      });
+    return () => {
+      cancelled = true;
     };
-    window.addEventListener('projects-updated', handleProjectsUpdated);
-    return () => window.removeEventListener('projects-updated', handleProjectsUpdated);
-  }, [getFavorites]);
+  }, [getFavorites, projectSyncVersion, chatSyncVersion]);
 
   const removeFavorite = async (item: FavoriteItem) => {
     const labelByEntityType: Record<FavoriteKind, string> = {

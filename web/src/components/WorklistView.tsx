@@ -21,7 +21,7 @@ import {
   type WorklistTaskItem,
 } from '../api/session-api';
 import { useTheme } from '../contexts/ThemeProvider';
-import { readProjectsUpdatedDetail } from '../types/projectsEvents';
+import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 
 type TaskType = 'Review' | 'Approval' | 'Input Required';
 type TaskStatus = 'Completed' | 'Mark as Completed';
@@ -110,6 +110,7 @@ export default function WorklistView() {
   const [toastMessage, setToastMessage] = useState<{ title: string; visible: boolean } | null>(
     null
   );
+  const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
   useEffect(() => {
     let isCancelled = false;
@@ -133,27 +134,22 @@ export default function WorklistView() {
   }, [getWorklistFilters]);
 
   useEffect(() => {
-    const onProjectsUpdated = (event: Event) => {
-      const detail = readProjectsUpdatedDetail(event);
-      if (!detail) return;
-      const { projectId, project_name, previous_project_name } = detail;
-      setItems((prev) =>
-        prev.map((item) =>
-          item.projectId === projectId ? { ...item, projectTitle: project_name } : item
-        )
+    if (!lastProjectUpdate || lastProjectUpdate.kind !== 'renamed') return;
+    const { projectId, project_name, previous_project_name } = lastProjectUpdate;
+    setItems((prev) =>
+      prev.map((item) =>
+        item.projectId === projectId ? { ...item, projectTitle: project_name } : item
+      )
+    );
+    if (previous_project_name) {
+      setFilterProjects((prev) =>
+        prev.map((n) => (n === previous_project_name ? project_name : n))
       );
-      if (previous_project_name) {
-        setFilterProjects((prev) =>
-          prev.map((n) => (n === previous_project_name ? project_name : n))
-        );
-        setSelectedProjects((prev) =>
-          prev.map((n) => (n === previous_project_name ? project_name : n))
-        );
-      }
-    };
-    window.addEventListener('projects-updated', onProjectsUpdated);
-    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
-  }, []);
+      setSelectedProjects((prev) =>
+        prev.map((n) => (n === previous_project_name ? project_name : n))
+      );
+    }
+  }, [lastProjectUpdate]);
 
   const toggleRowStatus = (id: string, projectTitle: string) => {
     setStatusById((prev) => {

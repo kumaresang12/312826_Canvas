@@ -17,6 +17,7 @@ import type {
   ProjectTypeOption,
 } from '../api/session-api';
 import {
+  useDeleteProject,
   useGetProject,
   useGetProjectClients,
   useGetProjectIndustries,
@@ -35,8 +36,9 @@ import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import EditIcon from '../icons/edit-icon.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
 import { ROUTE_PATHS } from '../router/routes';
+import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
-import { readProjectsUpdatedDetail } from '../types/projectsEvents';
+import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { validateFiles } from '../utils/validation';
 
 interface AddContextFormData {
@@ -447,6 +449,7 @@ export default function ProjectDetailPage() {
   const navigate = useNavigate();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
+  const deleteProject = useDeleteProject();
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
   const getProjectTypes = useGetProjectTypes();
@@ -475,6 +478,7 @@ export default function ProjectDetailPage() {
     title: string;
     variant: 'success' | 'error';
   } | null>(null);
+  const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'chat-sessions'>('overview');
   const [isGeneralEditing, setIsGeneralEditing] = useState(false);
@@ -503,6 +507,7 @@ export default function ProjectDetailPage() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const contextTilesRef = useRef<HTMLDivElement>(null);
 
@@ -600,15 +605,18 @@ export default function ProjectDetailPage() {
   }, [projectId, applyProjectApiToDetailState, getProject, listFavorites]);
 
   useEffect(() => {
-    const onProjectsUpdated = (event: Event) => {
-      const detail = readProjectsUpdatedDetail(event);
-      if (!detail || !projectId || detail.projectId !== projectId) return;
-      setProject((prev) => (prev ? { ...prev, title: detail.project_name } : prev));
-      setEditForm((prev) => ({ ...prev, title: detail.project_name }));
-    };
-    window.addEventListener('projects-updated', onProjectsUpdated);
-    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
-  }, [projectId]);
+    if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
+    if (lastProjectUpdate.kind !== 'renamed') return;
+    setProject((prev) => (prev ? { ...prev, title: lastProjectUpdate.project_name } : prev));
+    setEditForm((prev) => ({ ...prev, title: lastProjectUpdate.project_name }));
+  }, [projectId, lastProjectUpdate]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    if (!lastProjectUpdate || lastProjectUpdate.projectId !== projectId) return;
+    if (lastProjectUpdate.kind !== 'deleted') return;
+    navigate(`${ROUTE_PATHS.HOME}/projects`);
+  }, [projectId, lastProjectUpdate, navigate]);
 
   useEffect(() => {
     getProjectClients()
@@ -839,6 +847,32 @@ export default function ProjectDetailPage() {
     }
   }, [projectId, project, isProjectFavorite, setFavorite]);
 
+  const handleDeleteProject = useCallback(async () => {
+    if (!projectId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await deleteProject(projectId);
+      syncDeletionSuccess({ entityType: 'project', entityId: projectId });
+      setFavoriteToast({
+        title: 'Project deleted successfully.',
+        variant: 'success',
+      });
+      navigate(`${ROUTE_PATHS.HOME}/projects`);
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim() !== ''
+          ? err.message
+          : 'Failed to delete project';
+      setFavoriteToast({
+        title: message,
+        variant: 'error',
+      });
+    } finally {
+      setIsDeleting(false);
+      closeMenu();
+    }
+  }, [projectId, isDeleting, deleteProject, navigate, closeMenu]);
+
   if (!projectId) {
     navigate(`${ROUTE_PATHS.HOME}/projects`);
     return null;
@@ -972,11 +1006,11 @@ export default function ProjectDetailPage() {
                     className="w-full px-4 py-2.5 text-left text-[14px] font-medium text-[#1b203c] hover:bg-[#f3f4f6] transition-colors"
                     onClick={(e) => {
                       e.stopPropagation();
-                      closeMenu();
-                      // TODO: Delete action
+                      void handleDeleteProject();
                     }}
+                    disabled={isDeleting}
                   >
-                    Delete
+                    {isDeleting ? 'Deleting...' : 'Delete'}
                   </button>
                 </div>
               </>,

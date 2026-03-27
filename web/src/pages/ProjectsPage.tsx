@@ -5,12 +5,15 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { ListProjectItemWithMetadata } from '../api/session-api';
 import {
   useCreateChatSession,
+  useDeleteProject,
   useListFavorites,
   useListProjects,
   useSetFavorite,
 } from '../api/session-api';
 import TransparentSection from '../components/TransparentSection';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
+import { useEntitySyncStore } from '../stores/useEntitySyncStore';
+import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import CalendarIcon from '../icons/calendar.svg';
@@ -85,6 +88,7 @@ export default function ProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isCreatingProjectSession, setIsCreatingProjectSession] = useState(false);
+  const [isDeletingProjectId, setIsDeletingProjectId] = useState<string | null>(null);
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
@@ -94,8 +98,10 @@ export default function ProjectsPage() {
   const listProjects = useListProjects();
   const listFavorites = useListFavorites();
   const setFavorite = useSetFavorite();
+  const deleteProject = useDeleteProject();
   const createChatSession = useCreateChatSession();
   const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
+  const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) return;
@@ -141,14 +147,8 @@ export default function ProjectsPage() {
       }
     };
 
-    fetchProjects();
-
-    const handleProjectsUpdated = () => {
-      void fetchProjects();
-    };
-    window.addEventListener('projects-updated', handleProjectsUpdated);
-    return () => window.removeEventListener('projects-updated', handleProjectsUpdated);
-  }, [listFavorites, listProjects]);
+    void fetchProjects();
+  }, [listFavorites, listProjects, projectSyncVersion]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -237,6 +237,31 @@ export default function ProjectsPage() {
         title: 'Could not update favorites. Try again.',
         variant: 'error',
       });
+    }
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    if (isDeletingProjectId) return;
+
+    const targetProject = projects.find((p) => p.id === projectId);
+    setIsDeletingProjectId(projectId);
+    try {
+      await deleteProject(projectId);
+      syncDeletionSuccess({ entityType: 'project', entityId: projectId });
+      setProjects((prev) => prev.filter((p) => p.id !== projectId));
+      setFavoriteToast({
+        title: `Project: ${targetProject?.title?.trim() || 'Untitled'} deleted successfully.`,
+        variant: 'success',
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Failed to delete project';
+      setFavoriteToast({
+        title: message,
+        variant: 'error',
+      });
+    } finally {
+      setIsDeletingProjectId(null);
+      setOpenDropdownId(null);
     }
   };
 
@@ -431,10 +456,11 @@ export default function ProjectsPage() {
                               onClick={(e) => {
                                 e.stopPropagation();
                                 e.preventDefault();
-                                setOpenDropdownId(null);
+                                void handleDeleteProject(project.id);
                               }}
+                              disabled={isDeletingProjectId === project.id}
                             >
-                              Delete
+                              {isDeletingProjectId === project.id ? 'Deleting...' : 'Delete'}
                             </button>
                           </div>
                         </div>

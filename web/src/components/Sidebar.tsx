@@ -20,9 +20,10 @@ import folderPlusIcon from '../icons/folder-plus.svg';
 import startNewChatIcon from '../icons/StartNewChat.svg';
 import { ROUTE_PATHS } from '../router/routes';
 import { useTabContentStore } from '../stores/useTabContentStore';
+import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
-import type { ProjectsUpdatedEventDetail } from '../types/projectsEvents';
 import { img } from '../utils/assets';
+import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 
 const AVATAR_IMAGE = img('user_avatar.svg');
 const ELLIPSE_BORDER_IMAGE = img('user-ellipse.svg');
@@ -33,6 +34,13 @@ interface SidebarProps {
   isUserMenuOpen?: boolean;
   disableScroll?: boolean;
 }
+
+type SidebarToastState = {
+  id: string;
+  title: string;
+  message?: string;
+  variant: 'success' | 'error';
+} | null;
 
 const getCssVarPx = (name: string, fallback: number) => {
   if (typeof window === 'undefined') return fallback;
@@ -114,13 +122,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
   const [expandedProjectIds, setExpandedProjectIds] = useState<Record<string, boolean>>({});
   const [isAddingFavorite, setIsAddingFavorite] = useState(false);
-  const [favoriteSuccessToastTitle, setFavoriteSuccessToastTitle] = useState<string | null>(null);
-  const [projectDeletedToastTitle, setProjectDeletedToastTitle] = useState<string | null>(null);
-  const [projectRenamedToastTitle, setProjectRenamedToastTitle] = useState<string | null>(null);
-  const [projectRenameErrorToast, setProjectRenameErrorToast] = useState<{
-    title: string;
-    message: string;
-  } | null>(null);
+  const [sidebarToast, setSidebarToast] = useState<SidebarToastState>(null);
   const [projectRename, setProjectRename] = useState<{
     projectId: string;
     draft: string;
@@ -138,6 +140,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   const createChatSession = useCreateChatSession();
   const listChatSessions = useListChatSessions();
   const sessionListRefreshTrigger = useTabContentStore((state) => state.sessionListRefreshTrigger);
+  const markProjectUpdated = useEntitySyncStore((state) => state.markProjectUpdated);
+  const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
   const addChatToFavorite = addtoFavoriteChat();
   const getFavorites = useGetFavorites();
   const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
@@ -149,6 +153,16 @@ const Sidebar: React.FC<SidebarProps> = ({
   const sidebarRef = useRef<HTMLDivElement>(null);
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
+
+  const showToast = useCallback(
+    (toast: Omit<NonNullable<SidebarToastState>, 'id'>) => {
+      setSidebarToast({
+        ...toast,
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      });
+    },
+    []
+  );
 
   const finalizeProjectRename = useCallback(async () => {
     const current = projectRenameRef.current;
@@ -171,14 +185,17 @@ const Sidebar: React.FC<SidebarProps> = ({
     try {
       await putUpdateProject(current.projectId, { project_name: trimmed });
       updateProjectName(current.projectId, trimmed);
-      const projectsUpdatedDetail: ProjectsUpdatedEventDetail = {
+      markProjectUpdated({
         projectId: current.projectId,
         project_name: trimmed,
         previous_project_name: original || undefined,
-      };
-      window.dispatchEvent(new CustomEvent('projects-updated', { detail: projectsUpdatedDetail }));
+        kind: 'renamed',
+      });
       setProjectRename(null);
-      setProjectRenamedToastTitle('Project renamed successfully');
+      showToast({
+        title: 'Project renamed successfully',
+        variant: 'success',
+      });
     } catch (err) {
       console.error('[Sidebar] Failed to rename project', err);
       refreshProjects();
@@ -186,14 +203,15 @@ const Sidebar: React.FC<SidebarProps> = ({
         err instanceof Error && err.message.trim() !== ''
           ? err.message
           : 'Something went wrong. Please try again.';
-      setProjectRenameErrorToast({
+      showToast({
         title: 'Couldn’t rename project',
         message: detail,
+        variant: 'error',
       });
     } finally {
       projectRenameSaveLock.current = false;
     }
-  }, [putUpdateProject, updateProjectName, refreshProjects]);
+  }, [putUpdateProject, updateProjectName, refreshProjects, showToast, markProjectUpdated]);
 
   useLayoutEffect(() => {
     if (!projectRename) return;
@@ -484,6 +502,13 @@ const Sidebar: React.FC<SidebarProps> = ({
     setExpandedProjectIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
   }, [pathname]);
 
+  // Sync external project deletions (e.g. from ProjectDetailPage or ProjectsPage) into the sidebar.
+  useEffect(() => {
+    if (!lastProjectUpdate || lastProjectUpdate.kind !== 'deleted') return;
+    removeProject(lastProjectUpdate.projectId);
+    setRecentChats((prev) => prev.filter((chat) => chat.project_id !== lastProjectUpdate.projectId));
+  }, [lastProjectUpdate, removeProject]);
+
   const sidebarContextMenuKey =
     sidebarContextMenu == null
       ? null
@@ -567,7 +592,10 @@ const Sidebar: React.FC<SidebarProps> = ({
           flag: true,
         });
         const chatTitle = chat?.title?.trim() || 'Untitled';
-        setFavoriteSuccessToastTitle(`Chat Session: ${chatTitle} added to favorites.`);
+        showToast({
+          title: `Chat Session: ${chatTitle} added to favorites.`,
+          variant: 'success',
+        });
       } else {
         await addChatToFavorite({
           entity_type: 'project',
@@ -575,7 +603,10 @@ const Sidebar: React.FC<SidebarProps> = ({
           flag: true,
         });
         const name = sidebarContextMenu.projectName.trim() || 'Untitled';
-        setFavoriteSuccessToastTitle(`Project: ${name} added to favorites.`);
+        showToast({
+          title: `Project: ${name} added to favorites.`,
+          variant: 'success',
+        });
       }
       useFavoritesStore.getState().toggle(
         sidebarContextMenu.kind === 'chat' ? 'chat_session' : 'project',
@@ -595,6 +626,37 @@ const Sidebar: React.FC<SidebarProps> = ({
   const toggleProjectExpanded = (projectId: string) => {
     setExpandedProjectIds((prev) => ({ ...prev, [projectId]: !prev[projectId] }));
   };
+
+  const handleDeleteProject = useCallback(
+    async (projectId: string) => {
+      try {
+        await deleteProject(projectId);
+        syncDeletionSuccess({
+          entityType: 'project',
+          entityId: projectId,
+          onProjectRemoved: removeProject,
+        });
+        setRecentChats((prev) => prev.filter((chat) => chat.project_id !== projectId));
+        refreshProjects();
+        showToast({
+          title: 'Project deleted successfully',
+          variant: 'success',
+        });
+      } catch (err) {
+        console.error('Failed to delete project', err);
+        const detail =
+          err instanceof Error && err.message.trim() !== ''
+            ? err.message
+            : 'Something went wrong. Please try again.';
+        showToast({
+          title: 'Couldn’t delete project',
+          message: detail,
+          variant: 'error',
+        });
+      }
+    },
+    [deleteProject, removeProject, refreshProjects, showToast]
+  );
 
   const openSidebarContextMenuFromButton = (
     e: React.MouseEvent<HTMLButtonElement>,
@@ -1243,14 +1305,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   if (label === 'Delete' && sidebarContextMenu.kind === 'project') {
                     const id = sidebarContextMenu.projectId;
                     setSidebarContextMenu(null);
-                    void deleteProject(id)
-                      .then(() => {
-                        removeProject(id);
-                        refreshProjects();
-                        window.dispatchEvent(new CustomEvent('projects-updated'));
-                        setProjectDeletedToastTitle('Project deleted successfully');
-                      })
-                      .catch((err) => console.error('Failed to delete project', err));
+                    void handleDeleteProject(id);
                     return;
                   }
                   setSidebarContextMenu(null);
@@ -1285,33 +1340,13 @@ const Sidebar: React.FC<SidebarProps> = ({
         />
       </button>
 
-      {favoriteSuccessToastTitle && (
+      {sidebarToast && (
         <Toast
-          title={favoriteSuccessToastTitle}
-          variant="success"
-          onClose={() => setFavoriteSuccessToastTitle(null)}
-        />
-      )}
-      {projectDeletedToastTitle && (
-        <Toast
-          title={projectDeletedToastTitle}
-          variant="success"
-          onClose={() => setProjectDeletedToastTitle(null)}
-        />
-      )}
-      {projectRenamedToastTitle && (
-        <Toast
-          title={projectRenamedToastTitle}
-          variant="success"
-          onClose={() => setProjectRenamedToastTitle(null)}
-        />
-      )}
-      {projectRenameErrorToast && (
-        <Toast
-          title={projectRenameErrorToast.title}
-          message={projectRenameErrorToast.message}
-          variant="error"
-          onClose={() => setProjectRenameErrorToast(null)}
+          key={sidebarToast.id}
+          title={sidebarToast.title}
+          message={sidebarToast.message}
+          variant={sidebarToast.variant}
+          onClose={() => setSidebarToast(null)}
         />
       )}
     </div>
