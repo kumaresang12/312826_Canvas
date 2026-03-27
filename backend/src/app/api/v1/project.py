@@ -575,7 +575,7 @@ async def edit_project_handler(
     PUT /v1/projects/edit/{project_id}
     """
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
 
         parsed_industry = None
         if industry:
@@ -625,6 +625,7 @@ async def edit_project_handler(
         updated_project_id = update_project_new(
             project_id=project_id,
             tenant_id=tenant_id,
+            user_id=user_id,
             request=request,
         )
 
@@ -633,6 +634,11 @@ async def edit_project_handler(
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=e.message if hasattr(e, "message") else str(e),
+        ) from e
+    except ForbiddenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=e.message if hasattr(e, "message") else str(e),
         ) from e
     except ValidationError as e:
