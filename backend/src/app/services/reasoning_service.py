@@ -92,45 +92,27 @@ def append_chain_of_thought(
     If no assistant row exists, create a system row to hold the chain_of_thought.
     """
     try:
+        entry = {"subject": subject or "", "content": content}
         with Session(engine) as session:
-            stmt = (
-                select(ConversationHistory)
-                .where(ConversationHistory.chat_id == chat_id)
-                .where(ConversationHistory.tenant_id == tenant_id)
-                .order_by(ConversationHistory.created_at.desc())
+            ch = ConversationHistory(
+                chat_id=chat_id,
+                project_id=None,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                role="system",
+                content="",
+                raw_content="",
+                type="system_generated",
+                chain_of_thought=[entry],
             )
-            rows = session.exec(stmt).all()
-
-            target = None
-            for r in rows:
-                if (getattr(r, "role", "") or "").lower() == "assistant":
-                    target = r
-                    break
-
-            entry = {"subject": subject or "", "content": content}
-
-            if target:
-                existing = getattr(target, "chain_of_thought", None)
-                if not isinstance(existing, list):
-                    existing = []
-                existing.append(entry)
-                target.chain_of_thought = existing
-                session.add(target)
-                session.commit()
-            else:
-                # create a lightweight system row to store chain_of_thought
-                ch = ConversationHistory(
-                    chat_id=chat_id,
-                    project_id=None,
-                    tenant_id=tenant_id,
-                    user_id=user_id,
-                    role="system",
-                    content="",
-                    raw_content="",
-                    type="system_generated",
-                    chain_of_thought=[entry],
-                )
-                session.add(ch)
-                session.commit()
+            session.add(ch)
+            session.commit()
+            logger.debug(
+                "Appended chain_of_thought for chat %s tenant %s user %s: %s",
+                chat_id,
+                tenant_id,
+                user_id,
+                subject,
+            )
     except Exception:
         logger.exception("Failed to append chain_of_thought for chat %s", chat_id)
