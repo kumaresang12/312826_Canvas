@@ -12,7 +12,7 @@ import { useGetProject } from '../../api/session-api';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import closeIcon from '../../icons/x.svg';
 import { ROUTE_PATHS } from '../../router/routes';
-import { readProjectsUpdatedDetail } from '../../types/projectsEvents';
+import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
 
 type TabId =
   | 'chat-sessions'
@@ -229,6 +229,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
 
   const getProject = useGetProject();
   const navigate = useNavigate();
+  const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
   useEffect(() => {
     let isCancelled = false;
@@ -264,16 +265,12 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   }, [getProject, projectId]);
 
   useEffect(() => {
-    const onProjectsUpdated = (event: Event) => {
-      const detail = readProjectsUpdatedDetail(event);
-      if (!detail || !projectId || detail.projectId !== projectId) return;
-      setProject((prev) =>
-        prev ? { ...prev, project_name: detail.project_name } : prev
-      );
-    };
-    window.addEventListener('projects-updated', onProjectsUpdated);
-    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
-  }, [projectId]);
+    if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
+    if (lastProjectUpdate.kind !== 'renamed') return;
+    setProject((prev) =>
+      prev ? { ...prev, project_name: lastProjectUpdate.project_name } : prev
+    );
+  }, [projectId, lastProjectUpdate]);
 
   const teamMembers = useMemo(() => normalizeTeamMembers(project?.team_members), [project]);
   const attachments = useMemo(() => normalizeAttachmentLabels(project?.attachments), [project]);

@@ -1,15 +1,21 @@
 import { Toast } from '@reinvention-ai/canvas-core';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import type { ListProjectItemWithMetadata } from '../api/session-api';
 import {
   useCreateChatSession,
+  useDeleteProject,
   useListFavorites,
   useListProjects,
   useSetFavorite,
 } from '../api/session-api';
 import TransparentSection from '../components/TransparentSection';
+import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
+import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
+import { useFavoritesStore } from '../stores/useFavoritesStore';
+import { useEntitySyncStore } from '../stores/useEntitySyncStore';
+import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import CalendarIcon from '../icons/calendar.svg';
@@ -34,7 +40,6 @@ interface Project {
   associatedEntity: string;
   date: string;
   teamMembers: TeamMember[];
-  isFavorite?: boolean;
   createdByMe?: boolean;
   assignedToMe?: boolean;
 }
@@ -70,7 +75,6 @@ function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Projec
     associatedEntity: apiProject.client || '',
     date: formatDate(apiProject.project_end_date),
     teamMembers,
-    isFavorite: false,
     createdByMe: apiProject.createdByMe,
     assignedToMe: apiProject.assignedToMe,
   };
@@ -95,7 +99,10 @@ export default function ProjectsPage() {
   const listProjects = useListProjects();
   const listFavorites = useListFavorites();
   const setFavorite = useSetFavorite();
+  const deleteProject = useDeleteProject();
   const createChatSession = useCreateChatSession();
+  const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
+  const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) return;
@@ -131,17 +138,8 @@ export default function ProjectsPage() {
           listProjects(),
           listFavorites('project'),
         ]);
-        const favoriteProjectIds = new Set(
-          favoriteItems
-            .filter((item) => item.entity_type === 'project' && item.is_favorite && item.project_id)
-            .map((item) => item.project_id as string)
-        );
-        const mappedProjects = projectsResult.all.map(mapApiProjectToProject);
-        const projectsWithFavorites = mappedProjects.map((project) => ({
-          ...project,
-          isFavorite: favoriteProjectIds.has(project.id),
-        }));
-        setProjects(projectsWithFavorites);
+        useFavoritesStore.getState().hydrate(favoriteItems);
+        setProjects(projectsResult.all.map(mapApiProjectToProject));
       } catch (err) {
         console.error('Failed to fetch projects:', err);
         setError(err instanceof Error ? err.message : 'Failed to load projects');
@@ -150,14 +148,8 @@ export default function ProjectsPage() {
       }
     };
 
-    fetchProjects();
-
-    const handleProjectsUpdated = () => {
-      void fetchProjects();
-    };
-    window.addEventListener('projects-updated', handleProjectsUpdated);
-    return () => window.removeEventListener('projects-updated', handleProjectsUpdated);
-  }, [listFavorites, listProjects]);
+    void fetchProjects();
+  }, [listFavorites, listProjects, projectSyncVersion]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -220,17 +212,11 @@ export default function ProjectsPage() {
   };
 
   const handleFavoriteToggle = async (projectId: string) => {
-    const targetProject = projects.find((project) => project.id === projectId);
+    const targetProject = projects.find((p) => p.id === projectId);
     if (!targetProject) return;
 
-    const nextIsFavorite = !targetProject.isFavorite;
-
-    // Optimistic update for immediate icon + tab feedback.
-    setProjects((prev) =>
-      prev.map((project) =>
-        project.id === projectId ? { ...project, isFavorite: nextIsFavorite } : project
-      )
-    );
+    const nextIsFavorite = !favoritedProjectIds.has(projectId);
+    useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
 
     try {
       await setFavorite({
@@ -245,21 +231,48 @@ export default function ProjectsPage() {
           : `Project: ${name} removed from favorites.`,
         variant: 'success',
       });
-      window.dispatchEvent(new CustomEvent('favorites-updated'));
     } catch (err) {
       console.error('Failed to update favorite:', err);
-      // Revert optimistic update when backend call fails.
-      setProjects((prev) =>
-        prev.map((project) =>
-          project.id === projectId ? { ...project, isFavorite: !nextIsFavorite } : project
-        )
-      );
+      useFavoritesStore.getState().toggle('project', projectId, !nextIsFavorite);
       setFavoriteToast({
         title: 'Could not update favorites. Try again.',
         variant: 'error',
       });
     }
   };
+
+  const performProjectDelete = useCallback(
+    async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
+      try {
+        await deleteProject(projectId);
+        syncDeletionSuccess({ entityType: 'project', entityId: projectId });
+        setProjects((prev) => prev.filter((p) => p.id !== projectId));
+        setFavoriteToast({
+          title: `Project: ${projectName?.trim() || 'Untitled'} deleted successfully.`,
+          variant: 'success',
+        });
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Failed to delete project';
+        setFavoriteToast({
+          title: message,
+          variant: 'error',
+        });
+        throw err;
+      } finally {
+        setOpenDropdownId(null);
+      }
+    },
+    [deleteProject]
+  );
+
+  const {
+    deleteTarget: projectDeleteTarget,
+    isDeleteDialogOpen: isProjectDeleteDialogOpen,
+    isDeleting: isDeletingProject,
+    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    closeDeleteConfirmation: closeProjectDeleteConfirmation,
+    confirmDelete: confirmProjectDelete,
+  } = useProjectDeleteConfirmation(performProjectDelete);
 
   return (
     <>
@@ -403,7 +416,7 @@ export default function ProjectsPage() {
                     <button
                       type="button"
                       className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                      aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                      aria-label={favoritedProjectIds.has(project.id) ? 'Remove from favorites' : 'Add to favorites'}
                       onClick={(e) => {
                         e.stopPropagation();
                         e.preventDefault();
@@ -411,9 +424,9 @@ export default function ProjectsPage() {
                       }}
                     >
                       <img
-                        src={project.isFavorite ? BookmarkCheckIcon : BookmarkIcon}
+                        src={favoritedProjectIds.has(project.id) ? BookmarkCheckIcon : BookmarkIcon}
                         className="w-4 h-4"
-                        alt={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                        alt={favoritedProjectIds.has(project.id) ? 'Remove from favorites' : 'Add to favorites'}
                       />
                     </button>
                     <div className="relative" ref={(el) => (dropdownRefs.current[project.id] = el)}>
@@ -453,9 +466,18 @@ export default function ProjectsPage() {
                                 e.stopPropagation();
                                 e.preventDefault();
                                 setOpenDropdownId(null);
+                                requestProjectDeleteConfirmation({
+                                  projectId: project.id,
+                                  projectName: project.title,
+                                });
                               }}
+                              disabled={
+                                isDeletingProject && projectDeleteTarget?.projectId === project.id
+                              }
                             >
-                              Delete
+                              {isDeletingProject && projectDeleteTarget?.projectId === project.id
+                                ? 'Deleting...'
+                                : 'Delete'}
                             </button>
                           </div>
                         </div>
@@ -539,6 +561,16 @@ export default function ProjectsPage() {
           onClose={() => setFavoriteToast(null)}
         />
       )}
+
+      <ProjectDeleteConfirmationDialog
+        isOpen={isProjectDeleteDialogOpen}
+        projectName={projectDeleteTarget?.projectName}
+        isDeleting={isDeletingProject}
+        onCancel={closeProjectDeleteConfirmation}
+        onConfirm={() => {
+          void confirmProjectDelete();
+        }}
+      />
     </>
   );
 }
