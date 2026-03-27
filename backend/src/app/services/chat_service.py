@@ -1985,9 +1985,8 @@ def rename_chat_session_title(
                     details=f"chat_id={chat_id}",
                 )
             
-            # Update fields if provided
-            if title is not None:
-                chat_session.title = title
+            # Update title
+            chat_session.title = title
             
             # Always update last_activity_at
             chat_session.last_activity_at = datetime.now(timezone.utc)
@@ -1997,7 +1996,7 @@ def rename_chat_session_title(
             session.refresh(chat_session)
 
             row = chat_session.model_dump(mode="json")
-            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id))
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=chat_session.tenant_id))
             return row
 
     except DatabaseError:
