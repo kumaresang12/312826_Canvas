@@ -152,6 +152,44 @@ const normalizeUserCount = (value: number | string | undefined): number => {
   return 15419;
 };
 
+type MarketplaceAgentRecordWithMetadata = Record<string, unknown> & MarketplaceAgentRecord & {
+  catalogPolicies?: {
+    metaData?: {
+      summary?: string;
+      category?: unknown;
+      tagsAndkeywords?: string;
+    };
+  };
+  usage?: {
+    rating?: unknown;
+    total_runs?: unknown;
+    totalRuns?: unknown;
+  };
+  metrics?: {
+    total_runs?: unknown;
+  };
+  roiAndValue?: {
+    pricing?: {
+      pricePerRun?: unknown;
+    };
+  };
+  runtime?: {
+    runtime_platforms?: {
+      selected?: string;
+    };
+    runtime_name?: string;
+    model_deployment?: string;
+  };
+  input_output?: {
+    input?: {
+      input_parameters?: {
+        required?: unknown;
+      };
+    };
+    output?: unknown;
+  };
+};
+
 const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgent[] =>
   records
     .filter((agent) => {
@@ -160,7 +198,7 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       return hasName;
     })
     .map((agent, index) => {
-      const rawAgent = agent as any;
+      const rawAgent = agent as MarketplaceAgentRecordWithMetadata;
 
       const name = (typeof rawAgent.agentName === 'string' && rawAgent.agentName.trim().length > 0)
         ? rawAgent.agentName.trim()
@@ -230,8 +268,8 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
         name,
         description: normalizedDescription,
         category: normalizeCategory(category),
-        rating: normalizeRating(ratingSource ?? agent.rating, 4.8),
-        userCount: normalizeUserCount(userCountSource ?? agent.userCount),
+        rating: normalizeRating((ratingSource ?? agent.rating) as string | number | undefined, 4.8),
+        userCount: normalizeUserCount((userCountSource ?? agent.userCount) as string | number | undefined),
         price: typeof price === 'string' ? price : (agent.cost?.trim() || 'FREE'),
         isInstalled: status === 'installed' || rawAgent.isInstalled === true,
         similarAgents: Array.isArray(similar)
@@ -248,8 +286,8 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
           performanceStats,
           integrations: integrationsArr,
           tags: tagsArr,
-          configureInputs: normalizeConfigureItems(rawAgent.Inputs ?? rawAgent.input ?? rawAgent.input_output?.input?.input_parameters?.required),
-          configureOutputs: normalizeConfigureItems(rawAgent.Outputs ?? rawAgent.output ?? rawAgent.input_output?.output),
+          configureInputs: normalizeConfigureItems((rawAgent.Inputs ?? rawAgent.input ?? rawAgent.input_output?.input?.input_parameters?.required) as ConfigureItem[] | undefined),
+          configureOutputs: normalizeConfigureItems((rawAgent.Outputs ?? rawAgent.output ?? rawAgent.input_output?.output) as ConfigureItem[] | undefined),
           provider: (rawAgent.provider?.trim && rawAgent.provider.trim()) || (rawAgent.runtime?.runtime_platforms?.selected ?? rawAgent.runtime?.runtime_name) || 'Unknown',
           model: (rawAgent.model?.trim && rawAgent.model.trim()) || rawAgent.runtime?.model_deployment || 'Unknown',
         },
