@@ -501,23 +501,7 @@ const StepsList: FC<StepsListProps> = ({
               </button>
             </>
           )}
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            disabled={isSaving}
-            aria-label="Save"
-            className="w-9 h-9 rounded-full bg-white flex items-center justify-center text-black border border-accent-teal font-medium text-[12px] leading-normal tracking-[-0.12px] disabled:opacity-70 disabled:cursor-not-allowed"
-          >
-            {isSaving ? (
-              <img
-                src="/src/icons/loader.svg"
-                alt="Loading"
-                className="h-4 w-4"
-              />
-            ) : (
-              <FiCheck className="h-4 w-4" />
-            )}
-          </button>
+
           <button
             type="button"
             onClick={() => {
