@@ -34,7 +34,7 @@ async def generate_reasoning_subject(content: str, model: Optional[str] = None) 
                     "role": "system",
                     "content": (
                         "You are a concise, action-oriented title generator for chain-of-thought entries.\n"
-                        "Given a block of reasoning or chain-of-thought text, produce a very short (1-4 words) action-style subject that describes what the agent is doing or thinking (examples: 'Searched for', 'Looking for', 'Edit', 'Compare methods', 'Verified source').\n"
+                        "Given a block of reasoning or chain-of-thought text, produce a very short (2-3 words only) action-style subject that describes what the agent is doing or thinking (examples: 'Searched for', 'Looking for', 'Edit', 'Compare methods', 'Verified source').\n"
                         "Prefer concise action verbs or verb phrases that accurately describe what the agent is doing or thinking (choose the most appropriate phrasing for the content; do not be limited to the examples).\n"
                         "Return only the title on a single line, in title case, with no extra punctuation or explanation.\n"
                         "Always return a short action-like title; if needed, synthesize a concise verb phrase from the content."
