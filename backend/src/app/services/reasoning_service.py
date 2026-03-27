@@ -22,7 +22,7 @@ async def generate_reasoning_subject(content: str, model: Optional[str] = None) 
         return None
 
     prompt = (
-        "Please provide a concise (2-8 words) human-friendly title summarizing the following reasoning"
+        "Please provide a concise (2-3 words) human-friendly title summarizing the following reasoning"
         " content. Return only the title, no punctuation around it:\n\n" + content
     )
 
@@ -50,18 +50,18 @@ async def generate_reasoning_subject(content: str, model: Optional[str] = None) 
             subj = str(res).strip().splitlines()[0].strip()
 
         if not subj:
-            # fallback: extract first meaningful phrase (2-6 words) from the content
+            # fallback: extract first meaningful phrase (2-3 words) from the content
             try:
                 # remove excess whitespace and simple punctuation for selection
                 cleaned = re.sub(r"\s+", " ", re.sub(r"[\n\r]", " ", content)).strip()
                 # grab first sentence-like segment
                 first_seg = cleaned.split(".")[0]
                 words = re.findall(r"\w+", first_seg)
-                take = words[:6] if len(words) >= 6 else words
+                take = words[:3] if len(words) >= 3 else words
                 if not take:
-                    # as an absolute fallback, use the first up-to-6 word tokens from the whole content
+                    # as an absolute fallback, use the first up-to-3 word tokens from the whole content
                     all_words = re.findall(r"\w+", content)
-                    take = all_words[:6]
+                    take = all_words[:3]
                 subj = " ".join(take).strip().title()
             except Exception:
                 subj = "Reasoning"
@@ -74,7 +74,7 @@ async def generate_reasoning_subject(content: str, model: Optional[str] = None) 
         # On exception, fall back to a short deterministic title
         try:
             words = re.findall(r"\w+", content)
-            fallback = words[:6]
+            fallback = words[:3]
             return " ".join(fallback).strip().title() if fallback else "Reasoning"
         except Exception:
             return "Reasoning"
