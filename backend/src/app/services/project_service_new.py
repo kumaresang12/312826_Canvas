@@ -470,18 +470,17 @@ def update_project(
             project.updated_at = datetime.now(timezone.utc)
 
             session.add(project)
-            if request.chat_session_id is not None:
-                project.chat_session_id = request.chat_session_id
+            chat_session_id = getattr(request, "chat_session_id", None)
+            if chat_session_id is not None:
+                project.chat_session_id = chat_session_id
 
-                chat_session = session.get(ChatSession, request.chat_session_id)
+                chat_session = session.get(ChatSession, chat_session_id)
                 if chat_session:
                     chat_session.project_id = project_id
                     session.add(chat_session)
 
-                    journey_link_stmt = (
-                        select(JourneyChatSession)
-                        .where(JourneyChatSession.chat_id == request.chat_session_id)
-                        .where(JourneyChatSession.tenant_id == tenant_id)
+                    journey_link_stmt = select(JourneyChatSession).where(
+                        JourneyChatSession.chat_id == chat_session_id
                     )
                     journey_link = session.exec(journey_link_stmt).first()
                     if journey_link:

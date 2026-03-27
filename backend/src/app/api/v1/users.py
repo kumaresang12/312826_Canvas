@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlmodel import Session
 
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_roles_from_token_payload, extract_tenant_and_user
 from app.db.engine import engine
 from app.models.user import UserCreate, UserResponse
 from app.services.user_service import UserService
@@ -24,58 +24,10 @@ security = HTTPBearer(auto_error=False)
 router = APIRouter()
 
 
-def _extract_roles_from_token(token: str) -> list[str]:
-    """Extract roles from JWT token payload.
-    
-    Roles are extracted from resource_access.canvas-web-core.roles.
-    Falls back to other role sources if unavailable.
-    
-    Args:
-        token: The JWT access token
-        
-    Returns:
-        List of role strings
-    """
-    try:
-        payload = validate_access_token(token)
-    except ValueError as e:
-        logger.warning(f"Failed to validate token for role extraction: {e}")
-        return []
-
-    roles = []
-
-    # Primary source: canvas-web-core roles
-    resource_access = payload.get("resource_access", {})
-    if isinstance(resource_access, dict):
-        canvas_web_core = resource_access.get("canvas-web-core", {})
-        if isinstance(canvas_web_core, dict):
-            canvas_roles = canvas_web_core.get("roles", [])
-            if isinstance(canvas_roles, list):
-                roles.extend(canvas_roles)
-
-    # Fallback: other client roles
-    if not roles and isinstance(resource_access, dict):
-        for client_id, client_access in resource_access.items():
-            if client_id != "canvas-web-core" and isinstance(client_access, dict):
-                client_roles = client_access.get("roles", [])
-                if isinstance(client_roles, list):
-                    roles.extend(client_roles)
-
-    # Fallback: realm-level roles
-    if not roles:
-        realm_access = payload.get("realm_access", {})
-        if isinstance(realm_access, dict):
-            realm_roles = realm_access.get("roles", [])
-            if isinstance(realm_roles, list):
-                roles.extend(realm_roles)
-
-    # Fallback: top-level roles
-    if not roles:
-        top_level_roles = payload.get("roles", [])
-        if isinstance(top_level_roles, list):
-            roles.extend(top_level_roles)
-
-    return roles
+def _extract_roles_from_payload(payload: dict) -> list[str]:
+    """Extract roles from an already validated JWT token payload."""
+    # Reuse centralized role extraction to avoid drift across endpoints.
+    return sorted(extract_roles_from_token_payload(payload))
 
 
 def _extract_tenant_and_user_from_payload(payload: dict) -> tuple[str, str]:
@@ -145,8 +97,8 @@ async def create_or_update_user(
     # Use the same token payload for identity and profile extraction.
     tenant_id, user_id = _extract_tenant_and_user_from_payload(payload)
 
-    # Extract user information from token
-    roles = _extract_roles_from_token(token)
+    # Extract user information from the already validated payload.
+    roles = _extract_roles_from_payload(payload)
 
     user_data = UserCreate(
         user_id=user_id,

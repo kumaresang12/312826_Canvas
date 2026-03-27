@@ -107,14 +107,19 @@ class UserService:
             existing_user.family_name = (
                 user_data.family_name or existing_user.family_name
             )
-            existing_user.roles = user_data.roles or existing_user.roles
+            if user_data.roles is not None:
+                existing_user.roles = user_data.roles
             existing_user.email_verified = user_data.email_verified
             existing_user.region = user_data.region or existing_user.region
             existing_user.updated_at = datetime.now(timezone.utc)
 
             self.session.add(existing_user)
-            self.session.commit()
-            self.session.refresh(existing_user)
+            try:
+                self.session.commit()
+                self.session.refresh(existing_user)
+            except IntegrityError as e:
+                self.session.rollback()
+                raise ValueError(f"Failed to update user: {str(e)}") from e
             return existing_user
 
         # Create new user
