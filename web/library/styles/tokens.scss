@@ -45,7 +45,9 @@
      TEXT COLORS
      ====================================================== */
 
-  --color-text-primary: #1d163d;
+  --color-text-primary: #1e163c;
+  /* User chat bubble copy — same hue as primary */
+  --color-chat-user-message-text: var(--color-text-primary);
   --color-text-secondary: #74777a;
   --color-text-tertiary: #9ca3af;
   --color-text-caption: var(--color-text-secondary);
@@ -54,9 +56,9 @@
 
   --color-icon-default: #808283;
   --color-icon-primary: #1a2842;
-   --color-sidebar-toggle-bg: #1a2842;
-   --color-sidebar-toggle-icon: #ffffff;
-   --color-sidebar-toggle-border: rgb(255 255 255 / 0.72);
+  --color-sidebar-toggle-bg: #1a2842;
+  --color-sidebar-toggle-icon: #ffffff;
+  --color-sidebar-toggle-border: rgb(255 255 255 / 0.72);
 
   /* Filter to tint img/svg to icon color (use when color cannot be applied directly) */
   --filter-icon-default: brightness(0) saturate(100%) invert(38%) sepia(0%) saturate(0%)
@@ -93,6 +95,7 @@
   );
 
   --gradient-chat-send: linear-gradient(135deg, hsl(175, 45%, 55%), hsl(40, 60%, 60%));
+
   /* ======================================================
      BORDER COLORS
      ====================================================== */
@@ -122,7 +125,8 @@
   --color-info: #3b82f6;
   --color-info-light: #dbeafe;
   --color-info-text: #1e40af;
-  --color-mcp-label: #75787A;
+
+  --color-mcp-label: #75787a;
 
   /* Notification center */
   --color-bg-notification-panel: #faf9f6;
@@ -144,7 +148,9 @@
   --size-notification-item-height: 110px;
   /* Panel max height: 80% of viewport. Dynamic height = min(content, this). List scrolls when content exceeds list-max. */
   --size-notification-panel-max-height: 80vh;
-  --size-notification-list-max-height: calc(var(--size-notification-panel-max-height) - 7rem); /* ~header + search */
+  --size-notification-list-max-height: calc(
+    var(--size-notification-panel-max-height) - 7rem
+  ); /* ~header + search */
   --size-notification-list-padding-x: 1rem; /* horizontal gap between panel edge and card */
   --size-notification-panel-width: 480px;
   --font-notification-title: 14px;
@@ -193,6 +199,7 @@
     'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-family-secondary: var(--font-family-primary);
   --font-family-monospace: ui-monospace, 'Cascadia Code', 'Source Code Pro', Menlo, monospace;
+  --font-family-graphik: 'Graphik', sans-serif;
 
   --font-size-hero: 5.2rem;
   --font-size-h1: 1.949375rem;
@@ -232,9 +239,10 @@
   --font-size-caption: 0.875rem;
   --font-size-caption-sm: 0.6875rem;
   --font-size-helper: 0.75rem;
-   /* chat-font size*/
-   --font-size-chat-regular: 0.875rem;
-   --font-size-chat-small: 0.75rem;
+
+  /* chat-font size*/
+  --font-size-chat-regular: 0.875rem;
+  --font-size-chat-small: 0.75rem;
 
   --font-size-sidebar-section: 0.625rem;
   --font-size-sidebar-item: 0.8125rem;
@@ -247,7 +255,7 @@
   --font-line-height-body-lg: 1.25rem;
   --font-line-height-body-md: 1rem;
   --font-line-height-body-md-chat: 1.625;
- /* Unitless 1.625 line-height for chat messages */
+  /* Unitless 1.625 line-height for chat messages */
   --font-line-height-body-sm: 1.25rem;
   --font-line-height-caption: 1.125rem;
   --font-line-height-helper: 1rem;
@@ -586,17 +594,18 @@
 
   /* Text colors - light text on dark background */
   --color-text-primary: #ffffff;
+  --color-chat-user-message-text: #ffffff;
   --color-text-secondary: #a7adb4;
   --color-text-tertiary: #6b7280;
   --color-text-caption: var(--color-text-secondary);
-  --color-text-inverse: #1d163d;
+  --color-text-inverse: #1e163c;;
 
   /* Icon colors */
   --color-icon-default: #9ca3af;
   --color-icon-primary: #e5e7eb;
-   --color-sidebar-toggle-bg: #1a2842;
-   --color-sidebar-toggle-icon: #ffffff;
-   --color-sidebar-toggle-border: rgb(255 255 255 / 0.24);
+  --color-sidebar-toggle-bg: #1a2842;
+  --color-sidebar-toggle-icon: #ffffff;
+  --color-sidebar-toggle-border: rgb(255 255 255 / 0.24);
 
   /* Background colors - dark theme */
   --color-bg-default: #14141f;

@@ -15,12 +15,15 @@ export interface McpFormProps {
   config: McpFormConfig;
   /** Notify parent of formData changes so Confirm CTA (outside form) can use latest values */
   onFormDataChange?: (formData: Record<string, unknown>) => void;
+  /** Called when a button with action=invokeTool is clicked */
+  onButtonInvoke?: () => void;
 }
 
 type FieldRenderContext = {
   formData: Record<string, unknown>;
   onChange: (label: string, value: string | string[]) => void;
   getFieldKey: (field: McpFieldConfig) => string;
+  onButtonInvoke?: () => void;
 };
 
 /**
@@ -68,14 +71,14 @@ function getFieldRenderers(): Record<
               value: (field as { value?: string }).value,
             },
           ];
-      return <McpButton key={key} buttons={buttons} formData={ctx.formData} />;
+      return <McpButton key={key} buttons={buttons} formData={ctx.formData} onInvokeTool={ctx.onButtonInvoke} />;
     },
   };
 }
 
 const FIELD_RENDERERS = getFieldRenderers();
 
-export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange }) => {
+export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke }) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const fields = config.fields ?? [];
 
@@ -95,6 +98,7 @@ export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange }) =>
     formData,
     onChange: handleChange,
     getFieldKey,
+    onButtonInvoke,
   };
 
   return (

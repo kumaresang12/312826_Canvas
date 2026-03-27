@@ -32,7 +32,8 @@ const mockExecutions: WorkflowExecution[] = [
   {
     id: '1',
     status: 'Success',
-    workflow: 'Session Closed — 7R1C (Terminate & Cleanup)',
+    workflow: `Session Closed
+— 7R1C (Terminate & Cleanup)`,
     started: getCurrentDateTimeFormatted(),
     mode: 'mcp.7r1c.session.close',
     actor: 'OrchestratorSvc',
@@ -40,7 +41,8 @@ const mockExecutions: WorkflowExecution[] = [
   {
     id: '2',
     status: 'Success',
-    workflow: 'Discover Client Landscape — Step Completed',
+    workflow: `Discover Client Landscape
+— Step Completed`,
     started: getCurrentDateTimeFormatted(),
     mode: 'mcp.workflow.publishArtifacts',
     actor: 'CanvasSvc',
@@ -48,7 +50,8 @@ const mockExecutions: WorkflowExecution[] = [
   {
     id: '3',
     status: 'Success',
-    workflow: 'Insights Report — Generated',
+    workflow: `Insights Report
+— Generated`,
     started: getCurrentDateTimeFormatted(),
     mode: 'mcp.7r1c.session.close',
     actor: '7R1C-Agent',
@@ -56,7 +59,8 @@ const mockExecutions: WorkflowExecution[] = [
   {
     id: '4',
     status: 'Success',
-    workflow: 'Generate Insights — Portfolio Signals & Recommendations',
+    workflow: `Generate Insights — Portfolio
+Signals & Recommendations`,
     started: getCurrentDateTimeFormatted(),
     mode: 'mcp.7r1c.session.close',
     actor: '7R1C-Agent',
@@ -64,7 +68,8 @@ const mockExecutions: WorkflowExecution[] = [
   {
     id: '5',
     status: 'Success',
-    workflow: 'Read Inventory',
+    workflow: `Read Inventory
+— Completed (200/200 parsed)`,
     started: getCurrentDateTimeFormatted(),
     mode: 'mcp.7r1c.session.close',
     actor: '7R1C-Agent',
@@ -87,11 +92,9 @@ const StatusIndicator: FC<{ status: ExecutionStatus }> = ({ status }) => {
   };
 
   return (
-    <div className="flex items-center justify-start gap-2">
-      <span className="text-[var(--color-text-primary)] text-xs font-normal font-['Inter'] leading-6">
-        {getStatusIcon()}
-      </span>
-      <span className="text-[var(--color-text-primary)] text-sm font-normal font-['Inter'] leading-6">
+    <div className="flex items-center justify-start gap-1 whitespace-nowrap">
+      <span className="text-[11px] leading-[23px]">{getStatusIcon()}</span>
+      <span className="font-['Graphik'] font-normal text-text-primary text-[14px] leading-[23px] tracking-[-0.42px]">
         {status}
       </span>
     </div>
@@ -101,7 +104,7 @@ const StatusIndicator: FC<{ status: ExecutionStatus }> = ({ status }) => {
 // Table header component
 const TableHeader: FC<{ children: React.ReactNode }> = ({ children }) => {
   return (
-    <div className="flex justify-start text-text-secondary text-caption font-normal font-sans">
+    <div className="font-['Graphik'] font-normal text-text-secondary text-[12px] leading-[23px] tracking-[-0.36px] whitespace-nowrap">
       {children}
     </div>
   );
@@ -111,7 +114,7 @@ const TableHeader: FC<{ children: React.ReactNode }> = ({ children }) => {
 const TableCell: FC<{ children: React.ReactNode }> = ({ children }) => {
   return (
     <td className="py-3 px-4 align-middle">
-      <div className="justify-start text-[var(--color-text-primary)] text-sm font-normal font-['Inter'] leading-6">
+      <div className="font-['Graphik'] font-normal text-text-primary text-[14px] leading-[23px] tracking-[-0.42px]">
         {children}
       </div>
     </td>
@@ -119,16 +122,12 @@ const TableCell: FC<{ children: React.ReactNode }> = ({ children }) => {
 };
 
 // Fixed size table cell component for Started column
-const FixedTableCell: FC<{ children: React.ReactNode; width: number; height: number }> = ({
-  children,
-  width,
-  height,
-}) => {
+const FixedTableCell: FC<{ children: React.ReactNode; width: number }> = ({ children, width }) => {
   return (
-    <td className="p-0" style={{ width: `${width}px`, height: `${height}px` }}>
+    <td className="py-3 px-0 align-middle" style={{ width: `${width}px` }}>
       <div
-        className="flex items-center justify-start h-full px-4 text-[var(--color-text-primary)] text-sm font-normal font-['Inter'] leading-6 whitespace-nowrap overflow-hidden"
-        style={{ width: `${width}px`, height: `${height}px` }}
+        className="flex items-center justify-start px-4 font-['Graphik'] font-normal text-text-primary text-[14px] leading-[23px] tracking-[-0.42px] whitespace-nowrap overflow-hidden"
+        style={{ width: `${width}px` }}
       >
         {children}
       </div>
@@ -146,13 +145,25 @@ const COLUMN_HEADERS = ['Status', 'Workflow', 'Started', 'Mode', 'Actor'] as con
 const StepExecutionHistory: FC = () => {
   return (
     <div className="w-full">
-      <table className="w-full border-collapse">
+      <table className="w-full border-collapse table-fixed">
         <thead>
           <tr className={TR_CLASSES}>
             {COLUMN_HEADERS.map((header) => (
               <th
                 key={header}
-                className={`${TH_CLASSES} ${header === 'Started' ? 'w-[var(--size-table-started-col)]' : ''}`}
+                className={`${TH_CLASSES} ${
+                  header === 'Status'
+                    ? 'w-[107px]'
+                    : header === 'Workflow'
+                      ? 'w-[240px]'
+                      : header === 'Started'
+                        ? 'w-[146px]'
+                        : header === 'Mode'
+                          ? 'w-[225px]'
+                          : header === 'Actor'
+                            ? 'w-[105px]'
+                            : ''
+                }`}
               >
                 <TableHeader>{header}</TableHeader>
               </th>
@@ -162,15 +173,17 @@ const StepExecutionHistory: FC = () => {
         <tbody>
           {mockExecutions.map((execution) => (
             <tr key={execution.id} className={TR_CLASSES}>
-              <td className="py-3 px-4">
+              <td className="py-3 px-4 align-middle">
                 <StatusIndicator status={execution.status} />
               </td>
-              <TableCell>{execution.workflow}</TableCell>
-              <FixedTableCell width={105} height={23}>
-                {execution.started}
-              </FixedTableCell>
-              <td className="py-3 pl-4 pr-4">
-                <div className="justify-start text-[var(--color-text-primary)] text-sm font-normal font-['Inter'] leading-6">
+              <td className="py-3 px-4 align-middle w-[240px]">
+                <div className="font-['Graphik'] font-normal text-text-primary text-[14px] leading-[23px] tracking-[-0.42px] whitespace-pre-line">
+                  {execution.workflow}
+                </div>
+              </td>
+              <FixedTableCell width={146}>{execution.started}</FixedTableCell>
+              <td className="py-3 px-4 align-middle">
+                <div className="font-['Graphik'] font-normal text-text-primary text-[14px] leading-[23px] tracking-[-0.42px] whitespace-nowrap">
                   {execution.mode}
                 </div>
               </td>

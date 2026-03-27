@@ -1,18 +1,16 @@
 import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BsCheck,
-  BsHandThumbsDown,
-  BsHandThumbsDownFill,
-  BsHandThumbsUp,
-  BsHandThumbsUpFill,
-} from 'react-icons/bs';
+import { BsCheck } from 'react-icons/bs';
 
 import { API_BASE_URL, useGetPresignedArtifactUrl } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import { isEventForActiveChat, type ChatScopedEventDetail } from '../events/chatEvents';
 import type { ChatMessage, FileUploadItem } from '../hooks/useSession';
 import arrowClose from '../icons/arrow-close.svg';
+import thumbsDownFilledIcon from '../icons/thumbs-down-filled.svg';
+import thumbsDownIcon from '../icons/thumbs-down.svg';
+import thumbsUpFilledIcon from '../icons/thumbs-up-filled.svg';
+import thumbsUpIcon from '../icons/thumbs-up.svg';
 import copyIcon from '../icons/copy.svg';
 import downloadIcon from '../icons/download.svg';
 import fileIcon from '../icons/file.svg';
@@ -41,6 +39,7 @@ import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
+import ThinkingThread from './chat/ThinkingThread';
 
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Agent', label: 'Agent', value: 'Agent' },
@@ -72,6 +71,76 @@ async function forceDownloadFromUrl(url: string, fileName: string): Promise<void
   window.document.body.removeChild(a);
   URL.revokeObjectURL(blobUrl);
 }
+
+/** PPT artifact card: supports direct URL (live generation) or MinIO presigned URL (history) */
+const PptArtifactCard: React.FC<{
+  messageId: string;
+  fileName: string;
+  url?: string;
+  minioBucketName?: string;
+  documentPath?: string;
+  chatSessionId?: string;
+  projectId?: string;
+}> = ({ messageId, fileName, url, minioBucketName, documentPath, chatSessionId, projectId }) => {
+  const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
+  const [downloading, setDownloading] = useState(false);
+
+  const pptName = fileName || 'Generated Presentation.pptx';
+
+  const handleDownload = useCallback(async () => {
+    setDownloading(true);
+    try {
+      let downloadUrl = url;
+      if (!downloadUrl && minioBucketName && documentPath && chatSessionId) {
+        const { presigned_url } = await getPresignedArtifactUrl({
+          chat_id: chatSessionId,
+          bucket_name: minioBucketName,
+          document_path: documentPath,
+          ...(projectId ? { project_id: projectId } : {}),
+        });
+        downloadUrl = presigned_url;
+      }
+      if (!downloadUrl) return;
+      const res = await fetch(downloadUrl, { mode: 'cors' });
+      if (!res.ok) {
+        window.open(downloadUrl, '_blank', 'noopener,noreferrer');
+        return;
+      }
+      const blob = await res.blob();
+      await forceDownloadFromUrl(URL.createObjectURL(blob), pptName.endsWith('.pptx') ? pptName : `${pptName}.pptx`);
+    } catch {
+      if (url) window.open(url, '_blank', 'noopener,noreferrer');
+    } finally {
+      setDownloading(false);
+    }
+  }, [url, minioBucketName, documentPath, chatSessionId, projectId, pptName, getPresignedArtifactUrl]);
+
+  return (
+    <div className="app-chat__message app-chat__message--assistant" role="article" key={messageId}>
+      <div className="pptCard">
+        <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
+        <div className="pptCard__text">
+          <div className="pptTitle">{pptName}</div>
+          <div className="pptSub">PPT</div>
+        </div>
+        <button
+          type="button"
+          className={`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}
+          onClick={(e) => { e.stopPropagation(); void handleDownload(); }}
+          disabled={downloading}
+        >
+          {downloading ? (
+            <div className="pptCard__download-loader">
+              <div className="pptCard__download-spinner" role="status" aria-label="Downloading" />
+            </div>
+          ) : (
+            <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
+          )}
+        </button>
+      </div>
+    </div>
+  );
+};
 
 /** Single file bubble with download: direct URL or MinIO presigned-url on demand */
 const FileBubbleWithDownload: React.FC<{
@@ -917,14 +986,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             handleThumbVote(assistantMsg.id, 'up');
           }}
         >
-          {thumbVote === 'up' ? (
-            <BsHandThumbsUpFill
-              className="reactionBtn__thumbIcon reactionBtn__thumbIcon--filled"
-              size={16}
-            />
-          ) : (
-            <BsHandThumbsUp className="reactionBtn__thumbIcon" size={16} aria-hidden />
-          )}
+          <img
+            src={thumbVote === 'up' ? thumbsUpFilledIcon : thumbsUpIcon}
+            className="reactionBtn__thumbIcon"
+            width={16}
+            height={16}
+            aria-hidden
+          />
         </button>
         <button
           type="button"
@@ -938,14 +1006,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             handleThumbVote(assistantMsg.id, 'down');
           }}
         >
-          {thumbVote === 'down' ? (
-            <BsHandThumbsDownFill
-              className="reactionBtn__thumbIcon reactionBtn__thumbIcon--filled"
-              size={16}
-            />
-          ) : (
-            <BsHandThumbsDown className="reactionBtn__thumbIcon" size={16} aria-hidden />
-          )}
+          <img
+            src={thumbVote === 'down' ? thumbsDownFilledIcon : thumbsDownIcon}
+            className="reactionBtn__thumbIcon"
+            width={16}
+            height={16}
+            aria-hidden
+          />
         </button>
       </div>
     );
@@ -1001,6 +1068,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         >
           <McpRenderer
             response={{ type: 'MCP_UI', content: message.content }}
+            chatSessionId={chatSessionId}
+            projectId={projectId}
+            onAppendPPTArtifact={onAppendPPTArtifact}
+            onGeneratePPTFailed={() =>
+              setPptErrorToast({ title: 'Error', message: 'Failed to generate PPT' })
+            }
+            onAddUserMessageOnly={onAddUserMessageOnly}
             onConfirmSubmit={async (responseText) => {
               if (onSendMessage && responseText.trim()) {
                 try {
@@ -1020,45 +1094,62 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       );
     }
 
-    // PPT artifact message (direct tool invocation result)
-    if (message.type === 'artifact' && message.artifactType === 'ppt' && message.url) {
-      const url = message.url;
+    // PPT artifact message (direct tool invocation result or history from tools service)
+    if (message.type === 'artifact' && message.artifactType === 'ppt') {
       const msgWithKey = message as ChatMessage & { key?: string };
       const pptName = msgWithKey.key
         ? (String(msgWithKey.key).split('/').pop() ?? 'Generated Presentation.pptx')
         : message.fileName || 'Generated Presentation.pptx';
-      const downloading = downloadingPptMessageId === message.id;
-      return (
-        <div
-          key={message.id}
-          className="app-chat__message app-chat__message--assistant"
-          role="article"
-        >
-          <div className="pptCard">
-            <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
-            <div className="pptCard__text">
-              <div className="pptTitle">{pptName}</div>
-              <div className="pptSub">PPT</div>
+
+      // Live-generated PPT: url is already present — use original inline renderer
+      if (message.url) {
+        const url = message.url;
+        const downloading = downloadingPptMessageId === message.id;
+        return (
+          <div
+            key={message.id}
+            className="app-chat__message app-chat__message--assistant"
+            role="article"
+          >
+            <div className="pptCard">
+              <img src={fileIcon} alt="" width={24} height={24} aria-hidden />
+              <div className="pptCard__text">
+                <div className="pptTitle">{pptName}</div>
+                <div className="pptSub">PPT</div>
+              </div>
+              <button
+                type="button"
+                className={`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleDownloadPPT(url, pptName, message.id);
+                }}
+                disabled={downloading}
+              >
+                {downloading ? (
+                  <div className="pptCard__download-loader">
+                    <div className="pptCard__download-spinner" role="status" aria-label="Downloading" />
+                  </div>
+                ) : (
+                  <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
+                )}
+              </button>
             </div>
-            <button
-              type="button"
-              className="{`pptCard__download ${downloading ? 'pptCard__download--loading' : ''}`}"
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDownloadPPT(url, pptName, message.id);
-              }}
-              disabled={downloading}
-            >
-              {downloading ? (
-                <div className="pptCard__download-loader">
-                  <EllipseLoader size={18} />
-                </div>
-              ) : (
-                <img src={downloadIcon} alt="" width={18} height={18} aria-hidden />
-              )}
-            </button>
           </div>
-        </div>
+        );
+      }
+
+      // History PPT: no url, fetch presigned URL from MinIO on download
+      return (
+        <PptArtifactCard
+          key={message.id}
+          messageId={message.id}
+          fileName={pptName}
+          minioBucketName={message.minioBucketName}
+          documentPath={message.documentPath}
+          chatSessionId={chatSessionId}
+          projectId={projectId}
+        />
       );
     }
 
@@ -1094,6 +1185,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
         >
+          {message.reasoningThread && message.reasoningThread.length > 0 && (
+            <ThinkingThread entries={message.reasoningThread} />
+          )}
           <StepsRenderer steps={message.structuredData.steps} />
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
@@ -1161,6 +1255,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
         >
+          {/* Reasoning thread: collapsible thinking steps from system_generated events */}
+          {message.reasoningThread && message.reasoningThread.length > 0 && (
+            <ThinkingThread entries={message.reasoningThread} />
+          )}
           {/* Fallback: render message.content first if first part is metadata (text was lost) */}
           {message.content &&
             message.content.trim().length > 0 &&
@@ -1273,6 +1371,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           message.isStreaming ? 'app-chat__message--streaming' : ''
         }`}
       >
+        {/* Reasoning thread: collapsible thinking steps from system_generated events */}
+        {message.reasoningThread && message.reasoningThread.length > 0 && (
+          <ThinkingThread entries={message.reasoningThread} />
+        )}
         {/* Text before metadata - render with markdown support */}
         {hasMetadata && preMetadataText && (
           <div className="app-chat__message-content">
@@ -1495,7 +1597,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               }
             }}
             onKeyDown={handleInputKeyDown}
-            disabled={isLoading || isStreaming || isToolLockActive}
+            disabled={isLoading || isToolLockActive}
             rows={1}
           />
           <div className="chatUtilityRow">

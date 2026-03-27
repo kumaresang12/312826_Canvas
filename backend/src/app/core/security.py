@@ -132,6 +132,64 @@ def extract_tenant_and_user(
 
     return tenant_id, user_id
 
+    
+def extract_tenant_user_and_info(
+    credentials: HTTPAuthorizationCredentials | None,
+) -> tuple[str, str, str]:
+    """Extract tenant_id, user_id, and actor display name from bearer credentials."""
+    if not credentials or not credentials.credentials:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Authorization header is required",
+        )
+
+    token = credentials.credentials.strip()
+
+    try:
+        payload = validate_access_token(token)
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=f"Invalid access token: {e}",
+        ) from e
+
+    issuer = payload.get("iss", "")
+    tenant_id = (
+        payload.get("tenant_id")
+        or payload.get("tenant")
+        or payload.get("tid")
+        or payload.get("realm")
+        or (issuer.rstrip("/").split("/realms/")[-1] if "/realms/" in issuer else None)
+    )
+    user_id = payload.get("sub") or payload.get("user_id") or payload.get("uid")
+
+    if not tenant_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="tenant_id not found in token payload",
+        )
+    if not user_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="user_id not found in token payload",
+        )
+
+    given_name = str(payload.get("given_name") or "").strip()
+    family_name = str(payload.get("family_name") or "").strip()
+    preferred_username = str(payload.get("preferred_username") or "").strip()
+    full_name = str(payload.get("name") or "").strip()
+
+    actor_name = (
+        full_name
+        or f"{given_name} {family_name}".strip()
+        or preferred_username
+        or str(user_id)
+    )
+
+    return str(tenant_id), str(user_id), actor_name
+
+
 
 def require_any_role(
     credentials: HTTPAuthorizationCredentials | None,
