@@ -41,7 +41,6 @@ class User(SQLModel, table=True):
     email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
     display_name: Optional[str] = Field(default=None)
 
-
 # --------------------
 # Project Core
 # --------------------
@@ -132,6 +131,26 @@ class ProjectTeamMember(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+
+
+class APPUser(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "app_user"
+
+    user_id: str = Field(primary_key=True, max_length=255)
+    tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
+    name: Optional[str] = Field(default=None, max_length=255)
+    email: Optional[str] = Field(default=None, max_length=255)
+    preferred_username: Optional[str] = Field(default=None, max_length=255)
+    given_name: Optional[str] = Field(default=None, max_length=255)
+    family_name: Optional[str] = Field(default=None, max_length=255)
+    roles: List[str] = Field(default_factory=list, sa_column=Column(JSONB))
+    email_verified: bool = Field(default=False)
+    region: Optional[str] = Field(default=None, max_length=50)
+    display_name: Optional[str] = Field(default=None, max_length=255)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
 
 class ProjectContext(SQLModel, table=True):
