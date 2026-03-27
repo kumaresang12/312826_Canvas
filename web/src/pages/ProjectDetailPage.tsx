@@ -25,6 +25,7 @@ import {
   useListFavorites,
   useSetFavorite,
   useUpdateProject,
+  useEditProjectContext,
 } from '../api/session-api';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
@@ -47,6 +48,7 @@ interface AddContextFormData {
   title: string;
   description: string;
   attachment: File | null;
+  files: File[];
 }
 
 /** Shared input border style: thin light-grey border, rounded corners, matches reference design */
@@ -57,12 +59,29 @@ const INPUT_READONLY_STYLE =
 
 /** Minimum time the update overlay stays visible so the spinner is not a flash. */
 const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
+
+interface ContextAttachment {
+  filename: string;
+  document_id?: string;
+  size?: number;
+  displayLabel?: string;
+}
+
 interface ContextItem {
   id: string;
   title: string;
   date: string;
   description: string;
   attachment: string | null;
+  /** Original context_id (UUID) from server */
+  context_id?: string;
+  /** Original values for change detection */
+  original?: {
+    title: string;
+    description: string;
+  };
+  /** Attachment metadata with document_ids */
+  attachments?: ContextAttachment[];
 }
 
 function formatFileSize(bytes: number): string {
@@ -175,16 +194,45 @@ function projectContextToContextItems(api: GetProjectResponse): ContextItem[] {
     const dateStr = formatContextEntityDate(updated);
     const rawAtts = c.attachments;
     let attachment: string | null = null;
+    const attachments: ContextAttachment[] = [];
+    
     if (Array.isArray(rawAtts) && rawAtts.length > 0) {
       attachment = rawAtts.map(attachmentEntryToDisplayLabel).filter(Boolean).join(', ');
+      // Extract attachment metadata with document_ids
+      rawAtts.forEach((att) => {
+        if (typeof att === 'object' && att != null) {
+          const filename = String(att.filename ?? att.name ?? att.file_name ?? '').trim();
+          const document_id = String(att.document_id ?? att.documentId ?? '').trim() || undefined;
+          const size = typeof att.size === 'number' ? att.size : undefined;
+          if (filename) {
+            attachments.push({
+              filename,
+              document_id,
+              size,
+              displayLabel: attachmentEntryToDisplayLabel(att),
+            });
+          }
+        }
+      });
     }
+    
     const idBase = c.context_id ?? c.contextId ?? c.id ?? index;
+    const contextId = String(idBase);
+    const title = (titleRaw ?? '').trim() || `Context ${index + 1}`;
+    const description = (descRaw ?? '').trim();
+    
     return {
-      id: `context-entity-${String(idBase)}`,
-      title: (titleRaw ?? '').trim() || `Context ${index + 1}`,
+      id: `context-entity-${contextId}`,
+      title,
       date: dateStr,
-      description: (descRaw ?? '').trim(),
+      description,
       attachment: attachment || null,
+      context_id: contextId,
+      original: {
+        title,
+        description,
+      },
+      attachments,
     };
   });
 }
@@ -251,26 +299,40 @@ function ChevronIcon({ open }: { open: boolean }) {
 
 interface AddContextDocumentInputProps {
   file: File | null;
+  files: File[];
   onFileChange: (file: File | null) => void;
+  onFilesChange: (files: File[]) => void;
+  multiple?: boolean;
 }
 
-function AddContextDocumentInput({ file, onFileChange }: AddContextDocumentInputProps) {
+function AddContextDocumentInput({ file, files, onFileChange, onFilesChange, multiple = false }: AddContextDocumentInputProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleSelect = useCallback(
-    (files: File[]) => {
-      if (files.length === 0) return;
-      const validation = validateFiles([], [files[0]]);
-      if (!validation.valid) {
-        setError(validation.errors.join(' '));
-        return;
+    (selectedFiles: File[]) => {
+      if (selectedFiles.length === 0) return;
+      
+      if (multiple) {
+        const validation = validateFiles([], selectedFiles);
+        if (!validation.valid) {
+          setError(validation.errors.join(' '));
+          return;
+        }
+        setError('');
+        onFilesChange(selectedFiles);
+      } else {
+        const validation = validateFiles([], [selectedFiles[0]]);
+        if (!validation.valid) {
+          setError(validation.errors.join(' '));
+          return;
+        }
+        setError('');
+        onFileChange(selectedFiles[0]);
       }
-      setError('');
-      onFileChange(files[0]);
     },
-    [onFileChange]
+    [onFileChange, onFilesChange, multiple]
   );
 
   const handleDrop = useCallback(
@@ -290,6 +352,7 @@ function AddContextDocumentInput({ file, onFileChange }: AddContextDocumentInput
         ref={inputRef}
         type="file"
         accept=".pdf,.ppt,.pptx,.xls,.xlsx"
+        multiple={multiple}
         className="hidden"
         onChange={(e) => {
           const list = e.target.files ? Array.from(e.target.files) : [];
@@ -297,7 +360,26 @@ function AddContextDocumentInput({ file, onFileChange }: AddContextDocumentInput
           e.target.value = '';
         }}
       />
-      {file ? (
+      {multiple && files.length > 0 ? (
+        <div className="space-y-2">
+          {files.map((f, idx) => (
+            <div key={`${f.name}-${idx}`} className="flex items-center justify-between gap-4 rounded-lg border border-[#e5e7eb] bg-white px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-[14px] font-medium text-[#1b203c]">{f.name}</p>
+                <p className="mt-0.5 text-[12px] text-[#6a7282]">{formatFileSize(f.size)}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onFilesChange(files.filter((_, i) => i !== idx))}
+                className="flex size-8 items-center justify-center rounded text-[#75787a] hover:bg-[#f3f4f6] hover:text-[#dc2626]"
+                aria-label="Remove document"
+              >
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : file ? (
         <div className="flex items-center justify-between gap-4 rounded-lg border border-[#e5e7eb] bg-white px-4 py-3">
           <div className="min-w-0 flex-1">
             <p className="truncate text-[14px] font-medium text-[#1b203c]">{file.name}</p>
@@ -457,6 +539,7 @@ export default function ProjectDetailPage() {
   const getProjectTypes = useGetProjectTypes();
   const listFavorites = useListFavorites();
   const setFavorite = useSetFavorite();
+  const editProjectContext = useEditProjectContext();
 
   const [project, setProject] = useState<ReturnType<typeof apiProjectToDisplay> | null>(null);
   const [chatSessions, setChatSessions] = useState<ProjectChatSessionInfo[]>([]);
@@ -472,6 +555,7 @@ export default function ProjectDetailPage() {
     title: '',
     description: '',
     attachment: null,
+    files: [],
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -518,7 +602,8 @@ export default function ProjectDetailPage() {
   const closeAddContextModal = useCallback(() => {
     setIsAddContextModalOpen(false);
     setEditingContextId(null);
-    setAddContextForm({ title: '', description: '', attachment: null });
+    setAddContextForm({ title: '', description: '', attachment: null, files: [] });
+    setSaveError(null);
   }, []);
 
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
@@ -542,8 +627,10 @@ export default function ProjectDetailPage() {
       title: item.title,
       description: item.description,
       attachment: null,
+      files: [],
     });
     setEditingContextId(item.id);
+    setSaveError(null);
     setIsAddContextModalOpen(true);
   }, []);
 
@@ -660,24 +747,109 @@ export default function ProjectDetailPage() {
       });
   }, [getProjectTypes]);
 
-  const handleAddContext = useCallback(() => {
+  const handleAddContext = useCallback(async () => {
     const title = addContextForm.title || 'New Context';
     const description = addContextForm.description || 'Context added';
-    const attachmentFromFile = addContextForm.attachment
-      ? `${addContextForm.attachment.name} (${formatFileSize(addContextForm.attachment.size)})`
-      : null;
+    
+    // Build attachment display string from files array (for editing) or single file (for new)
+    let attachmentFromFile: string | null = null;
+    if (addContextForm.files.length > 0) {
+      // Multiple files mode (editing)
+      attachmentFromFile = addContextForm.files
+        .map(f => `${f.name} (${formatFileSize(f.size)})`)
+        .join(', ');
+    } else if (addContextForm.attachment) {
+      // Single file mode (new context)
+      attachmentFromFile = `${addContextForm.attachment.name} (${formatFileSize(addContextForm.attachment.size)})`;
+    }
+    
     const now = new Date();
     const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
 
     if (editingContextId) {
-      const existingItem = contextItems.find((c) => c.id === editingContextId);
-      const attachment = attachmentFromFile ?? existingItem?.attachment ?? null;
-      setContextItems((prev) =>
-        prev.map((c) =>
-          c.id === editingContextId ? { ...c, title, description, date: dateStr, attachment } : c
-        )
-      );
+      const filesToUpload = addContextForm.files.length > 0 ? addContextForm.files : (addContextForm.attachment ? [addContextForm.attachment] : []);
+      
+      if (filesToUpload.length === 0) {
+        setSaveError('At least one document is required to update context.');
+        return;
+      }
+
+      const rawContextId = editingContextId.replace(/^context-entity-/, '');
+
+      const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!uuidPattern.test(rawContextId)) {
+        setSaveError('Cannot update: This context does not have a server-side ID.');
+        return;
+      }
+
+      setIsSaving(true);
+      setSaveError(null);
+      try {
+        const projectIdForApi = project?.id ?? projectId ?? '';
+        
+        const originalContext = contextItems.find((c) => c.id === editingContextId);
+
+        const titleChanged = originalContext?.original?.title !== title;
+        const descriptionChanged = originalContext?.original?.description !== description;
+        
+        const documentList: Array<{ filename: string; document_id?: string }> = [];
+        
+        filesToUpload.forEach((file) => {
+          const existingAtt = originalContext?.attachments?.find((att) => att.filename === file.name);
+          documentList.push({
+            filename: file.name,
+            document_id: existingAtt?.document_id,
+          });
+        });
+        
+        // Only send title/description if they were actually changed
+        const payload: {
+          project_id: string;
+          context_title?: string;
+          context_description?: string;
+          document_list: Array<{ filename: string; document_id?: string }>;
+          files: File[];
+        } = {
+          project_id: projectIdForApi,
+          document_list: documentList,
+          files: filesToUpload,
+        };
+        
+        if (titleChanged) {
+          payload.context_title = title;
+        }
+        if (descriptionChanged) {
+          payload.context_description = description;
+        }
+
+        await editProjectContext(rawContextId, payload);
+
+        setContextItems((prev) =>
+          prev.map((c) =>
+            c.id === editingContextId
+              ? { 
+                  ...c, 
+                  title, 
+                  description, 
+                  date: dateStr, 
+                  attachment: attachmentFromFile,
+                  original: { title, description },
+                }
+              : c
+          )
+        );
+        
+        setAddContextForm({ title: '', description: '', attachment: null, files: [] });
+        setEditingContextId(null);
+        setIsAddContextModalOpen(false);
+      } catch (err: any) {
+        setSaveError(String(err?.message ?? err));
+        return;
+      } finally {
+        setIsSaving(false);
+      }
     } else {
+      // Creating a new context locally; creation via API can be done with useCreateBatchContexts when needed
       const newItem: ContextItem = {
         id: `context-${Date.now()}`,
         title,
@@ -687,12 +859,12 @@ export default function ProjectDetailPage() {
       };
       setContextItems((prev) => [...prev, newItem]);
       setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
+      
+      setAddContextForm({ title: '', description: '', attachment: null, files: [] });
+      setEditingContextId(null);
+      setIsAddContextModalOpen(false);
     }
-
-    setAddContextForm({ title: '', description: '', attachment: null });
-    setEditingContextId(null);
-    setIsAddContextModalOpen(false);
-  }, [addContextForm, editingContextId, contextItems]);
+  }, [addContextForm, editingContextId, contextItems, editProjectContext, project, projectId]);
 
   const clientDropdownOptions: DropdownOption[] = useMemo(
     () =>
@@ -813,7 +985,6 @@ export default function ProjectDetailPage() {
     updateProject,
     getProject,
     applyProjectApiToDetailState,
-    isSaving,
   ]);
 
   const handleCancelEdits = useCallback(() => {
@@ -1345,30 +1516,63 @@ export default function ProjectDetailPage() {
                                   </div>
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[#75787a] mb-1">
-                                      Document
+                                      Document{editingContextId ? 's' : ''}
                                     </label>
-                                    <AddContextDocumentInput
-                                      file={addContextForm.attachment}
-                                      onFileChange={(file) =>
-                                        setAddContextForm((prev) => ({ ...prev, attachment: file }))
-                                      }
-                                    />
+                                    {editingContextId ? (
+                                      <div className="space-y-2">
+                                        <p className="text-[12px] text-[#6a7282]">
+                                          Upload all files for this context. Files must match the document list.
+                                        </p>
+                                        <AddContextDocumentInput
+                                          file={addContextForm.attachment}
+                                          files={addContextForm.files}
+                                          onFileChange={(file) =>
+                                            setAddContextForm((prev) => ({ ...prev, attachment: file }))
+                                          }
+                                          onFilesChange={(files) =>
+                                            setAddContextForm((prev) => ({ ...prev, files }))
+                                          }
+                                          multiple={true}
+                                        />
+                                      </div>
+                                    ) : (
+                                      <AddContextDocumentInput
+                                        file={addContextForm.attachment}
+                                        files={addContextForm.files}
+                                        onFileChange={(file) =>
+                                          setAddContextForm((prev) => ({ ...prev, attachment: file }))
+                                        }
+                                        onFilesChange={(files) =>
+                                          setAddContextForm((prev) => ({ ...prev, files }))
+                                        }
+                                        multiple={false}
+                                      />
+                                    )}
                                   </div>
                                 </div>
+                                {saveError && (
+                                  <div className="mt-4 p-3 rounded-md bg-red-50 border border-red-200">
+                                    <p className="text-[13px] text-red-600" role="alert">
+                                      {saveError}
+                                    </p>
+                                  </div>
+                                )}
                                 <div className="flex justify-end gap-2 mt-4">
                                   <button
                                     type="button"
                                     onClick={closeAddContextModal}
-                                    className="rounded-md border border-[#e1e6ea] px-4 py-2 text-[14px] font-medium text-[#1b203c] hover:bg-bg-muted"
+                                    disabled={isSaving}
+                                    className="rounded-md border border-[#e1e6ea] px-4 py-2 text-[14px] font-medium text-[#1b203c] hover:bg-bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     Cancel
                                   </button>
                                   <button
                                     type="button"
                                     onClick={handleAddContext}
-                                    className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90"
+                                    disabled={isSaving}
+                                    className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
-                                    {editingContextId ? 'Submit' : 'Add'}
+                                    {isSaving ? 'Saving...' : editingContextId ? 'Submit' : 'Add'}
                                   </button>
                                 </div>
                               </div>

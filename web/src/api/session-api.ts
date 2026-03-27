@@ -655,6 +655,81 @@ export function useCreateBatchContexts() {
 }
 
 /**
+ * Edit a project context (multipart/form-data).
+ * PUT /v1/projects/context/edit/{context_id}
+ * Form fields: project_id, context_title, context_description, document_list (JSON string), files
+ */
+export function useEditProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      contextId: string,
+      params: {
+        project_id: string;
+        context_title?: string;
+        context_description?: string;
+        document_list: Array<{ filename: string; document_id?: string }>;
+        files: File[];
+      }
+    ): Promise<Record<string, unknown>> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      if (!params.files.length) {
+        throw new Error('At least one file is required for context edit');
+      }
+
+      const formData = new FormData();
+      formData.append('project_id', params.project_id);
+      if (params.context_title !== undefined) {
+        formData.append('context_title', params.context_title);
+      }
+      if (params.context_description !== undefined) {
+        formData.append('context_description', params.context_description);
+      }
+      formData.append('document_list', JSON.stringify(params.document_list));
+      for (const file of params.files) {
+        formData.append('files', file, file.name);
+      }
+
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      const xApiKey = getConfig('VITE_X_API_KEY');
+      if (xApiKey) {
+        headers['x-api-key'] = xApiKey;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/projects/context/edit/${encodeURIComponent(
+        contextId
+      )}`, {
+        method: 'PUT',
+        headers,
+        body: formData,
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user]
+  );
+}
+
+/**
  * Create a new project.
  * POST /v1/projects (multipart/form-data)
  * Payload: project_name, chat_session_id, client, industry, team_members (JSON),
@@ -1447,26 +1522,51 @@ export interface UpdateProjectRequest {
 
 /**
  * Update an existing project.
- * PUT /v1/projects/{project_id}
+ * PUT /v1/projects/edit/{project_id}  (multipart/form-data — backend uses Form fields)
  */
 export function useUpdateProject() {
   const { user } = useAuth();
 
   return useCallback(
-    async (projectId: string, body: UpdateProjectRequest): Promise<GetProjectResponse> => {
+    async (projectId: string, body: UpdateProjectRequest): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
         throw new Error('User not authenticated');
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
+      const formData = new FormData();
+      formData.append('project_name', body.project_name ?? '');
+      formData.append('project_type', body.project_type ?? '');
+      if (body.description != null) {
+        formData.append('project_description', body.description);
+      }
+      if (body.client != null) {
+        formData.append('client', body.client);
+      }
+      if (body.industry != null) {
+        formData.append('industry', JSON.stringify(body.industry));
+      }
+      if (body.project_start_date != null) {
+        formData.append('project_start_date', body.project_start_date);
+      }
+      if (body.project_end_date != null) {
+        formData.append('project_end_date', body.project_end_date);
+      }
+      formData.append('team_members', JSON.stringify(body.team_members ?? []));
+      if (body.models != null) {
+        formData.append('models', JSON.stringify(body.models));
+      }
+      if (body.agent_selection_policy != null) {
+        formData.append('agent_selection_policy', body.agent_selection_policy);
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/projects/edit/${projectId}`, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
           Accept: 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(body),
+        body: formData,
       });
 
       if (!response.ok) {
@@ -1481,9 +1581,6 @@ export function useUpdateProject() {
         }
         throw new Error(errorMessage);
       }
-
-      const data: GetProjectResponse = await response.json();
-      return data;
     },
     [user]
   );
