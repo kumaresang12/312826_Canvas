@@ -188,7 +188,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-bg-muted/70 font-sans">
+    <div className="h-full flex flex-col overflow-hidden rounded-lg bg-bg-muted/70 font-sans text-text-primary">
       <div className="px-6 pb-0 border-b border-border-muted">
         <div className="-mx-6 h-px bg-border-muted" />
       </div>
@@ -197,13 +197,13 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
       <div className="flex-1 relative overflow-hidden">
         <div
           ref={scrollContainerRef}
-          className="h-full overflow-y-auto py-3 px-[var(--spacing-xxl)] [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
+          className="h-full overflow-y-auto py-3 px-spacing-xxl [&::-webkit-scrollbar]:hidden [scrollbar-width:none] [-ms-overflow-style:none]"
         >
           {renderContent()}
         </div>
         {/* Custom scroll indicator line */}
         <div
-          className="absolute right-0 w-[var(--size-hairline)] bg-[var(--color-border-default)] pointer-events-none"
+          className="absolute right-0 w-size-hairline bg-border-default pointer-events-none"
           style={{
             top: `${scrollIndicatorTop}px`,
             height: INDICATOR_HEIGHT,
