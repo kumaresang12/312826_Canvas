@@ -30,7 +30,7 @@ CREATE TABLE app_user (
   display_name VARCHAR(255),
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
     updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-  PRIMARY KEY (user_id),
+  PRIMARY KEY (tenant_id, user_id),
     FOREIGN KEY (tenant_id) REFERENCES tenant (tenant_id) ON DELETE CASCADE,
     UNIQUE (tenant_id, email),
     UNIQUE (tenant_id, preferred_username)
@@ -39,10 +39,10 @@ CREATE TABLE app_user (
 
 ### Indexes
 
-The following indexes are created for optimized queries:
-- `ix_app_user_tenant_id`: Index on tenant_id for fast tenant lookups
-- `ix_app_user_email`: Index on email for fast email lookups
-- `ix_app_user_preferred_username`: Index on preferred_username for fast username lookups
+The following indexes are available for optimized queries:
+- `ix_app_user_tenant_id`: Explicit index on tenant_id for fast tenant lookups
+- `UNIQUE (tenant_id, email)`: Backed by a PostgreSQL unique index for tenant-scoped email lookups
+- `UNIQUE (tenant_id, preferred_username)`: Backed by a PostgreSQL unique index for tenant-scoped username lookups
 
 ### Running the Migration
 
@@ -281,13 +281,10 @@ with Session(engine) as session:
 ```bash
 # Create or update user
 curl -X POST http://localhost:8000/v1/users \
-  -H "Content-Type: application/json" \
-  -d '{
-    "token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InoMTlSakIzZ0dvbFpIX2Jmb1J..."
-  }'
+  -H "Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InoMTlSakIzZ0dvbFpIX2Jmb1J..."
 
-# Get user details
-curl -X GET http://localhost:8000/v1/users/3f3e5863-c62b-4596-84d0-87f3ccdf1b84 \
+# Get all tenant users
+curl -X GET http://localhost:8000/v1/users \
   -H "Authorization: Bearer eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6InoMTlSakIzZ0dvbFpIX2Jmb1J..."
 ```
 
@@ -298,7 +295,7 @@ curl -X GET http://localhost:8000/v1/users/3f3e5863-c62b-4596-84d0-87f3ccdf1b84 
 **400 Bad Request** - Missing or invalid token:
 ```json
 {
-  "detail": "token is required"
+  "detail": "Failed to create user: ..."
 }
 ```
 
@@ -340,12 +337,12 @@ curl -X GET http://localhost:8000/v1/users/3f3e5863-c62b-4596-84d0-87f3ccdf1b84 
 1. **Token Validation**: All tokens are validated using the keycloak utility before processing
 2. **Tenant Isolation**: Users are scoped to tenants; only authenticated users can access their tenant's data
 3. **Authorization**: Bearer token in Authorization header required for GET endpoints
-4. **Composite Key**: (user_id, tenant_id) ensures isolation between tenants
+4. **Composite Key**: (tenant_id, user_id) ensures isolation between tenants
 5. **Timestamps**: UTC timezone used for all timestamps
 
 ## Database Constraints
 
-1. **Primary Key**: (user_id, tenant_id) - Composite primary key ensures unique users per tenant
+1. **Primary Key**: (tenant_id, user_id) - Composite primary key ensures unique users per tenant
 2. **Foreign Key**: tenant_id references tenant table with CASCADE delete
 3. **Unique Constraints**:
    - (tenant_id, email) - One email per tenant
@@ -354,14 +351,14 @@ curl -X GET http://localhost:8000/v1/users/3f3e5863-c62b-4596-84d0-87f3ccdf1b84 
 ## Performance Considerations
 
 - Composite primary key queries are optimized with database indexes
-- List of roles stored as PostgreSQL TEXT array for efficient storage and retrieval
-- Indexes on tenant_id, email, and preferred_username for common lookups
-- JSONB storage not used for roles to support array operations
+- Roles are stored as PostgreSQL JSONB for flexible role payload handling
+- Unique constraints on (tenant_id, email) and (tenant_id, preferred_username) provide tenant-scoped lookup indexes
+- A dedicated tenant_id index supports tenant-scoped list queries
 
 ## Testing
 
 ### Unit Tests
-Test files should be created in `backend/tests/`:
+Added test files in `backend/tests/`:
 - `test_user_service.py` - Service layer tests
 - `test_users_api.py` - API endpoint tests
 

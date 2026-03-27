@@ -139,7 +139,7 @@ class APPUser(SQLModel, table=True):
         return "app_user"
 
     user_id: str = Field(primary_key=True, max_length=255)
-    tenant_id: str = Field(foreign_key="tenant.tenant_id", max_length=255)
+    tenant_id: str = Field(primary_key=True, foreign_key="tenant.tenant_id", max_length=255)
     name: Optional[str] = Field(default=None, max_length=255)
     email: Optional[str] = Field(default=None, max_length=255)
     preferred_username: Optional[str] = Field(default=None, max_length=255)

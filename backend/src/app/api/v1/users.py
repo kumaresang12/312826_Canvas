@@ -24,24 +24,18 @@ security = HTTPBearer(auto_error=False)
 router = APIRouter()
 
 
-def _extract_roles_from_token(token: str) -> list[str]:
-    """Extract roles from JWT token payload.
+def _extract_roles_from_payload(payload: dict) -> list[str]:
+    """Extract roles from an already validated JWT token payload.
     
     Roles are extracted from resource_access.canvas-web-core.roles.
     Falls back to other role sources if unavailable.
     
     Args:
-        token: The JWT access token
+        payload: Validated JWT token payload
         
     Returns:
         List of role strings
     """
-    try:
-        payload = validate_access_token(token)
-    except ValueError as e:
-        logger.warning(f"Failed to validate token for role extraction: {e}")
-        return []
-
     roles = []
 
     # Primary source: canvas-web-core roles
@@ -145,8 +139,8 @@ async def create_or_update_user(
     # Use the same token payload for identity and profile extraction.
     tenant_id, user_id = _extract_tenant_and_user_from_payload(payload)
 
-    # Extract user information from token
-    roles = _extract_roles_from_token(token)
+    # Extract user information from the already validated payload.
+    roles = _extract_roles_from_payload(payload)
 
     user_data = UserCreate(
         user_id=user_id,

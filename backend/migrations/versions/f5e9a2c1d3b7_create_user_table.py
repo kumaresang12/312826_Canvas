@@ -34,7 +34,7 @@ def upgrade() -> None:
             display_name VARCHAR(255),
             created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
             updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
-            PRIMARY KEY (user_id),
+            PRIMARY KEY (tenant_id, user_id),
             FOREIGN KEY (tenant_id) REFERENCES tenant (tenant_id) ON DELETE CASCADE,
             UNIQUE (tenant_id, email),
             UNIQUE (tenant_id, preferred_username)
@@ -45,26 +45,10 @@ def upgrade() -> None:
     op.execute(sa.text("""
         CREATE INDEX IF NOT EXISTS ix_app_user_tenant_id ON app_user (tenant_id)
     """))
-    
-    op.execute(sa.text("""
-        CREATE INDEX IF NOT EXISTS ix_app_user_email ON app_user (email)
-    """))
-    
-    op.execute(sa.text("""
-        CREATE INDEX IF NOT EXISTS ix_app_user_preferred_username ON app_user (preferred_username)
-    """))
 
 
 def downgrade() -> None:
     """Drop user table and associated indexes."""
-    op.execute(sa.text("""
-        DROP INDEX IF EXISTS ix_app_user_preferred_username
-    """))
-    
-    op.execute(sa.text("""
-        DROP INDEX IF EXISTS ix_app_user_email
-    """))
-    
     op.execute(sa.text("""
         DROP INDEX IF EXISTS ix_app_user_tenant_id
     """))
