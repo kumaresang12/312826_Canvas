@@ -26,7 +26,7 @@ export const reinventionTheme: ThemeConfig = {
     gradientEnd: 'var(--color-gradient-end)',
 
     // Text colors — literals so --color-text-* are defined (avoids circular var() when theme is applied)
-    textPrimary: '#1d163d',
+    textPrimary: '#1e163e',
     textSecondary: '#74777A',
     textTertiary: '#9ca3af',
     textInverse: '#ffffff',
@@ -63,7 +63,7 @@ export const reinventionTheme: ThemeConfig = {
     textPrimary: '#ffffff',
     textSecondary: '#a7adb4',
     textTertiary: '#6b7280',
-    textInverse: '#1d163d',
+    textInverse: '#1e163e',
 
     // Background colors for dark mode
     bgDefault: '#14141f',

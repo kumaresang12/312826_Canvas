@@ -17,6 +17,7 @@ import type {
   ProjectTypeOption,
 } from '../api/session-api';
 import {
+  useDeleteProject,
   useGetProject,
   useGetProjectClients,
   useGetProjectIndustries,
@@ -25,8 +26,10 @@ import {
   useSetFavorite,
   useUpdateProject,
 } from '../api/session-api';
+import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
+import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import ChevronDownIcon from '../icons/chevron-down.svg';
@@ -35,7 +38,9 @@ import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import EditIcon from '../icons/edit-icon.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
 import { ROUTE_PATHS } from '../router/routes';
-import { readProjectsUpdatedDetail } from '../types/projectsEvents';
+import { useEntitySyncStore } from '../stores/useEntitySyncStore';
+import { useFavoritesStore } from '../stores/useFavoritesStore';
+import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { validateFiles } from '../utils/validation';
 
 interface AddContextFormData {
@@ -446,6 +451,7 @@ export default function ProjectDetailPage() {
   const navigate = useNavigate();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
+  const deleteProject = useDeleteProject();
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
   const getProjectTypes = useGetProjectTypes();
@@ -469,11 +475,13 @@ export default function ProjectDetailPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isProjectFavorite, setIsProjectFavorite] = useState(false);
+  const isProjectFavorite = useFavoritesStore((s) => s.favoritedProjectIds.has(projectId ?? ''));
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
     variant: 'success' | 'error';
   } | null>(null);
+  const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
+  const lastChatUpdate = useEntitySyncStore((s) => s.lastChatUpdate);
 
   const [activeTab, setActiveTab] = useState<'overview' | 'chat-sessions'>('overview');
   const [isGeneralEditing, setIsGeneralEditing] = useState(false);
@@ -575,7 +583,6 @@ export default function ProjectDetailPage() {
     let isCancelled = false;
     setLoading(true);
     setError(null);
-    setIsProjectFavorite(false);
     Promise.all([getProject(projectId), listFavorites('project')])
       .then(([api, projectFavoriteItems]) => {
         if (isCancelled) return;
@@ -584,7 +591,7 @@ export default function ProjectDetailPage() {
             .filter((item) => item.entity_type === 'project' && item.is_favorite && item.project_id)
             .map((item) => item.project_id as string)
         );
-        setIsProjectFavorite(favoriteProjectIds.has(projectId));
+        useFavoritesStore.getState().toggle('project', projectId, favoriteProjectIds.has(projectId));
         applyProjectApiToDetailState(api);
       })
       .catch((e) => {
@@ -600,15 +607,35 @@ export default function ProjectDetailPage() {
   }, [projectId, applyProjectApiToDetailState, getProject, listFavorites]);
 
   useEffect(() => {
-    const onProjectsUpdated = (event: Event) => {
-      const detail = readProjectsUpdatedDetail(event);
-      if (!detail || !projectId || detail.projectId !== projectId) return;
-      setProject((prev) => (prev ? { ...prev, title: detail.project_name } : prev));
-      setEditForm((prev) => ({ ...prev, title: detail.project_name }));
-    };
-    window.addEventListener('projects-updated', onProjectsUpdated);
-    return () => window.removeEventListener('projects-updated', onProjectsUpdated);
-  }, [projectId]);
+    if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
+    if (lastProjectUpdate.kind !== 'renamed') return;
+    setProject((prev) => (prev ? { ...prev, title: lastProjectUpdate.project_name } : prev));
+    setEditForm((prev) => ({ ...prev, title: lastProjectUpdate.project_name }));
+  }, [projectId, lastProjectUpdate]);
+
+  useEffect(() => {
+    if (!projectId) return;
+    if (!lastProjectUpdate || lastProjectUpdate.projectId !== projectId) return;
+    if (lastProjectUpdate.kind !== 'deleted') return;
+    navigate(`${ROUTE_PATHS.HOME}/projects`);
+  }, [projectId, lastProjectUpdate, navigate]);
+
+  useEffect(() => {
+    if (!lastChatUpdate) return;
+    if (lastChatUpdate.kind === 'deleted') {
+      setChatSessions((prev) => prev.filter((session) => session.chat_id !== lastChatUpdate.chatId));
+      return;
+    }
+    if (lastChatUpdate.kind === 'renamed') {
+      setChatSessions((prev) =>
+        prev.map((session) =>
+          session.chat_id === lastChatUpdate.chatId
+            ? { ...session, title: lastChatUpdate.title }
+            : session
+        )
+      );
+    }
+  }, [lastChatUpdate]);
 
   useEffect(() => {
     getProjectClients()
@@ -816,7 +843,7 @@ export default function ProjectDetailPage() {
     if (!projectId) return;
     const nextIsFavorite = !isProjectFavorite;
     const name = project?.title?.trim() || 'Project';
-    setIsProjectFavorite(nextIsFavorite);
+    useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
     try {
       await setFavorite({
         entity_type: 'project',
@@ -829,16 +856,49 @@ export default function ProjectDetailPage() {
           : `Project: ${name} removed from favorites.`,
         variant: 'success',
       });
-      window.dispatchEvent(new CustomEvent('favorites-updated'));
     } catch (err) {
       console.error('Failed to update favorite:', err);
-      setIsProjectFavorite(!nextIsFavorite);
+      useFavoritesStore.getState().toggle('project', projectId, !nextIsFavorite);
       setFavoriteToast({
         title: 'Could not update favorites. Try again.',
         variant: 'error',
       });
     }
   }, [projectId, project, isProjectFavorite, setFavorite]);
+
+  const performProjectDelete = useCallback(
+    async ({ projectId: targetProjectId }: { projectId: string }) => {
+      try {
+        await deleteProject(targetProjectId);
+        syncDeletionSuccess({ entityType: 'project', entityId: targetProjectId });
+        setFavoriteToast({
+          title: 'Project deleted successfully.',
+          variant: 'success',
+        });
+        navigate(`${ROUTE_PATHS.HOME}/projects`);
+      } catch (err) {
+        const message =
+          err instanceof Error && err.message.trim() !== ''
+            ? err.message
+            : 'Failed to delete project';
+        setFavoriteToast({
+          title: message,
+          variant: 'error',
+        });
+        throw err;
+      }
+    },
+    [deleteProject, navigate]
+  );
+
+  const {
+    deleteTarget: projectDeleteTarget,
+    isDeleteDialogOpen: isProjectDeleteDialogOpen,
+    isDeleting: isDeletingProject,
+    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    closeDeleteConfirmation: closeProjectDeleteConfirmation,
+    confirmDelete: confirmProjectDelete,
+  } = useProjectDeleteConfirmation(performProjectDelete);
 
   if (!projectId) {
     navigate(`${ROUTE_PATHS.HOME}/projects`);
@@ -974,7 +1034,10 @@ export default function ProjectDetailPage() {
                     onClick={(e) => {
                       e.stopPropagation();
                       closeMenu();
-                      // TODO: Delete action
+                      requestProjectDeleteConfirmation({
+                        projectId,
+                        projectName: project.title,
+                      });
                     }}
                   >
                     Delete
@@ -1576,6 +1639,16 @@ export default function ProjectDetailPage() {
           onClose={() => setFavoriteToast(null)}
         />
       )}
+
+      <ProjectDeleteConfirmationDialog
+        isOpen={isProjectDeleteDialogOpen}
+        projectName={projectDeleteTarget?.projectName}
+        isDeleting={isDeletingProject}
+        onCancel={closeProjectDeleteConfirmation}
+        onConfirm={() => {
+          void confirmProjectDelete();
+        }}
+      />
     </>
   );
 }
@@ -1635,6 +1708,7 @@ function ChatSessionsList({
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
         state: {
           sessionId: chatId,
+          conversationTitle: chatSessions.find((session) => session.chat_id === chatId)?.title ?? undefined,
           projectId,
           project_id: projectId,
           chatInitiator: 'project-detail',

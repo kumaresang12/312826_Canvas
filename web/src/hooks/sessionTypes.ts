@@ -69,6 +69,8 @@ export interface ChatMessage {
   hasMetadata?: boolean; // Indicates if message contains metadata forms
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
+  /** Accumulated reasoning/thinking thread from system_generated events during streaming */
+  reasoningThread?: Array<{ subject: string; content: string }>;
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
