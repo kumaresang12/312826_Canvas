@@ -24,6 +24,7 @@ def _get_journey_link_and_chat_session(
         select(JourneyChatSession)
         .where(JourneyChatSession.journey_id == journey_uuid)
         .where(JourneyChatSession.user_id == user_id)
+        .where(JourneyChatSession.tenant_id == tenant_id)
     )
     link_result = session.exec(link_statement)
     journey_link = link_result.first()
@@ -56,6 +57,7 @@ def create_journey(
     chat_id: str, 
     flow_json: dict | None = None,
     project_id: str | None = None,
+    tenant_id: str | None = None,
 ) -> dict:
     """Create a new Journey linked to a ChatSession.
     
@@ -68,6 +70,7 @@ def create_journey(
         chat_id: UUID of the chat session
         flow_json: Initial flow JSON for the journey (optional, defaults to {})
         project_id: Optional project UUID (inferred from chat session if not provided)
+        tenant_id: Tenant identifier (inferred from chat session if not provided)
     
     Returns:
         Journey entity as dict
@@ -92,10 +95,13 @@ def create_journey(
             
             # Use provided project_id or fall back to chat session's project_id
             final_project_id = UUID(project_id) if project_id else chat_session.project_id
+            # Resolve tenant_id from argument or chat session
+            resolved_tenant_id = tenant_id or chat_session.tenant_id
             
             # Create Journey entity
             journey = Journey(
                 project_id=final_project_id,
+                tenant_id=resolved_tenant_id,
                 status="DRAFT",
                 created_at=datetime.now(timezone.utc),
             )
@@ -123,6 +129,7 @@ def create_journey(
             journey_chat_link = JourneyChatSession(
                 journey_id=journey.journey_id,
                 project_id=final_project_id,
+                tenant_id=resolved_tenant_id,
                 user_id=chat_session.user_id,
                 chat_id=UUID(chat_id),
                 status="LINKED",
@@ -180,6 +187,7 @@ def get_journey_for_user(
                 select(JourneyChatSession)
                 .where(JourneyChatSession.journey_id == journey_uuid)
                 .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
             )
             link_result = session.exec(link_statement)
             journey_link = link_result.first()
@@ -205,7 +213,11 @@ def get_journey_for_user(
                     resource="journey",
                 )
 
-            statement = select(Journey).where(Journey.journey_id == journey_uuid)
+            statement = (
+                select(Journey)
+                .where(Journey.journey_id == journey_uuid)
+                .where(Journey.tenant_id == tenant_id)
+            )
             result = session.exec(statement)
             journey = result.first()
 
@@ -264,6 +276,7 @@ def get_journey_draft_for_user(
                 select(JourneyChatSession)
                 .where(JourneyChatSession.journey_id == journey_uuid)
                 .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
             )
             link_result = session.exec(link_statement)
             journey_link = link_result.first()
@@ -359,6 +372,7 @@ def update_journey_draft_for_user(
                 select(JourneyChatSession)
                 .where(JourneyChatSession.journey_id == journey_uuid)
                 .where(JourneyChatSession.user_id == user_id)
+                .where(JourneyChatSession.tenant_id == tenant_id)
             )
             link_result = session.exec(link_statement)
             journey_link = link_result.first()
