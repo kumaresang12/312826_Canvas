@@ -28,6 +28,8 @@ from app.services.journey_service import (
     get_journey_version_for_user,
 )
 from app.services.chat_service import stream_and_log_chat_completion
+from app.helpers.journey_helpers import format_flow_changes_plain_english
+
 
 logger = logging.getLogger(__name__)
 security = HTTPBearer()
@@ -225,38 +227,43 @@ async def api_update_journey_draft(
 
         current_json = json.dumps(current_flow, indent=2, sort_keys=True)
         incoming_json = json.dumps(request.flow_json, indent=2, sort_keys=True)
-        diff_lines = difflib.unified_diff(
-            current_json.splitlines(),
-            incoming_json.splitlines(),
-            fromfile="current_draft",
-            tofile="incoming_draft",
-            lineterm="",
-        )
-        diff_text = "\n".join(diff_lines) or "(no changes detected)"
+        # diff_lines = difflib.unified_diff(
+        #     current_json.splitlines(),
+        #     incoming_json.splitlines(),
+        #     fromfile="current_draft",
+        #     tofile="incoming_draft",
+        #     lineterm="",
+        # )
+        # diff_text = "\n".join(diff_lines) or "(no changes detected)"
 
-        message = (
-            "Update the current journey draft using the incoming draft. "
-            "You have to identify the changes in the draft and only update the changed parts.\n\n"
-            "Do NOT execute the journey. Only check for updates and return the updated journey.\n\n"
-            "RESPONSE_STYLE:\n"
-            "- Only summarize what was updated.\n"
-            "- End with: Please review the updates.\n"
-            "- Do NOT mention execution status.\n"
-            "CURRENT_DRAFT:\n" + current_json + "\n\n"
-            "INCOMING_DRAFT:\n" + incoming_json + "\n\n"
-            "DIFF_SUMMARY:\n" + diff_text + "\n"
-        )
+        change_lines = format_flow_changes_plain_english(current_flow, request.flow_json)
+        changes_text = "\n".join(change_lines) or "(no changes detected)"
+        
+
+        # Previous prompt construction (kept commented for reference):
+        # message = (
+        #     "Update the current journey draft using the incoming draft. "
+        #     "You have to identify the changes in the draft and only update the changed parts.\n\n"
+        #     "Do NOT execute the journey. Only check for updates and return the updated journey.\n\n"
+        #     "RESPONSE_STYLE:\n"
+        #     "- Only summarize what was updated.\n"
+        #     "- End with: Please review the updates.\n"
+        #     "- Do NOT mention execution status.\n"
+        #     "CURRENT_DRAFT:\n" + current_json + "\n\n"
+        #     "INCOMING_DRAFT:\n" + incoming_json + "\n\n"
+        #     "CHANGES:\n" + changes_text + "\n"
+        # )
+
+        # New behavior: send only the plain-English change lines as the IH message.
+        message = changes_text
 
         stream = stream_and_log_chat_completion(
             message=message,
+            access_token=credentials.credentials,
             chat_id=chat_id,
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
-            draft_update_context={
-                "requested_flow": request.flow_json,
-                "update_source": "journey_put_draft",
-            },
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")

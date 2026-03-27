@@ -707,7 +707,7 @@ const FavoritesPage: React.FC = () => {
                 <span className="truncate">{value}</span>
               </span>
               <span className="pointer-events-none absolute left-0 top-full z-20 mt-2 hidden whitespace-nowrap rounded-md border border-border-default bg-bg-white px-3 py-1.5 text-[14px] text-text-secondary shadow-card group-hover:block group-focus-within:block">
-                <span className="font-semibold text-text-primary">{label}:</span> {value}
+                <span className="font-medium text-text-primary">{label}:</span> {value}
               </span>
             </span>
           ))}
@@ -747,15 +747,15 @@ const FavoritesPage: React.FC = () => {
     <div className="w-full h-full min-h-0">
       <div className="flex h-full flex-col overflow-hidden bg-bg-default font-sans">
         {/* Header */}
-        <div className="flex items-start justify-between px-8">
-          <div>
-            <h1 className="mb-1.5 text-2xl font-normal leading-tight tracking-[-0.56px] text-text-primary">
+        <div className="flex items-start justify-between px-8 pt-5">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">
               Favorites
             </h1>
-            <p className="text-sm tracking-[-0.14px] text-text-secondary">
+            <p className="text-sm leading-5 text-text-secondary">
               Your most-used items, all in one place
             </p>
-          </div>
+          </header>
         </div>
 
         {/* Search + Sort */}
@@ -807,7 +807,7 @@ const FavoritesPage: React.FC = () => {
                 role="menu"
                 aria-label="Sort options"
               >
-                <p className="px-2 pb-2 pt-1 text-[14px] font-semibold text-text-primary">
+                <p className="px-2 pb-2 pt-1 text-[14px] font-medium text-text-primary">
                   Sort by
                 </p>
                 {SORT_OPTION_ORDER.map((option) => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { IoBookmarkOutline } from 'react-icons/io5';
+import { EllipseLoader } from '@reinvention-ai/canvas-core';
+import { IoAlertCircleOutline, IoBookmarkOutline } from 'react-icons/io5';
 import { Link, useLocation } from 'react-router-dom';
 
 import {
@@ -309,7 +310,7 @@ function ListRowCard({ row }: { row: DashboardListRow }) {
           <div className="min-w-0 shrink overflow-hidden">
             <TruncatedWithTooltip
               text={row.title}
-              className="block min-w-0 truncate font-semibold text-text-primary"
+              className="block min-w-0 truncate font-medium text-text-primary"
             />
           </div>
           <span
@@ -325,7 +326,7 @@ function ListRowCard({ row }: { row: DashboardListRow }) {
             />
           </div>
         </div>
-        <p className="text-helper text-text-secondary mt-2 leading-relaxed">{row.description}</p>
+        <p className="text-helper text-text-secondary mt-2 leading-relaxed line-clamp-2">{row.description}</p>
       </div>
     </Link>
   );
@@ -367,7 +368,7 @@ function FavoriteListRowCard({
         <div className="min-w-0 shrink overflow-hidden">
           <TruncatedWithTooltip
             text={row.primary}
-            className="block min-w-0 truncate font-semibold text-text-primary"
+            className="block min-w-0 truncate font-medium text-text-primary"
           />
         </div>
         {hasSecondary ? (
@@ -393,7 +394,7 @@ function FavoriteListRowCard({
 
 function ViewAllLink({ href }: { href: string }) {
   const className =
-    'inline-flex items-center gap-1 text-xs font-semibold shrink-0 hover:opacity-90 transition-opacity';
+    'inline-flex items-center gap-1 text-xs font-medium shrink-0 hover:opacity-90 transition-opacity';
   const children = (
     <>
       <span className="text-text-primary">View all</span>
@@ -430,7 +431,7 @@ function SectionHeader({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           {leadingIcon}
-          <h3 className="font-semibold text-text-primary text-body-md tracking-tight">{title}</h3>
+          <h3 className="font-medium text-text-primary text-body-md tracking-tight">{title}</h3>
         </div>
         <ViewAllLink href={href} />
       </div>
@@ -442,11 +443,15 @@ function MarketplaceCard({
   title,
   viewAllHref,
   stats,
+  error,
+  loading,
   className = '',
 }: {
   title: string;
   viewAllHref: string;
   stats: { value: string; label: string; subLabel?: string }[];
+  error?: string | null;
+  loading?: boolean;
   className?: string;
 }) {
   return (
@@ -454,13 +459,22 @@ function MarketplaceCard({
       className={`flex min-h-0 min-w-0 flex-col rounded-xl border border-border-light bg-bg-white p-5 shadow-sm md:p-6 dark:bg-bg-panel ${className}`}
     >
       <div className="flex justify-between items-center gap-2 pb-3 mb-3 border-b border-border-light shrink-0">
-        <h2 className="font-semibold flex items-center gap-2 text-body-md text-text-primary tracking-tight min-w-0">
+        <h2 className="font-medium flex items-center gap-2 text-body-md text-text-primary tracking-tight min-w-0">
           <GridIcon className="w-[15px] h-[15px] text-primary shrink-0" />
           <span className="truncate">{title}</span>
         </h2>
         <ViewAllLink href={viewAllHref} />
       </div>
-      {stats.length === 0 ? (
+      {error ? (
+        <div className="flex items-start gap-2 text-body-sm text-text-secondary leading-relaxed pr-1">
+          <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+          <p>Unable to load marketplace data. Please try again later.</p>
+        </div>
+      ) : loading && stats.length === 0 ? (
+        <div className="flex items-center justify-center py-8">
+          <EllipseLoader size={64}/>
+        </div>
+      ) : stats.length === 0 ? (
         <p className="text-body-sm text-text-secondary leading-relaxed pr-1">
           Explore agents, tools, and more in the marketplace.
         </p>
@@ -471,7 +485,7 @@ function MarketplaceCard({
               key={stat.label}
               className="flex flex-col justify-center gap-1 rounded-xl border border-border-light bg-bg-white px-3 py-3 min-h-[4.5rem] text-left shadow-sm dark:bg-bg-panel"
             >
-              <p className="font-semibold text-h4 leading-none text-text-primary tracking-tight">{stat.value}</p>
+              <p className="font-medium text-h4 leading-none text-text-primary tracking-tight">{stat.value}</p>
               <p className="text-[11px] leading-snug text-text-secondary">
                 {stat.label}
                 {stat.subLabel ? (
@@ -497,6 +511,7 @@ export const MarketplaceDashboard: React.FC = () => {
   const getMarketplaceAgents = useGetMarketplaceAgents();
   const marketplaceAgentRecords = useMarketplaceAgentsStore((s) => s.records);
   const marketplaceAgentsLoading = useMarketplaceAgentsStore((s) => s.loading);
+  const marketplaceAgentsError = useMarketplaceAgentsStore((s) => s.error);
   const fetchMarketplaceAgents = useMarketplaceAgentsStore((s) => s.fetchAgents);
   const [apiFavorites, setApiFavorites] = useState<FavoriteResponse[]>([]);
   const [favoritesLoadError, setFavoritesLoadError] = useState<string | null>(null);
@@ -603,11 +618,16 @@ export const MarketplaceDashboard: React.FC = () => {
   }, [authStatus, listWorklistTasks]);
 
   const marketplaceStats = useMemo(
-    () =>
-      buildMarketplaceDashboardStatsFromAgents(marketplaceAgentRecords, {
-        loading: marketplaceAgentsLoading && marketplaceAgentRecords.length === 0,
-      }),
-    [marketplaceAgentRecords, marketplaceAgentsLoading],
+    () => {
+      // Don't show stats when there's an error to prevent flickering from cached data
+      if (marketplaceAgentsError) return [];
+      // Don't show stats during initial loading to prevent empty cards from showing
+      if (marketplaceAgentsLoading && marketplaceAgentRecords.length === 0) return [];
+      return buildMarketplaceDashboardStatsFromAgents(marketplaceAgentRecords, {
+        loading: false,
+      });
+    },
+    [marketplaceAgentRecords, marketplaceAgentsLoading, marketplaceAgentsError],
   );
 
   /**
@@ -705,17 +725,17 @@ export const MarketplaceDashboard: React.FC = () => {
       {/* Gutters: Layout / canvas horizontal padding only — full width of main so cards track sidebar open/closed. */}
       <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-transparent px-0 py-spacing-xl">
         <div className="flex w-full min-w-0 flex-col gap-6 md:gap-8">
-          <header className="shrink-0">
-            <h1 className="text-xl md:text-2xl font-semibold text-text-primary font-['Graphik'] tracking-tight">
+          <header className="shrink-0 px-8">
+            <h1 className="text-xl md:text-2xl font-normal text-text-primary">
               {data.pageTitle}
             </h1>
-            <p className="text-body-sm text-text-secondary mt-1.5">{data.pageSubtitle}</p>
+            <p className="text-sm leading-5 text-text-secondary">{data.pageSubtitle}</p>
           </header>
 
           <div className="grid min-w-0 grid-cols-1 gap-6 items-stretch lg:grid-cols-3 lg:gap-6">
             <div className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-light bg-bg-gradient p-5 shadow-sm md:p-6 lg:col-span-2">
               <div>
-                <p className="text-lg font-semibold text-text-primary tracking-tight">
+                <p className="text-lg font-medium text-text-primary tracking-tight">
                   {firstName ? <>Welcome back, {firstName} 👋</> : <>Welcome 👋</>}
                 </p>
                 <p className="text-body-sm text-text-secondary mt-2">{data.welcome.snapshotLine}</p>
@@ -737,7 +757,7 @@ export const MarketplaceDashboard: React.FC = () => {
                         <SummaryMetricIcon iconKey={stat.iconKey} className="h-4 w-4" />
                       </span>
                       <p
-                        className={`text-xl font-semibold tabular-nums leading-none ${n <= 0 ? 'text-text-tertiary' : 'text-text-primary'}`}
+                        className={`text-xl font-medium tabular-nums leading-none ${n <= 0 ? 'text-text-tertiary' : 'text-text-primary'}`}
                         aria-label={n <= 0 ? `${stat.label}: none` : `${stat.label}: ${n}`}
                       >
                         {n <= 0 ? '—' : n}
@@ -753,6 +773,8 @@ export const MarketplaceDashboard: React.FC = () => {
                 title={data.marketplace.title}
                 viewAllHref={data.marketplace.viewAllHref}
                 stats={data.marketplace.stats}
+                error={marketplaceAgentsError}
+                loading={marketplaceAgentsLoading}
                 className="w-full lg:h-full"
               />
             </div>
@@ -760,7 +782,7 @@ export const MarketplaceDashboard: React.FC = () => {
 
           {/* Column rhythm: gap-6 (24px); nested list rows use muted surface inside white/panel sections */}
           <div className="grid min-h-0 min-w-0 grid-cols-1 items-start gap-6 pb-1 xl:grid-cols-3 xl:gap-6">
-            <section className="flex min-h-0 w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+            <section className="flex min-h-[600px] w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
               <SectionHeader
                 title={data.activeOpportunities.title}
                 href={data.activeOpportunities.viewAllHref}
@@ -772,16 +794,22 @@ export const MarketplaceDashboard: React.FC = () => {
               />
               <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
                 {projectsLoadError ? (
-                  <p className="text-helper text-text-secondary py-2 leading-relaxed">{projectsLoadError}</p>
+                  <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                    <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                    <p>Unable to load opportunities. Please try again later.</p>
+                  </div>
                 ) : data.activeOpportunities.items.length === 0 ? (
-                  <p className="text-helper text-text-secondary py-2 leading-relaxed">{EMPTY_OPPORTUNITIES}</p>
+                  <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                    <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                    <p>{EMPTY_OPPORTUNITIES}</p>
+                  </div>
                 ) : (
                   data.activeOpportunities.items.map((row) => <ListRowCard key={row.id} row={row} />)
                 )}
               </div>
             </section>
 
-            <section className="flex min-h-0 w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+            <section className="flex min-h-[600px] w-full min-w-0 flex-col rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
               <SectionHeader
                 title={data.activeProjects.title}
                 href={data.activeProjects.viewAllHref}
@@ -789,9 +817,15 @@ export const MarketplaceDashboard: React.FC = () => {
               />
               <div className={DASHBOARD_PROJECT_LIST_SCROLL_CLASS}>
                 {projectsLoadError ? (
-                  <p className="text-helper text-text-secondary py-2 leading-relaxed">{projectsLoadError}</p>
+                  <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                    <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                    <p>Unable to load projects. Please try again later.</p>
+                  </div>
                 ) : data.activeProjects.items.length === 0 ? (
-                  <p className="text-helper text-text-secondary py-2 leading-relaxed">{EMPTY_PROJECTS}</p>
+                  <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                    <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                    <p>{EMPTY_PROJECTS}</p>
+                  </div>
                 ) : (
                   data.activeProjects.items.map((row) => <ListRowCard key={row.id} row={row} />)
                 )}
@@ -799,7 +833,7 @@ export const MarketplaceDashboard: React.FC = () => {
             </section>
 
             <aside className="flex flex-col gap-6 min-w-0 w-full overflow-visible">
-              <section className="rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <section className="flex flex-col min-h-[287px] rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
                 <SectionHeader
                   title={data.keyTasks.title}
                   href={data.keyTasks.viewAllHref}
@@ -811,11 +845,17 @@ export const MarketplaceDashboard: React.FC = () => {
                 />
                 <div className="flex flex-col gap-3">
                   {keyTasksLoadError ? (
-                    <p className="text-helper text-text-secondary py-2 leading-relaxed">{keyTasksLoadError}</p>
+                    <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                      <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                      <p>Unable to load tasks. Please try again later.</p>
+                    </div>
                   ) : keyTasksLoading ? (
                     <p className="text-helper text-text-secondary py-2 leading-relaxed">Loading tasks…</p>
                   ) : data.keyTasks.items.length === 0 ? (
-                    <p className="text-helper text-text-secondary py-2 leading-relaxed">{EMPTY_TASKS}</p>
+                    <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                      <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                      <p>{EMPTY_TASKS}</p>
+                    </div>
                   ) : (
                     data.keyTasks.items.map((task) => (
                       <div
@@ -825,7 +865,7 @@ export const MarketplaceDashboard: React.FC = () => {
                         <div className="min-w-0 overflow-hidden">
                           <TruncatedWithTooltip
                             text={task.taskName}
-                            className="block min-w-0 truncate font-semibold text-body-sm text-text-primary tracking-tight"
+                            className="block min-w-0 truncate font-medium text-body-sm text-text-primary tracking-tight"
                           />
                         </div>
                         <div className="mt-1.5 min-w-0 overflow-hidden">
@@ -840,7 +880,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </div>
               </section>
 
-              <section className="rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <section className="flex flex-col min-h-[287px] rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
                 <SectionHeader
                   title={data.favorites.title}
                   href={data.favorites.viewAllHref}
@@ -852,9 +892,12 @@ export const MarketplaceDashboard: React.FC = () => {
                 />
                 <div className="flex flex-col gap-3">
                   {favoritesLoadError ? (
-                    <p className="text-helper text-text-secondary py-2 leading-relaxed">{favoritesLoadError}</p>
+                    <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                      <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                      <p>Unable to load favorites. Please try again later.</p>
+                    </div>
                   ) : apiFavorites.length > 0 ? (
-                    apiFavorites.map((source) => {
+                    apiFavorites.slice(0, 3).map((source) => {
                       const row = favoriteResponseToListRow(source, projectById);
                       return (
                         <FavoriteListRowCard
@@ -866,7 +909,10 @@ export const MarketplaceDashboard: React.FC = () => {
                       );
                     })
                   ) : (
-                    <p className="text-helper text-text-secondary">{EMPTY_FAVORITES}</p>
+                    <div className="flex items-start gap-2 text-helper text-text-secondary py-2 leading-relaxed">
+                      <IoAlertCircleOutline className="h-4 w-4 shrink-0 text-text-secondary mt-0.5" aria-hidden="true" />
+                      <p>{EMPTY_FAVORITES}</p>
+                    </div>
                   )}
                 </div>
               </section>

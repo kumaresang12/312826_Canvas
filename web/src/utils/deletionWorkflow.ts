@@ -1,6 +1,7 @@
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useTabContentStore } from '../stores/useTabContentStore';
+import { useConversationTitleByChatStore } from '../stores/conversationTitleByChatStore';
 
 export type DeletionEntityType = 'project' | 'chat_session';
 
@@ -40,6 +41,7 @@ export function syncDeletionSuccess(options: SyncDeletionSuccessOptions): void {
   }
 
   favoritesStore.toggle('chat_session', entityId, false);
+  useConversationTitleByChatStore.getState().clearTitleForChat(entityId);
   tabContentStore.removeTabContent(entityId);
   tabContentStore.triggerSessionListRefresh();
   useEntitySyncStore.getState().markChatUpdated({

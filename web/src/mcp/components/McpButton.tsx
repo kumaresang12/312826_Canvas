@@ -9,15 +9,16 @@ export interface McpButtonConfig {
 export interface McpButtonProps {
   buttons: McpButtonConfig[];
   formData: Record<string, unknown>;
+  onInvokeTool?: () => void;
 }
 
-export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData }) => {
+export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formData, onInvokeTool }) => {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
   const handleClick = (index: number, action?: string) => {
     setSelectedIndex(index);
     if (action === 'invokeTool') {
-      console.info('[MCP] formData:', formData);
+      onInvokeTool?.();
       return;
     }
     if (action === 'refresh') {

@@ -114,15 +114,15 @@ export default function Collections() {
     <div className="w-full h-full min-h-0">
       <div className="h-full w-full min-h-0 flex flex-col overflow-hidden rounded-[12px] border border-border-light bg-bg-default pb-[10px] pl-[20px] pr-[32px] pt-[32px] font-sans">
         {/* Header */}
-        <div className="flex items-center justify-between px-8 py-5">
-          <div>
-            <p className="mb-1.5 text-sm tracking-[-0.14px] text-text-secondary">
-              Your saved items
-            </p>
-            <h1 className="text-[28px] font-medium leading-tight tracking-[-0.56px] text-text-primary">
+        <div className="flex items-center justify-between px-8 pt-5 pb-0">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">
               Collections
             </h1>
-          </div>
+            <p className="text-sm leading-5 text-text-secondary">
+              Your saved items
+            </p>
+          </header>
           <button className="flex items-center gap-2.5 rounded-lg border border-border-default bg-bg-default px-5 py-2.5 text-[15px] font-medium text-text-primary transition-colors hover:bg-bg-muted">
             <img src={PlusIcon} className="w-4 h-4" alt="plus" />
             Add to Collection
@@ -247,7 +247,7 @@ export default function Collections() {
                       {item.icon}
                     </div>
                     <div className="flex flex-col">
-                      <h3 className="mb-0.5 text-[16px] font-semibold leading-tight tracking-[-0.16px] text-text-primary">
+                      <h3 className="mb-0.5 text-[16px] font-medium leading-tight tracking-[-0.16px] text-text-primary">
                         {item.title}
                       </h3>
                       <span

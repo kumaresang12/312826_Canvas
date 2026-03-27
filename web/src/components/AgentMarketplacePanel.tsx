@@ -2,7 +2,6 @@ import { Dropdown, IconButton, Input, type DropdownOption } from '@reinvention-a
 import { useEffect, useMemo, useState, type ChangeEvent, type FC, type KeyboardEvent } from 'react';
 import {
   IoArrowBack,
-  IoArrowBackOutline,
   IoArrowDown,
   IoArrowForward,
   IoArrowUp,
@@ -69,9 +68,10 @@ const normalizePerformanceStats = (stats: PerformanceStat[] | undefined): Perfor
     ? stats
         .map((stat) => {
           // Support both camelCase and snake_case keys
-          const label = (stat as any).label ?? (stat as any).Label ?? (stat as any).name;
-          const value = (stat as any).value ?? (stat as any).Value ?? (stat as any).val;
-          return { label, value } as PerformanceStat;
+          const statObj = stat as Record<string, unknown>;
+          const label = statObj.label ?? statObj.Label ?? statObj.name;
+          const value = statObj.value ?? statObj.Value ?? statObj.val;
+          return { label: String(label), value: String(value) };
         })
         .filter(
           (stat) =>
@@ -92,7 +92,7 @@ const normalizeConfigureItems = (items: ConfigureItem[] | undefined): ConfigureI
       )
     : [];
 
-const normalizeCategory = (categoryField: any): string => {
+const normalizeCategory = (categoryField: unknown): string => {
   // New schema may provide category as array of objects: [{ name: 'PPL Functions', values: ['Customer Service'] }]
   if (Array.isArray(categoryField) && categoryField.length > 0) {
     const first = categoryField[0];
@@ -152,6 +152,44 @@ const normalizeUserCount = (value: number | string | undefined): number => {
   return 15419;
 };
 
+type MarketplaceAgentRecordWithMetadata = Record<string, unknown> & MarketplaceAgentRecord & {
+  catalogPolicies?: {
+    metaData?: {
+      summary?: string;
+      category?: unknown;
+      tagsAndkeywords?: string;
+    };
+  };
+  usage?: {
+    rating?: unknown;
+    total_runs?: unknown;
+    totalRuns?: unknown;
+  };
+  metrics?: {
+    total_runs?: unknown;
+  };
+  roiAndValue?: {
+    pricing?: {
+      pricePerRun?: unknown;
+    };
+  };
+  runtime?: {
+    runtime_platforms?: {
+      selected?: string;
+    };
+    runtime_name?: string;
+    model_deployment?: string;
+  };
+  input_output?: {
+    input?: {
+      input_parameters?: {
+        required?: unknown;
+      };
+    };
+    output?: unknown;
+  };
+};
+
 const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgent[] =>
   records
     .filter((agent) => {
@@ -160,7 +198,7 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       return hasName;
     })
     .map((agent, index) => {
-      const rawAgent = agent as any;
+      const rawAgent = agent as MarketplaceAgentRecordWithMetadata;
 
       const name = (typeof rawAgent.agentName === 'string' && rawAgent.agentName.trim().length > 0)
         ? rawAgent.agentName.trim()
@@ -183,17 +221,20 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       // tags may live under tag array or catalogPolicies.metaData.tagsAndkeywords (comma separated)
       let tags: string[] = [];
       if (Array.isArray(rawAgent.tag)) {
-        tags = rawAgent.tag.filter((t: any) => typeof t === 'string' && t.trim().length > 0);
+        tags = rawAgent.tag.filter((t: unknown) => typeof t === 'string' && t.trim().length > 0);
       } else if (typeof rawAgent.catalogPolicies?.metaData?.tagsAndkeywords === 'string') {
         tags = rawAgent.catalogPolicies.metaData.tagsAndkeywords.split(',').map((s: string) => s.trim()).filter(Boolean);
       }
 
-      const normalizeToStrings = (arr: any): string[] => {
+      const normalizeToStrings = (arr: unknown): string[] => {
         if (!Array.isArray(arr)) return [];
         return arr
           .map((it) => {
             if (typeof it === 'string') return it.trim();
-            if (it && typeof it === 'object') return (it.title ?? it.name ?? it.value ?? '').toString();
+            if (it && typeof it === 'object') {
+              const obj = it as { title?: unknown; name?: unknown; value?: unknown };
+              return (obj.title ?? obj.name ?? obj.value ?? '').toString();
+            }
             return '';
           })
           .map((s) => (typeof s === 'string' ? s.trim() : ''))
@@ -206,7 +247,7 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
 
       const userCountSource = rawAgent.userCount ?? rawAgent.usage?.total_runs ?? rawAgent.usage?.totalRuns ?? rawAgent.metrics?.total_runs;
 
-      const similar = Array.isArray(rawAgent.similarAgents) ? rawAgent.similarAgents : rawAgent.similar_agents ?? [];
+      const similar = Array.isArray(rawAgent.similarAgents) ? rawAgent.similarAgents : (rawAgent.similar_agents ?? []);
 
       // price fallback: explicit cost or roiAndValue.pricing.pricePerRun
       const price = (rawAgent.cost && typeof rawAgent.cost === 'string' && rawAgent.cost.trim().length > 0)
@@ -218,17 +259,24 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
       const integrationsArr = normalizeToStrings(rawAgent.integrations ?? rawAgent.integration ?? rawAgent.integrations_list ?? []);
       const tagsArr = normalizeToStrings(tags);
 
+      // Extract category - prefer string, fallback to tags
+      // categoryValue is not used, so removed unused variable
+
       return {
         id: slugify(`${name}-${stepName}`) || `marketplace-agent-${index + 1}`,
         serialNumber: typeof rawAgent.serialNumber === 'number' ? rawAgent.serialNumber : index + 1,
         name,
         description: normalizedDescription,
         category: normalizeCategory(category),
-        rating: normalizeRating(ratingSource, 4.8),
-        userCount: normalizeUserCount(userCountSource),
-        price: typeof price === 'string' ? price : 'FREE',
+        rating: normalizeRating((ratingSource ?? agent.rating) as string | number | undefined, 4.8),
+        userCount: normalizeUserCount((userCountSource ?? agent.userCount) as string | number | undefined),
+        price: typeof price === 'string' ? price : (agent.cost?.trim() || 'FREE'),
         isInstalled: status === 'installed' || rawAgent.isInstalled === true,
-        similarAgents: Array.isArray(similar) ? similar.filter((serial: any) => Number.isInteger(serial)) : [],
+        similarAgents: Array.isArray(similar)
+          ? similar.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
+          : Array.isArray(agent.similarAgents)
+            ? agent.similarAgents.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
+            : [],
         details: {
           stepName,
           description: (rawAgent.description?.trim && rawAgent.description.trim()) || normalizedDescription,
@@ -238,8 +286,8 @@ const toMarketplaceAgents = (records: MarketplaceAgentRecord[]): MarketplaceAgen
           performanceStats,
           integrations: integrationsArr,
           tags: tagsArr,
-          configureInputs: normalizeConfigureItems(rawAgent.Inputs ?? rawAgent.input ?? rawAgent.input_output?.input?.input_parameters?.required),
-          configureOutputs: normalizeConfigureItems(rawAgent.Outputs ?? rawAgent.output ?? rawAgent.input_output?.output),
+          configureInputs: normalizeConfigureItems((rawAgent.Inputs ?? rawAgent.input ?? rawAgent.input_output?.input?.input_parameters?.required) as ConfigureItem[] | undefined),
+          configureOutputs: normalizeConfigureItems((rawAgent.Outputs ?? rawAgent.output ?? rawAgent.input_output?.output) as ConfigureItem[] | undefined),
           provider: (rawAgent.provider?.trim && rawAgent.provider.trim()) || (rawAgent.runtime?.runtime_platforms?.selected ?? rawAgent.runtime?.runtime_name) || 'Unknown',
           model: (rawAgent.model?.trim && rawAgent.model.trim()) || rawAgent.runtime?.model_deployment || 'Unknown',
         },
@@ -411,7 +459,7 @@ const MarketplaceProfileTab: FC<{
               key={stat.label}
               className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md text-center"
             >
-              <p className="text-h4 font-semibold text-text-primary">{stat.value}</p>
+              <p className="text-h4 font-medium text-text-primary">{stat.value}</p>
               <p className="text-helper text-text-secondary mt-spacing-xs">{stat.label}</p>
             </div>
           ))}
@@ -427,7 +475,7 @@ const MarketplaceProfileTab: FC<{
       </div>
       <div className="border-t border-border-default">
         <div className="mb-spacing-md mt-spacing-md">
-          <p className="text-body-md font-semibold text-text-primary">Similar Agent</p>
+          <p className="text-body-md font-medium text-text-primary">Similar Agent</p>
         </div>
         {visibleSimilarAgents.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
@@ -441,7 +489,7 @@ const MarketplaceProfileTab: FC<{
                   key={agent.id}
                   className="min-w-0 rounded-lg border border-border-default bg-bg-elevated p-spacing-md"
                 >
-                  <p className="text-body-sm font-semibold text-text-primary">{agent.name}</p>
+                  <p className="text-body-sm font-medium text-text-primary">{agent.name}</p>
                   <p
                     className="mt-spacing-xs line-clamp-2 text-helper text-text-secondary"
                     title={agent.description}
@@ -702,7 +750,7 @@ const MarketplaceDetailsPanel: FC<{
 
           {/* Agent Name and Description */}
           <div className="mb-spacing-md">
-            <h2 className="text-h3 font-semibold text-text-primary mb-spacing-sm">{agent.name}</h2>
+            <h2 className="text-h3 font-medium text-text-primary mb-spacing-sm">{agent.name}</h2>
             <p className="text-body-md text-text-secondary">{agent.description}</p>
           </div>
 
@@ -882,7 +930,7 @@ const AgentMarketplaceCompactCard: FC<{
       </div>
 
       {/* Agent Name */}
-      <h4 className="text-body-md font-semibold text-text-primary mb-spacing-xs">{agent.name}</h4>
+      <h4 className="text-body-md font-medium text-text-primary mb-spacing-xs">{agent.name}</h4>
 
       {/* Description */}
       <p className="text-body-sm text-text-secondary line-clamp-2 mb-spacing-md">
@@ -914,11 +962,11 @@ const AgentMarketplaceCompactCard: FC<{
 };
 
 const AgentMarketplacePanel: FC<{
-  onBack: () => void;
+  onBack?: () => void;
   embedded?: boolean;
   showHeader?: boolean;
   headerVariant?: 'full' | 'compact';
-}> = ({ onBack, embedded = false, showHeader = true, headerVariant = 'compact' }) => {
+}> = ({ embedded = false, showHeader = true, headerVariant = 'compact' }) => {
   const getMarketplaceAgents = useGetMarketplaceAgents();
   const marketplaceAgentsData = useMarketplaceAgentsStore((state) => state.records);
   const agentsLoading = useMarketplaceAgentsStore((state) => state.loading);
@@ -1072,31 +1120,20 @@ const AgentMarketplacePanel: FC<{
       }`}
     >
       {showHeader && headerVariant === 'full' && (
-        <div className="border-b-2 border-[var(--color-brand-teal)] bg-bg-default pl-0 pr-spacing-md pb-spacing-md pt-spacing-md">
-          <div className="flex items-center gap-spacing-md">
-            <button
-              type="button"
-              data-ignore-sidebar-close
-              onClick={(e) => {
-                e.stopPropagation();
-                onBack();
-              }}
-              aria-label="Back"
-              className="flex h-size-40 w-size-40 shrink-0 items-center justify-center rounded-full bg-[var(--color-brand-teal)] text-white transition hover:bg-[var(--color-brand-teal-hover)] focus:outline-none focus:ring-2 focus:ring-[var(--color-brand-teal)] focus:ring-offset-2"
-            >
-              <IoArrowBackOutline className="h-size-20 w-size-20" aria-hidden />
-            </button>
-            <h1 className="heading-section">Marketplace</h1>
-          </div>
+        <div className="bg-bg-default pl-0 pr-spacing-md pb-0 pt-spacing-md">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">Marketplace</h1>
+            <p className="text-sm leading-5 text-text-secondary">Explore agents, tools, and integrations</p>
+          </header>
         </div>
       )}
 
       {showHeader && headerVariant === 'compact' && (
-        <div className="border-b border-border-muted bg-bg-default py-spacing-md">
-          <div className="flex flex-col">
-            <h1 className="text-body-xl font-semibold text-text-primary">Marketplace</h1>
-            <h2 className="text-body-sm text-text-secondary">Define next move</h2>
-          </div>
+        <div className="bg-bg-default py-spacing-md pl-0 pr-spacing-md">
+          <header>
+            <h1 className="text-[28px] font-normal text-text-primary">Marketplace</h1>
+            <p className="text-sm leading-5 text-text-secondary">Define next move</p>
+          </header>
         </div>
       )}
 
