@@ -5,7 +5,7 @@ import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useStepProgressStore } from '../stores/stepProgressStore';
 import { useTabContentStore } from '../stores/useTabContentStore';
 
-import { historyApiMessageToChatMessages, isProjectInitHiddenOnlyMessage } from './sessionHelpers';
+import { historyApiMessageToChatMessages, isProjectInitHiddenOnlyMessage, mergeHistoryChainOfThought } from './sessionHelpers';
 import type { SessionLocationState } from './sessionRouteParams';
 import type { MessagePart, SessionData, SessionStatus } from './sessionTypes';
 
@@ -187,9 +187,16 @@ export async function runResumeSession(
     const historyResponse = await getChatSessionHistory(sessionIdParam);
     if (controller.signal.aborted) return;
 
-    const messages: SessionData['messages'] = (historyResponse.messages ?? [])
-      .filter((msg) => !isProjectInitHiddenOnlyMessage(msg) && msg.type !== 'visualization')
+    const rawMsgs = historyResponse.messages ?? [];
+    const flatMessages = rawMsgs
+      .filter(
+        (msg) =>
+          !isProjectInitHiddenOnlyMessage(msg) &&
+          msg.type !== 'visualization' &&
+          msg.type !== 'system_generated'
+      )
       .flatMap(historyApiMessageToChatMessages);
+    const messages: SessionData['messages'] = mergeHistoryChainOfThought(rawMsgs, flatMessages);
 
     // Use journey id from route/state when present; on refresh (no location.state) use first journey_id from API so Canvas can load draft
     const resolvedJourneyId = journeyId ?? sessionResponse?.journey_ids?.[0] ?? undefined;

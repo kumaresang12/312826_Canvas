@@ -184,39 +184,30 @@ $-mcp-letter-spacing-body: -0.14px;
 .mcp-field__options {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-sm);
+  gap: var(--spacing-10);
 }
 
 .mcp-field__option {
   display: flex;
   align-items: center;
-  gap: var(--spacing-sm);
+  gap: var(--spacing-10);
   cursor: pointer;
   user-select: none;
-  font-family: var(--font-family-primary);
-  font-size:var(--font-size-chat-regular);
-  font-weight: var(--font-weight-body-md);
-  line-height: var(--font-line-height-body-md-chat);
-  letter-spacing: $-mcp-letter-spacing-body;
-  color: var(--color-text-primary);
-}
-
-.mcp-field__checkbox {
-  width: 1rem;
-  height: 1rem;
-  cursor: pointer;
-  flex-shrink: 0;
-  margin: 0;
-  border-color:  var(--color-border-default);;
+  
 }
 
 .mcp-field__option-text {
   font-family: var(--font-family-primary);
   font-size:var(--font-size-chat-regular);
   font-weight: var(--font-weight-body-sm);
-  color: var(--color-text-primary);
   line-height: var(--font-line-height-body-md-chat);
   letter-spacing: $-mcp-letter-spacing-body;
+  color: color-mix(in srgb, var(--color-text-primary) 80%, transparent);
+  transition: color 0.15s ease;
+}
+
+.mcp-field__option:hover .mcp-field__option-text {
+  color: var(--color-text-primary);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,18 +1,16 @@
 import { Dropdown, EllipseLoader, Toast, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  BsCheck,
-  BsHandThumbsDown,
-  BsHandThumbsDownFill,
-  BsHandThumbsUp,
-  BsHandThumbsUpFill,
-} from 'react-icons/bs';
+import { BsCheck } from 'react-icons/bs';
 
 import { API_BASE_URL, useGetPresignedArtifactUrl } from '../api/session-api';
 import { getAccessToken } from '../auth/authUtils';
 import { isEventForActiveChat, type ChatScopedEventDetail } from '../events/chatEvents';
 import type { ChatMessage, FileUploadItem } from '../hooks/useSession';
 import arrowClose from '../icons/arrow-close.svg';
+import thumbsDownFilledIcon from '../icons/thumbs-down-filled.svg';
+import thumbsDownIcon from '../icons/thumbs-down.svg';
+import thumbsUpFilledIcon from '../icons/thumbs-up-filled.svg';
+import thumbsUpIcon from '../icons/thumbs-up.svg';
 import copyIcon from '../icons/copy.svg';
 import downloadIcon from '../icons/download.svg';
 import fileIcon from '../icons/file.svg';
@@ -41,6 +39,7 @@ import { getInitializingJourneyDocument } from '../utils/journeyFlowTypes';
 import BrainModelMenu from './BrainModelMenu';
 import { MarkdownRenderer } from './chat/MarkdownRenderer';
 import StepsRenderer from './chat/StepsRenderer';
+import ThinkingThread from './chat/ThinkingThread';
 
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Agent', label: 'Agent', value: 'Agent' },
@@ -917,14 +916,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             handleThumbVote(assistantMsg.id, 'up');
           }}
         >
-          {thumbVote === 'up' ? (
-            <BsHandThumbsUpFill
-              className="reactionBtn__thumbIcon reactionBtn__thumbIcon--filled"
-              size={16}
-            />
-          ) : (
-            <BsHandThumbsUp className="reactionBtn__thumbIcon" size={16} aria-hidden />
-          )}
+          <img
+            src={thumbVote === 'up' ? thumbsUpFilledIcon : thumbsUpIcon}
+            className="reactionBtn__thumbIcon"
+            width={16}
+            height={16}
+            aria-hidden
+          />
         </button>
         <button
           type="button"
@@ -938,14 +936,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             handleThumbVote(assistantMsg.id, 'down');
           }}
         >
-          {thumbVote === 'down' ? (
-            <BsHandThumbsDownFill
-              className="reactionBtn__thumbIcon reactionBtn__thumbIcon--filled"
-              size={16}
-            />
-          ) : (
-            <BsHandThumbsDown className="reactionBtn__thumbIcon" size={16} aria-hidden />
-          )}
+          <img
+            src={thumbVote === 'down' ? thumbsDownFilledIcon : thumbsDownIcon}
+            className="reactionBtn__thumbIcon"
+            width={16}
+            height={16}
+            aria-hidden
+          />
         </button>
       </div>
     );
@@ -1094,6 +1091,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
         >
+          {message.reasoningThread && message.reasoningThread.length > 0 && (
+            <ThinkingThread entries={message.reasoningThread} />
+          )}
           <StepsRenderer steps={message.structuredData.steps} />
           {message.isStreaming && (
             <span className="app-chat__message-cursor" aria-hidden="true"></span>
@@ -1161,6 +1161,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             message.isStreaming ? 'app-chat__message--streaming' : ''
           }`}
         >
+          {/* Reasoning thread: collapsible thinking steps from system_generated events */}
+          {message.reasoningThread && message.reasoningThread.length > 0 && (
+            <ThinkingThread entries={message.reasoningThread} />
+          )}
           {/* Fallback: render message.content first if first part is metadata (text was lost) */}
           {message.content &&
             message.content.trim().length > 0 &&
@@ -1273,6 +1277,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           message.isStreaming ? 'app-chat__message--streaming' : ''
         }`}
       >
+        {/* Reasoning thread: collapsible thinking steps from system_generated events */}
+        {message.reasoningThread && message.reasoningThread.length > 0 && (
+          <ThinkingThread entries={message.reasoningThread} />
+        )}
         {/* Text before metadata - render with markdown support */}
         {hasMetadata && preMetadataText && (
           <div className="app-chat__message-content">
@@ -1495,7 +1503,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               }
             }}
             onKeyDown={handleInputKeyDown}
-            disabled={isLoading || isStreaming || isToolLockActive}
+            disabled={isLoading || isToolLockActive}
             rows={1}
           />
           <div className="chatUtilityRow">

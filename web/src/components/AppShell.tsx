@@ -254,6 +254,8 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const [isCanvasFullscreen, setIsCanvasFullscreen] = useState(false);
   /** Chat panel minimized via header close; does not hide sidebar (unlike canvas fullscreen). */
   const [isChatPanelCollapsed, setIsChatPanelCollapsed] = useState(false);
+  /** True when the active canvas tab is a journey tab — chat is hidden for all other tab types. */
+  const [isJourneyTabActive, setIsJourneyTabActive] = useState(true);
   const mainContentRef = useRef<HTMLDivElement>(null);
   const [mainContentWidth, setMainContentWidth] = useState<number | null>(null);
   const mainContentWidthRef = useRef<number | null>(null);
@@ -797,6 +799,10 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     setIsChatPanelCollapsed(false);
   };
 
+  const handleActiveTabChange = (isJourneyTab: boolean) => {
+    setIsJourneyTabActive(isJourneyTab);
+  };
+
   const handleUserMenuToggle = (_event: React.MouseEvent, position: { x: number; y: number }) => {
     setUserMenuPosition(position);
     setIsUserMenuOpen((prev) => !prev);
@@ -858,6 +864,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const rightPanelWrapperWidth =
     !isCanvasFullscreen &&
     !isChatPanelCollapsed &&
+    isJourneyTabActive &&
     (() => {
       const containerW =
         mainContentWidth ?? (typeof window !== 'undefined' ? window.innerWidth : 1200);
@@ -912,6 +919,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
               onSelectChatTab={handleSelectChatTab}
               onCloseChatTab={handleCloseChatTab}
               journeyStatus={session?.journeyStatus}
+              onActiveTabChange={handleActiveTabChange}
             />
             {typeof rightPanelWrapperWidth === 'number' && (
               <div
@@ -961,7 +969,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
             aria-hidden={!isExpanded}
           />
         </div>
-        {isChatPanelCollapsed && !isCanvasFullscreen && (
+        {isChatPanelCollapsed && !isCanvasFullscreen && isJourneyTabActive && (
           <ChatFloatingBubble onOpenChat={handleOpenChatFromBubble} />
         )}
       </CustomMessageProvider>

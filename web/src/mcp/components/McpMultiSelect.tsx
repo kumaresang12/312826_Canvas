@@ -1,5 +1,5 @@
 import React from 'react';
-
+import { Checkbox } from './Checkbox';
 export interface McpMultiSelectProps {
   label?: string;
   name?: string;
@@ -37,11 +37,9 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
       <div className="mcp-field__options">
         {options.map((opt) => (
           <label key={opt} className="mcp-field__option">
-            <input
-              type="checkbox"
-              className="mcp-field__checkbox"
+            <Checkbox
               checked={selectedSet.has(opt)}
-              onChange={() => handleToggle(opt)}
+              onCheckedChange={() => handleToggle(opt)}
             />
             <span className="mcp-field__option-text">{opt}</span>
           </label>
