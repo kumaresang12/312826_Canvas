@@ -10,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
     ChatSessionResponse,
+    ChatSessionTitleUpdateRequest,
     ChatSessionUpdateRequest,
     ChatStreamRequest,
     ConversationHistoryResponse,
@@ -20,6 +21,7 @@ from app.services.chat_service import (
     get_conversation_history,
     list_chat_sessions_for_user,
     log_conversation_message,
+    rename_chat_session_title,
     stream_and_log_chat_completion,
     update_chat_session,
     create_chat_session,
@@ -480,6 +482,7 @@ async def get_chat_history_handler(
                 mcp_ui=msg.get("mcp_ui"),
                 time_taken_ms=msg.get("time_taken_ms"),
                 created_at=msg["created_at"],
+                chain_of_thought=msg.get("chain_of_thought", []),
             )
             for msg in messages_data
         ]
@@ -571,4 +574,92 @@ async def add_custom_message(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Adding custom message failed: {exc!s}",
+        ) from exc
+    
+
+
+@router.put(
+    "/rename/{chat_id}",
+    response_model=ChatSessionResponse,
+    status_code=status.HTTP_200_OK,
+)
+async def rename_chat_session_title_handler(    
+    chat_id: UUID,
+    payload: ChatSessionTitleUpdateRequest,
+    credentials: HTTPAuthorizationCredentials = Depends(security),
+):
+    """Update the title of an existing chat session.
+
+    Updates the title of an existing chat session. The user must be authenticated and
+    authorized to modify the chat session. The new title is provided in the request body.
+
+    Args:
+        chat_id: UUID of the chat session to update (from URL path)
+        payload: ChatSessionTitleUpdateRequest with the new title
+        credentials: Authorization bearer token"""
+
+    try:
+        # Extract and validate access token
+        tenant_id, user_id = _require_tenant_and_user(credentials)
+
+        # Strip whitespace (Pydantic already enforces min_length=1 and max_length=255)
+        title = payload.title.strip()
+        if not title:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Title cannot be empty.",
+            )
+
+        # Verify ownership before update to prevent unauthorized modification
+        existing_chat_session = get_chat_session_by_id(str(chat_id), tenant_id, user_id)
+        if not existing_chat_session:
+            logger.warning(
+                "Unauthorized title update attempt or chat not found: chat_id=%s, tenant=%s, user=%s",
+                chat_id,
+                tenant_id,
+                user_id,
+            )
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found",
+            )
+
+        # Update DB chat_session row with new title
+        row = rename_chat_session_title(
+            chat_id=str(chat_id),
+            title=title,
+        )
+
+        # Return the updated record as JSON
+        return ChatSessionResponse(
+            chat_id=row["chat_id"],
+            project_id=row["project_id"],
+            tenant_id=row["tenant_id"],
+            user_id=row["user_id"],
+            title=row.get("title"),
+            status=row["status"],
+            memory_id=row["memory_id"],
+            journey_ids=row.get("journey_ids", []),
+            journey_status=row.get("journey_status"),
+            journey_step_statuses=row.get("journey_step_statuses", []),
+            created_at=row["created_at"],
+            last_activity_at=row["last_activity_at"],
+        )
+
+    except HTTPException:
+        # Re-raise HTTPException as-is
+        raise
+
+    except ValueError as e:
+        logger.warning("Token validation failed: %s", e)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(e),
+        ) from e
+
+    except Exception as exc:
+        logger.error("Failed to update chat session title: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"Chat session title update failed: {exc!s}",
         ) from exc

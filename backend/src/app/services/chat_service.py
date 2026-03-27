@@ -38,6 +38,7 @@ from app.helpers.response_formatter import (
     transform_json_to_mcp_ui,
 )
 from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
+from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
@@ -356,6 +357,7 @@ def _resolve_latest_journey_id_for_chat(
     session: Session,
     chat_id: UUID,
     preferred_journey_id: UUID | None = None,
+    tenant_id: str | None = None,
 ) -> UUID | None:
     if preferred_journey_id:
         return preferred_journey_id
@@ -363,11 +365,13 @@ def _resolve_latest_journey_id_for_chat(
     stmt = (
         select(JourneyChatSession.journey_id)
         .where(JourneyChatSession.chat_id == chat_id)
-        .order_by(
-            desc(JourneyChatSession.last_activity_at),
-            desc(JourneyChatSession.created_at),
-            desc(JourneyChatSession.id),
-        )
+    )
+    if tenant_id:
+        stmt = stmt.where(JourneyChatSession.tenant_id == tenant_id)
+    stmt = stmt.order_by(
+        desc(JourneyChatSession.last_activity_at),
+        desc(JourneyChatSession.created_at),
+        desc(JourneyChatSession.id),
     )
     jid = session.exec(stmt).first()
     if jid is None:
@@ -378,16 +382,18 @@ def _resolve_latest_journey_id_for_chat(
         return None
 
 
-def _collect_journey_info_for_chat(session: Session, chat_id: UUID) -> dict:
+def _collect_journey_info_for_chat(session: Session, chat_id: UUID, tenant_id: str | None = None) -> dict:
     """Collect latest journey status and per-step statuses for chat hydration."""
     link_stmt = (
         select(JourneyChatSession.journey_id)
         .where(JourneyChatSession.chat_id == chat_id)
-        .order_by(
-            desc(JourneyChatSession.last_activity_at),
-            desc(JourneyChatSession.created_at),
-            desc(JourneyChatSession.id),
-        )
+    )
+    if tenant_id:
+        link_stmt = link_stmt.where(JourneyChatSession.tenant_id == tenant_id)
+    link_stmt = link_stmt.order_by(
+        desc(JourneyChatSession.last_activity_at),
+        desc(JourneyChatSession.created_at),
+        desc(JourneyChatSession.id),
     )
     journey_rows = session.exec(link_stmt).all()
     journey_ids = [str(jid) for jid in journey_rows if jid is not None]
@@ -686,7 +692,7 @@ def update_chat_session(
             session.refresh(chat_session)
 
             row = chat_session.model_dump(mode="json")
-            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id))
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=chat_session.tenant_id))
             return row
 
     except DatabaseError:
@@ -728,7 +734,7 @@ def list_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
             out: list[dict] = []
             for chat_session in chats:
                 row = chat_session.model_dump(mode="json")
-                row.update(_collect_journey_info_for_chat(session, chat_session.chat_id))
+                row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
                 out.append(row)
 
             return out
@@ -775,7 +781,7 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
                 return None
 
             row = chat_session.model_dump(mode="json")
-            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id))
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
             return row
 
     except Exception as e:
@@ -900,7 +906,7 @@ def _transform_workflow_to_target_format(workflow_data: dict) -> dict:
     }
 
 
-def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID | None) -> UUID:
+def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID | None, tenant_id: str | None = None) -> UUID:
     """
     Parse and persist a journey from workflow JSON.
 
@@ -911,6 +917,7 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID 
         workflow_json: JSON string containing the workflow data
         chat_id: UUID of the chat session to link the journey to
         project_id: UUID of the project (optional, can be None)
+        tenant_id: Tenant identifier (optional, inferred from chat session if not provided)
     
     Returns:
         The created journey_id
@@ -930,6 +937,7 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID 
             chat_id=chat_id,
             project_id=project_id,
             flow_json=modified_flow,
+            tenant_id=tenant_id,
         )
         return UUID(str(jid))
     except Exception as e:
@@ -941,14 +949,14 @@ def modify_and_save_journey(workflow_json: str, chat_id: UUID, project_id: UUID 
         )
         raise
 
-def _build_execution_payload_from_draft(chat_id: UUID, workflow_event: dict | None) -> dict:
+def _build_execution_payload_from_draft(chat_id: UUID, workflow_event: dict | None, tenant_id: str | None = None) -> dict:
     """Build an EXECUTION_PAYLOAD containing a `matches` array gathered from the
     latest journey draft's `agent_matches` fields. Falls back to the original
     `workflow_event["matches"]` if no draft data is available.
     """
     matches = []
     try:
-        jid, flow = get_journey_for_chat(chat_id)
+        jid, flow = get_journey_for_chat(chat_id, tenant_id=tenant_id)
         if flow and isinstance(flow, dict):
             steps = flow.get("steps") or []
             for s in steps:
@@ -979,7 +987,7 @@ def _build_execution_payload_from_draft(chat_id: UUID, workflow_event: dict | No
     return {"matches": matches}
 
 
-def get_journey_for_chat(chat_id: UUID) -> tuple[UUID | None, dict | None]:
+def get_journey_for_chat(chat_id: UUID, tenant_id: str | None = None) -> tuple[UUID | None, dict | None]:
     """Return (journey_id, flow) for a journey linked to the given chat, or (None, None).
 
     This performs a read-only lookup and will not create any new journey.
@@ -989,11 +997,13 @@ def get_journey_for_chat(chat_id: UUID) -> tuple[UUID | None, dict | None]:
             stmt = (
                 select(JourneyChatSession)
                 .where(JourneyChatSession.chat_id == UUID(str(chat_id)))
-                .order_by(
-                    desc(JourneyChatSession.last_activity_at),
-                    desc(JourneyChatSession.created_at),
-                    desc(JourneyChatSession.id),
-                )
+            )
+            if tenant_id:
+                stmt = stmt.where(JourneyChatSession.tenant_id == tenant_id)
+            stmt = stmt.order_by(
+                desc(JourneyChatSession.last_activity_at),
+                desc(JourneyChatSession.created_at),
+                desc(JourneyChatSession.id),
             )
             res = session.exec(stmt)
             link = res.first()
@@ -1367,6 +1377,48 @@ async def stream_and_log_chat_completion(
                             _stream_context["model_used"] = model_used
                             # Give handlers first chance to handle the event
                             try:
+                                # Special-case: generate subject + persist chain_of_thought for reasoning_content events
+                                try:
+                                    if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "reasoning_content":
+                                        # extract likely content from payload
+                                        content_val = None
+                                        if isinstance(event_data, dict):
+                                            content_val = (
+                                                event_data.get("content")
+                                                or event_data.get("message")
+                                                or event_data.get("output")
+                                                or event_data.get("step_output")
+                                            )
+                                        content_val = content_val or ""
+
+                                        try:
+                                            subject = await generate_reasoning_subject(content_val or "")
+                                        except Exception:
+                                            subject = None
+
+                                        # emit subject event immediately
+                                        try:
+                                            subj_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content_subject", "content": subject or ""}}
+                                            yield "data: " + json.dumps(subj_evt) + "\n\n"
+                                        except Exception:
+                                            logger.exception("Failed to yield reasoning_content_subject SSE")
+
+                                        # also emit a system_generated reasoning_content event with the full content
+                                        try:
+                                            content_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content", "content": content_val or ""}}
+                                            yield "data: " + json.dumps(content_evt) + "\n\n"
+                                        except Exception:
+                                            logger.exception("Failed to yield reasoning_content SSE")
+
+                                        # persist into conversation_history.chain_of_thought
+                                        try:
+                                            append_chain_of_thought(chat_id, tenant_id, user_id, subject, content_val or "")
+                                        except Exception:
+                                            logger.exception("Failed to append chain_of_thought")
+
+                                except Exception:
+                                    logger.exception("Pre-handler reasoning_content processing failed")
+
                                 sse_events, _stream_state = handle_stream_event(event_type, event_data, _stream_state, _stream_context)
                                 if sse_events:
                                     emit_events = _filter_deferred_sse_events(
@@ -1794,13 +1846,12 @@ async def handleIHResponse(
                 content_to_log = remaining_content
                 if remaining_content and workflow_event and isinstance(workflow_event, dict):
                     try:
-                        payload = _build_execution_payload_from_draft(chat_id, workflow_event)
+                        payload = _build_execution_payload_from_draft(chat_id, workflow_event, tenant_id=tenant_id)
                         payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
                         content_to_log = (
                             f"{remaining_content}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
                         )
                     except Exception:
-                        # fallback to original remaining_content if serialization fails
                         content_to_log = remaining_content
 
                 # to append any extracted metadata blocks from the chat response (<metadata>...</metadata>)
@@ -1850,7 +1901,7 @@ async def handleIHResponse(
                 journey_content_to_log = extracted_json
                 if workflow_event and isinstance(workflow_event, dict):
                     try:
-                        payload = _build_execution_payload_from_draft(chat_id, workflow_event)
+                        payload = _build_execution_payload_from_draft(chat_id, workflow_event, tenant_id=tenant_id)
                         payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
                         # Do not duplicate indicative steps JSON in content; EXECUTION_PAYLOAD is enough.
                         journey_content_to_log = (
@@ -1903,13 +1954,14 @@ async def handleIHResponse(
         if isinstance(matches, list) and len(matches) > 0:
             try:
                 flow = build_flow_json_from_execution_payload(exec_payload)
-                existing_jid, _ = get_journey_for_chat(chat_id)
+                existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
                 res = persist_flow_json_and_emit_event(
                     chat_id=chat_id,
                     project_id=project_id,
                     flow_json=flow,
                     existing_journey_id=existing_jid,
                     draft_update_context=draft_update_context,
+                    tenant_id=tenant_id,
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]
@@ -1943,4 +1995,63 @@ async def handleIHResponse(
 
     return journey_id, journey_message_id
 
+def rename_chat_session_title(
+    chat_id: str,
+    title: str,
+) -> dict:
+    """Update an existing chat_session title.
 
+    Only updates the title if provided. Always updates last_activity_at to mark session as active.
+
+    Args:
+        chat_id: UUID of the chat session to update
+        title: New title for the chat session
+
+    Returns:
+        The updated chat_session as dict
+
+    Raises:
+        DatabaseError: If update fails or chat_session not found
+    """
+    try:
+        with Session(engine) as session:
+            # Query for the chat session
+            statement = select(ChatSession).where(
+                ChatSession.chat_id == UUID(chat_id)
+            )
+            result = session.exec(statement)
+            chat_session = result.first()
+            
+            if not chat_session:
+                raise DatabaseError(
+                    message="Chat session not found",
+                    details=f"chat_id={chat_id}",
+                )
+            
+            # Update title
+            chat_session.title = title
+            
+            # Always update last_activity_at
+            chat_session.last_activity_at = datetime.now(timezone.utc)
+            
+            session.add(chat_session)
+            session.commit()
+            session.refresh(chat_session)
+
+            row = chat_session.model_dump(mode="json")
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=chat_session.tenant_id))
+            return row
+
+    except DatabaseError:
+        raise
+
+    except Exception as e:
+        logger.error(
+            "Error updating chat_session %s: %s",
+            chat_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to update chat_session", details=str(e)
+        ) from e
