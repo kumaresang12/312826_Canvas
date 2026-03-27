@@ -206,7 +206,7 @@ jobs:
         #EM_TENANT_ID=/riai/enterprise-memory/tenant_id
         EM_AUDIENCE=/riai/enterprise_memory/keycloak/backend_client_id
         EM_API_URL=/riai/enterprise_memory/external_url
-        TOOLS_REGION=/riai/tools/region
+        TOOLS_REGION=/riai/environment/aws_region
         TOOLS_SERVICE_URL=/riai/tools/service_url
         LLM_PROXY_API_KEY=/riai/canvas/litellm_key/tenant1
         LLM_DB_URL=/riai/litellm/host
