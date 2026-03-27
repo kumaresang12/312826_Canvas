@@ -464,9 +464,8 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
         try:
             get_journey_for_chat = context.get("get_journey_for_chat")
             if callable(get_journey_for_chat):
-                # coerce chat_id to UUID when possible to satisfy downstream APIs
                 existing_chat_id = _to_uuid(context.get("chat_id"))
-                res = get_journey_for_chat(cast(UUID, existing_chat_id))
+                res = get_journey_for_chat(cast(UUID, existing_chat_id), tenant_id=context.get("tenant_id"))
                 existing_jid = None
                 existing_flow = None
                 if isinstance(res, (list, tuple)) and len(res) >= 2:
@@ -1331,7 +1330,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
             if callable(get_journey_for_chat):
                 try:
                     existing_chat_id = _to_uuid(context.get("chat_id"))
-                    res = get_journey_for_chat(cast(UUID, existing_chat_id))
+                    res = get_journey_for_chat(cast(UUID, existing_chat_id), tenant_id=context.get("tenant_id"))
                     existing_jid = None
                     if isinstance(res, (list, tuple)) and len(res) >= 1:
                         existing_jid = res[0]
@@ -1367,6 +1366,7 @@ def handle_agentic_metadata(event_data: Dict[str, Any], state: Dict, context: Di
                 flow_json=flow,
                 existing_journey_id=existing_jid_uuid,
                 draft_update_context=context.get("draft_update_context"),
+                tenant_id=context.get("tenant_id"),
             )
 
             if isinstance(res, (list, tuple)) and len(res) >= 2:

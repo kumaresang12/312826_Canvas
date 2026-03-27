@@ -28,6 +28,7 @@ class Tenant(SQLModel, table=True):
 
     projects: List["Project"] = Relationship(back_populates="tenant")
     chat_sessions: List["ChatSession"] = Relationship(back_populates="tenant")
+    journeys: List["Journey"] = Relationship(back_populates="tenant")
     actions: List["LLMAction"] = Relationship(back_populates="tenant")
 
 
@@ -450,6 +451,10 @@ class Journey(SQLModel, table=True):
             ForeignKey("project.project_id", ondelete="SET NULL")
         )
     )
+    tenant_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=True),
+    )
     status: str = Field(nullable=False)
     created_at: datetime = Field(
         sa_column=Column(
@@ -462,6 +467,7 @@ class Journey(SQLModel, table=True):
         sa_column=Column(TIMESTAMP)
     )
 
+    tenant: Optional["Tenant"] = Relationship(back_populates="journeys")
     drafts: List["JourneyDraft"] = Relationship(back_populates="journey")
     versions: List["JourneyVersion"] = Relationship(back_populates="journey")
     chat_sessions: List["JourneyChatSession"] = Relationship(back_populates="journey")
@@ -478,6 +484,10 @@ class JourneyChatSession(SQLModel, table=True):
     project_id: Optional[uuid.UUID] = Field(
         default=None,
         sa_column=Column(ForeignKey("project.project_id"), nullable=True)
+    )
+    tenant_id: Optional[str] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=True),
     )
     user_id: str = Field(max_length=255)
     chat_id: uuid.UUID = Field(foreign_key="chat_session.chat_id")
