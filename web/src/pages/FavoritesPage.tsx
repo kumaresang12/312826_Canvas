@@ -3,6 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useGetFavorites, useUnfavorite, type UnfavoritePayload } from '../api/session-api';
 import { useOpenFavoriteNavigation } from '../hooks/useOpenFavoriteNavigation';
+import { useFavoritesStore } from '../stores/useFavoritesStore';
 import SearchIcon from '../icons/search.svg';
 
 //type FavoriteKind = 'project' | 'chat_session' | 'marketplace';
@@ -171,6 +172,8 @@ const FavoritesPage: React.FC = () => {
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
   const getFavorites = useGetFavorites();
   const unfavorite = useUnfavorite();
+  const favoritesVersion = useFavoritesStore((s) => s.version);
+  const [initialVersion] = useState(favoritesVersion);
   const [removeToast, setRemoveToast] = useState<{ title: string; message: string } | null>(null);
   const cardsScrollContainerRef = useRef<HTMLDivElement>(null);
   const [cardsContainerWidth, setCardsContainerWidth] = useState(0);
@@ -198,25 +201,19 @@ const FavoritesPage: React.FC = () => {
     };
   }, [getFavorites]);
 
-  // Listen for favorites-updated event from sidebar and refresh the list
+  // Re-fetch when another component toggles a favorite (version changes after initial mount).
   useEffect(() => {
-    const handleFavoritesUpdated = async () => {
-      try {
-        const newItems = await getFavorites();
-        console.info('[FavoritesPage] Favorites refreshed from sidebar action:', newItems);
-        // Replace the entire list with fresh data from API
-        setFavorites(newItems as FavoriteItem[]);
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Failed to refresh favorites';
-        console.error('[FavoritesPage] Error refreshing favorites:', message);
-      }
-    };
-
-    window.addEventListener('favorites-updated', handleFavoritesUpdated);
+    if (favoritesVersion === initialVersion) return;
+    let cancelled = false;
+    getFavorites()
+      .then((items) => {
+        if (!cancelled) setFavorites(items as FavoriteItem[]);
+      })
+      .catch(() => {});
     return () => {
-      window.removeEventListener('favorites-updated', handleFavoritesUpdated);
+      cancelled = true;
     };
-  }, [getFavorites]);
+  }, [favoritesVersion, initialVersion, getFavorites]);
 
   // Listen for projects-updated event and refresh the favorites list
   useEffect(() => {
@@ -269,7 +266,6 @@ const FavoritesPage: React.FC = () => {
           title: `${label}: ${truncatedTitle}`,
           message: 'Removed from favorites list',
         });
-        window.dispatchEvent(new CustomEvent('favorites-updated'));
         return;
       }
 
@@ -285,7 +281,11 @@ const FavoritesPage: React.FC = () => {
         title: `${label}: ${truncatedTitle}`,
         message: 'Removed from favorites list',
       });
-      window.dispatchEvent(new CustomEvent('favorites-updated'));
+      if (payload?.entity_type === 'project' && payload.project_id) {
+        useFavoritesStore.getState().toggle('project', payload.project_id, false);
+      } else if (payload?.entity_type === 'chat_session' && payload.chat_session_id) {
+        useFavoritesStore.getState().toggle('chat_session', payload.chat_session_id, false);
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Failed to remove favorite';
       console.error('[FavoritesPage] Failed to unfavorite:', message);

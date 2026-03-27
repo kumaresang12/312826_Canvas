@@ -10,6 +10,7 @@ import {
   useSetFavorite,
 } from '../api/session-api';
 import TransparentSection from '../components/TransparentSection';
+import { useFavoritesStore } from '../stores/useFavoritesStore';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import CalendarIcon from '../icons/calendar.svg';
@@ -34,7 +35,6 @@ interface Project {
   associatedEntity: string;
   date: string;
   teamMembers: TeamMember[];
-  isFavorite?: boolean;
   createdByMe?: boolean;
   assignedToMe?: boolean;
 }
@@ -70,7 +70,6 @@ function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Projec
     associatedEntity: apiProject.client || '',
     date: formatDate(apiProject.project_end_date),
     teamMembers,
-    isFavorite: false,
     createdByMe: apiProject.createdByMe,
     assignedToMe: apiProject.assignedToMe,
   };
@@ -96,6 +95,7 @@ export default function ProjectsPage() {
   const listFavorites = useListFavorites();
   const setFavorite = useSetFavorite();
   const createChatSession = useCreateChatSession();
+  const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) return;
@@ -131,17 +131,8 @@ export default function ProjectsPage() {
           listProjects(),
           listFavorites('project'),
         ]);
-        const favoriteProjectIds = new Set(
-          favoriteItems
-            .filter((item) => item.entity_type === 'project' && item.is_favorite && item.project_id)
-            .map((item) => item.project_id as string)
-        );
-        const mappedProjects = projectsResult.all.map(mapApiProjectToProject);
-        const projectsWithFavorites = mappedProjects.map((project) => ({
-          ...project,
-          isFavorite: favoriteProjectIds.has(project.id),
-        }));
-        setProjects(projectsWithFavorites);
+        useFavoritesStore.getState().hydrate(favoriteItems);
+        setProjects(projectsResult.all.map(mapApiProjectToProject));
       } catch (err) {
         console.error('Failed to fetch projects:', err);
         setError(err instanceof Error ? err.message : 'Failed to load projects');
@@ -220,17 +211,11 @@ export default function ProjectsPage() {
   };
 
   const handleFavoriteToggle = async (projectId: string) => {
-    const targetProject = projects.find((project) => project.id === projectId);
+    const targetProject = projects.find((p) => p.id === projectId);
     if (!targetProject) return;
 
-    const nextIsFavorite = !targetProject.isFavorite;
-
-    // Optimistic update for immediate icon + tab feedback.
-    setProjects((prev) =>
-      prev.map((project) =>
-        project.id === projectId ? { ...project, isFavorite: nextIsFavorite } : project
-      )
-    );
+    const nextIsFavorite = !favoritedProjectIds.has(projectId);
+    useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
 
     try {
       await setFavorite({
@@ -245,15 +230,9 @@ export default function ProjectsPage() {
           : `Project: ${name} removed from favorites.`,
         variant: 'success',
       });
-      window.dispatchEvent(new CustomEvent('favorites-updated'));
     } catch (err) {
       console.error('Failed to update favorite:', err);
-      // Revert optimistic update when backend call fails.
-      setProjects((prev) =>
-        prev.map((project) =>
-          project.id === projectId ? { ...project, isFavorite: !nextIsFavorite } : project
-        )
-      );
+      useFavoritesStore.getState().toggle('project', projectId, !nextIsFavorite);
       setFavoriteToast({
         title: 'Could not update favorites. Try again.',
         variant: 'error',
@@ -403,7 +382,7 @@ export default function ProjectsPage() {
                     <button
                       type="button"
                       className="flex size-8 items-center justify-center rounded text-text-secondary hover:bg-bg-muted hover:text-text-primary transition-colors"
-                      aria-label={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                      aria-label={favoritedProjectIds.has(project.id) ? 'Remove from favorites' : 'Add to favorites'}
                       onClick={(e) => {
                         e.stopPropagation();
                         e.preventDefault();
@@ -411,9 +390,9 @@ export default function ProjectsPage() {
                       }}
                     >
                       <img
-                        src={project.isFavorite ? BookmarkCheckIcon : BookmarkIcon}
+                        src={favoritedProjectIds.has(project.id) ? BookmarkCheckIcon : BookmarkIcon}
                         className="w-4 h-4"
-                        alt={project.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                        alt={favoritedProjectIds.has(project.id) ? 'Remove from favorites' : 'Add to favorites'}
                       />
                     </button>
                     <div className="relative" ref={(el) => (dropdownRefs.current[project.id] = el)}>

@@ -20,6 +20,7 @@ import folderPlusIcon from '../icons/folder-plus.svg';
 import startNewChatIcon from '../icons/StartNewChat.svg';
 import { ROUTE_PATHS } from '../router/routes';
 import { useTabContentStore } from '../stores/useTabContentStore';
+import { useFavoritesStore } from '../stores/useFavoritesStore';
 import type { ProjectsUpdatedEventDetail } from '../types/projectsEvents';
 import { img } from '../utils/assets';
 
@@ -139,10 +140,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   const sessionListRefreshTrigger = useTabContentStore((state) => state.sessionListRefreshTrigger);
   const addChatToFavorite = addtoFavoriteChat();
   const getFavorites = useGetFavorites();
-  const [favoritedProjectIds, setFavoritedProjectIds] = useState<Set<string>>(() => new Set());
-  const [favoritedChatSessionIds, setFavoritedChatSessionIds] = useState<Set<string>>(
-    () => new Set()
-  );
+  const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
+  const favoritedChatSessionIds = useFavoritesStore((s) => s.favoritedChatSessionIds);
   const deleteProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
   const navigate = useNavigate();
@@ -505,16 +504,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const refreshFavoritedIds = useCallback(async () => {
     try {
       const items = await getFavorites();
-      const projects = new Set<string>();
-      const chats = new Set<string>();
-      for (const item of items) {
-        if (!item.is_favorite) continue;
-        if (item.entity_type === 'project' && item.project_id) projects.add(item.project_id);
-        if (item.entity_type === 'chat_session' && item.chat_session_id)
-          chats.add(item.chat_session_id);
-      }
-      setFavoritedProjectIds(projects);
-      setFavoritedChatSessionIds(chats);
+      useFavoritesStore.getState().hydrate(items);
     } catch {
       /* keep previous sets */
     }
@@ -522,18 +512,11 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   useEffect(() => {
     if (!user) {
-      setFavoritedProjectIds(new Set());
-      setFavoritedChatSessionIds(new Set());
+      useFavoritesStore.getState().hydrate([]);
       return;
     }
     void refreshFavoritedIds();
   }, [user, refreshFavoritedIds]);
-
-  useEffect(() => {
-    const onFavoritesUpdated = () => void refreshFavoritedIds();
-    window.addEventListener('favorites-updated', onFavoritesUpdated);
-    return () => window.removeEventListener('favorites-updated', onFavoritesUpdated);
-  }, [refreshFavoritedIds]);
 
   const contextTargetAlreadyFavorited =
     sidebarContextMenu != null &&
@@ -594,7 +577,13 @@ const Sidebar: React.FC<SidebarProps> = ({
         const name = sidebarContextMenu.projectName.trim() || 'Untitled';
         setFavoriteSuccessToastTitle(`Project: ${name} added to favorites.`);
       }
-      window.dispatchEvent(new CustomEvent('favorites-updated'));
+      useFavoritesStore.getState().toggle(
+        sidebarContextMenu.kind === 'chat' ? 'chat_session' : 'project',
+        sidebarContextMenu.kind === 'chat'
+          ? sidebarContextMenu.chatId
+          : sidebarContextMenu.projectId,
+        true
+      );
     } catch (error) {
       console.error('Failed to add favorite', error);
     } finally {

@@ -35,6 +35,7 @@ import DotsVerticalIcon from '../icons/dots-vertical.svg';
 import EditIcon from '../icons/edit-icon.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
 import { ROUTE_PATHS } from '../router/routes';
+import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { readProjectsUpdatedDetail } from '../types/projectsEvents';
 import { validateFiles } from '../utils/validation';
 
@@ -469,7 +470,7 @@ export default function ProjectDetailPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [isProjectFavorite, setIsProjectFavorite] = useState(false);
+  const isProjectFavorite = useFavoritesStore((s) => s.favoritedProjectIds.has(projectId ?? ''));
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
     variant: 'success' | 'error';
@@ -575,7 +576,6 @@ export default function ProjectDetailPage() {
     let isCancelled = false;
     setLoading(true);
     setError(null);
-    setIsProjectFavorite(false);
     Promise.all([getProject(projectId), listFavorites('project')])
       .then(([api, projectFavoriteItems]) => {
         if (isCancelled) return;
@@ -584,7 +584,7 @@ export default function ProjectDetailPage() {
             .filter((item) => item.entity_type === 'project' && item.is_favorite && item.project_id)
             .map((item) => item.project_id as string)
         );
-        setIsProjectFavorite(favoriteProjectIds.has(projectId));
+        useFavoritesStore.getState().toggle('project', projectId, favoriteProjectIds.has(projectId));
         applyProjectApiToDetailState(api);
       })
       .catch((e) => {
@@ -816,7 +816,7 @@ export default function ProjectDetailPage() {
     if (!projectId) return;
     const nextIsFavorite = !isProjectFavorite;
     const name = project?.title?.trim() || 'Project';
-    setIsProjectFavorite(nextIsFavorite);
+    useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
     try {
       await setFavorite({
         entity_type: 'project',
@@ -829,10 +829,9 @@ export default function ProjectDetailPage() {
           : `Project: ${name} removed from favorites.`,
         variant: 'success',
       });
-      window.dispatchEvent(new CustomEvent('favorites-updated'));
     } catch (err) {
       console.error('Failed to update favorite:', err);
-      setIsProjectFavorite(!nextIsFavorite);
+      useFavoritesStore.getState().toggle('project', projectId, !nextIsFavorite);
       setFavoriteToast({
         title: 'Could not update favorites. Try again.',
         variant: 'error',
