@@ -34,7 +34,7 @@ class ProjectTeamMemberInput(BaseModel):
     first_name: str = Field(validation_alias=AliasChoices("firstName", "first_name"))
     last_name: str = Field(validation_alias=AliasChoices("lastName", "last_name"))
     role: str
-    email: str
+    email: Optional[str] = None
 
 
 class CreateProjectRequest(BaseModel):
