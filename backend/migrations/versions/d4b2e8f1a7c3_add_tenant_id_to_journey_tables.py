@@ -23,7 +23,10 @@ def upgrade() -> None:
     op.execute(
         sa.text("""
         DO $$ BEGIN
-            IF NOT EXISTS (
+            IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = 'journey'
+            ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_name = 'journey' AND column_name = 'tenant_id'
             ) THEN
@@ -39,7 +42,10 @@ def upgrade() -> None:
     op.execute(
         sa.text("""
         DO $$ BEGIN
-            IF NOT EXISTS (
+            IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = 'journey_chat_session'
+            ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_name = 'journey_chat_session' AND column_name = 'tenant_id'
             ) THEN

@@ -21,17 +21,17 @@ depends_on: Union[str, Sequence[str], None] = None
 def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
     op.execute(sa.text(f"""
         DO $$ BEGIN
-            IF NOT EXISTS (
+            IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = '{table}'
+            ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_name = '{table}' AND column_name = '{column}'
             ) THEN
                 ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;
         END$$;
-    """))
-
-
-def _create_constraint_if_not_exists(constraint_name: str, ddl: str) -> None:
+    """))(constraint_name: str, ddl: str) -> None:
     op.execute(sa.text(f"""
         DO $$ BEGIN
             IF NOT EXISTS (

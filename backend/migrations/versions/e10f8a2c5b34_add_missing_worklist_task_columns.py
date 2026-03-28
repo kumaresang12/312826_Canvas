@@ -27,7 +27,10 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
             f"""
             DO $$
             BEGIN
-                IF NOT EXISTS (
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_name = '{table}'
+                ) AND NOT EXISTS (
                     SELECT 1 FROM information_schema.columns
                     WHERE table_name = '{table}' AND column_name = '{column}'
                 ) THEN

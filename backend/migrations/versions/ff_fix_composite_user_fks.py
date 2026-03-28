@@ -21,7 +21,10 @@ def upgrade() -> None:
     # Add tenant_id to project_team_member (nullable) and backfill from project
     op.execute(sa.text("""
         DO $$ BEGIN
-            IF NOT EXISTS (
+            IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = 'project_team_member'
+            ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_name = 'project_team_member' AND column_name = 'tenant_id'
             ) THEN
@@ -41,7 +44,10 @@ def upgrade() -> None:
     # Add tenant_id to journey_version and backfill from journey
     op.execute(sa.text("""
         DO $$ BEGIN
-            IF NOT EXISTS (
+            IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = 'journey_version'
+            ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_name = 'journey_version' AND column_name = 'tenant_id'
             ) THEN
