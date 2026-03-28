@@ -390,6 +390,7 @@ function apiTeamMembersToTeamMemberFormat(
     const lastName = m.last_name ?? '';
     const name = [firstName, lastName].filter(Boolean).join(' ') || 'Unknown';
     const rawRole = m.role?.trim();
+    const email = m.email?.trim() || undefined;
     const role =
       (validRoles.has(rawRole as TeamMember['role'])
         ? (rawRole as TeamMember['role'])
@@ -400,7 +401,7 @@ function apiTeamMembersToTeamMemberFormat(
       first_name: firstName,
       last_name: lastName,
       name,
-      email: undefined,
+      email: email,
       role,
     };
   });
@@ -412,6 +413,7 @@ function apiProjectToDisplay(api: GetProjectResponse) {
       id: m.id ?? m.user_id ?? '',
       initials: getInitials(m.first_name ?? '', m.last_name ?? ''),
       name: [m.first_name, m.last_name].filter(Boolean).join(' ') || 'Unknown',
+      email: m.email ?? '',
     })) ?? [];
   const createdFormatted = api.created_at
     ? new Date(api.created_at).toLocaleString('en-US', {
@@ -783,6 +785,7 @@ export default function ProjectDetailPage() {
           first_name: m.first_name ?? '',
           last_name: m.last_name ?? '',
           role: m.role ?? '',
+          email: m.email ?? '',
         })),
       };
       await updateProject(projectId, payload);
