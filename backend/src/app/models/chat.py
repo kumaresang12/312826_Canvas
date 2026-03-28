@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ChatSessionRequest(BaseModel):
-    project_id: UUID
+    project_id: UUID | None = None
 
 
 class ChatSessionResponse(BaseModel):
