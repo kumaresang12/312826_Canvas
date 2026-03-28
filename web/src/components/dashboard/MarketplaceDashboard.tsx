@@ -38,6 +38,7 @@ import {
   type SummaryStatIconKey,
 } from './dashboardOverview';
 import { useTheme } from '../../contexts/ThemeProvider';
+import { img } from '../../utils/assets';
 
 const EMPTY_OPPORTUNITIES = 'There are no active opportunities currently.';
 const EMPTY_PROJECTS = 'There are no active projects to show.';
@@ -738,10 +739,14 @@ export const MarketplaceDashboard: React.FC = () => {
           <div className="grid min-w-0 grid-cols-1 gap-6 items-stretch lg:grid-cols-3 lg:gap-6">
             <div className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-default bg-bg-gradient p-5 shadow-sm md:p-6 lg:col-span-2"   
               style={{
-                backgroundImage: mode === 'dark' ? `url('/images/bg-home-gradient-dark.svg')` : `url('/images/bg-home-gradient.svg')`,
-                backgroundSize: "cover",
-                backgroundPosition: "center",
-            }}>
+                backgroundImage:
+                  mode === 'dark'
+                    ? `url('${img('bg-home-gradient-dark.svg')}')`
+                    : `url('${img('bg-home-gradient.svg')}')`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }}
+            >
               <div>
                 <p className="text-[15px] font-medium text-text-primary tracking-tight">
                   {firstName ? <>Welcome back, {firstName} 👋</> : <>Welcome 👋</>}
