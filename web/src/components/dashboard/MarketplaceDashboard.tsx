@@ -486,7 +486,7 @@ function MarketplaceCard({
               className="flex flex-col justify-center gap-1 rounded-xl border border-border-light bg-bg-white px-3 py-3 min-h-[4.5rem] text-left shadow-sm dark:bg-bg-panel"
             >
               <p className="font-medium text-dashboard-display leading-none text-text-primary tracking-tight">{stat.value}</p>
-              <p className="text-[14px] leading-snug text-text-secondary">
+              <p className="text-body-sm leading-snug text-text-secondary">
                 {stat.label}
                 {stat.subLabel ? (
                   <>
@@ -727,7 +727,7 @@ export const MarketplaceDashboard: React.FC = () => {
         <div className="flex w-full min-w-0 flex-col gap-6 md:gap-8">
 
           <div className="grid min-w-0 grid-cols-1 gap-6 items-stretch lg:grid-cols-3 lg:gap-6">
-            <div className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-light bg-bg-gradient p-5 shadow-sm md:p-6 lg:col-span-2">
+            <div className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-light bg-gradient-horizontal p-5 shadow-sm md:p-6 lg:col-span-2">
               <div>
                 <p className="text-dashboard-display font-medium text-text-primary tracking-tight">
                   {firstName ? <>Welcome back, {firstName} 👋</> : <>Welcome 👋</>}
