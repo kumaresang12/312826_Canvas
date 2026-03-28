@@ -6,7 +6,7 @@ from typing import Optional
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
-from app.db.models import APPUser, Tenant
+from app.db.models import User, Tenant
 from app.models.user import UserCreate
 
 class UserService:
@@ -20,7 +20,7 @@ class UserService:
         """
         self.session = session
 
-    def get_user_by_id(self, user_id: str, tenant_id: str) -> Optional[APPUser]:
+    def get_user_by_id(self, user_id: str, tenant_id: str) -> Optional[User]:
         """Get user by user_id and tenant_id.
         
         Args:
@@ -28,14 +28,14 @@ class UserService:
             tenant_id: The tenant ID
             
         Returns:
-            APPUser object if found, None otherwise
+            User object if found, None otherwise
         """
-        query = select(APPUser).where(
-            (APPUser.user_id == user_id) & (APPUser.tenant_id == tenant_id)
+        query = select(User).where(
+            (User.user_id == user_id) & (User.tenant_id == tenant_id)
         )
         return self.session.exec(query).first()
 
-    def get_user_by_email(self, email: str, tenant_id: str) -> Optional[APPUser]:
+    def get_user_by_email(self, email: str, tenant_id: str) -> Optional[User]:
         """Get user by email and tenant_id.
         
         Args:
@@ -43,10 +43,10 @@ class UserService:
             tenant_id: The tenant ID
             
         Returns:
-            APPUser object if found, None otherwise
+            User object if found, None otherwise
         """
-        query = select(APPUser).where(
-            (APPUser.email == email) & (APPUser.tenant_id == tenant_id)
+        query = select(User).where(
+            (User.email == email) & (User.tenant_id == tenant_id)
         )
         return self.session.exec(query).first()
 
@@ -64,7 +64,7 @@ class UserService:
         )
         self.session.flush()
 
-    def create_or_update_user(self, user_data: UserCreate) -> APPUser:
+    def create_or_update_user(self, user_data: UserCreate) -> User:
         """Create a new user or update if already exists.
         
         This uses an upsert pattern - if user exists, update their information;
@@ -123,7 +123,7 @@ class UserService:
             return existing_user
 
         # Create new user
-        new_user = APPUser(
+        new_user = User(
             user_id=user_data.user_id,
             tenant_id=user_data.tenant_id,
             name=user_data.name,
@@ -148,14 +148,14 @@ class UserService:
 
         return new_user
 
-    def get_all_users_by_tenant(self, tenant_id: str) -> list[APPUser]:
+    def get_all_users_by_tenant(self, tenant_id: str) -> list[User]:
         """Get all users for a specific tenant.
         
         Args:
             tenant_id: The tenant ID
             
         Returns:
-            List of APPUser objects for the tenant
+            List of User objects for the tenant
         """
-        query = select(APPUser).where(APPUser.tenant_id == tenant_id)
+        query = select(User).where(User.tenant_id == tenant_id)
         return self.session.exec(query).all()

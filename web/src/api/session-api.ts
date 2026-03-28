@@ -1517,6 +1517,7 @@ export interface GetProjectTeamMember {
   first_name: string;
   last_name: string;
   role?: string | null;
+  email?: string | null;
 }
 
 export interface GetProjectResponse {

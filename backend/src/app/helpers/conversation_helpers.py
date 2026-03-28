@@ -125,6 +125,7 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
                 select(ConversationHistory)
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)
             )
 
             if user_id is not None:
@@ -154,6 +155,7 @@ def get_conversation_history_with_raw_content(chat_id: str, tenant_id: str, user
                 select(ConversationHistory)
                 .where(ConversationHistory.chat_id == UUID(chat_id))
                 .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.is_deleted == False)
             )
 
             if user_id is not None:

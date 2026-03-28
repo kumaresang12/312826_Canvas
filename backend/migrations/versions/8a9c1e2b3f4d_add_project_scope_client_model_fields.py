@@ -73,7 +73,7 @@ def upgrade() -> None:
     _create_constraint_if_not_exists(
         "fk_project_user_id",
         'ALTER TABLE project ADD CONSTRAINT fk_project_user_id '
-        'FOREIGN KEY (user_id) REFERENCES "user" (user_id)',
+        'FOREIGN KEY (tenant_id, user_id) REFERENCES "user" (tenant_id, user_id)',
     )
     _create_constraint_if_not_exists(
         "fk_project_chat_session_id",
