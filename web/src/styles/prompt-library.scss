@@ -6,7 +6,8 @@
 .prompt-library-page,
 .prompt-library-page * {
   font-family:
-    'Inter', var(--font-family-secondary, var(--font-family-primary, sans-serif)) !important;
+    "Inter",
+    var(--font-family-secondary, var(--font-family-primary, sans-serif)) !important;
 }
 
 .prompt-library-container {
@@ -167,7 +168,7 @@
 }
 
 .prompt-library-tab.is-active::after {
-  content: '';
+  content: "";
   position: absolute;
   left: 0;
   right: 0;
@@ -193,6 +194,10 @@
   width: 100%;
   display: flex;
   box-sizing: border-box;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    border-color 180ms ease;
 }
 
 .prompt-card-wrapper {
@@ -208,7 +213,8 @@
 .prompt-card {
   color: var(--color-text-secondary);
   background:
-    linear-gradient(var(--home-feature-card-bg), var(--home-feature-card-bg)) padding-box,
+    linear-gradient(var(--home-feature-card-bg), var(--home-feature-card-bg))
+      padding-box,
     var(--gradient-reinvent) border-box;
   border: 1px solid transparent;
   border-radius: var(--home-feature-card-radius);

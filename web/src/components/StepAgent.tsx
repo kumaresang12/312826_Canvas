@@ -416,9 +416,10 @@ const buildAgentViewModelFromMatchPayload = (
   const badge = payload.agentType ?? "Strategy";
   // Prefer marketplace usecases/description/integration when available
   const marketplaceUseCases =
-    payload.marketplaceUseCases?.map(
-      (uc) => uc.description ?? uc.title ?? "",
-    ) ?? [];
+    payload.marketplaceUseCases
+      ?.map((uc) => uc.description ?? uc.title ?? "")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0) ?? [];
   const marketplaceDescription = payload.marketplaceDescription;
   const marketplaceIntegration =
     payload.marketplaceIntegration ?? card?.region ?? [];
