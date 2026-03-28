@@ -1,4 +1,5 @@
 import logging
+import os
 from sqlmodel import SQLModel
 from sqlalchemy import inspect, Column, text
 from sqlalchemy.sql import quoted_name
@@ -71,8 +72,10 @@ def init_db():
     logger.info("Initializing database with SQLModel...")
 
     try:
-        # Create all tables defined in SQLModel classes
-        SQLModel.metadata.create_all(engine)
+        if os.getenv("CANVAS_ALLOW_CREATE_ALL", "false").lower() == "true":
+            SQLModel.metadata.create_all(engine)
+        else:
+            logger.info("Skipping SQLModel.metadata.create_all(); use Alembic migrations instead.")
 
         logger.info("Database initialized successfully.")
 

@@ -43,7 +43,7 @@ def upgrade() -> None:
             PRIMARY KEY (task_id),
             CONSTRAINT ck_worklist_task_type CHECK (task_type IN ('Review', 'Approve', 'Provide Input')),
             CONSTRAINT ck_worklist_status CHECK (status IN ('pending', 'in_progress', 'completed')),
-            FOREIGN KEY (assignee_user_id) REFERENCES "user" (user_id),
+            FOREIGN KEY (tenant_id, assignee_user_id) REFERENCES "user" (tenant_id, user_id),
             FOREIGN KEY (journey_id) REFERENCES journey (journey_id) ON DELETE SET NULL,
             FOREIGN KEY (project_id) REFERENCES project (project_id) ON DELETE SET NULL,
             FOREIGN KEY (tenant_id) REFERENCES tenant (tenant_id)

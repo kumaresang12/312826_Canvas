@@ -20,7 +20,7 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     """Create user table with user information from JWT token payload."""
     op.execute(sa.text("""
-        CREATE TABLE IF NOT EXISTS app_user (
+        CREATE TABLE IF NOT EXISTS "user" (
             user_id VARCHAR(255) NOT NULL,
             tenant_id VARCHAR(255) NOT NULL,
             name VARCHAR(255),
@@ -43,16 +43,16 @@ def upgrade() -> None:
     
     # Create indexes for faster lookups
     op.execute(sa.text("""
-        CREATE INDEX IF NOT EXISTS ix_app_user_tenant_id ON app_user (tenant_id)
+        CREATE INDEX IF NOT EXISTS ix_user_tenant_id ON "user" (tenant_id)
     """))
 
 
 def downgrade() -> None:
     """Drop user table and associated indexes."""
     op.execute(sa.text("""
-        DROP INDEX IF EXISTS ix_app_user_tenant_id
+        DROP INDEX IF EXISTS ix_user_tenant_id
     """))
     
     op.execute(sa.text("""
-        DROP TABLE IF EXISTS app_user
+        DROP TABLE IF EXISTS "user"
     """))

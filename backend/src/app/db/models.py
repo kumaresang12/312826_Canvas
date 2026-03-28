@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean
+from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean, ForeignKeyConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from pydantic import model_validator
 from sqlalchemy.orm import declared_attr
@@ -49,7 +49,11 @@ class Project(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:
         return "project"
-    __table_args__ = ( UniqueConstraint("tenant_id", "title", name="uq_project_title_per_tenant"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "title", name="uq_project_title_per_tenant"),
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
+        ForeignKeyConstraint(["tenant_id", "created_by"], ["user.tenant_id", "user.user_id"]),
+    )
 
 
     project_id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
@@ -58,11 +62,11 @@ class Project(SQLModel, table=True):
          )
     user_id: Optional[str] = Field(
         default=None,
-        sa_column=Column(ForeignKey("user.user_id"), nullable=True),
+        sa_column=Column(String(255), nullable=True),
     )
     created_by: Optional[str] = Field(
         default=None,
-        sa_column=Column(ForeignKey("user.user_id"), nullable=True),
+        sa_column=Column(String(255), nullable=True),
     )
     chat_session_id: Optional[uuid.UUID] = Field(
         default=None,
@@ -123,9 +127,14 @@ class ProjectTeamMember(SQLModel, table=True):
     def __tablename__(cls) -> str:
         return "project_team_member"
 
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
+    )
+
     team_member_id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    tenant_id: str = Field(sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False))
     project_id: uuid.UUID = Field(foreign_key="project.project_id")
-    user_id: str = Field(foreign_key="user.user_id")
+    user_id: str = Field(max_length=255, sa_column=Column(String(255), nullable=False))
     role: str = Field(max_length=100)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
@@ -221,6 +230,7 @@ class WorklistTask(SQLModel, table=True):
             "tenant_id",
             "client_name",
         ),
+        ForeignKeyConstraint(["tenant_id", "assignee_user_id"], ["user.tenant_id", "user.user_id"]),
     )
 
     task_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
@@ -228,7 +238,7 @@ class WorklistTask(SQLModel, table=True):
         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False, index=True)
     )
     assignee_user_id: str = Field(
-        sa_column=Column(ForeignKey("user.user_id"), nullable=False, index=True)
+        sa_column=Column(String(255), nullable=False, index=True)
     )
     project_id: Optional[uuid.UUID] = Field(
         default=None,
@@ -348,6 +358,7 @@ class Favorite(SQLModel, table=True):
             unique=True,
             postgresql_where=text("entity_type = 'tool' AND tool_id IS NOT NULL"),
         ),
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
     )
 
     id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
@@ -355,7 +366,7 @@ class Favorite(SQLModel, table=True):
         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
     )
     user_id: str = Field(
-        sa_column=Column(ForeignKey("user.user_id"), nullable=False)
+        sa_column=Column(String(255), nullable=False)
     )
     # Discriminator: 'project' | 'chat_session' | 'agent' | 'tool'
     entity_type: str = Field(
@@ -583,6 +594,10 @@ class JourneyVersion(SQLModel, table=True):
     def __tablename__(cls) -> str:
         return "journey_version"
 
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "created_by"], ["user.tenant_id", "user.user_id"]),
+    )
+
     journey_version_id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         primary_key=True
@@ -606,11 +621,10 @@ class JourneyVersion(SQLModel, table=True):
             ForeignKey("journey_version.journey_version_id")
         )
     )
+    tenant_id: Optional[str] = Field(default=None, sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=True))
     created_by: Optional[str] = Field(
         default=None,
-        sa_column=Column(
-            ForeignKey("user.user_id")
-        )
+        sa_column=Column(String(255), nullable=True)
     )
     created_at: datetime = Field(
         sa_column=Column(

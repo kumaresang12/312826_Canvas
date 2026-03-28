@@ -33,7 +33,7 @@ COALESCE(
             ORDER BY ptm.created_at ASC
         )
         FROM project_team_member ptm
-        LEFT JOIN \"user\" u ON u.user_id = ptm.user_id
+            LEFT JOIN "user" u ON u.tenant_id = p.tenant_id AND u.user_id = ptm.user_id
         WHERE ptm.project_id = p.project_id
     ),
     NULLIF(p.team_members, '[]'::jsonb),
