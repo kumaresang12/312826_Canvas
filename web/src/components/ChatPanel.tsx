@@ -43,8 +43,8 @@ import ThinkingThread from './chat/ThinkingThread';
 
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Agent', label: 'Agent', value: 'Agent' },
-  { id: 'Plan', label: 'Plan', value: 'Plan' },
-  { id: 'Ask', label: 'Ask', value: 'Ask' },
+  { id: 'Plan', label: 'Plan', value: 'Plan', disabled: true },
+  { id: 'Ask', label: 'Ask', value: 'Ask', disabled: true },
 ];
 
 function getFileTypeLabel(ext: string): string {
@@ -1472,14 +1472,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <span className="app-chat__header-title">{headerTitle}</span>
         </div>
         <div className="app-chat__header-actions">
-          <button
+          {/* <button
             type="button"
             className="app-chat__header-icon-btn"
             aria-label="Refresh chat"
             onClick={handleRefreshChat}
           >
             <img src={refreshIcon} alt="" width="18" height="18" />
-          </button>
+          </button> */}
           <button
             type="button"
             className="app-chat__header-icon-btn"

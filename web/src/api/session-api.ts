@@ -2037,12 +2037,10 @@ function applyDefaultStepStatusesForDraft(doc: StrategyFlowDocument): StrategyFl
   });
 
   orderedSteps.sort((a, b) => a.orderKey - b.orderKey || a.idx - b.idx);
-  const reviewStepIdx = orderedSteps.length >= 3 ? orderedSteps[2]?.idx : orderedSteps[0]?.idx;
 
   const updatedSteps = steps.map((step, idx) => {
     const currentStatus = typeof step.status === 'string' ? step.status.trim() : '';
-    const resolvedStatus =
-      currentStatus.length > 0 ? currentStatus : idx === reviewStepIdx ? 'review' : 'ready';
+    const resolvedStatus = currentStatus.length > 0 ? currentStatus : 'ready';
     const isReviewStatus = resolvedStatus.toLowerCase() === 'review';
 
     const needsStatusUpdate = currentStatus !== resolvedStatus;
@@ -2746,6 +2744,91 @@ export function useUnfavorite() {
       }
 
       return (await response.json()) as UnfavoriteResponse;
+    },
+    [user]
+  );
+}
+
+
+// ============================================================================
+// AUDIT LOG API
+// ============================================================================
+
+  export interface AuditLogEventData {
+    message?: string;
+    fields_audited?: Record<string, unknown>;
+    [key: string]: unknown;
+  }
+
+  /** Single audit event from GET /v1/audit/events/{project_id} */
+  export interface AuditLogEvent {
+    id: string;
+    event_type: string;
+    event_version: string;
+    tenant_id: string;
+    user_id: string | null;
+    resource_type: string;
+    resource_id: string;
+    project_id: string | null;
+    journey_id: string | null;
+    step_id: string | null;
+    event_data: AuditLogEventData;
+    occurred_at: string;
+    recorded_at: string;
+    classification: string;
+    trace_id: string | null;
+    request_id: string | null;
+  }
+
+  export interface AuditLogListResponse {
+    total: number;
+    limit: number;
+    offset: number;
+    events: AuditLogEvent[];
+  }
+
+  /** Response structure from GET /v1/audit/events/{project_id}. */
+  export type AuditLogResponse = AuditLogListResponse | AuditLogEvent[];
+
+
+/**
+   * Fetch audit log events for a project.
+   * GET /v1/audit/events/{project_id}
+ */
+export function useGetAuditLog() {
+  const { user } = useAuth();
+
+  return useCallback(
+      async (projectId: string): Promise<AuditLogResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      
+      const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
+
+      const response = await fetch(url, {
+        method: 'GET',
+        headers: {
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: AuditLogResponse = await response.json();
+      return data;
     },
     [user]
   );

@@ -57,7 +57,7 @@ const Header: React.FC<HeaderProps> = ({
 
         {showRightActions && (
           <div className="flex items-center gap-[var(--spacing-md)]">
-            <button type="button" aria-label="Search" className={actionButtonClassName}>
+            {/* <button type="button" aria-label="Search" className={actionButtonClassName}>
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -80,7 +80,7 @@ const Header: React.FC<HeaderProps> = ({
                   strokeLinecap="round"
                 />
               </svg>
-            </button>
+            </button> */}
             <button
               type="button"
               aria-label="Toggle dark mode"

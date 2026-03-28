@@ -42,6 +42,7 @@ import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { validateFiles } from '../utils/validation';
+import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
 
 interface AddContextFormData {
   title: string;
@@ -1519,54 +1520,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
                         {section === 'activity-log' && (
-                          <div className="space-y-3 py-4">
-                            <div className="flex items-center gap-4 py-3 border-b border-[#e5e7eb]">
-                              <div className="size-5 rounded bg-[#A100FF]/20" />
-                              <div className="flex-1">
-                                <p className="text-[14px] font-medium text-[#1d163d]">
-                                  <span className="font-semibold">{project.title}</span>
-                                  <span className="text-[#6a7282]"> project created in </span>
-                                  <span className="font-semibold">Draft</span>
-                                  <span className="text-[#6a7282]"> Status</span>
-                                </p>
-                                <span className="px-2 py-0.5 rounded bg-[#f0ebfd] text-[12px] text-[#1d163d]">
-                                  General
-                                </span>
-                              </div>
-                              <p className="text-[12px] text-[#6a7282]">
-                                Mar 11, 2026 • Current Users
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-4 py-3">
-                              <svg
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                className="text-[#224BFF] shrink-0"
-                              >
-                                <path
-                                  d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"
-                                  stroke="currentColor"
-                                  strokeWidth="1.5"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                              <div className="flex-1">
-                                <p className="text-[14px] font-medium text-[#1d163d]">
-                                  <span className="font-semibold">Objectives and Insights</span>
-                                  <span className="text-[#6a7282]"> has created</span>
-                                </p>
-                                <span className="px-2 py-0.5 rounded bg-[#f0ebfd] text-[12px] text-[#1d163d]">
-                                  Steps
-                                </span>
-                              </div>
-                              <p className="text-[12px] text-[#6a7282]">
-                                Mar 11, 2026 • Current Users
-                              </p>
-                            </div>
-                          </div>
+                          <ProjectActivityLog projectId={projectId}/>
                         )}
                       </div>
                     )}
