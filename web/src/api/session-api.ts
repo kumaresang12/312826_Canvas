@@ -1903,12 +1903,10 @@ function applyDefaultStepStatusesForDraft(doc: StrategyFlowDocument): StrategyFl
   });
 
   orderedSteps.sort((a, b) => a.orderKey - b.orderKey || a.idx - b.idx);
-  const reviewStepIdx = orderedSteps.length >= 3 ? orderedSteps[2]?.idx : orderedSteps[0]?.idx;
 
   const updatedSteps = steps.map((step, idx) => {
     const currentStatus = typeof step.status === 'string' ? step.status.trim() : '';
-    const resolvedStatus =
-      currentStatus.length > 0 ? currentStatus : idx === reviewStepIdx ? 'review' : 'ready';
+    const resolvedStatus = currentStatus.length > 0 ? currentStatus : 'ready';
     const isReviewStatus = resolvedStatus.toLowerCase() === 'review';
 
     const needsStatusUpdate = currentStatus !== resolvedStatus;
