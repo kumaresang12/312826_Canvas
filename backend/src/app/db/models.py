@@ -32,14 +32,14 @@ class Tenant(SQLModel, table=True):
     actions: List["LLMAction"] = Relationship(back_populates="tenant")
 
 
-class User(SQLModel, table=True):
-    @declared_attr.directive
-    def __tablename__(cls) -> str:
-        return "user"
+# class User(SQLModel, table=True):
+#     @declared_attr.directive
+#     def __tablename__(cls) -> str:
+#         return "user"
 
-    user_id: str = Field(primary_key=True, max_length=255)
-    email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
-    display_name: Optional[str] = Field(default=None)
+#     user_id: str = Field(primary_key=True, max_length=255)
+#     email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
+#     display_name: Optional[str] = Field(default=None)
 
 # --------------------
 # Project Core
@@ -133,10 +133,10 @@ class ProjectTeamMember(SQLModel, table=True):
     )
 
 
-class APPUser(SQLModel, table=True):
+class User(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:
-        return "app_user"
+        return "user"
 
     user_id: str = Field(primary_key=True, max_length=255)
     tenant_id: str = Field(primary_key=True, foreign_key="tenant.tenant_id", max_length=255)
@@ -650,6 +650,11 @@ class ChatSession(SQLModel, table=True):
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+    is_deleted: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    deleted_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )
 
     tenant: Optional["Tenant"] = Relationship(back_populates="chat_sessions")
     messages: List["ConversationHistory"] = Relationship(back_populates="chat")
@@ -698,6 +703,11 @@ class ConversationHistory(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+    is_deleted: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    deleted_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )    
 
     chat: Optional["ChatSession"] = Relationship(back_populates="messages")
     visualizations: List["Visualization"] = Relationship(back_populates="message")
