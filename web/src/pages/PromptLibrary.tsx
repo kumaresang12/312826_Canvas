@@ -12,215 +12,206 @@ import '../styles/prompt-library.scss';
 type PromptLibraryItem = {
   id: number;
   title: string;
-  category: 'CALs' | 'Sales' | 'Consulting' | 'Multi-Service Delivery';
+   category:
+    | 'CALs'
+    | 'Sales'
+    | 'Solution Architect'
+    | 'Consulting'
+    | 'Technology'
+    | 'Operations';
 };
 
-type PromptTab = 'ALL' | PromptLibraryItem['category'];
+type PromptTab =
+  | 'ALL'
+  | 'CALs'
+  | 'Sales'
+  | 'Solution Architect'
+  | 'Multi-Service Delivery';
 
 const promptLibraryData: PromptLibraryItem[] = [
   {
-    id: 1,
-    title: 'Identify account growth opportunities aligned to strategic priorities',
-    category: 'CALs',
+    "id": 1,
+    "title": "Identify workforce transformation opportunities aligned to business strategy",
+    "category": "CALs"
   },
   {
-    id: 2,
-    title: 'Create integrated account plan targeting revenue expansion opportunities',
-    category: 'CALs',
+    "id": 2,
+    "title": "Identify margin improvement opportunities",
+    "category": "CALs"
   },
   {
-    id: 3,
-    title: 'Develop executive engagement strategy for key client stakeholders',
-    category: 'CALs',
+    "id": 3,
+    "title": "Identify customer growth opportunities",
+    "category": "CALs"
   },
   {
-    id: 4,
-    title: 'Build cross-service collaboration plan to maximize account value',
-    category: 'CALs',
+    "id": 4,
+    "title": "Identify operational efficiency opportunities",
+    "category": "CALs"
   },
   {
-    id: 5,
-    title: 'Analyze account performance and recommend margin improvement actions',
-    category: 'CALs',
+    "id": 5,
+    "title": "Identify digital transformation opportunities",
+    "category": "CALs"
   },
   {
-    id: 6,
-    title: 'Design client value roadmap aligned to transformation objectives',
-    category: 'CALs',
+    "id": 6,
+    "title": "Identify growth opportunities across business units",
+    "category": "CALs"
   },
   {
-    id: 7,
-    title: 'Prepare quarterly business review highlighting outcomes and opportunities',
-    category: 'CALs',
+    "id": 7,
+    "title": "Qualify HR transformation opportunity and define talent-related buying triggers",
+    "category": "Sales"
   },
   {
-    id: 8,
-    title: 'Identify whitespace opportunities across client portfolio services',
-    category: 'CALs',
+    "id": 8,
+    "title": "Develop a finance transformation value proposition",
+    "category": "Sales"
   },
   {
-    id: 9,
-    title: 'Develop risk mitigation plan for strategic accounts',
-    category: 'CALs',
+    "id": 9,
+    "title": "Develop targeted marketing strategy",
+    "category": "Sales"
   },
   {
-    id: 10,
-    title: 'Craft compelling account narrative for leadership alignment',
-    category: 'CALs',
+    "id": 10,
+    "title": "Position operations transformation",
+    "category": "Sales"
   },
   {
-    id: 11,
-    title: 'Qualify opportunity and define clear customer buying triggers',
-    category: 'Sales',
+    "id": 11,
+    "title": "Develop platform transformation strategy",
+    "category": "Sales"
   },
   {
-    id: 12,
-    title: 'Build tailored value proposition addressing client pain points',
-    category: 'Sales',
+    "id": 12,
+    "title": "Develop a deal strategy",
+    "category": "Sales"
   },
   {
-    id: 13,
-    title: 'Develop win strategy against identified competitors in deal',
-    category: 'Sales',
+    "id": 13,
+    "title": "Design AI-led workforce planning solution",
+    "category": "Solution Architect"
   },
   {
-    id: 14,
-    title: 'Create executive-ready proposal with quantified business impact',
-    category: 'Sales',
+    "id": 14,
+    "title": "Design intelligent finance architecture",
+    "category": "Solution Architect"
   },
   {
-    id: 15,
-    title: 'Identify upsell and cross-sell opportunities within account',
-    category: 'Sales',
+    "id": 15,
+    "title": "Design market architecture",
+    "category": "Solution Architect"
   },
   {
-    id: 16,
-    title: 'Map stakeholders and design targeted influence strategy',
-    category: 'Sales',
+    "id": 16,
+    "title": "Design intelligent supply chain architecture",
+    "category": "Solution Architect"
   },
   {
-    id: 17,
-    title: 'Prepare sales pitch deck with outcome-driven messaging',
-    category: 'Sales',
+    "id": 17,
+    "title": "Design cloud-native architecture",
+    "category": "Solution Architect"
   },
   {
-    id: 18,
-    title: 'Develop pricing strategy aligned to deal positioning',
-    category: 'Sales',
+    "id": 18,
+    "title": "Design end-to-end transformation",
+    "category": "Solution Architect"
   },
   {
-    id: 19,
-    title: 'Create objection handling guide for competitive situations',
-    category: 'Sales',
+    "id": 19,
+    "title": "Define HR transformation roadmap",
+    "category": "Consulting"
   },
   {
-    id: 20,
-    title: 'Analyze pipeline health and recommend acceleration actions',
-    category: 'Sales',
+    "id": 20,
+    "title": "Build finance transformation business case",
+    "category": "Consulting"
   },
   {
-    id: 21,
-    title: 'Define business problem statement and desired transformation outcomes',
-    category: 'Consulting',
+    "id": 21,
+    "title": "Redesign customer engagement model",
+    "category": "Consulting"
   },
   {
-    id: 22,
-    title: 'Conduct current state assessment across people, process & technology',
-    category: 'Consulting',
+    "id": 22,
+    "title": "Conduct operations assessment",
+    "category": "Consulting"
   },
   {
-    id: 23,
-    title: 'Develop future state operating model and roadmap',
-    category: 'Consulting',
+    "id": 23,
+    "title": "Define enterprise architecture roadmap",
+    "category": "Consulting"
   },
   {
-    id: 24,
-    title: 'Identify quick wins delivering measurable business value',
-    category: 'Consulting',
+    "id": 24,
+    "title": "Define enterprise transformation roadmap",
+    "category": "Consulting"
   },
   {
-    id: 25,
-    title: 'Build transformation business case with financial impact',
-    category: 'Consulting',
+    "id": 25,
+    "title": "Build AI-driven talent analytics platform",
+    "category": "Technology"
   },
   {
-    id: 26,
-    title: 'Design governance structure supporting program execution success',
-    category: 'Consulting',
+    "id": 26,
+    "title": "Implement AI-enabled financial planning platform",
+    "category": "Technology"
   },
   {
-    id: 27,
-    title: 'Facilitate leadership alignment workshop on strategic priorities',
-    category: 'Consulting',
+    "id": 27,
+    "title": "Build AI-driven personalization engine",
+    "category": "Technology"
   },
   {
-    id: 28,
-    title: 'Develop change management plan driving stakeholder adoption',
-    category: 'Consulting',
+    "id": 28,
+    "title": "Implement AI-driven operations systems",
+    "category": "Technology"
   },
   {
-    id: 29,
-    title: 'Create KPI framework to measure transformation progress',
-    category: 'Consulting',
+    "id": 29,
+    "title": "Modernize legacy platforms",
+    "category": "Technology"
   },
   {
-    id: 30,
-    title: 'Conduct risk assessment and mitigation planning workshop',
-    category: 'Consulting',
+    "id": 30,
+    "title": "Build digital platforms",
+    "category": "Technology"
   },
   {
-    id: 31,
-    title: 'Design integrated AI-enabled product engineering and operations model',
-    category: 'Multi-Service Delivery',
+    "id": 31,
+    "title": "Optimize HR operations through automation",
+    "category": "Operations"
   },
   {
-    id: 32,
-    title: 'Modernize legacy platforms through cloud migration and reengineering',
-    category: 'Multi-Service Delivery',
+    "id": 32,
+    "title": "Optimize finance operations",
+    "category": "Operations"
   },
   {
-    id: 33,
-    title: 'Embed AI delivery frameworks across software development lifecycle',
-    category: 'Multi-Service Delivery',
+    "id": 33,
+    "title": "Optimize marketing operations",
+    "category": "Operations"
   },
   {
-    id: 34,
-    title: 'Establish product-centric governance spanning solutioning through operations',
-    category: 'Multi-Service Delivery',
+    "id": 34,
+    "title": "Automate operations workflows",
+    "category": "Operations"
   },
   {
-    id: 35,
-    title: 'Implement DevSecOps enabling secure scalable AI-powered releases',
-    category: 'Multi-Service Delivery',
+    "id": 35,
+    "title": "Manage IT operations with AI",
+    "category": "Operations"
   },
   {
-    id: 36,
-    title: 'Drive legacy application migration to cloud-native architectures',
-    category: 'Multi-Service Delivery',
-  },
-  {
-    id: 37,
-    title: 'Align AI solutions with enterprise platform engineering strategy',
-    category: 'Multi-Service Delivery',
-  },
-  {
-    id: 38,
-    title: 'Automate operations using AI-driven monitoring remediation capabilities',
-    category: 'Multi-Service Delivery',
-  },
-  {
-    id: 39,
-    title: 'Integrate solutioning engineering migration and managed services delivery',
-    category: 'Multi-Service Delivery',
-  },
-  {
-    id: 40,
-    title: 'Accelerate digital transformation through AI-led engineering modernization',
-    category: 'Multi-Service Delivery',
-  },
+    "id": 36,
+    "title": "Execute transformation programs",
+    "category": "Operations"
+  }
 ];
 
-const tabs: PromptTab[] = ['ALL', 'CALs', 'Sales', 'Consulting', 'Multi-Service Delivery'];
+const tabs: PromptTab[] = ['ALL', 'CALs', 'Sales', 'Solution Architect', 'Multi-Service Delivery'];
 
 const PromptLibrary: React.FC = () => {
   const navigate = useNavigate();
@@ -237,18 +228,25 @@ const PromptLibrary: React.FC = () => {
       ALL: promptLibraryData.length,
       CALs: promptLibraryData.filter((item) => item.category === 'CALs').length,
       Sales: promptLibraryData.filter((item) => item.category === 'Sales').length,
-      Consulting: promptLibraryData.filter((item) => item.category === 'Consulting').length,
-      'Multi-Service Delivery': promptLibraryData.filter(
-        (item) => item.category === 'Multi-Service Delivery'
-      ).length,
+      'Solution Architect': promptLibraryData.filter(
+      (item) => item.category === 'Solution Architect'
+    ).length,
+    'Multi-Service Delivery': promptLibraryData.filter((item) =>
+      ['Consulting', 'Technology', 'Operations'].includes(item.category)
+    ).length,
     } as Record<PromptTab, number>;
   }, []);
 
   const filteredPrompts = React.useMemo(() => {
     const normalizedSearch = searchValue.trim().toLowerCase();
+    const multiServiceCategories = ['Consulting', 'Technology', 'Operations'];
 
     return promptLibraryData.filter((item) => {
-      const matchesTab = activeTab === 'ALL' || item.category === activeTab;
+      const matchesTab =
+        activeTab === 'ALL' ||
+        (activeTab === 'Multi-Service Delivery' && multiServiceCategories.includes(item.category)) ||
+        item.category === activeTab;
+
       const matchesSearch =
         normalizedSearch.length === 0 ||
         item.title.toLowerCase().includes(normalizedSearch) ||

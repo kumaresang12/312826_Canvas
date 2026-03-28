@@ -226,12 +226,12 @@
   text-align: left;
 }
 
-.prompt-card:hover {
+.prompt-card-shell:hover {
   transform: translateY(-2px);
   box-shadow: var(--home-feature-card-shadow);
 }
 
-.prompt-card:hover .prompt-card-category {
+.prompt-card-shell:hover .prompt-card-category {
   font-weight: 500 !important;
 }
 
