@@ -37,6 +37,7 @@ import {
   type KeyTaskRow,
   type SummaryStatIconKey,
 } from './dashboardOverview';
+import { useTheme } from '../../contexts/ThemeProvider';
 
 const EMPTY_OPPORTUNITIES = 'There are no active opportunities currently.';
 const EMPTY_PROJECTS = 'There are no active projects to show.';
@@ -301,7 +302,7 @@ function ListRowCard({ row }: { row: DashboardListRow }) {
   return (
     <Link
       to={projectDetailHref(row.id)}
-      className="flex gap-3 rounded-xl border border-border-light bg-bg-white px-4 py-4 shadow-sm no-underline transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-w-0 text-left"
+      className="flex gap-3 rounded-lg border border-border-light bg-bg-elevated px-4 py-4 shadow-sm no-underline transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus min-w-0 text-left"
       aria-label={`Open project: ${row.title}`}
     >
       <DashboardListRowIconTile />
@@ -310,7 +311,7 @@ function ListRowCard({ row }: { row: DashboardListRow }) {
           <div className="min-w-0 shrink overflow-hidden">
             <TruncatedWithTooltip
               text={row.title}
-              className="block min-w-0 truncate font-medium text-text-primary"
+              className="block min-w-0 truncate text-[13px] font-medium text-text-primary"
             />
           </div>
           <span
@@ -322,11 +323,11 @@ function ListRowCard({ row }: { row: DashboardListRow }) {
           <div className="min-w-0 shrink overflow-hidden">
             <TruncatedWithTooltip
               text={row.subtitle}
-              className="block min-w-0 truncate font-normal text-text-secondary"
+              className="block min-w-0 truncate text-[11px] text-text-secondary"
             />
           </div>
         </div>
-        <p className="text-helper text-text-secondary mt-2 leading-relaxed line-clamp-2">{row.description}</p>
+        <p className="text-[11px] text-helper mt-0.5 text-text-secondary leading-relaxed line-clamp-2">{row.description}</p>
       </div>
     </Link>
   );
@@ -353,7 +354,7 @@ function FavoriteListRowCard({
     <div
       role="button"
       tabIndex={0}
-      className="min-w-0 cursor-pointer rounded-xl border border-border-light bg-bg-white px-4 py-4 text-left shadow-sm transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
+      className="min-w-0 cursor-pointer rounded-xl border border-border-light bg-bg-elevated px-4 py-4 text-left shadow-sm transition-colors hover:border-border-default hover:bg-bg-hover-light dark:bg-bg-panel dark:hover:bg-bg-hover focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-border-focus"
       aria-label={`Open favorite: ${label}`}
       onClick={() => onOpen(source)}
       onKeyDown={(e) => {
@@ -364,11 +365,11 @@ function FavoriteListRowCard({
       }}
     >
       <div className="flex min-w-0 items-baseline gap-1.5 text-body-sm leading-snug tracking-tight">
-        <span className="shrink-0 text-helper font-normal text-text-secondary">{row.label}</span>
+        <span className="shrink-0 text-[11px] text-text-secondary">{row.label}</span>
         <div className="min-w-0 shrink overflow-hidden">
           <TruncatedWithTooltip
             text={row.primary}
-            className="block min-w-0 truncate font-medium text-text-primary"
+            className="block min-w-0 truncate text-[13px] font-medium text-text-primary"
           />
         </div>
         {hasSecondary ? (
@@ -394,7 +395,7 @@ function FavoriteListRowCard({
 
 function ViewAllLink({ href }: { href: string }) {
   const className =
-    'inline-flex items-center gap-1 text-xs font-medium shrink-0 hover:opacity-90 transition-opacity';
+    'inline-flex items-center gap-1 text-sm font-medium shrink-0 hover:opacity-90 transition-opacity';
   const children = (
     <>
       <span className="text-text-primary">View all</span>
@@ -431,7 +432,7 @@ function SectionHeader({
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           {leadingIcon}
-          <h3 className="font-medium text-text-primary text-body-md tracking-tight">{title}</h3>
+          <h3 className="font-medium text-text-primary text-sm tracking-tight">{title}</h3>
         </div>
         <ViewAllLink href={href} />
       </div>
@@ -459,7 +460,7 @@ function MarketplaceCard({
       className={`flex min-h-0 min-w-0 flex-col rounded-xl border border-border-light bg-bg-white p-5 shadow-sm md:p-6 dark:bg-bg-panel ${className}`}
     >
       <div className="flex justify-between items-center gap-2 pb-3 mb-3 border-b border-border-light shrink-0">
-        <h2 className="font-medium flex items-center gap-2 text-body-md text-text-primary tracking-tight min-w-0">
+        <h2 className="font-medium flex items-center gap-2 text-sm text-text-primary tracking-tight min-w-0">
           <GridIcon className="w-[15px] h-[15px] text-primary shrink-0" />
           <span className="truncate">{title}</span>
         </h2>
@@ -483,15 +484,15 @@ function MarketplaceCard({
           {stats.map((stat) => (
             <div
               key={stat.label}
-              className="flex flex-col justify-center gap-1 rounded-xl border border-border-light bg-bg-white px-3 py-3 min-h-[4.5rem] text-left shadow-sm dark:bg-bg-panel"
+              className="flex flex-col justify-center gap-1 rounded-xl border border-border-light bg-bg-elevated px-3 py-3 min-h-[4.5rem] text-left shadow-sm dark:bg-bg-panel"
             >
-              <p className="font-medium text-h4 leading-none text-text-primary tracking-tight">{stat.value}</p>
-              <p className="text-[11px] leading-snug text-text-secondary">
+              <p className="font-medium text-lg leading-none text-text-primary tracking-tight">{stat.value}</p>
+              <p className="text-[12px] leading-snug text-text-secondary">
                 {stat.label}
                 {stat.subLabel ? (
                   <>
                     {' '}
-                    <span className="text-text-tertiary">({stat.subLabel})</span>
+                    <span>({stat.subLabel})</span>
                   </>
                 ) : null}
               </p>
@@ -522,6 +523,8 @@ export const MarketplaceDashboard: React.FC = () => {
   const [keyTasksTotal, setKeyTasksTotal] = useState(0);
   const [keyTasksLoadError, setKeyTasksLoadError] = useState<string | null>(null);
   const [keyTasksLoading, setKeyTasksLoading] = useState(false);
+
+  const { mode } = useTheme();
 
   const projectById = useMemo(() => {
     const m = new Map<string, ListProjectItem>();
@@ -723,22 +726,27 @@ export const MarketplaceDashboard: React.FC = () => {
   return (
     <div className="flex h-full min-h-0 min-w-0 w-full flex-col overflow-hidden bg-transparent font-sans text-text-primary">
       {/* Gutters: Layout / canvas horizontal padding only — full width of main so cards track sidebar open/closed. */}
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-transparent px-0 py-spacing-xl">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden px-0 py-spacing-xl">
         <div className="flex w-full min-w-0 flex-col gap-6 md:gap-8">
-          <header className="shrink-0 px-8">
-            <h1 className="text-xl md:text-2xl font-normal text-text-primary">
+          <header className="shrink-0">
+            <h1 className="text-xl md:text-2xl font-medium text-text-primary">
               {data.pageTitle}
             </h1>
-            <p className="text-sm leading-5 text-text-secondary">{data.pageSubtitle}</p>
+            <p className="text-sm text-text-secondary">{data.pageSubtitle}</p>
           </header>
 
           <div className="grid min-w-0 grid-cols-1 gap-6 items-stretch lg:grid-cols-3 lg:gap-6">
-            <div className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-light bg-bg-gradient p-5 shadow-sm md:p-6 lg:col-span-2">
+            <div className="flex min-w-0 flex-col gap-6 rounded-xl border border-border-default bg-bg-gradient p-5 shadow-sm md:p-6 lg:col-span-2"   
+              style={{
+                backgroundImage: mode === 'dark' ? `url('/images/bg-home-gradient-dark.svg')` : `url('/images/bg-home-gradient.svg')`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+            }}>
               <div>
-                <p className="text-lg font-medium text-text-primary tracking-tight">
+                <p className="text-[15px] font-medium text-text-primary tracking-tight">
                   {firstName ? <>Welcome back, {firstName} 👋</> : <>Welcome 👋</>}
                 </p>
-                <p className="text-body-sm text-text-secondary mt-2">{data.welcome.snapshotLine}</p>
+                <p className="text-[11px] text-text-secondary mt-0.5">{data.welcome.snapshotLine}</p>
                 {/* {data.welcome.supportingText ? (
                   <p className="text-helper text-text-secondary mt-3 max-w-3xl leading-relaxed">
                     {data.welcome.supportingText}
@@ -757,12 +765,12 @@ export const MarketplaceDashboard: React.FC = () => {
                         <SummaryMetricIcon iconKey={stat.iconKey} className="h-4 w-4" />
                       </span>
                       <p
-                        className={`text-xl font-medium tabular-nums leading-none ${n <= 0 ? 'text-text-tertiary' : 'text-text-primary'}`}
+                        className={`text-[18px] font-medium tabular-nums leading-none ${n <= 0 ? 'text-text-tertiary' : 'text-text-primary'}`}
                         aria-label={n <= 0 ? `${stat.label}: none` : `${stat.label}: ${n}`}
                       >
                         {n <= 0 ? '—' : n}
                       </p>
-                      <p className="text-[11px] font-medium text-text-secondary leading-snug px-1">{stat.label}</p>
+                      <p className="text-[10px] font-medium text-text-secondary leading-snug px-1">{stat.label}</p>
                     </div>
                   );
                 })}
@@ -833,7 +841,7 @@ export const MarketplaceDashboard: React.FC = () => {
             </section>
 
             <aside className="flex flex-col gap-6 min-w-0 w-full overflow-visible">
-              <section className="flex flex-col min-h-[287px] rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <section className="flex flex-col h-[287px] rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel overflow-y-auto">
                 <SectionHeader
                   title={data.keyTasks.title}
                   href={data.keyTasks.viewAllHref}
@@ -865,13 +873,13 @@ export const MarketplaceDashboard: React.FC = () => {
                         <div className="min-w-0 overflow-hidden">
                           <TruncatedWithTooltip
                             text={task.taskName}
-                            className="block min-w-0 truncate font-medium text-body-sm text-text-primary tracking-tight"
+                            className="block min-w-0 truncate text-[13px] font-medium text-text-primary tracking-tight"
                           />
                         </div>
                         <div className="mt-1.5 min-w-0 overflow-hidden">
                           <TruncatedWithTooltip
                             text={task.client}
-                            className="block min-w-0 truncate text-helper text-text-secondary"
+                            className="block min-w-0 truncate text-[11px] text-text-secondary"
                           />
                         </div>
                       </div>
@@ -880,7 +888,7 @@ export const MarketplaceDashboard: React.FC = () => {
                 </div>
               </section>
 
-              <section className="flex flex-col min-h-[287px] rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel">
+              <section className="flex flex-col h-[287px] rounded-xl border border-border-light bg-bg-white px-5 pb-5 pt-5 shadow-sm md:px-6 dark:bg-bg-panel overflow-y-auto">
                 <SectionHeader
                   title={data.favorites.title}
                   href={data.favorites.viewAllHref}
