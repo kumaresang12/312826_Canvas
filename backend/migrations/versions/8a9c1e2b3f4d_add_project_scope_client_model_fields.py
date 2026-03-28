@@ -91,9 +91,21 @@ def upgrade() -> None:
         "ON DELETE SET NULL",
     )
 
-    op.execute(sa.text(
-        "UPDATE project SET status = 'Draft' WHERE status IS NULL"
-    ))
+    op.execute(sa.text("""
+        DO $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1
+                FROM information_schema.tables
+                WHERE table_schema = 'public'
+                AND table_name = 'project'
+            ) THEN
+                UPDATE public.project
+                SET status = 'Draft'
+                WHERE status IS NULL;
+            END IF;
+        END $$;
+        """))
 
     op.execute(sa.text("""
         DO $$ BEGIN
