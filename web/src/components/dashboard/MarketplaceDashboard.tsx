@@ -723,7 +723,7 @@ export const MarketplaceDashboard: React.FC = () => {
   return (
     <div className="flex h-full min-h-0 min-w-0 w-full flex-col overflow-hidden bg-transparent font-sans text-text-primary">
       {/* Gutters: Layout / canvas horizontal padding only — full width of main so cards track sidebar open/closed. */}
-      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-transparent px-0">
+      <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden bg-transparent px-0 pt-1">
         <div className="flex w-full min-w-0 flex-col gap-6 md:gap-8">
 
           <div className="grid min-w-0 grid-cols-1 gap-6 items-stretch lg:grid-cols-3 lg:gap-6">
