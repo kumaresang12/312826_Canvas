@@ -48,6 +48,7 @@ class ChatStreamRequest(BaseModel):
     """Request model for chat streaming."""
 
     message: str
+    share_project_context: bool = False
 
 
 class ChatStreamEvent(BaseModel):
