@@ -74,6 +74,7 @@ def _build_team_members_jsonb(team_members: list[dict]) -> list[dict]:
             "first_name": member.get("first_name"),
             "last_name": member.get("last_name"),
             "role": member.get("role"),
+            "email": member.get("email")
         })
     
     return result
