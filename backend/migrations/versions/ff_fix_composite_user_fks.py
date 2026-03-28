@@ -77,66 +77,94 @@ def upgrade() -> None:
     """))
 
     # Create composite foreign keys referencing user(tenant_id, user_id)
-    # project_team_member
-    try:
-        op.create_foreign_key(
-            "fk_project_team_member_user",
-            "project_team_member",
-            "user",
-            ["tenant_id", "user_id"],
-            ["tenant_id", "user_id"],
-            ondelete=None,
-        )
-    except Exception:
-        # ignore if already exists or cannot be created
-        pass
+    # Use PL/pgSQL EXCEPTION handling instead of Python try/except,
+    # because PostgreSQL aborts the entire transaction on error and
+    # Python-level catch cannot recover the transaction state.
+
+    # project_team_member -> user
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project_team_member')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_project_team_member_user')
+            THEN
+                ALTER TABLE project_team_member
+                    ADD CONSTRAINT fk_project_team_member_user
+                    FOREIGN KEY (tenant_id, user_id) REFERENCES "user" (tenant_id, user_id);
+            END IF;
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
 
     # journey_version -> user(created_by)
-    try:
-        op.create_foreign_key(
-            "fk_journey_version_created_by_user",
-            "journey_version",
-            "user",
-            ["tenant_id", "created_by"],
-            ["tenant_id", "user_id"],
-        )
-    except Exception:
-        pass
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey_version')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_journey_version_created_by_user')
+            THEN
+                ALTER TABLE journey_version
+                    ADD CONSTRAINT fk_journey_version_created_by_user
+                    FOREIGN KEY (tenant_id, created_by) REFERENCES "user" (tenant_id, user_id);
+            END IF;
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
 
     # favorite -> user
-    try:
-        op.create_foreign_key(
-            "fk_favorite_user",
-            "favorite",
-            "user",
-            ["tenant_id", "user_id"],
-            ["tenant_id", "user_id"],
-        )
-    except Exception:
-        pass
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'favorite')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_favorite_user')
+            THEN
+                ALTER TABLE favorite
+                    ADD CONSTRAINT fk_favorite_user
+                    FOREIGN KEY (tenant_id, user_id) REFERENCES "user" (tenant_id, user_id);
+            END IF;
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
 
     # worklist_task assignee -> user
-    try:
-        op.create_foreign_key(
-            "fk_worklist_task_assignee_user",
-            "worklist_task",
-            "user",
-            ["tenant_id", "assignee_user_id"],
-            ["tenant_id", "user_id"],
-        )
-    except Exception:
-        pass
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'worklist_task')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_worklist_task_assignee_user')
+            THEN
+                ALTER TABLE worklist_task
+                    ADD CONSTRAINT fk_worklist_task_assignee_user
+                    FOREIGN KEY (tenant_id, assignee_user_id) REFERENCES "user" (tenant_id, user_id);
+            END IF;
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
 
 
 def downgrade() -> None:
     # Drop created composite foreign keys if present
-    for fk in (
-        "fk_project_team_member_user",
-        "fk_journey_version_created_by_user",
-        "fk_favorite_user",
-        "fk_worklist_task_assignee_user",
-    ):
-        try:
-            op.drop_constraint(fk, table_name=None, type_="foreignkey")
-        except Exception:
-            pass
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            ALTER TABLE project_team_member DROP CONSTRAINT IF EXISTS fk_project_team_member_user;
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            ALTER TABLE journey_version DROP CONSTRAINT IF EXISTS fk_journey_version_created_by_user;
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            ALTER TABLE favorite DROP CONSTRAINT IF EXISTS fk_favorite_user;
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            ALTER TABLE worklist_task DROP CONSTRAINT IF EXISTS fk_worklist_task_assignee_user;
+        EXCEPTION WHEN others THEN NULL;
+        END$$;
+    """))
