@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BsChevronDown, BsChevronUp, BsLightningChargeFill } from 'react-icons/bs';
+import { BsChevronDown, BsChevronUp, BsLightningCharge } from 'react-icons/bs';
 
 export interface ReasoningEntry {
   subject: string;
@@ -42,7 +42,7 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
               disabled={!hasContent}
             >
               <span className="thinking-thread__icon-wrapper" aria-hidden="true">
-                <BsLightningChargeFill className="thinking-thread__icon" />
+                <BsLightningCharge className="thinking-thread__icon" />
               </span>
               <span className="thinking-thread__subject">{entry.subject}</span>
               {hasContent && (
