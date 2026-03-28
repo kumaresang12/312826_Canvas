@@ -72,7 +72,7 @@ def init_db():
     logger.info("Initializing database with SQLModel...")
 
     try:
-        if os.getenv("CANVAS_ALLOW_CREATE_ALL", "false").lower() == "true":
+        if os.getenv("CANVAS_ALLOW_CREATE_ALL", "true").lower() == "true":
             SQLModel.metadata.create_all(engine)
         else:
             logger.info("Skipping SQLModel.metadata.create_all(); use Alembic migrations instead.")
