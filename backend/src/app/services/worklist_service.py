@@ -10,10 +10,11 @@ from psycopg.rows import dict_row
 from app.api.exceptions import DatabaseError, NotFoundError
 from app.db.postgres import get_connection
 from app.models.worklist import (
+    WorklistAssigneeResponse,
     SortOrder,
+    WorklistBatchCreateRequest,
     WorklistFiltersResponse,
     WorklistSortField,
-    WorklistTaskCreateRequest,
     WorklistTaskListQuery,
     WorklistTaskListResponse,
     WorklistTaskResponse,
@@ -24,11 +25,15 @@ from app.models.worklist import (
 
 logger = logging.getLogger(__name__)
 
+_PROJECT_TITLE_SQL = "COALESCE(NULLIF(BTRIM(p.title), ''), '')"
+_CLIENT_NAME_SQL = "COALESCE(NULLIF(BTRIM(wt.client_name), ''), NULLIF(BTRIM(p.client), ''), '')"
+_STEP_NAME_SQL = "COALESCE(NULLIF(BTRIM(wt.step_name), ''), '')"
+
 _SORT_BY_SQL: dict[WorklistSortField, str] = {
     WorklistSortField.ASSIGNED_AT: "wt.assigned_at",
-    WorklistSortField.PROJECT_NAME: "COALESCE(wt.project_name, p.title, '')",
-    WorklistSortField.CLIENT_NAME: "COALESCE(wt.client_name, p.client, '')",
-    WorklistSortField.STEP_NAME: "COALESCE(wt.step_name, '')",
+    WorklistSortField.PROJECT_NAME: _PROJECT_TITLE_SQL,
+    WorklistSortField.CLIENT_NAME: _CLIENT_NAME_SQL,
+    WorklistSortField.STEP_NAME: _STEP_NAME_SQL,
     WorklistSortField.TASK_TYPE: "wt.task_type",
 }
 
@@ -41,6 +46,200 @@ _VISIBLE_TASK_BASE_WHERE: list[str] = [
     "(wt.journey_id IS NULL OR j.journey_id IS NOT NULL)",
 ]
 _DEFAULT_VISIBLE_STATUSES: tuple[str, str] = ("pending", "in_progress")
+
+_TASK_TYPE_ROLE_LABELS: dict[str, str] = {
+    WorklistTaskType.REVIEW.value: "Reviewer",
+    WorklistTaskType.APPROVE.value: "Approver",
+    WorklistTaskType.PROVIDE_INPUT.value: WorklistTaskType.PROVIDE_INPUT.value,
+}
+
+
+def _serialize_task_row(row: dict[str, object]) -> dict[str, object]:
+    payload = dict(row)
+    assignee_user_id = payload.pop("assignee_user_id", None)
+    if assignee_user_id is not None:
+        payload["user_id"] = str(assignee_user_id)
+
+    phase_id = payload.pop("phase_id", None)
+    phase_name = payload.pop("phase_name", None)
+    if phase_id and phase_name:
+        payload["phase"] = {
+            "phase_id": str(phase_id),
+            "phase_name": str(phase_name),
+        }
+
+    task_status = str(payload.pop("status", "")).lower()
+    payload["task_status"] = task_status
+
+    payload.pop("is_valid", None)
+
+    payload["completed"] = bool(task_status == WorklistTaskStatus.COMPLETED.value)
+    return payload
+
+
+def _serialize_assignee_row(row: dict[str, object]) -> dict[str, object]:
+    task_status = str(row.get("task_status") or "").lower()
+    return {
+        "task_id": row["task_id"],
+        "user_id": str(row["user_id"]),
+        "task_type": _TASK_TYPE_ROLE_LABELS.get(
+            str(row.get("task_type") or ""),
+            str(row.get("task_type") or ""),
+        ),
+        "status": "active" if bool(row.get("is_valid")) else "inactive",
+        "due_date": row.get("due_date"),
+        "message": row.get("message"),
+        "completed": bool(
+            task_status == WorklistTaskStatus.COMPLETED.value
+            or row.get("completed_at") is not None
+        ),
+        "completed_at": row.get("completed_at"),
+    }
+
+
+def _validate_project(cur, tenant_id: str, project_id: str) -> dict[str, object]:
+    cur.execute(
+        """
+        SELECT p.project_id, p.title AS project_name, p.client AS client_name
+        FROM project p
+        WHERE p.tenant_id = %s
+          AND p.project_id = %s
+          AND p.deleted_at IS NULL
+        """,
+        [tenant_id, project_id],
+    )
+    project_row = cur.fetchone()
+    if project_row is None:
+        raise NotFoundError(message="Project not found", resource="project")
+    return project_row
+
+
+def _validate_journey(cur, journey_id: str, project_id: str) -> None:
+    cur.execute(
+        """
+        SELECT j.journey_id
+        FROM journey j
+        WHERE j.journey_id = %s
+          AND j.project_id = %s
+        """,
+        [journey_id, project_id],
+    )
+    journey_row = cur.fetchone()
+    if journey_row is None:
+        raise NotFoundError(message="Journey not found", resource="journey")
+
+
+def _validate_assignee(cur, user_id: str) -> None:
+    cur.execute(
+        'SELECT u.user_id FROM "user" u WHERE u.user_id = %s',
+        [user_id],
+    )
+    assignee_row = cur.fetchone()
+    if assignee_row is None:
+        raise NotFoundError(message="Assignee not found", resource="user")
+
+
+def _insert_worklist_task(
+    cur,
+    *,
+    tenant_id: str,
+    assignee_user_id: str,
+    project_id: str,
+    journey_id: str,
+    step_id: str,
+    chat_id: str | None,
+    phase_id: str | None,
+    phase_name: str | None,
+    project_name: str,
+    client_name: str | None,
+    step_name: str,
+    task_type: WorklistTaskType,
+    task_status: str,
+    due_date: datetime | None,
+    message: str | None,
+    completed_at: datetime | None,
+    is_valid: bool,
+    assigned_at: datetime,
+) -> dict[str, object]:
+    task_id = str(uuid4())
+    cur.execute(
+        """
+        INSERT INTO worklist_task (
+            task_id,
+            tenant_id,
+            assignee_user_id,
+            project_id,
+            journey_id,
+            step_id,
+            chat_id,
+            phase_id,
+            phase_name,
+            project_name,
+            client_name,
+            step_name,
+            message,
+            task_type,
+            status,
+            due_date,
+            assigned_at,
+            completed_at,
+            is_valid,
+            is_deleted,
+            created_at,
+            updated_at
+        )
+        VALUES (
+            %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+        )
+        RETURNING
+            task_id,
+            assignee_user_id,
+            project_id,
+            journey_id,
+            step_id::text AS step_id,
+            chat_id,
+            phase_id,
+            phase_name,
+            project_name,
+            client_name,
+            step_name,
+            due_date,
+            message,
+            task_type,
+            LOWER(status) AS status,
+            is_valid,
+            assigned_at,
+            completed_at
+        """,
+        [
+            task_id,
+            tenant_id,
+            assignee_user_id,
+            project_id,
+            journey_id,
+            step_id,
+            chat_id,
+            phase_id,
+            phase_name,
+            project_name,
+            client_name,
+            step_name,
+            message,
+            task_type.value,
+            task_status,
+            due_date,
+            assigned_at,
+            completed_at,
+            is_valid,
+            False,
+            assigned_at,
+            assigned_at,
+        ],
+    )
+    created_row = cur.fetchone()
+    if created_row is None:
+        raise DatabaseError(message="Failed to create worklist task")
+    return created_row
 
 
 def _build_visible_tasks_where(
@@ -77,26 +276,27 @@ def list_worklist_tasks(
                 status=query.status,
             )
 
-            if query.project_id is not None:
-                where_clauses.append("wt.project_id = %s")
-                params.append(str(query.project_id))
+            if query.project_ids:
+                where_clauses.append(f"LOWER({_PROJECT_TITLE_SQL}) = ANY(%s)")
+                params.append([project_id.lower() for project_id in query.project_ids])
 
-            if query.client:
-                where_clauses.append("COALESCE(wt.client_name, p.client, '') ILIKE %s")
-                params.append(f"%{query.client.strip()}%")
+            if query.clients:
+                where_clauses.append(f"LOWER({_CLIENT_NAME_SQL}) = ANY(%s)")
+                params.append([client.lower() for client in query.clients])
 
-            if query.task_type is not None:
-                where_clauses.append("wt.task_type = %s")
-                params.append(query.task_type.value)
+            if query.task_types:
+                where_clauses.append("wt.task_type = ANY(%s)")
+                params.append([task_type.value for task_type in query.task_types])
 
-            if query.q:
-                keyword = f"%{query.q.strip()}%"
+            keyword_filter = query.q.strip() if query.q else ""
+            if keyword_filter:
+                keyword = f"%{keyword_filter}%"
                 where_clauses.append(
-                    """
+                    f"""
                     (
-                        COALESCE(wt.project_name, p.title, '') ILIKE %s
-                        OR COALESCE(wt.client_name, p.client, '') ILIKE %s
-                        OR COALESCE(wt.step_name, '') ILIKE %s
+                        {_PROJECT_TITLE_SQL} ILIKE %s
+                        OR {_CLIENT_NAME_SQL} ILIKE %s
+                        OR {_STEP_NAME_SQL} ILIKE %s
                         OR wt.task_type ILIKE %s
                     )
                     """
@@ -124,14 +324,21 @@ def list_worklist_tasks(
             rows_sql = f"""
                 SELECT
                     wt.task_id,
+                    wt.assignee_user_id,
                     wt.project_id,
                     wt.journey_id,
                     wt.step_id::text AS step_id,
-                    COALESCE(wt.project_name, p.title, '') AS project_name,
-                    COALESCE(wt.client_name, p.client, '') AS client_name,
-                    COALESCE(wt.step_name, '') AS step_name,
+                    wt.chat_id,
+                    wt.phase_id,
+                    wt.phase_name,
+                    {_PROJECT_TITLE_SQL} AS project_name,
+                    {_CLIENT_NAME_SQL} AS client_name,
+                    {_STEP_NAME_SQL} AS step_name,
+                    wt.due_date,
+                    wt.message,
                     wt.task_type,
                     LOWER(wt.status) AS status,
+                    wt.is_valid,
                     wt.assigned_at,
                     wt.completed_at
                 {base_from_sql}
@@ -143,7 +350,10 @@ def list_worklist_tasks(
             cur.execute(rows_sql, query_params)
             rows = cur.fetchall()
 
-            tasks = [WorklistTaskResponse.model_validate(row) for row in rows]
+            tasks = [
+                WorklistTaskResponse.model_validate(_serialize_task_row(row))
+                for row in rows
+            ]
             has_more = query.offset + len(tasks) < total
 
             return WorklistTaskListResponse(
@@ -199,10 +409,10 @@ def get_worklist_filters(
 
             # Get unique project names (sorted alphabetically)
             project_sql = f"""
-                SELECT DISTINCT COALESCE(wt.project_name, p.title, '') AS project_name
+                SELECT DISTINCT {_PROJECT_TITLE_SQL} AS project_name
                 {base_from_sql}
                 WHERE {where_sql}
-                AND COALESCE(wt.project_name, p.title, '') != ''
+                AND {_PROJECT_TITLE_SQL} != ''
                 ORDER BY project_name ASC
             """
             cur.execute(project_sql, params)
@@ -211,10 +421,10 @@ def get_worklist_filters(
 
             # Get unique client names (sorted alphabetically)
             client_sql = f"""
-                SELECT DISTINCT COALESCE(wt.client_name, p.client, '') AS client_name
+                SELECT DISTINCT {_CLIENT_NAME_SQL} AS client_name
                 {base_from_sql}
                 WHERE {where_sql}
-                AND COALESCE(wt.client_name, p.client, '') != ''
+                AND {_CLIENT_NAME_SQL} != ''
                 ORDER BY client_name ASC
             """
             cur.execute(client_sql, params)
@@ -223,10 +433,13 @@ def get_worklist_filters(
 
             # Get unique task types in enum declaration order (Review, Approve, Provide Input).
             task_type_sql = f"""
-                SELECT DISTINCT wt.task_type
-                {base_from_sql}
-                WHERE {where_sql}
-                ORDER BY CASE wt.task_type
+                SELECT distinct_task_types.task_type
+                FROM (
+                    SELECT DISTINCT wt.task_type AS task_type
+                    {base_from_sql}
+                    WHERE {where_sql}
+                ) AS distinct_task_types
+                ORDER BY CASE distinct_task_types.task_type
                     WHEN 'Review' THEN 1
                     WHEN 'Approve' THEN 2
                     WHEN 'Provide Input' THEN 3
@@ -262,6 +475,62 @@ def get_worklist_filters(
             message="Failed to fetch worklist filters", details=str(e)
         ) from e
 
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def get_worklist_assignees(
+    tenant_id: str,
+    phase: str,
+    step_id: str,
+) -> list[WorklistAssigneeResponse]:
+    """Return assignees for a worklist step filtered by phase id or phase name."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                """
+                SELECT
+                    wt.task_id,
+                    wt.assignee_user_id AS user_id,
+                    wt.task_type,
+                    LOWER(wt.status) AS task_status,
+                    wt.is_valid,
+                    wt.due_date,
+                    wt.message,
+                    wt.completed_at
+                FROM worklist_task wt
+                WHERE wt.tenant_id = %s
+                  AND wt.is_deleted = FALSE
+                  AND wt.step_id = %s
+                  AND (
+                      wt.phase_id = %s
+                      OR LOWER(COALESCE(wt.phase_name, '')) = LOWER(%s)
+                  )
+                ORDER BY wt.assigned_at ASC, wt.task_id ASC
+                """,
+                [tenant_id, step_id, phase, phase],
+            )
+            rows = cur.fetchall()
+            return [
+                WorklistAssigneeResponse.model_validate(_serialize_assignee_row(row))
+                for row in rows
+            ]
+    except Exception as e:
+        logger.error(
+            "Error fetching worklist assignees for tenant %s phase %s step %s: %s",
+            tenant_id,
+            phase,
+            step_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to fetch worklist assignees", details=str(e)
+        ) from e
     finally:
         if conn is not None:
             with contextlib.suppress(Exception):
@@ -396,116 +665,57 @@ def _update_worklist_task_status(
                 conn.close()
 
 
-def create_worklist_task(
+def create_worklist_tasks(
     tenant_id: str,
-    request: WorklistTaskCreateRequest,
-) -> WorklistTaskResponse:
-    """Create a new worklist task for a tenant-scoped assignee."""
+    request: WorklistBatchCreateRequest,
+) -> list[WorklistTaskResponse]:
+    """Create one worklist task per assignee and return the created task list."""
     conn = None
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT p.project_id, p.title AS project_name, p.client AS client_name
-                FROM project p
-                WHERE p.tenant_id = %s
-                  AND p.project_id = %s
-                  AND p.deleted_at IS NULL
-                """,
-                [tenant_id, str(request.project_id)],
-            )
-            project_row = cur.fetchone()
-            if project_row is None:
-                raise NotFoundError(message="Project not found", resource="project")
+            project_row = _validate_project(cur, tenant_id, str(request.project_id))
+            _validate_journey(cur, str(request.journey_id), str(request.project_id))
 
-            cur.execute(
-                """
-                SELECT j.journey_id
-                FROM journey j
-                WHERE j.journey_id = %s
-                  AND j.project_id = %s
-                """,
-                [str(request.journey_id), str(request.project_id)],
-            )
-            journey_row = cur.fetchone()
-            if journey_row is None:
-                raise NotFoundError(message="Journey not found", resource="journey")
-
-            cur.execute(
-                'SELECT u.user_id FROM "user" u WHERE u.user_id = %s',
-                [request.assignee_user_id],
-            )
-            assignee_row = cur.fetchone()
-            if assignee_row is None:
-                raise NotFoundError(message="Assignee not found", resource="user")
-
+            created_rows: list[dict[str, object]] = []
             now = datetime.now(timezone.utc)
-            task_id = str(uuid4())
-            cur.execute(
-                """
-                INSERT INTO worklist_task (
-                    task_id,
-                    tenant_id,
-                    assignee_user_id,
-                    project_id,
-                    journey_id,
-                    step_id,
-                    project_name,
-                    client_name,
-                    step_name,
-                    task_type,
-                    status,
-                    due_date,
-                    assigned_at,
-                    is_valid,
-                    is_deleted,
-                    created_at,
-                    updated_at
+
+            for assignee in request.assignees:
+                _validate_assignee(cur, assignee.user_id)
+                task_status = (
+                    WorklistTaskStatus.COMPLETED.value
+                    if assignee.completed
+                    else WorklistTaskStatus.PENDING.value
                 )
-                VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
+                created_rows.append(
+                    _insert_worklist_task(
+                        cur,
+                        tenant_id=tenant_id,
+                        assignee_user_id=assignee.user_id,
+                        project_id=str(request.project_id),
+                        journey_id=str(request.journey_id),
+                        step_id=request.step_id,
+                        chat_id=str(request.chat_id) if request.chat_id else None,
+                        phase_id=request.phase.phase_id,
+                        phase_name=request.phase.phase_name,
+                        project_name=str(project_row["project_name"]),
+                        client_name=project_row["client_name"],
+                        step_name=request.step_name,
+                        task_type=assignee.task_type,
+                        task_status=task_status,
+                        due_date=assignee.due_date,
+                        message=assignee.message,
+                        completed_at=assignee.completed_at if assignee.completed else None,
+                        is_valid=assignee.status != "inactive",
+                        assigned_at=now,
+                    )
                 )
-                RETURNING
-                    task_id,
-                    project_id,
-                    journey_id,
-                    step_id::text AS step_id,
-                    project_name,
-                    client_name,
-                    step_name,
-                    task_type,
-                    status,
-                    assigned_at,
-                    completed_at
-                """,
-                [
-                    task_id,
-                    tenant_id,
-                    request.assignee_user_id,
-                    str(request.project_id),
-                    str(request.journey_id),
-                    request.step_id,
-                    project_row["project_name"],
-                    project_row["client_name"],
-                    request.step_name,
-                    request.task_type.value,
-                    "pending",
-                    request.due_date,
-                    now,
-                    True,
-                    False,
-                    now,
-                    now,
-                ],
-            )
-            created_row = cur.fetchone()
+
             conn.commit()
-
-            if created_row is None:
-                raise DatabaseError(message="Failed to create worklist task")
-
-            return WorklistTaskResponse.model_validate(created_row)
+            return [
+                WorklistTaskResponse.model_validate(_serialize_task_row(row))
+                for row in created_rows
+            ]
 
     except NotFoundError:
         if conn is not None:
@@ -517,14 +727,14 @@ def create_worklist_task(
             with contextlib.suppress(Exception):
                 conn.rollback()
         logger.error(
-            "Error creating worklist task for tenant %s assignee %s: %s",
+            "Error creating worklist tasks for tenant %s project %s: %s",
             tenant_id,
-            request.assignee_user_id,
+            request.project_id,
             e,
             exc_info=True,
         )
         raise DatabaseError(
-            message="Failed to create worklist task", details=str(e)
+            message="Failed to create worklist tasks", details=str(e)
         ) from e
     finally:
         if conn is not None:
