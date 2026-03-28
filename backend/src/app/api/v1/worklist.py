@@ -38,7 +38,7 @@ router = APIRouter()
 @router.get("/tasks", response_model=WorklistTaskListResponse)
 async def get_worklist_tasks(
     q: str | None = Query(default=None, max_length=255),
-    project_ids: list[str] | None = Query(default=None),
+    project_ids: list[str] | None = Query(default=None, alias="project_titles"),
     clients: list[str] | None = Query(default=None),
     task_types: list[str] | None = Query(default=None),
     status_filter: WorklistTaskStatus | None = Query(default=None, alias="status"),
