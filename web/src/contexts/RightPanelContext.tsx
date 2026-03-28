@@ -23,6 +23,8 @@ export interface RightPanelContentProps {
   step?: StrategyFlowStep | null;
   journeyId?: string | null;
   onClose?: () => void;
+  /** Hint to auto-select a specific tab when opening the step config panel. */
+  initialTab?: string | null;
 }
 
 const PANEL_PARAM = 'panel';

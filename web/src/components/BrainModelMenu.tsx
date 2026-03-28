@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useGetModels, ModelItemFromApi } from '../api/session-api';
 
 const MODEL_OPTIONS = [
   { id: 'auto', label: 'Auto', value: 'Auto' },
@@ -7,6 +8,8 @@ const MODEL_OPTIONS = [
   { id: 'sonnet-4-6', label: 'Sonnet 4.6', value: 'Sonnet 4.6' },
   { id: 'haiku-4-5', label: 'Haiku 4.5', value: 'Haiku 4.5' },
 ];
+
+type ModelOption = { id: string; label: string; value: string };
 
 const DROPDOWN_MAX_HEIGHT = 320;
 const GAP = 4;
@@ -48,8 +51,40 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  const [options, setOptions] = useState<ModelOption[]>(MODEL_OPTIONS);
+  const fetchModels = useGetModels();
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const data: ModelItemFromApi[] = await fetchModels();
+        if (!mounted || !data) return;
+
+        const mapped = data.map((item) => {
+          if (typeof item === 'string') {
+            return { id: item, label: item, value: item };
+          }
+          return {
+            id: item.id ?? String(item.value ?? item.label ?? ''),
+            label: item.label ?? item.value ?? item.id ?? '',
+            value: item.value ?? item.id ?? item.label ?? '',
+          };
+        }).filter((o) => o.value);
+
+        if (mapped.length) setOptions(mapped);
+      } catch (e) {
+        // Keep fallback options on error
+        console.error('Error fetching models for BrainModelMenu:', e);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [fetchModels]);
+
   const selectedLabel = value
-    ? (MODEL_OPTIONS.find((o) => o.value === value)?.label ?? value)
+    ? (options.find((o) => o.value === value)?.label ?? value)
     : 'Model';
 
   const updatePosition = useCallback(() => {
@@ -168,7 +203,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
 
       {/* Options for Integration hub - greyed out when Intelligent Digital Brain is on */}
       <div className="brain-model-menu__list">
-        {MODEL_OPTIONS.map((option) => {
+        {options.map((option) => {
           const isSelected = !intelligentDigitalBrain && value === option.value;
           const isOptionDisabled = intelligentDigitalBrain || option.value !== 'Auto';
           return (

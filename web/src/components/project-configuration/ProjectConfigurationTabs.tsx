@@ -222,7 +222,7 @@ function teamMemberFromAuthUser(user: User): TeamMember {
   };
 }
 
-type TeamMemberApiPayload = { id: string; first_name: string; last_name: string; role: string };
+type TeamMemberApiPayload = { id: string; first_name: string; last_name: string; role: string;email:string };
 
 function resolveTeamMembersForApi(
   mapped: TeamMemberApiPayload[],
@@ -237,6 +237,7 @@ function resolveTeamMembersForApi(
         first_name: o.first_name,
         last_name: o.last_name,
         role: o.role ?? PROJECT_OWNER_TEAM_ROLE,
+        email: o.email ?? ''
       },
     ];
   }
@@ -428,6 +429,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                     first_name: firstName,
                     last_name: lastName,
                     role: normalizeTeamMemberRole(member.role),
+                    email: member.email
                   } as TeamMember;
                 })
                 .filter((m) => {
@@ -534,6 +536,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
       first_name: member.first_name,
       last_name: member.last_name,
       role: member.role ?? '',
+      email: member.email ?? ''
     }));
     const teamMembersForApi = resolveTeamMembersForApi(mappedTeamMembers, user);
 
@@ -584,6 +587,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             first_name: m.first_name,
             last_name: m.last_name,
             role: m.role,
+            email: m.email
           })),
           context: formData.context,
           models: modelsArray.length > 0 ? modelsArray : null,
@@ -629,6 +633,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             first_name: m.first_name,
             last_name: m.last_name,
             role: m.role,
+            email:m.email
           })),
           context: formData.context,
           models: modelsArray.length > 0 ? modelsArray.join(',') : formData.models,
