@@ -1422,6 +1422,43 @@ async def stream_and_log_chat_completion(
                                 except Exception:
                                     logger.exception("Pre-handler reasoning_content processing failed")
 
+                                # Special-case: handle journey_source events — stash for ordering and emit SSE
+                                try:
+                                    if isinstance(resolved_event_name, str) and str(resolved_event_name).strip().lower() == "journey_source":
+                                        # Extract a human-friendly source string if present
+                                        src = None
+                                        if isinstance(event_data, dict):
+                                            src = event_data.get("eventSource") or (event_data.get("data") or {}).get("eventSource") or (event_data.get("data") or {}).get("source")
+                                        src = src or ""
+
+                                        try:
+                                            # Store pending chain events in stream state so they can be attached
+                                            # to the assistant message when IH response is finalized (preserves ordering)
+                                            pending = _stream_state.get("pending_chain_events")
+                                            if not isinstance(pending, list):
+                                                pending = []
+                                                _stream_state["pending_chain_events"] = pending
+                                            pending.append(event_data)
+                                            _stream_state["journey_source_received"] = True
+                                        except Exception:
+                                            logger.exception("Failed to stash journey_source in _stream_state")
+
+                                        try:
+                                            # Emit a system_generated event to the front-end with metadata
+                                            system_evt = {
+                                                "type": "system_generated",
+                                                "metadata": {
+                                                    "event": "journey_source",
+                                                    "content": src or "",
+                                                    "details": event_data,
+                                                },
+                                            }
+                                            yield "data: " + json.dumps(system_evt) + "\n\n"
+                                        except Exception:
+                                            logger.exception("Failed to yield journey_source system_generated SSE")
+                                except Exception:
+                                    logger.exception("Pre-handler journey_source processing failed")
+
                                 sse_events, _stream_state = handle_stream_event(event_type, event_data, _stream_state, _stream_context)
                                 if sse_events:
                                     emit_events = _filter_deferred_sse_events(
@@ -1505,6 +1542,7 @@ async def stream_and_log_chat_completion(
                                                 ),
                                                 mcp_ui_content=_stream_state.get("mcp_ui_content"),
                                                 time_taken_ms=_elapsed_ms,
+                                                pending_chain_events=_stream_state.get("pending_chain_events"),
                                             )
 
                                             if journey_id:
@@ -1646,6 +1684,7 @@ async def stream_and_log_chat_completion(
                         draft_update_context=_stream_context.get("draft_update_context"),
                         mcp_ui_content=_stream_state.get("mcp_ui_content"),
                         time_taken_ms=_elapsed_ms,
+                        pending_chain_events=_stream_state.get("pending_chain_events"),
                     )
 
                     # If a journey was created, emit a system event to the client
@@ -1767,6 +1806,7 @@ async def handleIHResponse(
     draft_update_context: dict | None = None,
     mcp_ui_content: str | None = None,
     time_taken_ms: int | None = None,
+    pending_chain_events: list | None = None,
 ) -> tuple[UUID | None, str | None]:
     """Handle the accumulated response from Integration Hub.
 
@@ -1885,6 +1925,16 @@ async def handleIHResponse(
                         update_conversation_system_event(msg_id, {"workflow_step_generation_complete": workflow_event})
                     except Exception:
                         logger.exception("Failed to attach workflow_event to assistant message")
+                # If pending chain events were stashed during IH streaming (e.g., journey_source),
+                # persist them attached to this assistant message so ordering is preserved.
+                try:
+                    if msg_id and pending_chain_events and isinstance(pending_chain_events, list):
+                        try:
+                            append_chain_of_thought(chat_id, tenant_id, user_id, None, "", events=pending_chain_events)
+                        except Exception:
+                            logger.exception("Failed to append pending chain_of_thought events to assistant message %s", msg_id)
+                except Exception:
+                    logger.exception("Error while persisting pending_chain_events for chat %s", chat_id)
             except Exception:
                 logger.exception("Failed to log assistant chatResponse")
 
