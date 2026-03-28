@@ -41,7 +41,7 @@ def list_audit_events(
 
     Access is intentionally limited to privileged roles.
     """
-    tenant_id, _ = require_any_role(credentials, {"admin", "manager"})
+    tenant_id, _ = require_any_role(credentials, {"admin", "manager", "riai-sec"})
 
     where_parts: list[str] = ["tenant_id = %s"]
     params: list[object] = [tenant_id]
@@ -128,3 +128,44 @@ def list_audit_events(
                 connection.close()
             except Exception:
                 logger.exception("Failed to close audit query DB connection")
+
+
+@router.get(
+    "/events/{project_id}",
+    response_model=AuditEventListResponse,
+    status_code=status.HTTP_200_OK,
+)
+def list_audit_events_by_project_path(
+    project_id: UUID,
+    event_type: str | None = Query(default=None),
+    resource_type: str | None = Query(default=None),
+    resource_id: str | None = Query(default=None),
+    user_id: str | None = Query(default=None),
+    journey_id: UUID | None = Query(default=None),
+    step_id: UUID | None = Query(default=None),
+    start_date: datetime | None = Query(default=None),
+    end_date: datetime | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Backward-compatible path-style endpoint used by older clients.
+
+    Supports GET /v1/audit/events/{project_id} and delegates to the canonical
+    query-style endpoint implementation.
+    """
+
+    return list_audit_events(
+        event_type=event_type,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        user_id=user_id,
+        project_id=project_id,
+        journey_id=journey_id,
+        step_id=step_id,
+        start_date=start_date,
+        end_date=end_date,
+        limit=limit,
+        offset=offset,
+        credentials=credentials,
+    )
