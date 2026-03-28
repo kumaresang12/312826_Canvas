@@ -41,12 +41,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
     
-    try:
-        # Incremental schema changes are handled by Alembic migrations
-        await asyncio.to_thread(init_db)
-    except Exception as e:
-        logger.error(f"Startup DB initialization failed: {e}")
-        raise e
+    # try:
+    #     # Incremental schema changes are handled by Alembic migrations
+    #     await asyncio.to_thread(init_db)
+    # except Exception as e:
+    #     logger.error(f"Startup DB initialization failed: {e}")
+    #     raise e
 
     try:
         yield
