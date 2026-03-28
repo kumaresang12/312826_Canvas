@@ -294,15 +294,18 @@ def _build_display_name(first_name: str | None, last_name: str | None) -> str | 
 
 def _ensure_user_exists(
     session: Session,
+    tenant_id: str,
     user_id: str,
     first_name: str | None = None,
     last_name: str | None = None,
 ) -> None:
-    user = session.exec(select(User).where(User.user_id == user_id)).first()
+    user = session.exec(
+        select(User).where(User.user_id == user_id, User.tenant_id == tenant_id)
+    ).first()
     display_name = _build_display_name(first_name, last_name)
 
     if user is None:
-        create_user(session, user_id, display_name=display_name)
+        create_user(session, tenant_id, user_id, display_name=display_name)
         return
 
     if display_name and not (user.display_name or "").strip():
@@ -987,18 +990,20 @@ def tenant_exists(session: Session, tenant_id: str) -> bool:
     return session.exec(statement).first() is not None
 
 
-def user_exists(session: Session, user_id: str) -> bool:
-    statement = select(User).where(User.user_id == user_id)
+def user_exists(session: Session, tenant_id: str, user_id: str) -> bool:
+    statement = select(User).where(User.user_id == user_id, User.tenant_id == tenant_id)
     return session.exec(statement).first() is not None
 
 
 def create_user(
     session: Session,
+    tenant_id: str,
     user_id: str,
     email: str | None = None,
     display_name: str | None = None,
 ) -> User:
     user = User(
+        tenant_id=tenant_id,
         user_id=user_id,
         email=email or f"{user_id}@local.invalid",
         display_name=display_name,
@@ -1068,8 +1073,8 @@ def create_project(
             if not tenant_exists(session, tenant_id):
                 create_tenant(session, tenant_id, name=tenant_id)
 
-            if user_id and not user_exists(session, user_id):
-                create_user(session, user_id)
+            if user_id and not user_exists(session, tenant_id, user_id):
+                create_user(session, tenant_id, user_id)
 
             should_create_chat_session = False
             existing_chat_session = False

@@ -91,7 +91,7 @@ def _extract_owner_user_id(team_members: list[dict]) -> Optional[str]:
     return None
 
 
-def _project_has_access(session: Session, project: Project, user_id: str) -> bool:
+def _project_has_access(session: Session, project: Project, tenant_id: str, user_id: str) -> bool:
     """Return True when the user can access the project."""
     if project.user_id == user_id or project.created_by == user_id:
         return True
@@ -106,6 +106,7 @@ def _project_has_access(session: Session, project: Project, user_id: str) -> boo
     team_member_stmt = select(ProjectTeamMemberRecord).where(
         ProjectTeamMemberRecord.project_id == project.project_id,
         ProjectTeamMemberRecord.user_id == user_id,
+        ProjectTeamMemberRecord.tenant_id == tenant_id,
     )
     return session.exec(team_member_stmt).first() is not None
 
@@ -517,7 +518,7 @@ def get_project_entity(
             if not project:
                 raise NotFoundError("Project not found", resource="project")
 
-            if not _project_has_access(session, project, user_id):
+            if not _project_has_access(session, project, tenant_id, user_id):
                 raise ForbiddenError("Access to project denied")
 
             payload = project.model_dump()
