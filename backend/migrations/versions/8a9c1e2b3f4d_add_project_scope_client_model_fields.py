@@ -33,18 +33,21 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
         END$$;
         
     """))
-    
-def _create_constraint_if_not_exists(constraint_name: str, ddl: str) -> None:
+
+def _create_constraint_if_not_exists(table: str, constraint_name: str, ddl: str) -> None:
     op.execute(sa.text(f"""
         DO $$ BEGIN
-            IF NOT EXISTS (
+            IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = '{table}'
+            ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.table_constraints
                 WHERE constraint_name = '{constraint_name}'
             ) THEN
                 {ddl};
             END IF;
         END$$;
-    """ ))
+    """))
 
 
 def upgrade() -> None:
@@ -69,16 +72,19 @@ def upgrade() -> None:
     _add_column_if_not_exists("project", "chat_session_id", "UUID")
 
     _create_constraint_if_not_exists(
+        "project",
         "uq_project_title_per_tenant",
         "ALTER TABLE project ADD CONSTRAINT uq_project_title_per_tenant "
         "UNIQUE (tenant_id, title)",
     )
     _create_constraint_if_not_exists(
+        "project",
         "fk_project_user_id",
         'ALTER TABLE project ADD CONSTRAINT fk_project_user_id '
         'FOREIGN KEY (tenant_id, user_id) REFERENCES "user" (tenant_id, user_id)',
     )
     _create_constraint_if_not_exists(
+        "project",
         "fk_project_chat_session_id",
         "ALTER TABLE project ADD CONSTRAINT fk_project_chat_session_id "
         "FOREIGN KEY (chat_session_id) REFERENCES chat_session (chat_id) "
