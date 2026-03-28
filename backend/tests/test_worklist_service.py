@@ -3,17 +3,19 @@
 import unittest
 from datetime import datetime, timezone
 from unittest.mock import MagicMock, patch
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from app.api.exceptions import NotFoundError
 from app.models.worklist import (
-    WorklistTaskCreateRequest,
+    WorklistAssigneeResponse,
+    WorklistBatchCreateRequest,
     WorklistTaskListQuery,
     WorklistTaskType,
 )
 from app.services.worklist_service import (
     complete_worklist_task,
-    create_worklist_task,
+    create_worklist_tasks,
+    get_worklist_assignees,
     list_worklist_tasks,
     reopen_worklist_task,
 )
@@ -26,115 +28,6 @@ def _make_conn_cur():
     mock_conn.cursor.return_value.__enter__ = MagicMock(return_value=mock_cur)
     mock_conn.cursor.return_value.__exit__ = MagicMock(return_value=False)
     return mock_conn, mock_cur
-
-
-class TestCreateWorklistTaskPersistence(unittest.TestCase):
-    """Verify that task_id is generated and included in the INSERT statement."""
-
-    @patch("app.services.worklist_service.get_connection")
-    def test_task_id_generated_and_inserted(self, mock_get_conn):
-        project_id = uuid4()
-        journey_id = uuid4()
-        mock_conn, mock_cur = _make_conn_cur()
-        mock_get_conn.return_value = mock_conn
-
-        now = datetime(2026, 3, 25, tzinfo=timezone.utc)
-        inserted_row = {
-            "task_id": str(uuid4()),
-            "project_id": str(project_id),
-            "journey_id": str(journey_id),
-            "step_id": "step-1",
-            "project_name": "Proj",
-            "client_name": "Client",
-            "step_name": "Analysis",
-            "task_type": "Review",
-            "status": "pending",
-            "assigned_at": now,
-            "completed_at": None,
-        }
-        # fetchone returns: project row, journey row, user row, INSERT RETURNING row
-        mock_cur.fetchone.side_effect = [
-            {
-                "project_id": str(project_id),
-                "project_name": "Proj",
-                "client_name": "Client",
-            },
-            {"journey_id": str(journey_id)},
-            {"user_id": "user-1"},
-            inserted_row,
-        ]
-
-        request = WorklistTaskCreateRequest(
-            assignee_user_id="user-1",
-            project_id=project_id,
-            journey_id=journey_id,
-            step_id="step-1",
-            step_name="Analysis",
-            task_type=WorklistTaskType.REVIEW,
-        )
-
-        result = create_worklist_task(tenant_id="tenant-1", request=request)
-
-        # INSERT is the 4th execute call (index 3)
-        insert_call = mock_cur.execute.call_args_list[3]
-        insert_sql = insert_call[0][0]
-        insert_values = insert_call[0][1]
-
-        self.assertIn("task_id", insert_sql)
-        # First value must be a valid UUID (the generated task_id)
-        self.assertIsNotNone(UUID(insert_values[0]))
-        self.assertEqual(result.status.value, "pending")
-        mock_conn.commit.assert_called_once()
-
-    @patch("app.services.worklist_service.get_connection")
-    def test_raises_404_when_project_not_found(self, mock_get_conn):
-        mock_conn, mock_cur = _make_conn_cur()
-        mock_get_conn.return_value = mock_conn
-        mock_cur.fetchone.return_value = None  # project SELECT returns nothing
-
-        request = WorklistTaskCreateRequest(
-            assignee_user_id="user-1",
-            project_id=uuid4(),
-            journey_id=uuid4(),
-            step_id="step-1",
-            step_name="Analysis",
-            task_type=WorklistTaskType.REVIEW,
-        )
-
-        with self.assertRaises(NotFoundError) as ctx:
-            create_worklist_task(tenant_id="tenant-1", request=request)
-
-        self.assertEqual(ctx.exception.resource, "project")
-
-    @patch("app.services.worklist_service.get_connection")
-    def test_raises_404_when_assignee_not_found(self, mock_get_conn):
-        project_id = uuid4()
-        journey_id = uuid4()
-        mock_conn, mock_cur = _make_conn_cur()
-        mock_get_conn.return_value = mock_conn
-        mock_cur.fetchone.side_effect = [
-            {
-                "project_id": str(project_id),
-                "project_name": "Proj",
-                "client_name": "Client",
-            },
-            {"journey_id": str(journey_id)},
-            None,  # user SELECT returns nothing
-        ]
-
-        request = WorklistTaskCreateRequest(
-            assignee_user_id="ghost-user",
-            project_id=project_id,
-            journey_id=journey_id,
-            step_id="step-1",
-            step_name="Analysis",
-            task_type=WorklistTaskType.REVIEW,
-        )
-
-        with self.assertRaises(NotFoundError) as ctx:
-            create_worklist_task(tenant_id="tenant-1", request=request)
-
-        self.assertEqual(ctx.exception.resource, "user")
 
 
 class TestListWorklistTasksStatusFilter(unittest.TestCase):
@@ -202,6 +95,220 @@ class TestListWorklistTasksStatusFilter(unittest.TestCase):
         self.assertEqual(result.limit, 10)
         self.assertEqual(result.offset, 20)
         self.assertFalse(result.has_more)
+
+    @patch("app.services.worklist_service.get_connection")
+    def test_client_filter_uses_blank_safe_fallback_expression(self, mock_get_conn):
+        mock_conn, mock_cur = _make_conn_cur()
+        mock_get_conn.return_value = mock_conn
+        mock_cur.fetchone.return_value = {"total": 0}
+        mock_cur.fetchall.return_value = []
+
+        query = WorklistTaskListQuery(clients=["Acme"])
+        list_worklist_tasks(tenant_id="t1", user_id="u1", query=query)
+
+        count_sql = mock_cur.execute.call_args_list[0][0][0]
+        count_params = mock_cur.execute.call_args_list[0][0][1]
+        self.assertIn("NULLIF(BTRIM(wt.client_name), '')", count_sql)
+        self.assertIn("NULLIF(BTRIM(p.client), '')", count_sql)
+        self.assertIn("LOWER(COALESCE", count_sql)
+        self.assertIn(["acme"], count_params)
+
+    @patch("app.services.worklist_service.get_connection")
+    def test_project_keyword_search_uses_project_title(self, mock_get_conn):
+        mock_conn, mock_cur = _make_conn_cur()
+        mock_get_conn.return_value = mock_conn
+        mock_cur.fetchone.return_value = {"total": 0}
+        mock_cur.fetchall.return_value = []
+
+        query = WorklistTaskListQuery(q="Project")
+        list_worklist_tasks(tenant_id="t1", user_id="u1", query=query)
+
+        count_sql = mock_cur.execute.call_args_list[0][0][0]
+        self.assertIn("BTRIM(p.title)", count_sql)
+        self.assertNotIn("wt.project_name", count_sql)
+
+    @patch("app.services.worklist_service.get_connection")
+    def test_plural_filters_use_any_predicates(self, mock_get_conn):
+        mock_conn, mock_cur = _make_conn_cur()
+        mock_get_conn.return_value = mock_conn
+        mock_cur.fetchone.return_value = {"total": 0}
+        mock_cur.fetchall.return_value = []
+
+        query = WorklistTaskListQuery(
+            project_ids=["Reinvent AI", "Project Atlas"],
+            clients=["Acme", "Globex"],
+            task_types=[WorklistTaskType.REVIEW, WorklistTaskType.APPROVE],
+        )
+        list_worklist_tasks(tenant_id="t1", user_id="u1", query=query)
+
+        count_sql = mock_cur.execute.call_args_list[0][0][0]
+        count_params = mock_cur.execute.call_args_list[0][0][1]
+
+        self.assertIn("LOWER(COALESCE(NULLIF(BTRIM(p.title), ''), '')) = ANY(%s)", count_sql)
+        self.assertIn(
+            "LOWER(COALESCE(NULLIF(BTRIM(wt.client_name), ''), NULLIF(BTRIM(p.client), ''), '')) = ANY(%s)",
+            count_sql,
+        )
+        self.assertIn("wt.task_type = ANY(%s)", count_sql)
+        self.assertIn(["reinvent ai", "project atlas"], count_params)
+        self.assertIn(["acme", "globex"], count_params)
+        self.assertIn(["Review", "Approve"], count_params)
+
+
+class TestCreateWorklistTasksBatchPersistence(unittest.TestCase):
+    """Verify one task is created per assignee with phase/chat details preserved."""
+
+    @patch("app.services.worklist_service.get_connection")
+    def test_creates_task_for_each_assignee(self, mock_get_conn):
+        project_id = uuid4()
+        journey_id = uuid4()
+        chat_id = uuid4()
+        mock_conn, mock_cur = _make_conn_cur()
+        mock_get_conn.return_value = mock_conn
+
+        now = datetime(2026, 3, 25, tzinfo=timezone.utc)
+        inserted_rows = [
+            {
+                "task_id": str(uuid4()),
+                "assignee_user_id": "user-1",
+                "project_id": str(project_id),
+                "journey_id": str(journey_id),
+                "step_id": "step-1",
+                "chat_id": chat_id,
+                "phase_id": "phase-1",
+                "phase_name": "Code Review Phase",
+                "project_name": "React Codebase Refactor",
+                "client_name": "Acme",
+                "step_name": "React Codebase Analysis",
+                "due_date": datetime(2026, 4, 15, 23, 59, 59, tzinfo=timezone.utc),
+                "message": None,
+                "task_type": "Approve",
+                "status": "pending",
+                "is_valid": True,
+                "assigned_at": now,
+                "completed_at": None,
+            },
+            {
+                "task_id": str(uuid4()),
+                "assignee_user_id": "user-2",
+                "project_id": str(project_id),
+                "journey_id": str(journey_id),
+                "step_id": "step-1",
+                "chat_id": chat_id,
+                "phase_id": "phase-1",
+                "phase_name": "Code Review Phase",
+                "project_name": "React Codebase Refactor",
+                "client_name": "Acme",
+                "step_name": "React Codebase Analysis",
+                "due_date": datetime(2026, 4, 16, 23, 59, 59, tzinfo=timezone.utc),
+                "message": "Needs follow-up",
+                "task_type": "Provide Input",
+                "status": "pending",
+                "is_valid": False,
+                "assigned_at": now,
+                "completed_at": None,
+            },
+        ]
+
+        mock_cur.fetchone.side_effect = [
+            {
+                "project_id": str(project_id),
+                "project_name": "React Codebase Refactor",
+                "client_name": "Acme",
+            },
+            {"journey_id": str(journey_id)},
+            {"user_id": "user-1"},
+            inserted_rows[0],
+            {"user_id": "user-2"},
+            inserted_rows[1],
+        ]
+
+        request = WorklistBatchCreateRequest(
+            project_id=project_id,
+            project_name="React Codebase Refactor",
+            journey_id=journey_id,
+            phase={"phase_id": "phase-1", "phase_name": "Code Review Phase"},
+            step_id="step-1",
+            chat_id=chat_id,
+            step_name="React Codebase Analysis",
+            assignees=[
+                {
+                    "user_id": "user-1",
+                    "task_type": "Approver",
+                    "status": "active",
+                    "due_date": "2026-04-15T23:59:59Z",
+                    "completed": False,
+                },
+                {
+                    "user_id": "user-2",
+                    "task_type": "Provide Input",
+                    "status": "inactive",
+                    "due_date": "2026-04-16T23:59:59Z",
+                    "completed": False,
+                },
+            ],
+        )
+
+        result = create_worklist_tasks(tenant_id="tenant-1", request=request)
+
+        insert_sql_calls = [
+            call for call in mock_cur.execute.call_args_list if "INSERT INTO worklist_task" in call[0][0]
+        ]
+        self.assertEqual(len(result), 2)
+        self.assertEqual(len(insert_sql_calls), 2)
+        self.assertEqual(result[0].phase.phase_name, "Code Review Phase")
+        self.assertEqual(result[0].task_type, WorklistTaskType.APPROVE)
+        self.assertEqual(str(result[0].chat_id), str(chat_id))
+        self.assertEqual(result[0].user_id, "user-1")
+        self.assertEqual(result[0].task_status.value, "pending")
+        self.assertFalse(result[0].completed)
+        self.assertEqual(result[1].task_type, WorklistTaskType.PROVIDE_INPUT)
+        self.assertEqual(result[1].task_status.value, "pending")
+        self.assertEqual(result[1].message, "Needs follow-up")
+        mock_conn.commit.assert_called_once()
+
+
+class TestGetWorklistAssignees(unittest.TestCase):
+    @patch("app.services.worklist_service.get_connection")
+    def test_returns_assignee_rows_for_phase_and_step(self, mock_get_conn):
+        mock_conn, mock_cur = _make_conn_cur()
+        mock_get_conn.return_value = mock_conn
+        mock_cur.fetchall.return_value = [
+            {
+                "task_id": str(uuid4()),
+                "user_id": "user-1",
+                "task_type": "Approve",
+                "task_status": "pending",
+                "is_valid": True,
+                "due_date": datetime(2026, 4, 15, 23, 59, 59, tzinfo=timezone.utc),
+                "message": None,
+                "completed_at": None,
+            },
+            {
+                "task_id": str(uuid4()),
+                "user_id": "user-2",
+                "task_type": "Provide Input",
+                "task_status": "completed",
+                "is_valid": False,
+                "due_date": datetime(2026, 4, 16, 23, 59, 59, tzinfo=timezone.utc),
+                "message": "Needs follow-up",
+                "completed_at": datetime(2026, 4, 16, 10, 0, tzinfo=timezone.utc),
+            },
+        ]
+
+        result = get_worklist_assignees(
+            tenant_id="tenant-1",
+            phase="phase-1",
+            step_id="step-1",
+        )
+
+        self.assertEqual(len(result), 2)
+        self.assertIsInstance(result[0], WorklistAssigneeResponse)
+        self.assertEqual(result[0].task_type, "Approver")
+        self.assertEqual(result[0].status, "active")
+        self.assertFalse(result[0].completed)
+        self.assertEqual(result[1].status, "inactive")
+        self.assertTrue(result[1].completed)
 
 
 class TestCompleteWorklistTask(unittest.TestCase):

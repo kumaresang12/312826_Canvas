@@ -179,6 +179,48 @@ class TestGetWorklistFilters(unittest.TestCase):
         self.assertIn(self.user_id, params_flat)
 
     @patch("app.services.worklist_service.get_connection")
+    def test_get_filters_uses_project_title_and_client_fallback_sql(self, mock_get_conn):
+        """Project filters should come from project title and client should use blank-safe fallback."""
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_get_conn.return_value = mock_conn
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+        mock_cursor.fetchall.side_effect = [[], [], []]
+        mock_cursor.fetchone.return_value = {"total": 0}
+
+        get_worklist_filters(self.tenant_id, self.user_id)
+
+        execute_calls = mock_cursor.execute.call_args_list
+        project_sql = execute_calls[0][0][0]
+        client_sql = execute_calls[1][0][0]
+
+        self.assertIn("BTRIM(p.title)", project_sql)
+        self.assertNotIn("wt.project_name", project_sql)
+        self.assertIn("NULLIF(BTRIM(wt.client_name), '')", client_sql)
+        self.assertIn("NULLIF(BTRIM(p.client), '')", client_sql)
+
+    @patch("app.services.worklist_service.get_connection")
+    def test_get_filters_uses_distinct_task_type_subquery(self, mock_get_conn):
+        """Task type filter SQL should use a DISTINCT subquery so PostgreSQL accepts the ORDER BY."""
+        mock_conn = MagicMock()
+        mock_cursor = MagicMock()
+        mock_get_conn.return_value = mock_conn
+        mock_conn.cursor.return_value.__enter__.return_value = mock_cursor
+
+        mock_cursor.fetchall.side_effect = [[], [], []]
+        mock_cursor.fetchone.return_value = {"total": 0}
+
+        get_worklist_filters(self.tenant_id, self.user_id)
+
+        execute_calls = mock_cursor.execute.call_args_list
+        task_type_sql = execute_calls[2][0][0]
+
+        self.assertIn("FROM (", task_type_sql)
+        self.assertIn("SELECT DISTINCT wt.task_type AS task_type", task_type_sql)
+        self.assertIn("ORDER BY CASE distinct_task_types.task_type", task_type_sql)
+
+    @patch("app.services.worklist_service.get_connection")
     def test_get_filters_response_serializable(self, mock_get_conn):
         """Test that the response can be serialized to JSON."""
         mock_conn = MagicMock()

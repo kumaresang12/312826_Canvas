@@ -89,6 +89,13 @@ export default {
           },
         ],
         'body-md-large': 'var(--font-size-body-md-large)',
+        'dashboard-display': [
+          'var(--font-size-dashboard-display)',
+          {
+            lineHeight: 'var(--font-line-height-dashboard-display)',
+            letterSpacing: 'var(--font-letter-spacing-dashboard-display)',
+          },
+        ],
         'caption-sm': 'var(--font-size-caption-sm)',
         'sidebar-section': 'var(--font-size-sidebar-section)',
         'sidebar-item': 'var(--font-size-sidebar-item)',
@@ -316,6 +323,7 @@ export default {
       maxHeight: {
         'notification-panel': 'var(--size-notification-panel-max-height)',
         'notification-list': 'var(--size-notification-list-max-height)',
+        'dashboard-project-list': 'var(--size-dashboard-project-list-max-height)',
       },
       gap: {
         'login-section': 'var(--login-section-gap)',
@@ -369,6 +377,10 @@ export default {
 
       minWidth: {
         'notification-badge': 'var(--size-notification-badge-min-width)',
+      },
+
+      minHeight: {
+        'dashboard-side-widget': 'var(--size-dashboard-side-widget-min-height)',
       },
 
       height: {

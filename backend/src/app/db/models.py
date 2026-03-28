@@ -249,10 +249,17 @@ class WorklistTask(SQLModel, table=True):
         sa_column=Column(ForeignKey("journey.journey_id", ondelete="SET NULL"), nullable=True),
     )
     step_id: Optional[str] = Field(default=None, max_length=255)
+    chat_id: Optional[uuid.UUID] = Field(
+        default=None,
+        sa_column=Column(ForeignKey("chat_session.chat_id", ondelete="SET NULL"), nullable=True),
+    )
+    phase_id: Optional[str] = Field(default=None, max_length=255)
+    phase_name: Optional[str] = Field(default=None, max_length=255)
 
     project_name: Optional[str] = Field(default=None, max_length=255)
     client_name: Optional[str] = Field(default=None, max_length=255)
     step_name: Optional[str] = Field(default=None, max_length=255)
+    message: Optional[str] = Field(default=None, max_length=2000)
 
     task_type: str = Field(max_length=32, nullable=False)
     status: str = Field(default="pending", max_length=32, nullable=False)
