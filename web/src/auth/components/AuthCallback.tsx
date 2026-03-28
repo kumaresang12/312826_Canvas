@@ -1,11 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
-import { ROUTE_PATHS } from '../../router/routes';
-import { getRouteUrl } from '../../utils/assets';
-import { getAccessToken, isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
-import { exchangeCodeForTokens } from '../services/KeycloakAPI';
-import { clearPKCEParams, retrievePKCEParams, validateState } from '../utils/pkce';
+import { ROUTE_PATHS } from "../../router/routes";
+import { getRouteUrl } from "../../utils/assets";
+import { isUserAuthenticated, setTokens, STORAGE_KEYS } from "../authUtils";
+import { exchangeCodeForTokens } from "../services/KeycloakAPI";
+import {
+  clearPKCEParams,
+  retrievePKCEParams,
+  validateState,
+} from "../utils/pkce";
 
 export const AuthCallback: React.FC = () => {
   const navigate = useNavigate();
@@ -28,22 +32,24 @@ export const AuthCallback: React.FC = () => {
 
     // Prevent double execution (React StrictMode causes double render in dev)
     if (isProcessingRef.current) {
-      console.info('[AuthCallback] Already processing, skipping duplicate call');
+      console.info(
+        "[AuthCallback] Already processing, skipping duplicate call",
+      );
       return;
     }
 
     isProcessingRef.current = true;
-    console.info('[AuthCallback] Starting callback handling...');
+    console.info("[AuthCallback] Starting callback handling...");
 
     try {
       // Parse URL parameters
       const params = new URLSearchParams(window.location.search);
-      const code = params.get('code');
-      const state = params.get('state');
-      const errorParam = params.get('error');
-      const errorDescription = params.get('error_description');
+      const code = params.get("code");
+      const state = params.get("state");
+      const errorParam = params.get("error");
+      const errorDescription = params.get("error_description");
 
-      console.info('[AuthCallback] URL params:', {
+      console.info("[AuthCallback] URL params:", {
         hasCode: !!code,
         hasState: !!state,
         error: errorParam,
@@ -52,26 +58,28 @@ export const AuthCallback: React.FC = () => {
 
       // Check for error from Keycloak (e.g. invalid redirect_uri, access_denied)
       if (errorParam) {
-        const msg = errorDescription ? `${errorParam}: ${errorDescription}` : errorParam;
+        const msg = errorDescription
+          ? `${errorParam}: ${errorDescription}`
+          : errorParam;
         throw new Error(msg);
       }
 
       // Validate required parameters
       if (!code || !state) {
-        throw new Error('Missing authorization code or state');
+        throw new Error("Missing authorization code or state");
       }
 
       // Check if PKCE is enabled
-      const usePKCE = import.meta.env.VITE_USE_PKCE !== 'false';
+      const usePKCE = import.meta.env.VITE_USE_PKCE !== "false";
       let codeVerifier: string | undefined;
 
       if (usePKCE) {
         // Retrieve stored PKCE parameters first (before validation to preserve state)
         const pkceParams = retrievePKCEParams();
         if (!pkceParams) {
-          throw new Error('PKCE parameters not found in session');
+          throw new Error("PKCE parameters not found in session");
         }
-        console.info('[AuthCallback] PKCE parameters retrieved:', {
+        console.info("[AuthCallback] PKCE parameters retrieved:", {
           hasVerifier: !!pkceParams.codeVerifier,
           storedState: pkceParams.state,
           receivedState: state,
@@ -79,28 +87,30 @@ export const AuthCallback: React.FC = () => {
 
         // Validate state (CSRF protection)
         const isValidState = validateState(state);
-        console.info('[AuthCallback] State validation result:', isValidState);
+        console.info("[AuthCallback] State validation result:", isValidState);
 
         if (!isValidState) {
-          throw new Error('Invalid state parameter - possible CSRF attack');
+          throw new Error("Invalid state parameter - possible CSRF attack");
         }
-        console.info('[AuthCallback] State validated successfully');
+        console.info("[AuthCallback] State validated successfully");
 
         codeVerifier = pkceParams.codeVerifier;
       } else {
-        console.info('[AuthCallback] PKCE disabled - skipping PKCE validation');
+        console.info("[AuthCallback] PKCE disabled - skipping PKCE validation");
         // Note: In non-PKCE mode, you may want to add alternative state validation
         // For now, we'll still validate state if it exists in sessionStorage
         const isValidState = validateState(state);
         if (!isValidState) {
-          console.warn('[AuthCallback] State validation failed, but continuing without PKCE');
+          console.warn(
+            "[AuthCallback] State validation failed, but continuing without PKCE",
+          );
         }
       }
 
       // Exchange code for tokens
-      console.info('[AuthCallback] Exchanging code for tokens...');
+      console.info("[AuthCallback] Exchanging code for tokens...");
       const tokenResponse = await exchangeCodeForTokens(code, codeVerifier);
-      console.info('[AuthCallback] Token exchange successful');
+      console.info("[AuthCallback] Token exchange successful");
 
       // Store tokens
       setTokens({
@@ -109,57 +119,29 @@ export const AuthCallback: React.FC = () => {
         idToken: tokenResponse.id_token,
         expiresIn: tokenResponse.expires_in,
       });
-      console.info('[AuthCallback] Tokens stored successfully');
+      console.info("[AuthCallback] Tokens stored successfully");
 
       // Clear PKCE params
       clearPKCEParams();
 
-      // Fire-and-forget: POST to /user endpoint to create user in DB
-      // This only runs once after SSO completes (not on page refresh or token refresh)
-      (async () => {
-        try {
-          const accessToken = getAccessToken();
-          if (!accessToken) {
-            console.warn('[AuthCallback] No access token available for user creation');
-            return;
-          }
-
-          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
-          const response = await fetch(`${apiBaseUrl}/v1/users`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          });
-
-          if (!response.ok) {
-            console.error(
-              '[AuthCallback] User creation request failed:',
-              response.status,
-              response.statusText
-            );
-            return;
-          }
-
-          console.info('[AuthCallback] User created in DB successfully');
-        } catch (error) {
-          console.error('[AuthCallback] User creation error:', error);
-        }
-      })();
+      // User creation is now handled in AuthProvider when auth state becomes authenticated.
 
       // Get redirect path (default to home if not set or was /login)
       const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
       const redirectPath =
-        savedPath && savedPath !== ROUTE_PATHS.LOGIN ? savedPath : ROUTE_PATHS.HOME;
+        savedPath && savedPath !== ROUTE_PATHS.LOGIN
+          ? savedPath
+          : ROUTE_PATHS.HOME;
       localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
 
-      console.info('[AuthCallback] Redirecting to:', redirectPath);
+      console.info("[AuthCallback] Redirecting to:", redirectPath);
 
       // Force a page reload to ensure AuthProvider re-initializes with new tokens
       window.location.replace(getRouteUrl(redirectPath));
     } catch (error) {
-      console.error('[AuthCallback] Error:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Authentication failed';
+      console.error("[AuthCallback] Error:", error);
+      const errorMessage =
+        error instanceof Error ? error.message : "Authentication failed";
       setError(errorMessage);
       isProcessingRef.current = false;
 
@@ -194,7 +176,9 @@ export const AuthCallback: React.FC = () => {
               />
             </svg>
           </div>
-          <h2 className="mb-2 text-xl font-semibold text-gray-900">Authentication Failed</h2>
+          <h2 className="mb-2 text-xl font-semibold text-gray-900">
+            Authentication Failed
+          </h2>
           <p className="mb-4 text-gray-600">{error}</p>
           <p className="text-sm text-gray-500">Redirecting to login page...</p>
         </div>

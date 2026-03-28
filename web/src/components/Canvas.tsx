@@ -1018,26 +1018,22 @@ const Canvas: React.FC<CanvasProps> = ({
 
     setDocTabs((prev) => {
       const filtered = prev.filter((tab) => tab.id !== tabId);
-      const nextTabs =
-        filtered.length === 0
-          ? [
-              {
-                id: 'default',
-                title: defaultTitle,
-                chatSessionId: activeChatSessionId,
-              },
-            ]
-          : filtered;
+      
+      // If closing the last tab, navigate to home
+      if (filtered.length === 0) {
+        navigate('/');
+        return prev; // Return unchanged to avoid state update after navigation
+      }
 
       if (activeDocTabId === tabId) {
-        const nextTab = nextTabs[0];
+        const nextTab = filtered[0];
         setActiveDocTabId(nextTab.id);
         if (nextTab.chatSessionId) {
           onSelectChatTab?.(nextTab.chatSessionId);
         }
       }
 
-      return nextTabs;
+      return filtered;
     });
   };
 
@@ -1237,7 +1233,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       <span className="app-canvas__doc-tab-hover-tooltip" aria-hidden>
                         {tabDisplayTitle}
                       </span>
-                      {docTabs.length > 1 && tab.id !== 'default' && (
+                      {/* {docTabs.length > 1 && tab.id !== 'default' && ( */}
                         <button
                           type="button"
                           className="app-canvas__doc-tab-close"
@@ -1247,7 +1243,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         >
                           <MdClose aria-hidden />
                         </button>
-                      )}
+                      {/* )} */}
                     </div>
                   );
                 })}

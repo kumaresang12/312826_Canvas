@@ -8,19 +8,22 @@ from app.api.exceptions import DatabaseError, NotFoundError
 from app.core.security import extract_tenant_and_user
 from app.models.worklist import (
     SortOrder,
+    WorklistAssigneeResponse,
+    WorklistBatchCreateRequest,
     WorklistFiltersResponse,
     WorklistSortField,
-    WorklistTaskCreateRequest,
     WorklistTaskListQuery,
     WorklistTaskListResponse,
     WorklistTaskResponse,
     WorklistTaskStatus,
     WorklistTaskStatusResponse,
     WorklistTaskType,
+    parse_worklist_task_type,
 )
 from app.services.worklist_service import (
     complete_worklist_task,
-    create_worklist_task,
+    create_worklist_tasks,
+    get_worklist_assignees,
     get_worklist_filters,
     list_worklist_tasks,
     reopen_worklist_task,
@@ -35,9 +38,9 @@ router = APIRouter()
 @router.get("/tasks", response_model=WorklistTaskListResponse)
 async def get_worklist_tasks(
     q: str | None = Query(default=None, max_length=255),
-    project_id: UUID | None = Query(default=None),
-    client: str | None = Query(default=None, max_length=255),
-    task_type: WorklistTaskType | None = Query(default=None),
+    project_ids: list[str] | None = Query(default=None, alias="project_titles"),
+    clients: list[str] | None = Query(default=None),
+    task_types: list[str] | None = Query(default=None),
     status_filter: WorklistTaskStatus | None = Query(default=None, alias="status"),
     sort_by: WorklistSortField = Query(default=WorklistSortField.ASSIGNED_AT),
     sort_order: SortOrder = Query(default=SortOrder.DESC),
@@ -48,12 +51,29 @@ async def get_worklist_tasks(
     """Return valid worklist tasks for the authenticated user."""
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
+        normalized_task_types: list[WorklistTaskType] = []
+        if task_types:
+            for raw_task_type in task_types:
+                for token in raw_task_type.split(","):
+                    trimmed = token.strip()
+                    if not trimmed:
+                        continue
+                    try:
+                        normalized_task_types.append(parse_worklist_task_type(trimmed))
+                    except ValueError as e:
+                        raise HTTPException(
+                            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail=(
+                                "Invalid task_types value. "
+                                "Allowed values: Review, Approve, Provide Input"
+                            ),
+                        ) from e
 
         query = WorklistTaskListQuery(
             q=q,
-            project_id=project_id,
-            client=client,
-            task_type=task_type,
+            project_ids=project_ids or [],
+            clients=clients or [],
+            task_types=normalized_task_types,
             status=status_filter,
             sort_by=sort_by,
             sort_order=sort_order,
@@ -77,13 +97,76 @@ async def get_worklist_tasks(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to load tasks. Please try again.",
         ) from e
-    except Exception as e:
+
+
+@router.post("/tasks", response_model=list[WorklistTaskResponse], status_code=status.HTTP_201_CREATED)
+async def create_worklists_handler(
+    request: WorklistBatchCreateRequest,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Create one worklist entry per assignee and return the created tasks."""
+    try:
+        tenant_id, _ = extract_tenant_and_user(credentials)
+        return create_worklist_tasks(tenant_id=tenant_id, request=request)
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=e.message
+        ) from e
+    except HTTPException:
+        raise
+    except DatabaseError as e:
         logger.error(
-            "Unexpected error while listing worklist tasks: %s", e, exc_info=True
+            "Database error while creating worklists: %s", e.details, exc_info=True
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to load tasks. Please try again.",
+            detail="Unable to create worklists. Please try again.",
+        ) from e
+    except Exception as e:
+        logger.error(
+            "Unexpected error while creating worklists: %s", e, exc_info=True
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to create worklists. Please try again.",
+        ) from e
+
+
+@router.get("/assignee", response_model=list[WorklistAssigneeResponse])
+async def get_worklist_assignees_handler(
+    phase: str = Query(..., min_length=1, max_length=255),
+    step_id: str = Query(..., min_length=1, max_length=255),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return assignee rows for a specific phase and step_id."""
+    try:
+        tenant_id, _ = extract_tenant_and_user(credentials)
+        return get_worklist_assignees(
+            tenant_id=tenant_id,
+            phase=phase.strip(),
+            step_id=step_id.strip(),
+        )
+    except HTTPException:
+        raise
+    except DatabaseError as e:
+        logger.error(
+            "Database error while fetching worklist assignees: %s",
+            e.details,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to load worklist assignees. Please try again.",
+        ) from e
+    except Exception as e:
+        logger.error(
+            "Unexpected error while fetching worklist assignees: %s",
+            e,
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to load worklist assignees. Please try again.",
         ) from e
 
 
@@ -121,40 +204,6 @@ async def get_worklist_filters_endpoint(
             detail="Unable to load filters. Please try again.",
         ) from e
 
-
-@router.post(
-    "/tasks", response_model=WorklistTaskResponse, status_code=status.HTTP_201_CREATED
-)
-async def create_worklist_task_handler(
-    request: WorklistTaskCreateRequest,
-    credentials: HTTPAuthorizationCredentials | None = Depends(security),
-):
-    """Create a new worklist task for an assignee within the authenticated tenant."""
-    try:
-        tenant_id, _ = extract_tenant_and_user(credentials)
-        return create_worklist_task(tenant_id=tenant_id, request=request)
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=e.message
-        ) from e
-    except HTTPException:
-        raise
-    except DatabaseError as e:
-        logger.error(
-            "Database error while creating worklist task: %s", e.details, exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to create worklist task. Please try again.",
-        ) from e
-    except Exception as e:
-        logger.error(
-            "Unexpected error while creating worklist task: %s", e, exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to create worklist task. Please try again.",
-        ) from e
 
 
 @router.patch("/tasks/{task_id}/complete", response_model=WorklistTaskStatusResponse)
