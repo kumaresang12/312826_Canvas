@@ -74,6 +74,7 @@ type AgentCardPayload = {
   model?: {
     name?: string;
   };
+  pricing?: Record<string, unknown>;
   skills?: AgentSkillPayload[];
 };
 
@@ -89,6 +90,10 @@ type AgentMatchPayload = {
   supportedOutputModes?: string[];
   skills?: AgentSkillPayload[];
   agentCard?: AgentCardPayload;
+  marketplaceUseCases?: { title?: string; description?: string }[];
+  marketplaceDescription?: string;
+  marketplaceIntegration?: string[];
+  marketplaceCapabilities?: string[];
 };
 
 type SecondaryAgentMatchPayload = {
@@ -184,6 +189,24 @@ const getObject = (value: unknown): Record<string, unknown> | undefined =>
     ? (value as Record<string, unknown>)
     : undefined;
 
+const getPricingDisplay = (value: unknown): string | undefined => {
+  const record = getObject(value);
+  if (!record) return undefined;
+
+  const ratePerRequest =
+    typeof record.ratePerRequest === "number"
+      ? record.ratePerRequest
+      : getString(record.ratePerRequest)
+        ? Number(record.ratePerRequest as unknown as number)
+        : undefined;
+
+  if (typeof ratePerRequest === "number" && Number.isFinite(ratePerRequest)) {
+    return `${record.currency ?? "USD"} ${ratePerRequest}`;
+  }
+
+  return undefined;
+};
+
 const toSkillPayloadList = (value: unknown): AgentSkillPayload[] => {
   if (!Array.isArray(value)) {
     return [];
@@ -215,6 +238,7 @@ const toAgentMatchPayload = (value: unknown): AgentMatchPayload | null => {
 
   const agentCardRecord = getObject(record.agentCard);
   const modelRecord = getObject(agentCardRecord?.model);
+  const marketplaceRecord = getObject(record.marketplaceInfo);
 
   return {
     agentId: getString(record.agentId),
@@ -247,6 +271,7 @@ const toAgentMatchPayload = (value: unknown): AgentMatchPayload | null => {
             agentCardRecord.defaultOutputModes,
           ),
           skills: toSkillPayloadList(agentCardRecord.skills),
+          pricing: getObject(agentCardRecord.pricing) ?? undefined,
           model: modelRecord
             ? {
                 name: getString(modelRecord.name),
@@ -254,6 +279,23 @@ const toAgentMatchPayload = (value: unknown): AgentMatchPayload | null => {
             : undefined,
         }
       : undefined,
+    marketplaceUseCases: Array.isArray(marketplaceRecord?.usecases)
+      ? (marketplaceRecord!.usecases as unknown[])
+          .map((uc) => {
+            const r = getObject(uc);
+            if (!r) return undefined;
+            return {
+              title: getString(r.title),
+              description: getString(r.description),
+            } as { title?: string; description?: string } | undefined;
+          })
+          .filter((entry): entry is { title?: string; description?: string } =>
+            Boolean(entry),
+          )
+      : undefined,
+    marketplaceDescription: getString(marketplaceRecord?.description),
+    marketplaceIntegration: getStringArray(marketplaceRecord?.integration),
+    marketplaceCapabilities: getStringArray(marketplaceRecord?.capabilities),
   };
 };
 
@@ -332,10 +374,9 @@ const toReadableCapabilityLabel = (value: string): string =>
   value
     .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
     .replace(/[_-]+/g, " ")
-    .split(" ")
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
+    .trim()
+    .toLowerCase()
+    .replace(/^./, (c) => c.toUpperCase());
 
 const buildAgentViewModelFromMatchPayload = (
   payload: AgentMatchPayload,
@@ -357,8 +398,15 @@ const buildAgentViewModelFromMatchPayload = (
       (entry): entry is string =>
         typeof entry === "string" && entry.trim().length > 0,
     );
+  const marketplaceCapabilities = (payload.marketplaceCapabilities ?? []).map(
+    (c) => toReadableCapabilityLabel(c),
+  );
   const capabilities =
-    capabilityFlags.length > 0 ? capabilityFlags : skillCapabilities;
+    marketplaceCapabilities.length > 0
+      ? marketplaceCapabilities
+      : capabilityFlags.length > 0
+        ? capabilityFlags
+        : skillCapabilities;
   const useCases = skills
     .map((skill) => skill.description)
     .filter(
@@ -366,41 +414,56 @@ const buildAgentViewModelFromMatchPayload = (
         typeof entry === "string" && entry.trim().length > 0,
     );
   const badge = payload.agentType ?? "Strategy";
+  // Prefer marketplace usecases/description/integration when available
+  const marketplaceUseCases =
+    payload.marketplaceUseCases
+      ?.map((uc) => uc.description ?? uc.title ?? "")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0) ?? [];
+  const marketplaceDescription = payload.marketplaceDescription;
+  const marketplaceIntegration =
+    payload.marketplaceIntegration ?? card?.region ?? [];
 
   return {
     name: payload.agentName || card?.name || "Agent",
     description:
       payload.description ||
       card?.description ||
+      marketplaceDescription ||
       "Market Intelligence Agent provides comprehensive market analysis and insights to help you make informed decisions.",
     badge,
     ratingDisplay: toRatingDisplay(score),
     about:
       card?.description ||
       payload.description ||
+      marketplaceDescription ||
       "The Market Intelligence Agent continuously analyzes market data to uncover trends, competitor movements, and customer signals. It helps teams make data-backed strategic decisions faster by turning raw market information into clear, actionable insights.",
     capabilities:
       capabilities.length > 0
         ? capabilities
         : ["Market Analysis", "Trend Detection"],
-    price: "$29",
+    price: getPricingDisplay(card?.pricing) ?? "$29",
     useCases:
-      useCases.length > 0
-        ? useCases
-        : [
-            "Strategic market entry analysis",
-            "Competitor monitoring",
-            "Industry trend identification",
-          ],
+      marketplaceUseCases.length > 0
+        ? marketplaceUseCases
+        : useCases.length > 0
+          ? useCases
+          : [
+              "Strategic market entry analysis",
+              "Competitor monitoring",
+              "Industry trend identification",
+            ],
     performanceStats: [
       { label: "Accuracy", value: "94%" },
       { label: "Speed", value: "2s" },
       { label: "Reliability", value: "99.5%" },
     ],
     integrations:
-      card?.region && card.region.length > 0
-        ? card.region
-        : ["Bloomberg", "Reuters", "LinkedIn"],
+      marketplaceIntegration && marketplaceIntegration.length > 0
+        ? marketplaceIntegration
+        : card?.region && card.region.length > 0
+          ? card.region
+          : ["Bloomberg", "Reuters", "LinkedIn"],
     configureInputs: [
       {
         title: "Industry",
@@ -458,7 +521,12 @@ const buildAgentViewModel = (
     agentMeta.configureOutputs ?? agentMeta.outputs,
   );
   const price =
-    getString(agentMeta.price) ?? getString(agentMeta.cost) ?? "$29";
+    getPricingDisplay(
+      agentMeta.pricing ?? getObject(agentMeta.agentCard)?.pricing,
+    ) ??
+    getString(agentMeta.price) ??
+    getString(agentMeta.cost) ??
+    "$29";
 
   return {
     name,
@@ -637,7 +705,7 @@ const AgentCard: FC<{
                   </Typography>
                 </div>
                 <div
-                  className="inline-flex h-8 items-center rounded border border-border-default bg-bg-white px-3 select-none"
+                  className="inline-flex h-8 items-center gap-1 rounded border border-border-default bg-bg-white px-3 select-none"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="justify-start text-text-primary text-helper font-medium font-sans leading-6">
@@ -648,7 +716,7 @@ const AgentCard: FC<{
                     as="span"
                     className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
                   >
-                    Per Month
+                    Per Request
                   </Typography>
                 </div>
                 <div className="flex items-center gap-spacing-sm flex-shrink-0">
@@ -679,7 +747,7 @@ const AgentCard: FC<{
                           e.stopPropagation();
                           onMap();
                         }}
-                        className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-4 text-white text-helper font-medium transition hover:opacity-90"
+                        className="inline-flex h-8 items-center justify-center rounded-md px-4 border border-border-focus bg-bg-default text-text-primary text-helper font-medium transition hover:opacity-90"
                       >
                         <img
                           src={linkIcon}
@@ -893,7 +961,7 @@ const AgentSummaryCard: FC<{
             as="span"
             className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
           >
-            Per Month
+            Per Request
           </Typography>
         </div>
         {onMapAgent && (

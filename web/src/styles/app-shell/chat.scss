@@ -38,8 +38,8 @@
 }
 
 .app-chat__header {
-  /* Reference chat rail: h-11, px-4, border-b, panel background (not a separate muted band) */
-  min-height: 2.75rem;
+  /* Reference chat rail:min-height 48px (~Tailwind h-12), px-4, border-b, panel background (not a separate muted band) */
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
