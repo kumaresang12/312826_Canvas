@@ -126,9 +126,13 @@ def upgrade() -> None:
     # Remove the DEFAULT '' placeholder on assignee_user_id (was only needed to
     # allow NOT NULL on an existing table with rows; real rows must supply a value)
     op.execute(
-        sa.text(
-            "ALTER TABLE worklist_task ALTER COLUMN assignee_user_id DROP DEFAULT"
-        )
+        sa.text("""
+            DO $$ BEGIN
+                IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'worklist_task') THEN
+                    ALTER TABLE worklist_task ALTER COLUMN assignee_user_id DROP DEFAULT;
+                END IF;
+            END$$;
+        """)
     )
 
     # Add missing indexes if they don't exist yet

@@ -33,8 +33,10 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
 
 
 def _column_exists(table: str, column: str) -> str:
-    """Returns a PL/pgSQL IF condition that checks column existence."""
+    """Returns a PL/pgSQL IF condition that checks table and column existence."""
     return (
+        f"EXISTS (SELECT 1 FROM information_schema.tables "
+        f"WHERE table_name = '{table}') AND "
         f"EXISTS (SELECT 1 FROM information_schema.columns "
         f"WHERE table_name = '{table}' AND column_name = '{column}')"
     )

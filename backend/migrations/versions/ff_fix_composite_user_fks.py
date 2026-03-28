@@ -34,11 +34,17 @@ def upgrade() -> None:
     """))
 
     op.execute(sa.text("""
-        UPDATE project_team_member ptm
-        SET tenant_id = p.tenant_id
-        FROM project p
-        WHERE p.project_id = ptm.project_id
-          AND ptm.tenant_id IS NULL;
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project_team_member')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project')
+            THEN
+                UPDATE project_team_member ptm
+                SET tenant_id = p.tenant_id
+                FROM project p
+                WHERE p.project_id = ptm.project_id
+                  AND ptm.tenant_id IS NULL;
+            END IF;
+        END$$;
     """))
 
     # Add tenant_id to journey_version and backfill from journey
@@ -57,11 +63,17 @@ def upgrade() -> None:
     """))
 
     op.execute(sa.text("""
-        UPDATE journey_version jv
-        SET tenant_id = j.tenant_id
-        FROM journey j
-        WHERE j.journey_id = jv.journey_id
-          AND jv.tenant_id IS NULL;
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey_version')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey')
+            THEN
+                UPDATE journey_version jv
+                SET tenant_id = j.tenant_id
+                FROM journey j
+                WHERE j.journey_id = jv.journey_id
+                  AND jv.tenant_id IS NULL;
+            END IF;
+        END$$;
     """))
 
     # Create composite foreign keys referencing user(tenant_id, user_id)

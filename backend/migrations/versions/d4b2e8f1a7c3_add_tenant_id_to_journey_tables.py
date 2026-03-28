@@ -60,23 +60,36 @@ def upgrade() -> None:
     # Backfill tenant_id on journey from linked chat_session
     op.execute(
         sa.text("""
-        UPDATE journey j
-        SET tenant_id = cs.tenant_id
-        FROM journey_chat_session jcs
-        JOIN chat_session cs ON cs.chat_id = jcs.chat_id
-        WHERE jcs.journey_id = j.journey_id
-          AND j.tenant_id IS NULL;
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey_chat_session')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'chat_session')
+            THEN
+                UPDATE journey j
+                SET tenant_id = cs.tenant_id
+                FROM journey_chat_session jcs
+                JOIN chat_session cs ON cs.chat_id = jcs.chat_id
+                WHERE jcs.journey_id = j.journey_id
+                  AND j.tenant_id IS NULL;
+            END IF;
+        END$$;
     """)
     )
 
     # Backfill tenant_id on journey_chat_session from linked chat_session
     op.execute(
         sa.text("""
-        UPDATE journey_chat_session jcs
-        SET tenant_id = cs.tenant_id
-        FROM chat_session cs
-        WHERE cs.chat_id = jcs.chat_id
-          AND jcs.tenant_id IS NULL;
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey_chat_session')
+               AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'chat_session')
+            THEN
+                UPDATE journey_chat_session jcs
+                SET tenant_id = cs.tenant_id
+                FROM chat_session cs
+                WHERE cs.chat_id = jcs.chat_id
+                  AND jcs.tenant_id IS NULL;
+            END IF;
+        END$$;
     """)
     )
 

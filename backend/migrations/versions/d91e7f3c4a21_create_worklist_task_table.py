@@ -42,12 +42,55 @@ def upgrade() -> None:
             updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
             PRIMARY KEY (task_id),
             CONSTRAINT ck_worklist_task_type CHECK (task_type IN ('Review', 'Approve', 'Provide Input')),
-            CONSTRAINT ck_worklist_status CHECK (status IN ('pending', 'in_progress', 'completed')),
-            FOREIGN KEY (tenant_id, assignee_user_id) REFERENCES "user" (tenant_id, user_id),
-            FOREIGN KEY (journey_id) REFERENCES journey (journey_id) ON DELETE SET NULL,
-            FOREIGN KEY (project_id) REFERENCES project (project_id) ON DELETE SET NULL,
-            FOREIGN KEY (tenant_id) REFERENCES tenant (tenant_id)
+            CONSTRAINT ck_worklist_status CHECK (status IN ('pending', 'in_progress', 'completed'))
         )
+    """))
+
+    # Add FK constraints conditionally — referenced tables may not exist yet
+    # (init_db / create_all may not have run)
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_worklist_task_user')
+            THEN
+                ALTER TABLE worklist_task
+                    ADD CONSTRAINT fk_worklist_task_user
+                    FOREIGN KEY (tenant_id, assignee_user_id) REFERENCES "user" (tenant_id, user_id);
+            END IF;
+        END$$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_worklist_task_journey')
+            THEN
+                ALTER TABLE worklist_task
+                    ADD CONSTRAINT fk_worklist_task_journey
+                    FOREIGN KEY (journey_id) REFERENCES journey (journey_id) ON DELETE SET NULL;
+            END IF;
+        END$$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_worklist_task_project')
+            THEN
+                ALTER TABLE worklist_task
+                    ADD CONSTRAINT fk_worklist_task_project
+                    FOREIGN KEY (project_id) REFERENCES project (project_id) ON DELETE SET NULL;
+            END IF;
+        END$$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'tenant')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_worklist_task_tenant')
+            THEN
+                ALTER TABLE worklist_task
+                    ADD CONSTRAINT fk_worklist_task_tenant
+                    FOREIGN KEY (tenant_id) REFERENCES tenant (tenant_id);
+            END IF;
+        END$$;
     """))
 
     op.execute(sa.text(

@@ -109,8 +109,10 @@ def upgrade() -> None:
 
     op.execute(sa.text("""
         DO $$ BEGIN
-            ALTER TABLE project ALTER COLUMN status SET NOT NULL;
-            ALTER TABLE project ALTER COLUMN status SET DEFAULT 'Draft';
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project') THEN
+                ALTER TABLE project ALTER COLUMN status SET NOT NULL;
+                ALTER TABLE project ALTER COLUMN status SET DEFAULT 'Draft';
+            END IF;
         EXCEPTION WHEN others THEN NULL;
         END$$;
     """))
@@ -118,8 +120,12 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(sa.text("""
-        ALTER TABLE project ALTER COLUMN status DROP NOT NULL;
-        ALTER TABLE project ALTER COLUMN status DROP DEFAULT;
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project') THEN
+                ALTER TABLE project ALTER COLUMN status DROP NOT NULL;
+                ALTER TABLE project ALTER COLUMN status DROP DEFAULT;
+            END IF;
+        END$$;
     """))
     op.execute(sa.text(
         "ALTER TABLE project DROP CONSTRAINT IF EXISTS fk_project_chat_session_id"
