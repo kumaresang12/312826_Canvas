@@ -60,7 +60,7 @@ spec:
             - |
               echo "Waiting for DB to be ready..."
               echo "Running pre-migration Python script..."
-              python backend\src\app\db\init_db.py
+              python backend/src/app/db/init_db.py
               echo "Running Alembic migrations..."
               alembic upgrade head
               echo "Init container done!"

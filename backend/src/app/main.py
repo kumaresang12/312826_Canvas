@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -74,7 +75,7 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         openapi_url="/openapi.json",
         redoc_url="/redoc",
-        root_path="/riai/canvas-backend",
+        root_path= os.getenv("ROOT_PATH", "/riai/canvas-backend"),
     )
 
     auth_api_keys = _parse_valid_api_keys(settings.valid_api_keys)
