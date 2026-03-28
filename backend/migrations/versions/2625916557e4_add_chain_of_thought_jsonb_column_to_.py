@@ -46,8 +46,12 @@ def _drop_column_if_exists(table: str, column: str) -> None:
 
 
 def upgrade() -> None:
-    pass
+    _add_column_if_not_exists(
+        "conversation_history",
+        "chain_of_thought",
+        "JSONB DEFAULT '[]'::jsonb"
+    )
 
 
 def downgrade() -> None:
-    pass
+    _drop_column_if_exists("conversation_history", "chain_of_thought")

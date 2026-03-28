@@ -22,7 +22,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
-from app.core.security import extract_tenant_and_user, require_any_role
+from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
 from app.models.project import (
     ProjectAgentSelectionPolicyDropdownResponse,
     ProjectClientDropdownResponse,
@@ -61,6 +61,7 @@ from app.services.project_service_new import (
     get_project_entity,
     update_project as update_project_new,
 )
+from app.services.audit_service import emit_audit_event
 from app.utils.file_validation import (
     read_upload_file_bytes,
     resolve_content_type_for_validation,
@@ -337,7 +338,7 @@ async def create(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         normalized_chat_session_id: UUID | None = None
         if chat_session_id is not None and chat_session_id.strip():
@@ -385,6 +386,39 @@ async def create(
             user_id=str(user_id),
             request=payload,
             uploaded_attachments=uploaded_attachments,
+        )
+        
+        _serialize = lambda v: (
+            v.isoformat() if hasattr(v, "isoformat") else
+            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
+            v
+        )
+        _created_fields = {
+            k: _serialize(v)
+            for k, v in {
+                "project_name": payload.project_name,
+                "client": payload.client,
+                "industry": payload.industry,
+                "team_members": payload.team_members if payload.team_members else None,
+                "models": payload.models,
+                "agent_selection_policy": payload.agent_selection_policy,
+                "description": payload.description,
+                "project_start_date": payload.project_start_date,
+                "project_end_date": payload.project_end_date,
+            }.items()
+            if v is not None
+        }
+        emit_audit_event(
+            event_type="project.created",
+            resource_type="project",
+            resource_id=str(created_project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=created_project_id,
+            event_data={
+                "fields_audited": _created_fields,
+                "message": f"{actor_name} created Project",
+            },
         )
 
         return ProjectCreateResponseLegacy(project_id=created_project_id)
@@ -462,7 +496,7 @@ async def create_project_handler(
     
     """
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         
         # Parse industry
         parsed_industry = None
@@ -530,6 +564,40 @@ async def create_project_handler(
             access_token=credentials.credentials,
             x_api_key=x_api_key,
         )
+        
+        _serialize = lambda v: (
+            v.isoformat() if hasattr(v, "isoformat") else
+            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
+            v
+        )
+        _created_fields = {
+            k: _serialize(v)
+            for k, v in {
+                "project_name": request.project_name,
+                "project_type": request.project_type,
+                "project_description": request.project_description,
+                "client": request.client,
+                "industry": request.industry,
+                "team_members": request.team_members if request.team_members else None,
+                "models": request.models,
+                "agent_selection_policy": request.agent_selection_policy,
+                "project_start_date": request.project_start_date,
+                "project_end_date": request.project_end_date,
+            }.items()
+            if v is not None
+        }
+        emit_audit_event(
+            event_type="project.created",
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={
+                "fields_audited": _created_fields,
+                "message": f"{actor_name} created Project",
+            },
+        )
 
         return CreateProjectResponse(
             project_id=project_id,
@@ -575,7 +643,7 @@ async def edit_project_handler(
     PUT /v1/projects/edit/{project_id}
     """
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         parsed_industry = None
         if industry:
@@ -627,6 +695,40 @@ async def edit_project_handler(
             tenant_id=tenant_id,
             request=request,
         )
+        
+        _serialize = lambda v: (
+            v.isoformat() if hasattr(v, "isoformat") else
+            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
+            v
+        )
+        _changed_fields = {
+            k: _serialize(v)
+            for k, v in {
+                "project_name": request.project_name,
+                "project_type": request.project_type,
+                "project_description": request.project_description,
+                "client": request.client,
+                "industry": request.industry,
+                "team_members": request.team_members if request.team_members else None,
+                "models": request.models,
+                "agent_selection_policy": request.agent_selection_policy,
+                "project_start_date": request.project_start_date,
+                "project_end_date": request.project_end_date,
+            }.items()
+            if v is not None
+        }
+        emit_audit_event(
+            event_type="project.updated",
+            resource_type="project",
+            resource_id=str(updated_project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=updated_project_id,
+            event_data={
+                "fields_audited": _changed_fields,
+                "message": f"{actor_name} updated Project",
+            },
+        )
 
         return UpdateProjectResponse(project_id=updated_project_id)
 
@@ -673,7 +775,7 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = De
 async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security), project_type: str | None = Query(default=None)):
     """Return projects for the authenticated user split into 'created_by_me' and 'assigned_to_me'."""
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         return list_projects_for_user_categorized(tenant_id, str(user_id), project_type=project_type)
 
@@ -902,7 +1004,7 @@ async def update_project_by_id(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         updated_project_id = update_project(
             project_id=project_id,
@@ -927,6 +1029,43 @@ async def update_project_by_id(
             project_start_date=request.project_start_date,
             project_end_date=request.project_end_date,
             status=request.status,
+        )
+
+        _serialize = lambda v: (
+            v.isoformat() if hasattr(v, "isoformat") else
+            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
+            v
+        )
+        changed_fields = {
+            k: _serialize(v)
+            for k, v in {
+                "project_name": request.project_name,
+                "client": request.client,
+                "industry": request.industry,
+                "team_members": request.team_members,
+                "models": request.models,
+                "agent_selection_policy": request.agent_selection_policy,
+                "description": request.description,
+                "attachments": request.attachments,
+                "classification": request.classification,
+                "project_start_date": request.project_start_date,
+                "project_end_date": request.project_end_date,
+                "status": request.status,
+            }.items()
+            if v is not None
+        }
+
+        emit_audit_event(
+            event_type="project.updated",
+            resource_type="project",
+            resource_id=str(updated_project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=updated_project_id,
+            event_data={
+                "fields_audited": changed_fields,
+                "message": f"{actor_name} updated Project",
+            },
         )
 
         project = get_project(updated_project_id, str(user_id))
@@ -963,9 +1102,22 @@ async def delete_project_by_id(
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
     try:
-        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         delete_project(project_id=project_id, tenant_id=tenant_id)
+        
+        emit_audit_event(
+            event_type="project.deleted",
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={
+                "message": f"{actor_name} deleted Project",
+            },
+        )
+
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     except NotFoundError as e:

@@ -68,14 +68,46 @@ class ToolsService:
                 if msg.get("document_path")
             ]
 
-            # Generate presigned URLs so the tools service can fetch the documents
-            document_urls = [
-                self.minio_client.generate_presigned_url(
-                    bucket_name=ref["bucket"],
-                    object_name=ref["path"],
-                )
-                for ref in document_refs
-            ]
+            # Generate presigned URLs so the tools service can fetch the documents.
+            # If a document path already appears to be a full URL (http/https),
+            # keep it as-is instead of attempting to presign against MinIO.
+            document_urls: list[str] = []
+            for ref in document_refs:
+                bucket = ref.get("bucket")
+                path = ref.get("path")
+
+                # If the stored path is already a full URL, pass it through.
+                if isinstance(path, str) and (path.startswith("http://") or path.startswith("https://")):
+                    document_urls.append(path)
+                    continue
+
+                # Otherwise attempt to generate a presigned URL; on failure
+                # fall back to a best-effort URL (endpoint/bucket/path) or the
+                # raw path so the tools invocation can still proceed.
+                try:
+                    url = self.minio_client.generate_presigned_url(
+                        bucket_name=bucket,
+                        object_name=path,
+                    )
+                    document_urls.append(url)
+                except Exception as e:
+                    logger.warning(
+                        "Failed to presign object %s/%s: %s -- falling back to raw path",
+                        bucket,
+                        path,
+                        e,
+                    )
+                    # Construct a best-effort HTTP URL using the MinIO endpoint
+                    # when bucket and path are present, otherwise append the
+                    # original path value (may be None).
+                    if bucket and path:
+                        endpoint_url = getattr(self.minio_client, "endpoint_url", None)
+                        if endpoint_url:
+                            document_urls.append(f"{endpoint_url}/{bucket}/{path.lstrip('/')}")
+                            continue
+                    # Fallback: append raw path (may be None)
+                    if path:
+                        document_urls.append(path)
             if not chat_history:
                 raise ValueError("No chat history found for the given chat ID")
             

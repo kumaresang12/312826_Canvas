@@ -5,6 +5,7 @@ import { FiCalendar, FiCheck, FiSearch, FiTrash2 } from 'react-icons/fi';
 import { IoFilter } from 'react-icons/io5';
 
 import { useAuth } from '../auth/hooks/useAuth';
+import { getAccessToken } from '../auth/authUtils';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
 export type TeamMemberRole =
@@ -21,44 +22,21 @@ export interface TeamMember extends StrategyFlowStepUser {
   email?: string;
 }
 
-// Available users to add to the team
-const AVAILABLE_USERS = [
-  {
-    id: 'u1',
-    name: 'Christo Roven',
-    first_name: 'Christo',
-    last_name: 'Roven',
-    email: 'christo.roven@example.com',
-  },
-  {
-    id: 'u2',
-    name: 'Roven Christo',
-    first_name: 'Roven',
-    last_name: 'Christo',
-    email: 'roven.christo@example.com',
-  },
-  {
-    id: 'u3',
-    name: 'Rachel Lynn',
-    first_name: 'Rachel',
-    last_name: 'Lynn',
-    email: 'rachel.lynn@example.com',
-  },
-  {
-    id: 'u4',
-    name: 'Kaylynn Saris',
-    first_name: 'Kaylynn',
-    last_name: 'Saris',
-    email: 'kaylynn.saris@example.com',
-  },
-  {
-    id: 'u5',
-    name: 'Martin Hogger',
-    first_name: 'Martin',
-    last_name: 'Hogger',
-    email: 'martin.hogger@example.com',
-  },
-];
+// API response interface for /v1/users
+interface ApiUser {
+  user_id: string;
+  tenant_id: string;
+  name: string;
+  email: string;
+  preferred_username: string;
+  given_name: string;
+  family_name: string;
+  roles: string[];
+  email_verified: boolean;
+  region: string;
+  created_at: string;
+  updated_at: string;
+}
 
 const BASE_AVATAR_STYLES: Record<string, string> = {
   u1: 'bg-blue-100/30 outline-blue-400',
@@ -108,6 +86,59 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   variant = 'default',
 }) => {
   const { user: currentUser } = useAuth();
+
+  const [availableUsers, setAvailableUsers] = useState<TeamMember[]>([]);
+  const [availableUsersLoading, setAvailableUsersLoading] = useState(false);
+  const [availableUsersError, setAvailableUsersError] = useState<string | null>(null);
+
+  // Fetch available users from API
+  useEffect(() => {
+    const fetchAvailableUsers = async () => {
+      setAvailableUsersLoading(true);
+      setAvailableUsersError(null);
+
+      try {
+        const accessToken = getAccessToken();
+        if (!accessToken) {
+          throw new Error('No access token available');
+        }
+
+        const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
+        const response = await fetch(`${apiBaseUrl}/v1/users`, {
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        });
+
+        if (!response.ok) {
+          throw new Error(`Failed to fetch users: ${response.status} ${response.statusText}`);
+        }
+
+        const apiUsers: ApiUser[] = await response.json();
+
+        // Transform API response to TeamMember format
+        const transformedUsers: TeamMember[] = apiUsers.map((apiUser) => ({
+          id: apiUser.user_id,
+          name: `${apiUser.given_name} ${apiUser.family_name}`.trim(),
+          first_name: apiUser.given_name,
+          last_name: apiUser.family_name,
+          email: apiUser.email,
+        }));
+
+        setAvailableUsers(transformedUsers);
+      } catch (error) {
+        console.error('[TeamMembersManager] Failed to fetch available users:', error);
+        const errorMessage = error instanceof Error ? error.message : 'Failed to load users';
+        setAvailableUsersError(errorMessage);
+        setAvailableUsers([]);
+      } finally {
+        setAvailableUsersLoading(false);
+      }
+    };
+
+    fetchAvailableUsers();
+  }, []);
 
   const avatarStyles = useMemo(() => {
     const styles: Record<string, string> = { ...BASE_AVATAR_STYLES };
@@ -163,13 +194,13 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
     const teamMemberIds = new Set(teamMembers.map((m) => m.id));
 
     // Filter out users already in team
-    const available = AVAILABLE_USERS.filter((u) => !teamMemberIds.has(u.id));
+    const available = availableUsers.filter((u) => !teamMemberIds.has(u.id));
 
     if (!term) return available;
     return available.filter(
-      (user) => user.name.toLowerCase().includes(term) || user.email.toLowerCase().includes(term)
+      (user) => user.name.toLowerCase().includes(term) || user.email?.toLowerCase().includes(term)
     );
-  }, [query, teamMembers]);
+  }, [query, teamMembers, availableUsers]);
 
   const handleRoleChange = (memberId: string, newRole: TeamMemberRole) => {
     // Prevent changing the owner's role
@@ -188,7 +219,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
   };
 
   const handleAddSelectedUsers = () => {
-    const usersToAdd: TeamMember[] = AVAILABLE_USERS.filter((u) =>
+    const usersToAdd: TeamMember[] = availableUsers.filter((u) =>
       selectedUserIds.includes(u.id)
     ).map((u) => ({
       id: u.id,
@@ -291,13 +322,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   <span className="text-sm font-semibold text-text-primary truncate">
                     {member.name}
                   </span>
-                  {member.email ? (
-                    <span className="text-xs text-text-secondary truncate">{member.email}</span>
-                  ) : (
-                    <span className="text-xs text-text-secondary truncate">
-                      {member.name.toLowerCase().replace(/\s+/g, '.')}@email.com
-                    </span>
-                  )}
+                  <span className="text-xs text-text-secondary truncate">
+                    {member.email || member.name.toLowerCase().replace(/\s+/g, '.')}
+                  </span>
                 </div>
               </div>
               <div className="min-w-[120px] shrink-0">
@@ -342,7 +369,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   }
                 }}
                 onFocus={() => {
-                  if (query.trim() !== '' || filteredAvailableUsers.length > 0) {
+                  if (query.trim() !== '' || (filteredAvailableUsers.length > 0 && !availableUsersLoading)) {
                     setShowAddUsers(true);
                   }
                 }}
@@ -366,7 +393,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   }
                 }}
                 onFocus={() => {
-                  if (query.trim() !== '' || filteredAvailableUsers.length > 0) {
+                  if (query.trim() !== '' || (filteredAvailableUsers.length > 0 && !availableUsersLoading)) {
                     setShowAddUsers(true);
                   }
                 }}
@@ -413,15 +440,9 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                         <span className="text-sm font-semibold text-[color:var(--color-text-primary)] truncate">
                           {member.name}
                         </span>
-                        {member.email ? (
-                          <span className="text-xs text-[color:var(--color-text-secondary)] truncate">
-                            {member.email}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-[color:var(--color-text-secondary)] truncate">
-                            {member.name.toLowerCase().replace(/\s+/g, '.')}@email.com
-                          </span>
-                        )}
+                        <span className="text-xs text-[color:var(--color-text-secondary)] truncate">
+                          {member.email || member.name.toLowerCase().replace(/\s+/g, '.')}
+                        </span>
                       </div>
                     </div>
 
@@ -506,7 +527,27 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                   : 'flex flex-col gap-spacing-xs max-h-64 overflow-y-auto p-spacing-sm'
               }
             >
-              {filteredAvailableUsers.length === 0 ? (
+              {availableUsersLoading ? (
+                <div
+                  className={
+                    isProjectVariant
+                      ? 'py-3 text-center text-sm text-[color:var(--color-text-secondary)]'
+                      : 'py-spacing-md text-center text-body-sm text-text-secondary'
+                  }
+                >
+                  Loading users...
+                </div>
+              ) : availableUsersError ? (
+                <div
+                  className={
+                    isProjectVariant
+                      ? 'py-3 text-center text-sm text-red-600'
+                      : 'py-spacing-md text-center text-body-sm text-red-600'
+                  }
+                >
+                  Failed to load users: {availableUsersError}
+                </div>
+              ) : filteredAvailableUsers.length === 0 ? (
                 <div
                   className={
                     isProjectVariant
@@ -578,7 +619,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
                                 : 'text-body-sm text-text-primary'
                             }
                           >
-                            {user.name}, <span className="font-normal">{user.email}</span>
+                            {user.name}, <span className="font-normal">{user.email || 'no-email'}</span>
                           </span>
                         </div>
                       </span>

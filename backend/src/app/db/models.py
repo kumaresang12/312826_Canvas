@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from typing import Optional, List
 import uuid
 from sqlmodel import SQLModel, Field, Relationship
-from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean
+from sqlalchemy import Column, Index, TIMESTAMP, ForeignKey, CheckConstraint, UniqueConstraint, String, Text, text, Boolean, ForeignKeyConstraint
 from sqlalchemy.dialects.postgresql import JSONB, UUID as PG_UUID
 from pydantic import model_validator
 from sqlalchemy.orm import declared_attr
@@ -32,15 +32,14 @@ class Tenant(SQLModel, table=True):
     actions: List["LLMAction"] = Relationship(back_populates="tenant")
 
 
-class User(SQLModel, table=True):
-    @declared_attr.directive
-    def __tablename__(cls) -> str:
-        return "user"
+# class User(SQLModel, table=True):
+#     @declared_attr.directive
+#     def __tablename__(cls) -> str:
+#         return "user"
 
-    user_id: str = Field(primary_key=True, max_length=255)
-    email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
-    display_name: Optional[str] = Field(default=None)
-
+#     user_id: str = Field(primary_key=True, max_length=255)
+#     email: str = Field(nullable=False, sa_column_kwargs={"unique": True})
+#     display_name: Optional[str] = Field(default=None)
 
 # --------------------
 # Project Core
@@ -50,7 +49,11 @@ class Project(SQLModel, table=True):
     @declared_attr.directive
     def __tablename__(cls) -> str:
         return "project"
-    __table_args__ = ( UniqueConstraint("tenant_id", "title", name="uq_project_title_per_tenant"),)
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "title", name="uq_project_title_per_tenant"),
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
+        ForeignKeyConstraint(["tenant_id", "created_by"], ["user.tenant_id", "user.user_id"]),
+    )
 
 
     project_id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
@@ -59,11 +62,11 @@ class Project(SQLModel, table=True):
          )
     user_id: Optional[str] = Field(
         default=None,
-        sa_column=Column(ForeignKey("user.user_id"), nullable=True),
+        sa_column=Column(String(255), nullable=True),
     )
     created_by: Optional[str] = Field(
         default=None,
-        sa_column=Column(ForeignKey("user.user_id"), nullable=True),
+        sa_column=Column(String(255), nullable=True),
     )
     chat_session_id: Optional[uuid.UUID] = Field(
         default=None,
@@ -124,14 +127,39 @@ class ProjectTeamMember(SQLModel, table=True):
     def __tablename__(cls) -> str:
         return "project_team_member"
 
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
+    )
+
     team_member_id: uuid.UUID = Field(default_factory=uuid.uuid4, primary_key=True)
+    tenant_id: str = Field(sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False))
     project_id: uuid.UUID = Field(foreign_key="project.project_id")
-    user_id: str = Field(foreign_key="user.user_id")
+    user_id: str = Field(max_length=255, sa_column=Column(String(255), nullable=False))
     role: str = Field(max_length=100)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+
+
+class User(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "user"
+
+    user_id: str = Field(primary_key=True, max_length=255)
+    tenant_id: str = Field(primary_key=True, foreign_key="tenant.tenant_id", max_length=255)
+    name: Optional[str] = Field(default=None, max_length=255)
+    email: Optional[str] = Field(default=None, max_length=255)
+    preferred_username: Optional[str] = Field(default=None, max_length=255)
+    given_name: Optional[str] = Field(default=None, max_length=255)
+    family_name: Optional[str] = Field(default=None, max_length=255)
+    roles: List[str] = Field(default_factory=list, sa_column=Column(JSONB))
+    email_verified: bool = Field(default=False)
+    region: Optional[str] = Field(default=None, max_length=50)
+    display_name: Optional[str] = Field(default=None, max_length=255)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
 
 class ProjectContext(SQLModel, table=True):
@@ -202,6 +230,7 @@ class WorklistTask(SQLModel, table=True):
             "tenant_id",
             "client_name",
         ),
+        ForeignKeyConstraint(["tenant_id", "assignee_user_id"], ["user.tenant_id", "user.user_id"]),
     )
 
     task_id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
@@ -209,7 +238,7 @@ class WorklistTask(SQLModel, table=True):
         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False, index=True)
     )
     assignee_user_id: str = Field(
-        sa_column=Column(ForeignKey("user.user_id"), nullable=False, index=True)
+        sa_column=Column(String(255), nullable=False, index=True)
     )
     project_id: Optional[uuid.UUID] = Field(
         default=None,
@@ -329,6 +358,7 @@ class Favorite(SQLModel, table=True):
             unique=True,
             postgresql_where=text("entity_type = 'tool' AND tool_id IS NOT NULL"),
         ),
+        ForeignKeyConstraint(["tenant_id", "user_id"], ["user.tenant_id", "user.user_id"]),
     )
 
     id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
@@ -336,7 +366,7 @@ class Favorite(SQLModel, table=True):
         sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=False)
     )
     user_id: str = Field(
-        sa_column=Column(ForeignKey("user.user_id"), nullable=False)
+        sa_column=Column(String(255), nullable=False)
     )
     # Discriminator: 'project' | 'chat_session' | 'agent' | 'tool'
     entity_type: str = Field(
@@ -572,6 +602,10 @@ class JourneyVersion(SQLModel, table=True):
     def __tablename__(cls) -> str:
         return "journey_version"
 
+    __table_args__ = (
+        ForeignKeyConstraint(["tenant_id", "created_by"], ["user.tenant_id", "user.user_id"]),
+    )
+
     journey_version_id: uuid.UUID = Field(
         default_factory=uuid.uuid4,
         primary_key=True
@@ -595,11 +629,10 @@ class JourneyVersion(SQLModel, table=True):
             ForeignKey("journey_version.journey_version_id")
         )
     )
+    tenant_id: Optional[str] = Field(default=None, sa_column=Column(ForeignKey("tenant.tenant_id"), nullable=True))
     created_by: Optional[str] = Field(
         default=None,
-        sa_column=Column(
-            ForeignKey("user.user_id")
-        )
+        sa_column=Column(String(255), nullable=True)
     )
     created_at: datetime = Field(
         sa_column=Column(
@@ -636,6 +669,11 @@ class ChatSession(SQLModel, table=True):
         sa_column=Column(TIMESTAMP(timezone=True))
     )
     last_activity_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )
+    is_deleted: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    deleted_at: Optional[datetime] = Field(
         default=None,
         sa_column=Column(TIMESTAMP(timezone=True))
     )
@@ -687,6 +725,11 @@ class ConversationHistory(SQLModel, table=True):
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
     )
+    is_deleted: bool = Field(default=False, sa_column=Column(Boolean, nullable=False, server_default=text("false")))
+    deleted_at: Optional[datetime] = Field(
+        default=None,
+        sa_column=Column(TIMESTAMP(timezone=True))
+    )    
 
     chat: Optional["ChatSession"] = Relationship(back_populates="messages")
     visualizations: List["Visualization"] = Relationship(back_populates="message")
@@ -713,6 +756,52 @@ class Visualization(SQLModel, table=True):
     )
 
     message: Optional["ConversationHistory"] = Relationship(back_populates="visualizations")
+
+# --------------------
+# Audit
+# --------------------
+
+class AuditEvent(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "audit_events"
+
+    __table_args__ = (
+        Index("idx_audit_events_tenant_time", "tenant_id", "occurred_at"),
+        Index("idx_audit_events_resource", "resource_type", "resource_id", "occurred_at"),
+        Index("idx_audit_events_event_type", "event_type", "occurred_at"),
+        Index("idx_audit_events_project", "tenant_id", "project_id", "occurred_at"),
+        Index("idx_audit_events_journey", "tenant_id", "journey_id", "occurred_at"),
+        Index("idx_audit_events_step", "tenant_id", "step_id", "occurred_at"),
+    )
+
+    id: uuid.UUID = Field(default_factory=generate_uuid, primary_key=True)
+    event_type: str = Field(max_length=100, nullable=False)
+    event_version: str = Field(default="1.0", max_length=10, nullable=False)
+    tenant_id: str = Field(nullable=False, max_length=255)
+    user_id: Optional[str] = Field(default=None, max_length=255)
+    resource_type: str = Field(max_length=50, nullable=False)
+    resource_id: str = Field(max_length=255, nullable=False)
+
+    project_id: Optional[uuid.UUID] = Field(default=None)
+    journey_id: Optional[uuid.UUID] = Field(default=None)
+    step_id: Optional[uuid.UUID] = Field(default=None)
+
+    event_data: dict = Field(
+        default_factory=dict,
+        sa_column=Column(JSONB, nullable=False, server_default=text("'{}'::jsonb")),
+    )
+    occurred_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False),
+    )
+    recorded_at: datetime = Field(
+        default_factory=lambda: datetime.now(timezone.utc),
+        sa_column=Column(TIMESTAMP(timezone=True), nullable=False, server_default=text("now()")),
+    )
+    classification: str = Field(default="RESTRICTED", max_length=50, nullable=False)
+    trace_id: Optional[str] = Field(default=None, max_length=64)
+    request_id: Optional[str] = Field(default=None, max_length=64)
 
 
 # --------------------

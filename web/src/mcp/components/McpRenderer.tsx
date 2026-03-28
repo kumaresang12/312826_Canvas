@@ -1,5 +1,8 @@
 import React, { useCallback, useRef, useState } from 'react';
 
+import { API_BASE_URL } from '../../api/session-api';
+import { getAccessToken } from '../../auth/authUtils';
+import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../../events/chatEvents';
 import { useMcpParser } from '../hooks/useMcpParser';
 
 import { McpForm } from './McpForm';
@@ -9,6 +12,12 @@ export interface McpRendererProps {
   response: { type: 'MCP_UI'; content?: string };
   /** Called when user clicks Continue – serialized form data is sent to stream API (same as metadata submit) */
   onConfirmSubmit?: (responseText: string) => void | Promise<void>;
+  /** PPT tool invocation props – mirrors DynamicFormRenderer generate-ppt flow */
+  chatSessionId?: string;
+  projectId?: string;
+  onAppendPPTArtifact?: (presignedUrl: string, key?: string) => void;
+  onGeneratePPTFailed?: () => void;
+  onAddUserMessageOnly?: (content: string) => void;
 }
 
 /** Serialize MCP form data to plain text (same style as metadata: "Label: value" per line) for stream API */
@@ -35,7 +44,15 @@ function hasFormValues(formData: Record<string, unknown>): boolean {
   });
 }
 
-export const McpRenderer: React.FC<McpRendererProps> = ({ response, onConfirmSubmit }) => {
+export const McpRenderer: React.FC<McpRendererProps> = ({
+  response,
+  onConfirmSubmit,
+  chatSessionId,
+  projectId,
+  onAppendPPTArtifact,
+  onGeneratePPTFailed,
+  onAddUserMessageOnly,
+}) => {
   const parsed = useMcpParser(response.content);
   const formDataRef = useRef<Record<string, unknown>>({});
   const [showContinueButton, setShowContinueButton] = useState(false);
@@ -52,6 +69,55 @@ export const McpRenderer: React.FC<McpRendererProps> = ({ response, onConfirmSub
     }
   }, [onConfirmSubmit]);
 
+  /** Mirrors DynamicFormRenderer handleGeneratePPTClick – calls /v1/tools/generate-ppt */
+  const handleInvokeTool = useCallback(async () => {
+    if (!chatSessionId || !onAppendPPTArtifact) {
+      onGeneratePPTFailed?.();
+      return;
+    }
+
+    onAddUserMessageOnly?.('Yes, Generate PPT');
+
+    const token = getAccessToken();
+    if (!token) {
+      onGeneratePPTFailed?.();
+      return;
+    }
+
+    emitAssistantThinkingStart(chatSessionId);
+    try {
+      const params = new URLSearchParams();
+      params.set('chat_id', chatSessionId);
+      if (projectId) params.set('project_id', projectId);
+      const url = `${API_BASE_URL}/v1/tools/generate-ppt?${params.toString()}`;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) {
+        onGeneratePPTFailed?.();
+        return;
+      }
+      const data = (await res.json()) as {
+        presigned_url?: string;
+        presignedUrl?: string;
+        key?: string;
+        tools_response?: { key?: string };
+      };
+      const presignedUrl = data?.presigned_url ?? data?.presignedUrl;
+      const key = data?.key ?? data?.tools_response?.key;
+      if (presignedUrl) {
+        onAppendPPTArtifact(presignedUrl, key);
+      } else {
+        onGeneratePPTFailed?.();
+      }
+    } catch {
+      onGeneratePPTFailed?.();
+    } finally {
+      emitAssistantThinkingStop(chatSessionId);
+    }
+  }, [chatSessionId, projectId, onAppendPPTArtifact, onGeneratePPTFailed, onAddUserMessageOnly]);
+
   if (parsed == null) {
     return (
       <div className="mcp-renderer mcp-renderer--error" role="alert">
@@ -67,7 +133,11 @@ export const McpRenderer: React.FC<McpRendererProps> = ({ response, onConfirmSub
   if (isInputForm || isButtonOnly) {
     return (
       <div className="mcp-form">
-        <McpForm config={{ fields: parsed.fields }} onFormDataChange={handleFormDataChange} />
+        <McpForm
+          config={{ fields: parsed.fields }}
+          onFormDataChange={handleFormDataChange}
+          onButtonInvoke={() => void handleInvokeTool()}
+        />
         {isInputForm && showContinueButton && (
           <button type="button" className="mcp-form__continue-btn" onClick={handleConfirmDetails}>
             Continue
