@@ -43,5 +43,11 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column('conversation_history', 'document_path')
-    op.drop_column('conversation_history', 'minio_bucket_name')
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'conversation_history') THEN
+                ALTER TABLE conversation_history DROP COLUMN IF EXISTS document_path;
+                ALTER TABLE conversation_history DROP COLUMN IF EXISTS minio_bucket_name;
+            END IF;
+        END$$;
+    """))

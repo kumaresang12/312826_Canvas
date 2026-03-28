@@ -95,5 +95,17 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column("journey_chat_session", "tenant_id")
-    op.drop_column("journey", "tenant_id")
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey_chat_session') THEN
+                ALTER TABLE journey_chat_session DROP COLUMN IF EXISTS tenant_id;
+            END IF;
+        END$$;
+    """))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'journey') THEN
+                ALTER TABLE journey DROP COLUMN IF EXISTS tenant_id;
+            END IF;
+        END$$;
+    """))

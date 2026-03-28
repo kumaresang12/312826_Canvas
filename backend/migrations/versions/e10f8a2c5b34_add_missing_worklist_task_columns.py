@@ -136,22 +136,20 @@ def upgrade() -> None:
     )
 
     # Add missing indexes if they don't exist yet
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_scope_status_assigned "
-        "ON worklist_task (tenant_id, assignee_user_id, status, assigned_at)"
-    ))
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_project_filter "
-        "ON worklist_task (tenant_id, project_id, status, assigned_at)"
-    ))
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_task_type_filter "
-        "ON worklist_task (tenant_id, task_type, status, assigned_at)"
-    ))
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_client_name "
-        "ON worklist_task (tenant_id, client_name)"
-    ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'worklist_task') THEN
+                CREATE INDEX IF NOT EXISTS ix_worklist_scope_status_assigned
+                    ON worklist_task (tenant_id, assignee_user_id, status, assigned_at);
+                CREATE INDEX IF NOT EXISTS ix_worklist_project_filter
+                    ON worklist_task (tenant_id, project_id, status, assigned_at);
+                CREATE INDEX IF NOT EXISTS ix_worklist_task_type_filter
+                    ON worklist_task (tenant_id, task_type, status, assigned_at);
+                CREATE INDEX IF NOT EXISTS ix_worklist_client_name
+                    ON worklist_task (tenant_id, client_name);
+            END IF;
+        END$$;
+    """))
 
 
 def downgrade() -> None:
@@ -162,12 +160,26 @@ def downgrade() -> None:
     op.execute(sa.text("DROP INDEX IF EXISTS ix_worklist_scope_status_assigned"))
 
     # Columns (drop only the ones we added here)
-    for col in (
-        "updated_at", "created_at", "deleted_at", "is_deleted", "is_valid",
-        "completed_at", "assigned_at", "due_date", "status", "task_type",
-        "step_name", "client_name", "project_name",
-        "step_id", "journey_id", "project_id", "assignee_user_id",
-    ):
-        op.execute(sa.text(
-            f"ALTER TABLE worklist_task DROP COLUMN IF EXISTS {col}"
-        ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'worklist_task') THEN
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS updated_at;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS created_at;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS deleted_at;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS is_deleted;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS is_valid;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS completed_at;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS assigned_at;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS due_date;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS status;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS task_type;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS step_name;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS client_name;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS project_name;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS step_id;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS journey_id;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS project_id;
+                ALTER TABLE worklist_task DROP COLUMN IF EXISTS assignee_user_id;
+            END IF;
+        END$$;
+    """))

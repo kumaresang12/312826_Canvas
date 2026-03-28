@@ -34,4 +34,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column('chat_session', 'title')
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'chat_session') THEN
+                ALTER TABLE chat_session DROP COLUMN IF EXISTS title;
+            END IF;
+        END$$;
+    """))

@@ -127,27 +127,27 @@ def downgrade() -> None:
             END IF;
         END$$;
     """))
-    op.execute(sa.text(
-        "ALTER TABLE project DROP CONSTRAINT IF EXISTS fk_project_chat_session_id"
-    ))
-    op.execute(sa.text(
-        "ALTER TABLE project DROP CONSTRAINT IF EXISTS fk_project_user_id"
-    ))
-    op.execute(sa.text(
-        "ALTER TABLE project DROP CONSTRAINT IF EXISTS uq_project_title_per_tenant"
-    ))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS chat_session_id"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS user_id"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS project_end_date"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS project_start_date"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS classification"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS purpose"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS description"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS status"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS attachments"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS agent_selection_policy"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS models"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS team_members"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS industry"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS client"))
-    op.execute(sa.text("ALTER TABLE project DROP COLUMN IF EXISTS services_in_scope"))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project') THEN
+                ALTER TABLE project DROP CONSTRAINT IF EXISTS fk_project_chat_session_id;
+                ALTER TABLE project DROP CONSTRAINT IF EXISTS fk_project_user_id;
+                ALTER TABLE project DROP CONSTRAINT IF EXISTS uq_project_title_per_tenant;
+                ALTER TABLE project DROP COLUMN IF EXISTS chat_session_id;
+                ALTER TABLE project DROP COLUMN IF EXISTS user_id;
+                ALTER TABLE project DROP COLUMN IF EXISTS project_end_date;
+                ALTER TABLE project DROP COLUMN IF EXISTS project_start_date;
+                ALTER TABLE project DROP COLUMN IF EXISTS classification;
+                ALTER TABLE project DROP COLUMN IF EXISTS purpose;
+                ALTER TABLE project DROP COLUMN IF EXISTS description;
+                ALTER TABLE project DROP COLUMN IF EXISTS status;
+                ALTER TABLE project DROP COLUMN IF EXISTS attachments;
+                ALTER TABLE project DROP COLUMN IF EXISTS agent_selection_policy;
+                ALTER TABLE project DROP COLUMN IF EXISTS models;
+                ALTER TABLE project DROP COLUMN IF EXISTS team_members;
+                ALTER TABLE project DROP COLUMN IF EXISTS industry;
+                ALTER TABLE project DROP COLUMN IF EXISTS client;
+                ALTER TABLE project DROP COLUMN IF EXISTS services_in_scope;
+            END IF;
+        END$$;
+    """))

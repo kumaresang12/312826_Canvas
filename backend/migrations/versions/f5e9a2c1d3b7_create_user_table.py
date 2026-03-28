@@ -55,7 +55,11 @@ def upgrade() -> None:
     
     # Create indexes for faster lookups
     op.execute(sa.text("""
-        CREATE INDEX IF NOT EXISTS ix_user_tenant_id ON "user" (tenant_id)
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user') THEN
+                CREATE INDEX IF NOT EXISTS ix_user_tenant_id ON "user" (tenant_id);
+            END IF;
+        END$$;
     """))
 
 

@@ -34,4 +34,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column("conversation_history", "mcp_ui")
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'conversation_history') THEN
+                ALTER TABLE conversation_history DROP COLUMN IF EXISTS mcp_ui;
+            END IF;
+        END$$;
+    """))

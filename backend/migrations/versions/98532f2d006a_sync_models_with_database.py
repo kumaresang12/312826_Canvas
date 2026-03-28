@@ -71,16 +71,22 @@ def upgrade() -> None:
         END$$;
     """))
 
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_project_title ON project (title)"
-    ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project') THEN
+                CREATE INDEX IF NOT EXISTS ix_project_title ON project (title);
+            END IF;
+        END$$;
+    """))
 
-    op.execute(sa.text(
-        "ALTER TABLE project DROP COLUMN IF EXISTS purpose"
-    ))
-    op.execute(sa.text(
-        "ALTER TABLE project DROP COLUMN IF EXISTS services_in_scope"
-    ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project') THEN
+                ALTER TABLE project DROP COLUMN IF EXISTS purpose;
+                ALTER TABLE project DROP COLUMN IF EXISTS services_in_scope;
+            END IF;
+        END$$;
+    """))
 
 
 def downgrade() -> None:
@@ -101,6 +107,10 @@ def downgrade() -> None:
             END IF;
         END$$;
     """))
-    op.execute(sa.text(
-        "ALTER TABLE conversation_history DROP COLUMN IF EXISTS time_taken_ms"
-    ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'conversation_history') THEN
+                ALTER TABLE conversation_history DROP COLUMN IF EXISTS time_taken_ms;
+            END IF;
+        END$$;
+    """))

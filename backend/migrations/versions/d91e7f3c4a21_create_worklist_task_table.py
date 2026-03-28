@@ -93,30 +93,24 @@ def upgrade() -> None:
         END$$;
     """))
 
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_task_tenant_id "
-        "ON worklist_task (tenant_id)"
-    ))
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_task_assignee_user_id "
-        "ON worklist_task (assignee_user_id)"
-    ))
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_scope_status_assigned "
-        "ON worklist_task (tenant_id, assignee_user_id, status, assigned_at)"
-    ))
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_project_filter "
-        "ON worklist_task (tenant_id, project_id, status, assigned_at)"
-    ))
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_task_type_filter "
-        "ON worklist_task (tenant_id, task_type, status, assigned_at)"
-    ))
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_worklist_client_name "
-        "ON worklist_task (tenant_id, client_name)"
-    ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'worklist_task') THEN
+                CREATE INDEX IF NOT EXISTS ix_worklist_task_tenant_id
+                    ON worklist_task (tenant_id);
+                CREATE INDEX IF NOT EXISTS ix_worklist_task_assignee_user_id
+                    ON worklist_task (assignee_user_id);
+                CREATE INDEX IF NOT EXISTS ix_worklist_scope_status_assigned
+                    ON worklist_task (tenant_id, assignee_user_id, status, assigned_at);
+                CREATE INDEX IF NOT EXISTS ix_worklist_project_filter
+                    ON worklist_task (tenant_id, project_id, status, assigned_at);
+                CREATE INDEX IF NOT EXISTS ix_worklist_task_type_filter
+                    ON worklist_task (tenant_id, task_type, status, assigned_at);
+                CREATE INDEX IF NOT EXISTS ix_worklist_client_name
+                    ON worklist_task (tenant_id, client_name);
+            END IF;
+        END$$;
+    """))
 
 
 def downgrade() -> None:
