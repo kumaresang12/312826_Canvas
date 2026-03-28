@@ -31,7 +31,10 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
                 ALTER TABLE {table} ADD COLUMN {column} {definition};
             END IF;
         END$$;
-    """))(constraint_name: str, ddl: str) -> None:
+        
+    """))
+    
+def _create_constraint_if_not_exists(constraint_name: str, ddl: str) -> None:
     op.execute(sa.text(f"""
         DO $$ BEGIN
             IF NOT EXISTS (
@@ -41,7 +44,7 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
                 {ddl};
             END IF;
         END$$;
-    """))
+    """ ))
 
 
 def upgrade() -> None:
