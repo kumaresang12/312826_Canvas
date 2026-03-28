@@ -54,7 +54,16 @@ spec:
         - name: alembic-migration
           image: reinvention-ai/canvas-backend:latest
           imagePullPolicy: Always
-          command: ["alembic", "upgrade", "head"]
+          command:
+            - sh
+            - -c
+            - |
+              echo "Waiting for DB to be ready..."
+              echo "Running pre-migration Python script..."
+              python backend\src\app\db\init_db.py
+              echo "Running Alembic migrations..."
+              alembic upgrade head
+              echo "Init container done!"
           workingDir: /app
           envFrom:
             - configMapRef:
