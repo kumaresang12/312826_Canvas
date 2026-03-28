@@ -389,25 +389,25 @@ def create_project(
             
             session.add(project)
             
-            if request.chat_session_id is not None:
-                project.chat_session_id = request.chat_session_id
+            # if request.chat_session_id is not None:
+            #     project.chat_session_id = request.chat_session_id
 
-                chat_session = session.get(ChatSession, request.chat_session_id)
-                if chat_session:
-                    chat_session.project_id = project_id
-                    session.add(chat_session)
+            #     chat_session = session.get(ChatSession, request.chat_session_id)
+            #     if chat_session:
+            #         chat_session.project_id = project_id
+            #         session.add(chat_session)
 
-                    journey_link_stmt = (
-                        select(JourneyChatSession)
-                        .where(JourneyChatSession.chat_id == request.chat_session_id)
-                        .where(JourneyChatSession.tenant_id == tenant_id)
-                    )
-                    journey_link = session.exec(journey_link_stmt).first()
-                    if journey_link:
-                        journey = session.get(Journey, journey_link.journey_id)
-                        if journey:
-                            journey.project_id = project_id
-                            session.add(journey)
+            #         journey_link_stmt = (
+            #             select(JourneyChatSession)
+            #             .where(JourneyChatSession.chat_id == request.chat_session_id)
+            #             .where(JourneyChatSession.tenant_id == tenant_id)
+            #         )
+            #         journey_link = session.exec(journey_link_stmt).first()
+            #         if journey_link:
+            #             journey = session.get(Journey, journey_link.journey_id)
+            #             if journey:
+            #                 journey.project_id = project_id
+            #                 session.add(journey)
 
             session.commit()
             chat_sessions = list_project_chat_sessions_for_project(session, project_id, tenant_id)
@@ -423,6 +423,7 @@ def create_project(
 def update_project(
     project_id: UUID,
     tenant_id: str,
+    user_id: str,
     request: UpdateProjectRequest,
 ) -> UUID:
     """Update project metadata for PUT /v1/projects/edit/{project_id}."""
@@ -431,10 +432,14 @@ def update_project(
             statement = select(Project).where(
                 Project.project_id == project_id,
                 Project.tenant_id == tenant_id,
+                Project.deleted_at == None,
             )
             project = session.exec(statement).first()
             if not project:
                 raise NotFoundError("Project not found")
+            
+            if not _project_has_access(session, project, tenant_id, user_id):
+                raise ForbiddenError("Access to project denied")
 
             resolved_start_date = (
                 request.project_start_date
@@ -497,7 +502,7 @@ def update_project(
             session.commit()
             return project.project_id
 
-    except (NotFoundError, ValidationError):
+    except (ForbiddenError, NotFoundError, ValidationError):
         raise
     except Exception as e:
         logger.error("Error updating project: %s", e, exc_info=True)
