@@ -50,28 +50,6 @@ def _ensure_tenant_exists(session: Session, tenant_id: str) -> None:
         session.add(tenant)
 
 
-def _ensure_user_exists(
-    session: Session,
-    user_id: str,
-    first_name: Optional[str] = None,
-    last_name: Optional[str] = None,
-) -> None:
-    """Create user if it doesn't exist."""
-    statement = select(User).where(User.user_id == user_id)
-    user = session.exec(statement).first()
-    if not user:
-        display_name = None
-        if first_name and last_name:
-            display_name = f"{first_name} {last_name}".strip()
-        
-        user = User(
-            user_id=user_id,
-            email=f"{user_id}@local.invalid",
-            display_name=display_name,
-        )
-        session.add(user)
-
-
 def _validate_project_dates(
     start_date: Optional[datetime],
     end_date: Optional[datetime],
@@ -96,6 +74,7 @@ def _build_team_members_jsonb(team_members: list[dict]) -> list[dict]:
             "first_name": member.get("first_name"),
             "last_name": member.get("last_name"),
             "role": member.get("role"),
+            "email": member.get("email")
         })
     
     return result
@@ -369,19 +348,8 @@ def create_project(
             # Validate dates
             _validate_project_dates(request.project_start_date, request.project_end_date)
             
-            # Ensure tenant and current user exist
+            # Ensure tenant exists
             _ensure_tenant_exists(session, tenant_id)
-            _ensure_user_exists(session, user_id)
-            
-            # Ensure team members exist as users
-            if request.team_members:
-                for member in request.team_members:
-                    _ensure_user_exists(
-                        session,
-                        member.user_id,
-                        first_name=member.first_name,
-                        last_name=member.last_name,
-                    )
             
             session.flush()
             
@@ -496,13 +464,6 @@ def update_project(
                 project.agent_selection_policy = request.agent_selection_policy
 
             if request.team_members is not None:
-                for member in request.team_members:
-                    _ensure_user_exists(
-                        session,
-                        member.user_id,
-                        first_name=member.first_name,
-                        last_name=member.last_name,
-                    )
                 project.team_members = _build_team_members_jsonb(
                     [member.model_dump() for member in request.team_members]
                 )
