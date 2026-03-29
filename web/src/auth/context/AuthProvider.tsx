@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useEffect, useState } from 'react';
 
 import { ROUTE_PATHS } from '../../router/routes';
+import { getConfig } from '../../config/runtime';
 import {
   clearTokens,
   decodeToken,
@@ -54,7 +55,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       return;
     }
 
-    const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
+    const apiBaseUrl = getConfig('VITE_API_BASE_URL');
     try {
       const response = await fetch(`${apiBaseUrl}/v1/users`, {
         method: 'POST',
