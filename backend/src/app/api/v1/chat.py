@@ -59,19 +59,27 @@ def _prepare_message_for_ih_with_optional_project_context(
     user_id: str,
     project_id: UUID | str | None,
     user_message: str,
+    share_project_context: bool = False,
 ) -> tuple[str, str]:
     """Prepare outbound IH message with optional project context injection.
+
+    When share_project_context is True the first-message gate is bypassed and
+    project context is always injected (used e.g. after a project save event).
 
     Returns:
         Tuple of (message_to_send, trigger_reason).
     """
-    should_inject, trigger_reason = should_inject_project_context(
-        chat_id=chat_id,
-        tenant_id=tenant_id,
-        project_id=project_id,
-    )
-    if not should_inject:
-        return user_message, trigger_reason
+    if share_project_context and project_id:
+        # Explicit request to share context — skip the first-message gate.
+        trigger_reason = "share_project_context_requested"
+    else:
+        should_inject, trigger_reason = should_inject_project_context(
+            chat_id=chat_id,
+            tenant_id=tenant_id,
+            project_id=project_id,
+        )
+        if not should_inject:
+            return user_message, trigger_reason
 
     logger.info(
         "Project context trigger matched for chat %s (reason=%s, project_id=%s)",
@@ -478,12 +486,14 @@ async def stream_chat_handler(
         project_id = chat_session.get("project_id")
         
         # Evaluate trigger conditions and optionally inject project context.
+        # Passing share_project_context=True bypasses the first-message gate.
         message_to_send, trigger_reason = _prepare_message_for_ih_with_optional_project_context(
             chat_id=chat_id,
             tenant_id=tenant_id,
             user_id=user_id,
             project_id=project_id,
             user_message=payload.message,
+            share_project_context=payload.share_project_context,
         )
         logger.info(
             "Project context injection decision for chat %s: %s",

@@ -58,11 +58,15 @@ def extract_visualization_content(visualization_output: str | dict | None) -> di
         if isinstance(visualization_output, str):
             viz_data = json.loads(visualization_output)
             if isinstance(viz_data, dict):
+                # Prefer explicit content fields when present
                 html_output = viz_data.get("html_content")
                 md_output = viz_data.get("md_content")
                 image_url = viz_data.get("image_url")
 
-                if html_output is None and md_output is None:
+                if (html_output is None and md_output is None) and isinstance(viz_data.get("visualization_output"), str):
+                    fallback_content = viz_data.get("visualization_output")
+                elif html_output is None and md_output is None:
+                    # keep original string as fallback if no clearer content found
                     fallback_content = visualization_output
             elif isinstance(viz_data, str):
                 # Input can be a JSON-encoded plain string.
@@ -73,8 +77,15 @@ def extract_visualization_content(visualization_output: str | dict | None) -> di
             html_output = visualization_output.get("html_content")
             md_output = visualization_output.get("md_content")
             image_url = visualization_output.get("image_url")
-            if html_output is None and md_output is None:
-                fallback_content = json.dumps(visualization_output)
+            # If a single wrapper field holds the real content, extract it.
+            if (html_output is None and md_output is None) and isinstance(visualization_output.get("visualization_output"), str):
+                fallback_content = visualization_output.get("visualization_output")
+            elif html_output is None and md_output is None:
+                # fallback to serializing dict only when no clear string content exists
+                try:
+                    fallback_content = json.dumps(visualization_output)
+                except Exception:
+                    fallback_content = str(visualization_output)
     except (json.JSONDecodeError, TypeError):
         fallback_content = visualization_output
 

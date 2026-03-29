@@ -26,7 +26,10 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
             f"""
             DO $$
             BEGIN
-                IF NOT EXISTS (
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_name = '{table}'
+                ) AND NOT EXISTS (
                     SELECT 1 FROM information_schema.columns
                     WHERE table_name = '{table}' AND column_name = '{column}'
                 ) THEN
@@ -69,15 +72,27 @@ def upgrade() -> None:
     op.execute(
         sa.text(
             """
-            ALTER TABLE favorite ADD CONSTRAINT ck_favorite_entity_reference CHECK (
-                (entity_type = 'project'      AND project_id      IS NOT NULL AND chat_session_id IS NULL AND agent_id IS NULL AND tool_id IS NULL)
-                OR
-                (entity_type = 'chat_session' AND chat_session_id IS NOT NULL AND project_id      IS NULL AND agent_id IS NULL AND tool_id IS NULL)
-                OR
-                (entity_type = 'agent'        AND agent_id        IS NOT NULL AND project_id      IS NULL AND chat_session_id IS NULL AND tool_id IS NULL)
-                OR
-                (entity_type = 'tool'         AND tool_id         IS NOT NULL AND project_id      IS NULL AND chat_session_id IS NULL AND agent_id IS NULL)
-            );
+            DO $$
+            BEGIN
+                IF EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_name = 'favorite'
+                ) AND NOT EXISTS (
+                    SELECT 1 FROM information_schema.table_constraints
+                    WHERE table_name = 'favorite'
+                      AND constraint_name = 'ck_favorite_entity_reference'
+                ) THEN
+                    ALTER TABLE favorite ADD CONSTRAINT ck_favorite_entity_reference CHECK (
+                        (entity_type = 'project'      AND project_id      IS NOT NULL AND chat_session_id IS NULL AND agent_id IS NULL AND tool_id IS NULL)
+                        OR
+                        (entity_type = 'chat_session' AND chat_session_id IS NOT NULL AND project_id      IS NULL AND agent_id IS NULL AND tool_id IS NULL)
+                        OR
+                        (entity_type = 'agent'        AND agent_id        IS NOT NULL AND project_id      IS NULL AND chat_session_id IS NULL AND tool_id IS NULL)
+                        OR
+                        (entity_type = 'tool'         AND tool_id         IS NOT NULL AND project_id      IS NULL AND chat_session_id IS NULL AND agent_id IS NULL)
+                    );
+                END IF;
+            END$$;
             """
         )
     )
@@ -88,7 +103,8 @@ def upgrade() -> None:
             """
             DO $$
             BEGIN
-                IF NOT EXISTS (
+                IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'favorite')
+                   AND NOT EXISTS (
                     SELECT 1 FROM pg_indexes
                     WHERE tablename = 'favorite' AND indexname = 'uq_favorite_agent'
                 ) THEN
@@ -106,7 +122,8 @@ def upgrade() -> None:
             """
             DO $$
             BEGIN
-                IF NOT EXISTS (
+                IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'favorite')
+                   AND NOT EXISTS (
                     SELECT 1 FROM pg_indexes
                     WHERE tablename = 'favorite' AND indexname = 'uq_favorite_tool'
                 ) THEN
@@ -126,21 +143,27 @@ def downgrade() -> None:
     op.execute(sa.text("DROP INDEX IF EXISTS uq_favorite_agent;"))
 
     # Restore the pre-agent/tool check constraint
-    op.execute(sa.text("ALTER TABLE favorite DROP CONSTRAINT IF EXISTS ck_favorite_entity_reference;"))
-    op.execute(
-        sa.text(
-            """
-            ALTER TABLE favorite ADD CONSTRAINT ck_favorite_entity_reference CHECK (
-                (entity_type = 'project'      AND project_id      IS NOT NULL AND chat_session_id IS NULL)
-                OR
-                (entity_type = 'chat_session' AND chat_session_id IS NOT NULL AND project_id      IS NULL)
-            );
-            """
-        )
-    )
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'favorite') THEN
+                ALTER TABLE favorite DROP CONSTRAINT IF EXISTS ck_favorite_entity_reference;
+                ALTER TABLE favorite ADD CONSTRAINT ck_favorite_entity_reference CHECK (
+                    (entity_type = 'project'      AND project_id      IS NOT NULL AND chat_session_id IS NULL)
+                    OR
+                    (entity_type = 'chat_session' AND chat_session_id IS NOT NULL AND project_id      IS NULL)
+                );
+            END IF;
+        END$$;
+    """))
 
     # Drop added columns
-    op.execute(sa.text("ALTER TABLE favorite DROP COLUMN IF EXISTS entity_updated_at;"))
-    op.execute(sa.text("ALTER TABLE favorite DROP COLUMN IF EXISTS entity_created_at;"))
-    op.execute(sa.text("ALTER TABLE favorite DROP COLUMN IF EXISTS tool_id;"))
-    op.execute(sa.text("ALTER TABLE favorite DROP COLUMN IF EXISTS agent_id;"))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'favorite') THEN
+                ALTER TABLE favorite DROP COLUMN IF EXISTS entity_updated_at;
+                ALTER TABLE favorite DROP COLUMN IF EXISTS entity_created_at;
+                ALTER TABLE favorite DROP COLUMN IF EXISTS tool_id;
+                ALTER TABLE favorite DROP COLUMN IF EXISTS agent_id;
+            END IF;
+        END$$;
+    """))

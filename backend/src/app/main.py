@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+import os
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -41,12 +42,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
     
-    try:
-        # Incremental schema changes are handled by Alembic migrations
-        await asyncio.to_thread(init_db)
-    except Exception as e:
-        logger.error(f"Startup DB initialization failed: {e}")
-        raise e
+    # try:
+    #     # Incremental schema changes are handled by Alembic migrations
+    #     await asyncio.to_thread(init_db)
+    # except Exception as e:
+    #     logger.error(f"Startup DB initialization failed: {e}")
+    #     raise e
 
     try:
         yield
@@ -74,7 +75,7 @@ def create_app() -> FastAPI:
         docs_url="/docs",
         openapi_url="/openapi.json",
         redoc_url="/redoc",
-        root_path="/riai/canvas-backend",
+        root_path= os.getenv("ROOT_PATH", "/riai/canvas-backend"),
     )
 
     auth_api_keys = _parse_valid_api_keys(settings.valid_api_keys)
