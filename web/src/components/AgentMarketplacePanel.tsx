@@ -10,10 +10,8 @@ import {
 } from 'react';
 import {EllipseLoader} from '@reinvention-ai/canvas-core';
 import {
-  IoArrowBack,
   IoAlertCircleOutline,
   IoArrowDown,
-  IoArrowForward,
   IoArrowUp,
   IoCheckmarkCircle,
   IoFilter,
@@ -311,7 +309,7 @@ const DUMMY_SIMILAR_AGENTS: MarketplaceAgent[] =
 
 const MarketplaceChip: FC<{ label: string; className?: string }> = ({ label, className = '' }) => (
   <span
-    className={`rounded-full border border-border-default px-spacing-sm py-spacing-xs text-helper text-text-primary ${className}`}
+    className={`rounded-full border capitalize border-border-default px-spacing-sm py-spacing-xs text-helper text-text-primary ${className}`}
   >
     {label}
   </span>
@@ -558,15 +556,15 @@ const MarketplaceProfileTab: FC<{
             </div>
 
             <div className="flex items-center justify-between">
-              <IconButton
-                icon={IoArrowBack}
-                variant="outlined"
-                shape="circle"
-                size="md"
+              <button className="!border-accent-teal border text-accent-teal circle h-[26px] w-[26px] p-0 rounded-full flex items-center justify-center"
                 onClick={handlePrevious}
-                aria-label="Previous similar agents"
-                className="!border-accent-teal text-accent-teal"
-              />
+                aria-label="Previous similar agents">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="10" viewBox="0 0 14 10" fill="none">
+<path d="M12.65 5.43613C13.009 5.43613 13.3 5.14512 13.3 4.78613C13.3 4.42715 13.009 4.13613 12.65 4.13613L12.65 4.78613L12.65 5.43613ZM0.190406 4.32651C-0.0634346 4.58036 -0.0634346 4.99191 0.190406 5.24575L4.32698 9.38233C4.58082 9.63617 4.99238 9.63617 5.24622 9.38233C5.50006 9.12849 5.50006 8.71693 5.24622 8.46309L1.56926 4.78613L5.24622 1.10918C5.50006 0.855338 5.50006 0.44378 5.24622 0.18994C4.99238 -0.0639012 4.58082 -0.0639012 4.32698 0.18994L0.190406 4.32651ZM12.65 4.78613L12.65 4.13613L0.650025 4.13613L0.650025 4.78613L0.650025 5.43613L12.65 5.43613L12.65 4.78613Z" fill="#1D163D"/>
+</svg>
+              </button>
+              
+
 
               <div className="flex items-center justify-center gap-spacing-xs">
                 {Array.from({ length: totalPages }, (_, index) => (
@@ -585,15 +583,13 @@ const MarketplaceProfileTab: FC<{
                 ))}
               </div>
 
-              <IconButton
-                icon={IoArrowForward}
-                variant="filled"
-                shape="circle"
-                size="md"
+              <button className="!bg-accent-teal text-white circle h-[26px] w-[26px] p-0 rounded-full flex items-center justify-center"
                 onClick={handleNext}
-                aria-label="Next similar agents"
-                className="!bg-accent-teal text-white"
-              />
+                aria-label="Next similar agents">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="10" viewBox="0 0 14 10" fill="none">
+<path d="M0.650024 4.13613C0.291039 4.13613 2.44379e-05 4.42715 2.44379e-05 4.78613C2.44379e-05 5.14512 0.291039 5.43613 0.650024 5.43613L0.650024 4.78613L0.650024 4.13613ZM13.1096 5.24575C13.3635 4.99191 13.3635 4.58035 13.1096 4.32651L8.97307 0.189939C8.71923 -0.0639019 8.30767 -0.0639019 8.05383 0.189939C7.79999 0.443779 7.79999 0.855337 8.05383 1.10918L11.7308 4.78613L8.05383 8.46309C7.79999 8.71693 7.79999 9.12849 8.05383 9.38233C8.30767 9.63617 8.71923 9.63617 8.97307 9.38233L13.1096 5.24575ZM0.650024 4.78613L0.650024 5.43613L12.65 5.43613L12.65 4.78613L12.65 4.13613L0.650024 4.13613L0.650024 4.78613Z" fill="white"/>
+</svg>
+              </button>
             </div>
           </div>
         )}
@@ -840,7 +836,7 @@ const MarketplaceDetailsPanel: FC<{
               {details.tags.slice(0, 2).map((tag) => (
                 <span
                   key={tag}
-                  className="text-body-sm text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full"
+                  className="text-body-sm capitalize text-text-secondary border border-border-default px-spacing-sm py-spacing-xs rounded-full"
                 >
                   {tag}
                 </span>
@@ -954,8 +950,18 @@ const AgentMarketplaceCompactCard: FC<{
   onSelect?: (agent: MarketplaceAgent) => void;
   isSelected?: boolean;
   showInstallButton?: boolean;
+  showUninstallButton?: boolean;
   onInstall?: () => void;
-}> = ({ agent, onSelect, isSelected = false, showInstallButton = false, onInstall }) => {
+  onUninstall?: () => void;
+}> = ({
+  agent,
+  onSelect,
+  isSelected = false,
+  showInstallButton = false,
+  showUninstallButton = false,
+  onInstall,
+  onUninstall,
+}) => {
   const handleSelect = () => {
     if (onSelect) {
       onSelect(agent);
@@ -974,6 +980,13 @@ const AgentMarketplaceCompactCard: FC<{
     e.stopPropagation();
     if (onInstall) {
       onInstall();
+    }
+  };
+
+  const handleUninstallClick = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (onUninstall) {
+      onUninstall();
     }
   };
 
@@ -998,7 +1011,7 @@ const AgentMarketplaceCompactCard: FC<{
       </div>
 
       {/* Agent Name */}
-      <h4 className="text-body-md font-medium text-text-primary mb-spacing-xs">{agent.name}</h4>
+      <h4 className="text-body-md font-medium line-clamp-1 text-text-primary mb-spacing-xs">{agent.name}</h4>
 
       {/* Description */}
       <p className="text-body-sm text-text-secondary line-clamp-1 mb-spacing-md">
@@ -1022,6 +1035,16 @@ const AgentMarketplaceCompactCard: FC<{
           >
             Install
             <IoArrowUp className="h-size-16 w-size-16 text-accent-teal" aria-hidden="true" />
+          </button>
+        )}
+        {showUninstallButton && (
+          <button
+            type="button"
+            onClick={handleUninstallClick}
+            className="flex items-center gap-spacing-xs text-body-sm font-medium text-text-primary hover:text-accent-teal-hover transition-colors"
+          >
+            Uninstall
+            <IoArrowDown className="h-size-16 w-size-16 text-accent-teal" aria-hidden="true" />
           </button>
         )}
       </div>
@@ -1260,6 +1283,8 @@ const AgentMarketplacePanel: FC<{
                         onSelect={handleSelectAgent}
                         isSelected={agent.id === selectedAgentId}
                         showInstallButton={false}
+                        showUninstallButton={true}
+                        onUninstall={() => handleUninstall(agent.id)}
                       />
                     ))}
                   </div>
