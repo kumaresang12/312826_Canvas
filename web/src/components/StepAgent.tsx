@@ -1,30 +1,36 @@
-import { IconButton, Typography } from '@reinvention-ai/canvas-core';
-import { useEffect, useMemo, useState, type FC, type KeyboardEvent } from 'react';
-import { HiOutlineChartBar } from 'react-icons/hi';
+import { IconButton, Typography } from "@reinvention-ai/canvas-core";
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type FC,
+  type KeyboardEvent,
+} from "react";
+import { HiOutlineChartBar } from "react-icons/hi";
 import {
   IoArrowBackOutline,
   // IoCheckmarkCircle,
   IoEyeOutline,
   IoStar,
-} from 'react-icons/io5';
+} from "react-icons/io5";
 
-import cpuChipIcon from '../icons/cpu-chip-02.svg';
-import linkBrokenIcon from '../icons/link-broken.svg';
-import linkIcon from '../icons/link.svg';
-import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
+import cpuChipIcon from "../icons/cpu-chip-02.svg";
+import linkBrokenIcon from "../icons/link-broken.svg";
+import linkIcon from "../icons/link.svg";
+import type { StrategyFlowStep } from "../utils/journeyFlowTypes";
 
 interface StepAgentProps {
   /** Step data from strategy flow (contains agent when assigned). */
   step?: StrategyFlowStep | null;
   /** Called when a user selects an agent but hasn't saved yet (pending selection) */
   onSelectPendingAgent?: (
-    agent: { name?: string; description?: string; category?: string } | null
+    agent: { name?: string; description?: string; category?: string } | null,
   ) => void;
   /** The currently committed agent for the step (from store). Used to render committed vs pending state. */
-  committedAgent?: StrategyFlowStep['agent'] | null;
+  committedAgent?: StrategyFlowStep["agent"] | null;
 }
 
-type AgentTab = 'profile' | 'configure';
+type AgentTab = "profile" | "configure";
 type PerformanceStat = {
   label: string;
   value: string;
@@ -49,19 +55,74 @@ type AgentViewModel = {
   configureOutputs: ConfigureItem[];
 };
 
-const DEFAULT_TOOL_LABEL = 'Genwizard';
+type AgentSkillPayload = {
+  id?: string;
+  name?: string;
+  description?: string;
+  examples?: string[];
+};
+
+type AgentCardPayload = {
+  name?: string;
+  description?: string;
+  provider?: string;
+  version?: string;
+  capabilities?: Record<string, boolean>;
+  region?: string[];
+  defaultInputModes?: string[];
+  defaultOutputModes?: string[];
+  model?: {
+    name?: string;
+  };
+  pricing?: Record<string, unknown>;
+  skills?: AgentSkillPayload[];
+};
+
+type AgentMatchPayload = {
+  agentId?: string;
+  agentName?: string;
+  agentType?: string;
+  description?: string;
+  provider?: string;
+  version?: string;
+  tags?: string[];
+  supportedInputModes?: string[];
+  supportedOutputModes?: string[];
+  skills?: AgentSkillPayload[];
+  agentCard?: AgentCardPayload;
+  marketplaceUseCases?: { title?: string; description?: string }[];
+  marketplaceDescription?: string;
+  marketplaceIntegration?: string[];
+  marketplaceCapabilities?: string[];
+};
+
+type SecondaryAgentMatchPayload = {
+  agent: AgentMatchPayload;
+  score?: number;
+};
+
+type AgentMatchesPayload = {
+  primaryAgent?: AgentMatchPayload;
+  primaryScore?: number;
+  secondaryAgents?: SecondaryAgentMatchPayload[];
+};
+
+const DEFAULT_TOOL_LABEL = "Genwizard";
 
 const getString = (value: unknown) =>
-  typeof value === 'string' && value.trim().length > 0 ? value : undefined;
+  typeof value === "string" && value.trim().length > 0 ? value : undefined;
 const getStringArray = (value: unknown) =>
   Array.isArray(value)
-    ? value.filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+    ? value.filter(
+        (entry): entry is string =>
+          typeof entry === "string" && entry.trim().length > 0,
+      )
     : [];
 const getPerformanceStats = (value: unknown): PerformanceStat[] => {
   if (!Array.isArray(value)) return [];
   return value
     .map((entry) => {
-      if (!entry || typeof entry !== 'object') return undefined;
+      if (!entry || typeof entry !== "object") return undefined;
       const record = entry as Record<string, unknown>;
       const label = getString(record.label);
       const data = getString(record.value);
@@ -74,10 +135,11 @@ const getConfigureItems = (value: unknown): ConfigureItem[] => {
   if (!Array.isArray(value)) return [];
   return value
     .map((entry) => {
-      if (!entry || typeof entry !== 'object') return undefined;
+      if (!entry || typeof entry !== "object") return undefined;
       const record = entry as Record<string, unknown>;
       const title = getString(record.title) ?? getString(record.label);
-      const description = getString(record.description) ?? getString(record.subtitle);
+      const description =
+        getString(record.description) ?? getString(record.subtitle);
       const options = getStringArray(record.options ?? record.values);
       if (!title || !description || options.length === 0) return undefined;
       return { title, description, options };
@@ -88,59 +150,383 @@ const getConfigureItems = (value: unknown): ConfigureItem[] => {
 const getToolNameFromAgentMatches = (value: unknown): string | undefined => {
   const resolveFromRecord = (record: Record<string, unknown>) => {
     const toolMetadata = record.toolMetadata;
-    if (!toolMetadata || typeof toolMetadata !== 'object') return undefined;
+    if (!toolMetadata || typeof toolMetadata !== "object") return undefined;
     return getString((toolMetadata as Record<string, unknown>).tool_name);
   };
 
-  if (typeof value === 'string') {
+  if (typeof value === "string") {
     const normalized = value.trim();
     if (!normalized) return undefined;
     try {
       const parsed = JSON.parse(normalized);
-      if (!parsed || typeof parsed !== 'object') return undefined;
+      if (!parsed || typeof parsed !== "object") return undefined;
       return resolveFromRecord(parsed as Record<string, unknown>);
     } catch {
       return undefined;
     }
   }
 
-  if (value && typeof value === 'object') {
+  if (value && typeof value === "object") {
     return resolveFromRecord(value as Record<string, unknown>);
   }
 
   return undefined;
 };
 
-const getToolDisplayName = (toolName: string | undefined): string | undefined => {
+const getToolDisplayName = (
+  toolName: string | undefined,
+): string | undefined => {
   if (!toolName) return undefined;
   const normalized = toolName.trim();
   if (!normalized) return undefined;
-  return normalized.toLowerCase().startsWith('mcp:') ? normalized : `mcp: ${normalized}`;
+  return normalized.toLowerCase().startsWith("mcp:")
+    ? normalized
+    : `mcp: ${normalized}`;
 };
 
-const buildAgentViewModel = (agentMeta: Record<string, unknown>): AgentViewModel => {
-  const name = getString(agentMeta.name) ?? 'Agent';
+const getObject = (value: unknown): Record<string, unknown> | undefined =>
+  value && typeof value === "object"
+    ? (value as Record<string, unknown>)
+    : undefined;
+
+const getPricingDisplay = (value: unknown): string | undefined => {
+  const record = getObject(value);
+  if (!record) return undefined;
+
+  const ratePerRequest =
+    typeof record.ratePerRequest === "number"
+      ? record.ratePerRequest
+      : getString(record.ratePerRequest)
+        ? Number(record.ratePerRequest as unknown as number)
+        : undefined;
+
+  if (typeof ratePerRequest === "number" && Number.isFinite(ratePerRequest)) {
+    return `${record.currency ?? "USD"} ${ratePerRequest}`;
+  }
+
+  return undefined;
+};
+
+const toSkillPayloadList = (value: unknown): AgentSkillPayload[] => {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const skills: AgentSkillPayload[] = [];
+  value.forEach((entry) => {
+    const record = getObject(entry);
+    if (!record) {
+      return;
+    }
+
+    skills.push({
+      id: getString(record.id),
+      name: getString(record.name),
+      description: getString(record.description),
+      examples: getStringArray(record.examples),
+    });
+  });
+
+  return skills;
+};
+
+const toAgentMatchPayload = (value: unknown): AgentMatchPayload | null => {
+  const record = getObject(value);
+  if (!record) {
+    return null;
+  }
+
+  const agentCardRecord = getObject(record.agentCard);
+  const modelRecord = getObject(agentCardRecord?.model);
+  const marketplaceRecord = getObject(record.marketplaceInfo);
+
+  return {
+    agentId: getString(record.agentId),
+    agentName: getString(record.agentName),
+    agentType: getString(record.agentType),
+    description: getString(record.description),
+    provider: getString(record.provider),
+    version: getString(record.version),
+    tags: getStringArray(record.tags),
+    supportedInputModes: getStringArray(record.supportedInputModes),
+    supportedOutputModes: getStringArray(record.supportedOutputModes),
+    skills: toSkillPayloadList(record.skills),
+    agentCard: agentCardRecord
+      ? {
+          name: getString(agentCardRecord.name),
+          description: getString(agentCardRecord.description),
+          provider: getString(agentCardRecord.provider),
+          version: getString(agentCardRecord.version),
+          capabilities: Object.entries(
+            agentCardRecord.capabilities ?? {},
+          ).reduce<Record<string, boolean>>((acc, [key, entry]) => {
+            if (typeof entry === "boolean") {
+              acc[key] = entry;
+            }
+            return acc;
+          }, {}),
+          region: getStringArray(agentCardRecord.region),
+          defaultInputModes: getStringArray(agentCardRecord.defaultInputModes),
+          defaultOutputModes: getStringArray(
+            agentCardRecord.defaultOutputModes,
+          ),
+          skills: toSkillPayloadList(agentCardRecord.skills),
+          pricing: getObject(agentCardRecord.pricing) ?? undefined,
+          model: modelRecord
+            ? {
+                name: getString(modelRecord.name),
+              }
+            : undefined,
+        }
+      : undefined,
+    marketplaceUseCases: Array.isArray(marketplaceRecord?.usecases)
+      ? (marketplaceRecord!.usecases as unknown[])
+          .map((uc) => {
+            const r = getObject(uc);
+            if (!r) return undefined;
+            return {
+              title: getString(r.title),
+              description: getString(r.description),
+            } as { title?: string; description?: string } | undefined;
+          })
+          .filter((entry): entry is { title?: string; description?: string } =>
+            Boolean(entry),
+          )
+      : undefined,
+    marketplaceDescription: getString(marketplaceRecord?.description),
+    marketplaceIntegration: getStringArray(marketplaceRecord?.integration),
+    marketplaceCapabilities: getStringArray(marketplaceRecord?.capabilities),
+  };
+};
+
+const parseAgentMatchesPayload = (
+  value: unknown,
+): AgentMatchesPayload | null => {
+  let parsed: unknown = value;
+
+  if (typeof value === "string") {
+    const normalized = value.trim();
+    if (!normalized) {
+      return null;
+    }
+
+    try {
+      parsed = JSON.parse(normalized);
+    } catch {
+      return null;
+    }
+  }
+
+  const record = getObject(parsed);
+  if (!record) {
+    return null;
+  }
+
+  const primaryAgent = toAgentMatchPayload(record.primaryAgent);
+  const primaryScore =
+    typeof record.primaryScore === "number" ? record.primaryScore : undefined;
+  const secondaryAgents: SecondaryAgentMatchPayload[] = [];
+
+  if (Array.isArray(record.secondaryAgents)) {
+    record.secondaryAgents.forEach((entry) => {
+      const entryRecord = getObject(entry);
+      if (!entryRecord) {
+        return;
+      }
+
+      const agent = toAgentMatchPayload(entryRecord.agent);
+      if (!agent) {
+        return;
+      }
+
+      secondaryAgents.push({
+        agent,
+        score:
+          typeof entryRecord.score === "number" ? entryRecord.score : undefined,
+      });
+    });
+  }
+
+  if (!primaryAgent && secondaryAgents.length === 0) {
+    return null;
+  }
+
+  return {
+    primaryAgent: primaryAgent ?? undefined,
+    primaryScore,
+    secondaryAgents,
+  };
+};
+
+const toRatingDisplay = (score: number | undefined): number => {
+  if (typeof score !== "number" || !Number.isFinite(score)) {
+    return 4.9;
+  }
+
+  const normalized = score <= 1 ? score * 5 : score;
+  return Math.max(0, Math.min(5, normalized));
+};
+
+const normalizeName = (value: string | undefined): string =>
+  typeof value === "string" ? value.trim().toLowerCase() : "";
+
+const toReadableCapabilityLabel = (value: string): string =>
+  value
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .trim()
+    .toLowerCase()
+    .replace(/^./, (c) => c.toUpperCase());
+
+const buildAgentViewModelFromMatchPayload = (
+  payload: AgentMatchPayload,
+  score?: number,
+): AgentViewModel => {
+  const card = payload.agentCard;
+  const skills =
+    (payload.skills && payload.skills.length > 0
+      ? payload.skills
+      : undefined) ??
+    card?.skills ??
+    [];
+  const capabilityFlags = Object.entries(card?.capabilities ?? {})
+    .filter(([, enabled]) => enabled)
+    .map(([key]) => toReadableCapabilityLabel(key));
+  const skillCapabilities = skills
+    .map((skill) => skill.name)
+    .filter(
+      (entry): entry is string =>
+        typeof entry === "string" && entry.trim().length > 0,
+    );
+  const marketplaceCapabilities = (payload.marketplaceCapabilities ?? []).map(
+    (c) => toReadableCapabilityLabel(c),
+  );
+  const capabilities =
+    marketplaceCapabilities.length > 0
+      ? marketplaceCapabilities
+      : capabilityFlags.length > 0
+        ? capabilityFlags
+        : skillCapabilities;
+  const useCases = skills
+    .map((skill) => skill.description)
+    .filter(
+      (entry): entry is string =>
+        typeof entry === "string" && entry.trim().length > 0,
+    );
+  const badge = payload.agentType ?? "Strategy";
+  // Prefer marketplace usecases/description/integration when available
+  const marketplaceUseCases =
+    payload.marketplaceUseCases
+      ?.map((uc) => uc.description ?? uc.title ?? "")
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0) ?? [];
+  const marketplaceDescription = payload.marketplaceDescription;
+  const marketplaceIntegration =
+    payload.marketplaceIntegration ?? card?.region ?? [];
+
+  return {
+    name: payload.agentName || card?.name || "Agent",
+    description:
+      payload.description ||
+      card?.description ||
+      marketplaceDescription ||
+      "Market Intelligence Agent provides comprehensive market analysis and insights to help you make informed decisions.",
+    badge,
+    ratingDisplay: toRatingDisplay(score),
+    about:
+      card?.description ||
+      payload.description ||
+      marketplaceDescription ||
+      "The Market Intelligence Agent continuously analyzes market data to uncover trends, competitor movements, and customer signals. It helps teams make data-backed strategic decisions faster by turning raw market information into clear, actionable insights.",
+    capabilities:
+      capabilities.length > 0
+        ? capabilities
+        : ["Market Analysis", "Trend Detection"],
+    price: getPricingDisplay(card?.pricing) ?? "$29",
+    useCases:
+      marketplaceUseCases.length > 0
+        ? marketplaceUseCases
+        : useCases.length > 0
+          ? useCases
+          : [
+              "Strategic market entry analysis",
+              "Competitor monitoring",
+              "Industry trend identification",
+            ],
+    performanceStats: [
+      { label: "Accuracy", value: "94%" },
+      { label: "Speed", value: "2s" },
+      { label: "Reliability", value: "99.5%" },
+    ],
+    integrations:
+      marketplaceIntegration && marketplaceIntegration.length > 0
+        ? marketplaceIntegration
+        : card?.region && card.region.length > 0
+          ? card.region
+          : ["Bloomberg", "Reuters", "LinkedIn"],
+    configureInputs: [
+      {
+        title: "Industry",
+        description: "Target industry or sector",
+        options: ["FinTech", "Healthcare", "Retail"],
+      },
+      {
+        title: "Market Region",
+        description: "Geographic focus",
+        options: ["India", "APAC", "North America"],
+      },
+    ],
+    configureOutputs: [
+      {
+        title: "Market Trends",
+        description: "Emerging and declining trends",
+        options: ["AI-led automation growing 28% QoQ"],
+      },
+      {
+        title: "Competitor Insights",
+        description: "Key competitor moves",
+        options: ["Competitor X reduced pricing by 12%"],
+      },
+    ],
+  };
+};
+
+const buildAgentViewModel = (
+  agentMeta: Record<string, unknown>,
+): AgentViewModel => {
+  const name = getString(agentMeta.name) ?? "Agent";
   const description =
     getString(agentMeta.description) ??
-    'Market Intelligence Agent provides comprehensive market analysis and insights to help you make informed decisions.';
-  const badge = getString(agentMeta.category) ?? getString(agentMeta.type) ?? 'Strategy';
+    "Market Intelligence Agent provides comprehensive market analysis and insights to help you make informed decisions.";
+  const badge =
+    getString(agentMeta.category) ?? getString(agentMeta.type) ?? "Strategy";
   const ratingValue =
-    typeof agentMeta.rating === 'number'
+    typeof agentMeta.rating === "number"
       ? agentMeta.rating
-      : typeof agentMeta.score === 'number'
+      : typeof agentMeta.score === "number"
         ? agentMeta.score
         : undefined;
   const ratingDisplay = ratingValue ?? 4.9;
   const about =
     getString(agentMeta.about) ??
-    'The Market Intelligence Agent continuously analyzes market data to uncover trends, competitor movements, and customer signals. It helps teams make data-backed strategic decisions faster by turning raw market information into clear, actionable insights.';
+    "The Market Intelligence Agent continuously analyzes market data to uncover trends, competitor movements, and customer signals. It helps teams make data-backed strategic decisions faster by turning raw market information into clear, actionable insights.";
   const capabilities = getStringArray(agentMeta.capabilities);
   const useCases = getStringArray(agentMeta.useCases);
   const integrations = getStringArray(agentMeta.integrations);
   const performanceStats = getPerformanceStats(agentMeta.performanceStats);
-  const configureInputs = getConfigureItems(agentMeta.configureInputs ?? agentMeta.inputs);
-  const configureOutputs = getConfigureItems(agentMeta.configureOutputs ?? agentMeta.outputs);
-  const price = getString(agentMeta.price) ?? getString(agentMeta.cost) ?? '$29';
+  const configureInputs = getConfigureItems(
+    agentMeta.configureInputs ?? agentMeta.inputs,
+  );
+  const configureOutputs = getConfigureItems(
+    agentMeta.configureOutputs ?? agentMeta.outputs,
+  );
+  const price =
+    getPricingDisplay(
+      agentMeta.pricing ?? getObject(agentMeta.agentCard)?.pricing,
+    ) ??
+    getString(agentMeta.price) ??
+    getString(agentMeta.cost) ??
+    "$29";
 
   return {
     name,
@@ -148,38 +534,44 @@ const buildAgentViewModel = (agentMeta: Record<string, unknown>): AgentViewModel
     badge,
     ratingDisplay,
     about,
-    capabilities: capabilities.length > 0 ? capabilities : ['Market Analysis', 'Trend Detection'],
+    capabilities:
+      capabilities.length > 0
+        ? capabilities
+        : ["Market Analysis", "Trend Detection"],
     price,
     useCases:
       useCases.length > 0
         ? useCases
         : [
-            'Strategic market entry analysis',
-            'Competitor monitoring',
-            'Industry trend identification',
+            "Strategic market entry analysis",
+            "Competitor monitoring",
+            "Industry trend identification",
           ],
     performanceStats:
       performanceStats.length > 0
         ? performanceStats
         : [
-            { label: 'Accuracy', value: '94%' },
-            { label: 'Speed', value: '2s' },
-            { label: 'Reliability', value: '99.5%' },
+            { label: "Accuracy", value: "94%" },
+            { label: "Speed", value: "2s" },
+            { label: "Reliability", value: "99.5%" },
           ],
-    integrations: integrations.length > 0 ? integrations : ['Bloomberg', 'Reuters', 'LinkedIn'],
+    integrations:
+      integrations.length > 0
+        ? integrations
+        : ["Bloomberg", "Reuters", "LinkedIn"],
     configureInputs:
       configureInputs.length > 0
         ? configureInputs
         : [
             {
-              title: 'Industry',
-              description: 'Target industry or sector',
-              options: ['FinTech', 'Healthcare', 'Retail'],
+              title: "Industry",
+              description: "Target industry or sector",
+              options: ["FinTech", "Healthcare", "Retail"],
             },
             {
-              title: 'Market Region',
-              description: 'Geographic focus',
-              options: ['India', 'APAC', 'North America'],
+              title: "Market Region",
+              description: "Geographic focus",
+              options: ["India", "APAC", "North America"],
             },
           ],
     configureOutputs:
@@ -187,14 +579,14 @@ const buildAgentViewModel = (agentMeta: Record<string, unknown>): AgentViewModel
         ? configureOutputs
         : [
             {
-              title: 'Market Trends',
-              description: 'Emerging and declining trends',
-              options: ['AI-led automation growing 28% QoQ'],
+              title: "Market Trends",
+              description: "Emerging and declining trends",
+              options: ["AI-led automation growing 28% QoQ"],
             },
             {
-              title: 'Competitor Insights',
-              description: 'Key competitor moves',
-              options: ['Competitor X reduced pricing by 12%'],
+              title: "Competitor Insights",
+              description: "Key competitor moves",
+              options: ["Competitor X reduced pricing by 12%"],
             },
           ],
   };
@@ -214,14 +606,20 @@ const AgentChip: FC<{ label: string }> = ({ label }) => (
 
 const AgentRating: FC<{ value: number }> = ({ value }) => (
   <span className="flex items-center gap-spacing-xs text-helper text-text-secondary">
-    <IoStar className="h-spacing-md w-spacing-md text-accent-gold" aria-hidden="true" />
+    <IoStar
+      className="h-spacing-md w-spacing-md text-accent-gold"
+      aria-hidden="true"
+    />
     {value.toFixed(1)}
   </span>
 );
 
 const AgentIcon: FC = () => (
   <div className="flex h-spacing-xxl w-spacing-xxl items-center justify-center rounded-md border border-border-default bg-bg-default text-text-secondary sm:h-spacing-xxl sm:w-spacing-xxl">
-    <HiOutlineChartBar className="h-spacing-lg w-spacing-lg" aria-hidden="true" />
+    <HiOutlineChartBar
+      className="h-spacing-lg w-spacing-lg"
+      aria-hidden="true"
+    />
   </div>
 );
 
@@ -243,7 +641,7 @@ const AgentCard: FC<{
   toolName = DEFAULT_TOOL_LABEL,
 }) => {
   const handleCardKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       onOpen();
     }
@@ -252,7 +650,7 @@ const AgentCard: FC<{
   return (
     <div
       className={`relative rounded-md border bg-bg-muted px-spacing-md py-spacing-md shadow-sm sm:px-spacing-md ${
-        isSelected ? 'border-border-focus' : 'border-border-default'
+        isSelected ? "border-border-focus" : "border-border-default"
       }`}
       role="button"
       tabIndex={0}
@@ -274,7 +672,9 @@ const AgentCard: FC<{
           <div className="min-w-0 flex-1">
             <div className="flex items-center justify-between gap-spacing-sm">
               <div className="min-w-0">
-                <p className="text-body-md font-normal text-text-primary">{model.name}</p>
+                <p className="text-body-md font-normal text-text-primary">
+                  {model.name}
+                </p>
                 {/* <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
                   {model.description}
                 </p> */}
@@ -288,7 +688,13 @@ const AgentCard: FC<{
                   className="flex h-8 min-w-0 w-fit max-w-[8.5rem] items-center gap-2 rounded border border-border-default bg-bg-white px-2.5 select-none"
                   onClick={(e) => e.stopPropagation()}
                 >
-                  <img src={cpuChipIcon} alt="" width="14" height="14" aria-hidden="true" />
+                  <img
+                    src={cpuChipIcon}
+                    alt=""
+                    width="14"
+                    height="14"
+                    aria-hidden="true"
+                  />
                   <Typography
                     variant="body-sm"
                     as="span"
@@ -299,7 +705,7 @@ const AgentCard: FC<{
                   </Typography>
                 </div>
                 <div
-                  className="inline-flex h-8 items-center rounded border border-border-default bg-bg-white px-3 select-none"
+                  className="inline-flex h-8 items-center gap-1 rounded border border-border-default bg-bg-white px-3 select-none"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <div className="justify-start text-text-primary text-helper font-medium font-sans leading-6">
@@ -310,7 +716,7 @@ const AgentCard: FC<{
                     as="span"
                     className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
                   >
-                    Per Month
+                    Per Request
                   </Typography>
                 </div>
                 <div className="flex items-center gap-spacing-sm flex-shrink-0">
@@ -341,7 +747,7 @@ const AgentCard: FC<{
                           e.stopPropagation();
                           onMap();
                         }}
-                        className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-4 text-white text-helper font-medium transition hover:opacity-90"
+                        className="inline-flex h-8 items-center justify-center rounded-md px-4 border border-border-focus bg-bg-default text-text-primary text-helper font-medium transition hover:opacity-90"
                       >
                         <img
                           src={linkIcon}
@@ -376,7 +782,9 @@ const AgentCard: FC<{
         <div className="flex items-center gap-spacing-md">
           <AgentIcon />
           <div className="min-w-0 flex-1">
-            <p className="text-body-md font-normal text-text-primary">{model.name}</p>
+            <p className="text-body-md font-normal text-text-primary">
+              {model.name}
+            </p>
             <div className="mt-spacing-xs flex flex-wrap items-center gap-spacing-sm">
               <AgentChip label={model.badge} />
               <AgentRating value={model.ratingDisplay} />
@@ -387,7 +795,13 @@ const AgentCard: FC<{
               className="flex h-8 min-w-0 w-fit max-w-[8.5rem] items-center gap-2 rounded border border-border-default bg-bg-white px-2.5 select-none"
               onClick={(e) => e.stopPropagation()}
             >
-              <img src={cpuChipIcon} alt="" width="14" height="14" aria-hidden="true" />
+              <img
+                src={cpuChipIcon}
+                alt=""
+                width="14"
+                height="14"
+                aria-hidden="true"
+              />
               <Typography
                 variant="body-sm"
                 as="span"
@@ -469,7 +883,11 @@ const AgentDetailsHeader: FC<{
   onClose: () => void;
   title?: string;
   subtitle?: string;
-}> = ({ onClose, title = 'Mapped Agent Details', subtitle = 'Define the next action' }) => (
+}> = ({
+  onClose,
+  title = "Mapped Agent Details",
+  subtitle = "Define the next action",
+}) => (
   <div className="border-b border-border-muted px-spacing-md py-spacing-md sm:px-spacing-md">
     <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center sm:justify-between">
       <div className="flex items-start gap-spacing-sm">
@@ -481,8 +899,12 @@ const AgentDetailsHeader: FC<{
           className="h-10 w-10 flex items-center justify-center rounded-md text-text-secondary transition hover:bg-bg-hover"
         />
         <div>
-          <p className="text-h3 font-semibold text-text-primary text-left">{title}</p>
-          <p className="text-body-sm text-text-secondary text-left">{subtitle}</p>
+          <p className="text-h3 font-semibold text-text-primary text-left">
+            {title}
+          </p>
+          <p className="text-body-sm text-text-secondary text-left">
+            {subtitle}
+          </p>
         </div>
       </div>
       <div className="flex flex-col gap-spacing-sm sm:flex-row sm:items-center">
@@ -503,7 +925,9 @@ const AgentSummaryCard: FC<{
       <div className="flex items-start gap-spacing-sm">
         <AgentIcon />
         <div className="min-w-0">
-          <p className="text-body-md font-normal text-text-primary">{model.name}</p>
+          <p className="text-body-md font-normal text-text-primary">
+            {model.name}
+          </p>
           <div className="mt-spacing-xs flex flex-wrap items-center gap-spacing-sm">
             <AgentChip label={model.badge} />
             <AgentRating value={model.ratingDisplay} />
@@ -512,7 +936,13 @@ const AgentSummaryCard: FC<{
       </div>
       <div className="flex flex-wrap items-center gap-spacing-sm sm:shrink-0">
         <div className="flex h-10 min-w-0 w-fit max-w-[12rem] items-center gap-2 rounded border border-border-default bg-bg-default px-2">
-          <img src={cpuChipIcon} alt="" width="16" height="16" aria-hidden="true" />
+          <img
+            src={cpuChipIcon}
+            alt=""
+            width="16"
+            height="16"
+            aria-hidden="true"
+          />
           <Typography
             variant="body-sm"
             as="span"
@@ -531,7 +961,7 @@ const AgentSummaryCard: FC<{
             as="span"
             className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
           >
-            Per Month
+            Per Request
           </Typography>
         </div>
         {onMapAgent && (
@@ -562,10 +992,10 @@ const AgentSummaryCard: FC<{
   </div>
 );
 
-const AgentTabs: FC<{ activeTab: AgentTab; onChange: (tab: AgentTab) => void }> = ({
-  activeTab,
-  onChange,
-}) => (
+const AgentTabs: FC<{
+  activeTab: AgentTab;
+  onChange: (tab: AgentTab) => void;
+}> = ({ activeTab, onChange }) => (
   <div
     className="flex gap-spacing-md border-b border-border-muted"
     role="tablist"
@@ -573,32 +1003,32 @@ const AgentTabs: FC<{ activeTab: AgentTab; onChange: (tab: AgentTab) => void }> 
   >
     <button
       type="button"
-      onClick={() => onChange('profile')}
+      onClick={() => onChange("profile")}
       id={AGENT_PROFILE_TAB_ID}
       role="tab"
-      aria-selected={activeTab === 'profile'}
+      aria-selected={activeTab === "profile"}
       aria-controls={AGENT_PROFILE_PANEL_ID}
-      tabIndex={activeTab === 'profile' ? 0 : -1}
+      tabIndex={activeTab === "profile" ? 0 : -1}
       className={`pb-spacing-xs text-body-sm font-medium ${
-        activeTab === 'profile'
-          ? 'border-b border-border-focus text-text-primary'
-          : 'text-text-secondary'
+        activeTab === "profile"
+          ? "border-b border-border-focus text-text-primary"
+          : "text-text-secondary"
       }`}
     >
       Profile
     </button>
     <button
       type="button"
-      onClick={() => onChange('configure')}
+      onClick={() => onChange("configure")}
       id={AGENT_CONFIGURE_TAB_ID}
       role="tab"
-      aria-selected={activeTab === 'configure'}
+      aria-selected={activeTab === "configure"}
       aria-controls={AGENT_CONFIGURE_PANEL_ID}
-      tabIndex={activeTab === 'configure' ? 0 : -1}
+      tabIndex={activeTab === "configure" ? 0 : -1}
       className={`pb-spacing-xs text-body-sm font-medium ${
-        activeTab === 'configure'
-          ? 'border-b border-border-focus text-text-primary'
-          : 'text-text-secondary'
+        activeTab === "configure"
+          ? "border-b border-border-focus text-text-primary"
+          : "text-text-secondary"
       }`}
     >
       Configure
@@ -606,16 +1036,18 @@ const AgentTabs: FC<{ activeTab: AgentTab; onChange: (tab: AgentTab) => void }> 
   </div>
 );
 
-const AGENT_PROFILE_TAB_ID = 'agent-tab-profile';
-const AGENT_CONFIGURE_TAB_ID = 'agent-tab-configure';
-const AGENT_PROFILE_PANEL_ID = 'agent-panel-profile';
-const AGENT_CONFIGURE_PANEL_ID = 'agent-panel-configure';
+const AGENT_PROFILE_TAB_ID = "agent-tab-profile";
+const AGENT_CONFIGURE_TAB_ID = "agent-tab-configure";
+const AGENT_PROFILE_PANEL_ID = "agent-panel-profile";
+const AGENT_CONFIGURE_PANEL_ID = "agent-panel-configure";
 
 const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => (
   <div className="mt-spacing-md space-y-spacing-md text-left">
     <div>
       <p className="text-body-sm text-text-caption">About</p>
-      <p className="mt-spacing-xs text-text-primary text-body-sm">{model.about}</p>
+      <p className="mt-spacing-xs text-text-primary text-body-sm">
+        {model.about}
+      </p>
     </div>
     <div>
       <p className="text-body-sm text-text-caption">Capabilities</p>
@@ -641,7 +1073,9 @@ const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => (
             key={stat.label}
             className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-sm text-center"
           >
-            <p className="text-body-md font-medium text-text-primary">{stat.value}</p>
+            <p className="text-body-md font-medium text-text-primary">
+              {stat.value}
+            </p>
             <p className="text-helper text-text-secondary">{stat.label}</p>
           </div>
         ))}
@@ -659,30 +1093,33 @@ const AgentProfileTab: FC<{ model: AgentViewModel }> = ({ model }) => (
 );
 
 const AgentConfigureTab: FC<{ model: AgentViewModel }> = ({ model }) => {
-  const [activeSection, setActiveSection] = useState<'inputs' | 'outputs'>('inputs');
-  const items = activeSection === 'inputs' ? model.configureInputs : model.configureOutputs;
+  const [activeSection, setActiveSection] = useState<"inputs" | "outputs">(
+    "inputs",
+  );
+  const items =
+    activeSection === "inputs" ? model.configureInputs : model.configureOutputs;
 
   return (
     <div className="mt-spacing-md space-y-spacing-md text-left">
       <div className="inline-flex rounded-md border border-border-default bg-bg-elevated p-spacing-xs">
         <button
           type="button"
-          onClick={() => setActiveSection('inputs')}
+          onClick={() => setActiveSection("inputs")}
           className={`px-spacing-sm py-spacing-xs text-body-sm font-medium ${
-            activeSection === 'inputs'
-              ? 'rounded-sm bg-text-primary text-text-inverse'
-              : 'text-text-secondary'
+            activeSection === "inputs"
+              ? "rounded-sm bg-text-primary text-text-inverse"
+              : "text-text-secondary"
           }`}
         >
           Inputs
         </button>
         <button
           type="button"
-          onClick={() => setActiveSection('outputs')}
+          onClick={() => setActiveSection("outputs")}
           className={`px-spacing-sm py-spacing-xs text-body-sm font-medium ${
-            activeSection === 'outputs'
-              ? 'rounded-sm bg-text-primary text-text-inverse'
-              : 'text-text-secondary'
+            activeSection === "outputs"
+              ? "rounded-sm bg-text-primary text-text-inverse"
+              : "text-text-secondary"
           }`}
         >
           Outputs
@@ -693,16 +1130,23 @@ const AgentConfigureTab: FC<{ model: AgentViewModel }> = ({ model }) => {
           <div
             key={`${item.title}-${index}`}
             className={`flex flex-col gap-spacing-sm border-b border-border-muted px-spacing-md py-spacing-sm sm:flex-row sm:items-center sm:justify-between ${
-              index === items.length - 1 ? 'border-b-0' : ''
+              index === items.length - 1 ? "border-b-0" : ""
             }`}
           >
             <div>
-              <p className="text-body-sm font-semibold text-text-primary">{item.title}</p>
-              <p className="text-helper text-text-secondary">{item.description}</p>
+              <p className="text-body-sm font-semibold text-text-primary">
+                {item.title}
+              </p>
+              <p className="text-helper text-text-secondary">
+                {item.description}
+              </p>
             </div>
             <div className="flex flex-wrap gap-spacing-sm">
               {item.options.map((option, optionIndex) => (
-                <AgentChip key={`${item.title}-${option}-${optionIndex}`} label={option} />
+                <AgentChip
+                  key={`${item.title}-${option}-${optionIndex}`}
+                  label={option}
+                />
               ))}
             </div>
           </div>
@@ -721,15 +1165,32 @@ const AgentDetails: FC<{
   headerTitle?: string;
   headerSubtitle?: string;
   toolName?: string;
-}> = ({ model, activeTab, onClose, onTabChange, onUse, headerTitle, headerSubtitle, toolName }) => (
+}> = ({
+  model,
+  activeTab,
+  onClose,
+  onTabChange,
+  onUse,
+  headerTitle,
+  headerSubtitle,
+  toolName,
+}) => (
   <div className="rounded-md border border-border-default bg-bg-elevated shadow-sm">
-    <AgentDetailsHeader onClose={onClose} title={headerTitle} subtitle={headerSubtitle} />
+    <AgentDetailsHeader
+      onClose={onClose}
+      title={headerTitle}
+      subtitle={headerSubtitle}
+    />
     <div className="px-spacing-md py-spacing-md sm:px-spacing-md">
       <AgentSummaryCard model={model} onMapAgent={onUse} toolName={toolName} />
       <div className="mt-spacing-md">
         <AgentTabs activeTab={activeTab} onChange={onTabChange} />
-        {activeTab === 'profile' ? (
-          <div role="tabpanel" id={AGENT_PROFILE_PANEL_ID} aria-labelledby={AGENT_PROFILE_TAB_ID}>
+        {activeTab === "profile" ? (
+          <div
+            role="tabpanel"
+            id={AGENT_PROFILE_PANEL_ID}
+            aria-labelledby={AGENT_PROFILE_TAB_ID}
+          >
             <AgentProfileTab model={model} />
           </div>
         ) : (
@@ -748,116 +1209,193 @@ const AgentDetails: FC<{
 
 const SIMILAR_AGENTS: AgentViewModel[] = [
   {
-    name: 'Disposition Recommendation Agent',
+    name: "Disposition Recommendation Agent",
     // description:
     //   'Analyzes data disposition patterns and recommends optimal outcomes based on historical performance and market trends.',
-    badge: 'Strategy',
+    badge: "Strategy",
     ratingDisplay: 4.9,
-    about: 'Recommends optimal market disposition strategies based on comprehensive analysis.',
-    capabilities: ['Disposition Analysis', 'Outcome Prediction'],
-    useCases: ['Strategic disposition planning', 'Market exit analysis'],
+    about:
+      "Recommends optimal market disposition strategies based on comprehensive analysis.",
+    capabilities: ["Disposition Analysis", "Outcome Prediction"],
+    useCases: ["Strategic disposition planning", "Market exit analysis"],
     performanceStats: [
-      { label: 'Accuracy', value: '92%' },
-      { label: 'Speed', value: '3s' },
-      { label: 'Reliability', value: '99%' },
+      { label: "Accuracy", value: "92%" },
+      { label: "Speed", value: "3s" },
+      { label: "Reliability", value: "99%" },
     ],
-    integrations: ['Salesforce', 'HubSpot'],
-    price: '$24',
+    integrations: ["Salesforce", "HubSpot"],
+    price: "$24",
     configureInputs: [
       {
-        title: 'Industry',
-        description: 'Target industry or sector',
-        options: ['FinTech', 'Healthcare', 'Retail'],
+        title: "Industry",
+        description: "Target industry or sector",
+        options: ["FinTech", "Healthcare", "Retail"],
       },
     ],
     configureOutputs: [
       {
-        title: 'Recommendations',
-        description: 'Disposition strategy recommendations',
-        options: ['Conservative', 'Aggressive'],
+        title: "Recommendations",
+        description: "Disposition strategy recommendations",
+        options: ["Conservative", "Aggressive"],
       },
     ],
   },
   {
-    name: 'Rationalization Advisor Agent',
+    name: "Rationalization Advisor Agent",
     // description:
     //   'Provides strategic business rationalization recommendations to optimize operations and maximize resource efficiency.',
-    badge: 'Strategy',
+    badge: "Strategy",
     ratingDisplay: 4.9,
-    about: 'Strategic advisor for business rationalization and operational optimization.',
-    capabilities: ['Process Optimization', 'Cost Analysis'],
-    useCases: ['Business optimization', 'Resource allocation'],
+    about:
+      "Strategic advisor for business rationalization and operational optimization.",
+    capabilities: ["Process Optimization", "Cost Analysis"],
+    useCases: ["Business optimization", "Resource allocation"],
     performanceStats: [
-      { label: 'Accuracy', value: '95%' },
-      { label: 'Speed', value: '2s' },
-      { label: 'Reliability', value: '99.2%' },
+      { label: "Accuracy", value: "95%" },
+      { label: "Speed", value: "2s" },
+      { label: "Reliability", value: "99.2%" },
     ],
-    integrations: ['SAP', 'Oracle'],
-    price: '$31',
+    integrations: ["SAP", "Oracle"],
+    price: "$31",
     configureInputs: [
       {
-        title: 'Business Area',
-        description: 'Area to rationalize',
-        options: ['Operations', 'Finance', 'HR'],
+        title: "Business Area",
+        description: "Area to rationalize",
+        options: ["Operations", "Finance", "HR"],
       },
     ],
     configureOutputs: [
       {
-        title: 'Optimization Strategy',
-        description: 'Business optimization strategies',
-        options: ['Cost Reduction', 'Efficiency Improvement'],
+        title: "Optimization Strategy",
+        description: "Business optimization strategies",
+        options: ["Cost Reduction", "Efficiency Improvement"],
       },
     ],
   },
 ];
 
 const SimilarAgents: FC<{
+  agents: AgentViewModel[];
   onMap?: (agent: AgentViewModel) => void;
   onOpen?: (agent: AgentViewModel) => void;
-}> = ({ onMap, onOpen }) => (
+}> = ({ agents, onMap, onOpen }) => (
   <div className="mt-spacing-lg">
     <div className="mb-spacing-sm flex items-center gap-spacing-sm">
       <p className="text-body-md text-text-secondary">Similar Agents</p>
       <span className="inline-flex h-5 min-w-6 items-center justify-center rounded-full border border-border-default px-1.5 text-helper text-text-secondary">
-        {String(SIMILAR_AGENTS.length).padStart(2, '0')}
+        {String(agents.length).padStart(2, "0")}
       </span>
     </div>
-    <div className="grid gap-spacing-sm grid-cols-1">
-      {SIMILAR_AGENTS.map((agent) => (
-        <AgentCard
-          key={agent.name}
-          model={agent}
-          onOpen={() => onOpen?.(agent)}
-          onMap={() => onMap?.(agent)}
-          isSelected={false}
-        />
-      ))}
-    </div>
+    {agents.length === 0 ? (
+      <div className="rounded-md border border-border-muted bg-bg-elevated px-spacing-md py-spacing-md text-body-sm text-text-secondary">
+        No similar agents available.
+      </div>
+    ) : (
+      <div className="grid gap-spacing-sm grid-cols-1">
+        {agents.map((agent) => (
+          <AgentCard
+            key={agent.name}
+            model={agent}
+            onOpen={() => onOpen?.(agent)}
+            onMap={() => onMap?.(agent)}
+            isSelected={false}
+          />
+        ))}
+      </div>
+    )}
   </div>
 );
 
-const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAgent }) => {
+const StepAgent: FC<StepAgentProps> = ({
+  step,
+  onSelectPendingAgent,
+  committedAgent,
+}) => {
   const agent = step?.agent;
-  const stepStatus = typeof step?.status === 'string' ? step.status.trim().toLowerCase() : '';
+  const stepStatus =
+    typeof step?.status === "string" ? step.status.trim().toLowerCase() : "";
   const [isDetailOpen, setIsDetailOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<AgentTab>('profile');
-  const [selectedStepIds, setSelectedStepIds] = useState<Record<string, boolean>>({});
-  const [selectedSimilarAgent, setSelectedSimilarAgent] = useState<AgentViewModel | null>(null);
+  const [activeTab, setActiveTab] = useState<AgentTab>("profile");
+  const [selectedStepIds, setSelectedStepIds] = useState<
+    Record<string, boolean>
+  >({});
+  const [selectedSimilarAgent, setSelectedSimilarAgent] =
+    useState<AgentViewModel | null>(null);
   const stepId = step?.id;
   const isSelected = Boolean(stepId && selectedStepIds[stepId]);
-  const model = useMemo(
-    () => (agent ? buildAgentViewModel(agent as Record<string, unknown>) : null),
-    [agent]
+  const rawAgentMatches = (step as Record<string, unknown> | undefined)
+    ?.agent_matches;
+  const parsedAgentMatches = useMemo(
+    () => parseAgentMatchesPayload(rawAgentMatches),
+    [rawAgentMatches],
   );
+  const modelFromStepAgent = useMemo(
+    () =>
+      agent ? buildAgentViewModel(agent as Record<string, unknown>) : null,
+    [agent],
+  );
+  const modelFromPrimaryMatch = useMemo(
+    () =>
+      parsedAgentMatches?.primaryAgent
+        ? buildAgentViewModelFromMatchPayload(
+            parsedAgentMatches.primaryAgent,
+            parsedAgentMatches.primaryScore,
+          )
+        : null,
+    [parsedAgentMatches],
+  );
+  const modelsFromMatches = useMemo(() => {
+    const models: AgentViewModel[] = [];
+    if (modelFromPrimaryMatch) {
+      models.push(modelFromPrimaryMatch);
+    }
+
+    (parsedAgentMatches?.secondaryAgents ?? []).forEach((entry) => {
+      models.push(
+        buildAgentViewModelFromMatchPayload(entry.agent, entry.score),
+      );
+    });
+
+    return models;
+  }, [modelFromPrimaryMatch, parsedAgentMatches]);
+  const modelFromMatchedStepAgent = useMemo(() => {
+    const stepAgentName = normalizeName(
+      getString((agent as Record<string, unknown> | undefined)?.name),
+    );
+    if (!stepAgentName) {
+      return null;
+    }
+
+    return (
+      modelsFromMatches.find(
+        (entry) => normalizeName(entry.name) === stepAgentName,
+      ) ?? null
+    );
+  }, [agent, modelsFromMatches]);
+  const model = useMemo(
+    () =>
+      modelFromMatchedStepAgent ?? modelFromStepAgent ?? modelFromPrimaryMatch,
+    [modelFromMatchedStepAgent, modelFromStepAgent, modelFromPrimaryMatch],
+  );
+  const similarAgents = useMemo(() => {
+    const secondary = parsedAgentMatches?.secondaryAgents ?? [];
+    if (secondary.length === 0) {
+      return SIMILAR_AGENTS;
+    }
+
+    return secondary.map((entry) =>
+      buildAgentViewModelFromMatchPayload(entry.agent, entry.score),
+    );
+  }, [parsedAgentMatches]);
   const toolDisplayName = getToolDisplayName(
-    getToolNameFromAgentMatches((step as Record<string, unknown> | undefined)?.agent_matches)
+    getToolNameFromAgentMatches(rawAgentMatches),
   );
 
   // Note: mapping to document is handled by StepsList via pending selection; no direct document updates here.
 
   useEffect(() => {
     setIsDetailOpen(false);
-    setActiveTab('profile');
+    setActiveTab("profile");
     setSelectedSimilarAgent(null);
   }, [stepId]);
 
@@ -869,9 +1407,9 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
     return (
       <EmptyState
         message={
-          stepStatus === 'review'
-            ? 'No agents have been mapped yet.'
-            : 'No agent assigned to this step.'
+          stepStatus === "review"
+            ? "No agents have been mapped yet."
+            : "No agent assigned to this step."
         }
       />
     );
@@ -879,14 +1417,21 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
 
   const committed = committedAgent ?? null;
   const pendingAgent = agent ?? null;
-  const isPending = Boolean(pendingAgent && (!committed || committed?.name !== pendingAgent?.name));
+  const isPending = Boolean(
+    pendingAgent && (!committed || committed?.name !== pendingAgent?.name),
+  );
+  const toPendingAgent = (agentModel: AgentViewModel) => ({
+    name: agentModel.name,
+    description: agentModel.about,
+    category: agentModel.badge,
+  });
 
   if (isDetailOpen) {
     const isModelMapped = Boolean(
-      committed && committed.name === (selectedSimilarAgent ?? model).name
+      committed && committed.name === (selectedSimilarAgent ?? model).name,
     );
     const isModelPending = Boolean(
-      isPending && pendingAgent?.name === (selectedSimilarAgent ?? model).name
+      isPending && pendingAgent?.name === (selectedSimilarAgent ?? model).name,
     );
 
     return (
@@ -918,8 +1463,12 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
                 setSelectedSimilarAgent(null);
               }
         }
-        headerTitle={selectedSimilarAgent ? 'Agent Details' : undefined}
-        headerSubtitle={selectedSimilarAgent ? 'View agent profile and configuration' : undefined}
+        headerTitle={selectedSimilarAgent ? "Agent Details" : undefined}
+        headerSubtitle={
+          selectedSimilarAgent
+            ? "View agent profile and configuration"
+            : undefined
+        }
       />
     );
   }
@@ -934,34 +1483,38 @@ const StepAgent: FC<StepAgentProps> = ({ step, onSelectPendingAgent, committedAg
           setIsDetailOpen(true);
         }}
         onMap={() => {
-          if (onSelectPendingAgent) {
-            onSelectPendingAgent(null);
+          if (!onSelectPendingAgent) {
+            return;
           }
+
+          if (committed || isPending) {
+            onSelectPendingAgent(null);
+            return;
+          }
+
+          onSelectPendingAgent(toPendingAgent(model));
         }}
         isSelected={isSelected}
         isMapped={Boolean(committed)}
         isPending={isPending}
       />
       <SimilarAgents
+        agents={similarAgents}
         onOpen={(agentModel) => {
           setSelectedSimilarAgent(agentModel);
-          setActiveTab('profile');
+          setActiveTab("profile");
           setIsDetailOpen(true);
         }}
         onMap={(agentModel) => {
           // Instead of mapping immediately, set a pending selection so Save can commit
-          const pending = {
-            name: agentModel.name,
-            description: agentModel.about,
-            category: agentModel.badge,
-          };
           if (onSelectPendingAgent) {
-            onSelectPendingAgent(pending);
+            onSelectPendingAgent(toPendingAgent(agentModel));
           }
-          // open details for confirmation
-          setSelectedSimilarAgent(agentModel);
-          setActiveTab('profile');
-          setIsDetailOpen(true);
+          if (stepId) {
+            setSelectedStepIds((prev) => ({ ...prev, [stepId]: true }));
+          }
+          setSelectedSimilarAgent(null);
+          setIsDetailOpen(false);
         }}
       />
     </div>

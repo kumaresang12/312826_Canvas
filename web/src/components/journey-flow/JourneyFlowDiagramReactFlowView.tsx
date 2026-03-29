@@ -45,7 +45,7 @@ const JOURNEY_ROUTE_ICON = img('journey-route.svg');
 
 const TOPBAR_ACTIONS = [
   { key: 'project-view', src: img('project-save.svg'), ariaLabel: 'View Project' },
-  { key: 'journey-save', src: img('journey-save.svg'), ariaLabel: 'Save Journey' },
+  // { key: 'journey-save', src: img('journey-save.svg'), ariaLabel: 'Save Journey' },
   { key: 'menu', src: img('3-dots.svg'), ariaLabel: 'Menu' },
   // { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
   // { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
@@ -157,10 +157,12 @@ function DiagramFlowInner({
               className="app-canvas__action-icon"
               aria-label={ariaLabel}
               title={ariaLabel}
+              disabled={key === 'menu'}
               onClick={(e) => {
-                if (key === 'journey-save') {
-                  onOpenProjectConfig?.('save');
-                } else if (key === 'project-view') {
+                // if (key === 'journey-save') {
+                //   onOpenProjectConfig?.('save');
+                // } else
+                 if (key === 'project-view') {
                   onOpenProjectConfig?.('view');
                 } else if (key === 'menu') {
                   setMenuDropdown(menuDropdown ? null : e.currentTarget);

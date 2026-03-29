@@ -1,4 +1,4 @@
-import { Toast } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useGetFavorites, useUnfavorite, type UnfavoritePayload } from '../api/session-api';
@@ -76,7 +76,9 @@ function getCreatedAtForSort(item: FavoriteItem): string | undefined {
 
 function getSortTimestamp(item: FavoriteItem, sortBy: FavoritesSortOption): number {
   if (sortBy === 'last-accessed') {
-    return parseDateValue(getCreatedAtForSort(item));
+    return parseDateValue(
+      item.entity_created_at || item.entity_updated_at || getCreatedAtForSort(item)
+    );
   }
 
   return parseDateValue(item.favorite_created_at ?? undefined);
@@ -168,9 +170,10 @@ const FavoritesPage: React.FC = () => {
   const { openFavorite } = useOpenFavoriteNavigation();
   const [activeTab, setActiveTab] = useState<FavoritesTab>('all');
   const [query, setQuery] = useState('');
-  const [sortBy, setSortBy] = useState<FavoritesSortOption>('most-recently-favorited');
+  const [sortBy, setSortBy] = useState<FavoritesSortOption | null>(null);
   const [marketplaceFilter, setMarketplaceFilter] = useState<MarketplaceFilterOption>('agents');
   const [favorites, setFavorites] = useState<FavoriteItem[]>([]);
+  const [loading, setLoading] = useState(true);
   const getFavorites = useGetFavorites();
   const unfavorite = useUnfavorite();
   const favoritesVersion = useFavoritesStore((s) => s.version);
@@ -219,6 +222,7 @@ const FavoritesPage: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     getFavorites()
       .then((items) => {
         console.info('[FavoritesPage] Favorites API response:', items);
@@ -231,6 +235,10 @@ const FavoritesPage: React.FC = () => {
           const message = err instanceof Error ? err.message : 'Failed to load favorites';
           console.info('[FavoritesPage] Failed to fetch favorites:', message);
         }
+      }).finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
       });
     return () => {
       cancelled = true;
@@ -241,11 +249,15 @@ const FavoritesPage: React.FC = () => {
   useEffect(() => {
     if (favoritesVersion === initialVersion) return;
     let cancelled = false;
+    setLoading(true);
     getFavorites()
       .then((items) => {
         if (!cancelled) setFavorites(items as FavoriteItem[]);
       })
-      .catch(() => {});
+      .catch(() => {}).finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
     return () => {
       cancelled = true;
     };
@@ -253,6 +265,7 @@ const FavoritesPage: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
     getFavorites()
       .then((items) => {
         if (!cancelled) setFavorites(items as FavoriteItem[]);
@@ -260,6 +273,8 @@ const FavoritesPage: React.FC = () => {
       .catch((error) => {
         const message = error instanceof Error ? error.message : 'Failed to refresh favorites';
         console.error('[FavoritesPage] Error refreshing favorites:', message);
+      }).finally(() => {
+        if (!cancelled) setLoading(false);
       });
     return () => {
       cancelled = true;
@@ -406,8 +421,8 @@ const FavoritesPage: React.FC = () => {
 
       return item.entity_type === activeTab;
     });
-    const effectiveSortBy: FavoritesSortOption =
-      activeTab === 'all' ? 'most-recently-favorited' : sortBy;
+    const effectiveSortBy: FavoritesSortOption | null =
+      activeTab === 'all' ? sortBy : (sortBy ?? 'most-recently-favorited');
 
     const filtered = !normalizedQuery
       ? filteredByTab
@@ -420,7 +435,7 @@ const FavoritesPage: React.FC = () => {
         });
 
     const sorted = [...filtered].sort((a, b) => {
-      if (activeTab === 'all') {
+      if (activeTab === 'all' && !effectiveSortBy) {
         const entityOrder =
           ALL_TAB_ENTITY_ORDER[a.entity_type] - ALL_TAB_ENTITY_ORDER[b.entity_type];
         if (entityOrder !== 0) {
@@ -428,11 +443,12 @@ const FavoritesPage: React.FC = () => {
         }
       }
 
-      const primary = getSortTimestamp(b, effectiveSortBy) - getSortTimestamp(a, effectiveSortBy);
-      if (primary !== 0) {
-        return primary;
+      if (effectiveSortBy) {
+        const primary = getSortTimestamp(b, effectiveSortBy) - getSortTimestamp(a, effectiveSortBy);
+        if (primary !== 0) {
+          return primary;
+        }
       }
-
       // Keep ordering predictable when timestamps are identical.
       const secondary =
         parseDateValue(getCreatedAtForSort(b)) - parseDateValue(getCreatedAtForSort(a));
@@ -863,7 +879,10 @@ const FavoritesPage: React.FC = () => {
                   type="button"
                   onClick={() => {
                     setActiveTab(tab);
-                    if (tab === 'project' || tab === 'chat_session') {
+                    if (tab === 'all') {
+                      setSortBy(null);
+                    }
+                    else if (tab === 'project' || tab === 'chat_session') {
                       setSortBy('most-recently-favorited');
                     }
                   }}
@@ -969,7 +988,18 @@ const FavoritesPage: React.FC = () => {
             setCardsScrollTop(event.currentTarget.scrollTop);
           }}
         >
-          {visibleItems.length === 0 ? (
+           {loading ? (
+            <div
+              className="flex min-h-full flex-col items-center justify-center py-16"
+              role="status"
+              aria-busy="true"
+              aria-label="Loading Favorites"
+            >
+              <EllipseLoader />
+              <p className="mt-4 text-[13px] text-text-secondary">Loading Favorites...</p>
+            </div>
+          ) :
+          visibleItems.length === 0 ? (
             <div className="flex min-h-full items-center justify-center py-16">
               <div className="flex max-w-md flex-col items-center text-center">
                 <div className="mb-7 inline-flex h-[84px] w-[84px] items-center justify-center rounded-2xl bg-bg-muted">

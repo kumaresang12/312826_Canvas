@@ -22,6 +22,9 @@ def _convert_to_jsonb_if_not_already(column_name: str) -> None:
     op.execute(sa.text(f"""
         DO $$ BEGIN
             IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = 'project'
+            ) AND EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_name = 'project'
                   AND column_name = '{column_name}'
@@ -50,6 +53,9 @@ def downgrade() -> None:
         op.execute(sa.text(f"""
             DO $$ BEGIN
                 IF EXISTS (
+                    SELECT 1 FROM information_schema.tables
+                    WHERE table_name = 'project'
+                ) AND EXISTS (
                     SELECT 1 FROM information_schema.columns
                     WHERE table_name = 'project'
                       AND column_name = '{col}'

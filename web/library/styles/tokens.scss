@@ -236,6 +236,15 @@
   /* Larger body text variant for specific layouts */
   --font-size-body-md-large: 1rem;
   --font-size-body-sm: 14px;
+   /* Dashboard hero/stat emphasis (24px) */
+   --font-size-dashboard-display: 24px;
+   --font-line-height-dashboard-display: 1.25;
+   --font-letter-spacing-dashboard-display: -0.48px;
+   --font-weight-dashboard-display: 500;
+   /* Dashboard project/opportunity list scroll region: shows ~5 cards before internal scroll */
+   --size-dashboard-project-list-max-height: 32rem;
+   /* Dashboard side widgets (Key Tasks / Favorites): enough space for 3 entries */
+   --size-dashboard-side-widget-min-height: 20rem;
   --font-size-caption: 0.875rem;
   --font-size-caption-sm: 0.6875rem;
   --font-size-helper: 0.75rem;
