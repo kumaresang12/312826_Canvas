@@ -1524,6 +1524,20 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     if event_name_str == "journey_run_failed":
         return handle_journey_run_failed(work_data, state, context)
     
+    if event_name_lc == "thinking_status":
+        try:
+            metadata = {
+                "event": "thinking_status",
+                "content": work_data.get("content") if isinstance(work_data, dict) else str(work_data),
+                "details": event_data,
+            }
+            return [
+                _make_sse({"type": "system_generated", "metadata": metadata})
+            ], state
+        except Exception:
+            logger.exception("Failed to emit thinking_status event")
+            return [], state
+
     if event_name_str == "conversation_title":
         return handle_conversation_title(work_data, state, context)
     
