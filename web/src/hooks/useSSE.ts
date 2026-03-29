@@ -43,7 +43,7 @@ export interface UseSSEOptions {
 export interface UseSSEReturn {
   isStreaming: boolean;
   error: Error | null;
-  startStream: (userMessage: string) => void;
+  startStream: (userMessage: string, options?: { shareProjectContext?: boolean }) => void;
   stopStream: () => void;
 }
 
@@ -79,7 +79,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
   }, []);
 
   const startStream = useCallback(
-    async (userMessage: string) => {
+    async (userMessage: string, options?: { shareProjectContext?: boolean }) => {
       // Close any existing stream
       stopStream();
 
@@ -124,6 +124,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           },
           body: JSON.stringify({
             message: userMessage,
+            ...(options?.shareProjectContext === true && { share_project_context: true }),
           }),
           signal: controller.signal,
         });

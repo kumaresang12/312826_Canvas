@@ -141,6 +141,9 @@ def list_project_chat_sessions_for_project(
             )
         )
         last_accessed = session.exec(max_stmt).first()
+        # Fallback to chat session's last_activity_at if no conversation history exists
+        if last_accessed is None:
+            last_accessed = cs.last_activity_at
         raw_title = (cs.title or "").strip()
         items.append(
             ProjectChatSessionInfo(
@@ -534,3 +537,48 @@ def get_project_entity(
     except Exception as e:
         logger.error("Error fetching project entity %s: %s", project_id, e, exc_info=True)
         raise ValidationError(f"Failed to fetch project entity: {str(e)}")
+
+
+def get_project_context_for_ih(
+    project_id: UUID,
+    tenant_id: str,
+) -> dict:
+    """Fetch project context for Integration Hub first message.
+    
+    Returns project metadata including name, description, client, industry,
+    and document ingestion IDs for context injection on first user prompt.
+    """
+    try:
+        with Session(engine) as session:
+            statement = select(Project).where(
+                Project.project_id == project_id,
+                Project.tenant_id == tenant_id,
+                Project.deleted_at == None,
+            )
+            project = session.exec(statement).first()
+            if not project:
+                logger.warning("Project %s not found for tenant %s", project_id, tenant_id)
+                return {}
+
+            # Build documents list from project contexts
+            documents = []
+            context_rows = session.exec(
+                select(ProjectContext).where(ProjectContext.project_id == project_id)
+            ).all()
+            
+            for ctx in context_rows:
+                if ctx.ingestion_id:
+                    documents.append({"ingestion_id": ctx.ingestion_id})
+
+            # Build response with project context
+            return {
+                "project_name": project.project_name or "",
+                "description": project.description or "",
+                "client": project.client or "",
+                "industry": project.industry or [],
+                "documents": documents,
+            }
+
+    except Exception as e:
+        logger.error("Error fetching project context for IH %s: %s", project_id, e, exc_info=True)
+        return {}
