@@ -6,6 +6,7 @@ import { IoFilter } from 'react-icons/io5';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { getAccessToken } from '../auth/authUtils';
+import { getConfig } from '../config/runtime';
 import type { StrategyFlowStepUser } from '../utils/journeyFlowTypes';
 
 export type TeamMemberRole =
@@ -103,7 +104,7 @@ const TeamMembersManager: FC<TeamMembersManagerProps> = ({
           throw new Error('No access token available');
         }
 
-        const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
+        const apiBaseUrl = getConfig('VITE_API_BASE_URL');
         const response = await fetch(`${apiBaseUrl}/v1/users`, {
           method: 'GET',
           headers: {
