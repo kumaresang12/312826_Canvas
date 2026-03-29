@@ -473,19 +473,27 @@ const MarketplaceProfileTab: FC<{
   return (
     <div className="space-y-spacing-md text-left">
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">Agent Name</p>
+        <p className="text-body-sm font-normal text-text-secondary">
+          Agent Name
+        </p>
         <p className="text-body-md text-text-primary">{details.stepName}</p>
       </div>
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">Description</p>
-        <p className="text-body-md leading-relaxed text-text-primary">{details.description}</p>
+        <p className="text-body-sm font-normal text-text-secondary">
+          Description
+        </p>
+        <p className="text-body-md leading-relaxed text-text-primary">
+          {details.description}
+        </p>
       </div>
       <div>
         <p className="text-body-sm font-normal text-text-secondary">About</p>
         <p className="text-body-md text-text-primary">{details.about}</p>
       </div>
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">Capabilities</p>
+        <p className="text-body-sm font-normal text-text-secondary">
+          Capabilities
+        </p>
         <div className="flex flex-wrap gap-spacing-sm">
           {details.capabilities.map((capability) => (
             <MarketplaceChip key={capability} label={capability} />
@@ -493,7 +501,9 @@ const MarketplaceProfileTab: FC<{
         </div>
       </div>
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">Use Cases</p>
+        <p className="text-body-sm font-normal text-text-secondary">
+          Use Cases
+        </p>
         <ul className="list-disc pl-spacing-lg space-y-spacing-xs text-body-md text-text-primary">
           {details.useCases.map((useCase) => (
             <li key={useCase}>{useCase}</li>
@@ -501,21 +511,29 @@ const MarketplaceProfileTab: FC<{
         </ul>
       </div>
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">Performance</p>
+        <p className="text-body-sm font-normal text-text-secondary">
+          Performance
+        </p>
         <div className="grid gap-spacing-md grid-cols-3">
           {details.performanceStats.map((stat) => (
             <div
               key={stat.label}
               className="rounded-md border border-border-default bg-bg-elevated px-spacing-md py-spacing-md text-center"
             >
-              <p className="text-h4 font-medium text-text-primary">{stat.value}</p>
-              <p className="text-helper text-text-secondary mt-spacing-xs">{stat.label}</p>
+              <p className="text-h4 font-medium text-text-primary">
+                {stat.value}
+              </p>
+              <p className="text-helper text-text-secondary mt-spacing-xs">
+                {stat.label}
+              </p>
             </div>
           ))}
         </div>
       </div>
       <div>
-        <p className="text-body-sm font-normal text-text-secondary">Integrations</p>
+        <p className="text-body-sm font-normal text-text-secondary">
+          Integrations
+        </p>
         <div className="flex flex-wrap gap-spacing-sm">
           {details.integrations.map((integration) => (
             <MarketplaceChip key={integration} label={integration} />
@@ -524,7 +542,9 @@ const MarketplaceProfileTab: FC<{
       </div>
       <div className="border-t border-border-default">
         <div className="mb-spacing-md mt-spacing-md">
-          <p className="text-body-md font-medium text-text-primary">Similar Agent</p>
+          <p className="text-body-md font-medium text-text-primary">
+            Similar Agent
+          </p>
         </div>
         {visibleSimilarAgents.length === 0 ? (
           <div className="rounded-md border border-border-default bg-bg-elevated p-spacing-md text-body-sm text-text-secondary">
@@ -538,7 +558,9 @@ const MarketplaceProfileTab: FC<{
                   key={agent.id}
                   className="min-w-0 rounded-lg border border-border-default bg-bg-elevated p-spacing-md"
                 >
-                  <p className="text-body-sm font-medium text-text-primary">{agent.name}</p>
+                  <p className="text-body-sm font-medium text-text-primary">
+                    {agent.name}
+                  </p>
                   <p
                     className="mt-spacing-xs line-clamp-2 text-helper text-text-secondary"
                     title={agent.description}
@@ -546,7 +568,10 @@ const MarketplaceProfileTab: FC<{
                     {agent.description}
                   </p>
                   <div className="mt-spacing-sm flex flex-wrap items-center gap-spacing-sm">
-                    <MarketplaceChip label={agent.category} className="max-w-full truncate" />
+                    <MarketplaceChip
+                      label={agent.category}
+                      className="max-w-full truncate"
+                    />
                     <div className="shrink-0">
                       <MarketplaceRating value={agent.rating} />
                     </div>
@@ -556,15 +581,24 @@ const MarketplaceProfileTab: FC<{
             </div>
 
             <div className="flex items-center justify-between">
-              <button className="!border-accent-teal border text-accent-teal circle h-[26px] w-[26px] p-0 rounded-full flex items-center justify-center"
+              <button
+                className="!border-accent-teal border text-accent-teal circle h-[26px] w-[26px] p-0 rounded-full flex items-center justify-center"
                 onClick={handlePrevious}
-                aria-label="Previous similar agents">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="10" viewBox="0 0 14 10" fill="none">
-<path d="M12.65 5.43613C13.009 5.43613 13.3 5.14512 13.3 4.78613C13.3 4.42715 13.009 4.13613 12.65 4.13613L12.65 4.78613L12.65 5.43613ZM0.190406 4.32651C-0.0634346 4.58036 -0.0634346 4.99191 0.190406 5.24575L4.32698 9.38233C4.58082 9.63617 4.99238 9.63617 5.24622 9.38233C5.50006 9.12849 5.50006 8.71693 5.24622 8.46309L1.56926 4.78613L5.24622 1.10918C5.50006 0.855338 5.50006 0.44378 5.24622 0.18994C4.99238 -0.0639012 4.58082 -0.0639012 4.32698 0.18994L0.190406 4.32651ZM12.65 4.78613L12.65 4.13613L0.650025 4.13613L0.650025 4.78613L0.650025 5.43613L12.65 5.43613L12.65 4.78613Z" fill="#1D163D"/>
-</svg>
+                aria-label="Previous similar agents"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="14"
+                  height="10"
+                  viewBox="0 0 14 10"
+                  fill="none"
+                >
+                  <path
+                    d="M12.65 5.43613C13.009 5.43613 13.3 5.14512 13.3 4.78613C13.3 4.42715 13.009 4.13613 12.65 4.13613L12.65 4.78613L12.65 5.43613ZM0.190406 4.32651C-0.0634346 4.58036 -0.0634346 4.99191 0.190406 5.24575L4.32698 9.38233C4.58082 9.63617 4.99238 9.63617 5.24622 9.38233C5.50006 9.12849 5.50006 8.71693 5.24622 8.46309L1.56926 4.78613L5.24622 1.10918C5.50006 0.855338 5.50006 0.44378 5.24622 0.18994C4.99238 -0.0639012 4.58082 -0.0639012 4.32698 0.18994L0.190406 4.32651ZM12.65 4.78613L12.65 4.13613L0.650025 4.13613L0.650025 4.78613L0.650025 5.43613L12.65 5.43613L12.65 4.78613Z"
+                    fill="#1D163D"
+                  />
+                </svg>
               </button>
-              
-
 
               <div className="flex items-center justify-center gap-spacing-xs">
                 {Array.from({ length: totalPages }, (_, index) => (
@@ -574,21 +608,32 @@ const MarketplaceProfileTab: FC<{
                     onClick={() => setCarouselIndex(index)}
                     className={`h-spacing-xs rounded-full transition ${
                       index === carouselIndex
-                        ? 'w-spacing-md bg-accent-teal'
-                        : 'w-spacing-xs bg-border-default hover:bg-border-muted'
+                        ? "w-spacing-md bg-accent-teal"
+                        : "w-spacing-xs bg-border-default hover:bg-border-muted"
                     }`}
                     aria-label={`Go to similar agent ${index + 1}`}
-                    aria-current={index === carouselIndex ? 'true' : 'false'}
+                    aria-current={index === carouselIndex ? "true" : "false"}
                   />
                 ))}
               </div>
 
-              <button className="!bg-accent-teal text-white circle h-[26px] w-[26px] p-0 rounded-full flex items-center justify-center"
+              <button
+                className="!bg-accent-teal text-white circle h-[26px] w-[26px] p-0 rounded-full flex items-center justify-center"
                 onClick={handleNext}
-                aria-label="Next similar agents">
-                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="10" viewBox="0 0 14 10" fill="none">
-<path d="M0.650024 4.13613C0.291039 4.13613 2.44379e-05 4.42715 2.44379e-05 4.78613C2.44379e-05 5.14512 0.291039 5.43613 0.650024 5.43613L0.650024 4.78613L0.650024 4.13613ZM13.1096 5.24575C13.3635 4.99191 13.3635 4.58035 13.1096 4.32651L8.97307 0.189939C8.71923 -0.0639019 8.30767 -0.0639019 8.05383 0.189939C7.79999 0.443779 7.79999 0.855337 8.05383 1.10918L11.7308 4.78613L8.05383 8.46309C7.79999 8.71693 7.79999 9.12849 8.05383 9.38233C8.30767 9.63617 8.71923 9.63617 8.97307 9.38233L13.1096 5.24575ZM0.650024 4.78613L0.650024 5.43613L12.65 5.43613L12.65 4.78613L12.65 4.13613L0.650024 4.13613L0.650024 4.78613Z" fill="white"/>
-</svg>
+                aria-label="Next similar agents"
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="14"
+                  height="10"
+                  viewBox="0 0 14 10"
+                  fill="none"
+                >
+                  <path
+                    d="M0.650024 4.13613C0.291039 4.13613 2.44379e-05 4.42715 2.44379e-05 4.78613C2.44379e-05 5.14512 0.291039 5.43613 0.650024 5.43613L0.650024 4.78613L0.650024 4.13613ZM13.1096 5.24575C13.3635 4.99191 13.3635 4.58035 13.1096 4.32651L8.97307 0.189939C8.71923 -0.0639019 8.30767 -0.0639019 8.05383 0.189939C7.79999 0.443779 7.79999 0.855337 8.05383 1.10918L11.7308 4.78613L8.05383 8.46309C7.79999 8.71693 7.79999 9.12849 8.05383 9.38233C8.30767 9.63617 8.71923 9.63617 8.97307 9.38233L13.1096 5.24575ZM0.650024 4.78613L0.650024 5.43613L12.65 5.43613L12.65 4.78613L12.65 4.13613L0.650024 4.13613L0.650024 4.78613Z"
+                    fill="white"
+                  />
+                </svg>
               </button>
             </div>
           </div>

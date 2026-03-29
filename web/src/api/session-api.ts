@@ -2865,6 +2865,7 @@ export interface AuditLogEvent {
   event_version: string;
   tenant_id: string;
   user_id: string | null;
+  username: string;
   resource_type: string;
   resource_id: string;
   project_id: string | null;

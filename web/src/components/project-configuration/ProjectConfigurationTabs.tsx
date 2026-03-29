@@ -2,7 +2,6 @@ import { EllipseLoader } from '@reinvention-ai/canvas-core';
 import type { FC } from 'react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { MdCheck } from 'react-icons/md';
-
 import {
   useCreateBatchContexts,
   useCreateProjectCreate,
