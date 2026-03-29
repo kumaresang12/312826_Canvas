@@ -1764,20 +1764,56 @@ def update_chat_session_title(chat_id: str, title: str):
         )
 
 
-_IH_EXECUTION_PAYLOAD_RE = re.compile(
-    r"<!--\s*EXECUTION_PAYLOAD\s*```json\s*([\s\S]*?)\s*```\s*-->",
-    re.IGNORECASE | re.DOTALL,
-)
+def _extract_execution_payload_blocks(raw: str | None) -> list[tuple[int, int, str]]:
+    """Find all EXECUTION_PAYLOAD ```json ... ``` --> blocks and return list of (start_idx, end_idx, inner_text).
+
+    This uses only linear-time string operations to avoid ReDoS risks from complex regexes.
+    """
+    out: list[tuple[int, int, str]] = []
+    if not raw or not isinstance(raw, str):
+        return out
+
+    lower = raw.lower()
+    pos = 0
+    while True:
+        idx = lower.find("<!-- execution_payload", pos)
+        if idx == -1:
+            break
+
+        # find the ```json fence after the marker
+        json_idx = lower.find("```json", idx)
+        if json_idx == -1:
+            # not a valid block, skip this marker and continue
+            pos = idx + 1
+            continue
+
+        inner_start = json_idx + len("```json")
+        # find closing fence
+        close_idx = raw.find("```", inner_start)
+        if close_idx == -1:
+            break
+
+        # find the end comment marker after the closing fence
+        end_marker_idx = raw.find("-->", close_idx)
+        if end_marker_idx == -1:
+            break
+
+        inner = raw[inner_start:close_idx]
+        out.append((idx, end_marker_idx + 3, inner))
+        pos = end_marker_idx + 3
+
+    return out
 
 
 def _parse_ih_execution_payload_from_raw(raw: str | None) -> dict[str, Any] | None:
-    """Parse IH assistant HTML comment that embeds EXECUTION_PAYLOAD JSON."""
-    if not raw or not str(raw).strip():
+    """Parse the first EXECUTION_PAYLOAD block's JSON safely using string scanning."""
+    blocks = _extract_execution_payload_blocks(raw)
+    if not blocks:
         return None
-    m = _IH_EXECUTION_PAYLOAD_RE.search(str(raw))
-    if not m:
+    _, _, inner = blocks[0]
+    inner = inner.strip()
+    if not inner:
         return None
-    inner = m.group(1).strip()
     try:
         parsed = json.loads(inner)
         return parsed if isinstance(parsed, dict) else None
@@ -1815,6 +1851,59 @@ def _sanitize_execution_payload_block(match: re.Match) -> str:
     except Exception:
         # If anything fails, return the original match unchanged
         return match.group(0)
+
+
+def _sanitize_execution_payload_blocks_in_text(raw: str | None) -> str:
+    """Locate each EXECUTION_PAYLOAD block, sanitize its JSON, and replace it in the raw text.
+
+    This avoids using a regex substitution on untrusted input.
+    """
+    if not raw or not isinstance(raw, str):
+        return raw or ""
+
+    blocks = _extract_execution_payload_blocks(raw)
+    if not blocks:
+        return raw
+
+    out_parts: list[str] = []
+    last = 0
+    for start_idx, end_idx, inner in blocks:
+        out_parts.append(raw[last:start_idx])
+        try:
+            parsed = json.loads(inner)
+            cleaned = _remove_marketplace_info_recursive(parsed)
+            payload_str = json.dumps(cleaned, ensure_ascii=False, indent=2)
+            sanitized_block = f"<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+        except Exception:
+            # fallback: keep original slice
+            sanitized_block = raw[start_idx:end_idx]
+        out_parts.append(sanitized_block)
+        last = end_idx
+
+    out_parts.append(raw[last:])
+    return "".join(out_parts)
+
+
+def _replace_execution_payload_blocks(raw: str | None, replacement: str) -> str:
+    """Replace all EXECUTION_PAYLOAD blocks in `raw` with `replacement` (string).
+
+    Uses safe string scanning to find blocks and substitute them.
+    """
+    if not raw or not isinstance(raw, str):
+        return raw or ""
+
+    blocks = _extract_execution_payload_blocks(raw)
+    if not blocks:
+        return raw
+
+    out_parts: list[str] = []
+    last = 0
+    for start_idx, end_idx, _ in blocks:
+        out_parts.append(raw[last:start_idx])
+        out_parts.append(replacement)
+        last = end_idx
+    out_parts.append(raw[last:])
+    return "".join(out_parts)
 
 
 async def handleIHResponse(
@@ -1946,7 +2035,7 @@ async def handleIHResponse(
                 # Clean raw message by removing marketplaceInfo from any EXECUTION_PAYLOAD blocks
                 raw_source = raw_chat_response or remaining_content or ""
                 try:
-                    raw_message_clean = _IH_EXECUTION_PAYLOAD_RE.sub(_sanitize_execution_payload_block, raw_source)
+                    raw_message_clean = _sanitize_execution_payload_blocks_in_text(raw_source)
                 except Exception:
                     raw_message_clean = raw_source
 
@@ -2102,7 +2191,7 @@ async def handleIHResponse(
                     # Clean raw_message by replacing the EXECUTION_PAYLOAD block with the sanitized one
                     raw_source = raw_journeyJson or raw_chat_response or ""
                     try:
-                        raw_message_clean = _IH_EXECUTION_PAYLOAD_RE.sub(journey_content_to_log, raw_source)
+                        raw_message_clean = _replace_execution_payload_blocks(raw_source, journey_content_to_log)
                     except Exception:
                         raw_message_clean = raw_source
 
