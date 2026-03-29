@@ -996,6 +996,10 @@ export interface CreateChatSessionResponse {
   chat_id: string;
 }
 
+export interface CreateChatSessionRequest {
+  project_id?: string;
+}
+
 /** Step execution status from GET /v1/chat-sessions (per-session). */
 export interface JourneyStepStatusFromApi {
   step_uuid: string;
@@ -1027,11 +1031,14 @@ export interface ChatSessionResponse {
  * Create a chat session (project + chat session in one call).
  * Use this for "Ask Anything" so the projects API is not called directly.
  * POST /v1/chat-sessions
+ *
+ * When `payload.project_id` is provided the backend links the new session to
+ * that project so subsequent queries carry the project context.
  */
 export function useCreateChatSession() {
   const { user } = useAuth();
 
-  return async (): Promise<CreateChatSessionResponse> => {
+  return async (payload?: CreateChatSessionRequest): Promise<CreateChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error("User not authenticated");
@@ -1045,7 +1052,7 @@ export function useCreateChatSession() {
         Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({}),
+      body: JSON.stringify(payload ?? {}),
     });
 
     if (!response.ok) {

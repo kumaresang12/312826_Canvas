@@ -560,3 +560,214 @@
     font-size: var(--home-prompt-link-size-sm);
   }
 }
+
+/* ── Project chip (matches Dropdown size="sm" pill style) ── */
+
+.home-project-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px; /* h-8, same as dropdown sm */
+  padding: 0 8px 0 12px;
+  background: var(--color-bg-hover, #f3f4f6);
+  border-radius: 18px; /* rounded-[18px], same as dropdown sm */
+  font-size: var(--font-size-body-sm, 13px);
+  font-weight: 400;
+  line-height: 1;
+  color: var(--color-text-primary, #1f2937);
+  white-space: nowrap;
+  max-width: 200px;
+  cursor: default;
+}
+
+.home-project-chip__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.home-project-chip__remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  border: none;
+  background: transparent;
+  border-radius: 50%;
+  color: var(--color-text-tertiary, #9ca3af);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 120ms ease, color 120ms ease;
+
+  &:hover {
+    background: var(--color-bg-accordion, #e5e7eb);
+    color: var(--color-text-primary, #1f2937);
+  }
+}
+
+/* ── Home Plus Menu (attached-image style dropdown) ── */
+
+.home-plus-menu {
+  position: relative;
+}
+
+/* Trigger button: styled to match Mic / Send icon buttons */
+.home-plus-menu__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 50%;
+  border: 1px solid #1D163D;
+  background: #fff;
+  color: #1D163D;
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    color 150ms ease;
+
+  svg {
+    stroke: #1D163D;
+    stroke-width: 1.25px;
+  }
+
+  &:hover {
+    border-color: var(--color-accent-teal, #46afb8);
+    color: var(--color-accent-teal, #46afb8);
+
+    svg {
+      stroke: var(--color-accent-teal, #46afb8);
+    }
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-focus, #46afb8);
+    outline-offset: 2px;
+  }
+}
+
+/* Dropdown panel — opens upward from the trigger button */
+.home-plus-menu__dropdown {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 200px;
+  padding: 4px 0;
+  background: #fff;
+  opacity: 1;
+  border-radius: 12px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  box-shadow:
+    0 4px 24px rgb(0 0 0 / 0.1),
+    0 1px 4px rgb(0 0 0 / 0.06);
+  font-family: var(--font-family-primary, Inter, system-ui, sans-serif);
+  -webkit-font-smoothing: antialiased;
+  overflow: visible;
+  z-index: 100;
+  backdrop-filter: none;
+}
+
+/* Menu item */
+.home-plus-menu__item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--color-text-primary, #1f2937);
+  transition: background-color 120ms ease;
+  white-space: nowrap;
+
+  &:hover:not(:disabled) {
+    background: var(--color-bg-muted, #f3f4f6);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-border-focus, #46afb8);
+    outline-offset: -2px;
+  }
+}
+
+/* Icon inside menu items */
+.home-plus-menu__icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--color-text-secondary, #6b7280);
+}
+
+/* Chevron for submenu items */
+.home-plus-menu__chevron {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: var(--color-text-tertiary, #9ca3af);
+}
+
+/* Item with submenu — needs relative for the sub-panel */
+.home-plus-menu__item--has-submenu {
+  position: relative;
+  padding: 0;
+}
+
+.home-plus-menu__item--has-submenu .home-plus-menu__item-inner {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  padding: 9px 16px;
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.4;
+  color: var(--color-text-primary, #1f2937);
+  transition: background-color 120ms ease;
+  white-space: nowrap;
+
+  &:hover {
+    background: var(--color-bg-muted, #f3f4f6);
+  }
+}
+
+/* Submenu panel — opens to the right */
+.home-plus-menu__submenu {
+  position: absolute;
+  left: calc(100% + 4px);
+  top: -4px;
+  min-width: 180px;
+  padding: 4px 0;
+  background: #fff;
+  opacity: 1;
+  border-radius: 12px;
+  border: 1px solid var(--color-border-default, #e5e7eb);
+  box-shadow:
+    0 4px 24px rgb(0 0 0 / 0.1),
+    0 1px 4px rgb(0 0 0 / 0.06);
+  z-index: 110;
+  backdrop-filter: none;
+}
+
+/* "Start a new project" item styling */
+.home-plus-menu__item--new-project {
+  border-top: 1px solid var(--color-border-default, #e5e7eb);
+  margin-top: 2px;
+  padding-top: 10px;
+  color: var(--color-text-secondary, #6b7280);
+}
