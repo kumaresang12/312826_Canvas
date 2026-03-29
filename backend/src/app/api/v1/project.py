@@ -417,7 +417,7 @@ async def create(
             project_id=created_project_id,
             event_data={
                 "fields_audited": _created_fields,
-                "message": f"{actor_name} created Project",
+                "message": f"The project has been successfully created",
             },
         )
 
@@ -595,7 +595,7 @@ async def create_project_handler(
             project_id=project_id,
             event_data={
                 "fields_audited": _created_fields,
-                "message": f"{actor_name} created Project",
+                "message": f"The project has been successfully created",
             },
         )
 
@@ -726,7 +726,7 @@ async def edit_project_handler(
             project_id=updated_project_id,
             event_data={
                 "fields_audited": _changed_fields,
-                "message": f"{actor_name} updated Project",
+                "message": f"The project has been successfully updated",
             },
         )
 
@@ -1064,7 +1064,7 @@ async def update_project_by_id(
             project_id=updated_project_id,
             event_data={
                 "fields_audited": changed_fields,
-                "message": f"{actor_name} updated Project",
+                "message": f"The project has been successfully updated",
             },
         )
 
@@ -1114,7 +1114,7 @@ async def delete_project_by_id(
             user_id=str(user_id),
             project_id=project_id,
             event_data={
-                "message": f"{actor_name} deleted Project",
+                "message": f"The project has been successfully deleted",
             },
         )
 
