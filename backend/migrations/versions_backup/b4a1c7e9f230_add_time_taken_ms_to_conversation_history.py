@@ -20,7 +20,10 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     op.execute(sa.text("""
         DO $$ BEGIN
-            IF NOT EXISTS (
+            IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = 'conversation_history'
+            ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_name = 'conversation_history'
                   AND column_name = 'time_taken_ms'
@@ -32,4 +35,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_column("conversation_history", "time_taken_ms")
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'conversation_history') THEN
+                ALTER TABLE conversation_history DROP COLUMN IF EXISTS time_taken_ms;
+            END IF;
+        END$$;
+    """))
