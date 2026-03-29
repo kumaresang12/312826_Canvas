@@ -16,7 +16,7 @@ class VisualizationService:
         visualization_output: str,
         journey_id: Optional[UUID] = None,
         raw_output: Optional[dict] = None,
-        visualization_type: str = "html",
+        visualization_type: str = "markdown",
         message_id: Optional[UUID] = None
     ) -> Visualization:
         """
@@ -39,6 +39,14 @@ class VisualizationService:
         """
         if step_id is None:
             raise ValueError("step_id must be provided and cannot be None.")
+
+        try:
+                from app.helpers.visualization_helpers import infer_visualization_type as _infer
+
+                # For now, force all visualizations to be stored as markdown.
+                visualization_type = "markdown"
+        except Exception:
+            pass
 
         visualization = Visualization(
             message_id=message_id,
