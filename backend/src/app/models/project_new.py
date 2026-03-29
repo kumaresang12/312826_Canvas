@@ -151,7 +151,7 @@ class ProjectEntityResponse(BaseModel):
     project_start_date: Optional[datetime] = None
     project_end_date: Optional[datetime] = None
     em_project_id: str
-    ingestion_id: Optional[str] = None
+    ingestion_id: list[str] = Field(default_factory=list)
     classification: Optional[str] = None
     current_version: int
     created_at: datetime
