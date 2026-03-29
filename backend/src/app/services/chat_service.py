@@ -1786,6 +1786,37 @@ def _parse_ih_execution_payload_from_raw(raw: str | None) -> dict[str, Any] | No
         return None
 
 
+def _remove_marketplace_info_recursive(obj: Any) -> Any:
+    """Recursively remove any keys named 'marketplaceInfo' or 'marketplace_info' from dicts."""
+    try:
+        if isinstance(obj, dict):
+            out = {}
+            for k, v in obj.items():
+                if k in ("marketplaceInfo", "marketplace_info"):
+                    # skip this key entirely
+                    continue
+                out[k] = _remove_marketplace_info_recursive(v)
+            return out
+        if isinstance(obj, list):
+            return [_remove_marketplace_info_recursive(x) for x in obj]
+        return obj
+    except Exception:
+        return obj
+
+
+def _sanitize_execution_payload_block(match: re.Match) -> str:
+    """Rebuild the EXECUTION_PAYLOAD block with marketplaceInfo keys removed."""
+    try:
+        inner = match.group(1)
+        parsed = json.loads(inner)
+        cleaned = _remove_marketplace_info_recursive(parsed)
+        payload_str = json.dumps(cleaned, ensure_ascii=False, indent=2)
+        return f"<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
+    except Exception:
+        # If anything fails, return the original match unchanged
+        return match.group(0)
+
+
 async def handleIHResponse(
     chatResponse: str,
     journeyJson: str,
@@ -1890,7 +1921,17 @@ async def handleIHResponse(
                 if remaining_content and workflow_event and isinstance(workflow_event, dict):
                     try:
                         payload = _build_execution_payload_from_draft(chat_id, workflow_event, tenant_id=tenant_id)
-                        payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
+
+                        # Remove marketplaceInfo recursively from payload when preparing the logged EXECUTION_PAYLOAD
+                        try:
+                            cleaned_payload = _remove_marketplace_info_recursive(payload) if isinstance(payload, dict) else payload
+                            payload_str = json.dumps(cleaned_payload, ensure_ascii=False, indent=2)
+                        except Exception:
+                            try:
+                                payload_str = json.dumps(payload, ensure_ascii=False, indent=2)
+                            except Exception:
+                                payload_str = str(payload)
+
                         content_to_log = (
                             f"{remaining_content}\n\n<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
                         )
@@ -1902,6 +1943,13 @@ async def handleIHResponse(
                 if extracted_metadata:
                     content_to_log = f"{content_to_log}\n\n{extracted_metadata}"
 
+                # Clean raw message by removing marketplaceInfo from any EXECUTION_PAYLOAD blocks
+                raw_source = raw_chat_response or remaining_content or ""
+                try:
+                    raw_message_clean = _IH_EXECUTION_PAYLOAD_RE.sub(_sanitize_execution_payload_block, raw_source)
+                except Exception:
+                    raw_message_clean = raw_source
+
                 token_count = _estimate_token_count(content_to_log)
                 msg_id = log_conversation_message(
                     chat_id=chat_id,
@@ -1909,7 +1957,7 @@ async def handleIHResponse(
                     tenant_id=tenant_id,
                     user_id=user_id,
                     message=content_to_log,
-                    raw_message=raw_chat_response or remaining_content,
+                    raw_message=raw_message_clean,
                     role="Assistant",
                     message_type="chat_message",
                     model_used=model_used,
@@ -2003,10 +2051,30 @@ async def handleIHResponse(
     # IH streams agent matches inside <!-- EXECUTION_PAYLOAD ```json ... ``` --> on raw content.
     if journey_id is None and not journey_persisted:
         exec_payload = _parse_ih_execution_payload_from_raw(raw_chat_response)
+
+        # Extract marketplaceInfo (if present) but do NOT log it as a separate conversation
+        # message or keep it in the raw content. Instead persist it into the draft JSON.
+        marketplace_info = None
+        if isinstance(exec_payload, dict):
+            try:
+                marketplace_info = exec_payload.get("marketplaceInfo") or exec_payload.get("marketplace_info")
+            except Exception:
+                logger.debug("Error reading marketplaceInfo from EXECUTION_PAYLOAD", exc_info=True)
+
         matches = exec_payload.get("matches") if isinstance(exec_payload, dict) else None
         if isinstance(matches, list) and len(matches) > 0:
             try:
                 flow = build_flow_json_from_execution_payload(exec_payload)
+
+                # Attach marketplaceInfo into the flow JSON so it is saved inside drafts
+                if marketplace_info is not None:
+                    try:
+                        if isinstance(flow, dict):
+                            flow = dict(flow)
+                            flow["marketplaceInfo"] = marketplace_info
+                    except Exception:
+                        logger.debug("Failed to attach marketplaceInfo to flow_json", exc_info=True)
+
                 existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
                 res = persist_flow_json_and_emit_event(
                     chat_id=chat_id,
@@ -2018,11 +2086,26 @@ async def handleIHResponse(
                 )
                 if isinstance(res, (list, tuple)) and len(res) >= 1 and res[0]:
                     journey_id = res[0]
-                    payload_str = json.dumps(exec_payload, ensure_ascii=False, indent=2)
+
+                    # Prepare EXECUTION_PAYLOAD for logging but exclude marketplaceInfo
+                    try:
+                        cleaned_exec_payload = _remove_marketplace_info_recursive(exec_payload)
+                        payload_str = json.dumps(cleaned_exec_payload, ensure_ascii=False, indent=2)
+                    except Exception:
+                        payload_str = json.dumps(exec_payload, ensure_ascii=False, indent=2)
+
                     # Do not persist the indicative steps array in content; matches live in EXECUTION_PAYLOAD.
                     journey_content_to_log = (
                         f"<!-- EXECUTION_PAYLOAD ```json\n{payload_str}\n``` -->"
                     )
+
+                    # Clean raw_message by replacing the EXECUTION_PAYLOAD block with the sanitized one
+                    raw_source = raw_journeyJson or raw_chat_response or ""
+                    try:
+                        raw_message_clean = _IH_EXECUTION_PAYLOAD_RE.sub(journey_content_to_log, raw_source)
+                    except Exception:
+                        raw_message_clean = raw_source
+
                     try:
                         token_count = _estimate_token_count(journey_content_to_log)
                         journey_message_id = log_conversation_message(
@@ -2031,7 +2114,7 @@ async def handleIHResponse(
                             tenant_id=tenant_id,
                             user_id=user_id,
                             message=journey_content_to_log,
-                            raw_message=raw_journeyJson or raw_chat_response,
+                            raw_message=raw_message_clean,
                             role="Assistant",
                             message_type="journey_json",
                             model_used=model_used,
@@ -2045,6 +2128,19 @@ async def handleIHResponse(
                         )
             except Exception:
                 logger.exception("Failed to persist journey from IH EXECUTION_PAYLOAD")
+        else:
+            # No matches array — but if marketplaceInfo exists, persist it into the latest draft
+            try:
+                if marketplace_info is not None:
+                    # Try to attach marketplaceInfo to existing journey draft without creating a new journey
+                    existing_jid, _ = get_journey_for_chat(chat_id, tenant_id=tenant_id)
+                    if existing_jid:
+                        try:
+                            append_or_create_draft(existing_jid, project_id, flow_json={"marketplaceInfo": marketplace_info})
+                        except Exception:
+                            logger.debug("append_or_create_draft failed for marketplaceInfo", exc_info=True)
+            except Exception:
+                logger.debug("Error persisting marketplaceInfo into draft", exc_info=True)
 
     return journey_id, journey_message_id
 
