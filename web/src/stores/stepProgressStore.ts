@@ -69,19 +69,33 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
         normalizedProvidedId !== normalizedCurrentId
       ) {
         // Process the new session's statuses
-        const completedStepKeys = statuses
-          .filter((item) => String(item.status).toLowerCase() === 'completed')
-          .map((item) => `step-${item.step_index}`);
-        const inProgress = statuses.find(
-          (item) => String(item.status).toLowerCase() === 'in_progress'
-        );
-        const startedStepKey = inProgress ? `step-${inProgress.step_index}` : null;
+        const normalizeStatus = (value: string) => String(value).trim().toLowerCase();
+        const completedStepKeys: string[] = [];
         const newStepUuidByStepKey: Record<string, string> = {};
+
         statuses.forEach((item) => {
+          const stepKey = `step-${item.step_index}`;
+          const normalizedStatus = normalizeStatus(item.status);
+
+          if (normalizedStatus === 'completed') {
+            completedStepKeys.push(stepKey);
+          }
+
+          if (normalizedStatus === 'in_progress' || normalizedStatus === 'started') {
+            // Keep the previous single current step behavior.
+            newStepUuidByStepKey[stepKey] = item.step_uuid ?? newStepUuidByStepKey[stepKey] ?? '';
+          }
+
           if (item.step_uuid) {
-            newStepUuidByStepKey[`step-${item.step_index}`] = item.step_uuid;
+            newStepUuidByStepKey[stepKey] = item.step_uuid;
           }
         });
+
+        const inProgress = statuses.find(
+          (item) =>
+            normalizeStatus(item.status) === 'in_progress' || normalizeStatus(item.status) === 'started'
+        );
+        const startedStepKey = inProgress ? `step-${inProgress.step_index}` : null;
 
         return {
           currentSessionId: normalizedProvidedId,
@@ -94,19 +108,30 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
       }
 
       // Same session or initial load - process statuses normally
-      const completedStepKeys = statuses
-        .filter((item) => String(item.status).toLowerCase() === 'completed')
-        .map((item) => `step-${item.step_index}`);
-      const inProgress = statuses.find(
-        (item) => String(item.status).toLowerCase() === 'in_progress'
-      );
-      const startedStepKey = inProgress ? `step-${inProgress.step_index}` : null;
+      const normalizeStatus = (value: string) => String(value).trim().toLowerCase();
+      const completedStepKeys: string[] = [];
       const stepUuidByStepKey = { ...state.stepUuidByStepKey };
       statuses.forEach((item) => {
+        const stepKey = `step-${item.step_index}`;
+        const normalizedStatus = normalizeStatus(item.status);
+
+        if (normalizedStatus === 'completed') {
+          completedStepKeys.push(stepKey);
+        }
+
+        if (normalizedStatus === 'in_progress' || normalizedStatus === 'started') {
+          // Preserve previous behavior: currentStartedStepKey identifies the active step.
+        }
+
         if (item.step_uuid) {
-          stepUuidByStepKey[`step-${item.step_index}`] = item.step_uuid;
+          stepUuidByStepKey[stepKey] = item.step_uuid;
         }
       });
+      const inProgress = statuses.find(
+        (item) =>
+          normalizeStatus(item.status) === 'in_progress' || normalizeStatus(item.status) === 'started'
+      );
+      const startedStepKey = inProgress ? `step-${inProgress.step_index}` : null;
       return {
         currentSessionId:
           normalizedProvidedId !== null ? normalizedProvidedId : normalizedCurrentId,
