@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 
 const MODEL_OPTIONS = [
   { id: 'auto', label: 'Auto', value: 'Auto' },
-  { id: 'opus-4-6', label: 'Opus 4.6', value: 'Opus 4.6' },
-  { id: 'sonnet-4-6', label: 'Sonnet 4.6', value: 'Sonnet 4.6' },
-  { id: 'haiku-4-5', label: 'Haiku 4.5', value: 'Haiku 4.5' },
+  { id: 'gpt-4o', label: 'GPT-4o', value: 'gpt-4o' },
+  { id: 'sonnet-4-6', label: 'Claude Sonnet 4.6', value: 'sonnet-4-6' },
+  { id: 'qwen.qwen3-next-80b-a3b', label: 'Qwen3-Next-80B-A3B-Instruct', value: 'qwen.qwen3-next-80b-a3b' },
 ];
 
 const DROPDOWN_MAX_HEIGHT = 320;
