@@ -10,33 +10,33 @@ data:
   # ==========================================================================
   # Application configuration (static values)
   # ==========================================================================
-  APP_NAME: 'Canvas BFF'
-  ENVIRONMENT: 'dev'
-  DEBUG: 'false'
-  VERSION: '1.0.0'
+  APP_NAME: "Canvas BFF"
+  ENVIRONMENT: "dev"
+  DEBUG: "false"
+  VERSION: "1.0.0"
 
   # Server configuration
-  SERVER_HOST: '0.0.0.0'
-  SERVER_PORT: '8000'
+  SERVER_HOST: "0.0.0.0"
+  SERVER_PORT: "8000"
 
   # Logging
-  LOG_LEVEL: 'INFO'
+  LOG_LEVEL: "INFO"
 
   # =========================
   # Docs / OpenAPI protection
   # =========================
-  VALID_API_KEYS: ''
+  VALID_API_KEYS: ""
 
   # ==========================================================================
   # Database host (substituted from SSM during deployment)
   # SSM path: /riai/aurora/cluster_endpoint
   # ==========================================================================
-  DB_HOST: '${DB_HOST}'
+  DB_HOST: "${DB_HOST}"
   DB_NAME: canvas-backend
-  DB_PORT: '${DB_PORT}'
-  DB_USER: '${DB_USER}'
-  DB_PASSWORD: '${DB_PASSWORD}'
-  DB_SSLMODE: 'require'
+  DB_PORT: "${DB_PORT}"
+  DB_USER: "${DB_USER}"
+  DB_PASSWORD: "${DB_PASSWORD}"
+  DB_SSLMODE: "require"
 
   # ==========================================================================
   # Keycloak configuration (substituted from SSM during deployment)
@@ -45,62 +45,60 @@ data:
   #   - /riai/canvas/keycloak/realm
   #   - /riai/canvas/keycloak/backend_client_id
   # ==========================================================================
-  KEYCLOAK_URL: '${KEYCLOAK_URL}'
-  KEYCLOAK_REALM: '${KEYCLOAK_REALM}'
-  KEYCLOAK_CLIENT_ID: '${KEYCLOAK_CLIENT_ID}'
-  KEYCLOAK_ADMIN_CLIENT_ID: '${KEYCLOAK_ADMIN_CLIENT_ID}'
-  KEYCLOAK_CLIENT_AUDIENCE: '${KEYCLOAK_CLIENT_AUDIENCE}'
-  REDIRECT_URI: '${REDIRECT_URI}'
-  POST_LOGOUT_REDIRECT_URI: '${POST_LOGOUT_REDIRECT_URI}'
+  KEYCLOAK_URL: "${KEYCLOAK_URL}"
+  KEYCLOAK_REALM: "${KEYCLOAK_REALM}"
+  KEYCLOAK_CLIENT_ID: "${KEYCLOAK_CLIENT_ID}"
+  KEYCLOAK_ADMIN_CLIENT_ID: "${KEYCLOAK_ADMIN_CLIENT_ID}"
+  KEYCLOAK_CLIENT_AUDIENCE: "${KEYCLOAK_CLIENT_AUDIENCE}"
+  REDIRECT_URI: "${REDIRECT_URI}"
+  POST_LOGOUT_REDIRECT_URI: "${POST_LOGOUT_REDIRECT_URI}"
 
   # ==========================================================================
   # Integration Hub
   # ==========================================================================
-  IH_URL: '${IH_URL}'
-  IH_TENANT_ID: 'ihtenant1'
-  IH_API_KEY: ''
-  IH_AUDIENCE: '${IH_AUDIENCE}'
+  IH_URL: "${IH_URL}"
+  IH_TENANT_ID: "ihtenant1"
+  IH_API_KEY: ""
+  IH_AUDIENCE: "${IH_AUDIENCE}"
   # ==========================================================================
   # Enterprise Memory
   # ==========================================================================
-  EM_API_URL: '${EM_API_URL}'
-  EM_TENANT_ID: 'emtenant1'
-  EM_API_KEY: ''
-  EM_AUDIENCE: '${EM_AUDIENCE}'
+  EM_API_URL: "${EM_API_URL}"
+  EM_TENANT_ID: "emtenant1"
+  EM_API_KEY: ""
+  EM_AUDIENCE: "${EM_AUDIENCE}"
   # ==========================================================================
   # MinIO (Object Storage)
   # ==========================================================================
-  MINIO_ENDPOINT: '${MINIO_ENDPOINT}'
-  MINIO_BUCKET_NAME: 'canvas-bucket'
-  MINIO_ROOT_USER: '${MINIO_ROOT_USER}'
-  MINIO_ROOT_PASSWORD: '${MINIO_ROOT_PASSWORD}'
-  MINIO_ACCESS_KEY: '${MINIO_ACCESS_KEY}'
-  MINIO_SECRET_KEY: '${MINIO_SECRET_KEY}'
-  MINIO_SECURE: 'false'
+  MINIO_ENDPOINT: "${MINIO_ENDPOINT}"
+  MINIO_BUCKET_NAME: "canvas-bucket"
+  MINIO_ROOT_USER: "${MINIO_ROOT_USER}"
+  MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"
+  MINIO_ACCESS_KEY: "${MINIO_ACCESS_KEY}"
+  MINIO_SECRET_KEY: "${MINIO_SECRET_KEY}"
+  MINIO_SECURE: "false"
 
   # ==========================================================================
   # Tools settings - Application-specific, no infrastructure provisioning
   # These values should be configured per environment
   # ==========================================================================
-  TOOLS_REGION: '${TOOLS_REGION}'
-  TOOLS_SERVICE_URL: '${ENVIRONMENT_URL}/riai/tools-mcp/mcp'
+  TOOLS_REGION: "${TOOLS_REGION}"
+  TOOLS_SERVICE_URL: "${ENVIRONMENT_URL}/riai/tools-mcp/mcp"
 
   # =========================
   # Canvas LLM Layer (LiteLLM proxy)
   # =========================
-  LLM_PROXY_URL: '${LLM_PROXY_URL}'
-  LLM_PROXY_API_KEY: '${LLM_PROXY_API_KEY}'
-  LLM_MODEL_NAME: 'sonnet-4-5'
-  LLM_REQUEST_TIMEOUT: '60'
+  LLM_PROXY_URL: "${LLM_PROXY_URL}"
+  LLM_PROXY_API_KEY: "${LLM_PROXY_API_KEY}"
+  LLM_MODEL_NAME: "sonnet-4-5"
+  LLM_REQUEST_TIMEOUT: "60"
 
   # Marketplace settings
   #MARKETPLACE_SERVICE_URL: 'https://reinvention-marketplace.gvsmb.com/marketplacemcp/mcp'
-  MARKETPLACE_SERVICE_URL: 'https://reinvention-marketplace.gvsmb.com/riai/marketplace-neumcp/mcp'
+  MARKETPLACE_SERVICE_URL: "https://reinvention-marketplace.gvsmb.com/riai/marketplace-neumcp/mcp"
   # Marketplace access token generation settings
-  MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: 'https://reinvention-marketplace.gvsmb.com/auth/realms/devopsplatform/protocol/openid-connect/token'
-  MP_GRANT_TYPE: 'client_credentials'
-  MP_CLIENT_ID: 'devops'
-  # MP_CLIENT_SECRET: ''
-  #MP_CLIENT_ID: '${MP_CLIENT_ID}'
-  MP_CLIENT_SECRET: '${MP_CLIENT_SECRET}'
-  ROOT_PATH: '/riai/canvas-backend'
+  MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: "https://reinvention-marketplace.gvsmb.com/auth/realms/devopsplatform/protocol/openid-connect/token"
+  MP_GRANT_TYPE: "client_credentials"
+  MP_CLIENT_ID: "${MP_CLIENT_ID}"
+  MP_CLIENT_SECRET: "${MP_CLIENT_SECRET}"
+  ROOT_PATH: "/riai/canvas-backend"
