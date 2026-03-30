@@ -5,6 +5,7 @@ import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'reac
 
 import { useAuth } from '../auth/hooks/useAuth';
 import { img } from '../utils/assets';
+import { getRoleByEmail } from '../utils/userRoles';
 
 const AVATAR_IMAGE = img('user_avatar.svg');
 const ELLIPSE_BORDER_IMAGE = img('user-ellipse.svg');
@@ -170,7 +171,7 @@ const UserMenu: React.FC<UserMenuProps> = ({
               className="text-[var(--color-text-tertiary)] whitespace-nowrap truncate"
               as="p"
             >
-              Client Account Lead
+              {getRoleByEmail(user?.email)}
             </Typography>
           </div>
         </div>
