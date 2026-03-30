@@ -43,7 +43,7 @@ export interface UseSSEOptions {
 export interface UseSSEReturn {
   isStreaming: boolean;
   error: Error | null;
-  startStream: (userMessage: string, options?: { shareProjectContext?: boolean }) => void;
+  startStream: (userMessage: string, model?: string, options?: { shareProjectContext?: boolean }) => void;
   stopStream: () => void;
 }
 
@@ -79,7 +79,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
   }, []);
 
   const startStream = useCallback(
-    async (userMessage: string, options?: { shareProjectContext?: boolean }) => {
+    async (userMessage: string, model?: string, options?: { shareProjectContext?: boolean }) => {
       // Close any existing stream
       stopStream();
 
@@ -124,6 +124,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           },
           body: JSON.stringify({
             message: userMessage,
+            model: model || 'claude-sonnet-4.5',
             ...(options?.shareProjectContext === true && { share_project_context: true }),
           }),
           signal: controller.signal,
@@ -226,12 +227,13 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                       })
                     );
 
-                    // Forward reasoning thread events to onMessage so useSession can persist them
-                    // into the current streaming message (reasoningThread field)
+                    // Forward reasoning thread events and journey_source to onMessage so useSession
+                    // can persist them into the current streaming message (reasoningThread field)
                     const evtType = meta.event;
                     if (
                       evtType === 'reasoning_content_subject' ||
-                      evtType === 'reasoning_content'
+                      evtType === 'reasoning_content' ||
+                      evtType === 'journey_source'
                     ) {
                       onMessage?.(data);
                     }

@@ -518,6 +518,7 @@ async def stream_chat_handler(
             stream_and_log_chat_completion(
                 message=message_to_send,
                 access_token=credentials.credentials,
+                model=payload.model if payload is not None else None,
                 chat_id=chat_id,
                 project_id=project_id,
                 tenant_id=tenant_id,

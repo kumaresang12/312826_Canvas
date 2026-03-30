@@ -204,6 +204,7 @@ class ArtifactService:
             documents=documents,
             minio_bucket_name=self.bucket_name,
             document_path=object_path,
+            model=None,
         ):
             yield event
 

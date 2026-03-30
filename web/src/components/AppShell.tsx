@@ -335,6 +335,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       chatInitiator?: 'home' | 'new-tab' | 'journey-page';
     } | null
   )?.chatInitiator;
+  const initialModel = (
+    location.state as {
+      model?: string;
+    } | null
+  )?.model;
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -708,7 +713,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       const message = detail?.message;
       if (typeof message === 'string' && message.trim() && sendMessage) {
-        sendMessage(message.trim(), { shareProjectContext: true }).catch((err) => {
+        sendMessage(message.trim(), undefined, { shareProjectContext: true }).catch((err) => {
           console.warn('[AppShell] project-saved-send-to-chat failed:', err);
         });
       }
@@ -955,6 +960,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onAppendPPTArtifact: appendPPTArtifactMessage,
                       onAddUserMessageOnly: addUserMessageOnly,
                       onAddAssistantMessageOnly: addAssistantMessageOnly,
+                      initialModel,
                     }}
                   />
                 </div>

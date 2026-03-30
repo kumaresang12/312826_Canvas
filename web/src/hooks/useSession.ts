@@ -111,7 +111,7 @@ export interface ChatMessage {
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
-  reasoningThread?: Array<{ subject: string; content: string }>;
+  reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
 }
 
 export interface SendMessageOptions {
@@ -133,7 +133,7 @@ interface UseSessionReturn {
   initializeSession: (journeyId?: string, projectId?: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
   retry: () => Promise<void>;
-  sendMessage: (content: string, options?: SendMessageOptions) => Promise<void>;
+  sendMessage: (content: string, model?: string, options?: SendMessageOptions) => Promise<void>;
   isStreaming: boolean;
   activeStreams: number;
   handleMetadataSubmit: (messageId: string) => void;
@@ -245,6 +245,7 @@ export const useSession = (
     chatInitiator?: 'home' | 'new-tab' | 'journey-page';
     projectId?: string;
     journey_ids?: string[];
+    model?: string;
   } | null;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
@@ -263,6 +264,7 @@ export const useSession = (
     locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
+  const initialModel = locationState?.model;
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -1412,11 +1414,11 @@ export const useSession = (
         const reasoningContent = typeof meta.content === 'string' ? meta.content : '';
 
         // Reasoning events are already forwarded from useSSE after dispatching llm-system-event there,
-        // so only dispatch globally for non-reasoning events (which never reach here).
-        // In practice only reasoning_content_subject / reasoning_content reach this handler.
+        // so only dispatch globally for non-reasoning / non-journey events (which never reach here).
         if (
           reasoningEvent !== 'reasoning_content_subject' &&
-          reasoningEvent !== 'reasoning_content'
+          reasoningEvent !== 'reasoning_content' &&
+          reasoningEvent !== 'journey_source'
         ) {
           window.dispatchEvent(
             new CustomEvent('llm-system-event', {
@@ -1428,7 +1430,27 @@ export const useSession = (
           );
         }
 
-        if (reasoningEvent === 'reasoning_content_subject' && reasoningContent && streamingMessageIdRef.current) {
+        // journey_source: push as a simple entry — subject fixed to 'Source', content is eventSource value
+        if (reasoningEvent === 'journey_source' && streamingMessageIdRef.current) {
+          const msgId = streamingMessageIdRef.current;
+          const details = (meta.details ?? {}) as Record<string, unknown>;
+          const eventSource = typeof details.eventSource === 'string' ? details.eventSource : (typeof meta.content === 'string' ? meta.content : 'LLM');
+          setSession((prev) => {
+            if (!prev) return prev;
+            const idx = prev.messages.findIndex((m) => m.id === msgId);
+            if (idx === -1) return prev;
+            const msg = prev.messages[idx];
+            const updatedMessages = [...prev.messages];
+            updatedMessages[idx] = {
+              ...msg,
+              reasoningThread: [
+                ...(msg.reasoningThread ?? []),
+                { subject: 'Source', content: eventSource, kind: 'journey_source' as const },
+              ],
+            };
+            return { ...prev, messages: updatedMessages };
+          });
+        } else if (reasoningEvent === 'reasoning_content_subject' && reasoningContent && streamingMessageIdRef.current) {
           const msgId = streamingMessageIdRef.current;
           setSession((prev) => {
             if (!prev) return prev;
@@ -1794,7 +1816,7 @@ export const useSession = (
 
   // Enhanced sendMessage that actually starts the stream
   const sendMessageWithStream = useCallback(
-    async (content: string, options?: SendMessageOptions) => {
+    async (content: string, model?: string, options?: SendMessageOptions) => {
       if (!session?.sessionId || !content.trim()) {
         return;
       }
@@ -1848,7 +1870,7 @@ export const useSession = (
         streamEndedRef.current = false;
         firstStreamChunksRef.current = [];
         setActiveStreams((prev) => prev + 1);
-        startStream(content.trim(), options);
+        startStream(content.trim(), model, options);
       }
     },
     [session, startStream]
@@ -2155,7 +2177,7 @@ export const useSession = (
         (msg) => msg.role === 'user' && msg.content === initialMessage
       );
       if (!messageExists) {
-        sendMessageWithStream(initialMessage ?? '').catch((err) => {
+        sendMessageWithStream(initialMessage ?? '', initialModel).catch((err) => {
           console.error('Failed to send initial message:', err);
           initialMessageTriggeredRef.current = false;
           lastTriggeredSessionIdRef.current = null;

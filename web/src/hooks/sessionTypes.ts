@@ -74,7 +74,7 @@ export interface ChatMessage {
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
-  reasoningThread?: Array<{ subject: string; content: string }>;
+  reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
 }
 
 export interface SendMessageOptions {

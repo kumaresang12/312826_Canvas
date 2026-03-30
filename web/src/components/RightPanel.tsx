@@ -15,7 +15,7 @@ interface RightPanelProps {
     isLoading?: boolean;
     isStreaming?: boolean;
     activeStreams?: number;
-    onSendMessage?: (content: string) => Promise<void>;
+    onSendMessage?: (content: string, model?: string) => Promise<void>;
     onCloseChat?: () => void;
     onMetadataSubmit?: (messageId: string) => void;
     projectId?: string;
@@ -34,6 +34,7 @@ interface RightPanelProps {
     onAddUserMessageOnly?: (content: string) => void;
     onAddAssistantMessageOnly?: (content: string) => void;
     showEmptyStateMessage?: boolean;
+    initialModel?: string;
   };
 }
 
@@ -76,6 +77,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAddUserMessageOnly={chatProps.onAddUserMessageOnly}
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
             showEmptyStateMessage={chatProps.showEmptyStateMessage}
+            initialModel={chatProps.initialModel}
           />
         );
 

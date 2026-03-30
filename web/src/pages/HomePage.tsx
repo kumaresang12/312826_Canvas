@@ -1,6 +1,6 @@
 import { ChatTextArea, Typography, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
-import { LuArrowRight, LuArrowUp, LuFolderOpen, LuMic, LuPlus, LuX } from 'react-icons/lu';
+import { LuArrowRight, LuArrowUp, LuFolderOpen, LuPlus, LuX } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import BrainModelMenu from '../components/BrainModelMenu';
@@ -76,7 +76,7 @@ const HomePage: React.FC = () => {
   const [inputValue, setInputValue] = useState('');
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState('Agent');
-  const [selectedModel, setSelectedModel] = useState('Auto');
+  const [selectedModel, setSelectedModel] = useState('claude-sonnet-4.5');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [selectedProject, setSelectedProject] = useState<{ id: string; name: string } | null>(null);
@@ -99,10 +99,6 @@ const HomePage: React.FC = () => {
     setHomeSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const handleVoiceButtonClick = (): void => {
-    // TODO: Implement voice button click handling.
-  };
-
   const handleSubmit = (): void => {
     const trimmedValue = inputValue.trim();
     const hasContent = trimmedValue || homeSelectedFiles.length > 0;
@@ -117,6 +113,7 @@ const HomePage: React.FC = () => {
         initialFiles: hasFiles ? homeSelectedFiles : undefined,
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: 'home',
+        model: selectedModel || 'claude-sonnet-4.5',
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
           : {}),
@@ -386,19 +383,8 @@ const HomePage: React.FC = () => {
                           },
                         });
                       }}
-                      onAddAgents={() => {
-                        // TODO: Implement Add Agents functionality
-                      }}
-                      onAddConnectors={() => {
-                        // TODO: Implement Add Connectors functionality
-                      }}
                     />
                   ),
-                },
-                {
-                  icon: LuMic,
-                  ariaLabel: 'Voice',
-                  onClick: handleVoiceButtonClick,
                 },
               ]}
               submitButton={{
