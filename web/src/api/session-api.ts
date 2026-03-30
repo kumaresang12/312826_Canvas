@@ -567,6 +567,8 @@ export interface ListWorklistTasksParams {
   project_ids?: string[];
   /** Comma-separated task types to filter by, e.g. ["Review","Approval"] → ?task_types=Review,Approval */
   task_types?: string[];
+  /** Full-text search query → ?q=atlas */
+  q?: string;
 }
 
 /** GET /v1/worklist/tasks — same contract as `useListWorklistTasks` (dashboard, etc.). */
@@ -590,6 +592,9 @@ export async function fetchListWorklistTasks(
   }
   if (params?.task_types && params.task_types.length > 0) {
     searchParams.set('task_types', params.task_types.join(','));
+  }
+  if (params?.q && params.q.trim().length > 0) {
+    searchParams.set('q', params.q.trim());
   }
 
   const query = searchParams.toString();
