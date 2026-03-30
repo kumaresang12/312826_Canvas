@@ -538,7 +538,9 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     setIsCreatingProjectSession(true);
     try {
-      const created = await createChatSession();
+      const created = await createChatSession(
+        projectId ? { project_id: projectId } : undefined
+      );
       const chatId = created.chat_id;
 
       if (!chatId) {
@@ -910,6 +912,16 @@ const Sidebar: React.FC<SidebarProps> = ({
       setSidebarContextMenu(null);
     }
   };
+
+  const handleCreateNewProjectChat = useCallback(() => {
+    if (!sidebarContextMenu || sidebarContextMenu.kind !== 'project' || isCreatingProjectSession) {
+      return;
+    }
+
+    const { projectId } = sidebarContextMenu;
+    setSidebarContextMenu(null);
+    void handleOpenProjectPanel(projectId);
+  }, [handleOpenProjectPanel, isCreatingProjectSession, sidebarContextMenu]);
 
   const toggleProjectExpanded = (projectId: string) => {
     setExpandedProjectIds((prev) => ({
@@ -1690,6 +1702,16 @@ const Sidebar: React.FC<SidebarProps> = ({
               top: sidebarContextMenu.top,
             }}
           >
+            {sidebarContextMenu.kind === 'project' && (
+              <button
+                type="button"
+                className="sidebar-context-menu__item"
+                onClick={handleCreateNewProjectChat}
+                disabled={isCreatingProjectSession}
+              >
+                {isCreatingProjectSession ? 'Creating...' : 'Create New Chat'}
+              </button>
+            )}
             <button
               type="button"
               className="sidebar-context-menu__item"

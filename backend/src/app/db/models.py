@@ -32,6 +32,25 @@ class Tenant(SQLModel, table=True):
     actions: List["LLMAction"] = Relationship(back_populates="tenant")
 
 
+class User(SQLModel, table=True):
+    @declared_attr.directive
+    def __tablename__(cls) -> str:
+        return "user"
+
+    user_id: str = Field(primary_key=True, max_length=255)
+    tenant_id: str = Field(primary_key=True, foreign_key="tenant.tenant_id", max_length=255)
+    name: Optional[str] = Field(default=None, max_length=255)
+    email: Optional[str] = Field(default=None, max_length=255)
+    preferred_username: Optional[str] = Field(default=None, max_length=255)
+    given_name: Optional[str] = Field(default=None, max_length=255)
+    family_name: Optional[str] = Field(default=None, max_length=255)
+    roles: List[str] = Field(default_factory=list, sa_column=Column(JSONB))
+    email_verified: bool = Field(default=False)
+    region: Optional[str] = Field(default=None, max_length=50)
+    display_name: Optional[str] = Field(default=None, max_length=255)
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
+
 # class User(SQLModel, table=True):
 #     @declared_attr.directive
 #     def __tablename__(cls) -> str:
@@ -96,7 +115,7 @@ class Project(SQLModel, table=True):
     project_start_date: Optional[datetime] = Field(default=None)
     project_end_date: Optional[datetime] = Field(default=None)
     em_project_id: str = Field(nullable=False, index=True)
-    ingestion_id: Optional[str] = Field(default=None, index=True)
+    ingestion_id: list[str] = Field(sa_column=Column(JSONB), default_factory=list)
     
     classification: Optional[str] = Field(default=None)
     current_version: int = Field(default=0, sa_column_kwargs={"server_default": text("0")})
@@ -142,24 +161,6 @@ class ProjectTeamMember(SQLModel, table=True):
     )
 
 
-class User(SQLModel, table=True):
-    @declared_attr.directive
-    def __tablename__(cls) -> str:
-        return "user"
-
-    user_id: str = Field(primary_key=True, max_length=255)
-    tenant_id: str = Field(primary_key=True, foreign_key="tenant.tenant_id", max_length=255)
-    name: Optional[str] = Field(default=None, max_length=255)
-    email: Optional[str] = Field(default=None, max_length=255)
-    preferred_username: Optional[str] = Field(default=None, max_length=255)
-    given_name: Optional[str] = Field(default=None, max_length=255)
-    family_name: Optional[str] = Field(default=None, max_length=255)
-    roles: List[str] = Field(default_factory=list, sa_column=Column(JSONB))
-    email_verified: bool = Field(default=False)
-    region: Optional[str] = Field(default=None, max_length=50)
-    display_name: Optional[str] = Field(default=None, max_length=255)
-    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
-    updated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc), sa_column=Column(TIMESTAMP(timezone=True)))
 
 
 class ProjectContext(SQLModel, table=True):

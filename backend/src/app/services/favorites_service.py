@@ -275,8 +275,8 @@ def set_favorite(
                 if existing is None:
                     if not tenant_exists(session, tenant_id):
                         create_tenant(session, tenant_id, name=tenant_id)
-                    if not user_exists(session, user_id):
-                        create_user(session, user_id)
+                    if not user_exists(session, tenant_id, user_id):
+                        create_user(session, tenant_id, user_id)
 
                     now_utc = datetime.now(timezone.utc)
                     

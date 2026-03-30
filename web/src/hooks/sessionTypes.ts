@@ -77,6 +77,10 @@ export interface ChatMessage {
   reasoningThread?: Array<{ subject: string; content: string }>;
 }
 
+export interface SendMessageOptions {
+  shareProjectContext?: boolean;
+}
+
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
 
 /** Return type of the useSession hook. */
@@ -88,7 +92,7 @@ export interface UseSessionReturn {
   initializeSession: (journeyId?: string, projectId?: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
   retry: () => Promise<void>;
-  sendMessage: (content: string) => Promise<void>;
+  sendMessage: (content: string, options?: SendMessageOptions) => Promise<void>;
   isStreaming: boolean;
   activeStreams: number;
   handleMetadataSubmit: (messageId: string) => void;

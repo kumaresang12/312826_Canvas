@@ -19,7 +19,10 @@ depends_on: Union[str, Sequence[str], None] = None
 def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
     op.execute(sa.text(f"""
         DO $$ BEGIN
-            IF NOT EXISTS (
+            IF EXISTS (
+                SELECT 1 FROM information_schema.tables
+                WHERE table_name = '{table}'
+            ) AND NOT EXISTS (
                 SELECT 1 FROM information_schema.columns
                 WHERE table_name = '{table}' AND column_name = '{column}'
             ) THEN
@@ -30,8 +33,10 @@ def _add_column_if_not_exists(table: str, column: str, definition: str) -> None:
 
 
 def _column_exists(table: str, column: str) -> str:
-    """Returns a PL/pgSQL IF condition that checks column existence."""
+    """Returns a PL/pgSQL IF condition that checks table and column existence."""
     return (
+        f"EXISTS (SELECT 1 FROM information_schema.tables "
+        f"WHERE table_name = '{table}') AND "
         f"EXISTS (SELECT 1 FROM information_schema.columns "
         f"WHERE table_name = '{table}' AND column_name = '{column}')"
     )
@@ -66,16 +71,22 @@ def upgrade() -> None:
         END$$;
     """))
 
-    op.execute(sa.text(
-        "CREATE INDEX IF NOT EXISTS ix_project_title ON project (title)"
-    ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project') THEN
+                CREATE INDEX IF NOT EXISTS ix_project_title ON project (title);
+            END IF;
+        END$$;
+    """))
 
-    op.execute(sa.text(
-        "ALTER TABLE project DROP COLUMN IF EXISTS purpose"
-    ))
-    op.execute(sa.text(
-        "ALTER TABLE project DROP COLUMN IF EXISTS services_in_scope"
-    ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'project') THEN
+                ALTER TABLE project DROP COLUMN IF EXISTS purpose;
+                ALTER TABLE project DROP COLUMN IF EXISTS services_in_scope;
+            END IF;
+        END$$;
+    """))
 
 
 def downgrade() -> None:
@@ -96,6 +107,10 @@ def downgrade() -> None:
             END IF;
         END$$;
     """))
-    op.execute(sa.text(
-        "ALTER TABLE conversation_history DROP COLUMN IF EXISTS time_taken_ms"
-    ))
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'conversation_history') THEN
+                ALTER TABLE conversation_history DROP COLUMN IF EXISTS time_taken_ms;
+            END IF;
+        END$$;
+    """))
