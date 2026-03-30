@@ -169,7 +169,6 @@ const Canvas: React.FC<CanvasProps> = ({
     (state: TabMetadataStore) => state.setCanvasDocument
   );
   const getCachedCanvasDocument = useTabContentStore((state) => state.getCanvasDocument);
-  const getCachedSessionSnapshot = useTabContentStore((state) => state.getSessionSnapshot);
   const setTabSessionSnapshot = useTabContentStore((state) => state.setSessionSnapshot);
   const activeTabMetadata = useTabMetadataStore((state: TabMetadataStore) =>
     activeChatSessionId ? state.tabs[activeChatSessionId] : undefined
@@ -871,7 +870,6 @@ const Canvas: React.FC<CanvasProps> = ({
     sessionJourneyId,
     sessionProjectId,
     getCachedCanvasDocument,
-    getCachedSessionSnapshot,
     setTabSessionSnapshot,
     getJourneyDetails,
     loadStrategyFlowFromChat,
