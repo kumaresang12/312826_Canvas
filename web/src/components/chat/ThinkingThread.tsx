@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { BsChevronDown, BsChevronUp, BsLightningCharge } from 'react-icons/bs';
+import { BsChevronDown, BsLightningCharge } from 'react-icons/bs';
+import { LuGlobe } from 'react-icons/lu';
 
 export interface ReasoningEntry {
   subject: string;
   content: string;
+  kind?: 'journey_source';
 }
 
 interface ThinkingThreadProps {
@@ -32,30 +34,45 @@ export default function ThinkingThread({ entries }: ThinkingThreadProps) {
       {entries.map((entry, index) => {
         const isExpanded = expandedIndices.has(index);
         const hasContent = !!entry.content;
+        const isLast = index === entries.length - 1;
+
         return (
           <div key={index} className="thinking-thread__entry">
-            <button
-              type="button"
-              className="thinking-thread__header"
-              onClick={() => hasContent && toggle(index)}
-              aria-expanded={hasContent ? isExpanded : undefined}
-              disabled={!hasContent}
-            >
-              <span className="thinking-thread__icon-wrapper" aria-hidden="true">
-                <BsLightningCharge className="thinking-thread__icon" />
-              </span>
-              <span className="thinking-thread__subject">{entry.subject}</span>
-              {hasContent && (
-                <span className="thinking-thread__chevron" aria-hidden="true">
-                  {isExpanded ? <BsChevronUp /> : <BsChevronDown />}
-                </span>
-              )}
-            </button>
-            {isExpanded && hasContent && (
-              <div className="thinking-thread__content" role="region">
-                {entry.content}
+            {/* Icon column with vertical connector line */}
+            <div className="thinking-thread__icon-col">
+              <div className="thinking-thread__icon-box">
+                {entry.kind === 'journey_source' ? (
+                  <LuGlobe className="thinking-thread__icon" />
+                ) : (
+                  <BsLightningCharge className="thinking-thread__icon" />
+                )}
               </div>
-            )}
+              {!isLast && <div className="thinking-thread__connector" />}
+            </div>
+
+            {/* Content column */}
+            <div className="thinking-thread__body">
+              <button
+                type="button"
+                className="thinking-thread__header"
+                onClick={() => hasContent && toggle(index)}
+                aria-expanded={hasContent ? isExpanded : undefined}
+                disabled={!hasContent}
+              >
+                <span className="thinking-thread__subject">{entry.subject}</span>
+                {hasContent && (
+                  <BsChevronDown
+                    className={`thinking-thread__chevron ${isExpanded ? 'thinking-thread__chevron--open' : ''}`}
+                  />
+                )}
+              </button>
+
+              {isExpanded && hasContent && (
+                <div className="thinking-thread__content">
+                  <p className="thinking-thread__detail-text">{entry.content}</p>
+                </div>
+              )}
+            </div>
           </div>
         );
       })}

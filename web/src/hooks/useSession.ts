@@ -111,7 +111,7 @@ export interface ChatMessage {
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
-  reasoningThread?: Array<{ subject: string; content: string }>;
+  reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
 }
 
 export interface SendMessageOptions {
@@ -1412,11 +1412,11 @@ export const useSession = (
         const reasoningContent = typeof meta.content === 'string' ? meta.content : '';
 
         // Reasoning events are already forwarded from useSSE after dispatching llm-system-event there,
-        // so only dispatch globally for non-reasoning events (which never reach here).
-        // In practice only reasoning_content_subject / reasoning_content reach this handler.
+        // so only dispatch globally for non-reasoning / non-journey events (which never reach here).
         if (
           reasoningEvent !== 'reasoning_content_subject' &&
-          reasoningEvent !== 'reasoning_content'
+          reasoningEvent !== 'reasoning_content' &&
+          reasoningEvent !== 'journey_source'
         ) {
           window.dispatchEvent(
             new CustomEvent('llm-system-event', {
@@ -1428,7 +1428,27 @@ export const useSession = (
           );
         }
 
-        if (reasoningEvent === 'reasoning_content_subject' && reasoningContent && streamingMessageIdRef.current) {
+        // journey_source: push as a simple entry — subject fixed to 'Source', content is eventSource value
+        if (reasoningEvent === 'journey_source' && streamingMessageIdRef.current) {
+          const msgId = streamingMessageIdRef.current;
+          const details = (meta.details ?? {}) as Record<string, unknown>;
+          const eventSource = typeof details.eventSource === 'string' ? details.eventSource : (typeof meta.content === 'string' ? meta.content : 'LLM');
+          setSession((prev) => {
+            if (!prev) return prev;
+            const idx = prev.messages.findIndex((m) => m.id === msgId);
+            if (idx === -1) return prev;
+            const msg = prev.messages[idx];
+            const updatedMessages = [...prev.messages];
+            updatedMessages[idx] = {
+              ...msg,
+              reasoningThread: [
+                ...(msg.reasoningThread ?? []),
+                { subject: 'Source', content: eventSource, kind: 'journey_source' as const },
+              ],
+            };
+            return { ...prev, messages: updatedMessages };
+          });
+        } else if (reasoningEvent === 'reasoning_content_subject' && reasoningContent && streamingMessageIdRef.current) {
           const msgId = streamingMessageIdRef.current;
           setSession((prev) => {
             if (!prev) return prev;
