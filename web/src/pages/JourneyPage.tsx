@@ -197,6 +197,7 @@ const JourneyPage: React.FC = () => {
             project_id: (locationStateRef.current as { project_id?: string } | null)?.project_id,
             journey_ids: (locationStateRef.current as { journey_ids?: string[] } | null)
               ?.journey_ids,
+            model: (locationStateRef.current as { model?: string } | null)?.model,
           },
         });
 
