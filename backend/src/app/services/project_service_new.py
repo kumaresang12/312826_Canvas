@@ -388,26 +388,47 @@ def create_project(
             )
             
             session.add(project)
-            
-            # if request.chat_session_id is not None:
-            #     project.chat_session_id = request.chat_session_id
 
-            #     chat_session = session.get(ChatSession, request.chat_session_id)
-            #     if chat_session:
-            #         chat_session.project_id = project_id
-            #         session.add(chat_session)
+            if request.chat_session_id is not None:
+                chat_session = session.get(ChatSession, request.chat_session_id)
+                if chat_session:
+                    if chat_session.tenant_id != tenant_id:
+                        raise ValidationError(
+                            "chat_session_id already exists for a different tenant"
+                        )
+                    if chat_session.user_id != user_id:
+                        raise ValidationError(
+                            "chat_session_id does not belong to the authenticated user"
+                        )
 
-            #         journey_link_stmt = (
-            #             select(JourneyChatSession)
-            #             .where(JourneyChatSession.chat_id == request.chat_session_id)
-            #             .where(JourneyChatSession.tenant_id == tenant_id)
-            #         )
-            #         journey_link = session.exec(journey_link_stmt).first()
-            #         if journey_link:
-            #             journey = session.get(Journey, journey_link.journey_id)
-            #             if journey:
-            #                 journey.project_id = project_id
-            #                 session.add(journey)
+                    chat_session.project_id = project_id
+                    session.add(chat_session)
+                else:
+                    chat_session = ChatSession(
+                        chat_id=request.chat_session_id,
+                        tenant_id=tenant_id,
+                        user_id=user_id,
+                        project_id=project_id,
+                        title="",
+                        status="Active",
+                        created_at=datetime.now(timezone.utc),
+                        last_activity_at=datetime.now(timezone.utc),
+                    )
+                    session.add(chat_session)
+
+                project.chat_session_id = request.chat_session_id
+
+                journey_link_stmt = (
+                    select(JourneyChatSession)
+                    .where(JourneyChatSession.chat_id == request.chat_session_id)
+                    .where(JourneyChatSession.tenant_id == tenant_id)
+                )
+                journey_link = session.exec(journey_link_stmt).first()
+                if journey_link:
+                    journey = session.get(Journey, journey_link.journey_id)
+                    if journey:
+                        journey.project_id = project_id
+                        session.add(journey)
 
             session.commit()
             chat_sessions = list_project_chat_sessions_for_project(session, project_id, tenant_id)
