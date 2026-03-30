@@ -334,6 +334,8 @@ interface ChatPanelProps {
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
   showEmptyStateMessage?: boolean;
+  /** Model selected on the home page; seeds the BrainModelMenu in the playground */
+  initialModel?: string;
 }
 
 /**
@@ -366,6 +368,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAppendPPTArtifact,
   onAddUserMessageOnly,
   showEmptyStateMessage = true,
+  initialModel,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -421,7 +424,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState("Agent");
-  const [selectedModel, setSelectedModel] = useState("Auto");
+  const [selectedModel, setSelectedModel] = useState(initialModel || "claude-sonnet-4.5");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
@@ -917,7 +920,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim());
+      await onSendMessage(inputText.trim(), selectedModel);
       setInputText("");
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
@@ -1232,7 +1235,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             onConfirmSubmit={async (responseText) => {
               if (onSendMessage && responseText.trim()) {
                 try {
-                  await onSendMessage(responseText);
+                  await onSendMessage(responseText, selectedModel);
                 } catch (error) {
                   console.error("Failed to send MCP form response:", error);
                 }
@@ -1394,7 +1397,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
               try {
-                await onSendMessage(responseText);
+                await onSendMessage(responseText, selectedModel);
               } catch (error) {
                 console.error("Failed to send form response:", error);
               }
@@ -1487,7 +1490,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     onFormSubmit={async (responseText) => {
                       if (onSendMessage && responseText.trim()) {
                         try {
-                          await onSendMessage(responseText);
+                          await onSendMessage(responseText, selectedModel);
                         } catch (error) {
                           console.error("Failed to send form response:", error);
                         }
@@ -1532,7 +1535,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 onFormSubmit={async (responseText) => {
                   if (onSendMessage && responseText.trim()) {
                     try {
-                      await onSendMessage(responseText);
+                      await onSendMessage(responseText, selectedModel);
                       // Mark metadata as submitted
                       if (onMetadataSubmit) {
                         onMetadataSubmit(message.id);
@@ -1619,7 +1622,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           // Don't display in input box, just send it
           if (onSendMessage && responseText.trim()) {
             try {
-              await onSendMessage(responseText);
+              await onSendMessage(responseText, selectedModel);
             } catch (error) {
               console.error("Failed to send form response:", error);
             }
