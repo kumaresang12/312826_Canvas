@@ -29,6 +29,7 @@ export type MarketplaceAgentRecord = {
   useCases?: string[];
   usecases?: string[]; // some records use this key instead of `useCases`
   performanceStats?: MarketplacePerformanceStat[];
+  performance_stats?: MarketplacePerformanceStat[]; // snake_case version
   integrations?: string[];
   integration?: string[]; // some records use this key instead of `integrations`
   provider?: string;
@@ -61,6 +62,21 @@ export type MarketplaceAgentRecord = {
   };
 
   Outputs?: MarketplaceConfigureItem[];
+  // Additional optional properties accessed in the code
+  usage?: {
+    rating?: number;
+  };
+  roiAndValue?: {
+    pricing?: {
+      pricePerRun?: string;
+      basePrice?: string;
+    };
+  };
+  runtime?: {
+    model_deployment?: string;
+    language?: string;
+  };
+  version?: string;
 };
 
 type MarketplaceAgentsStore = {
