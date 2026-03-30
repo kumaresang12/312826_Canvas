@@ -12,6 +12,7 @@ import { FiCheck, FiSearch, FiTrash2, FiCalendar } from "react-icons/fi";
 
 import { useAuth } from "../auth/hooks/useAuth";
 import { useCreateWorklistTask, useListUsers } from "../api/session-api";
+import { useCanvasSessionStore } from "@/stores";
 
 /* ── types ── */
 type MemberRole = "Review" | "Approve" | "Provide Input";
@@ -33,9 +34,14 @@ const ROLE_OPTIONS: DropdownOption[] = [
 ];
 
 const AVATAR_COLOR_CYCLE = [
-  "bg-purple-600", "bg-teal-500", "bg-pink-500",
-  "bg-amber-500", "bg-blue-500", "bg-green-600",
-  "bg-indigo-500", "bg-rose-500",
+  "bg-purple-600",
+  "bg-teal-500",
+  "bg-pink-500",
+  "bg-amber-500",
+  "bg-blue-500",
+  "bg-green-600",
+  "bg-indigo-500",
+  "bg-rose-500",
 ];
 
 const getInitial = (name: string) =>
@@ -60,8 +66,12 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const listUsers = useListUsers();
   const inputId = useId();
   const dropdownRef = useRef<HTMLDivElement>(null);
-
-  const [availableUsers, setAvailableUsers] = useState<{ id: string; name: string; email: string }[]>([]);
+  const journeyId = useCanvasSessionStore(
+    (s) => s.journeyId ?? s.journeyIds?.[0] ?? null,
+  );
+  const [availableUsers, setAvailableUsers] = useState<
+    { id: string; name: string; email: string }[]
+  >([]);
   const [query, setQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -83,9 +93,13 @@ const AssignMembers: FC<AssignMembersProps> = ({
   useEffect(() => {
     listUsers()
       .then((users) =>
-        setAvailableUsers(users.map((u) => ({ id: u.user_id, name: u.name, email: u.email })))
+        setAvailableUsers(
+          users.map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
+        ),
       )
-      .catch((err) => console.error("[AssignMembers] failed to load users", err));
+      .catch((err) =>
+        console.error("[AssignMembers] failed to load users", err),
+      );
   }, [listUsers]);
 
   // Normalize any date/datetime string to a full ISO 8601 datetime at end-of-day UTC.
@@ -93,27 +107,42 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const toEndOfDayISO = (input?: string): string => {
     if (!input) {
       const d = new Date();
-      return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 23, 59, 59)).toISOString();
+      return new Date(
+        Date.UTC(
+          d.getUTCFullYear(),
+          d.getUTCMonth(),
+          d.getUTCDate(),
+          23,
+          59,
+          59,
+        ),
+      ).toISOString();
     }
     if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
       const [y, mo, day] = input.split("-").map(Number);
       return new Date(Date.UTC(y, mo - 1, day, 23, 59, 59)).toISOString();
     }
     const parsed = new Date(input);
-    return isNaN(parsed.getTime()) ? toEndOfDayISO(undefined) : parsed.toISOString();
+    return isNaN(parsed.getTime())
+      ? toEndOfDayISO(undefined)
+      : parsed.toISOString();
   };
 
   const buildPayload = (meta: Record<string, unknown>) => {
-    const rawDue = meta.due_date ?? meta.dueDate ?? members.find((m) => m.due_date)?.due_date;
+    const rawDue =
+      meta.due_date ??
+      meta.dueDate ??
+      members.find((m) => m.due_date)?.due_date;
     const computedDueDate = toEndOfDayISO(rawDue);
 
     return {
       project_id: meta.project_id ?? meta.projectId ?? "",
       project_name: meta.project_name ?? meta.projectName ?? "",
-      journey_id: meta.journey_id ?? meta.journeyId ?? "",
+      journey_id: journeyId ?? meta.journey_id ?? meta.journeyId ?? "",
       phase: {
         phase_id: meta.phase?.phase_id ?? meta.phase_id ?? meta.phaseId ?? "",
-        phase_name: meta.phase?.phase_name ?? meta.phase_name ?? meta.phaseName ?? "",
+        phase_name:
+          meta.phase?.phase_name ?? meta.phase_name ?? meta.phaseName ?? "",
       },
       step_id: meta.step_id ?? meta.stepId ?? "",
       chat_id: meta.chat_id ?? meta.chatId ?? "",
@@ -174,14 +203,14 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
   /* add selected users */
   const handleAdd = useCallback(() => {
-    const toAdd: Member[] = availableUsers.filter((u) =>
-      selectedIds.includes(u.id),
-    ).map((u) => ({
-      id: u.id,
-      name: u.name,
-      email: u.email,
-      role: "Review" as MemberRole,
-    }));
+    const toAdd: Member[] = availableUsers
+      .filter((u) => selectedIds.includes(u.id))
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        role: "Review" as MemberRole,
+      }));
     setMembers((prev) => {
       const updated = [...prev, ...toAdd];
       onMembersChange?.(updated);

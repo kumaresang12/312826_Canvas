@@ -72,10 +72,7 @@ const StepsList: FC<StepsListProps> = ({
     getDocumentOrEmpty,
   } = useStrategyFlowStore();
   const { hasCreatedProject, projects } = useProjects();
-  // const journeyId = useCanvasSessionStore((s) => s.journeyId);
-  const journeyId = useCanvasSessionStore(
-    (s) => s.journeyId ?? s.journeyIds?.[0] ?? null,
-  );
+  const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
