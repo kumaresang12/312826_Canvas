@@ -76,7 +76,7 @@ const HomePage: React.FC = () => {
   const [inputValue, setInputValue] = useState('');
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState('Agent');
-  const [selectedModel, setSelectedModel] = useState('Auto');
+  const [selectedModel, setSelectedModel] = useState('claude-sonnet-4.5');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [selectedProject, setSelectedProject] = useState<{ id: string; name: string } | null>(null);
@@ -113,7 +113,7 @@ const HomePage: React.FC = () => {
         initialFiles: hasFiles ? homeSelectedFiles : undefined,
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: 'home',
-        model: selectedModel || 'Auto',
+        model: selectedModel || 'claude-sonnet-4.5',
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
           : {}),

@@ -124,7 +124,7 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
           },
           body: JSON.stringify({
             message: userMessage,
-            model: model || 'auto',
+            model: model || 'claude-sonnet-4.5',
             ...(options?.shareProjectContext === true && { share_project_context: true }),
           }),
           signal: controller.signal,
