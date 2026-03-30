@@ -149,7 +149,12 @@ const JourneyPage: React.FC = () => {
         let resolvedSessionId = requestedSessionId || createdSessionIdRef.current;
 
         if (!resolvedSessionId) {
-          const created = await createChatSessionRef.current();
+          // Pass project_id when creating the session (e.g. when user selected a project from the home chat panel)
+          const stateProjectId = (locationStateRef.current as { projectId?: string } | null)
+            ?.projectId;
+          const created = await createChatSessionRef.current(
+            stateProjectId ? { project_id: stateProjectId } : undefined,
+          );
           resolvedSessionId = created.chat_id;
           createdSessionIdRef.current = resolvedSessionId;
         }

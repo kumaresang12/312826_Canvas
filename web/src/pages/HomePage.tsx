@@ -1,9 +1,10 @@
 import { ChatTextArea, Typography, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
-import { LuArrowRight, LuArrowUp, LuMic, LuPlus } from 'react-icons/lu';
+import { LuArrowRight, LuArrowUp, LuFolderOpen, LuMic, LuPlus, LuX } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import BrainModelMenu from '../components/BrainModelMenu';
+import HomePlusMenu from '../components/HomePlusMenu';
 import { useTheme } from '../contexts/ThemeProvider';
 import { ROUTE_PATHS } from '../router/routes';
 import '../styles/home-page.scss';
@@ -64,8 +65,8 @@ const slides: Slide[] = [
 
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: 'Agent', label: 'Agent', value: 'Agent' },
-  { id: 'Plan', label: 'Plan', value: 'Plan' },
-  { id: 'Ask', label: 'Ask', value: 'Ask' },
+  { id: 'Plan', label: 'Plan', value: 'Plan', disabled: true },
+  { id: 'Ask', label: 'Ask', value: 'Ask', disabled: true },
 ];
 
 const HomePage: React.FC = () => {
@@ -78,6 +79,7 @@ const HomePage: React.FC = () => {
   const [selectedModel, setSelectedModel] = useState('Auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
+  const [selectedProject, setSelectedProject] = useState<{ id: string; name: string } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -115,6 +117,9 @@ const HomePage: React.FC = () => {
         initialFiles: hasFiles ? homeSelectedFiles : undefined,
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: 'home',
+        ...(selectedProject
+          ? { projectId: selectedProject.id, projectName: selectedProject.name }
+          : {}),
       },
     });
   };
@@ -294,7 +299,7 @@ const HomePage: React.FC = () => {
         </div>
 
         <div className="home-chat-input relative z-10 mx-auto w-full px-0 flex justify-center">
-          <div className="w-full max-w-2xl">
+          <div className="w-full max-w-2xl relative">
             <input
               ref={fileInputRef}
               type="file"
@@ -343,14 +348,52 @@ const HomePage: React.FC = () => {
                 },
               ]}
               rightButtons={[
+                ...(selectedProject
+                  ? [
+                      {
+                        icon: LuFolderOpen,
+                        ariaLabel: `Project: ${selectedProject.name}`,
+                        render: () => (
+                          <span className="home-project-chip">
+                            <span className="home-project-chip__name">{selectedProject.name}</span>
+                            <button
+                              type="button"
+                              className="home-project-chip__remove"
+                              aria-label={`Remove project ${selectedProject.name}`}
+                              onClick={() => setSelectedProject(null)}
+                            >
+                              <LuX className="h-3 w-3" />
+                            </button>
+                          </span>
+                        ),
+                      },
+                    ]
+                  : []),
                 {
                   icon: LuPlus,
                   ariaLabel: 'Attach file',
-                  onClick: handleFileUploadClick,
-                  className:
-                    homeSelectedFiles.length > 0
-                      ? '!ring-0 !ring-offset-0 focus:!ring-0 focus:!ring-offset-0 focus-visible:!ring-0 focus-visible:!ring-offset-0'
-                      : undefined,
+                  render: () => (
+                    <HomePlusMenu
+                      onAddFiles={handleFileUploadClick}
+                      onAddToProject={(projectId, projectName) => {
+                        setSelectedProject({ id: projectId, name: projectName });
+                      }}
+                      onStartNewProject={() => {
+                        navigate(ROUTE_PATHS.PLAYGROUND, {
+                          state: {
+                            startNewProject: true,
+                            chatInitiator: 'home',
+                          },
+                        });
+                      }}
+                      onAddAgents={() => {
+                        // TODO: Implement Add Agents functionality
+                      }}
+                      onAddConnectors={() => {
+                        // TODO: Implement Add Connectors functionality
+                      }}
+                    />
+                  ),
                 },
                 {
                   icon: LuMic,
