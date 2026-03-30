@@ -11,7 +11,11 @@ import {
 import { FiCheck, FiSearch, FiTrash2, FiCalendar } from "react-icons/fi";
 
 import { useAuth } from "../auth/hooks/useAuth";
-import { useCreateWorklistTask, useListUsers } from "../api/session-api";
+import {
+  useCreateWorklistTask,
+  useListUsers,
+  useListWorklistAssignees,
+} from "../api/session-api";
 import { useCanvasSessionStore } from "@/stores";
 
 /* ── types ── */
@@ -45,7 +49,7 @@ const AVATAR_COLOR_CYCLE = [
 ];
 
 const getInitial = (name: string) =>
-  name.trim() ? name.trim()[0].toUpperCase() : "";
+  name?.trim() ? name?.trim()[0].toUpperCase() : "";
 
 /* ── component ── */
 interface AssignMembersProps {
@@ -64,6 +68,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const { user: currentUser } = useAuth();
   const createWorklistTask = useCreateWorklistTask();
   const listUsers = useListUsers();
+  const listWorklistAssignees = useListWorklistAssignees();
   const inputId = useId();
   const dropdownRef = useRef<HTMLDivElement>(null);
   const journeyId = useCanvasSessionStore(
@@ -90,17 +95,70 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
   const teamMembers = members;
 
+  /* derive phase_id and step_id from taskMeta for the assignees API */
+  const phaseId = useMemo(() => {
+    if (!taskMeta) return null;
+    const phase = taskMeta.phase as { phase_id?: string } | undefined;
+    return (
+      phase?.phase_id ??
+      (taskMeta.phase_id as string | undefined) ??
+      (taskMeta.phaseId as string | undefined) ??
+      null
+    );
+  }, [taskMeta]);
+
+  const stepId = useMemo(() => {
+    if (!taskMeta) return null;
+    return (
+      (taskMeta.step_id as string | undefined) ??
+      (taskMeta.stepId as string | undefined) ??
+      null
+    );
+  }, [taskMeta]);
+
   useEffect(() => {
-    listUsers()
-      .then((users) =>
+    const fetchData = async () => {
+      try {
+        const [users, assignees] = await Promise.all([
+          listUsers(),
+          phaseId && stepId
+            ? listWorklistAssignees(phaseId, stepId)
+            : Promise.resolve([]),
+        ]);
+
         setAvailableUsers(
           users.map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
-        ),
-      )
-      .catch((err) =>
-        console.error("[AssignMembers] failed to load users", err),
-      );
-  }, [listUsers]);
+        );
+
+        if (assignees.length > 0) {
+          const userMap = new Map(
+            users.map((u) => [u.user_id, u]),
+          );
+          const seen = new Set<string>();
+          const deduped = assignees.filter((a) => {
+            if (seen.has(a.user_id)) return false;
+            seen.add(a.user_id);
+            return true;
+          });
+          setMembers(
+            deduped.map((a) => {
+              const u = userMap.get(a.user_id);
+              return {
+                id: a.user_id,
+                name: u?.name ?? a.name ?? a.user_id,
+                email: u?.email ?? a.email ?? "",
+                role: (a.task_type as MemberRole) ?? "Review",
+                due_date: a.due_date,
+              };
+            }),
+          );
+        }
+      } catch (err) {
+        console.error("[AssignMembers] failed to load data", err);
+      }
+    };
+    fetchData();
+  }, [phaseId, stepId, listUsers, listWorklistAssignees]);
 
   // Normalize any date/datetime string to a full ISO 8601 datetime at end-of-day UTC.
   // If input is YYYY-MM-DD, returns YYYY-MM-DDT23:59:59.000Z. Falls back to today EOD.
@@ -128,11 +186,11 @@ const AssignMembers: FC<AssignMembersProps> = ({
       : parsed.toISOString();
   };
 
-  const buildPayload = (meta: Record<string, unknown>) => {
+  const buildPayload = (meta: Record<string, unknown>, activeMembers: Member[]) => {
     const rawDue =
       meta.due_date ??
       meta.dueDate ??
-      members.find((m) => m.due_date)?.due_date;
+      activeMembers.find((m) => m.due_date)?.due_date;
     const computedDueDate = toEndOfDayISO(rawDue);
 
     return {
@@ -148,7 +206,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
       chat_id: meta.chat_id ?? meta.chatId ?? "",
       step_name: meta.step_name ?? meta.stepName ?? "",
       due_date: computedDueDate,
-      assignees: members.map((m) => ({
+      assignees: activeMembers.map((m) => ({
         user_id: m.id,
         task_type: m.role,
         status: "active",
@@ -165,7 +223,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
       console.warn("[AssignMembers] taskMeta not provided; skipping save");
       return;
     }
-    const payload = buildPayload(taskMeta);
+    const payload = buildPayload(taskMeta, members);
     try {
       await createWorklistTask(payload);
       onSaveSuccess?.();
@@ -212,7 +270,9 @@ const AssignMembers: FC<AssignMembersProps> = ({
         role: "Review" as MemberRole,
       }));
     setMembers((prev) => {
-      const updated = [...prev, ...toAdd];
+      const existingIds = new Set(prev.map((m) => m.id));
+      const uniqueToAdd = toAdd.filter((m) => !existingIds.has(m.id));
+      const updated = [...prev, ...uniqueToAdd];
       onMembersChange?.(updated);
       return updated;
     });
