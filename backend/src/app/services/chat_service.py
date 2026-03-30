@@ -1220,6 +1220,7 @@ async def stream_and_log_chat_completion(
     document_path: str | None = None,
     user_message_id: str | None = None,
     draft_update_context: dict | None = None,
+    model: str | None = None,
 ) -> AsyncGenerator[str, None]:
     """Stream chat completions from Integration Hub and log the response.
 
@@ -1296,12 +1297,16 @@ async def stream_and_log_chat_completion(
     if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
         messages.append({"role": "user", "content": message})
     
-    # Build the request payload 
+    # Use model provided by frontend only; fall back to "auto" when absent.
+    model_for_payload = (model.strip() if isinstance(model, str) and model.strip() else "auto")
+
+    # Build the request payload
     payload = {
         "messages": messages,
         "stream": True,
         "agentic_mode": True,
         "journey_builder_mode": "conversational",
+        "model": model_for_payload,
     }
 
     if documents:
@@ -1360,11 +1365,12 @@ async def stream_and_log_chat_completion(
     journey_building_flow: dict | None = None
 
     # central state dict passed to streaming handlers
+    # Initialize `model_used` from the frontend-provided model (or default "auto").
     _stream_state: dict = {
         "chat_response_parts": chat_response_parts,
         "raw_journeyJson": raw_journeyJson,
         "journeyJson": journeyJson,
-        "model_used": model_used,
+        "model_used": model_for_payload,
         "is_journey_mode": is_journey_mode,
         "journey_offset_marker": journey_offset_marker,
         "journey_created_event_received": journey_created_event_received,
@@ -1399,7 +1405,7 @@ async def stream_and_log_chat_completion(
         "project_id": project_id,
         "tenant_id": tenant_id,
         "user_id": user_id,
-        "model_used": None,
+        "model_used": model_for_payload,
         "minio_bucket_name": minio_bucket_name,
         "document_path": document_path,
         "append_or_create_draft": append_or_create_draft,
