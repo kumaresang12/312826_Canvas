@@ -64,93 +64,127 @@ const isInstalledAgent = (agent: Pick<MarketplaceAgent, "status">) =>
   agent.status.toLowerCase() === INSTALLED_STATUS;
 
 const toStringArray = (value: unknown): string[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
+  if (!Array.isArray(value)) return [];
 
-  return value.filter(
-    (item): item is string =>
-      typeof item === "string" && item.trim().length > 0,
-  );
+  return value
+    .map((it) => {
+      if (typeof it === "string") return it.trim();
+      if (it && typeof it === "object") {
+        const obj = it as Record<string, unknown>;
+        const candidate =
+          (typeof obj.title === "string" && obj.title) ||
+          (typeof obj.label === "string" && obj.label) ||
+          (typeof obj.name === "string" && obj.name) ||
+          (typeof obj.value === "string" && obj.value) ||
+          "";
+        return String(candidate).trim();
+      }
+      return "";
+    })
+    .filter(Boolean);
 };
 
 const toConfigureItems = (value: unknown): ConfigureItem[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
+  if (!Array.isArray(value)) return [];
 
   return value
-    .filter((item): item is ConfigureItem => {
-      if (!item || typeof item !== "object") {
-        return false;
-      }
+    .map((item) => {
+      if (!item || typeof item !== "object") return null;
+      const it = item as Record<string, unknown>;
+      const title =
+        (typeof it.title === "string" && it.title.trim()) ||
+        (typeof it.name === "string" && it.name.trim()) ||
+        (typeof it.key === "string" && it.key.trim()) ||
+        "";
+      const description =
+        (typeof it.description === "string" && it.description.trim()) ||
+        (typeof it.desc === "string" && it.desc.trim()) ||
+        (typeof it.summary === "string" && it.summary.trim()) ||
+        "";
+      const options = Array.isArray(it.options)
+        ? toStringArray(it.options)
+        : Array.isArray(it.enum)
+          ? toStringArray(it.enum)
+          : toStringArray(it.values ?? it.choices ?? []);
 
-      const candidate = item as Partial<ConfigureItem>;
-      return (
-        typeof candidate.title === "string" &&
-        typeof candidate.description === "string" &&
-        Array.isArray(candidate.options)
-      );
+      if (!title || !description) return null;
+      return { title, description, options } as ConfigureItem;
     })
-    .map((item) => ({
-      title: item.title,
-      description: item.description,
-      options: toStringArray(item.options),
-    }));
+    .filter(Boolean) as ConfigureItem[];
 };
 
 const toPerformanceStats = (value: unknown): PerformanceStat[] => {
-  if (!Array.isArray(value)) {
-    return [];
-  }
+  if (!Array.isArray(value)) return [];
 
   return value
-    .filter((item): item is PerformanceStat => {
-      if (!item || typeof item !== "object") {
-        return false;
-      }
-      const candidate = item as Partial<PerformanceStat>;
-      return (
-        typeof candidate.label === "string" &&
-        typeof candidate.value === "string"
-      );
-    })
     .map((item) => {
-      // Accept both camelCase and snake_case keys
-      const label = (item as Record<string, unknown>)["label"]
-        ?? (item as Record<string, unknown>)["Label"]
-        ?? (item as Record<string, unknown>)["name"]
-        ?? "";
-      const value = (item as Record<string, unknown>)["value"]
-        ?? (item as Record<string, unknown>)["Value"]
-        ?? (item as Record<string, unknown>)["val"]
-        ?? (item as Record<string, unknown>)["v"]
-        ?? "";
-      return { label: String(label), value: String(value) };
+      if (!item || typeof item !== "object") return null;
+      const obj = item as Record<string, unknown>;
+      const label =
+        (typeof obj.label === "string" && obj.label) ||
+        (typeof obj.Label === "string" && obj.Label) ||
+        (typeof obj.name === "string" && obj.name) ||
+        "";
+      const val =
+        (typeof obj.value === "string" && obj.value) ||
+        (typeof obj.Value === "string" && obj.Value) ||
+        (typeof obj.val === "string" && obj.val) ||
+        (typeof obj.v === "string" && obj.v) ||
+        (typeof obj.value === "number" && String(obj.value)) ||
+        "";
+      if (!label || !val) return null;
+      return {
+        label: String(label).trim(),
+        value: String(val).trim(),
+      } as PerformanceStat;
     })
-    .filter(
-      (s) =>
-        typeof s.label === "string" &&
-        s.label.trim().length > 0 &&
-        typeof s.value === "string" &&
-        s.value.trim().length > 0,
-    );
+    .filter(Boolean) as PerformanceStat[];
 };
 
 const toMarketplaceDetails = (
   agent: MarketplaceAgentRecord,
 ): MarketplaceAgentDetails => ({
   about:
-    agent.about ||
-    agent.description ||
-    agent.shortDescription ||
+    (typeof agent.about === "string" && agent.about) ||
+    (typeof agent.description === "string" && agent.description) ||
+    (typeof agent.shortDescription === "string" && agent.shortDescription) ||
+    (agent.catalogPolicies?.metaData?.summary as string) ||
     "No details available.",
-  capabilities: toStringArray(agent.capabilities),
-  useCases: toStringArray(agent.useCases),
-  performanceStats: toPerformanceStats(agent.performanceStats),
-  integrations: toStringArray(agent.integrations),
-  configureInputs: toConfigureItems(agent.Inputs),
-  configureOutputs: toConfigureItems(agent.Outputs),
+  capabilities: toStringArray(
+    agent.capabilities ?? [],
+  ),
+  useCases: Array.isArray(agent.usecases)
+    ? (agent.usecases as unknown[])
+        .map((u) => {
+          if (typeof u === "string") return u;
+          if (u && typeof u === "object") {
+            const o = u as Record<string, unknown>;
+            return (
+              (o.title as string) ||
+              (o.name as string) ||
+              (o.description as string) ||
+              ""
+            );
+          }
+          return "";
+        })
+        .filter(Boolean)
+    : toStringArray(
+        agent.useCases ?? [],
+      ),
+  performanceStats: toPerformanceStats(
+    agent.performanceStats ?? (agent as any).performance_stats,
+  ),
+  integrations: toStringArray(
+    agent.integration ?? agent.integrations ?? [],
+  ),
+  configureInputs: toConfigureItems(
+    (agent.Inputs ??
+      agent.input_output?.input?.input_parameters?.required) as unknown,
+  ),
+  configureOutputs: toConfigureItems(
+    (agent.Outputs ?? agent.input_output?.output) as unknown,
+  ),
 });
 
 const titleCase = (value: string): string =>
@@ -165,7 +199,10 @@ const normalizeCategory = (categoryField: unknown): string => {
 
   // array of objects [{ name, values: [...] }]
   if (Array.isArray(categoryField) && categoryField.length > 0) {
-    const first = categoryField[0] as { name?: string; values?: unknown[] } | string | undefined;
+    const first = categoryField[0] as
+      | { name?: string; values?: unknown[] }
+      | string
+      | undefined;
     if (first && typeof first === "object") {
       const obj = first as { name?: unknown; values?: unknown[] };
       if (
@@ -188,8 +225,7 @@ const normalizeCategory = (categoryField: unknown): string => {
   if (typeof categoryField === "object" && categoryField !== null) {
     // object with name
     const obj = categoryField as { name?: unknown };
-    if (typeof obj.name === "string")
-      return titleCase(obj.name);
+    if (typeof obj.name === "string") return titleCase(obj.name);
   }
 
   if (typeof categoryField === "string" && categoryField.trim().length > 0) {
@@ -204,13 +240,18 @@ const normalizeCategory = (categoryField: unknown): string => {
 };
 
 const normalizeRating = (
-  value: number | undefined,
+  value: number | string | undefined,
   fallback: number,
 ): number => {
-  if (typeof value === "number" && Number.isFinite(value)) {
+  if (typeof value === "number" && Number.isFinite(value))
     return Math.max(0, Math.min(5, value));
+  if (typeof value === "string") {
+    const match = value.match(/([0-9]+\.?[0-9]*)/);
+    if (match) {
+      const n = Number.parseFloat(match[1]);
+      if (Number.isFinite(n)) return Math.max(0, Math.min(5, n));
+    }
   }
-
   return fallback;
 };
 
@@ -245,17 +286,43 @@ const toMarketplaceAgents = (
         description,
         category: normalizeCategory(
           agent.category ??
-            (agent as { catalogPolicies?: { metaData?: { category?: unknown } } }).catalogPolicies?.metaData?.category ??
+            (
+              agent as {
+                catalogPolicies?: { metaData?: { category?: unknown } };
+              }
+            ).catalogPolicies?.metaData?.category ??
             agent.tag ??
             "General",
         ),
-        rating: normalizeRating(agent.rating, 4.8), // Adding a default rating of 4.8 for better UX until actual ratings are available from the backend
+        // Prefer usage.rating if present; accept string formats
+        rating: normalizeRating(
+          (agent as any).rating ??
+            (agent as any).usage?.rating ??
+            (agent as any).usage?.rating,
+          4.8,
+        ), // default 4.8
         status: agent.status || "available",
-        price: agent.cost || "FREE",
-        model: agent.model,
-        type: agent.type,
+        // Prefer pricing info in roiAndValue.pricing, then price/cost fields
+        price: (() => {
+          const p =
+            (agent as any).roiAndValue?.pricing?.pricePerRun ??
+            (agent as any).roiAndValue?.pricing?.basePrice ??
+            agent.cost;
+          return typeof p === "string" && p.trim().length > 0
+            ? p.trim()
+            : "FREE";
+        })(),
+        model:
+          agent.model ??
+          (agent as any).runtime?.model_deployment ??
+          (agent as any).version ??
+          undefined,
+        type: agent.type ?? (agent as any).runtime?.language ?? undefined,
         similarAgents: Array.isArray(agent.similarAgents)
-          ? agent.similarAgents.filter((serial: unknown) => typeof serial === 'number' && Number.isInteger(serial))
+          ? agent.similarAgents.filter(
+              (serial: unknown) =>
+                typeof serial === "number" && Number.isInteger(serial),
+            )
           : [],
         details: toMarketplaceDetails(agent),
       };
@@ -442,8 +509,12 @@ const MarketplaceConfigureTab: FC<{ details: MarketplaceAgentDetails }> = ({
             }`}
           >
             <div>
-              <p className="text-body-sm font-medium text-text-primary">{item.title}</p>
-              <p className="text-helper text-text-secondary">{item.description}</p>
+              <p className="text-body-sm font-medium text-text-primary">
+                {item.title}
+              </p>
+              <p className="text-helper text-text-secondary">
+                {item.description}
+              </p>
             </div>
             <div className="flex flex-wrap gap-spacing-sm">
               {item.options.map((option, optionIndex) => (
@@ -510,7 +581,9 @@ const MarketplaceDetailsPanel: FC<{
         <div className="flex items-start gap-spacing-sm">
           <MarketplaceAgentIcon />
           <div className="min-w-0">
-            <p className="text-body-md font-medium text-text-primary">{agent.name}</p>
+            <p className="text-body-md font-medium text-text-primary">
+              {agent.name}
+            </p>
             <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
               {agent.description}
             </p>
@@ -639,7 +712,9 @@ const AgentMarketplaceCard: FC<{
             />
           </div>
           <div className="min-w-0">
-            <p className="text-body-md font-medium text-text-primary">{agent.name}</p>
+            <p className="text-body-md font-medium text-text-primary">
+              {agent.name}
+            </p>
             <p className="mt-spacing-xs truncate text-body-sm text-text-secondary">
               {agent.description}
             </p>
@@ -886,7 +961,9 @@ const AgentMarketplaceGrid: FC<AgentMarketplaceGridProps> = ({
         <div className="border-b border-border-muted bg-bg-elevated px-spacing-lg py-spacing-md">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-heading-lg font-medium text-text-primary">Marketplace</h1>
+              <h1 className="text-heading-lg font-medium text-text-primary">
+                Marketplace
+              </h1>
               <p className="mt-spacing-xs text-body-sm text-text-secondary">
                 Discover, deploy, and manage intelligent AI agents
               </p>
