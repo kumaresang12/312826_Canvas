@@ -13,6 +13,7 @@ export interface StepProgressStore {
   currentSessionId: string | null;
   completedSteps: string[];
   startedSteps: string[];
+  failedSteps: string[];
   stepUuidByStepKey: Record<string, string>;
   currentStepId: string | null;
   currentStartedStepKey: string | null;
@@ -29,6 +30,7 @@ export interface StepProgressStore {
   /** Internal setters used by the event listener. */
   _setCompletedSteps: (fn: (prev: string[]) => string[]) => void;
   _setStartedSteps: (fn: (prev: string[]) => string[]) => void;
+  _setFailedSteps: (fn: (prev: string[]) => string[]) => void;
   _setStepUuidByStepKey: (fn: (prev: Record<string, string>) => Record<string, string>) => void;
   _setCurrentStepId: (id: string | null) => void;
   _setCurrentStartedStepKey: (key: string | null) => void;
@@ -38,6 +40,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
   currentSessionId: null,
   completedSteps: [],
   startedSteps: [],
+  failedSteps: [],
   stepUuidByStepKey: {},
   currentStepId: null,
   currentStartedStepKey: null,
@@ -48,6 +51,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
       currentSessionId: normalizedSessionId,
       completedSteps: [],
       startedSteps: [],
+      failedSteps: [],
       stepUuidByStepKey: {},
       currentStepId: null,
       currentStartedStepKey: null,
@@ -71,6 +75,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
         // Process the new session's statuses
         const normalizeStatus = (value: string) => String(value).trim().toLowerCase();
         const completedStepKeys: string[] = [];
+        const failedStepKeys: string[] = [];
         const newStepUuidByStepKey: Record<string, string> = {};
 
         statuses.forEach((item) => {
@@ -79,6 +84,13 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
 
           if (normalizedStatus === 'completed') {
             completedStepKeys.push(stepKey);
+          } else if (
+            normalizedStatus === 'failed' ||
+            normalizedStatus === 'blocked' ||
+            normalizedStatus.endsWith('_failed') ||
+            normalizedStatus.endsWith('_blocked')
+          ) {
+            failedStepKeys.push(stepKey);
           }
 
           if (item.step_uuid) {
@@ -96,6 +108,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
           currentSessionId: normalizedProvidedId,
           completedSteps: completedStepKeys,
           startedSteps: startedStepKey ? [startedStepKey] : [],
+          failedSteps: failedStepKeys,
           stepUuidByStepKey: newStepUuidByStepKey,
           currentStepId: null,
           currentStartedStepKey: startedStepKey,
@@ -105,6 +118,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
       // Same session or initial load - process statuses normally
       const normalizeStatus = (value: string) => String(value).trim().toLowerCase();
       const completedStepKeys: string[] = [];
+      const failedStepKeys: string[] = [];
       const stepUuidByStepKey = { ...state.stepUuidByStepKey };
       statuses.forEach((item) => {
         const stepKey = `step-${item.step_index}`;
@@ -112,6 +126,13 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
 
         if (normalizedStatus === 'completed') {
           completedStepKeys.push(stepKey);
+        } else if (
+          normalizedStatus === 'failed' ||
+          normalizedStatus === 'blocked' ||
+          normalizedStatus.endsWith('_failed') ||
+          normalizedStatus.endsWith('_blocked')
+        ) {
+          failedStepKeys.push(stepKey);
         }
 
         if (item.step_uuid) {
@@ -128,6 +149,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
           normalizedProvidedId !== null ? normalizedProvidedId : normalizedCurrentId,
         completedSteps: completedStepKeys,
         startedSteps: startedStepKey ? [startedStepKey] : [],
+        failedSteps: failedStepKeys,
         stepUuidByStepKey,
         currentStepId: state.currentStepId, // Preserve current step ID for live execution tracking
         currentStartedStepKey: startedStepKey,
@@ -137,6 +159,7 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
 
   _setCompletedSteps: (fn) => set((s) => ({ completedSteps: fn(s.completedSteps) })),
   _setStartedSteps: (fn) => set((s) => ({ startedSteps: fn(s.startedSteps) })),
+  _setFailedSteps: (fn) => set((s) => ({ failedSteps: fn(s.failedSteps) })),
   _setStepUuidByStepKey: (fn) => set((s) => ({ stepUuidByStepKey: fn(s.stepUuidByStepKey) })),
   _setCurrentStepId: (id) => set({ currentStepId: id }),
   _setCurrentStartedStepKey: (key) => set({ currentStartedStepKey: key }),
@@ -147,6 +170,7 @@ export function useStepProgress(): Pick<
   StepProgressStore,
   | 'completedSteps'
   | 'startedSteps'
+  | 'failedSteps'
   | 'stepUuidByStepKey'
   | 'currentStepId'
   | 'currentStartedStepKey'
@@ -156,6 +180,7 @@ export function useStepProgress(): Pick<
     useShallow((s) => ({
       completedSteps: s.completedSteps,
       startedSteps: s.startedSteps,
+      failedSteps: s.failedSteps,
       stepUuidByStepKey: s.stepUuidByStepKey,
       currentStepId: s.currentStepId,
       currentStartedStepKey: s.currentStartedStepKey,

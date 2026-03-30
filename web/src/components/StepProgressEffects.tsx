@@ -37,7 +37,9 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({ childre
       }
 
       const eventString = detail.event;
-      const match = eventString.match(/step\s*[:_]?\s*(\d+)_(started|in_progress|completed)/i);
+      const match = eventString.match(
+        /step\s*[:_]?\s*(\d+)\s*[:_\- ]?\s*(started|in_progress|completed|failed|blocked)/i
+      );
       if (!match) return;
 
       const stepNumber = parseInt(match[1], 10);
@@ -61,10 +63,16 @@ export const StepProgressEffects: React.FC<{ children: ReactNode }> = ({ childre
 
       if (eventType === 'started' || eventType === 'in_progress') {
         store._setCurrentStartedStepKey(stepKey);
+        store._setFailedSteps((prev) => prev.filter((key) => key !== stepKey));
       }
 
       if (eventType === 'completed') {
         store._setCompletedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
+        store._setFailedSteps((prev) => prev.filter((key) => key !== stepKey));
+      }
+
+      if (eventType === 'failed' || eventType === 'blocked') {
+        store._setFailedSteps((prev) => (prev.includes(stepKey) ? prev : [...prev, stepKey]));
       }
     };
 

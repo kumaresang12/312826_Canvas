@@ -282,7 +282,7 @@ function JourneyFlowDiagramReactFlowView({
     collapsedStepIds,
     toggleStepCollapsed,
   } = useStrategyFlowStore();
-  const { completedSteps, currentStartedStepKey } = useStepProgress();
+  const { completedSteps, currentStartedStepKey, failedSteps } = useStepProgress();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const updateJourneyDraft = useUpdateJourneyDraft();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
@@ -290,6 +290,7 @@ function JourneyFlowDiagramReactFlowView({
   const [addPhasePopover, setAddPhasePopover] = useState<AddPhasePopoverState | null>(null);
   const [menuDropdown, setMenuDropdown] = useState<HTMLElement | null>(null);
   const completedStepKeys = useMemo(() => new Set(completedSteps), [completedSteps]);
+  const failedStepKeys = useMemo(() => new Set(failedSteps), [failedSteps]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -475,6 +476,7 @@ function JourneyFlowDiagramReactFlowView({
     const result = strategyFlowToDiagramFlow(doc, {
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
+      failedStepKeys,
       collapsedStepIds,
       enableAddPhase,
     });
@@ -506,6 +508,7 @@ function JourneyFlowDiagramReactFlowView({
     doc,
     completedStepKeys,
     currentStartedStepKey,
+    failedStepKeys,
     collapsedStepIds,
     enableAddPhase,
     handleRequestAddStep,
