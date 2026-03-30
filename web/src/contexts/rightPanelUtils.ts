@@ -17,6 +17,7 @@ export interface RightPanelContentProps {
   step?: StrategyFlowStep | null;
   journeyId?: string | null;
   onClose?: () => void;
+  initialTab?: string | null;
 }
 
 const PANEL_PARAM = 'panel';

@@ -131,7 +131,14 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
         if (ext.onRequestAddStep) {
           ext.onRequestAddStep(d.id, d.phaseId, dropdownAnchorEl, true);
         }
-      } else if (actionId === 'delete') {
+      } else if (actionId === "assign-members") {
+        openStepConfig({
+          stepId: d.id,
+          phaseId: d.phaseId,
+          step: d,
+          initialTab: "assign-members",
+        });
+      }else if (actionId === 'delete') {
         const ext = d as DiagramStepNodeData & {
           onRequestDeleteStep?: (stepId: string) => void;
         };
