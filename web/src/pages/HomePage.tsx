@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 
 import BrainModelMenu from '../components/BrainModelMenu';
 import HomePlusMenu from '../components/HomePlusMenu';
+import { useCreateChatSession } from '../api/session-api';
 import { useTheme } from '../contexts/ThemeProvider';
 import { ROUTE_PATHS } from '../router/routes';
 import '../styles/home-page.scss';
@@ -80,6 +81,8 @@ const HomePage: React.FC = () => {
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [selectedProject, setSelectedProject] = useState<{ id: string; name: string } | null>(null);
+  const [isCreatingProject, setIsCreatingProject] = useState(false);
+  const createChatSession = useCreateChatSession();
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
@@ -375,13 +378,28 @@ const HomePage: React.FC = () => {
                       onAddToProject={(projectId, projectName) => {
                         setSelectedProject({ id: projectId, name: projectName });
                       }}
-                      onStartNewProject={() => {
-                        navigate(ROUTE_PATHS.PLAYGROUND, {
-                          state: {
-                            startNewProject: true,
-                            chatInitiator: 'home',
-                          },
-                        });
+                      onStartNewProject={async () => {
+                        if (isCreatingProject) return;
+                        setIsCreatingProject(true);
+                        try {
+                          const created = await createChatSession();
+                          const chatId = created.chat_id;
+                          if (!chatId) throw new Error('Chat session id missing');
+                          navigate(ROUTE_PATHS.PLAYGROUND, {
+                            replace: true,
+                            state: {
+                              sessionId: chatId,
+                              chatInitiator: 'home',
+                              openProjectConfiguration: true,
+                              projectConfigMode: 'save',
+                              initialMessage: 'Hello',
+                            },
+                          });
+                        } catch (error) {
+                          console.error('[HomePage] Failed to start new project:', error);
+                        } finally {
+                          setIsCreatingProject(false);
+                        }
                       }}
                     />
                   ),
