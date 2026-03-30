@@ -6,6 +6,7 @@ import { AiOutlineLogout, AiOutlineQuestionCircle, AiOutlineSetting } from 'reac
 import { useAuth } from '../auth/hooks/useAuth';
 import { img } from '../utils/assets';
 import { getRoleByEmail } from '../utils/userRoles';
+import ClampedText from './ClampedText';
 
 const AVATAR_IMAGE = img('user_avatar.svg');
 const ELLIPSE_BORDER_IMAGE = img('user-ellipse.svg');
@@ -166,13 +167,11 @@ const UserMenu: React.FC<UserMenuProps> = ({
             >
               {user?.name || 'Matthew Hogger'}
             </Typography>
-            <Typography
-              variant="caption"
-              className="text-[var(--color-text-tertiary)] whitespace-nowrap truncate"
-              as="p"
-            >
-              {getRoleByEmail(user?.email)}
-            </Typography>
+            <ClampedText
+              text={getRoleByEmail(user?.email)}
+              className="text-[var(--color-text-tertiary)] !text-[12px] leading-[1.3]"
+              lines={2}
+            />
           </div>
         </div>
       </div>

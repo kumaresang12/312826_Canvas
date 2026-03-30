@@ -36,6 +36,7 @@ import { useFavoritesStore } from "../stores/useFavoritesStore";
 import { img } from "../utils/assets";
 import { syncDeletionSuccess } from "../utils/deletionWorkflow";
 import { getRoleByEmail } from "../utils/userRoles";
+import ClampedText from "./ClampedText";
 
 const AVATAR_IMAGE = img("user_avatar.svg");
 const ELLIPSE_BORDER_IMAGE = img("user-ellipse.svg");
@@ -1680,13 +1681,11 @@ const Sidebar: React.FC<SidebarProps> = ({
                 >
                   {user?.name || "Matthew Hogger"}
                 </Typography>
-                <Typography
-                  variant="caption"
-                  className="text-[color:var(--color-text-tertiary)] whitespace-nowrap text-[length:var(--font-size-caption-sm)] leading-[1rem]"
-                  as="div"
-                >
-                  {getRoleByEmail(user?.email)}
-                </Typography>
+                <ClampedText
+                  text={getRoleByEmail(user?.email)}
+                  className="text-[color:var(--color-text-tertiary)] !text-[12px] leading-[1.3]"
+                  lines={2}
+                />
               </div>
             </div>
           </button>

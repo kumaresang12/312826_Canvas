@@ -1,6 +1,7 @@
 const EMAIL_ROLE_MAP: Record<string, string> = {
   'julie.sweet@accenture.com': 'Chair and CEO',
   't.indrajit@accenture.com': 'Delivery Manager',
+  'neelima.ratra@accenture.com': 'Software Prod and Plat Eng Assoc Director',
   'manish.sharma@accenture.com': 'Chief Strategy & Services Officer',
   'senthil.ramani@accenture.com': 'Chief Offerings and Products Officer',
   'lan.guan@accenture.com': 'Chief AI & Data Officer',
