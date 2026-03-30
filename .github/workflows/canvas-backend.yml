@@ -211,8 +211,8 @@ jobs:
         LLM_PROXY_API_KEY=/riai/canvas/litellm_key/tenant1
         LLM_DB_URL=/riai/litellm/host
         LLM_PROXY_URL=/riai/litellm/external_url
-        MP_CLIENT_SECRET=/riai/canvas/marketplace/clientsecret
-
+        MP_CLIENT_SECRET=/riai/marketplace/keycloak/backend_client_id
+        MP_CLIENT_ID=/riai/marketplace/keycloak/backend_client_secret
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)
       # ssm-fail-on-missing: false
