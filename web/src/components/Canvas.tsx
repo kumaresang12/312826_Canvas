@@ -814,9 +814,6 @@ const Canvas: React.FC<CanvasProps> = ({
     const cachedDocument = activeChatSessionId
       ? getCachedCanvasDocument(activeChatSessionId)
       : null;
-    const cachedSessionSnapshot = activeChatSessionId
-      ? getCachedSessionSnapshot(activeChatSessionId)
-      : null;
 
     if (cachedDocument) {
       // Use cached canvas document to avoid overwriting user edits with stale draft fetches.
