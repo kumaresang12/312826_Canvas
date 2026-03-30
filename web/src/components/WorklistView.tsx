@@ -98,6 +98,8 @@ export default function WorklistView() {
   const [apiTotal, setApiTotal] = useState(0);
   const [apiOffset, setApiOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedClients, setSelectedClients] = useState<string[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
@@ -118,6 +120,21 @@ export default function WorklistView() {
   // Map of project_name → project_id built from loaded tasks
   const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
+
+  // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
+  useEffect(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 2000);
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [searchQuery]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -229,6 +246,7 @@ export default function WorklistView() {
           offset,
           project_ids: appliedFilters.project_ids.length > 0 ? appliedFilters.project_ids : undefined,
           task_types: appliedFilters.task_types.length > 0 ? appliedFilters.task_types : undefined,
+          q: debouncedQuery.length > 0 ? debouncedQuery : undefined,
         });
         const mappedItems = response.tasks.map(mapApiTaskToWorklistItem);
 
@@ -261,7 +279,7 @@ export default function WorklistView() {
     return () => {
       isCancelled = true;
     };
-  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters]);
+  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery]);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery?.trim().toLowerCase();
@@ -373,6 +391,14 @@ export default function WorklistView() {
               type="text"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (debounceTimerRef.current) {
+                    clearTimeout(debounceTimerRef.current);
+                  }
+                  setDebouncedQuery(searchQuery.trim());
+                }
+              }}
               placeholder="Search projects or clients..."
               className="h-10 w-full rounded-lg border border-border-default bg-bg-white pl-9 pr-3 text-sm text-text-primary outline-none transition focus:border-primary"
             />
