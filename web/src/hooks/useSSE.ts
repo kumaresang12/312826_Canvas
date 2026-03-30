@@ -226,12 +226,13 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
                       })
                     );
 
-                    // Forward reasoning thread events to onMessage so useSession can persist them
-                    // into the current streaming message (reasoningThread field)
+                    // Forward reasoning thread events and journey_source to onMessage so useSession
+                    // can persist them into the current streaming message (reasoningThread field)
                     const evtType = meta.event;
                     if (
                       evtType === 'reasoning_content_subject' ||
-                      evtType === 'reasoning_content'
+                      evtType === 'reasoning_content' ||
+                      evtType === 'journey_source'
                     ) {
                       onMessage?.(data);
                     }
