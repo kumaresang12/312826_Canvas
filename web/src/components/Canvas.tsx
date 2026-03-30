@@ -824,11 +824,10 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Draft was already fetched once for this open tab session and there is no cached document to restore.
-    // Avoid repeat /draft requests when switching away and back to the same tab.
-    if (cachedSessionSnapshot?.draftHydrated) {
-      return;
-    }
+    // If the tab was hydrated before but no cached document is available now,
+    // refetch the draft so switching away and back can restore the journey.
+    // This keeps the fast path when cache exists, but avoids a blank canvas when
+    // the shared journey document was reset during a tab switch.
 
     if (activeChatSessionId) {
       setTabSessionSnapshot(activeChatSessionId, { draftHydrated: true });

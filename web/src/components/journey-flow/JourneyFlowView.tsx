@@ -381,7 +381,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
 }) => {
   const { openStepConfig, activeStepId } = useRightPanel();
   const { document: storeDocument, updateDocument } = useStrategyFlowStore();
-  const { completedSteps, currentStartedStepKey } = useStepProgress();
+  const { completedSteps, currentStartedStepKey, failedSteps } = useStepProgress();
   const prevActiveStepIdRef = useRef<string | undefined>(undefined);
   /** Structure-based key: same step count, step ids, phase count => same key (metadata-only emit does not change it). */
 
@@ -400,6 +400,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
   const { nodes, edges, phaseBackgrounds } = flowState;
   const doc = storeDocument;
   const completedStepKeys = React.useMemo(() => new Set(completedSteps), [completedSteps]);
+  const failedStepKeys = React.useMemo(() => new Set(failedSteps), [failedSteps]);
   /** Key by layout structure so metadata-only doc updates don't remount ReactFlow (avoids flicker). */
   const flowLayoutKey = React.useMemo(
     () =>
@@ -533,6 +534,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     const result = strategyFlowToReactFlow(doc, {
       completedStepKeys,
       startedStepKey: currentStartedStepKey,
+      failedStepKeys,
     });
     const { nodes: nextNodes, phaseBackgrounds: nextPhaseBackgrounds } = result;
     let { edges: nextEdges } = result;
@@ -588,6 +590,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     flowLayoutKey,
     completedStepKeys,
     currentStartedStepKey,
+    failedStepKeys,
     handleCopyStep,
     handleDuplicateStep,
     handleDeleteStep,
