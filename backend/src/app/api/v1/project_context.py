@@ -27,6 +27,13 @@ from app.services.project_context_service import (
 	update_project_context,
 )
 from app.services.audit_service import emit_audit_event
+from app.utils.file_validation import (
+	read_upload_file_bytes,
+	resolve_content_type_for_validation,
+	validate_file_content,
+	validate_file_count,
+	validate_file_type_allowed,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -182,9 +189,26 @@ async def create_batch_contexts(
 		# Read all file contents first
 		file_contents = []
 		if files:
+			try:
+				validate_file_count(len(files))
+			except ValueError as e:
+				raise ValidationError(str(e)) from e
+
 			for upload_file in files:
-				content = upload_file.file.read()
-				file_contents.append((upload_file.filename or "unknown", content))
+				file_name = upload_file.filename or "unnamed"
+				content_type = upload_file.content_type or "application/octet-stream"
+				validation_content_type = resolve_content_type_for_validation(
+					file_name,
+					content_type,
+				)
+				try:
+					validate_file_type_allowed(file_name, content_type)
+					content = await read_upload_file_bytes(upload_file)
+				except ValueError as e:
+					raise ValidationError(str(e)) from e
+
+				validate_file_content(content, validation_content_type)
+				file_contents.append((file_name, content, content_type))
 		
 		# Build files_by_context mapping by parsing file indices from each context
 		files_by_context = {}
@@ -351,69 +375,112 @@ async def get_context_by_id(
 
 @router.put("/context/edit/{context_id}", response_model=ProjectContextUpdateResponse)
 async def edit_context(
-	context_id: UUID,
-	project_id: str = Form(...),
-	context_title: Optional[str] = Form(None),
-	context_description: Optional[str] = Form(None),
-	document_list: str = Form(...),
-	files: list[UploadFile] = File(...),
-	x_api_key: str | None = Header(default=None, alias="x-api-key"),
-	credentials: HTTPAuthorizationCredentials | None = Depends(security),
+    context_id: UUID,
+    project_id: str = Form(...),
+    context_title: Optional[str] = Form(None),
+    context_description: Optional[str] = Form(None),
+    document_list: str = Form(...),
+    files: list[UploadFile] = File(default=[]),
+    x_api_key: str | None = Header(default=None, alias="x-api-key"),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
-	"""Update project context with file uploads to Enterprise Memory.
+    """Update project context with mixed file handling (existing + new + replacement)."""
 
-	Expected payload (multipart/form-data):
-	- project_id: "<uuid>"
-	- document_list: JSON array [{filename, document_id?}, ...]
-	- files: Uploaded files (order must match document_list)
-	- context_title: Optional updated title
-	- context_description: Optional updated description
-	"""
-	try:
-		tenant_id, _user_id = extract_tenant_and_user(credentials)
-		project_uuid = _parse_uuid_form(project_id, "project_id")
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        project_uuid = _parse_uuid_form(project_id, "project_id")
 
-		if context_title is not None and not context_title.strip():
-			raise ValidationError("context_title cannot be empty if provided")
-		if context_description is not None and not context_description.strip():
-			raise ValidationError("context_description cannot be empty if provided")
+        if context_title is not None and not context_title.strip():
+            raise ValidationError("context_title cannot be empty if provided")
+        if context_description is not None and not context_description.strip():
+            raise ValidationError("context_description cannot be empty if provided")
 
-		documents_data = _parse_document_list_json(document_list)
-		file_contents = await _read_and_validate_uploads(files)
-		_validate_document_file_alignment(documents_data, file_contents)
+        documents_data = _parse_document_list_json(document_list)
 
-		access_token = _require_access_token(credentials)
+        # Read uploaded files (optional)
+        file_contents: list[tuple[str, bytes]] = []
+        if files:
+            for upload_file in files:
+                if upload_file.filename is None or not upload_file.filename.strip():
+                    raise ValidationError("Uploaded files must include a valid filename")
 
-		update_result = await run_in_threadpool(
-			update_project_context,
-			tenant_id=tenant_id,
-			context_id=context_id,
-			project_id=project_uuid,
-			context_title=context_title,
-			context_description=context_description,
-			document_list=documents_data,
-			files_by_context={0: file_contents},
-			access_token=access_token,
-			x_api_key=x_api_key,
-		)
+                data = await upload_file.read()
+                if not data:
+                    raise ValidationError(
+                        f"Uploaded file '{upload_file.filename}' is empty"
+                    )
 
-		return ProjectContextUpdateResponse(
-			message="Context updated successfully",
-			ingestion_id=str(update_result.get("ingestion_id") or "") or None,
-			document_ids=list(update_result.get("document_ids") or []),
-			# em_response=update_result.get("em_response"),
-		)
+                file_contents.append((upload_file.filename.strip(), data))
 
-	except ValidationError as e:
-		logger.warning("Validation error in edit context: %s", e.message)
-		raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=e.message) from e
-	except NotFoundError as e:
-		raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
-	except HTTPException:
-		raise
-	except Exception as e:
-		logger.error("Unexpected error in edit context: %s", e, exc_info=True)
-		raise HTTPException(
-			status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-			detail="Failed to update project contexts",
-		) from e
+        # NEW: STRICT VALIDATION (supports replacement)
+        document_filenames = {
+            str(doc.get("filename") or "").strip()
+            for doc in documents_data
+        }
+
+        uploaded_filenames = [f[0] for f in file_contents]
+
+        # Extra uploaded files not present in document_list
+        extra_files = set(uploaded_filenames) - document_filenames
+        if extra_files:
+            raise ValidationError(
+                f"Uploaded file(s) not present in document_list: {list(extra_files)}"
+            )
+
+        # Missing uploads for NEW files
+        for doc in documents_data:
+            filename = str(doc.get("filename") or "").strip()
+            document_id = doc.get("document_id")
+
+            if not document_id and filename not in uploaded_filenames:
+                raise ValidationError(
+                    f"File '{filename}' must be uploaded for new document"
+                )
+
+        # Duplicate uploads
+        if len(uploaded_filenames) != len(set(uploaded_filenames)):
+            raise ValidationError("Duplicate filenames detected in uploaded files")
+
+        access_token = _require_access_token(credentials)
+
+        update_result = await run_in_threadpool(
+            update_project_context,
+            tenant_id=tenant_id,
+            context_id=context_id,
+            project_id=project_uuid,
+            context_title=context_title,
+            context_description=context_description,
+            document_list=documents_data,
+            files_by_context={0: file_contents},
+            access_token=access_token,
+            x_api_key=x_api_key,
+        )
+
+        return ProjectContextUpdateResponse(
+            message="Context updated successfully",
+            ingestion_id=str(update_result.get("ingestion_id") or "") or None,
+            document_ids=list(update_result.get("document_ids") or []),
+        )
+
+    except ValidationError as e:
+        logger.warning("Validation error in edit context: %s", e.message)
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=e.message
+        ) from e
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=e.message
+        ) from e
+
+    except HTTPException:
+        raise
+
+    except Exception as e:
+        logger.error("Unexpected error in edit context: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to update project contexts",
+        ) from e

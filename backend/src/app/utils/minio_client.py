@@ -272,3 +272,10 @@ class MinioClient:
                 e,
             )
             raise
+
+    def delete_object(self, bucket: str, object_path: str) -> None:
+        """Delete object from MinIO"""
+        try:
+            self.client.remove_object(bucket, object_path)
+        except Exception as e:
+            raise Exception(f"Failed to delete object '{object_path}': {str(e)}")
