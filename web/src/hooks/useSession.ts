@@ -834,6 +834,9 @@ export const useSession = (
     const messageId = streamingMessageIdRef.current;
 
     if (!session || !messageId) {
+      // Even if session/messageId are gone, decrement activeStreams so the thinking loader hides
+      setActiveStreams((prev) => Math.max(0, prev - 1));
+      streamCompletionInProgressRef.current = true;
       return;
     }
 
