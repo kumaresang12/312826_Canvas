@@ -264,6 +264,7 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            model=request.model if request.model is not None else None,
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")
