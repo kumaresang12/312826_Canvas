@@ -173,7 +173,7 @@ const toMarketplaceDetails = (
         agent.useCases ?? [],
       ),
   performanceStats: toPerformanceStats(
-    agent.performanceStats ?? (agent as any).performance_stats,
+    agent.performanceStats ?? agent.performance_stats,
   ),
   integrations: toStringArray(
     agent.integration ?? agent.integrations ?? [],
@@ -296,17 +296,15 @@ const toMarketplaceAgents = (
         ),
         // Prefer usage.rating if present; accept string formats
         rating: normalizeRating(
-          (agent as any).rating ??
-            (agent as any).usage?.rating ??
-            (agent as any).usage?.rating,
+          agent.rating ?? agent.usage?.rating,
           4.8,
         ), // default 4.8
         status: agent.status || "available",
         // Prefer pricing info in roiAndValue.pricing, then price/cost fields
         price: (() => {
           const p =
-            (agent as any).roiAndValue?.pricing?.pricePerRun ??
-            (agent as any).roiAndValue?.pricing?.basePrice ??
+            agent.roiAndValue?.pricing?.pricePerRun ??
+            agent.roiAndValue?.pricing?.basePrice ??
             agent.cost;
           return typeof p === "string" && p.trim().length > 0
             ? p.trim()
@@ -314,10 +312,10 @@ const toMarketplaceAgents = (
         })(),
         model:
           agent.model ??
-          (agent as any).runtime?.model_deployment ??
-          (agent as any).version ??
+          agent.runtime?.model_deployment ??
+          agent.version ??
           undefined,
-        type: agent.type ?? (agent as any).runtime?.language ?? undefined,
+        type: agent.type ?? agent.runtime?.language ?? undefined,
         similarAgents: Array.isArray(agent.similarAgents)
           ? agent.similarAgents.filter(
               (serial: unknown) =>
