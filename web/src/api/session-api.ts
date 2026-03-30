@@ -757,6 +757,58 @@ export function useGetWorklistFilters() {
   }, [user]);
 }
 
+/* ── List Worklist Assignees ── */
+
+export interface WorklistAssigneeItem {
+  user_id: string;
+  name?: string;
+  email?: string;
+  task_type: string;
+  status?: string;
+  due_date?: string;
+}
+
+/**
+ * Fetch the existing assignees for a specific step.
+ * GET /v1/worklists/assignee?phase=<phase>&step_id=<step_id>
+ */
+export function useListWorklistAssignees() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (phase: string, step_id: string): Promise<WorklistAssigneeItem[]> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+      const params = new URLSearchParams({ phase, step_id });
+      const response = await fetch(
+        `${API_BASE_URL}/v1/worklist/assignee?${params.toString()}`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      const data: WorklistAssigneeItem[] = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
 export interface ProjectAttachmentRequest {
   name: string;
   size: number;
