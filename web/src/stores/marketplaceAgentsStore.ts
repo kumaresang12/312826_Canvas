@@ -20,10 +20,17 @@ export type MarketplaceAgentRecord = {
   shortDescription?: string;
   description?: string;
   about?: string;
+  catalogPolicies: {
+    metaData?: {
+      summary?: string;
+    }
+  };
   capabilities?: string[];
   useCases?: string[];
+  usecases?: string[]; // some records use this key instead of `useCases`
   performanceStats?: MarketplacePerformanceStat[];
   integrations?: string[];
+  integration?: string[]; // some records use this key instead of `integrations`
   provider?: string;
   model?: string;
   type?: string;
@@ -40,6 +47,19 @@ export type MarketplaceAgentRecord = {
   status?: string;
   cost?: string;
   Inputs?: MarketplaceConfigureItem[];
+  input_output?: {
+    input?: {
+      input_parameters?: {
+        required?: MarketplaceConfigureItem[];
+      };
+    };
+    output?: {
+      output_parameters?: {
+        required?: MarketplaceConfigureItem[];
+      };
+    };
+  };
+
   Outputs?: MarketplaceConfigureItem[];
 };
 
