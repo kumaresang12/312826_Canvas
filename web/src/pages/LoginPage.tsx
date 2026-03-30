@@ -4,7 +4,6 @@ import { Link, Navigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import Loader from '../components/Loader';
-import ReinventionWordmark from '../icons/REINVENTION.AI.png';
 import { ROUTE_PATHS } from '../router/routes';
 import { img } from '../utils/assets';
 
@@ -32,7 +31,11 @@ const LoginPage: React.FC = () => {
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
         <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
-          <img src={ReinventionWordmark} alt="REINVENTION.AI" className="login-brand-logo" />
+          <img
+            src={img('re-ai-full-logo.svg')}
+            alt="REINVENTION.AI"
+            className="login-brand-logo h-6 w-auto"
+          />
         </Link>
       </div>
       <div className="absolute inset-0" />
