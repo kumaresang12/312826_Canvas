@@ -170,7 +170,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__list">
         {MODEL_OPTIONS.map((option) => {
           const isSelected = !intelligentDigitalBrain && value === option.value;
-          const isOptionDisabled = intelligentDigitalBrain || option.value !== 'Auto';
+          const isOptionDisabled = intelligentDigitalBrain;
           return (
             <button
               key={option.id}

@@ -113,6 +113,7 @@ const HomePage: React.FC = () => {
         initialFiles: hasFiles ? homeSelectedFiles : undefined,
         combinedUserMessage: !!(trimmedValue && hasFiles),
         chatInitiator: 'home',
+        model: selectedModel || 'Auto',
         ...(selectedProject
           ? { projectId: selectedProject.id, projectName: selectedProject.name }
           : {}),
@@ -381,12 +382,6 @@ const HomePage: React.FC = () => {
                             chatInitiator: 'home',
                           },
                         });
-                      }}
-                      onAddAgents={() => {
-                        // TODO: Implement Add Agents functionality
-                      }}
-                      onAddConnectors={() => {
-                        // TODO: Implement Add Connectors functionality
                       }}
                     />
                   ),
