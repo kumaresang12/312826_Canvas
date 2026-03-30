@@ -2,7 +2,7 @@ import type { FC } from 'react';
 
 import arrowNarrowRightIcon from '../icons/arrow-narrow-right.svg';
 
-export type StepTabId = 'overview' | 'agent' | 'users' | 'history';
+export type StepTabId = 'overview' | 'agent' | 'users' | 'history'| 'assign-members' ;
 
 interface StepTabsProps {
   activeTab: StepTabId;
@@ -23,6 +23,7 @@ const StepTabs: FC<StepTabsProps> = ({
     { id: 'overview', label: 'Overview' },
     { id: 'agent', label: 'Agent' },
     { id: 'users', label: 'Users' },
+    { id: 'assign-members', label: 'Team Members' },
     { id: 'history', label: 'History' },
   ];
 

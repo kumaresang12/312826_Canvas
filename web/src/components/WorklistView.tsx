@@ -40,7 +40,7 @@ interface WorklistItem {
 }
 
 const normalizeTaskType = (taskType: string): TaskType => {
-  const normalized = taskType.trim().toLowerCase();
+  const normalized = taskType?.trim().toLowerCase();
 
   if (normalized === 'approve' || normalized === 'approval') {
     return 'Approval';
@@ -54,7 +54,7 @@ const normalizeTaskType = (taskType: string): TaskType => {
 };
 
 const normalizeStatus = (status: string): TaskStatus => {
-  const normalized = status.trim().toLowerCase();
+  const normalized = status?.trim().toLowerCase();
   return normalized === 'completed' ? 'Completed' : 'Mark as Completed';
 };
 
@@ -110,6 +110,13 @@ export default function WorklistView() {
   const [toastMessage, setToastMessage] = useState<{ title: string; visible: boolean } | null>(
     null
   );
+  // Filters that have been committed to the API (set when Apply is clicked)
+  const [appliedFilters, setAppliedFilters] = useState<{
+    project_ids: string[];
+    task_types: string[];
+  }>({ project_ids: [], task_types: [] });
+  // Map of project_name → project_id built from loaded tasks
+  const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
   useEffect(() => {
@@ -181,6 +188,21 @@ export default function WorklistView() {
     setSelectedClients([]);
     setSelectedProjects([]);
     setSelectedTasks([]);
+    setAppliedFilters({ project_ids: [], task_types: [] });
+    setCurrentPage(1);
+  };
+
+  const handleApplyFilters = () => {
+    // Resolve project IDs from selected project names using the map built from loaded tasks
+    const resolvedProjectIds = selectedProjects
+      .map((name) => projectNameToId[name])
+      .filter((id): id is string => Boolean(id));
+    setAppliedFilters({
+      project_ids: resolvedProjectIds,
+      task_types: selectedTasks,
+    });
+    setCurrentPage(1);
+    setIsFilterOpen(false);
   };
 
   const handleSort = (field: SortField) => {
@@ -202,7 +224,12 @@ export default function WorklistView() {
 
       try {
         const offset = (currentPage - 1) * resultsPerPage;
-        const response = await listWorklistTasks({ limit: resultsPerPage, offset });
+        const response = await listWorklistTasks({
+          limit: resultsPerPage,
+          offset,
+          project_ids: appliedFilters.project_ids.length > 0 ? appliedFilters.project_ids : undefined,
+          task_types: appliedFilters.task_types.length > 0 ? appliedFilters.task_types : undefined,
+        });
         const mappedItems = response.tasks.map(mapApiTaskToWorklistItem);
 
         if (isCancelled) return;
@@ -211,6 +238,14 @@ export default function WorklistView() {
         setApiTotal(response.total);
         setApiOffset(response.offset);
         setStatusById(Object.fromEntries(mappedItems.map((item) => [item.id, item.status])));
+        // Build / merge project name → id map from returned tasks
+        setProjectNameToId((prev) => {
+          const next = { ...prev };
+          response.tasks.forEach((t) => {
+            if (t.project_name && t.project_id) next[t.project_name] = t.project_id;
+          });
+          return next;
+        });
       } catch (error) {
         if (isCancelled) return;
 
@@ -226,10 +261,10 @@ export default function WorklistView() {
     return () => {
       isCancelled = true;
     };
-  }, [listWorklistTasks, currentPage, resultsPerPage]);
+  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters]);
 
   const filteredItems = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const query = searchQuery?.trim().toLowerCase();
 
     return items.filter((item) => {
       // Keyword-based search across visible fields: Project title, Client, Step/Tasks, Task type
@@ -523,7 +558,7 @@ export default function WorklistView() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsFilterOpen(false)}
+                  onClick={handleApplyFilters}
                   className="rounded-md bg-reinvent-gradient px-6 py-2 text-body-md font-medium text-text-inverse"
                 >
                   Apply
