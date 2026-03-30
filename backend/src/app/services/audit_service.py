@@ -13,6 +13,59 @@ from app.db.postgres import get_connection
 logger = logging.getLogger(__name__)
 
 
+def has_audit_event(
+    *,
+    event_type: str,
+    tenant_id: str,
+    user_id: str | None = None,
+    journey_id: UUID | str | None = None,
+    project_id: UUID | str | None = None,
+    resource_id: UUID | str | None = None,
+) -> bool:
+    """Return True if at least one matching audit event exists.
+
+    This helper is best-effort and never raises; False is returned on failures.
+    """
+    connection = None
+    try:
+        connection = get_connection()
+        with connection.cursor() as cursor:
+            clauses = ["event_type = %s", "tenant_id = %s"]
+            params: list[str | None] = [event_type, tenant_id]
+
+            if user_id is not None:
+                clauses.append("user_id = %s")
+                params.append(user_id)
+            if journey_id is not None:
+                clauses.append("journey_id = %s::uuid")
+                params.append(_to_uuid_text(journey_id))
+            if project_id is not None:
+                clauses.append("project_id = %s::uuid")
+                params.append(_to_uuid_text(project_id))
+            if resource_id is not None:
+                clauses.append("resource_id = %s")
+                params.append(str(resource_id))
+
+            cursor.execute(
+                f"SELECT 1 FROM audit_events WHERE {' AND '.join(clauses)} LIMIT 1",
+                tuple(params),
+            )
+            return cursor.fetchone() is not None
+    except Exception:
+        logger.exception(
+            "Failed to check audit event existence event_type=%s tenant_id=%s",
+            event_type,
+            tenant_id,
+        )
+        return False
+    finally:
+        if connection is not None:
+            try:
+                connection.close()
+            except Exception:
+                logger.exception("Failed to close audit DB connection")
+
+
 def _to_uuid_text(value: UUID | str | None) -> str | None:
     if value is None:
         return None
