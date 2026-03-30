@@ -25,6 +25,21 @@ export interface Member {
   [key: string]: unknown;
 }
 
+export interface TaskProp {
+  project_id: string;
+  project_name: string;
+  chat_id: string;
+  journey_id: string;
+  due_date?: string;
+  step_id: string;
+  step_name: string;
+  phase: {
+    phase_id?: string;
+    phase_name?: string;
+  };
+   [key: string]: unknown;
+}
+
 /* ── constants ── */
 const AVAILABLE_USERS = [
   { id: "u1", name: "Diana Jackob", email: "dianajackob@email.com" },
@@ -54,7 +69,7 @@ const getInitial = (name: string) =>
 /* ── component ── */
 interface AssignMembersProps {
   onMembersChange?: (members: Member[]) => void;
-  taskMeta?: Record<string, any>;
+  taskMeta?: Record<string, unknown>;
   onSaveSuccess?: () => void;
   onRegisterSave?: (saveFn: () => Promise<void>) => void;
 }
@@ -103,7 +118,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
     return isNaN(parsed.getTime()) ? toEndOfDayISO(undefined) : parsed.toISOString();
   };
 
-  const buildPayload = (meta: Record<string, any>) => {
+  const buildPayload = (meta: Record<string, TaskProp>) => {
     const rawDue = meta.due_date ?? meta.dueDate ?? members.find((m) => m.due_date)?.due_date;
     const computedDueDate = toEndOfDayISO(rawDue);
 
