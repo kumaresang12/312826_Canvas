@@ -172,6 +172,8 @@ export interface StrategyFlowToReactFlowOptions {
   completedStepKeys?: Set<string>;
   /** Step key that last received Step: N_started / in_progress (e.g. "step-1") – show orange badge on that step. */
   startedStepKey?: string | null;
+  /** Step keys that failed or were blocked (show failure badge / suppress ready badge). */
+  failedStepKeys?: Set<string>;
   /** Step IDs whose sub-steps are collapsed in the diagram (sub-steps and their edges are hidden). */
   collapsedStepIds?: Set<string>;
   /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
@@ -314,6 +316,9 @@ function strategyFlowToReactFlowWithPhases(
       const isCurrentStep = startedStepKey !== null && startedStepKey === stepKey;
       const displayTitle = getStepDisplayTitle(step);
       const isFirstInFlow = globalStepIndex === 1;
+      const status = options?.failedStepKeys?.has(stepKey)
+        ? 'failed'
+        : String(step.status ?? '').trim().toLowerCase();
 
       nodes.push({
         id: step.id,
@@ -322,6 +327,7 @@ function strategyFlowToReactFlowWithPhases(
         data: {
           ...step,
           title: displayTitle,
+          status,
           type: 'stepNode',
           phaseColor: stepPhaseColor,
           isFirst: isFirstInFlow,
@@ -542,6 +548,9 @@ export function strategyFlowToDiagramFlow(
       const stepKey = `step-${globalStepIndex}`;
       const isCompleted = completedStepKeys?.has(stepKey) ?? false;
       const isCurrentStep = startedStepKey !== null && startedStepKey === stepKey;
+      const status = options?.failedStepKeys?.has(stepKey)
+        ? 'failed'
+        : String(step.status ?? '').trim().toLowerCase();
 
       nodes.push({
         id: step.id,
@@ -552,6 +561,7 @@ export function strategyFlowToDiagramFlow(
           type: 'diagramStep',
           phaseId: phase.id,
           displayTitle: getStepDisplayTitle(step),
+          status,
           isCompleted,
           isCurrentStep,
           isSubStep: false,
@@ -582,6 +592,9 @@ export function strategyFlowToDiagramFlow(
           const childStepKey = `step-${globalStepIndex}`;
           const childCompleted = completedStepKeys?.has(childStepKey) ?? false;
           const childCurrent = startedStepKey !== null && startedStepKey === childStepKey;
+          const childStatus = options?.failedStepKeys?.has(childStepKey)
+            ? 'failed'
+            : String(child.status ?? '').trim().toLowerCase();
           const childY = blockY + childIndex * (DIAGRAM_STEP_HEIGHT + DIAGRAM_STEP_GAP_Y);
 
           nodes.push({
@@ -593,6 +606,7 @@ export function strategyFlowToDiagramFlow(
               type: 'diagramStep',
               phaseId: phase.id,
               displayTitle: getStepDisplayTitle(child),
+              status: childStatus,
               isCompleted: childCompleted,
               isCurrentStep: childCurrent,
               isSubStep: true,
@@ -647,6 +661,7 @@ export function strategyFlowToReactFlow(
   const nodes: Node[] = [];
   const completedStepKeys = options?.completedStepKeys;
   const startedStepKey = options?.startedStepKey ?? null;
+  const failedStepKeys = options?.failedStepKeys;
 
   // Special case: if journey is initializing (ConversationTitle detected), show only Start node
   if (isJourneyInitializing(doc)) {
@@ -695,8 +710,10 @@ export function strategyFlowToReactFlow(
     const phaseColor = phaseIdToColor.get(step.phaseId) ?? green;
     const displayTitle = getStepDisplayTitle(step);
     const stepKey = `step-${index + 1}`;
-    const isCompleted = completedStepKeys?.has(stepKey) ?? false;
-    const isCurrentStep = startedStepKey !== null && startedStepKey === stepKey;
+    const isFailed = failedStepKeys?.has(stepKey) ?? false;
+    const isCompleted = !isFailed && (completedStepKeys?.has(stepKey) ?? false);
+    const isCurrentStep = !isFailed && startedStepKey !== null && startedStepKey === stepKey;
+    const status = isFailed ? 'failed' : String(step.status ?? '').trim().toLowerCase();
     nodes.push({
       id: step.id,
       type: 'stepNode',
@@ -704,6 +721,7 @@ export function strategyFlowToReactFlow(
       data: {
         ...step,
         title: displayTitle,
+        status,
         type: 'stepNode',
         phaseColor,
         isFirst: index === 0,

@@ -16,6 +16,7 @@ import {
 import '../styles/FullScreenMarkdownPreview.scss';
 import { img } from '../utils/assets';
 import type { StrategyFlowPhase, StrategyFlowStep } from '../utils/journeyFlowTypes';
+import { isUuid } from '../utils/journeyFlowTypes';
 
 const JOURNEY_PREVIEW_ICON = img('journey-preview.svg');
 const JOURNEY_ROUTE_ICON = img('journey-route.svg');
@@ -302,6 +303,7 @@ function resolveStepUuid(
   stepUuidByStepKey: Record<string, string>
 ): string | null {
   if (step.stepUuid) return step.stepUuid;
+  if (isUuid(step.id)) return step.id;
   const index = (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
   if (index != null) {
     const key = `step-${index}`;
@@ -317,13 +319,18 @@ function getStepStatus(
   currentStepId: string | null,
   stepUuidByStepKey: Record<string, string>
 ): StepStatus {
-  if (step.status === 'error' || step.status === 'failed') return 'error';
+  const normalizedStepStatus = String(step.status ?? '').trim().toLowerCase();
+  if (normalizedStepStatus === 'error' || normalizedStepStatus === 'failed') return 'error';
+  if (normalizedStepStatus === 'completed') return 'completed';
+  if (normalizedStepStatus === 'in_progress' || normalizedStepStatus === 'started') {
+    return 'in_progress';
+  }
 
   const index = (step as unknown as { stepIndex?: number }).stepIndex ?? step.order;
   if (index != null) {
     const key = `step-${index}`;
-    if (completedSteps.includes(key)) return 'completed';
-    if (startedSteps.includes(key)) return 'in_progress';
+    if (completedSteps.includes(key) || completedSteps.includes(step.id)) return 'completed';
+    if (startedSteps.includes(key) || startedSteps.includes(step.id)) return 'in_progress';
   }
 
   const uuid = resolveStepUuid(step, stepUuidByStepKey);
@@ -334,6 +341,14 @@ function getStepStatus(
 
   if (step.id === currentStepId) return 'in_progress';
   return 'default';
+}
+
+function findStepByIdentifier(
+  steps: StrategyFlowStep[],
+  identifier: string | null | undefined
+): StrategyFlowStep | null {
+  if (!identifier) return null;
+  return steps.find((step) => step.id === identifier || step.stepUuid === identifier) ?? null;
 }
 
 const WarningIcon = () => (
@@ -380,16 +395,33 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Initial step: prefer the step that was active on the canvas ────────────
   const initialStepId = useMemo(() => {
     if (!journeyDocument) return null;
-    if (activeStepId && journeyDocument.steps.some((s) => s.id === activeStepId)) {
-      return activeStepId;
+    const activeStep = findStepByIdentifier(journeyDocument.steps, activeStepId);
+    if (activeStep) {
+      return activeStep.id;
     }
-    if (currentStepId && journeyDocument.steps.some((s) => s.id === currentStepId)) {
-      return currentStepId;
+    const currentStep = findStepByIdentifier(journeyDocument.steps, currentStepId);
+    if (currentStep) {
+      return currentStep.id;
     }
     return journeyDocument.steps[0]?.id ?? null;
-  }, []); // intentionally only on mount
+  }, [journeyDocument, activeStepId, currentStepId]);
 
   const [selectedStepId, setSelectedStepId] = useState<string | null>(initialStepId);
+
+  useEffect(() => {
+    if (!journeyDocument) return;
+
+    const selectedStepExists = selectedStepId
+      ? findStepByIdentifier(journeyDocument.steps, selectedStepId)
+      : null;
+
+    if (selectedStepExists) return;
+
+    const nextStepId = initialStepId ?? journeyDocument.steps[0]?.id ?? null;
+    if (nextStepId && nextStepId !== selectedStepId) {
+      setSelectedStepId(nextStepId);
+    }
+  }, [journeyDocument, initialStepId, selectedStepId]);
 
   // ── Initially expand the phase that contains the selected step ─────────────
   const [expandedPhaseIds, setExpandedPhaseIds] = useState<Set<string>>(() => {
@@ -419,7 +451,7 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
   // ── Resolve UUID for the selected step (used for API call) ─────────────────
   const selectedStepUuid = useMemo(() => {
     if (!journeyDocument || !selectedStepId) return null;
-    const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
+    const step = findStepByIdentifier(journeyDocument.steps, selectedStepId);
     if (!step) return null;
     return resolveStepUuid(step, stepUuidByStepKey);
   }, [journeyDocument, selectedStepId, stepUuidByStepKey]);
@@ -735,7 +767,13 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
     if (!journeyDocument || !selectedStepId) return 'default';
     const step = journeyDocument.steps.find((s) => s.id === selectedStepId);
     if (!step) return 'default';
-    return getStepStatus(step, completedSteps, startedSteps, currentStepId, stepUuidByStepKey);
+    return getStepStatus(
+      step,
+      completedSteps,
+      startedSteps,
+      currentStepId,
+      stepUuidByStepKey
+    );
   }, [
     journeyDocument,
     selectedStepId,

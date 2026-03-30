@@ -54,9 +54,9 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const [dropdownAnchorEl, setDropdownAnchorEl] = useState<HTMLElement | null>(null);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const isCompleted = d.isCompleted === true;
-  const isCurrentStep = d.isCurrentStep === true;
   const status = typeof d.status === 'string' ? d.status.trim().toLowerCase() : '';
+  const isCompleted = status === 'completed' || d.isCompleted === true;
+  const isCurrentStep = d.isCurrentStep === true || status === 'started' || status === 'in_progress';
   const isReady = status === 'ready';
   const isReview = status === 'review';
   const isUnderReview = status === 'under_review' || status === 'under review';
