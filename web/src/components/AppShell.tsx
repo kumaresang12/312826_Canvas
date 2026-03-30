@@ -453,6 +453,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const appendPPTArtifactMessage = activeWorkerActions?.appendPPTArtifactMessage;
   const addUserMessageOnly = activeWorkerActions?.addUserMessageOnly;
   const addAssistantMessageOnly = activeWorkerActions?.addAssistantMessageOnly;
+  const { loadStrategyFlowFromChat, setDocumentFreeze } = useStrategyFlowChannel();
 
   // Wire draft PUT stream handlers so add/delete step can show stream in chat panel
   useEffect(() => {
@@ -474,6 +475,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     ensureTabContent(currentChatIDState);
     isRestoringCanvasRef.current = true;
     const restored = getCanvasDocument(currentChatIDState);
+    // Always unfreeze on chat switch so a previously frozen journey does not block
+    // rehydration of the newly active chat's canvas.
+    setDocumentFreeze(false);
     setStrategyFlowDocument(restored);
     setActiveRuntimeChatId(currentChatIDState);
     setActiveRuntimeCanvasDocument(restored);
@@ -482,6 +486,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     ensureTabContent,
     getCanvasDocument,
     setStrategyFlowDocument,
+    setDocumentFreeze,
     setActiveRuntimeChatId,
     setActiveRuntimeCanvasDocument,
   ]);
@@ -649,7 +654,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const getJourneyDetails = useGetJourneyDetails();
   const postCustomChatMessage = usePostCustomChatMessage();
-  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
 
   // Dev-only: real implementation for window.triggerJourneyEvent (stub is set in main.tsx so it's never "not defined")
   useEffect(() => {
