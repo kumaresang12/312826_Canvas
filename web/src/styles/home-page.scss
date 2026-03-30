@@ -614,7 +614,7 @@
   position: relative;
 }
 
-/* Trigger button: styled to match Mic / Send icon buttons */
+/* Trigger button: styled to match Send button (border-light token) */
 .home-plus-menu__trigger {
   display: inline-flex;
   align-items: center;
@@ -624,16 +624,16 @@
   min-width: 32px;
   min-height: 32px;
   border-radius: 50%;
-  border: 1px solid #1D163D;
-  background: #fff;
-  color: #1D163D;
+  border: 1px solid var(--color-border-light);
+  background: transparent;
+  color: var(--color-text-secondary);
   cursor: pointer;
   transition:
     border-color 150ms ease,
     color 150ms ease;
 
   svg {
-    stroke: #1D163D;
+    stroke: var(--color-text-secondary);
     stroke-width: 1.25px;
   }
 

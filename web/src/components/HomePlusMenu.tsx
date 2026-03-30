@@ -144,27 +144,7 @@ const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
             )}
           </div>
 
-          {/* Add Agents */}
-          <button
-            type="button"
-            className="home-plus-menu__item"
-            role="menuitem"
-            onClick={() => handleItemClick(onAddAgents)}
-          >
-            <LuCpu className="home-plus-menu__icon" />
-            <span>Add Agents</span>
-          </button>
-
-          {/* Add Connectors */}
-          <button
-            type="button"
-            className="home-plus-menu__item"
-            role="menuitem"
-            onClick={() => handleItemClick(onAddConnectors)}
-          >
-            <LuPlug className="home-plus-menu__icon" />
-            <span>Add Connectors</span>
-          </button>
+         
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { ChatTextArea, Typography, type DropdownOption } from '@reinvention-ai/canvas-core';
 import React, { useState } from 'react';
-import { LuArrowRight, LuArrowUp, LuFolderOpen, LuMic, LuPlus, LuX } from 'react-icons/lu';
+import { LuArrowRight, LuArrowUp, LuFolderOpen, LuPlus, LuX } from 'react-icons/lu';
 import { useNavigate } from 'react-router-dom';
 
 import BrainModelMenu from '../components/BrainModelMenu';
@@ -97,10 +97,6 @@ const HomePage: React.FC = () => {
 
   const handleRemoveFile = (index: number): void => {
     setHomeSelectedFiles((prev) => prev.filter((_, i) => i !== index));
-  };
-
-  const handleVoiceButtonClick = (): void => {
-    // TODO: Implement voice button click handling.
   };
 
   const handleSubmit = (): void => {
@@ -394,11 +390,6 @@ const HomePage: React.FC = () => {
                       }}
                     />
                   ),
-                },
-                {
-                  icon: LuMic,
-                  ariaLabel: 'Voice',
-                  onClick: handleVoiceButtonClick,
                 },
               ]}
               submitButton={{
