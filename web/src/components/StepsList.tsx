@@ -257,7 +257,6 @@ const StepsList: FC<StepsListProps> = ({
             }
             onRegisterSave={(fn) => {
               assignSaveRef.current = fn;
-              // eslint-disable-next-line no-console
               console.debug(
                 "[StepsList] assign-members save handler registered",
               );
@@ -371,7 +370,6 @@ const StepsList: FC<StepsListProps> = ({
         const assignPromise =
           activeTab === "assign-members" && assignSaveRef.current
             ? assignSaveRef.current().catch((err) => {
-                // eslint-disable-next-line no-console
                 console.error("[StepsList] assign-members save failed", err);
               })
             : Promise.resolve();
@@ -388,7 +386,6 @@ const StepsList: FC<StepsListProps> = ({
       try {
         await assignSaveRef.current();
       } catch (err) {
-        // eslint-disable-next-line no-console
         console.error("[StepsList] assign-members save failed", err);
       } finally {
         setIsSaving(false);
