@@ -23,7 +23,7 @@ import {
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 
-type TaskType = 'Review' | 'Approval' | 'Input Required';
+type TaskType = 'Review' | 'Approve' | 'Input Required';
 type TaskStatus = 'Completed' | 'Mark as Completed';
 type SortField = 'client' | 'projectTitle' | 'stepTask' | 'taskType';
 type SortDirection = 'asc' | 'desc';
@@ -42,8 +42,8 @@ interface WorklistItem {
 const normalizeTaskType = (taskType: string): TaskType => {
   const normalized = taskType?.trim().toLowerCase();
 
-  if (normalized === 'approve' || normalized === 'approval') {
-    return 'Approval';
+  if (normalized === 'approve' || normalized === 'Approve') {
+    return 'Approve';
   }
 
   if (normalized === 'provide input' || normalized === 'input required') {
@@ -71,7 +71,7 @@ const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
 
 const taskTypeDotColor: Record<TaskType, string> = {
   Review: 'bg-info',
-  Approval: 'bg-danger',
+  Approve: 'bg-danger',
   'Input Required': 'bg-primary',
 };
 
