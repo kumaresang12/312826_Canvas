@@ -11,7 +11,7 @@ import {
 import { FiCheck, FiSearch, FiTrash2, FiCalendar } from "react-icons/fi";
 
 import { useAuth } from "../auth/hooks/useAuth";
-import { useCreateWorklistTask } from "../api/session-api";
+import { useCreateWorklistTask, useListUsers } from "../api/session-api";
 
 /* ── types ── */
 type MemberRole = "Review" | "Approve" | "Provide Input";
@@ -26,27 +26,17 @@ export interface Member {
 }
 
 /* ── constants ── */
-const AVAILABLE_USERS = [
-  { id: "u1", name: "Diana Jackob", email: "dianajackob@email.com" },
-  { id: "u2", name: "Martin Diana", email: "martindiana@email.com" },
-  { id: "u3", name: "Rachel Lynn", email: "rachel.lynn@email.com" },
-  { id: "u4", name: "Kaylynn Saris", email: "kaylynn.saris@email.com" },
-  { id: "u5", name: "Jeremy Zucker", email: "jeremyzucker@email.com" },
-];
-
 const ROLE_OPTIONS: DropdownOption[] = [
   { id: "review", label: "Review", value: "Review" },
   { id: "approve", label: "Approve", value: "Approve" },
-  { id: "provide-input", label: "Provide Input", value: "Provide Input" }
+  { id: "provide-input", label: "Provide Input", value: "Provide Input" },
 ];
 
-const AVATAR_COLORS: Record<string, string> = {
-  u1: "bg-purple-600",
-  u2: "bg-teal-500",
-  u3: "bg-pink-500",
-  u4: "bg-amber-500",
-  u5: "bg-blue-500",
-};
+const AVATAR_COLOR_CYCLE = [
+  "bg-purple-600", "bg-teal-500", "bg-pink-500",
+  "bg-amber-500", "bg-blue-500", "bg-green-600",
+  "bg-indigo-500", "bg-rose-500",
+];
 
 const getInitial = (name: string) =>
   name.trim() ? name.trim()[0].toUpperCase() : "";
@@ -67,9 +57,11 @@ const AssignMembers: FC<AssignMembersProps> = ({
 }) => {
   const { user: currentUser } = useAuth();
   const createWorklistTask = useCreateWorklistTask();
+  const listUsers = useListUsers();
   const inputId = useId();
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  const [availableUsers, setAvailableUsers] = useState<{ id: string; name: string; email: string }[]>([]);
   const [query, setQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
@@ -87,6 +79,14 @@ const AssignMembers: FC<AssignMembersProps> = ({
   });
 
   const teamMembers = members;
+
+  useEffect(() => {
+    listUsers()
+      .then((users) =>
+        setAvailableUsers(users.map((u) => ({ id: u.user_id, name: u.name, email: u.email })))
+      )
+      .catch((err) => console.error("[AssignMembers] failed to load users", err));
+  }, [listUsers]);
 
   // Normalize any date/datetime string to a full ISO 8601 datetime at end-of-day UTC.
   // If input is YYYY-MM-DD, returns YYYY-MM-DDT23:59:59.000Z. Falls back to today EOD.
@@ -155,7 +155,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   /* filtered search results */
   const filteredUsers = useMemo(() => {
     const memberIds = new Set(members.map((m) => m.id));
-    const available = AVAILABLE_USERS.filter((u) => !memberIds.has(u.id));
+    const available = availableUsers.filter((u) => !memberIds.has(u.id));
     const term = query.trim().toLowerCase();
     if (!term) return available;
     return available.filter(
@@ -163,7 +163,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
         u.name.toLowerCase().includes(term) ||
         u.email.toLowerCase().includes(term),
     );
-  }, [query, members]);
+  }, [query, members, availableUsers]);
 
   /* toggle selection in search dropdown */
   const toggleSelection = (id: string) => {
@@ -174,7 +174,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
   /* add selected users */
   const handleAdd = useCallback(() => {
-    const toAdd: Member[] = AVAILABLE_USERS.filter((u) =>
+    const toAdd: Member[] = availableUsers.filter((u) =>
       selectedIds.includes(u.id),
     ).map((u) => ({
       id: u.id,
@@ -190,7 +190,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
     setSelectedIds([]);
     setQuery("");
     setShowDropdown(false);
-  }, [selectedIds, onMembersChange]);
+  }, [selectedIds, onMembersChange, availableUsers]);
 
   /* cancel search */
   const handleCancel = () => {
@@ -241,7 +241,13 @@ const AssignMembers: FC<AssignMembersProps> = ({
     };
   }, [showDropdown]);
 
-  const getAvatarColor = (id: string) => AVATAR_COLORS[id] ?? "bg-gray-400";
+  const getAvatarColor = (id: string) => {
+    let hash = 0;
+    for (let i = 0; i < id.length; i++) {
+      hash = id.charCodeAt(i) + ((hash << 5) - hash);
+    }
+    return AVATAR_COLOR_CYCLE[Math.abs(hash) % AVATAR_COLOR_CYCLE.length];
+  };
 
   return (
     <div className="h-full flex flex-col overflow-hidden rounded-lg bg-[var(--color-bg-white)] font-sans">

@@ -425,6 +425,55 @@ export function useSetFavorite() {
 }
 
 
+export interface UserItem {
+  user_id: string;
+  tenant_id?: string;
+  name: string;
+  email: string;
+  preferred_username?: string;
+  given_name?: string;
+  family_name?: string;
+  roles?: string[];
+  email_verified?: boolean;
+  region?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/**
+ * Fetch all users in the tenant.
+ * GET /v1/users
+ */
+export function useListUsers() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<UserItem[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+    const response = await fetch(`${API_BASE_URL}/v1/users`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+    const data: UserItem[] = await response.json();
+    return data;
+  }, [user]);
+}
+
 /**
  * Model item as returned by GET /v1/models
  * The backend may return either strings or objects; callers should handle both.
