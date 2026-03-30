@@ -312,7 +312,7 @@ interface ChatPanelProps {
   isLoading?: boolean;
   isStreaming?: boolean;
   activeStreams?: number;
-  onSendMessage?: (content: string) => Promise<void>;
+  onSendMessage?: (content: string, model?: string) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
   projectId?: string;

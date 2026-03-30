@@ -1,10 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   LuChevronRight,
-  LuCpu,
   LuFileImage,
   LuFolderOpen,
-  LuPlug,
   LuPlus,
 } from 'react-icons/lu';
 
@@ -17,18 +15,12 @@ export interface HomePlusMenuProps {
   onAddToProject?: (projectId: string, projectName: string) => void;
   /** Called when user picks "Start a new project" */
   onStartNewProject?: () => void;
-  /** Called when user picks "Add Agents" */
-  onAddAgents?: () => void;
-  /** Called when user picks "Add Connectors" */
-  onAddConnectors?: () => void;
 }
 
 const HomePlusMenu: React.FC<HomePlusMenuProps> = ({
   onAddFiles,
   onAddToProject,
   onStartNewProject,
-  onAddAgents,
-  onAddConnectors,
 }) => {
   const [open, setOpen] = useState(false);
   const [submenuOpen, setSubmenuOpen] = useState(false);
