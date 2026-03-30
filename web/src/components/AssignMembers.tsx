@@ -54,7 +54,7 @@ const getInitial = (name: string) =>
 /* ── component ── */
 interface AssignMembersProps {
   onMembersChange?: (members: Member[]) => void;
-  taskMeta?: Record<string, any>;
+  taskMeta?: Record<string, unknown>;
   onSaveSuccess?: () => void;
   onRegisterSave?: (saveFn: () => Promise<void>) => void;
 }
@@ -103,7 +103,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
     return isNaN(parsed.getTime()) ? toEndOfDayISO(undefined) : parsed.toISOString();
   };
 
-  const buildPayload = (meta: Record<string, any>) => {
+  const buildPayload = (meta: Record<string, unknown>) => {
     const rawDue = meta.due_date ?? meta.dueDate ?? members.find((m) => m.due_date)?.due_date;
     const computedDueDate = toEndOfDayISO(rawDue);
 
@@ -141,7 +141,6 @@ const AssignMembers: FC<AssignMembersProps> = ({
       await createWorklistTask(payload);
       onSaveSuccess?.();
     } catch (err) {
-      // eslint-disable-next-line no-console
       console.error("[AssignMembers] save error", err);
     }
   }, [taskMeta, members, onSaveSuccess, createWorklistTask]);
