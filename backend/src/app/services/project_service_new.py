@@ -91,7 +91,7 @@ def _extract_owner_user_id(team_members: list[dict]) -> Optional[str]:
     return None
 
 
-def _project_has_access(session: Session, project: Project, user_id: str) -> bool:
+def _project_has_access(session: Session, project: Project, tenant_id: str, user_id: str) -> bool:
     """Return True when the user can access the project."""
     if project.user_id == user_id or project.created_by == user_id:
         return True
@@ -106,6 +106,7 @@ def _project_has_access(session: Session, project: Project, user_id: str) -> boo
     team_member_stmt = select(ProjectTeamMemberRecord).where(
         ProjectTeamMemberRecord.project_id == project.project_id,
         ProjectTeamMemberRecord.user_id == user_id,
+        ProjectTeamMemberRecord.tenant_id == tenant_id,
     )
     return session.exec(team_member_stmt).first() is not None
 
@@ -141,6 +142,9 @@ def list_project_chat_sessions_for_project(
             )
         )
         last_accessed = session.exec(max_stmt).first()
+        # Fallback to chat session's last_activity_at if no conversation history exists
+        if last_accessed is None:
+            last_accessed = cs.last_activity_at
         raw_title = (cs.title or "").strip()
         items.append(
             ProjectChatSessionInfo(
@@ -385,25 +389,25 @@ def create_project(
             
             session.add(project)
             
-            if request.chat_session_id is not None:
-                project.chat_session_id = request.chat_session_id
+            # if request.chat_session_id is not None:
+            #     project.chat_session_id = request.chat_session_id
 
-                chat_session = session.get(ChatSession, request.chat_session_id)
-                if chat_session:
-                    chat_session.project_id = project_id
-                    session.add(chat_session)
+            #     chat_session = session.get(ChatSession, request.chat_session_id)
+            #     if chat_session:
+            #         chat_session.project_id = project_id
+            #         session.add(chat_session)
 
-                    journey_link_stmt = (
-                        select(JourneyChatSession)
-                        .where(JourneyChatSession.chat_id == request.chat_session_id)
-                        .where(JourneyChatSession.tenant_id == tenant_id)
-                    )
-                    journey_link = session.exec(journey_link_stmt).first()
-                    if journey_link:
-                        journey = session.get(Journey, journey_link.journey_id)
-                        if journey:
-                            journey.project_id = project_id
-                            session.add(journey)
+            #         journey_link_stmt = (
+            #             select(JourneyChatSession)
+            #             .where(JourneyChatSession.chat_id == request.chat_session_id)
+            #             .where(JourneyChatSession.tenant_id == tenant_id)
+            #         )
+            #         journey_link = session.exec(journey_link_stmt).first()
+            #         if journey_link:
+            #             journey = session.get(Journey, journey_link.journey_id)
+            #             if journey:
+            #                 journey.project_id = project_id
+            #                 session.add(journey)
 
             session.commit()
             chat_sessions = list_project_chat_sessions_for_project(session, project_id, tenant_id)
@@ -419,6 +423,7 @@ def create_project(
 def update_project(
     project_id: UUID,
     tenant_id: str,
+    user_id: str,
     request: UpdateProjectRequest,
 ) -> UUID:
     """Update project metadata for PUT /v1/projects/edit/{project_id}."""
@@ -427,10 +432,14 @@ def update_project(
             statement = select(Project).where(
                 Project.project_id == project_id,
                 Project.tenant_id == tenant_id,
+                Project.deleted_at == None,
             )
             project = session.exec(statement).first()
             if not project:
                 raise NotFoundError("Project not found")
+            
+            if not _project_has_access(session, project, tenant_id, user_id):
+                raise ForbiddenError("Access to project denied")
 
             resolved_start_date = (
                 request.project_start_date
@@ -493,7 +502,7 @@ def update_project(
             session.commit()
             return project.project_id
 
-    except (NotFoundError, ValidationError):
+    except (ForbiddenError, NotFoundError, ValidationError):
         raise
     except Exception as e:
         logger.error("Error updating project: %s", e, exc_info=True)
@@ -517,7 +526,7 @@ def get_project_entity(
             if not project:
                 raise NotFoundError("Project not found", resource="project")
 
-            if not _project_has_access(session, project, user_id):
+            if not _project_has_access(session, project, tenant_id, user_id):
                 raise ForbiddenError("Access to project denied")
 
             payload = project.model_dump()
@@ -534,3 +543,48 @@ def get_project_entity(
     except Exception as e:
         logger.error("Error fetching project entity %s: %s", project_id, e, exc_info=True)
         raise ValidationError(f"Failed to fetch project entity: {str(e)}")
+
+
+def get_project_context_for_ih(
+    project_id: UUID,
+    tenant_id: str,
+) -> dict:
+    """Fetch project context for Integration Hub first message.
+    
+    Returns project metadata including name, description, client, industry,
+    and document ingestion IDs for context injection on first user prompt.
+    """
+    try:
+        with Session(engine) as session:
+            statement = select(Project).where(
+                Project.project_id == project_id,
+                Project.tenant_id == tenant_id,
+                Project.deleted_at == None,
+            )
+            project = session.exec(statement).first()
+            if not project:
+                logger.warning("Project %s not found for tenant %s", project_id, tenant_id)
+                return {}
+
+            # Build documents list from project contexts
+            documents = []
+            context_rows = session.exec(
+                select(ProjectContext).where(ProjectContext.project_id == project_id)
+            ).all()
+            
+            for ctx in context_rows:
+                if ctx.ingestion_id:
+                    documents.append({"ingestion_id": ctx.ingestion_id})
+
+            # Build response with project context
+            return {
+                "project_name": project.project_name or "",
+                "description": project.description or "",
+                "client": project.client or "",
+                "industry": project.industry or [],
+                "documents": documents,
+            }
+
+    except Exception as e:
+        logger.error("Error fetching project context for IH %s: %s", project_id, e, exc_info=True)
+        return {}

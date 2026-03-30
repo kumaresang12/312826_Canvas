@@ -114,6 +114,10 @@ export interface ChatMessage {
   reasoningThread?: Array<{ subject: string; content: string }>;
 }
 
+export interface SendMessageOptions {
+  shareProjectContext?: boolean;
+}
+
 interface UseSessionOptions {
   activeChatId?: string;
   isPrimary?: boolean;
@@ -129,7 +133,7 @@ interface UseSessionReturn {
   initializeSession: (journeyId?: string, projectId?: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
   retry: () => Promise<void>;
-  sendMessage: (content: string, model?: string) => Promise<void>;
+  sendMessage: (content: string, model?: string, options?: SendMessageOptions) => Promise<void>;
   isStreaming: boolean;
   activeStreams: number;
   handleMetadataSubmit: (messageId: string) => void;
@@ -1792,7 +1796,7 @@ export const useSession = (
 
   // Enhanced sendMessage that actually starts the stream
   const sendMessageWithStream = useCallback(
-    async (content: string, model?: string) => {
+    async (content: string, model?: string, options?: SendMessageOptions) => {
       if (!session?.sessionId || !content.trim()) {
         return;
       }
@@ -1846,7 +1850,7 @@ export const useSession = (
         streamEndedRef.current = false;
         firstStreamChunksRef.current = [];
         setActiveStreams((prev) => prev + 1);
-        startStream(content.trim(), model);
+        startStream(content.trim(), model, options);
       }
     },
     [session, startStream]
