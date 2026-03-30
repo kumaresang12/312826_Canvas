@@ -81,11 +81,6 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
             completedStepKeys.push(stepKey);
           }
 
-          if (normalizedStatus === 'in_progress' || normalizedStatus === 'started') {
-            // Keep the previous single current step behavior.
-            newStepUuidByStepKey[stepKey] = item.step_uuid ?? newStepUuidByStepKey[stepKey] ?? '';
-          }
-
           if (item.step_uuid) {
             newStepUuidByStepKey[stepKey] = item.step_uuid;
           }
@@ -117,10 +112,6 @@ export const useStepProgressStore = create<StepProgressStore>()((set) => ({
 
         if (normalizedStatus === 'completed') {
           completedStepKeys.push(stepKey);
-        }
-
-        if (normalizedStatus === 'in_progress' || normalizedStatus === 'started') {
-          // Preserve previous behavior: currentStartedStepKey identifies the active step.
         }
 
         if (item.step_uuid) {
