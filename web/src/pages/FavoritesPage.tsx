@@ -760,7 +760,7 @@ const FavoritesPage: React.FC = () => {
   );
 
   return (
-    <div className="w-full h-full min-h-0">
+    <div className="w-full h-full min-h-0 relative">
       <div className="flex h-full flex-col overflow-hidden bg-bg-default font-sans">
         {/* Header */}
         <div className="flex items-start justify-between px-8 pt-5">
@@ -1039,6 +1039,7 @@ const FavoritesPage: React.FC = () => {
         <Toast
           title={removeToast.title}
           message={removeToast.message}
+          variant="info"
           onClose={() => setRemoveToast(null)}
         />
       )}
