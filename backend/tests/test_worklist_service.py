@@ -234,7 +234,7 @@ class TestCreateWorklistTasksBatchPersistence(unittest.TestCase):
             assignees=[
                 {
                     "user_id": "user-1",
-                    "task_type": "Approver",
+                    "task_type": "approve",
                     "status": "active",
                     "due_date": "2026-04-15T23:59:59Z",
                     "completed": False,
@@ -304,7 +304,7 @@ class TestGetWorklistAssignees(unittest.TestCase):
 
         self.assertEqual(len(result), 2)
         self.assertIsInstance(result[0], WorklistAssigneeResponse)
-        self.assertEqual(result[0].task_type, "Approver")
+        self.assertEqual(result[0].task_type, "Approve")
         self.assertEqual(result[0].status, "active")
         self.assertFalse(result[0].completed)
         self.assertEqual(result[1].status, "inactive")

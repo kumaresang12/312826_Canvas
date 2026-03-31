@@ -47,12 +47,6 @@ _VISIBLE_TASK_BASE_WHERE: list[str] = [
 ]
 _DEFAULT_VISIBLE_STATUSES: tuple[str, str] = ("pending", "in_progress")
 
-_TASK_TYPE_ROLE_LABELS: dict[str, str] = {
-    WorklistTaskType.REVIEW.value: "Reviewer",
-    WorklistTaskType.APPROVE.value: "Approver",
-    WorklistTaskType.PROVIDE_INPUT.value: WorklistTaskType.PROVIDE_INPUT.value,
-}
-
 
 def _serialize_task_row(row: dict[str, object]) -> dict[str, object]:
     payload = dict(row)
@@ -82,10 +76,7 @@ def _serialize_assignee_row(row: dict[str, object]) -> dict[str, object]:
     return {
         "task_id": row["task_id"],
         "user_id": str(row["user_id"]),
-        "task_type": _TASK_TYPE_ROLE_LABELS.get(
-            str(row.get("task_type") or ""),
-            str(row.get("task_type") or ""),
-        ),
+        "task_type": str(row.get("task_type") or ""),
         "status": "active" if bool(row.get("is_valid")) else "inactive",
         "due_date": row.get("due_date"),
         "message": row.get("message"),

@@ -14,19 +14,15 @@ def parse_worklist_task_type(value: object) -> WorklistTaskType:
     normalized = str(value).strip().lower().replace("_", " ")
     task_type_aliases = {
         "review": WorklistTaskType.REVIEW,
-        "reviewer": WorklistTaskType.REVIEW,
         "approve": WorklistTaskType.APPROVE,
-        "approver": WorklistTaskType.APPROVE,
         "provide input": WorklistTaskType.PROVIDE_INPUT,
-        "provide-input": WorklistTaskType.PROVIDE_INPUT,
-        "provideinput": WorklistTaskType.PROVIDE_INPUT,
     }
 
     try:
         return task_type_aliases[normalized]
     except KeyError as exc:
         raise ValueError(
-            "Invalid task type. Allowed values: Review, Approve, Provide Input"
+            "Invalid task type. Allowed values: review, approve, provide input"
         ) from exc
 
 

@@ -165,7 +165,7 @@ class WorklistApiTest(unittest.TestCase):
             "assignees": [
                 {
                     "user_id": "user-1",
-                    "task_type": "Approver",
+                    "task_type": "approve",
                     "status": "active",
                     "due_date": "2026-04-15T23:59:59Z",
                     "message": "",
@@ -263,7 +263,7 @@ class WorklistApiTest(unittest.TestCase):
             {
                 "task_id": str(uuid4()),
                 "user_id": "user-1",
-                "task_type": "Approver",
+                "task_type": "Approve",
                 "status": "active",
                 "due_date": "2026-04-15T23:59:59Z",
                 "message": None,
