@@ -1,10 +1,13 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 
 import { useTheme } from '../contexts/ThemeProvider';
 import ReinventionWordmark from '../icons/REINVENTION.AI.png';
 import { ROUTE_PATHS } from '../router/routes';
+import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useNotificationStore } from '../stores/notificationStore';
+import { useStepProgressStore } from '../stores/stepProgressStore';
+import { useTabContentStore } from '../stores/useTabContentStore';
 import { img } from '../utils/assets';
 interface HeaderProps {
   isFixed?: boolean;
@@ -24,9 +27,21 @@ const Header: React.FC<HeaderProps> = ({
   const { mode, setMode } = useTheme();
   const unreadCount = useNotificationStore((s) => s.unreadCount);
   const togglePanel = useNotificationStore((s) => s.togglePanel);
+  const location = useLocation();
 
   const handleToggleTheme = () => {
     setMode(mode === 'dark' ? 'light' : 'dark');
+  };
+
+  const handleLogoClick = () => {
+    const isOnPlayground =
+      location.pathname === ROUTE_PATHS.PLAYGROUND ||
+      location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+    if (isOnPlayground) {
+      useTabContentStore.getState().clearAll();
+      useCanvasSessionStore.getState().clearSession();
+      useStepProgressStore.getState().resetProgress();
+    }
   };
 
   const baseClassName = isFixed
@@ -44,7 +59,7 @@ const Header: React.FC<HeaderProps> = ({
     <nav className={mergedClassName} aria-label="Primary navigation">
       <div className={containerClassName}>
         {showLogo ? (
-          <Link to={ROUTE_PATHS.HOME} className="flex items-center">
+          <Link to={ROUTE_PATHS.HOME} className="flex items-center" onClick={handleLogoClick}>
             <img
               src={ReinventionWordmark}
               alt="REINVENTION.AI"
