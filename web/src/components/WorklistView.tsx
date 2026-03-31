@@ -26,6 +26,13 @@ import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 type TaskType = 'Review' | 'Approve' | 'Input Required';
 type TaskStatus = 'Completed' | 'Mark as Completed';
 type SortField = 'client' | 'projectTitle' | 'stepTask' | 'taskType';
+
+const sortFieldToApiField: Record<SortField, string> = {
+  client: 'client_name',
+  projectTitle: 'project_name',
+  stepTask: 'step_name',
+  taskType: 'task_type',
+};
 type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
@@ -247,6 +254,8 @@ export default function WorklistView() {
           project_ids: appliedFilters.project_ids.length > 0 ? appliedFilters.project_ids : undefined,
           task_types: appliedFilters.task_types.length > 0 ? appliedFilters.task_types : undefined,
           q: debouncedQuery.length > 0 ? debouncedQuery : undefined,
+          sort_by: sortField ? sortFieldToApiField[sortField] : undefined,
+          sort_order: sortField ? sortDirection : undefined,
         });
         const mappedItems = response.tasks.map(mapApiTaskToWorklistItem);
 
@@ -279,7 +288,7 @@ export default function WorklistView() {
     return () => {
       isCancelled = true;
     };
-  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery]);
+  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery, sortField, sortDirection]);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery?.trim().toLowerCase();
@@ -319,23 +328,9 @@ export default function WorklistView() {
     });
   }, [items, searchQuery, selectedClients, selectedProjects, selectedTasks]);
 
-  const sortedItems = useMemo(() => {
-    if (!sortField) {
-      return filteredItems;
-    }
-
-    const multiplier = sortDirection === 'asc' ? 1 : -1;
-
-    return [...filteredItems].sort((a, b) => {
-      const left = a[sortField].toString().toLowerCase();
-      const right = b[sortField].toString().toLowerCase();
-      return left.localeCompare(right) * multiplier;
-    });
-  }, [filteredItems, sortDirection, sortField]);
-
   const totalPages = Math.max(1, Math.ceil(apiTotal / resultsPerPage));
   const displayStart = apiTotal === 0 ? 0 : apiOffset + 1;
-  const displayEnd = Math.min(apiOffset + sortedItems.length, apiTotal);
+  const displayEnd = Math.min(apiOffset + filteredItems.length, apiTotal);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -720,7 +715,7 @@ export default function WorklistView() {
                 )}
                 {!isLoading &&
                   !loadError &&
-                  sortedItems.map((item) => (
+                  filteredItems.map((item) => (
                     <tr
                       key={item.id}
                       className="group border-b border-border-default last:border-b-0"
@@ -794,7 +789,7 @@ export default function WorklistView() {
                       })()}
                     </tr>
                   ))}
-                {!isLoading && !loadError && sortedItems.length === 0 && (
+                {!isLoading && !loadError && filteredItems.length === 0 && (
                   <tr>
                     <td
                       colSpan={6}
