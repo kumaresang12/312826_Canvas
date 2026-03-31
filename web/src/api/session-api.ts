@@ -569,6 +569,10 @@ export interface ListWorklistTasksParams {
   task_types?: string[];
   /** Full-text search query → ?q=atlas */
   q?: string;
+  /** Field to sort by, e.g. client_name, project_name, step_name, task_type */
+  sort_by?: string;
+  /** Sort direction */
+  sort_order?: 'asc' | 'desc';
 }
 
 /** GET /v1/worklist/tasks — same contract as `useListWorklistTasks` (dashboard, etc.). */
@@ -595,6 +599,12 @@ export async function fetchListWorklistTasks(
   }
   if (params?.q && params.q.trim().length > 0) {
     searchParams.set('q', params.q.trim());
+  }
+  if (params?.sort_by) {
+    searchParams.set('sort_by', params.sort_by);
+  }
+  if (params?.sort_order) {
+    searchParams.set('sort_order', params.sort_order);
   }
 
   const query = searchParams.toString();
