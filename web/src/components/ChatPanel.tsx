@@ -312,7 +312,7 @@ interface ChatPanelProps {
   isLoading?: boolean;
   isStreaming?: boolean;
   activeStreams?: number;
-  onSendMessage?: (content: string) => Promise<void>;
+  onSendMessage?: (content: string, model?: string) => Promise<void>;
   onCloseChat?: () => void;
   onMetadataSubmit?: (messageId: string) => void;
   projectId?: string;
@@ -334,6 +334,8 @@ interface ChatPanelProps {
   onAddUserMessageOnly?: (content: string) => void;
   onAddAssistantMessageOnly?: (content: string) => void;
   showEmptyStateMessage?: boolean;
+  /** Model selected on the home page; seeds the BrainModelMenu in the playground */
+  initialModel?: string;
 }
 
 /**
@@ -366,6 +368,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAppendPPTArtifact,
   onAddUserMessageOnly,
   showEmptyStateMessage = true,
+  initialModel,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -421,7 +424,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState("Agent");
-  const [selectedModel, setSelectedModel] = useState("Auto");
+  const [selectedModel, setSelectedModel] = useState(initialModel || "sonnet-4-5");
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
@@ -476,6 +479,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     activeStreamsProp > 0 ||
     isStreamingProp ||
     messages.some((msg) => msg.isStreaming && msg.role === "assistant");
+
+  // Use only the authoritative stream count for disabling input controls;
+  // `isStreaming` above also includes stale per-message flags which can lag behind.
+  const isActivelyStreaming = activeStreamsProp > 0 || isStreamingProp;
 
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
   const conversationTitleDetectedRef = useRef(false);
@@ -820,7 +827,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
 
   const handleSend = async () => {
-    if (!canSend || isLoading || isStreaming) return;
+    if (!canSend || isLoading || isActivelyStreaming) return;
 
     // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
     if (selectedFiles.length > 0 && inputText.trim().length > 0) {
@@ -917,7 +924,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
       }
 
-      await onSendMessage(inputText.trim());
+      await onSendMessage(inputText.trim(), selectedModel);
       setInputText("");
       if (chatSessionId) {
         setChatInputDraft(chatSessionId, "");
@@ -1232,7 +1239,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             onConfirmSubmit={async (responseText) => {
               if (onSendMessage && responseText.trim()) {
                 try {
-                  await onSendMessage(responseText);
+                  await onSendMessage(responseText, selectedModel);
                 } catch (error) {
                   console.error("Failed to send MCP form response:", error);
                 }
@@ -1394,7 +1401,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
               try {
-                await onSendMessage(responseText);
+                await onSendMessage(responseText, selectedModel);
               } catch (error) {
                 console.error("Failed to send form response:", error);
               }
@@ -1487,7 +1494,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     onFormSubmit={async (responseText) => {
                       if (onSendMessage && responseText.trim()) {
                         try {
-                          await onSendMessage(responseText);
+                          await onSendMessage(responseText, selectedModel);
                         } catch (error) {
                           console.error("Failed to send form response:", error);
                         }
@@ -1532,7 +1539,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 onFormSubmit={async (responseText) => {
                   if (onSendMessage && responseText.trim()) {
                     try {
-                      await onSendMessage(responseText);
+                      await onSendMessage(responseText, selectedModel);
                       // Mark metadata as submitted
                       if (onMetadataSubmit) {
                         onMetadataSubmit(message.id);
@@ -1619,7 +1626,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           // Don't display in input box, just send it
           if (onSendMessage && responseText.trim()) {
             try {
-              await onSendMessage(responseText);
+              await onSendMessage(responseText, selectedModel);
             } catch (error) {
               console.error("Failed to send form response:", error);
             }
@@ -1773,7 +1780,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             onChange={handleFileSelect}
             accept="*/*"
             aria-label="File upload"
-            disabled={isLoading || isStreaming || isToolLockActive}
+            disabled={isLoading || isActivelyStreaming || isToolLockActive}
           />
           {selectedFiles.length > 0 && (
             <div className="filePreviewContainer">
@@ -1795,7 +1802,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     className="filePreviewCard__remove"
                     onClick={() => handleRemoveFile(i)}
                     aria-label={`Remove ${file.name}`}
-                    disabled={isLoading || isStreaming || isToolLockActive}
+                    disabled={isLoading || isActivelyStreaming || isToolLockActive}
                   >
                     ×
                   </button>
@@ -1825,7 +1832,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 options={AGENT_OPTIONS}
                 value={selectedAgent}
                 onChange={(value) => setSelectedAgent(value)}
-                disabled={isLoading || isStreaming || isToolLockActive}
+                disabled={isLoading || isActivelyStreaming || isToolLockActive}
                 size="sm"
                 dropdownDirection="auto"
                 className="w-auto"
@@ -1837,7 +1844,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 onIntelligentDigitalBrainChange={setIntelligentDigitalBrain}
                 reinventionBrain={reinventionBrain}
                 onReinventionBrainChange={setReinventionBrain}
-                disabled={isLoading || isStreaming || isToolLockActive}
+                disabled={isLoading || isActivelyStreaming || isToolLockActive}
                 className="w-auto"
                 dropdownDirection="auto"
               />
@@ -1849,7 +1856,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 className="bubbleIcon"
                 aria-label="Attach file"
                 onClick={handleFileUploadClick}
-                disabled={isLoading || isStreaming || isToolLockActive}
+                disabled={isLoading || isActivelyStreaming || isToolLockActive}
               >
                 <img src={plusIcon} alt="" width="18" height="18" />
               </button>
@@ -1859,7 +1866,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 aria-label="Send"
                 onClick={handleSend}
                 disabled={
-                  isLoading || isStreaming || isToolLockActive || !canSend
+                  isLoading || isActivelyStreaming || isToolLockActive || !canSend
                 }
               >
                 <img

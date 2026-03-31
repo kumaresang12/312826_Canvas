@@ -133,7 +133,7 @@ interface UseSessionReturn {
   initializeSession: (journeyId?: string, projectId?: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
   retry: () => Promise<void>;
-  sendMessage: (content: string, options?: SendMessageOptions) => Promise<void>;
+  sendMessage: (content: string, model?: string, options?: SendMessageOptions) => Promise<void>;
   isStreaming: boolean;
   activeStreams: number;
   handleMetadataSubmit: (messageId: string) => void;
@@ -245,6 +245,7 @@ export const useSession = (
     chatInitiator?: 'home' | 'new-tab' | 'journey-page';
     projectId?: string;
     journey_ids?: string[];
+    model?: string;
   } | null;
   const projectId =
     params.projectId || locationState?.projectId || searchParams.get('projectId') || undefined;
@@ -263,6 +264,7 @@ export const useSession = (
     locationState?.initialMessage || searchParams.get('initialMessage') || undefined;
   const initialFiles = locationState?.initialFiles;
   const chatInitiator = locationState?.chatInitiator;
+  const initialModel = locationState?.model;
 
   // Populate initialFilesRef once when coming from Home with files (before session ready)
   // Prevents upload from running before chatSessionId exists; consumed only after session ready
@@ -832,6 +834,9 @@ export const useSession = (
     const messageId = streamingMessageIdRef.current;
 
     if (!session || !messageId) {
+      // Even if session/messageId are gone, decrement activeStreams so the thinking loader hides
+      setActiveStreams((prev) => Math.max(0, prev - 1));
+      streamCompletionInProgressRef.current = true;
       return;
     }
 
@@ -1814,7 +1819,7 @@ export const useSession = (
 
   // Enhanced sendMessage that actually starts the stream
   const sendMessageWithStream = useCallback(
-    async (content: string, options?: SendMessageOptions) => {
+    async (content: string, model?: string, options?: SendMessageOptions) => {
       if (!session?.sessionId || !content.trim()) {
         return;
       }
@@ -1868,7 +1873,7 @@ export const useSession = (
         streamEndedRef.current = false;
         firstStreamChunksRef.current = [];
         setActiveStreams((prev) => prev + 1);
-        startStream(content.trim(), options);
+        startStream(content.trim(), model, options);
       }
     },
     [session, startStream]
@@ -2175,7 +2180,7 @@ export const useSession = (
         (msg) => msg.role === 'user' && msg.content === initialMessage
       );
       if (!messageExists) {
-        sendMessageWithStream(initialMessage ?? '').catch((err) => {
+        sendMessageWithStream(initialMessage ?? '', initialModel).catch((err) => {
           console.error('Failed to send initial message:', err);
           initialMessageTriggeredRef.current = false;
           lastTriggeredSessionIdRef.current = null;

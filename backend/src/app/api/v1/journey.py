@@ -15,7 +15,8 @@ from app.models.journey import (
 )
 
 from app.api.exceptions import NotFoundError, DatabaseError
-from app.core.security import extract_tenant_and_user
+from app.core.security import extract_tenant_and_user, extract_tenant_user_and_info
+from app.services.audit_service import emit_audit_event
 from app.services.chat_service import get_chat_session_by_id
 from app.services.journey_service import (
     create_journey,
@@ -46,6 +47,224 @@ def _require_tenant_and_user(
     return tenant_id, user_id
 
 
+_IGNORED_STEP_UPDATE_FIELDS = {
+    "order",
+    "status",
+    "layout",
+    "stepIndex",
+    "step_index",
+    "updated_at",
+    "created_at",
+}
+
+_IGNORED_PHASE_UPDATE_FIELDS = {
+    "order",
+    "phaseIndex",
+    "phase_index",
+    "layout",
+    "updated_at",
+    "created_at",
+}
+
+
+def _as_uuid_text(value: object) -> str | None:
+    if value is None:
+        return None
+    try:
+        return str(UUID(str(value)))
+    except (TypeError, ValueError):
+        return None
+
+
+def _build_identity_key(item: dict, kind: str) -> str:
+    item_id = item.get("id")
+    if item_id:
+        return f"id:{item_id}"
+    title = str(item.get("title") or item.get("stepName") or "").strip().lower()
+    phase_id = str(item.get("phaseId") or "")
+    parent_id = str(item.get("parentStepId") or "")
+    return f"tmp:{kind}:{title}:{phase_id}:{parent_id}"
+
+
+def _changed_fields(old_obj: dict, new_obj: dict, ignored: set[str]) -> list[str]:
+    keys = set(old_obj.keys()) | set(new_obj.keys())
+    changed: list[str] = []
+    for key in sorted(keys):
+        if key in ignored:
+            continue
+        if old_obj.get(key) != new_obj.get(key):
+            changed.append(key)
+    return changed
+
+
+def _emit_step_phase_audits(
+    *,
+    tenant_id: str,
+    user_id: str,
+    actor_name: str,
+    project_id: str | UUID | None,
+    journey_id: UUID,
+    current_flow: dict,
+    incoming_flow: dict,
+) -> None:
+    """Emit granular step/phase audit events from a current->incoming flow diff."""
+    try:
+        current_steps_raw = [s for s in current_flow.get("steps", []) if isinstance(s, dict)]
+        incoming_steps_raw = [s for s in incoming_flow.get("steps", []) if isinstance(s, dict)]
+
+        current_steps = {_build_identity_key(s, "step"): s for s in current_steps_raw}
+        incoming_steps = {_build_identity_key(s, "step"): s for s in incoming_steps_raw}
+
+        current_steps_by_id = {
+            str(s.get("id")): s
+            for s in current_steps_raw
+            if s.get("id") is not None and str(s.get("id")).strip()
+        }
+        incoming_steps_by_id = {
+            str(s.get("id")): s
+            for s in incoming_steps_raw
+            if s.get("id") is not None and str(s.get("id")).strip()
+        }
+
+        for step_key, step in incoming_steps.items():
+            if step_key in current_steps:
+                continue
+            step_name = step.get("title") or step.get("stepName") or "Untitled Step"
+            step_id = _as_uuid_text(step.get("id"))
+            emit_audit_event(
+                event_type="journey_step.added",
+                resource_type="step",
+                resource_id=step_id or f"pending-step:{step_name}",
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_id,
+                journey_id=journey_id,
+                step_id=step_id,
+                event_data={
+                    "fields_audited": {
+                        "step_name": step_name,
+                        "step_index": step.get("stepIndex", step.get("order")),
+                        "phase_id": step.get("phaseId"),
+                    },
+                    "message": f"The step has been successfully added",
+                },
+            )
+
+        for step_key, step in current_steps.items():
+            if step_key in incoming_steps:
+                continue
+            step_name = step.get("title") or step.get("stepName") or "Untitled Step"
+            step_id = _as_uuid_text(step.get("id"))
+            emit_audit_event(
+                event_type="journey_step.removed",
+                resource_type="step",
+                resource_id=step_id or f"removed-step:{step_name}",
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_id,
+                journey_id=journey_id,
+                step_id=step_id,
+                event_data={
+                    "fields_audited": {
+                        "step_name": step_name,
+                    },
+                    "message": f"The step has been successfully deleted",
+                },
+            )
+
+        for step_id, old_step in current_steps_by_id.items():
+            new_step = incoming_steps_by_id.get(step_id)
+            if new_step is None or old_step == new_step:
+                continue
+            changed = _changed_fields(old_step, new_step, _IGNORED_STEP_UPDATE_FIELDS)
+            if not changed:
+                continue
+            step_name = new_step.get("title") or new_step.get("stepName") or old_step.get("title") or "Untitled Step"
+            emit_audit_event(
+                event_type="journey_step.updated",
+                resource_type="step",
+                resource_id=step_id,
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_id,
+                journey_id=journey_id,
+                step_id=_as_uuid_text(step_id),
+                event_data={
+                    "fields_audited": {
+                        "step_name": step_name,
+                        "changed_fields": changed,
+                    },
+                    "message": f"The step has been successfully updated",
+                },
+            )
+
+        current_phases_raw = [p for p in current_flow.get("phases", []) if isinstance(p, dict)]
+        incoming_phases_raw = [p for p in incoming_flow.get("phases", []) if isinstance(p, dict)]
+
+        current_phases = {_build_identity_key(p, "phase"): p for p in current_phases_raw}
+        incoming_phases = {_build_identity_key(p, "phase"): p for p in incoming_phases_raw}
+
+        current_phases_by_id = {
+            str(p.get("id")): p
+            for p in current_phases_raw
+            if p.get("id") is not None and str(p.get("id")).strip()
+        }
+        incoming_phases_by_id = {
+            str(p.get("id")): p
+            for p in incoming_phases_raw
+            if p.get("id") is not None and str(p.get("id")).strip()
+        }
+
+        for phase_key, phase in incoming_phases.items():
+            if phase_key in current_phases:
+                continue
+            phase_name = phase.get("title") or "Untitled Phase"
+            phase_id = _as_uuid_text(phase.get("id"))
+            emit_audit_event(
+                event_type="journey_phase.added",
+                resource_type="phase",
+                resource_id=phase_id or f"pending-phase:{phase_name}",
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_id,
+                journey_id=journey_id,
+                event_data={
+                    "fields_audited": {
+                        "phase_name": phase_name,
+                        "phase_order": phase.get("phaseIndex", phase.get("order")),
+                    },
+                    "message": f"The phase has been successfully added",
+                },
+            )
+
+        for phase_id, old_phase in current_phases_by_id.items():
+            new_phase = incoming_phases_by_id.get(phase_id)
+            if new_phase is None or old_phase == new_phase:
+                continue
+            changed = _changed_fields(old_phase, new_phase, _IGNORED_PHASE_UPDATE_FIELDS)
+            if not changed:
+                continue
+            phase_name = new_phase.get("title") or old_phase.get("title") or "Untitled Phase"
+            emit_audit_event(
+                event_type="journey_phase.updated",
+                resource_type="phase",
+                resource_id=phase_id,
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=project_id,
+                journey_id=journey_id,
+                event_data={
+                    "fields_audited": {
+                        "phase_name": phase_name,
+                        "changed_fields": changed,
+                    },
+                    "message": f"The phase has been successfully updated",
+                },
+            )
+    except Exception:
+        logger.exception("Failed to emit granular step/phase audit events for journey_id=%s", journey_id)
+
+
 
 @router.post("/", response_model=dict, tags=["Journey"])
 async def api_create_journey(
@@ -58,7 +277,7 @@ async def api_create_journey(
     Returns the created Journey entity.
     """
     try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
         # Verify the chat session belongs to the authenticated tenant/user
         chat_session = get_chat_session_by_id(str(request.chat_id), tenant_id, user_id)
@@ -80,6 +299,26 @@ async def api_create_journey(
             flow_json=request.flow_json,
             tenant_id=tenant_id,
         )
+
+        journey_id = journey.get("journey_id") if isinstance(journey, dict) else None
+        if journey_id is not None:
+            emit_audit_event(
+                event_type="journey.created",
+                resource_type="journey",
+                resource_id=str(journey_id),
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                project_id=journey.get("project_id") if isinstance(journey, dict) else None,
+                journey_id=journey_id,
+                event_data={
+                    "fields_audited": {
+                        "chat_id": str(request.chat_id),
+                        "step_count": len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0,
+                        "phase_count": len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0,
+                    },
+                    "message": f"The journey has been successfully created",
+                },
+            )
         
         return journey
 
@@ -218,7 +457,7 @@ async def api_update_journey_draft(
 ):
     """Update the active draft for a journey using IH streaming."""
     try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         chat_id, project_id, current_flow = get_journey_draft_context_for_user(
             journey_id=str(journey_id),
             tenant_id=tenant_id,
@@ -257,6 +496,36 @@ async def api_update_journey_draft(
         # New behavior: send only the plain-English change lines as the IH message.
         message = changes_text
 
+        if isinstance(request.flow_json, dict):
+            _emit_step_phase_audits(
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                actor_name=actor_name,
+                project_id=project_id,
+                journey_id=journey_id,
+                current_flow=current_flow,
+                incoming_flow=request.flow_json,
+            )
+
+        step_count = len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0
+        phase_count = len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0
+        emit_audit_event(
+            event_type="journey_draft.saved",
+            resource_type="journey_draft",
+            resource_id=str(journey_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            journey_id=journey_id,
+            event_data={
+                "fields_audited": {
+                    "step_count": step_count,
+                    "phase_count": phase_count,
+                },
+                "message": f"The journey has been successfully saved",
+            },
+        )
+
         stream = stream_and_log_chat_completion(
             message=message,
             access_token=credentials.credentials,
@@ -264,6 +533,7 @@ async def api_update_journey_draft(
             project_id=project_id,
             tenant_id=tenant_id,
             user_id=user_id,
+            model=request.model if request.model is not None else None,
         )
 
         return StreamingResponse(stream, media_type="text/event-stream")
@@ -307,7 +577,7 @@ async def api_create_journey_version(
 ):
     """Create a JourneyVersion from a draft snapshot."""
     try:
-        tenant_id, user_id = _require_tenant_and_user(credentials)
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
         draft_id = request.draft_id if request else None
 
         version = create_journey_version_for_user(
@@ -316,6 +586,24 @@ async def api_create_journey_version(
             user_id=user_id,
             draft_id=str(draft_id) if draft_id else None,
         )
+
+        version_id = version.get("version_id") if isinstance(version, dict) else None
+        if version_id is not None:
+            emit_audit_event(
+                event_type="journey.version.published",
+                resource_type="journey",
+                resource_id=str(journey_id),
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                journey_id=journey_id,
+                event_data={
+                    "fields_audited": {
+                        "version_id": str(version_id),
+                        "draft_id": str(draft_id) if draft_id else None,
+                    },
+                    "message": f"{actor_name} published journey version",
+                },
+            )
 
         return version
 

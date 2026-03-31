@@ -424,6 +424,71 @@ export function useSetFavorite() {
   );
 }
 
+
+/**
+ * Model item as returned by GET /v1/models
+ * The backend may return either strings or objects; callers should handle both.
+ */
+export type ModelItemFromApi = string | { id?: string; label?: string; value?: string };
+
+/**
+ * Fetch available models from the backend.
+ * GET /v1/models
+ */
+export async function fetchModels(): Promise<ModelItemFromApi[]> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error('User not authenticated');
+  }
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+
+  // Include tenant header when provided in runtime config (common backend requirement)
+  try {
+    // avoid importing runtime.ts to keep API layer lightweight; use getConfig already available in this module
+    const tenant = getConfig('VITE_TENANT_ID') || getConfig('VITE_IH_TENANT_ID');
+    if (tenant) {
+      headers['X-Tenant-ID'] = tenant;
+    }
+  } catch {
+    // ignore if runtime config key not present
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/models`, {
+    method: 'GET',
+    headers,
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ModelItemFromApi[] = await response.json();
+  return data;
+}
+
+export function useGetModels() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ModelItemFromApi[]> => {
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    return fetchModels();
+  }, [user]);
+}
+
+
 export interface WorklistTaskItem {
   task_id: string;
   project_id: string;
@@ -449,6 +514,10 @@ export interface ListWorklistTasksResponse {
 export interface ListWorklistTasksParams {
   limit?: number;
   offset?: number;
+  /** Comma-separated project IDs to filter by, e.g. ["id1","id2"] → ?project_ids=id1,id2 */
+  project_ids?: string[];
+  /** Comma-separated task types to filter by, e.g. ["Review","Approval"] → ?task_types=Review,Approval */
+  task_types?: string[];
 }
 
 /** GET /v1/worklist/tasks — same contract as `useListWorklistTasks` (dashboard, etc.). */
@@ -457,24 +526,30 @@ export async function fetchListWorklistTasks(
 ): Promise<ListWorklistTasksResponse> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error("User not authenticated");
+    throw new Error('User not authenticated');
   }
 
   const searchParams = new URLSearchParams();
-  if (typeof params?.limit === "number") {
-    searchParams.set("limit", String(params.limit));
+  if (typeof params?.limit === 'number') {
+    searchParams.set('limit', String(params.limit));
   }
-  if (typeof params?.offset === "number") {
-    searchParams.set("offset", String(params.offset));
+  if (typeof params?.offset === 'number') {
+    searchParams.set('offset', String(params.offset));
+  }
+  if (params?.project_ids && params.project_ids.length > 0) {
+    searchParams.set('project_ids', params.project_ids.join(','));
+  }
+  if (params?.task_types && params.task_types.length > 0) {
+    searchParams.set('task_types', params.task_types.join(','));
   }
 
   const query = searchParams.toString();
-  const url = `${API_BASE_URL}/v1/worklist/tasks${query ? `?${query}` : ""}`;
+  const url = `${API_BASE_URL}/v1/worklist/tasks${query ? `?${query}` : ''}`;
 
   const response = await fetch(url, {
-    method: "GET",
+    method: 'GET',
     headers: {
-      Accept: "application/json",
+      Accept: 'application/json',
       Authorization: `Bearer ${token}`,
     },
   });
@@ -502,15 +577,85 @@ export function useListWorklistTasks() {
   const { user } = useAuth();
 
   return useCallback(
-    async (
-      params?: ListWorklistTasksParams,
-    ): Promise<ListWorklistTasksResponse> => {
+    async (params?: ListWorklistTasksParams): Promise<ListWorklistTasksResponse> => {
       if (!user) {
-        throw new Error("User not authenticated");
+        throw new Error('User not authenticated');
       }
       return fetchListWorklistTasks(params);
     },
-    [user],
+    [user]
+  );
+}
+
+
+/* ── Create Worklist Task ── */
+
+export interface CreateWorklistTaskAssignee {
+  user_id: string;
+  role: string;
+  status: string;
+  message: string;
+  completed: string;
+  completed_at: string;
+}
+
+export interface CreateWorklistTaskPhase {
+  phase_id?: string;
+  phase_name?: string;
+  [key: string]: unknown;
+}
+
+export interface CreateWorklistTaskRequest {
+  project_id: string;
+  project_name: string;
+  journey_id: string;
+  phase: CreateWorklistTaskPhase;
+  step_id: string;
+  chat_id: string;
+  step_name: string;
+  task_type: string;
+  due_date: string;
+  assignees: CreateWorklistTaskAssignee[];
+}
+
+/**
+ * Create a new worklist task with assigned members.
+ * POST /v1/worklist/tasks
+ */
+export function useCreateWorklistTask() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (payload: CreateWorklistTaskRequest): Promise<unknown> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user]
   );
 }
 
@@ -531,13 +676,13 @@ export function useGetWorklistFilters() {
   return useCallback(async (): Promise<WorklistFiltersResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error("User not authenticated");
+      throw new Error('User not authenticated');
     }
 
     const response = await fetch(`${API_BASE_URL}/v1/worklist/filters`, {
-      method: "GET",
+      method: 'GET',
       headers: {
-        Accept: "application/json",
+        Accept: 'application/json',
         Authorization: `Bearer ${token}`,
       },
     });
@@ -2616,6 +2761,11 @@ export interface MarketplaceAgentResponse {
   description: string;
   department: string;
   category: string;
+  catalogPolicies: {
+    metaData?: {
+      summary?: string;
+    }
+  };
   categoryValue: string;
   about: string;
   capabilities: string[];
@@ -2833,6 +2983,7 @@ export interface AuditLogEvent {
   event_version: string;
   tenant_id: string;
   user_id: string | null;
+  username: string | null;
   resource_type: string;
   resource_id: string;
   project_id: string | null;

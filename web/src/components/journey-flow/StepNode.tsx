@@ -45,8 +45,8 @@ const StepNode: React.FC<NodeProps> = ({ data: dataProp, selected }) => {
   const data = dataProp as StepNodeData;
   const isFirst = data.isFirst === true;
   const isCompleted = data.isCompleted === true;
-  const isCurrentStep = data.isCurrentStep === true;
   const status = typeof data.status === 'string' ? data.status.trim().toLowerCase() : '';
+  const isCurrentStep = data.isCurrentStep === true || status === 'started' || status === 'in_progress';
   const isReady = status === 'ready';
   const isReview = status === 'review';
   const isFailed = status === 'failed' || (status.length > 0 && status.endsWith('_failed'));

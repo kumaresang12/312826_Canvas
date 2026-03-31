@@ -2,7 +2,6 @@ import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
 
 import { useTheme } from '../contexts/ThemeProvider';
-import ReinventionWordmark from '../icons/REINVENTION.AI.png';
 import { ROUTE_PATHS } from '../router/routes';
 import { useCanvasSessionStore } from '../stores/canvasSessionStore';
 import { useNotificationStore } from '../stores/notificationStore';
@@ -61,7 +60,7 @@ const Header: React.FC<HeaderProps> = ({
         {showLogo ? (
           <Link to={ROUTE_PATHS.HOME} className="flex items-center" onClick={handleLogoClick}>
             <img
-              src={ReinventionWordmark}
+              src={img('re-ai-full-logo.svg')}
               alt="REINVENTION.AI"
               className="h-[var(--size-header-logo)] w-auto"
             />

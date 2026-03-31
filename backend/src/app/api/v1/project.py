@@ -417,7 +417,7 @@ async def create(
             project_id=created_project_id,
             event_data={
                 "fields_audited": _created_fields,
-                "message": f"{actor_name} created Project",
+                "message": f"The project has been successfully created",
             },
         )
 
@@ -595,7 +595,7 @@ async def create_project_handler(
             project_id=project_id,
             event_data={
                 "fields_audited": _created_fields,
-                "message": f"{actor_name} created Project",
+                "message": f"The project has been successfully created",
             },
         )
 
@@ -826,6 +826,40 @@ async def edit_project_handler(
             tenant_id=tenant_id,
             user_id=user_id,
             request=request,
+        )
+        
+        _serialize = lambda v: (
+            v.isoformat() if hasattr(v, "isoformat") else
+            [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
+            v
+        )
+        _changed_fields = {
+            k: _serialize(v)
+            for k, v in {
+                "project_name": request.project_name,
+                "project_type": request.project_type,
+                "project_description": request.project_description,
+                "client": request.client,
+                "industry": request.industry,
+                "team_members": request.team_members if request.team_members else None,
+                "models": request.models,
+                "agent_selection_policy": request.agent_selection_policy,
+                "project_start_date": request.project_start_date,
+                "project_end_date": request.project_end_date,
+            }.items()
+            if v is not None
+        }
+        emit_audit_event(
+            event_type="project.updated",
+            resource_type="project",
+            resource_id=str(updated_project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=updated_project_id,
+            event_data={
+                "fields_audited": _changed_fields,
+                "message": f"The project has been successfully updated",
+            },
         )
 
         return UpdateProjectResponse(project_id=updated_project_id)
@@ -1167,7 +1201,7 @@ async def update_project_by_id(
             project_id=updated_project_id,
             event_data={
                 "fields_audited": changed_fields,
-                "message": f"{actor_name} updated Project",
+                "message": f"The project has been successfully updated",
             },
         )
 
@@ -1217,7 +1251,7 @@ async def delete_project_by_id(
             user_id=str(user_id),
             project_id=project_id,
             event_data={
-                "message": f"{actor_name} deleted Project",
+                "message": f"The project has been successfully deleted",
             },
         )
 
