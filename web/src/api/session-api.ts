@@ -2877,6 +2877,11 @@ export interface MarketplaceAgentResponse {
   description: string;
   department: string;
   category: string;
+  catalogPolicies: {
+    metaData?: {
+      summary?: string;
+    }
+  };
   categoryValue: string;
   about: string;
   capabilities: string[];

@@ -95,11 +95,11 @@ data:
 
   # Marketplace settings
   #MARKETPLACE_SERVICE_URL: 'https://reinvention-marketplace.gvsmb.com/marketplacemcp/mcp'
-  MARKETPLACE_SERVICE_URL: 'https://reinvention-marketplace.gvsmb.com/riai/marketplace-neumcp/mcp'
+  MARKETPLACE_SERVICE_URL: '${ENVIRONMENT_URL}/riai/marketplace-neumcp/mcp'
   # Marketplace access token generation settings
-  MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: 'https://reinvention-marketplace.gvsmb.com/auth/realms/devopsplatform/protocol/openid-connect/token'
+  MARKETPLACE_ACCESS_TOKEN_GENERATION_URL: 'https://devops11.riai-le.accenture.com/keycloak/realms/riai-sec/protocol/openid-connect/token'
   MP_GRANT_TYPE: 'client_credentials'
-  MP_CLIENT_ID: 'devops'
+  MP_CLIENT_ID: '${MP_CLIENT_ID}'
   # MP_CLIENT_SECRET: ''
   #MP_CLIENT_ID: '${MP_CLIENT_ID}'
   MP_CLIENT_SECRET: '${MP_CLIENT_SECRET}'
