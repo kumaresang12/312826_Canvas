@@ -66,7 +66,7 @@ const normalizeStatus = (status: string): TaskStatus => {
 };
 
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
-  id: task.task_id,
+  id: task.chat_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
   client: task.client_name,

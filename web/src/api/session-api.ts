@@ -539,7 +539,7 @@ export function useGetModels() {
 
 
 export interface WorklistTaskItem {
-  task_id: string;
+  chat_id: string;
   project_id: string;
   journey_id: string;
   step_id: string;
