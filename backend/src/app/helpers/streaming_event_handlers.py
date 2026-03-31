@@ -389,6 +389,8 @@ def handle_journey_run_started(event_data: Dict[str, Any], state: Dict, context:
     state["journey_run_accumulation_active"] = True
     state["journey_run_content_parts"] = []
     state["journey_run_content"] = ""
+    # mark that a journey run start has been emitted so completion can be validated
+    state["journey_run_started_emitted"] = True
 
     content = event_data.get("message")
     stream_content_event = {
@@ -615,6 +617,11 @@ def handle_journey_building_context(event_data: Dict[str, Any], state: Dict, con
 
 def handle_journey_run_completed(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
     """Finalize journey run success; supports ``journey_lifecycle`` and ``stream_lifecycle`` (IH) payloads."""
+    # Only honor completed if we previously emitted a journey_run_started
+    if not state.get("journey_run_started_emitted"):
+        logger.debug("Skipping journey_run_completed: no prior journey_run_started emitted")
+        return [], state
+
     if state.get("journey_run_completed_flag"):
         return [], state
     if state.get("journey_run_failed_flag"):
@@ -1517,6 +1524,20 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
     if event_name_str == "journey_run_failed":
         return handle_journey_run_failed(work_data, state, context)
     
+    if event_name_lc == "thinking_status":
+        try:
+            metadata = {
+                "event": "thinking_status",
+                "content": work_data.get("content") if isinstance(work_data, dict) else str(work_data),
+                "details": event_data,
+            }
+            return [
+                _make_sse({"type": "system_generated", "metadata": metadata})
+            ], state
+        except Exception:
+            logger.exception("Failed to emit thinking_status event")
+            return [], state
+
     if event_name_str == "conversation_title":
         return handle_conversation_title(work_data, state, context)
     

@@ -38,8 +38,8 @@
 }
 
 .app-chat__header {
-  /* Reference chat rail: h-11, px-4, border-b, panel background (not a separate muted band) */
-  min-height: 2.75rem;
+  /* Reference chat rail:min-height 48px (~Tailwind h-12), px-4, border-b, panel background (not a separate muted band) */
+  min-height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -463,84 +463,105 @@
 }
 
 // Thinking thread - collapsible reasoning steps shown above assistant reply
+/* ── ThinkingThread (Lovable-style vertical step list) ── */
 .thinking-thread {
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--color-border-muted, #e5e7eb);
-  border-radius: var(--radius-md, 8px);
-  overflow: hidden;
-  margin-bottom: var(--spacing-sm, 0.5rem);
-  background: var(--color-bg-default, #fff);
+  margin-bottom: 4px;
 }
 
 .thinking-thread__entry {
-  border-bottom: 1px solid var(--color-border-muted, #e5e7eb);
+  display: flex;
+  gap: 12px;
+  position: relative;
+}
 
-  &:last-child {
-    border-bottom: none;
-  }
+/* Left column: icon box + vertical connector */
+.thinking-thread__icon-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex-shrink: 0;
+  width: 20px;
+}
+
+.thinking-thread__icon-box {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  z-index: 1;
+  background: var(--color-bg-default, #fff);
+  color: var(--color-text-secondary, #6b7280);
+}
+
+.thinking-thread__icon {
+  width: 14px;
+  height: 14px;
+}
+
+.thinking-thread__connector {
+  width: 2px;
+  flex: 1;
+  min-height: 8px;
+  background: var(--color-text-tertiary, #9ca3af);
+}
+
+/* Right column: header + expandable content */
+.thinking-thread__body {
+  flex: 1;
+  min-width: 0;
+  padding-bottom: 10px;
 }
 
 .thinking-thread__header {
-  width: 100%;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--spacing-sm, 0.5rem);
-  padding: var(--spacing-xs, 0.25rem) var(--spacing-sm, 0.5rem);
+  gap: 6px;
   background: transparent;
   border: none;
   cursor: pointer;
+  padding: 0;
   text-align: left;
-  transition: background var(--transition-base, 150ms ease);
-  min-height: 32px;
-
-  &:hover:not(:disabled) {
-    background: var(--color-bg-muted, #f9fafb);
-  }
+  min-height: 20px;
 
   &:disabled {
     cursor: default;
   }
 }
 
-.thinking-thread__icon-wrapper {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  color: #000;
-}
-
-.thinking-thread__icon {
-  width: 12px;
-  height: 12px;
-}
-
 .thinking-thread__subject {
-  flex: 1;
-  font-size: var(--font-size-body-sm, 0.8125rem);
-  font-family: var(--font-family-primary, sans-serif);
+  font-size: 14px;
+  font-family: var(--font-family-primary, 'Inter', sans-serif);
   color: var(--color-text-secondary, #6b7280);
-  line-height: var(--font-line-height-body-sm, 1.25rem);
-  font-weight: var(--font-weight-body-md, 400);
+  line-height: 20px;
 }
 
 .thinking-thread__chevron {
-  display: flex;
-  align-items: center;
   color: var(--color-text-tertiary, #9ca3af);
-  font-size: 10px;
   flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  transition: transform 150ms ease;
+
+  &.thinking-thread__chevron--open {
+    transform: rotate(180deg);
+  }
 }
 
 .thinking-thread__content {
-  padding: var(--spacing-xs, 0.25rem) var(--spacing-md, 1rem) var(--spacing-sm, 0.5rem) calc(var(--spacing-sm, 0.5rem) + 12px + var(--spacing-sm, 0.5rem));
-  font-size: var(--font-size-body-sm, 0.8125rem);
-  font-family: var(--font-family-primary, sans-serif);
+  margin-top: 4px;
+}
+
+.thinking-thread__detail-text {
+  font-size: 13px;
+  font-family: var(--font-family-primary, 'Inter', sans-serif);
   color: var(--color-text-secondary, #6b7280);
-  line-height: var(--font-line-height-body-sm, 1.25rem);
-  background: var(--color-bg-muted, #f9fafb);
-  border-top: 1px solid var(--color-border-muted, #e5e7eb);
+  line-height: 1.5;
+  margin: 0;
 }
 
 // Thinking loader (Figma-style with rotating dotted ellipse and gradient text)

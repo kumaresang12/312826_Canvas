@@ -50,30 +50,39 @@ spec:
                   matchLabels:
                     app.kubernetes.io/name: canvas-backend
                 topologyKey: kubernetes.io/hostname
-      initContainers:
-        - name: alembic-migration
-          image: reinvention-ai/canvas-backend:latest
-          imagePullPolicy: Always
-          command: ["alembic", "upgrade", "head"]
-          workingDir: /app
-          envFrom:
-            - configMapRef:
-                name: canvas-backend-config
-            - secretRef:
-                name: canvas-backend-secrets
-          resources:
-            requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              cpu: 300m
-              memory: 512Mi
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
+      # initContainers:
+      #   - name: alembic-migration
+      #     image: reinvention-ai/canvas-backend:latest
+      #     imagePullPolicy: Always
+      #     command:
+      #       - sh
+      #       - -c
+      #       - |
+      #         echo "Waiting for DB to be ready..."
+      #         echo "Running pre-migration Python script..."
+      #         python /app/src/app/db/init_db.py
+      #         echo "Running Alembic migrations..."
+      #         alembic upgrade head
+      #         echo "Init container done!"
+      #     workingDir: /app
+      #     envFrom:
+      #       - configMapRef:
+      #           name: canvas-backend-config
+          #   - secretRef:
+          #       name: canvas-backend-secrets
+          # resources:
+          #   requests:
+          #     cpu: 100m
+          #     memory: 256Mi
+          #   limits:
+          #     cpu: 300m
+          #     memory: 512Mi
+          # securityContext:
+          #   allowPrivilegeEscalation: false
+          #   readOnlyRootFilesystem: true
+          #   capabilities:
+          #     drop:
+          #       - ALL
       containers:
         - name: api
           image: reinvention-ai/canvas-backend:latest

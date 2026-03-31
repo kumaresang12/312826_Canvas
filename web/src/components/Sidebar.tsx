@@ -1,7 +1,13 @@
-import { Toast, Typography } from '@reinvention-ai/canvas-core';
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { Toast, Typography } from "@reinvention-ai/canvas-core";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   addtoFavoriteChat,
@@ -13,29 +19,34 @@ import {
   useRenameChatSession,
   useUpdateProject,
   type ChatSessionData,
-} from '../api/session-api';
-import { useAuth } from '../auth/hooks/useAuth';
-import { useProjects } from '../contexts/ProjectsContext';
-import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
-import chatIcon from '../icons/chat.svg';
-import folderCheckIcon from '../icons/folder-check.svg';
-import folderPlusIcon from '../icons/folder-plus.svg';
-import startNewChatIcon from '../icons/StartNewChat.svg';
-import { ROUTE_PATHS } from '../router/routes';
-import ProjectDeleteConfirmationDialog from './ProjectDeleteConfirmationDialog';
-import { useTabContentStore } from '../stores/useTabContentStore';
-import { useConversationTitleByChatStore } from '../stores/conversationTitleByChatStore';
-import { useEntitySyncStore } from '../stores/useEntitySyncStore';
-import { useFavoritesStore } from '../stores/useFavoritesStore';
-import { img } from '../utils/assets';
-import { syncDeletionSuccess } from '../utils/deletionWorkflow';
+} from "../api/session-api";
+import { useAuth } from "../auth/hooks/useAuth";
+import { useProjects } from "../contexts/ProjectsContext";
+import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
+import chatIcon from "../icons/chat.svg";
+import folderCheckIcon from "../icons/folder-check.svg";
+import folderPlusIcon from "../icons/folder-plus.svg";
+import startNewChatIcon from "../icons/StartNewChat.svg";
+import { ROUTE_PATHS } from "../router/routes";
+import ProjectDeleteConfirmationDialog from "./ProjectDeleteConfirmationDialog";
+import { useTabContentStore } from "../stores/useTabContentStore";
+import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
+import { useFavoritesStore } from "../stores/useFavoritesStore";
+import { img } from "../utils/assets";
+import { syncDeletionSuccess } from "../utils/deletionWorkflow";
+import { getRoleByEmail } from "../utils/userRoles";
+import ClampedText from "./ClampedText";
 
-const AVATAR_IMAGE = img('user_avatar.svg');
-const ELLIPSE_BORDER_IMAGE = img('user-ellipse.svg');
+const AVATAR_IMAGE = img("user_avatar.svg");
+const ELLIPSE_BORDER_IMAGE = img("user-ellipse.svg");
 
 interface SidebarProps {
   onToggle?: (collapsed: boolean) => void;
-  onUserMenuToggle?: (event: React.MouseEvent, position: { x: number; y: number }) => void;
+  onUserMenuToggle?: (
+    event: React.MouseEvent,
+    position: { x: number; y: number },
+  ) => void;
   isUserMenuOpen?: boolean;
   disableScroll?: boolean;
 }
@@ -44,18 +55,21 @@ type SidebarToastState = {
   id: string;
   title: string;
   message?: string;
-  variant: 'success' | 'error';
+  variant: "success" | "error";
 } | null;
 
 const getCssVarPx = (name: string, fallback: number) => {
-  if (typeof window === 'undefined') return fallback;
-  const value = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  if (typeof window === "undefined") return fallback;
+  const value = getComputedStyle(document.documentElement)
+    .getPropertyValue(name)
+    .trim();
   if (!value) return fallback;
-  if (value.endsWith('rem')) {
-    const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  if (value.endsWith("rem")) {
+    const rootFontSize =
+      parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
     return parseFloat(value) * rootFontSize;
   }
-  if (value.endsWith('px')) return parseFloat(value);
+  if (value.endsWith("px")) return parseFloat(value);
   const parsed = parseFloat(value);
   return Number.isNaN(parsed) ? fallback : parsed;
 };
@@ -63,30 +77,36 @@ const getCssVarPx = (name: string, fallback: number) => {
 const CHAT_MENU_PAD = 8;
 const CHAT_MENU_GAP = 4;
 
-type ChatRenameSource = 'project' | 'recent';
+type ChatRenameSource = "project" | "recent";
 
 type SidebarContextMenuState =
   | {
-    kind: 'chat';
-    chatId: string;
-    chatTitle: string;
-    source: ChatRenameSource;
-    anchor: DOMRect;
-    left: number;
-    top: number;
-  }
+      kind: "chat";
+      chatId: string;
+      chatTitle: string;
+      source: ChatRenameSource;
+      anchor: DOMRect;
+      left: number;
+      top: number;
+    }
   | {
-    kind: 'project';
-    projectId: string;
-    projectName: string;
-    anchor: DOMRect;
-    left: number;
-    top: number;
-  };
+      kind: "project";
+      projectId: string;
+      projectName: string;
+      anchor: DOMRect;
+      left: number;
+      top: number;
+    };
 
 function MoreHorizontalIcon() {
   return (
-    <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true">
+    <svg
+      viewBox="0 0 16 16"
+      width="14"
+      height="14"
+      fill="currentColor"
+      aria-hidden="true"
+    >
       <circle cx="3" cy="8" r="1.5" />
       <circle cx="8" cy="8" r="1.5" />
       <circle cx="13" cy="8" r="1.5" />
@@ -121,15 +141,16 @@ const Sidebar: React.FC<SidebarProps> = ({
   disableScroll = false,
 }) => {
   const [isCollapsed, setIsCollapsed] = useState(true);
-  const [activeItem, setActiveItem] = useState('NewChat');
+  const [activeItem, setActiveItem] = useState("NewChat");
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
-  const [sidebarContextMenu, setSidebarContextMenu] = useState<SidebarContextMenuState | null>(
-    null
-  );
-  const [expandedProjectIds, setExpandedProjectIds] = useState<Record<string, boolean>>({});
+  const [sidebarContextMenu, setSidebarContextMenu] =
+    useState<SidebarContextMenuState | null>(null);
+  const [expandedProjectIds, setExpandedProjectIds] = useState<
+    Record<string, boolean>
+  >({});
   const [isAddingFavorite, setIsAddingFavorite] = useState(false);
   const [sidebarToast, setSidebarToast] = useState<SidebarToastState>(null);
   const [projectRename, setProjectRename] = useState<{
@@ -158,22 +179,32 @@ const Sidebar: React.FC<SidebarProps> = ({
   const skipChatRenameBlurRef = useRef(false);
   projectRenameRef.current = projectRename;
   chatRenameRef.current = chatRename;
-  const [isCreatingProjectSession, setIsCreatingProjectSession] = useState(false);
+  const [isCreatingProjectSession, setIsCreatingProjectSession] =
+    useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects, refreshProjects, removeProject, updateProjectName } = useProjects();
+  const { projects, refreshProjects, removeProject, updateProjectName } =
+    useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
   const listChatSessions = useListChatSessions();
   const renameChatSession = useRenameChatSession();
-  const sessionListRefreshTrigger = useTabContentStore((state) => state.sessionListRefreshTrigger);
-  const markProjectUpdated = useEntitySyncStore((state) => state.markProjectUpdated);
+  const sessionListRefreshTrigger = useTabContentStore(
+    (state) => state.sessionListRefreshTrigger,
+  );
+  const markProjectUpdated = useEntitySyncStore(
+    (state) => state.markProjectUpdated,
+  );
   const markChatUpdated = useEntitySyncStore((state) => state.markChatUpdated);
-  const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
+  const lastProjectUpdate = useEntitySyncStore(
+    (state) => state.lastProjectUpdate,
+  );
   const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
   const addChatToFavorite = addtoFavoriteChat();
   const getFavorites = useGetFavorites();
   const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
-  const favoritedChatSessionIds = useFavoritesStore((s) => s.favoritedChatSessionIds);
+  const favoritedChatSessionIds = useFavoritesStore(
+    (s) => s.favoritedChatSessionIds,
+  );
   const deleteChatSession = useDeleteChatSession();
   const deleteProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
@@ -183,20 +214,25 @@ const Sidebar: React.FC<SidebarProps> = ({
   const contextMenuRef = useRef<HTMLDivElement>(null);
   const location = useLocation();
 
-  const applyChatTitleToRecentChats = useCallback((chatId: string, title: string) => {
-    setRecentChats((prev) =>
-      prev.map((chat) => (chat.chat_id === chatId ? { ...chat, title } : chat))
-    );
-  }, []);
+  const applyChatTitleToRecentChats = useCallback(
+    (chatId: string, title: string) => {
+      setRecentChats((prev) =>
+        prev.map((chat) =>
+          chat.chat_id === chatId ? { ...chat, title } : chat,
+        ),
+      );
+    },
+    [],
+  );
 
   const showToast = useCallback(
-    (toast: Omit<NonNullable<SidebarToastState>, 'id'>) => {
+    (toast: Omit<NonNullable<SidebarToastState>, "id">) => {
       setSidebarToast({
         ...toast,
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       });
     },
-    []
+    [],
   );
 
   const performProjectDelete = useCallback(
@@ -204,31 +240,33 @@ const Sidebar: React.FC<SidebarProps> = ({
       try {
         await deleteProject(projectId);
         syncDeletionSuccess({
-          entityType: 'project',
+          entityType: "project",
           entityId: projectId,
           onProjectRemoved: removeProject,
         });
-        setRecentChats((prev) => prev.filter((chat) => chat.project_id !== projectId));
+        setRecentChats((prev) =>
+          prev.filter((chat) => chat.project_id !== projectId),
+        );
         refreshProjects();
         showToast({
-          title: 'Project deleted successfully',
-          variant: 'success',
+          title: "Project deleted successfully",
+          variant: "success",
         });
       } catch (err) {
-        console.error('Failed to delete project', err);
+        console.error("Failed to delete project", err);
         const detail =
-          err instanceof Error && err.message.trim() !== ''
+          err instanceof Error && err.message.trim() !== ""
             ? err.message
-            : 'Something went wrong. Please try again.';
+            : "Something went wrong. Please try again.";
         showToast({
-          title: 'Couldn’t delete project',
+          title: "Couldn’t delete project",
           message: detail,
-          variant: 'error',
+          variant: "error",
         });
         throw err;
       }
     },
-    [deleteProject, refreshProjects, removeProject, showToast]
+    [deleteProject, refreshProjects, removeProject, showToast],
   );
 
   const {
@@ -245,7 +283,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       if (isDeletingChat) return;
       setChatDeleteTarget(target);
     },
-    [isDeletingChat]
+    [isDeletingChat],
   );
 
   const closeChatDeleteConfirmation = useCallback(() => {
@@ -260,10 +298,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     try {
       await deleteChatSession(chatDeleteTarget.chatId);
       syncDeletionSuccess({
-        entityType: 'chat_session',
+        entityType: "chat_session",
         entityId: chatDeleteTarget.chatId,
       });
-      setRecentChats((prev) => prev.filter((chat) => chat.chat_id !== chatDeleteTarget.chatId));
+      setRecentChats((prev) =>
+        prev.filter((chat) => chat.chat_id !== chatDeleteTarget.chatId),
+      );
       setChatDeleteTarget(null);
 
       if (pathname === `${ROUTE_PATHS.PLAYGROUND}/${chatDeleteTarget.chatId}`) {
@@ -271,24 +311,31 @@ const Sidebar: React.FC<SidebarProps> = ({
       }
 
       showToast({
-        title: 'Chat deleted successfully',
-        variant: 'success',
+        title: "Chat deleted successfully",
+        variant: "success",
       });
     } catch (err) {
-      console.error('Failed to delete chat', err);
+      console.error("Failed to delete chat", err);
       const detail =
-        err instanceof Error && err.message.trim() !== ''
+        err instanceof Error && err.message.trim() !== ""
           ? err.message
-          : 'Something went wrong. Please try again.';
+          : "Something went wrong. Please try again.";
       showToast({
-        title: 'Couldn’t delete chat',
+        title: "Couldn’t delete chat",
         message: detail,
-        variant: 'error',
+        variant: "error",
       });
     } finally {
       setIsDeletingChat(false);
     }
-  }, [chatDeleteTarget, deleteChatSession, isDeletingChat, navigate, pathname, showToast]);
+  }, [
+    chatDeleteTarget,
+    deleteChatSession,
+    isDeletingChat,
+    navigate,
+    pathname,
+    showToast,
+  ]);
 
   const finalizeProjectRename = useCallback(async () => {
     const current = projectRenameRef.current;
@@ -315,29 +362,35 @@ const Sidebar: React.FC<SidebarProps> = ({
         projectId: current.projectId,
         project_name: trimmed,
         previous_project_name: original || undefined,
-        kind: 'renamed',
+        kind: "renamed",
       });
       setProjectRename(null);
       showToast({
-        title: 'Project renamed successfully',
-        variant: 'success',
+        title: "Project renamed successfully",
+        variant: "success",
       });
     } catch (err) {
-      console.error('[Sidebar] Failed to rename project', err);
+      console.error("[Sidebar] Failed to rename project", err);
       refreshProjects();
       const detail =
-        err instanceof Error && err.message.trim() !== ''
+        err instanceof Error && err.message.trim() !== ""
           ? err.message
-          : 'Something went wrong. Please try again.';
+          : "Something went wrong. Please try again.";
       showToast({
-        title: 'Couldn’t rename project',
+        title: "Couldn’t rename project",
         message: detail,
-        variant: 'error',
+        variant: "error",
       });
     } finally {
       projectRenameSaveLock.current = false;
     }
-  }, [putUpdateProject, updateProjectName, refreshProjects, showToast, markProjectUpdated]);
+  }, [
+    putUpdateProject,
+    updateProjectName,
+    refreshProjects,
+    showToast,
+    markProjectUpdated,
+  ]);
 
   const finalizeChatRename = useCallback(async () => {
     const current = chatRenameRef.current;
@@ -360,33 +413,40 @@ const Sidebar: React.FC<SidebarProps> = ({
     try {
       await renameChatSession(current.chatId, { title: trimmed });
       applyChatTitleToRecentChats(current.chatId, trimmed);
-      useConversationTitleByChatStore.getState().setTitleForChat(current.chatId, trimmed);
+      useConversationTitleByChatStore
+        .getState()
+        .setTitleForChat(current.chatId, trimmed);
       markChatUpdated({
         chatId: current.chatId,
         title: trimmed,
         previous_title: original || undefined,
-        kind: 'renamed',
+        kind: "renamed",
       });
       setChatRename(null);
       showToast({
-        title: 'Chat renamed successfully',
-        variant: 'success',
+        title: "Chat renamed successfully",
+        variant: "success",
       });
     } catch (err) {
-      console.error('[Sidebar] Failed to rename chat', err);
+      console.error("[Sidebar] Failed to rename chat", err);
       const detail =
-        err instanceof Error && err.message.trim() !== ''
+        err instanceof Error && err.message.trim() !== ""
           ? err.message
-          : 'Something went wrong. Please try again.';
+          : "Something went wrong. Please try again.";
       showToast({
-        title: 'Couldn’t rename chat',
+        title: "Couldn’t rename chat",
         message: detail,
-        variant: 'error',
+        variant: "error",
       });
     } finally {
       chatRenameSaveLock.current = false;
     }
-  }, [applyChatTitleToRecentChats, markChatUpdated, renameChatSession, showToast]);
+  }, [
+    applyChatTitleToRecentChats,
+    markChatUpdated,
+    renameChatSession,
+    showToast,
+  ]);
 
   useLayoutEffect(() => {
     if (!projectRename) return;
@@ -406,47 +466,50 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   useEffect(() => {
     if (pathname === ROUTE_PATHS.HOME) {
-      setActiveItem('NewChat');
+      setActiveItem("NewChat");
       return;
     }
     if (pathname === ROUTE_PATHS.PROMPT_LIBRARY) {
-      setActiveItem('');
+      setActiveItem("");
       return;
     }
-    if (pathname === ROUTE_PATHS.MARKETPLACE || pathname.endsWith('/marketplace')) {
-      setActiveItem('Marketplace');
+    if (
+      pathname === ROUTE_PATHS.MARKETPLACE ||
+      pathname.endsWith("/marketplace")
+    ) {
+      setActiveItem("Marketplace");
       return;
     }
-    if (pathname.endsWith('/collections')) {
-      setActiveItem('Collection');
+    if (pathname.endsWith("/collections")) {
+      setActiveItem("Collection");
       return;
     }
-    if (pathname.endsWith('/projects') || /\/projects\/[^/]+/.test(pathname)) {
-      setActiveItem('Projects');
+    if (pathname.endsWith("/projects") || /\/projects\/[^/]+/.test(pathname)) {
+      setActiveItem("Projects");
       return;
     }
-    if (pathname.endsWith('/dashboard')) {
-      setActiveItem('Dashboard');
+    if (pathname.endsWith("/dashboard")) {
+      setActiveItem("Dashboard");
       return;
     }
-    if (pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith('/worklist')) {
-      setActiveItem('Worklist');
+    if (pathname === ROUTE_PATHS.WORKLIST || pathname.endsWith("/worklist")) {
+      setActiveItem("Worklist");
     }
-    if (pathname === ROUTE_PATHS.FAVORITES || pathname.endsWith('/favorites')) {
-      setActiveItem('Favorites');
+    if (pathname === ROUTE_PATHS.FAVORITES || pathname.endsWith("/favorites")) {
+      setActiveItem("Favorites");
     }
   }, [pathname]);
 
   const menuItems = [
-    { id: 'NewChat', label: 'New chat', iconSrc: img('star.svg') },
-    { id: 'Dashboard', label: 'Dashboard', iconSrc: img('home.svg') },
-    { id: 'Worklist', label: 'Worklist', iconSrc: img('clipboard.svg') },
+    { id: "NewChat", label: "New chat", iconSrc: img("star.svg") },
+    { id: "Dashboard", label: "Dashboard", iconSrc: img("home.svg") },
+    { id: "Worklist", label: "Worklist", iconSrc: img("clipboard.svg") },
     // { id: 'Reinvent', label: 'Reinvent', iconSrc: img('lightbulb.svg') },
     // { id: 'Discover', label: 'Discover', iconSrc: img('compass.svg') },
     // { id: 'AI Build', label: 'AI Build', iconSrc: img('code-circle.svg') },
-    { id: 'Marketplace', label: 'Marketplace', iconSrc: img('grid.svg') },
-    { id: 'Projects', label: 'Projects', iconSrc: folderCheckIcon },
-    { id: 'Favorites', label: 'Favorites', iconSrc: img('bookmark.svg') },
+    { id: "Marketplace", label: "Marketplace", iconSrc: img("grid.svg") },
+    { id: "Projects", label: "Projects", iconSrc: folderCheckIcon },
+    { id: "Favorites", label: "Favorites", iconSrc: img("bookmark.svg") },
     //  { id: 'Collection', label: 'Collection', iconSrc: img('menu-collection.svg') },
   ];
 
@@ -473,30 +536,37 @@ const Sidebar: React.FC<SidebarProps> = ({
       return;
     }
 
-    const projectConfigMode = projectId ? 'view' : 'save';
+    const projectConfigMode = projectId ? "view" : "save";
 
     setIsCreatingProjectSession(true);
     try {
-      const created = await createChatSession();
+      const created = await createChatSession(
+        projectId ? { project_id: projectId } : undefined
+      );
       const chatId = created.chat_id;
 
       if (!chatId) {
-        throw new Error('Chat session id missing in create response');
+        throw new Error("Chat session id missing in create response");
       }
 
       navigate(ROUTE_PATHS.PLAYGROUND, {
         replace: true,
         state: {
           sessionId: chatId,
-          chatInitiator: 'journey-page',
+          chatInitiator: "journey-page",
           openProjectConfiguration: true,
           projectConfigMode,
           // Add this only for create-new (no existing projectId):
-          ...(projectId ? { projectId, project_id: projectId } : { initialMessage: 'Hello' }),
+          ...(projectId
+            ? { projectId, project_id: projectId }
+            : { initialMessage: "Hello" }),
         },
       });
     } catch (error) {
-      console.error('[Sidebar] Failed to open project panel from sidebar:', error);
+      console.error(
+        "[Sidebar] Failed to open project panel from sidebar:",
+        error,
+      );
     } finally {
       setIsCreatingProjectSession(false);
     }
@@ -510,103 +580,103 @@ const Sidebar: React.FC<SidebarProps> = ({
 
     setActiveItem(itemId);
 
-    if (itemId === 'NewChat') {
+    if (itemId === "NewChat") {
       if (location.pathname !== ROUTE_PATHS.HOME) {
         navigate(ROUTE_PATHS.HOME);
       }
       return;
     }
 
-    if (itemId === 'Marketplace') {
+    if (itemId === "Marketplace") {
       const isOnPlayground =
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
         window.dispatchEvent(
-          new CustomEvent('open-marketplace', {
+          new CustomEvent("open-marketplace", {
             detail: { tabId: `marketplace-${Date.now()}` },
-          })
+          }),
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/marketplace`);
       }
     }
 
-    if (itemId === 'Collection') {
+    if (itemId === "Collection") {
       const isOnPlayground =
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
         window.dispatchEvent(
-          new CustomEvent('open-collections', {
+          new CustomEvent("open-collections", {
             detail: { tabId: `collections-${Date.now()}` },
-          })
+          }),
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/collections`);
       }
     }
 
-    if (itemId === 'Projects') {
+    if (itemId === "Projects") {
       const isOnPlayground =
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
         window.dispatchEvent(
-          new CustomEvent('open-projects', {
+          new CustomEvent("open-projects", {
             detail: { tabId: `projects-${Date.now()}` },
-          })
+          }),
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/projects`);
       }
     }
 
-    if (itemId === 'Dashboard') {
+    if (itemId === "Dashboard") {
       const isOnPlayground =
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
         window.dispatchEvent(
-          new CustomEvent('open-dashboard', {
+          new CustomEvent("open-dashboard", {
             detail: { tabId: `dashboard-${Date.now()}` },
-          })
+          }),
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/dashboard`);
       }
     }
 
-    if (itemId === 'Worklist') {
+    if (itemId === "Worklist") {
       const isOnPlayground =
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
         window.dispatchEvent(
-          new CustomEvent('open-worklist', {
+          new CustomEvent("open-worklist", {
             detail: { tabId: `worklist-${Date.now()}` },
-          })
+          }),
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/worklist`);
       }
     }
 
-    if (itemId === 'Favorites') {
+    if (itemId === "Favorites") {
       const isOnPlayground =
         location.pathname === ROUTE_PATHS.PLAYGROUND ||
         location.pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
 
       if (isOnPlayground) {
         window.dispatchEvent(
-          new CustomEvent('open-favorites', {
+          new CustomEvent("open-favorites", {
             detail: { tabId: `favorites-${Date.now()}` },
-          })
+          }),
         );
       } else {
         navigate(`${ROUTE_PATHS.HOME}/favorites`);
@@ -632,7 +702,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         setRecentChats(sessions || []);
       } catch (error) {
         if (!isMounted) return;
-        const message = error instanceof Error ? error.message : 'Failed to load recent chats';
+        const message =
+          error instanceof Error
+            ? error.message
+            : "Failed to load recent chats";
         setRecentChatsError(message);
       } finally {
         if (isMounted) {
@@ -658,7 +731,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         const sessions = await listChatSessions();
         setRecentChats(sessions || []);
       } catch (error) {
-        console.error('Failed to refresh recent sessions after execution:', error);
+        console.error(
+          "Failed to refresh recent sessions after execution:",
+          error,
+        );
       }
     };
 
@@ -668,7 +744,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   // Collapse sidebar when base route changes (e.g. /home -> /playground/...); do not close on outside click
   const prevBaseRouteRef = useRef<string | null>(null);
   useEffect(() => {
-    const baseRoute = pathname.split('/').filter(Boolean)[0] ?? '';
+    const baseRoute = pathname.split("/").filter(Boolean)[0] ?? "";
     const prev = prevBaseRouteRef.current;
     prevBaseRouteRef.current = baseRoute;
     if (prev !== null && prev !== baseRoute) {
@@ -682,23 +758,29 @@ const Sidebar: React.FC<SidebarProps> = ({
     const m = pathname.match(/\/projects\/([^/]+)/);
     const id = m?.[1];
     if (!id) return;
-    setExpandedProjectIds((prev) => (prev[id] ? prev : { ...prev, [id]: true }));
+    setExpandedProjectIds((prev) =>
+      prev[id] ? prev : { ...prev, [id]: true },
+    );
   }, [pathname]);
 
   // Sync external project deletions (e.g. from ProjectDetailPage or ProjectsPage) into the sidebar.
   useEffect(() => {
-    if (!lastProjectUpdate || lastProjectUpdate.kind !== 'deleted') return;
+    if (!lastProjectUpdate || lastProjectUpdate.kind !== "deleted") return;
     removeProject(lastProjectUpdate.projectId);
-    setRecentChats((prev) => prev.filter((chat) => chat.project_id !== lastProjectUpdate.projectId));
+    setRecentChats((prev) =>
+      prev.filter((chat) => chat.project_id !== lastProjectUpdate.projectId),
+    );
   }, [lastProjectUpdate, removeProject]);
 
   useEffect(() => {
     if (!lastChatUpdate) return;
-    if (lastChatUpdate.kind === 'deleted') {
-      setRecentChats((prev) => prev.filter((chat) => chat.chat_id !== lastChatUpdate.chatId));
+    if (lastChatUpdate.kind === "deleted") {
+      setRecentChats((prev) =>
+        prev.filter((chat) => chat.chat_id !== lastChatUpdate.chatId),
+      );
       return;
     }
-    if (lastChatUpdate.kind === 'renamed') {
+    if (lastChatUpdate.kind === "renamed") {
       applyChatTitleToRecentChats(lastChatUpdate.chatId, lastChatUpdate.title);
       useConversationTitleByChatStore
         .getState()
@@ -709,7 +791,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const sidebarContextMenuKey =
     sidebarContextMenu == null
       ? null
-      : sidebarContextMenu.kind === 'chat'
+      : sidebarContextMenu.kind === "chat"
         ? `chat:${sidebarContextMenu.chatId}`
         : `project:${sidebarContextMenu.projectId}`;
 
@@ -717,7 +799,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     if (!sidebarContextMenu || !contextMenuRef.current) return;
     setSidebarContextMenu((prev) => {
       if (!prev || !contextMenuRef.current) return prev;
-      const { left, top } = clampChatMenuToViewport(contextMenuRef.current, prev.anchor);
+      const { left, top } = clampChatMenuToViewport(
+        contextMenuRef.current,
+        prev.anchor,
+      );
       if (prev.left === left && prev.top === top) return prev;
       return { ...prev, left, top };
     });
@@ -742,30 +827,33 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const contextTargetAlreadyFavorited =
     sidebarContextMenu != null &&
-    (sidebarContextMenu.kind === 'project'
+    (sidebarContextMenu.kind === "project"
       ? favoritedProjectIds.has(sidebarContextMenu.projectId)
       : favoritedChatSessionIds.has(sidebarContextMenu.chatId));
 
   useEffect(() => {
     if (!sidebarContextMenu) return;
     const handleClickOutside = (e: MouseEvent) => {
-      if (contextMenuRef.current && !contextMenuRef.current.contains(e.target as Node)) {
+      if (
+        contextMenuRef.current &&
+        !contextMenuRef.current.contains(e.target as Node)
+      ) {
         setSidebarContextMenu(null);
       }
     };
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [sidebarContextMenuKey]);
 
   const handleUserProfileClick = (event: React.MouseEvent) => {
     if (onUserMenuToggle) {
       const rect = event.currentTarget.getBoundingClientRect();
       const menuWidth = getCssVarPx(
-        '--size-user-menu-card-width',
-        getCssVarPx('--size-user-menu-width', 192)
+        "--size-user-menu-card-width",
+        getCssVarPx("--size-user-menu-width", 192),
       );
-      const menuGap = getCssVarPx('--size-user-menu-gap', 10);
-      const menuOffsetY = getCssVarPx('--size-user-menu-offset-y', 150);
+      const menuGap = getCssVarPx("--size-user-menu-gap", 10);
+      const menuOffsetY = getCssVarPx("--size-user-menu-offset-y", 150);
       const position = {
         x: isCollapsed ? rect.right + menuGap : rect.right - menuWidth,
         y: rect.top - menuOffsetY,
@@ -775,60 +863,85 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleAddFavorite = async () => {
-    if (!sidebarContextMenu || isAddingFavorite || contextTargetAlreadyFavorited) return;
+    if (
+      !sidebarContextMenu ||
+      isAddingFavorite ||
+      contextTargetAlreadyFavorited
+    )
+      return;
 
     try {
       setIsAddingFavorite(true);
-      if (sidebarContextMenu.kind === 'chat') {
+      if (sidebarContextMenu.kind === "chat") {
         const chatId = sidebarContextMenu.chatId;
         const chat = recentChats.find((item) => item.chat_id === chatId);
         await addChatToFavorite({
-          entity_type: 'chat_session',
+          entity_type: "chat_session",
           chat_session_id: chatId,
           project_id: chat?.project_id ?? null,
           flag: true,
         });
-        const chatTitle = chat?.title?.trim() || 'Untitled';
+        const chatTitle = chat?.title?.trim() || "Untitled";
         showToast({
           title: `Chat Session: ${chatTitle} added to favorites.`,
-          variant: 'success',
+          variant: "success",
         });
       } else {
         await addChatToFavorite({
-          entity_type: 'project',
+          entity_type: "project",
           project_id: sidebarContextMenu.projectId,
           flag: true,
         });
-        const name = sidebarContextMenu.projectName.trim() || 'Untitled';
+        const name = sidebarContextMenu.projectName.trim() || "Untitled";
         showToast({
           title: `Project: ${name} added to favorites.`,
-          variant: 'success',
+          variant: "success",
         });
       }
-      useFavoritesStore.getState().toggle(
-        sidebarContextMenu.kind === 'chat' ? 'chat_session' : 'project',
-        sidebarContextMenu.kind === 'chat'
-          ? sidebarContextMenu.chatId
-          : sidebarContextMenu.projectId,
-        true
-      );
+      useFavoritesStore
+        .getState()
+        .toggle(
+          sidebarContextMenu.kind === "chat" ? "chat_session" : "project",
+          sidebarContextMenu.kind === "chat"
+            ? sidebarContextMenu.chatId
+            : sidebarContextMenu.projectId,
+          true,
+        );
     } catch (error) {
-      console.error('Failed to add favorite', error);
+      console.error("Failed to add favorite", error);
     } finally {
       setIsAddingFavorite(false);
       setSidebarContextMenu(null);
     }
   };
 
+  const handleCreateNewProjectChat = useCallback(() => {
+    if (!sidebarContextMenu || sidebarContextMenu.kind !== 'project' || isCreatingProjectSession) {
+      return;
+    }
+
+    const { projectId } = sidebarContextMenu;
+    setSidebarContextMenu(null);
+    void handleOpenProjectPanel(projectId);
+  }, [handleOpenProjectPanel, isCreatingProjectSession, sidebarContextMenu]);
+
   const toggleProjectExpanded = (projectId: string) => {
-    setExpandedProjectIds((prev) => ({ ...prev, [projectId]: !prev[projectId] }));
+    setExpandedProjectIds((prev) => ({
+      ...prev,
+      [projectId]: !prev[projectId],
+    }));
   };
 
   const openSidebarContextMenuFromButton = (
     e: React.MouseEvent<HTMLButtonElement>,
     next:
-      | { kind: 'chat'; chatId: string; chatTitle: string; source: ChatRenameSource }
-      | { kind: 'project'; projectId: string; projectName: string }
+      | {
+          kind: "chat";
+          chatId: string;
+          chatTitle: string;
+          source: ChatRenameSource;
+        }
+      | { kind: "project"; projectId: string; projectName: string },
   ) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const anchor = {
@@ -837,28 +950,32 @@ const Sidebar: React.FC<SidebarProps> = ({
       top: rect.bottom + CHAT_MENU_GAP,
     };
     const full: SidebarContextMenuState =
-      next.kind === 'chat'
+      next.kind === "chat"
         ? {
-          kind: 'chat',
-          chatId: next.chatId,
-          chatTitle: next.chatTitle,
-          source: next.source,
-          ...anchor,
-        }
+            kind: "chat",
+            chatId: next.chatId,
+            chatTitle: next.chatTitle,
+            source: next.source,
+            ...anchor,
+          }
         : {
-          kind: 'project',
-          projectId: next.projectId,
-          projectName: next.projectName,
-          ...anchor,
-        };
+            kind: "project",
+            projectId: next.projectId,
+            projectName: next.projectName,
+            ...anchor,
+          };
 
     setSidebarContextMenu((prev) => {
-      if (prev?.kind === 'chat' && next.kind === 'chat' && prev.chatId === next.chatId) {
+      if (
+        prev?.kind === "chat" &&
+        next.kind === "chat" &&
+        prev.chatId === next.chatId
+      ) {
         return null;
       }
       if (
-        prev?.kind === 'project' &&
-        next.kind === 'project' &&
+        prev?.kind === "project" &&
+        next.kind === "project" &&
         prev.projectId === next.projectId
       ) {
         return null;
@@ -868,8 +985,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const contentScrollClasses = disableScroll
-    ? 'overflow-hidden'
-    : 'overflow-y-auto overflow-x-visible [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full';
+    ? "overflow-hidden"
+    : "overflow-y-auto overflow-x-visible [scrollbar-width:thin] [scrollbar-color:var(--color-border-default)_transparent] [&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-[var(--color-border-default)] [&::-webkit-scrollbar-thumb]:rounded-full";
 
   return (
     <div
@@ -881,9 +998,10 @@ const Sidebar: React.FC<SidebarProps> = ({
         flex flex-col relative font-sans text-[var(--color-text-secondary)] box-border
         col-[1] row-[2] self-stretch
         transition-all duration-[var(--transition-slow)] ease-in-out
-        ${isCollapsed
-          ? 'w-[var(--size-sidebar-collapsed)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
-          : 'w-[var(--size-sidebar-expanded)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg'
+        ${
+          isCollapsed
+            ? "w-[var(--size-sidebar-collapsed)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg"
+            : "w-[var(--size-sidebar-expanded)] border-t border-r border-b border-[var(--color-border-light)] rounded-r-lg"
         }
       `}
     >
@@ -896,9 +1014,10 @@ const Sidebar: React.FC<SidebarProps> = ({
       <div
         className={`
           relative z-10 flex-1 flex flex-col transition-all duration-[var(--transition-slow)] min-h-0 h-full
-          ${isCollapsed
-            ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
-            : 'pt-[var(--spacing-sm)] px-[var(--spacing-md)]'
+          ${
+            isCollapsed
+              ? `w-[var(--size-sidebar-collapsed)] py-[var(--spacing-md)] mx-0 my-0 rounded-[var(--size-sidebar-pill-radius)] items-center overflow-visible`
+              : "pt-[var(--spacing-sm)] px-[var(--spacing-md)]"
           }
         `}
       >
@@ -906,7 +1025,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         <div
           className={`
             flex-shrink-0 flex flex-col w-full p-[var(--spacing-sm)]
-            ${isCollapsed ? 'overflow-visible' : ''}
+            ${isCollapsed ? "overflow-visible" : ""}
           `}
         >
           {menuItems.map((item) => (
@@ -915,17 +1034,17 @@ const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               role="menuitem"
               tabIndex={0}
-              aria-current={activeItem === item.id ? 'page' : undefined}
+              aria-current={activeItem === item.id ? "page" : undefined}
               data-active={activeItem === item.id}
               className={`
                 sidebar-nav-item flex items-center gap-[var(--spacing-sm)] rounded-[var(--radius-md)] cursor-pointer
                 transition-colors duration-[var(--transition-base)] bg-transparent border-none text-left outline-none focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--color-border-focus)]
-                ${isCollapsed ? 'justify-center p-0 self-center' : 'py-[calc(var(--spacing-sm)+var(--spacing-xs))] px-[var(--spacing-sm)]'}
-                ${activeItem === item.id ? 'bg-transparent' : 'hover:bg-[var(--color-bg-muted)]'}
+                ${isCollapsed ? "justify-center p-0 self-center" : "py-[calc(var(--spacing-sm)+var(--spacing-xs))] px-[var(--spacing-sm)]"}
+                ${activeItem === item.id ? "bg-transparent" : "hover:bg-[var(--color-bg-muted)]"}
               `}
               onClick={() => handleMenuItemClick(item.id)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
+                if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
                   handleMenuItemClick(item.id);
                 }
@@ -935,9 +1054,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                 className={`
                   flex items-center justify-center w-[var(--size-sidebar-icon-bg)] h-[var(--size-sidebar-icon-bg)] flex-shrink-0 p-[var(--size-xxs)]
                   transition-all duration-[var(--transition-base)] text-[var(--size-sidebar-icon-font)]
-                  ${activeItem === item.id
-                    ? 'rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]'
-                    : 'text-[var(--color-icon-default)]'
+                  ${
+                    activeItem === item.id
+                      ? "rounded-full sidebar-gradient-badge text-[var(--color-text-inverse)]"
+                      : "text-[var(--color-icon-default)]"
                   }
                 `}
               >
@@ -947,19 +1067,25 @@ const Sidebar: React.FC<SidebarProps> = ({
                   className="svg-icon"
                   width={28}
                   height={28}
-                  style={activeItem === item.id ? { filter: 'brightness(0) invert(1)' } : undefined}
+                  style={
+                    activeItem === item.id
+                      ? { filter: "brightness(0) invert(1)" }
+                      : undefined
+                  }
                 />
               </div>
               <span
                 className={`
                   text-[var(--font-size-body-sm)] whitespace-nowrap transition-opacity duration-[var(--transition-base)]
-                  ${activeItem === item.id ? 'font-medium text-[var(--color-black)]' : 'font-normal text-[var(--color-text-secondary)]'}
-                  ${isCollapsed ? 'w-0 hidden' : 'opacity-100'}
+                  ${activeItem === item.id ? "font-medium text-[var(--color-black)]" : "font-normal text-[var(--color-text-secondary)]"}
+                  ${isCollapsed ? "w-0 hidden" : "opacity-100"}
                 `}
               >
                 {item.label}
               </span>
-              {isCollapsed && <span className="sidebar-nav-item__tooltip">{item.label}</span>}
+              {isCollapsed && (
+                <span className="sidebar-nav-item__tooltip">{item.label}</span>
+              )}
             </button>
           ))}
         </div>
@@ -968,7 +1094,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         <div
           className={`
             flex-1 flex flex-col w-full min-h-0 px-[var(--spacing-sm)]
-            ${isCollapsed ? 'overflow-visible' : contentScrollClasses}
+            ${isCollapsed ? "overflow-visible" : contentScrollClasses}
           `}
         >
           {!isCollapsed && (
@@ -985,8 +1111,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                     Projects
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${isProjectsOpen ? 'rotate-180' : ''
-                      }`}
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                      isProjectsOpen ? "rotate-180" : ""
+                    }`}
                     viewBox="0 0 20 20"
                     width={18}
                     height={18}
@@ -1021,7 +1148,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                         height={14}
                       />
                       <span className="font-normal text-[14px] text-text-secondary pl-[8px]">
-                        {isCreatingProjectSession ? 'Opening panel...' : 'Create Project'}
+                        {isCreatingProjectSession
+                          ? "Opening panel..."
+                          : "Create Project"}
                       </span>
                     </button>
                     {/* Project list (expandable when chats exist for that project) */}
@@ -1029,15 +1158,20 @@ const Sidebar: React.FC<SidebarProps> = ({
                       {projects.map((project) => {
                         const projectChats = recentChats.filter(
                           (c): c is ChatSessionData & { chat_id: string } =>
-                            Boolean(c.chat_id) && c.project_id === project.project_id
+                            Boolean(c.chat_id) &&
+                            c.project_id === project.project_id,
                         );
-                        const isExpanded = expandedProjectIds[project.project_id] ?? false;
+                        const isExpanded =
+                          expandedProjectIds[project.project_id] ?? false;
                         const projectMenuOpen =
-                          sidebarContextMenu?.kind === 'project' &&
+                          sidebarContextMenu?.kind === "project" &&
                           sidebarContextMenu.projectId === project.project_id;
 
                         return (
-                          <div key={project.project_id} className="flex flex-col">
+                          <div
+                            key={project.project_id}
+                            className="flex flex-col"
+                          >
                             <div className="group/project-item relative flex items-center gap-[var(--spacing-2xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]">
                               <div className="flex items-center gap-[var(--spacing-xs)] flex-1 min-w-0">
                                 <img
@@ -1047,7 +1181,8 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   width={14}
                                   height={14}
                                 />
-                                {projectRename?.projectId === project.project_id ? (
+                                {projectRename?.projectId ===
+                                project.project_id ? (
                                   <input
                                     ref={projectRenameInputRef}
                                     type="text"
@@ -1055,16 +1190,17 @@ const Sidebar: React.FC<SidebarProps> = ({
                                     value={projectRename.draft}
                                     onChange={(e) =>
                                       setProjectRename((prev) =>
-                                        prev && prev.projectId === project.project_id
+                                        prev &&
+                                        prev.projectId === project.project_id
                                           ? { ...prev, draft: e.target.value }
-                                          : prev
+                                          : prev,
                                       )
                                     }
                                     onKeyDown={(e) => {
-                                      if (e.key === 'Enter') {
+                                      if (e.key === "Enter") {
                                         e.preventDefault();
                                         void finalizeProjectRename();
-                                      } else if (e.key === 'Escape') {
+                                      } else if (e.key === "Escape") {
                                         e.preventDefault();
                                         skipProjectRenameBlurRef.current = true;
                                         setProjectRename(null);
@@ -1084,7 +1220,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   <button
                                     type="button"
                                     className="font-normal text-[14px] text-text-secondary pl-[8px] flex-1 min-w-0 text-left bg-transparent border-none cursor-pointer font-normal text-[var(--font-size-tag-label)] text-[var(--color-text-secondary)] group-hover/project-item:text-[var(--color-text-primary)] truncate pl-[var(--spacing-sm)] disabled:cursor-not-allowed disabled:opacity-60"
-                                    onClick={() => handleOpenProject(project.project_id)}
+                                    onClick={() =>
+                                      handleOpenProject(project.project_id)
+                                    }
                                     disabled={isCreatingProjectSession}
                                   >
                                     {project.project_name}
@@ -1096,7 +1234,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   type="button"
                                   className="flex-shrink-0 flex items-center justify-center w-[22px] h-[22px] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)]"
                                   aria-label={
-                                    isExpanded ? 'Collapse project chats' : 'Expand project chats'
+                                    isExpanded
+                                      ? "Collapse project chats"
+                                      : "Expand project chats"
                                   }
                                   aria-expanded={isExpanded}
                                   onClick={(e) => {
@@ -1105,8 +1245,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                                   }}
                                 >
                                   <svg
-                                    className={`svg-icon !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] transition-transform duration-[var(--transition-base)] ${isExpanded ? 'rotate-180' : ''
-                                      }`}
+                                    className={`svg-icon !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] transition-transform duration-[var(--transition-base)] ${
+                                      isExpanded ? "rotate-180" : ""
+                                    }`}
                                     viewBox="0 0 20 20"
                                     width={14}
                                     height={14}
@@ -1125,14 +1266,15 @@ const Sidebar: React.FC<SidebarProps> = ({
                               )}
                               <button
                                 type="button"
-                                className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${projectMenuOpen
-                                  ? 'opacity-100'
-                                  : 'opacity-0 group-hover/project-item:opacity-100'
-                                  }`}
+                                className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${
+                                  projectMenuOpen
+                                    ? "opacity-100"
+                                    : "opacity-0 group-hover/project-item:opacity-100"
+                                }`}
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   openSidebarContextMenuFromButton(e, {
-                                    kind: 'project',
+                                    kind: "project",
                                     projectId: project.project_id,
                                     projectName: project.project_name,
                                   });
@@ -1146,7 +1288,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                               <div className="mt-[var(--spacing-2xs)] ml-[10px] pl-[var(--spacing-md)] border-l border-[var(--color-border-light)] flex flex-col gap-[var(--spacing-2xs)]">
                                 {projectChats.map((chat) => {
                                   const nestedMenuOpen =
-                                    sidebarContextMenu?.kind === 'chat' &&
+                                    sidebarContextMenu?.kind === "chat" &&
                                     sidebarContextMenu.chatId === chat.chat_id;
                                   return (
                                     <div
@@ -1162,24 +1304,32 @@ const Sidebar: React.FC<SidebarProps> = ({
                                       />
                                       <button
                                         type="button"
-                                        className={`flex-1 min-w-0 pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer ${chatRename?.chatId === chat.chat_id && chatRename.source === 'project'
-                                          ? 'flex items-center py-0'
-                                          : 'py-[var(--spacing-6)]'
-                                          }`}
+                                        className={`flex-1 min-w-0 pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer ${
+                                          chatRename?.chatId === chat.chat_id &&
+                                          chatRename.source === "project"
+                                            ? "flex items-center py-0"
+                                            : "py-[var(--spacing-6)]"
+                                        }`}
                                         onClick={() => {
-                                          navigate(`/playground/${chat.chat_id}`, {
-                                            state: {
-                                              sessionId: chat.chat_id,
-                                              conversationTitle: chat.title ?? undefined,
-                                              journey_ids: chat.journey_ids ?? [],
-                                              project_id: chat.project_id ?? undefined,
-                                              projectId: chat.project_id,
+                                          navigate(
+                                            `/playground/${chat.chat_id}`,
+                                            {
+                                              state: {
+                                                sessionId: chat.chat_id,
+                                                conversationTitle:
+                                                  chat.title ?? undefined,
+                                                journey_ids:
+                                                  chat.journey_ids ?? [],
+                                                project_id:
+                                                  chat.project_id ?? undefined,
+                                                projectId: chat.project_id,
+                                              },
                                             },
-                                          });
+                                          );
                                         }}
                                       >
                                         {chatRename?.chatId === chat.chat_id &&
-                                        chatRename.source === 'project' ? (
+                                        chatRename.source === "project" ? (
                                           <input
                                             ref={chatRenameInputRef}
                                             type="text"
@@ -1188,21 +1338,27 @@ const Sidebar: React.FC<SidebarProps> = ({
                                             onChange={(event) => {
                                               const value = event.target.value;
                                               setChatRename((prev) =>
-                                                prev ? { ...prev, draft: value } : prev
+                                                prev
+                                                  ? { ...prev, draft: value }
+                                                  : prev,
                                               );
                                             }}
                                             onKeyDown={(event) => {
-                                              if (event.key === 'Enter') {
+                                              if (event.key === "Enter") {
                                                 event.preventDefault();
                                                 void finalizeChatRename();
-                                              } else if (event.key === 'Escape') {
+                                              } else if (
+                                                event.key === "Escape"
+                                              ) {
                                                 event.preventDefault();
                                                 skipChatRenameBlurRef.current = true;
                                                 setChatRename(null);
                                               }
                                             }}
                                             onBlur={() => {
-                                              if (skipChatRenameBlurRef.current) {
+                                              if (
+                                                skipChatRenameBlurRef.current
+                                              ) {
                                                 skipChatRenameBlurRef.current = false;
                                                 return;
                                               }
@@ -1212,23 +1368,24 @@ const Sidebar: React.FC<SidebarProps> = ({
                                           />
                                         ) : (
                                           <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/nested-chat:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
-                                            {chat.title || 'Untitled'}
+                                            {chat.title || "Untitled"}
                                           </span>
                                         )}
                                       </button>
                                       <button
                                         type="button"
-                                        className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${nestedMenuOpen
-                                          ? 'opacity-100'
-                                          : 'opacity-0 group-hover/nested-chat:opacity-100'
-                                          }`}
+                                        className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${
+                                          nestedMenuOpen
+                                            ? "opacity-100"
+                                            : "opacity-0 group-hover/nested-chat:opacity-100"
+                                        }`}
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           openSidebarContextMenuFromButton(e, {
-                                            kind: 'chat',
+                                            kind: "chat",
                                             chatId: chat.chat_id,
-                                            chatTitle: chat.title ?? '',
-                                            source: 'project',
+                                            chatTitle: chat.title ?? "",
+                                            source: "project",
                                           });
                                         }}
                                         aria-label="More options"
@@ -1261,8 +1418,9 @@ const Sidebar: React.FC<SidebarProps> = ({
                     Recent Chats
                   </span>
                   <svg
-                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${isRecentChatsOpen ? 'rotate-180' : ''
-                      }`}
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                      isRecentChatsOpen ? "rotate-180" : ""
+                    }`}
                     viewBox="0 0 20 20"
                     width={18}
                     height={18}
@@ -1287,7 +1445,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         if (location.pathname !== ROUTE_PATHS.HOME) {
                           navigate(ROUTE_PATHS.HOME);
                         }
-                        setActiveItem('NewChat');
+                        setActiveItem("NewChat");
                       }}
                     >
                       <img
@@ -1311,118 +1469,137 @@ const Sidebar: React.FC<SidebarProps> = ({
                       </Typography>
                     )}
                     {!isLoadingRecentChats && recentChatsError && (
-                      <Typography variant="caption" className="text-[var(--color-danger)]" as="div">
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-danger)]"
+                        as="div"
+                      >
                         {recentChatsError}
                       </Typography>
                     )}
-                    {!isLoadingRecentChats && !recentChatsError && recentChats.length === 0 && (
-                      <Typography
-                        variant="caption"
-                        className="text-[var(--color-text-tertiary)]"
-                        as="div"
-                      >
-                        No recent chats
-                      </Typography>
-                    )}
-                    {!isLoadingRecentChats && !recentChatsError && recentChats.length > 0 && (
-                      <div className="flex flex-col gap-[var(--spacing-2xs)]">
-                        {recentChats
-                          .filter((chat): chat is ChatSessionData & { chat_id: string } =>
-                            Boolean(chat.chat_id)
-                          )
-                          .map((chat) => (
-                            <div
-                              key={chat.chat_id}
-                              className="group/chat-item relative flex items-center gap-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
-                            >
-                              <img
-                                src={chatIcon}
-                                alt=""
-                                className="flex-shrink-0"
-                                width={14}
-                                height={14}
-                              />
-                              <button
-                                type="button"
-                                className={`flex-1 min-w-0 pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer ${chatRename?.chatId === chat.chat_id && chatRename.source === 'recent'
-                                  ? 'flex items-center py-0'
-                                  : 'py-[var(--spacing-6)]'
-                                  }`}
-                                onClick={() => {
-                                  if (!chat.chat_id) return;
-                                  navigate(`/playground/${chat.chat_id}`, {
-                                    state: {
-                                      sessionId: chat.chat_id,
-                                      conversationTitle: chat.title ?? undefined,
-                                      journey_ids: chat.journey_ids ?? [],
-                                      project_id: chat.project_id ?? undefined,
-                                      projectId: chat.project_id,
-                                    },
-                                  });
-                                }}
+                    {!isLoadingRecentChats &&
+                      !recentChatsError &&
+                      recentChats.length === 0 && (
+                        <Typography
+                          variant="caption"
+                          className="text-[var(--color-text-tertiary)]"
+                          as="div"
+                        >
+                          No recent chats
+                        </Typography>
+                      )}
+                    {!isLoadingRecentChats &&
+                      !recentChatsError &&
+                      recentChats.length > 0 && (
+                        <div className="flex flex-col gap-[var(--spacing-2xs)]">
+                          {recentChats
+                            .filter(
+                              (
+                                chat,
+                              ): chat is ChatSessionData & {
+                                chat_id: string;
+                              } => Boolean(chat.chat_id),
+                            )
+                            .map((chat) => (
+                              <div
+                                key={chat.chat_id}
+                                className="group/chat-item relative flex items-center gap-[var(--spacing-xs)] w-full rounded-[var(--radius-md)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)] hover:bg-[var(--color-bg-muted)] transition-colors duration-[var(--transition-base)]"
                               >
-                                {chatRename?.chatId === chat.chat_id &&
-                                chatRename.source === 'recent' ? (
-                                  <input
-                                    ref={chatRenameInputRef}
-                                    type="text"
-                                    className="sidebar-project-rename-input text-left"
-                                    value={chatRename.draft}
-                                    onChange={(event) => {
-                                      const value = event.target.value;
-                                      setChatRename((prev) =>
-                                        prev ? { ...prev, draft: value } : prev
-                                      );
-                                    }}
-                                    onKeyDown={(event) => {
-                                      if (event.key === 'Enter') {
-                                        event.preventDefault();
+                                <img
+                                  src={chatIcon}
+                                  alt=""
+                                  className="flex-shrink-0"
+                                  width={14}
+                                  height={14}
+                                />
+                                <button
+                                  type="button"
+                                  className={`flex-1 min-w-0 pr-[var(--spacing-2xs)] text-left bg-transparent border-none cursor-pointer ${
+                                    chatRename?.chatId === chat.chat_id &&
+                                    chatRename.source === "recent"
+                                      ? "flex items-center py-0"
+                                      : "py-[var(--spacing-6)]"
+                                  }`}
+                                  onClick={() => {
+                                    if (!chat.chat_id) return;
+                                    navigate(`/playground/${chat.chat_id}`, {
+                                      state: {
+                                        sessionId: chat.chat_id,
+                                        conversationTitle:
+                                          chat.title ?? undefined,
+                                        journey_ids: chat.journey_ids ?? [],
+                                        project_id:
+                                          chat.project_id ?? undefined,
+                                        projectId: chat.project_id,
+                                      },
+                                    });
+                                  }}
+                                >
+                                  {chatRename?.chatId === chat.chat_id &&
+                                  chatRename.source === "recent" ? (
+                                    <input
+                                      ref={chatRenameInputRef}
+                                      type="text"
+                                      className="sidebar-project-rename-input text-left"
+                                      value={chatRename.draft}
+                                      onChange={(event) => {
+                                        const value = event.target.value;
+                                        setChatRename((prev) =>
+                                          prev
+                                            ? { ...prev, draft: value }
+                                            : prev,
+                                        );
+                                      }}
+                                      onKeyDown={(event) => {
+                                        if (event.key === "Enter") {
+                                          event.preventDefault();
+                                          void finalizeChatRename();
+                                        } else if (event.key === "Escape") {
+                                          event.preventDefault();
+                                          skipChatRenameBlurRef.current = true;
+                                          setChatRename(null);
+                                        }
+                                      }}
+                                      onBlur={() => {
+                                        if (skipChatRenameBlurRef.current) {
+                                          skipChatRenameBlurRef.current = false;
+                                          return;
+                                        }
                                         void finalizeChatRename();
-                                      } else if (event.key === 'Escape') {
-                                        event.preventDefault();
-                                        skipChatRenameBlurRef.current = true;
-                                        setChatRename(null);
-                                      }
-                                    }}
-                                    onBlur={() => {
-                                      if (skipChatRenameBlurRef.current) {
-                                        skipChatRenameBlurRef.current = false;
-                                        return;
-                                      }
-                                      void finalizeChatRename();
-                                    }}
-                                    aria-label="Chat name"
-                                  />
-                                ) : (
-                                  <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
-                                    {chat.title || 'Untitled'}
-                                  </span>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${sidebarContextMenu?.kind === 'chat' &&
-                                  sidebarContextMenu.chatId === chat.chat_id
-                                  ? 'opacity-100'
-                                  : 'opacity-0 group-hover/chat-item:opacity-100'
+                                      }}
+                                      aria-label="Chat name"
+                                    />
+                                  ) : (
+                                    <span className="font-normal text-[14px] leading-[1.25] text-[var(--color-text-secondary)] group-hover/chat-item:text-[var(--color-text-primary)] block overflow-hidden text-ellipsis whitespace-nowrap">
+                                      {chat.title || "Untitled"}
+                                    </span>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  className={`flex-shrink-0 p-[var(--spacing-6)] rounded-[var(--radius-sm)] bg-transparent border-none cursor-pointer text-[var(--color-icon-default)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-bg-hover-light)] transition-opacity duration-[var(--transition-base)] ${
+                                    sidebarContextMenu?.kind === "chat" &&
+                                    sidebarContextMenu.chatId === chat.chat_id
+                                      ? "opacity-100"
+                                      : "opacity-0 group-hover/chat-item:opacity-100"
                                   }`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  openSidebarContextMenuFromButton(e, {
-                                    kind: 'chat',
-                                    chatId: chat.chat_id,
-                                    chatTitle: chat.title ?? '',
-                                    source: 'recent',
-                                  });
-                                }}
-                                aria-label="More options"
-                              >
-                                <MoreHorizontalIcon />
-                              </button>
-                            </div>
-                          ))}
-                      </div>
-                    )}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    openSidebarContextMenuFromButton(e, {
+                                      kind: "chat",
+                                      chatId: chat.chat_id,
+                                      chatTitle: chat.title ?? "",
+                                      source: "recent",
+                                    });
+                                  }}
+                                  aria-label="More options"
+                                >
+                                  <MoreHorizontalIcon />
+                                </button>
+                              </div>
+                            ))}
+                        </div>
+                      )}
                   </div>
                 )}
               </div>
@@ -1431,14 +1608,17 @@ const Sidebar: React.FC<SidebarProps> = ({
         </div>
 
         <div
-          className={`relative mt-auto pb-[var(--spacing-md)] ${isCollapsed ? 'translate-y-[var(--size-sidebar-avatar-collapsed-offset-y)]' : ''
-            }`}
+          className={`relative mt-auto pb-[var(--spacing-md)] ${
+            isCollapsed
+              ? "translate-y-[var(--size-sidebar-avatar-collapsed-offset-y)]"
+              : ""
+          }`}
         >
           <button
             type="button"
             className={`
               pt-[var(--spacing-sm)] w-full flex bg-transparent border-none text-left cursor-pointer
-              ${isCollapsed ? 'justify-center' : 'justify-start'}
+              ${isCollapsed ? "justify-center" : "justify-start"}
             `}
             onClick={handleUserProfileClick}
             aria-label="User profile"
@@ -1448,26 +1628,26 @@ const Sidebar: React.FC<SidebarProps> = ({
               className={`
                 user_avatar flex items-center gap-[var(--spacing-sm)] p-[var(--spacing-xs)] px-[var(--spacing-sm)] rounded-[var(--radius-md)]
                 transition-all duration-[var(--transition-base)] hover:bg-[var(--color-bg-muted)]
-                ${isCollapsed ? 'justify-center p-0 w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)] rounded-[var(--size-avatar-ring)]' : 'w-full'}
+                ${isCollapsed ? "justify-center p-0 w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)] rounded-[var(--size-avatar-ring)]" : "w-full"}
               `}
             >
               <div
-                className={`relative flex-shrink-0 ${isCollapsed ? 'w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)]' : ''}`}
+                className={`relative flex-shrink-0 ${isCollapsed ? "w-[var(--size-avatar-outer)] h-[var(--size-avatar-outer)]" : ""}`}
               >
                 <div
                   className="relative w-[var(--size-avatar-ring)] h-[var(--size-avatar-ring)] rounded-full border border-transparent box-border flex items-center justify-center"
                   style={{
                     backgroundImage:
-                      'linear-gradient(var(--color-bg-default), var(--color-bg-default)), linear-gradient(rgb(183, 168, 249), rgb(255, 210, 212))',
-                    backgroundOrigin: 'padding-box, border-box',
-                    backgroundClip: 'padding-box, border-box',
+                      "linear-gradient(var(--color-bg-default), var(--color-bg-default)), linear-gradient(rgb(183, 168, 249), rgb(255, 210, 212))",
+                    backgroundOrigin: "padding-box, border-box",
+                    backgroundClip: "padding-box, border-box",
                   }}
                 >
                   <div
                     className="rounded-full flex items-center justify-center overflow-hidden"
                     style={{
-                      width: 'var(--size-avatar-inner)',
-                      height: 'var(--size-avatar-inner)',
+                      width: "var(--size-avatar-inner)",
+                      height: "var(--size-avatar-inner)",
                     }}
                   >
                     <img
@@ -1485,13 +1665,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </div>
                 <div
                   className="absolute w-[var(--size-sidebar-status)] h-[var(--size-sidebar-status)] bg-[var(--color-success)] border-[var(--size-sidebar-status-border)] border-[color:var(--color-bg-canvas)] rounded-full z-10"
-                  style={{ top: '7px', right: isCollapsed ? '8px' : 0 }}
+                  style={{ top: "7px", right: isCollapsed ? "8px" : 0 }}
                 />
               </div>
               <div
                 className={`
                   flex flex-col transition-opacity duration-[var(--transition-base)]
-                  ${isCollapsed ? 'opacity-0 w-0 hidden' : 'opacity-100'}
+                  ${isCollapsed ? "opacity-0 w-0 hidden" : "opacity-100"}
                 `}
               >
                 <Typography
@@ -1499,15 +1679,13 @@ const Sidebar: React.FC<SidebarProps> = ({
                   className="font-medium text-[var(--color-text-primary)] whitespace-nowrap leading-[1rem]"
                   as="div"
                 >
-                  {user?.name || 'Matthew Hogger'}
+                  {user?.name || "Matthew Hogger"}
                 </Typography>
-                <Typography
-                  variant="caption"
-                  className="text-[color:var(--color-text-tertiary)] whitespace-nowrap text-[length:var(--font-size-caption-sm)] leading-[1rem]"
-                  as="div"
-                >
-                  Client Account Lead
-                </Typography>
+                <ClampedText
+                  text={getRoleByEmail(user?.email)}
+                  className="text-[color:var(--color-text-tertiary)] !text-[12px] leading-[1.3]"
+                  lines={2}
+                />
               </div>
             </div>
           </button>
@@ -1519,32 +1697,54 @@ const Sidebar: React.FC<SidebarProps> = ({
           <div
             ref={contextMenuRef}
             className="sidebar-context-menu fixed z-popover"
-            style={{ left: sidebarContextMenu.left, top: sidebarContextMenu.top }}
+            style={{
+              left: sidebarContextMenu.left,
+              top: sidebarContextMenu.top,
+            }}
           >
+            {sidebarContextMenu.kind === 'project' && (
+              <button
+                type="button"
+                className="sidebar-context-menu__item"
+                onClick={handleCreateNewProjectChat}
+                disabled={isCreatingProjectSession}
+              >
+                {isCreatingProjectSession ? 'Creating...' : 'Create New Chat'}
+              </button>
+            )}
             <button
               type="button"
               className="sidebar-context-menu__item"
               onClick={handleAddFavorite}
               disabled={isAddingFavorite || contextTargetAlreadyFavorited}
             >
-              {isAddingFavorite ? 'Adding...' : 'Add to Favorites'}
+              {isAddingFavorite ? "Adding..." : "Add to Favorites"}
             </button>
             {(
-              [{ label: 'Rename' }, { label: 'Share' }, { label: 'Delete' }] as {
+              [
+                { label: "Rename" },
+                { label: "Share", muted: true, disabled: true },
+                { label: "Delete" },
+              ] as {
                 label: string;
                 muted?: boolean;
+                disabled?: boolean;
               }[]
-            ).map(({ label, muted }) => (
+            ).map(({ label, muted, disabled }) => (
               <button
                 key={label}
                 type="button"
                 className={
                   muted
-                    ? 'sidebar-context-menu__item sidebar-context-menu__item--muted'
-                    : 'sidebar-context-menu__item'
+                    ? "sidebar-context-menu__item sidebar-context-menu__item--muted"
+                    : "sidebar-context-menu__item"
                 }
+                disabled={disabled}
                 onClick={() => {
-                  if (label === 'Rename' && sidebarContextMenu.kind === 'chat') {
+                  if (
+                    label === "Rename" &&
+                    sidebarContextMenu.kind === "chat"
+                  ) {
                     const { chatId, chatTitle, source } = sidebarContextMenu;
                     setSidebarContextMenu(null);
                     setChatRename({
@@ -1555,7 +1755,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                     });
                     return;
                   }
-                  if (label === 'Rename' && sidebarContextMenu.kind === 'project') {
+                  if (
+                    label === "Rename" &&
+                    sidebarContextMenu.kind === "project"
+                  ) {
                     const { projectId, projectName } = sidebarContextMenu;
                     setSidebarContextMenu(null);
                     setProjectRename({
@@ -1565,13 +1768,22 @@ const Sidebar: React.FC<SidebarProps> = ({
                     });
                     return;
                   }
-                  if (label === 'Delete' && sidebarContextMenu.kind === 'project') {
+                  if (
+                    label === "Delete" &&
+                    sidebarContextMenu.kind === "project"
+                  ) {
                     const { projectId, projectName } = sidebarContextMenu;
                     setSidebarContextMenu(null);
-                    requestProjectDeleteConfirmation({ projectId, projectName });
+                    requestProjectDeleteConfirmation({
+                      projectId,
+                      projectName,
+                    });
                     return;
                   }
-                  if (label === 'Delete' && sidebarContextMenu.kind === 'chat') {
+                  if (
+                    label === "Delete" &&
+                    sidebarContextMenu.kind === "chat"
+                  ) {
                     const { chatId, chatTitle } = sidebarContextMenu;
                     setSidebarContextMenu(null);
                     requestChatDeleteConfirmation({ chatId, chatTitle });
@@ -1584,7 +1796,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               </button>
             ))}
           </div>,
-          document.body
+          document.body,
         )}
 
       <button
@@ -1599,13 +1811,13 @@ const Sidebar: React.FC<SidebarProps> = ({
           opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto
         `}
         onClick={handleToggle}
-        aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+        aria-label={isCollapsed ? "Expand sidebar" : "Collapse sidebar"}
       >
         <img
-          src={img('side-navbar-arrow.svg')}
+          src={img("side-navbar-arrow.svg")}
           alt=""
           aria-hidden
-          className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? '' : 'scale-x-[-1]'}`}
+          className={`w-full h-full object-contain box-border scale-125 ${isCollapsed ? "" : "scale-x-[-1]"}`}
         />
       </button>
 

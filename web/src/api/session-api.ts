@@ -3,40 +3,40 @@
  * Handles all backend API calls for projects and chat sessions
  */
 
-import { useCallback } from 'react';
+import { useCallback } from "react";
 
-import { getAccessToken, getCurrentUser } from '../auth/authUtils';
-import { useAuth } from '../auth/hooks/useAuth';
-import { getConfig } from '../config/runtime';
-import type { SSEMessage } from '../hooks/useSSE';
-import { useStrategyFlowStore } from '../stores/strategyFlowStore';
+import { getAccessToken, getCurrentUser } from "../auth/authUtils";
+import { useAuth } from "../auth/hooks/useAuth";
+import { getConfig } from "../config/runtime";
+import type { SSEMessage } from "../hooks/useSSE";
+import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import {
   isJourneyDetailsListResponse,
   journeyDetailsApiResponseToStrategyFlowDocument,
-} from '../utils/journeyFlowFromApi';
-import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
-import { normalizeStrategyFlowDocument } from '../utils/journeyFlowTypes';
+} from "../utils/journeyFlowFromApi";
+import type { StrategyFlowDocument } from "../utils/journeyFlowTypes";
+import { normalizeStrategyFlowDocument } from "../utils/journeyFlowTypes";
 
 // Get API base URL from runtime config (supports environment-specific deployment)
 // If unset, requests use relative /v1/* (Vite proxy can forward to backend).
-export const API_BASE_URL = getConfig('VITE_API_BASE_URL');
+export const API_BASE_URL = getConfig("VITE_API_BASE_URL");
 
 /** Normalize FastAPI/JSON error `detail` (string | validation array | object) for display. */
 export function stringifyApiErrorDetail(detail: unknown): string {
-  if (detail == null) return '';
-  if (typeof detail === 'string') return detail;
+  if (detail == null) return "";
+  if (typeof detail === "string") return detail;
   if (Array.isArray(detail)) {
     return detail
       .map((item) => {
-        if (item && typeof item === 'object' && 'msg' in item) {
+        if (item && typeof item === "object" && "msg" in item) {
           return String((item as { msg: unknown }).msg);
         }
-        return typeof item === 'string' ? item : JSON.stringify(item);
+        return typeof item === "string" ? item : JSON.stringify(item);
       })
       .filter(Boolean)
-      .join(' ');
+      .join(" ");
   }
-  if (typeof detail === 'object' && 'msg' in (detail as object)) {
+  if (typeof detail === "object" && "msg" in (detail as object)) {
     return String((detail as { msg: unknown }).msg);
   }
   try {
@@ -66,25 +66,30 @@ export interface CreateProjectResponse {
 export function useCreateProject() {
   const { user } = useAuth();
 
-  return async (body?: Record<string, unknown>): Promise<CreateProjectResponse> => {
+  return async (
+    body?: Record<string, unknown>,
+  ): Promise<CreateProjectResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const formData = new FormData();
     if (body) {
       for (const [key, value] of Object.entries(body)) {
-        if (value !== null && value !== undefined && value !== '') {
-          formData.append(key, typeof value === 'string' ? value : JSON.stringify(value));
+        if (value !== null && value !== undefined && value !== "") {
+          formData.append(
+            key,
+            typeof value === "string" ? value : JSON.stringify(value),
+          );
         }
       }
     }
 
     const requestInit: RequestInit = {
-      method: 'POST',
+      method: "POST",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
       body: formData,
@@ -188,11 +193,11 @@ export interface ListProjectItemWithMetadata extends ListProjectItem {
 
 /** Matches backend `FavoriteResponse` (GET/POST /v1/favorites) and marketplace favorites. */
 export type FavoriteEntityType =
-  | 'project'
-  | 'chat_session'
-  | 'agent'
-  | 'tool'
-  | 'marketplace';
+  | "project"
+  | "chat_session"
+  | "agent"
+  | "tool"
+  | "marketplace";
 
 export interface FavoriteResponse {
   id?: string | null;
@@ -235,7 +240,7 @@ export interface ListProjectsFetchResult {
 }
 
 /** Optional `project_type` query for GET /v1/projects/ (e.g. dashboard Active Opportunities). */
-export const PROJECT_TYPE_OPPORTUNITY = 'Opportunity';
+export const PROJECT_TYPE_OPPORTUNITY = "Opportunity";
 
 /** Plain async fetch for GET /v1/projects/ — usable from Zustand and hooks. */
 export async function fetchListProjects(options?: {
@@ -243,20 +248,20 @@ export async function fetchListProjects(options?: {
 }): Promise<ListProjectsFetchResult> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error('User not authenticated');
+    throw new Error("User not authenticated");
   }
 
   const params = new URLSearchParams();
   if (options?.projectType) {
-    params.set('project_type', options.projectType);
+    params.set("project_type", options.projectType);
   }
   const query = params.toString();
-  const url = `${API_BASE_URL}/v1/projects/${query ? `?${query}` : ''}`;
+  const url = `${API_BASE_URL}/v1/projects/${query ? `?${query}` : ""}`;
 
   const response = await fetch(url, {
-    method: 'GET',
+    method: "GET",
     headers: {
-      Accept: 'application/json',
+      Accept: "application/json",
       Authorization: `Bearer ${token}`,
     },
   });
@@ -274,10 +279,17 @@ export async function fetchListProjects(options?: {
 
   const data: ListProjectsResponse = await response.json();
 
-  const createdByMeIds = new Set((data.created_by_me || []).map((p) => p.project_id));
-  const assignedToMeIds = new Set((data.assigned_to_me || []).map((p) => p.project_id));
+  const createdByMeIds = new Set(
+    (data.created_by_me || []).map((p) => p.project_id),
+  );
+  const assignedToMeIds = new Set(
+    (data.assigned_to_me || []).map((p) => p.project_id),
+  );
 
-  const allProjects = [...(data.created_by_me || []), ...(data.assigned_to_me || [])];
+  const allProjects = [
+    ...(data.created_by_me || []),
+    ...(data.assigned_to_me || []),
+  ];
 
   const projectMap = new Map<string, ListProjectItemWithMetadata>();
 
@@ -305,7 +317,7 @@ export function useListProjects() {
 
   return useCallback(async (): Promise<ListProjectsFetchResult> => {
     if (!user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
     return fetchListProjects();
   }, [user]);
@@ -319,22 +331,24 @@ export function useListProjects() {
  * the server you are calling is an older contract; the canvas backend in this repo enriches rows
  * with project_name, description, client_name, favorite_created_at, etc. (see FavoriteResponse).
  */
-export async function fetchFavorites(entityType?: FavoriteEntityType): Promise<FavoriteResponse[]> {
+export async function fetchFavorites(
+  entityType?: FavoriteEntityType,
+): Promise<FavoriteResponse[]> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
-    throw new Error('User not authenticated');
+    throw new Error("User not authenticated");
   }
 
   const params = new URLSearchParams();
   if (entityType) {
-    params.set('entity_type', entityType);
+    params.set("entity_type", entityType);
   }
 
-  const endpoint = `${API_BASE_URL}/v1/favorites${params.toString() ? `?${params.toString()}` : ''}`;
+  const endpoint = `${API_BASE_URL}/v1/favorites${params.toString() ? `?${params.toString()}` : ""}`;
   const response = await fetch(endpoint, {
-    method: 'GET',
+    method: "GET",
     headers: {
-      Accept: 'application/json',
+      Accept: "application/json",
       Authorization: `Bearer ${token}`,
     },
   });
@@ -360,7 +374,7 @@ export function useListFavorites() {
   return useCallback(
     async (entityType?: FavoriteEntityType): Promise<FavoriteResponse[]> => {
       if (!user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
       return fetchFavorites(entityType);
     },
@@ -379,14 +393,14 @@ export function useSetFavorite() {
     async (body: SetFavoriteRequest): Promise<FavoriteResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
       const response = await fetch(`${API_BASE_URL}/v1/favorites`, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
+          Accept: "application/json",
+          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(body),
@@ -406,9 +420,74 @@ export function useSetFavorite() {
       const data: FavoriteResponse = await response.json();
       return data;
     },
-    [user]
+    [user],
   );
 }
+
+
+/**
+ * Model item as returned by GET /v1/models
+ * The backend may return either strings or objects; callers should handle both.
+ */
+export type ModelItemFromApi = string | { id?: string; label?: string; value?: string };
+
+/**
+ * Fetch available models from the backend.
+ * GET /v1/models
+ */
+export async function fetchModels(): Promise<ModelItemFromApi[]> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error('User not authenticated');
+  }
+
+  const headers: Record<string, string> = {
+    Accept: 'application/json',
+    Authorization: `Bearer ${token}`,
+  };
+
+  // Include tenant header when provided in runtime config (common backend requirement)
+  try {
+    // avoid importing runtime.ts to keep API layer lightweight; use getConfig already available in this module
+    const tenant = getConfig('VITE_TENANT_ID') || getConfig('VITE_IH_TENANT_ID');
+    if (tenant) {
+      headers['X-Tenant-ID'] = tenant;
+    }
+  } catch {
+    // ignore if runtime config key not present
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/models`, {
+    method: 'GET',
+    headers,
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ModelItemFromApi[] = await response.json();
+  return data;
+}
+
+export function useGetModels() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ModelItemFromApi[]> => {
+    if (!user) {
+      throw new Error('User not authenticated');
+    }
+    return fetchModels();
+  }, [user]);
+}
+
 
 export interface WorklistTaskItem {
   task_id: string;
@@ -435,6 +514,10 @@ export interface ListWorklistTasksResponse {
 export interface ListWorklistTasksParams {
   limit?: number;
   offset?: number;
+  /** Comma-separated project IDs to filter by, e.g. ["id1","id2"] → ?project_ids=id1,id2 */
+  project_ids?: string[];
+  /** Comma-separated task types to filter by, e.g. ["Review","Approval"] → ?task_types=Review,Approval */
+  task_types?: string[];
 }
 
 /** GET /v1/worklist/tasks — same contract as `useListWorklistTasks` (dashboard, etc.). */
@@ -452,6 +535,12 @@ export async function fetchListWorklistTasks(
   }
   if (typeof params?.offset === 'number') {
     searchParams.set('offset', String(params.offset));
+  }
+  if (params?.project_ids && params.project_ids.length > 0) {
+    searchParams.set('project_ids', params.project_ids.join(','));
+  }
+  if (params?.task_types && params.task_types.length > 0) {
+    searchParams.set('task_types', params.task_types.join(','));
   }
 
   const query = searchParams.toString();
@@ -493,6 +582,78 @@ export function useListWorklistTasks() {
         throw new Error('User not authenticated');
       }
       return fetchListWorklistTasks(params);
+    },
+    [user]
+  );
+}
+
+
+/* ── Create Worklist Task ── */
+
+export interface CreateWorklistTaskAssignee {
+  user_id: string;
+  role: string;
+  status: string;
+  message: string;
+  completed: string;
+  completed_at: string;
+}
+
+export interface CreateWorklistTaskPhase {
+  phase_id?: string;
+  phase_name?: string;
+  [key: string]: unknown;
+}
+
+export interface CreateWorklistTaskRequest {
+  project_id: string;
+  project_name: string;
+  journey_id: string;
+  phase: CreateWorklistTaskPhase;
+  step_id: string;
+  chat_id: string;
+  step_name: string;
+  task_type: string;
+  due_date: string;
+  assignees: CreateWorklistTaskAssignee[];
+}
+
+/**
+ * Create a new worklist task with assigned members.
+ * POST /v1/worklist/tasks
+ */
+export function useCreateWorklistTask() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (payload: CreateWorklistTaskRequest): Promise<unknown> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
     },
     [user]
   );
@@ -609,7 +770,7 @@ export function useCreateBatchContexts() {
     }): Promise<CreateBatchContextsResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
       if (!params.contexts.length || !params.files.length) {
         throw new Error('At least one context and one file are required');
@@ -655,6 +816,77 @@ export function useCreateBatchContexts() {
 }
 
 /**
+ * Edit a project context (multipart/form-data).
+ * PUT /v1/projects/context/edit/{context_id}
+ * Form fields: project_id, context_title, context_description, document_list (JSON string), files
+ */
+export function useEditProjectContext() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      contextId: string,
+      params: {
+        project_id: string;
+        context_title?: string;
+        context_description?: string;
+        document_list: Array<{ filename: string; document_id?: string }>;
+        files: File[];
+      }
+    ): Promise<Record<string, unknown>> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+
+      const formData = new FormData();
+      formData.append('project_id', params.project_id);
+      if (params.context_title !== undefined) {
+        formData.append('context_title', params.context_title);
+      }
+      if (params.context_description !== undefined) {
+        formData.append('context_description', params.context_description);
+      }
+      formData.append('document_list', JSON.stringify(params.document_list));
+      for (const file of params.files) {
+        formData.append('files', file, file.name);
+      }
+
+      const headers: Record<string, string> = {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      const xApiKey = getConfig('VITE_X_API_KEY');
+      if (xApiKey) {
+        headers['x-api-key'] = xApiKey;
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/projects/context/edit/${encodeURIComponent(
+        contextId
+      )}`, {
+        method: 'PUT',
+        headers,
+        body: formData,
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      return response.json();
+    },
+    [user]
+  );
+}
+
+/**
  * Create a new project.
  * POST /v1/projects (multipart/form-data)
  * Payload: project_name, chat_session_id, client, industry, team_members (JSON),
@@ -665,53 +897,55 @@ export function useCreateProjectCreate() {
   const { user } = useAuth();
 
   return useCallback(
-    async (body: CreateProjectCreateRequest): Promise<CreateProjectCreateResponse> => {
+    async (
+      body: CreateProjectCreateRequest,
+    ): Promise<CreateProjectCreateResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
       const formData = new FormData();
-      formData.append('project_name', body.project_name);
-      formData.append('project_type', body.project_type ?? '');
+      formData.append("project_name", body.project_name);
+      formData.append("project_type", body.project_type ?? "");
       if (body.chat_session_id) {
-        formData.append('chat_session_id', body.chat_session_id);
+        formData.append("chat_session_id", body.chat_session_id);
       }
       if (body.client) {
-        formData.append('client', body.client);
+        formData.append("client", body.client);
       }
       if (body.industry) {
-        formData.append('industry', body.industry);
+        formData.append("industry", body.industry);
       }
       // Always send JSON array so POST /v1/projects persists team_members (including empty [])
-      formData.append('team_members', JSON.stringify(body.team_members ?? []));
+      formData.append("team_members", JSON.stringify(body.team_members ?? []));
       if (body.models) {
-        formData.append('models', body.models);
+        formData.append("models", body.models);
       }
       if (body.agent_selection_policy) {
-        formData.append('agent_selection_policy', body.agent_selection_policy);
+        formData.append("agent_selection_policy", body.agent_selection_policy);
       }
       if (body.description) {
-        formData.append('project_description', body.description);
+        formData.append("project_description", body.description);
       }
       if (body.project_start_date) {
-        formData.append('project_start_date', body.project_start_date);
+        formData.append("project_start_date", body.project_start_date);
       }
       if (body.project_end_date) {
-        formData.append('project_end_date', body.project_end_date);
+        formData.append("project_end_date", body.project_end_date);
       }
 
       // Append actual file uploads if provided
       if (body.files && body.files.length > 0) {
         for (const file of body.files) {
-          formData.append('files', file, file.name);
+          formData.append("files", file, file.name);
         }
       }
 
       const requestInit: RequestInit = {
-        method: 'POST',
+        method: "POST",
         headers: {
-          Accept: 'application/json',
+          Accept: "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: formData,
@@ -723,8 +957,9 @@ export function useCreateProjectCreate() {
         let errorMessage = `HTTP error ${response.status}`;
         try {
           const errorData = (await response.json()) as Record<string, unknown>;
-          const raw = errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : '';
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
           errorMessage = fromApi || errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
@@ -735,7 +970,7 @@ export function useCreateProjectCreate() {
       const data: CreateProjectCreateResponse = await response.json();
       return data;
     },
-    [user]
+    [user],
   );
 }
 
@@ -769,13 +1004,13 @@ export function useGetProjectTypes() {
   return useCallback(async (): Promise<ProjectTypeOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const response = await fetch(`${API_BASE_URL}/v1/projects/type`, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
     });
@@ -806,13 +1041,13 @@ export function useGetProjectClients() {
   return useCallback(async (): Promise<ProjectClientOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const response = await fetch(`${API_BASE_URL}/v1/projects/clients`, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
     });
@@ -852,13 +1087,13 @@ export function useGetProjectIndustries() {
   return useCallback(async (): Promise<ProjectIndustryOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const response = await fetch(`${API_BASE_URL}/v1/projects/industries`, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
     });
@@ -899,13 +1134,13 @@ export function useGetProjectModels() {
   return useCallback(async (): Promise<ProjectModelOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const response = await fetch(`${API_BASE_URL}/v1/projects/models`, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
     });
@@ -943,16 +1178,19 @@ export function useGetAgentSelectionPolicies() {
   return useCallback(async (): Promise<ProjectAgentSelectionPolicyOption[]> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/agent_selection_policies`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
+    const response = await fetch(
+      `${API_BASE_URL}/v1/projects/agent_selection_policies`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -972,6 +1210,15 @@ export function useGetAgentSelectionPolicies() {
 
 export interface CreateChatSessionResponse {
   chat_id: string;
+  project_id?: string | null;
+}
+
+export interface CreateChatSessionRequest {
+  project_id?: string;
+}
+
+export interface CreateChatSessionRequest {
+  project_id?: string;
 }
 
 /** Step execution status from GET /v1/chat-sessions (per-session). */
@@ -1005,25 +1252,28 @@ export interface ChatSessionResponse {
  * Create a chat session (project + chat session in one call).
  * Use this for "Ask Anything" so the projects API is not called directly.
  * POST /v1/chat-sessions
+ *
+ * When `payload.project_id` is provided the backend links the new session to
+ * that project so subsequent queries carry the project context.
  */
 export function useCreateChatSession() {
   const { user } = useAuth();
 
-  return async (): Promise<CreateChatSessionResponse> => {
+  return async (payload?: CreateChatSessionRequest): Promise<CreateChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const url = `${API_BASE_URL}/v1/chat-sessions`;
     const response = await fetch(url, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+        "Content-Type": "application/json",
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
-      body: JSON.stringify({}),
+      body: JSON.stringify(payload ?? {}),
     });
 
     if (!response.ok) {
@@ -1034,7 +1284,7 @@ export function useCreateChatSession() {
       } catch {
         errorMessage = response.statusText || errorMessage;
       }
-      console.error('[API] POST /v1/chat-sessions -> failed', {
+      console.error("[API] POST /v1/chat-sessions -> failed", {
         status: response.status,
         message: errorMessage,
       });
@@ -1056,14 +1306,14 @@ export function useGetChatSessionById() {
   return async (chatSessionId: string): Promise<ChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const url = `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatSessionId)}`;
     const response = await fetch(url, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
     });
@@ -1076,7 +1326,7 @@ export function useGetChatSessionById() {
       } catch {
         errorMessage = response.statusText || errorMessage;
       }
-      console.error('[API] GET /v1/chat-sessions/:id -> failed', {
+      console.error("[API] GET /v1/chat-sessions/:id -> failed", {
         status: response.status,
         chatId: chatSessionId,
         message: errorMessage,
@@ -1101,31 +1351,35 @@ export function useRenameChatSession() {
   const { user } = useAuth();
 
   return useCallback(
-    async (chatId: string, body: RenameChatSessionRequest): Promise<ChatSessionResponse> => {
+    async (
+      chatId: string,
+      body: RenameChatSessionRequest,
+    ): Promise<ChatSessionResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
       const response = await fetch(
         `${API_BASE_URL}/v1/chat-sessions/rename/${encodeURIComponent(chatId)}`,
         {
-          method: 'PUT',
+          method: "PUT",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+            "Content-Type": "application/json",
+            Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(body),
-        }
+        },
       );
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
         try {
           const errorData = (await response.json()) as Record<string, unknown>;
-          const raw = errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : '';
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
           errorMessage = fromApi || errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
@@ -1136,7 +1390,7 @@ export function useRenameChatSession() {
       const data: ChatSessionResponse = await response.json();
       return data;
     },
-    [user]
+    [user],
   );
 }
 
@@ -1151,23 +1405,27 @@ export function useDeleteChatSession() {
     async (chatId: string): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}`, {
-        method: 'DELETE',
-        headers: {
-          Accept: 'application/json',
-          Authorization: `Bearer ${token}`,
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}`,
+        {
+          method: "DELETE",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         },
-      });
+      );
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
         try {
           const errorData = (await response.json()) as Record<string, unknown>;
-          const raw = errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : '';
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
           errorMessage = fromApi || errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
@@ -1175,7 +1433,7 @@ export function useDeleteChatSession() {
         throw new Error(errorMessage);
       }
     },
-    [user]
+    [user],
   );
 }
 
@@ -1186,7 +1444,7 @@ export interface ChatSessionHistoryMessage {
   project_id: string | null;
   tenant_id: string;
   user_id: string;
-  role: 'user' | 'assistant' | 'system';
+  role: "user" | "assistant" | "system";
   content: string;
   type?: string;
   /** For type "document": source type (e.g. "url") or the download URL (legacy) */
@@ -1209,13 +1467,13 @@ export interface ChatSessionHistoryMessage {
    * Some history payloads embed MCP UI JSON alongside `content` (same shape as streaming mcp-ui).
    * May appear as `mcp-ui` (API) or `mcp_ui` depending on serializer.
    */
-  'mcp-ui'?: string;
+  "mcp-ui"?: string;
   mcp_ui?: string;
   /**
    * Reasoning / thinking thread stored for system_generated messages.
    * Each entry maps to a reasoning_content_subject + reasoning_content pair from the stream.
    */
-  chain_of_thought?: Array<{ subject: string; content: string }>;
+  chain_of_thought?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
 }
 
 export interface ChatSessionHistoryResponse {
@@ -1233,18 +1491,18 @@ export function useGetChatSessionHistory() {
     async (chatId: string): Promise<ChatSessionHistoryResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
       const response = await fetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
         {
-          method: 'GET',
+          method: "GET",
           headers: {
-            Accept: 'application/json',
+            Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        }
+        },
       );
 
       if (!response.ok) {
@@ -1261,7 +1519,7 @@ export function useGetChatSessionHistory() {
       const data: ChatSessionHistoryResponse = await response.json();
       return data;
     },
-    [user]
+    [user],
   );
 }
 
@@ -1287,27 +1545,29 @@ export function useGetPresignedArtifactUrl() {
   const { user } = useAuth();
 
   return useCallback(
-    async (params: PresignedArtifactUrlParams): Promise<PresignedArtifactUrlResponse> => {
+    async (
+      params: PresignedArtifactUrlParams,
+    ): Promise<PresignedArtifactUrlResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
       const searchParams = new URLSearchParams();
-      searchParams.set('chat_id', params.chat_id);
-      searchParams.set('bucket_name', params.bucket_name);
-      searchParams.set('document_path', params.document_path);
-      if (params.project_id != null && params.project_id !== '') {
-        searchParams.set('project_id', params.project_id);
+      searchParams.set("chat_id", params.chat_id);
+      searchParams.set("bucket_name", params.bucket_name);
+      searchParams.set("document_path", params.document_path);
+      if (params.project_id != null && params.project_id !== "") {
+        searchParams.set("project_id", params.project_id);
       }
       const response = await fetch(
         `${API_BASE_URL}/v1/artifact/presigned-url?${searchParams.toString()}`,
         {
-          method: 'GET',
+          method: "GET",
           headers: {
-            Accept: 'application/json',
+            Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        }
+        },
       );
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -1322,7 +1582,7 @@ export function useGetPresignedArtifactUrl() {
       const data: PresignedArtifactUrlResponse = await response.json();
       return data;
     },
-    [user]
+    [user],
   );
 }
 
@@ -1341,22 +1601,25 @@ export function usePostCustomChatMessage() {
   const { user } = useAuth();
 
   return useCallback(
-    async (chatId: string, message: string): Promise<CustomChatMessageResponse> => {
+    async (
+      chatId: string,
+      message: string,
+    ): Promise<CustomChatMessageResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
       const response = await fetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/custom`,
         {
-          method: 'POST',
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
-            Accept: 'application/json',
+            "Content-Type": "application/json",
+            Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({ message }),
-        }
+        },
       );
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
@@ -1371,7 +1634,7 @@ export function usePostCustomChatMessage() {
       const data: CustomChatMessageResponse = await response.json();
       return data;
     },
-    [user]
+    [user],
   );
 }
 
@@ -1423,13 +1686,13 @@ export function useGetProject() {
     async (projectId: string): Promise<GetProjectResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
       const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
-        method: 'GET',
+        method: "GET",
         headers: {
-          Accept: 'application/json',
+          Accept: "application/json",
           Authorization: `Bearer ${token}`,
         },
       });
@@ -1445,10 +1708,16 @@ export function useGetProject() {
                 errorData.detail ??
                 errorData.message ??
                 errorData.error ??
-                (typeof errorData.details === 'string' ? errorData.details : null);
+                (typeof errorData.details === "string"
+                  ? errorData.details
+                  : null);
               errorMessage = detail ? String(detail) : errorMessage;
               // For 500, append raw body in dev so you can see server error details
-              if (response.status === 500 && import.meta.env.DEV && text.length < 500) {
+              if (
+                response.status === 500 &&
+                import.meta.env.DEV &&
+                text.length < 500
+              ) {
                 errorMessage += ` — Server response: ${text}`;
               } else if (response.status === 500 && import.meta.env.DEV) {
                 errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
@@ -1467,7 +1736,7 @@ export function useGetProject() {
       const data: GetProjectResponse = await response.json();
       return data;
     },
-    [user]
+    [user],
   );
 }
 
@@ -1477,7 +1746,12 @@ export interface UpdateProjectRequest {
   project_type?: string | null;
   client?: string | null;
   industry?: string[] | null;
-  team_members?: { id: string; first_name: string; last_name: string; role: string }[];
+  team_members?: {
+    id: string;
+    first_name: string;
+    last_name: string;
+    role: string;
+  }[];
   context?: ProjectContextPayloadItem[];
   models?: string[] | null;
   agent_selection_policy?: string | null;
@@ -1492,45 +1766,68 @@ export interface UpdateProjectRequest {
 
 /**
  * Update an existing project.
- * PUT /v1/projects/{project_id}
+ *  PUT /v1/projects/edit/{project_id}  (multipart/form-data — backend uses Form fields)
  */
 export function useUpdateProject() {
   const { user } = useAuth();
 
   return useCallback(
-    async (projectId: string, body: UpdateProjectRequest): Promise<GetProjectResponse> => {
+    async (projectId: string, body: UpdateProjectRequest): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
-      const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
+      const formData = new FormData();
+      formData.append('project_name', body.project_name ?? '');
+      formData.append('project_type', body.project_type ?? '');
+      if (body.description != null) {
+        formData.append('project_description', body.description);
+      }
+      if (body.client != null) {
+        formData.append('client', body.client);
+      }
+      if (body.industry != null) {
+        formData.append('industry', JSON.stringify(body.industry));
+      }
+      if (body.project_start_date != null) {
+        formData.append('project_start_date', body.project_start_date);
+      }
+      if (body.project_end_date != null) {
+        formData.append('project_end_date', body.project_end_date);
+      }
+      formData.append('team_members', JSON.stringify(body.team_members ?? []));
+      if (body.models != null) {
+        formData.append('models', JSON.stringify(body.models));
+      }
+      if (body.agent_selection_policy != null) {
+        formData.append('agent_selection_policy', body.agent_selection_policy);
+      }
+
+      const response = await fetch(`${API_BASE_URL}/v1/projects/edit/${projectId}`, {
         method: 'PUT',
         headers: {
-          'Content-Type': 'application/json',
           Accept: 'application/json',
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(body),
+        body: formData,
       });
 
       if (!response.ok) {
         let errorMessage = `HTTP error ${response.status}`;
         try {
           const errorData = (await response.json()) as Record<string, unknown>;
-          const raw = errorData.detail ?? errorData.message ?? errorData.error ?? null;
-          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : '';
+          const raw =
+            errorData.detail ?? errorData.message ?? errorData.error ?? null;
+          const fromApi = raw != null ? stringifyApiErrorDetail(raw) : "";
           errorMessage = fromApi || errorMessage;
         } catch {
           errorMessage = response.statusText || errorMessage;
         }
         throw new Error(errorMessage);
       }
-
-      const data: GetProjectResponse = await response.json();
-      return data;
     },
-    [user]
+    [user],
   );
 }
 
@@ -1544,13 +1841,13 @@ export function useDeleteProject() {
     async (projectId: string): Promise<void> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
       const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}`, {
-        method: 'DELETE',
+        method: "DELETE",
         headers: {
-          Accept: 'application/json',
+          Accept: "application/json",
           Authorization: `Bearer ${token}`,
         },
       });
@@ -1566,7 +1863,7 @@ export function useDeleteProject() {
         throw new Error(errorMessage);
       }
     },
-    [user]
+    [user],
   );
 }
 
@@ -1604,9 +1901,13 @@ export class ApiError extends Error {
   status?: number;
   response?: { detail?: string; message?: string };
 
-  constructor(message: string, status?: number, response?: { detail?: string; message?: string }) {
+  constructor(
+    message: string,
+    status?: number,
+    response?: { detail?: string; message?: string },
+  ) {
     super(message);
-    this.name = 'ApiError';
+    this.name = "ApiError";
     this.status = status;
     this.response = response;
   }
@@ -1626,20 +1927,24 @@ export function useGetChatSession() {
   return async (projectId: string): Promise<GetChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}/chat-session`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
+    const response = await fetch(
+      `${API_BASE_URL}/v1/projects/${projectId}/chat-session`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
-      let errorData: { detail?: string; message?: string } | undefined = undefined;
+      let errorData: { detail?: string; message?: string } | undefined =
+        undefined;
       try {
         errorData = await response.json();
         errorMessage = errorData?.detail || errorData?.message || errorMessage;
@@ -1667,7 +1972,7 @@ export function addtoFavoriteChat() {
   const { user } = useAuth();
 
   return async (params: {
-    entity_type: 'chat_session' | 'project' | 'agent' | string;
+    entity_type: "chat_session" | "project" | "agent" | string;
     chat_session_id?: string;
     project_id?: string | null;
     flag?: boolean;
@@ -1676,14 +1981,14 @@ export function addtoFavoriteChat() {
   }): Promise<unknown> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const response = await fetch(`${API_BASE_URL}/v1/favorites`, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+        "Content-Type": "application/json",
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(params),
@@ -1721,21 +2026,26 @@ export interface UpdateProjectChatSessionResponse {
 export function useUpdateProjectChatSession() {
   const { user } = useAuth();
 
-  return async (projectId: string): Promise<UpdateProjectChatSessionResponse> => {
+  return async (
+    projectId: string,
+  ): Promise<UpdateProjectChatSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/projects/${projectId}/chat-session`, {
-      method: 'PUT',
-      headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
+    const response = await fetch(
+      `${API_BASE_URL}/v1/projects/${projectId}/chat-session`,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({}),
       },
-      body: JSON.stringify({}),
-    });
+    );
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -1767,13 +2077,13 @@ export function useListChatSessions() {
   return useCallback(async (): Promise<ChatSessionListResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const response = await fetch(`${API_BASE_URL}/v1/chat-sessions`, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
     });
@@ -1831,18 +2141,18 @@ export function useGetChatHistory() {
     async (chatId: string): Promise<ConversationHistoryResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
       const response = await fetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
         {
-          method: 'GET',
+          method: "GET",
           headers: {
-            Accept: 'application/json',
+            Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        }
+        },
       );
 
       if (!response.ok) {
@@ -1862,7 +2172,7 @@ export function useGetChatHistory() {
       const data: ConversationHistoryResponse = await response.json();
       return data;
     },
-    [user]
+    [user],
   );
 }
 
@@ -1882,7 +2192,9 @@ export interface JourneyDraftApiResponse {
   [key: string]: unknown;
 }
 
-function applyDefaultStepStatusesForDraft(doc: StrategyFlowDocument): StrategyFlowDocument {
+function applyDefaultStepStatusesForDraft(
+  doc: StrategyFlowDocument,
+): StrategyFlowDocument {
   const steps = Array.isArray(doc.steps) ? doc.steps : [];
   if (steps.length === 0) return doc;
 
@@ -1892,8 +2204,9 @@ function applyDefaultStepStatusesForDraft(doc: StrategyFlowDocument): StrategyFl
   };
 
   const orderedSteps: StepWithIndex[] = steps.map((step, idx) => {
-    const order = typeof step.order === 'number' ? step.order : Number.NaN;
-    const stepIndex = typeof step.stepIndex === 'number' ? step.stepIndex : Number.NaN;
+    const order = typeof step.order === "number" ? step.order : Number.NaN;
+    const stepIndex =
+      typeof step.stepIndex === "number" ? step.stepIndex : Number.NaN;
     const orderKey = Number.isFinite(order)
       ? order
       : Number.isFinite(stepIndex)
@@ -1903,16 +2216,15 @@ function applyDefaultStepStatusesForDraft(doc: StrategyFlowDocument): StrategyFl
   });
 
   orderedSteps.sort((a, b) => a.orderKey - b.orderKey || a.idx - b.idx);
-  const reviewStepIdx = orderedSteps.length >= 3 ? orderedSteps[2]?.idx : orderedSteps[0]?.idx;
 
-  const updatedSteps = steps.map((step, idx) => {
-    const currentStatus = typeof step.status === 'string' ? step.status.trim() : '';
-    const resolvedStatus =
-      currentStatus.length > 0 ? currentStatus : idx === reviewStepIdx ? 'review' : 'ready';
-    const isReviewStatus = resolvedStatus.toLowerCase() === 'review';
+  const updatedSteps = steps.map((step) => {
+    const currentStatus =
+      typeof step.status === "string" ? step.status.trim() : "";
+    const resolvedStatus = currentStatus.length > 0 ? currentStatus : "ready";
+    const isReviewStatus = resolvedStatus.toLowerCase() === "review";
 
     const needsStatusUpdate = currentStatus !== resolvedStatus;
-    const hasAgent = typeof step.agent === 'object' && step.agent !== null;
+    const hasAgent = typeof step.agent === "object" && step.agent !== null;
 
     if (!needsStatusUpdate && !(isReviewStatus && hasAgent)) {
       return step;
@@ -1946,15 +2258,15 @@ export function useGetJourneyDraft() {
   return async (journeyId: string): Promise<StrategyFlowDocument> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
 
     const response = await fetch(endpoint, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
     });
@@ -1987,7 +2299,10 @@ export function useGetJourneyDraft() {
  */
 export function useGetJourneyDetails() {
   const getJourneyDraft = useGetJourneyDraft();
-  return async (journeyId: string, _projectId?: string): Promise<StrategyFlowDocument> => {
+  return async (
+    journeyId: string,
+    _projectId?: string,
+  ): Promise<StrategyFlowDocument> => {
     return getJourneyDraft(journeyId);
   };
 }
@@ -2011,7 +2326,7 @@ export interface UpdateJourneyDraftStreamHandlers {
 
 async function consumeDraftPutStream(
   response: Response,
-  handlers: UpdateJourneyDraftStreamHandlers
+  handlers: UpdateJourneyDraftStreamHandlers,
 ): Promise<void> {
   const reader = response.body?.getReader();
   if (!reader) {
@@ -2020,7 +2335,7 @@ async function consumeDraftPutStream(
   }
 
   const decoder = new TextDecoder();
-  let buffer = '';
+  let buffer = "";
   let didFail = false;
 
   handlers.startUploadStream();
@@ -2031,19 +2346,23 @@ async function consumeDraftPutStream(
       if (done) break;
 
       buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop() ?? '';
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
 
       for (const line of lines) {
-        if (!line.trim() || !line.startsWith('data: ')) continue;
-        if (line.trim() === 'data: [DONE]') break;
+        if (!line.trim() || !line.startsWith("data: ")) continue;
+        if (line.trim() === "data: [DONE]") break;
 
         try {
           const jsonStr = line.slice(6);
           const data = JSON.parse(jsonStr) as SSEMessage;
 
-          if (data.type === 'stream_end' || (data as { type: string }).type === 'strem_end') break;
-          if (data.type === 'error') {
+          if (
+            data.type === "stream_end" ||
+            (data as { type: string }).type === "strem_end"
+          )
+            break;
+          if (data.type === "error") {
             didFail = true;
             handlers.failUploadStream();
             return;
@@ -2078,11 +2397,11 @@ export function useUpdateJourneyDraft() {
     journeyId: string,
     flowJson: Record<string, unknown>,
     flowMetadata?: Record<string, unknown>,
-    streamHandlers?: UpdateJourneyDraftStreamHandlers
+    streamHandlers?: UpdateJourneyDraftStreamHandlers,
   ): Promise<void> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const body: UpdateJourneyDraftRequest = {
@@ -2093,14 +2412,14 @@ export function useUpdateJourneyDraft() {
     const response = await fetch(
       `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`,
       {
-        method: 'PUT',
+        method: "PUT",
         headers: {
-          'Content-Type': 'application/json',
-          Accept: 'text/event-stream',
+          "Content-Type": "application/json",
+          Accept: "text/event-stream",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(body),
-      }
+      },
     );
 
     if (!response.ok) {
@@ -2115,9 +2434,10 @@ export function useUpdateJourneyDraft() {
       throw new Error(errorMessage);
     }
 
-    const contentType = response.headers.get('content-type') ?? '';
+    const contentType = response.headers.get("content-type") ?? "";
     const isStream =
-      contentType.includes('text/event-stream') || contentType.includes('application/stream');
+      contentType.includes("text/event-stream") ||
+      contentType.includes("application/stream");
 
     if (isStream && streamHandlers) {
       await consumeDraftPutStream(response, streamHandlers);
@@ -2137,7 +2457,10 @@ export function useUpdateJourneyDraft() {
       const doc = await getJourneyDraft(journeyId);
       setDocument(doc);
     } catch (err) {
-      console.warn('[useUpdateJourneyDraft] Failed to refetch draft after PUT:', err);
+      console.warn(
+        "[useUpdateJourneyDraft] Failed to refetch draft after PUT:",
+        err,
+      );
     }
   };
 }
@@ -2184,16 +2507,19 @@ export function useGetVisualizationByStepId() {
   return async (stepId: string): Promise<VisualizationApiResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
+    const response = await fetch(
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -2206,17 +2532,19 @@ export function useGetVisualizationByStepId() {
       throw new Error(errorMessage);
     }
 
-    const data = (await response.json()) as VisualizationApiResponse | VisualizationListApiResponse;
+    const data = (await response.json()) as
+      | VisualizationApiResponse
+      | VisualizationListApiResponse;
 
     // Backend returns a wrapper with list of visualizations (one per type).
     // Extract and return only the HTML visualization.
-    if ('visualizations' in data && Array.isArray(data.visualizations)) {
+    if ("visualizations" in data && Array.isArray(data.visualizations)) {
       const htmlVisualization = data.visualizations.find(
-        (item) => item?.visualization_type === 'html'
+        (item) => item?.visualization_type === "html",
       );
 
       if (!htmlVisualization) {
-        throw new Error('No html visualization found in response');
+        throw new Error("No html visualization found in response");
       }
 
       return htmlVisualization;
@@ -2247,16 +2575,19 @@ export function useGetMarkdownVisualizationByStepId() {
   return async (stepId: string): Promise<VisualizationApiResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
+    const response = await fetch(
+      `${API_BASE_URL}/v1/visualization/${encodeURIComponent(stepId)}`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -2269,17 +2600,19 @@ export function useGetMarkdownVisualizationByStepId() {
       throw new Error(errorMessage);
     }
 
-    const data = (await response.json()) as VisualizationApiResponse | VisualizationListApiResponse;
+    const data = (await response.json()) as
+      | VisualizationApiResponse
+      | VisualizationListApiResponse;
 
     // Backend returns a wrapper with list of visualizations (one per type).
     // Extract and return only the Markdown visualization.
-    if ('visualizations' in data && Array.isArray(data.visualizations)) {
+    if ("visualizations" in data && Array.isArray(data.visualizations)) {
       const markdownVisualization = data.visualizations.find(
-        (item) => item?.visualization_type === 'markdown'
+        (item) => item?.visualization_type === "markdown",
       );
 
       if (!markdownVisualization) {
-        throw new Error('No markdown visualization found in response');
+        throw new Error("No markdown visualization found in response");
       }
 
       return markdownVisualization;
@@ -2312,7 +2645,7 @@ export function useCreateSession() {
   return async (context: string): Promise<CreateSessionResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const requestBody: CreateSessionRequest = {
@@ -2320,10 +2653,10 @@ export function useCreateSession() {
     };
 
     const response = await fetch(`${API_BASE_URL}/v1/chat/session`, {
-      method: 'POST',
+      method: "POST",
       headers: {
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
+        "Content-Type": "application/json",
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
       body: JSON.stringify(requestBody),
@@ -2340,10 +2673,16 @@ export function useCreateSession() {
               errorData.detail ??
               errorData.message ??
               errorData.error ??
-              (typeof errorData.details === 'string' ? errorData.details : null);
+              (typeof errorData.details === "string"
+                ? errorData.details
+                : null);
             errorMessage = detail ? String(detail) : errorMessage;
             // For 500, append raw body in dev so you can see server error details
-            if (response.status === 500 && import.meta.env.DEV && text.length < 500) {
+            if (
+              response.status === 500 &&
+              import.meta.env.DEV &&
+              text.length < 500
+            ) {
               errorMessage += ` — Server response: ${text}`;
             } else if (response.status === 500 && import.meta.env.DEV) {
               errorMessage += ` — Server response (first 500 chars): ${text.slice(0, 500)}`;
@@ -2379,7 +2718,7 @@ export function useGetAgentPreview() {
 
   return async (stepId?: string): Promise<AgentPreviewResponse> => {
     if (!stepId) {
-      throw new Error('stepId is required to fetch visualization');
+      throw new Error("stepId is required to fetch visualization");
     }
     return getVisualizationByStepId(stepId);
   };
@@ -2390,12 +2729,13 @@ export function useGetAgentPreview() {
  * Returns the full response with data.visualization_output or data.markdown for the Preview component.
  */
 export function useGetAgentPreviewInMarkdown() {
-  const getMarkdownVisualizationByStepId = useGetMarkdownVisualizationByStepId();
+  const getMarkdownVisualizationByStepId =
+    useGetMarkdownVisualizationByStepId();
 
   return async (stepId?: string): Promise<AgentPreviewResponse> => {
     // console.log('useGetAgentPreviewInMarkdown called with stepId:', stepId);
     if (!stepId) {
-      throw new Error('stepId is required to fetch visualization');
+      throw new Error("stepId is required to fetch visualization");
     }
     return getMarkdownVisualizationByStepId(stepId);
   };
@@ -2421,6 +2761,11 @@ export interface MarketplaceAgentResponse {
   description: string;
   department: string;
   category: string;
+  catalogPolicies: {
+    metaData?: {
+      summary?: string;
+    }
+  };
   categoryValue: string;
   about: string;
   capabilities: string[];
@@ -2453,16 +2798,19 @@ export function useGetMarketplaceAgents() {
   return useCallback(async (): Promise<GetMarketplaceAgentsResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
-    const response = await fetch(`${API_BASE_URL}/v1/marketplace/get-marketplace-agents`, {
-      method: 'GET',
-      headers: {
-        Accept: 'application/json',
-        Authorization: `Bearer ${token}`,
+    const response = await fetch(
+      `${API_BASE_URL}/v1/marketplace/get-marketplace-agents`,
+      {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
       },
-    });
+    );
 
     if (!response.ok) {
       let errorMessage = `HTTP error ${response.status}`;
@@ -2514,13 +2862,13 @@ export type GetFavoritesResponse = FavoriteApiItem[];
 
 export type UnfavoritePayload =
   | {
-      entity_type: 'project';
+      entity_type: "project";
       project_id: string;
       flag: false;
       chat_session_id?: never;
     }
   | {
-      entity_type: 'chat_session';
+      entity_type: "chat_session";
       chat_session_id: string;
       flag: false;
       project_id?: never;
@@ -2534,13 +2882,13 @@ export function useGetFavorites() {
   return useCallback(async (): Promise<GetFavoritesResponse> => {
     const token = getAccessToken();
     if (!token || !user) {
-      throw new Error('User not authenticated');
+      throw new Error("User not authenticated");
     }
 
     const response = await fetch(`${API_BASE_URL}/v1/favorites`, {
-      method: 'GET',
+      method: "GET",
       headers: {
-        Accept: 'application/json',
+        Accept: "application/json",
         Authorization: `Bearer ${token}`,
       },
     });
@@ -2556,7 +2904,8 @@ export function useGetFavorites() {
       throw new Error(errorMessage);
     }
 
-    const data: GetFavoritesResponse | GetFavoritesEnvelopeResponse = await response.json();
+    const data: GetFavoritesResponse | GetFavoritesEnvelopeResponse =
+      await response.json();
 
     // Handle both array response and envelope { result: [...] } response
     if (Array.isArray(data)) {
@@ -2582,14 +2931,14 @@ export function useUnfavorite() {
     async (payload: UnfavoritePayload): Promise<UnfavoriteResponse> => {
       const token = getAccessToken();
       if (!token || !user) {
-        throw new Error('User not authenticated');
+        throw new Error("User not authenticated");
       }
 
       const response = await fetch(`${API_BASE_URL}/v1/favorites`, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
+          "Content-Type": "application/json",
+          Accept: "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(payload),
@@ -2613,6 +2962,89 @@ export function useUnfavorite() {
 
       return (await response.json()) as UnfavoriteResponse;
     },
-    [user]
+    [user],
+  );
+}
+
+// ============================================================================
+// AUDIT LOG API
+// ============================================================================
+
+export interface AuditLogEventData {
+  message?: string;
+  fields_audited?: Record<string, unknown>;
+  [key: string]: unknown;
+}
+
+/** Single audit event from GET /v1/audit/events/{project_id} */
+export interface AuditLogEvent {
+  id: string;
+  event_type: string;
+  event_version: string;
+  tenant_id: string;
+  user_id: string | null;
+  username: string | null;
+  resource_type: string;
+  resource_id: string;
+  project_id: string | null;
+  journey_id: string | null;
+  step_id: string | null;
+  event_data: AuditLogEventData;
+  occurred_at: string;
+  recorded_at: string;
+  classification: string;
+  trace_id: string | null;
+  request_id: string | null;
+}
+
+export interface AuditLogListResponse {
+  total: number;
+  limit: number;
+  offset: number;
+  events: AuditLogEvent[];
+}
+
+/** Response structure from GET /v1/audit/events/{project_id}. */
+export type AuditLogResponse = AuditLogListResponse | AuditLogEvent[];
+
+/**
+ * Fetch audit log events for a project.
+ * GET /v1/audit/events/{project_id}
+ */
+export function useGetAuditLog() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string): Promise<AuditLogResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
+
+      const response = await fetch(url, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: AuditLogResponse = await response.json();
+      return data;
+    },
+    [user],
   );
 }

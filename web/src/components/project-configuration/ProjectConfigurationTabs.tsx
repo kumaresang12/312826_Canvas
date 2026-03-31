@@ -909,7 +909,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 type="button"
                 onClick={() => !tab.disabled && setActiveTab(tab.id)}
                 disabled={tab.disabled}
-                className={`w-48 h-14 flex-shrink-0 relative flex items-center justify-between pl-4 pr-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 focus:outline-none ${
+                className={`w-48 h-12 flex-shrink-0 relative flex items-center justify-between pl-4 pr-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 focus:outline-none ${
                   tab.disabled
                     ? 'opacity-40 cursor-not-allowed text-[color:var(--color-text-secondary)]'
                     : isActive
@@ -1014,7 +1014,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 agentSelectionPolicyOptions={agentSelectionPolicyOptions}
               />
             )}
-            {activeTab === 'activity-log' && <ProjectActivityLog isEmpty={!isEditMode} />}
+            {activeTab === 'activity-log' && (
+              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} />
+            )}
           </div>
           <div
             className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"

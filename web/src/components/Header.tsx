@@ -2,7 +2,6 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 
 import { useTheme } from '../contexts/ThemeProvider';
-import ReinventionWordmark from '../icons/REINVENTION.AI.png';
 import { ROUTE_PATHS } from '../router/routes';
 import { useNotificationStore } from '../stores/notificationStore';
 import { img } from '../utils/assets';
@@ -46,7 +45,7 @@ const Header: React.FC<HeaderProps> = ({
         {showLogo ? (
           <Link to={ROUTE_PATHS.HOME} className="flex items-center">
             <img
-              src={ReinventionWordmark}
+              src={img('re-ai-full-logo.svg')}
               alt="REINVENTION.AI"
               className="h-[var(--size-header-logo)] w-auto"
             />
@@ -57,7 +56,7 @@ const Header: React.FC<HeaderProps> = ({
 
         {showRightActions && (
           <div className="flex items-center gap-[var(--spacing-md)]">
-            <button type="button" aria-label="Search" className={actionButtonClassName}>
+            {/* <button type="button" aria-label="Search" className={actionButtonClassName}>
               <svg
                 viewBox="0 0 24 24"
                 fill="none"
@@ -80,7 +79,7 @@ const Header: React.FC<HeaderProps> = ({
                   strokeLinecap="round"
                 />
               </svg>
-            </button>
+            </button> */}
             <button
               type="button"
               aria-label="Toggle dark mode"

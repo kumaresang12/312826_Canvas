@@ -78,6 +78,11 @@
     color: var(--color-text-primary);
   }
 
+  &:disabled {
+    cursor: no-drop;
+    opacity: 0.5;
+  }
+
   .app-canvas__action-icon-img {
     width: 18px;
     height: 18px;

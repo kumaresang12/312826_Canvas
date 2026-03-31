@@ -18,6 +18,51 @@ router = APIRouter()
 security = HTTPBearer(auto_error=False)
 
 
+def _load_username_map(
+    *,
+    connection,
+    tenant_id: str,
+    user_ids: list[str],
+) -> dict[str, str]:
+    if not user_ids:
+        return {}
+
+    sql = """
+        SELECT
+            u.user_id,
+            COALESCE(
+                NULLIF(u.display_name, ''),
+                NULLIF(u.name, ''),
+                NULLIF(u.preferred_username, ''),
+                NULLIF(CONCAT_WS(' ', u.given_name, u.family_name), ''),
+                NULLIF(u.email, ''),
+                u.user_id
+            ) AS username
+        FROM "user" u
+        WHERE u.tenant_id = %s
+          AND u.user_id = ANY(%s)
+    """
+
+    with connection.cursor(row_factory=dict_row) as cursor:
+        cursor.execute(sql, (tenant_id, user_ids))
+        rows = cursor.fetchall()
+
+    return {
+        str(row.get("user_id")): str(row.get("username"))
+        for row in rows
+        if row.get("user_id") is not None and row.get("username") is not None
+    }
+
+
+def _extract_actor_name_from_event_data(row: dict) -> str | None:
+    event_data = row.get("event_data")
+    if isinstance(event_data, dict):
+        actor_name = event_data.get("actor_name")
+        if isinstance(actor_name, str) and actor_name.strip():
+            return actor_name.strip()
+    return None
+
+
 @router.get(
     "/events",
     response_model=AuditEventListResponse,
@@ -41,7 +86,7 @@ def list_audit_events(
 
     Access is intentionally limited to privileged roles.
     """
-    tenant_id, _ = require_any_role(credentials, {"admin", "manager"})
+    tenant_id, _ = require_any_role(credentials, {"admin", "manager", "riai-sec"})
 
     where_parts: list[str] = ["tenant_id = %s"]
     params: list[object] = [tenant_id]
@@ -112,6 +157,31 @@ def list_audit_events(
             cursor.execute(events_sql, tuple(page_params))
             rows = cursor.fetchall()
 
+        unique_user_ids = sorted(
+            {
+                str(row.get("user_id"))
+                for row in rows
+                if row.get("user_id") is not None and str(row.get("user_id")).strip()
+            }
+        )
+        username_map = _load_username_map(
+            connection=connection,
+            tenant_id=tenant_id,
+            user_ids=unique_user_ids,
+        )
+
+        for row in rows:
+            actor_name = _extract_actor_name_from_event_data(row)
+            if actor_name:
+                row["username"] = actor_name
+                continue
+
+            uid = row.get("user_id")
+            uid_text = str(uid) if uid is not None else None
+            row["username"] = username_map.get(uid_text) if uid_text else None
+            if row["username"] is None and uid_text:
+                row["username"] = uid_text
+
         events = [AuditEventResponse.model_validate(row) for row in rows]
         return AuditEventListResponse(total=total, limit=limit, offset=offset, events=events)
     except HTTPException:
@@ -128,3 +198,44 @@ def list_audit_events(
                 connection.close()
             except Exception:
                 logger.exception("Failed to close audit query DB connection")
+
+
+@router.get(
+    "/events/{project_id}",
+    response_model=AuditEventListResponse,
+    status_code=status.HTTP_200_OK,
+)
+def list_audit_events_by_project_path(
+    project_id: UUID,
+    event_type: str | None = Query(default=None),
+    resource_type: str | None = Query(default=None),
+    resource_id: str | None = Query(default=None),
+    user_id: str | None = Query(default=None),
+    journey_id: UUID | None = Query(default=None),
+    step_id: UUID | None = Query(default=None),
+    start_date: datetime | None = Query(default=None),
+    end_date: datetime | None = Query(default=None),
+    limit: int = Query(default=50, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Backward-compatible path-style endpoint used by older clients.
+
+    Supports GET /v1/audit/events/{project_id} and delegates to the canonical
+    query-style endpoint implementation.
+    """
+
+    return list_audit_events(
+        event_type=event_type,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        user_id=user_id,
+        project_id=project_id,
+        journey_id=journey_id,
+        step_id=step_id,
+        start_date=start_date,
+        end_date=end_date,
+        limit=limit,
+        offset=offset,
+        credentials=credentials,
+    )

@@ -74,7 +74,11 @@ export interface ChatMessage {
   /** True when user message created from Home initial flow (text+files); skip duplicate add in ChatPanel */
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
-  reasoningThread?: Array<{ subject: string; content: string }>;
+  reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
+}
+
+export interface SendMessageOptions {
+  shareProjectContext?: boolean;
 }
 
 export type SessionStatus = 'idle' | 'loading' | 'ready' | 'error';
@@ -88,7 +92,7 @@ export interface UseSessionReturn {
   initializeSession: (journeyId?: string, projectId?: string) => Promise<void>;
   resumeSession: (sessionId: string) => Promise<void>;
   retry: () => Promise<void>;
-  sendMessage: (content: string) => Promise<void>;
+  sendMessage: (content: string, options?: SendMessageOptions) => Promise<void>;
   isStreaming: boolean;
   activeStreams: number;
   handleMetadataSubmit: (messageId: string) => void;

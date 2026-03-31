@@ -11,6 +11,7 @@ class AuditEventResponse(BaseModel):
     event_version: str
     tenant_id: str
     user_id: str | None = None
+    username: str | None = None
     resource_type: str
     resource_id: str
     project_id: UUID | None = None

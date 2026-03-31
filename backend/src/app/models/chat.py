@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 class ChatSessionRequest(BaseModel):
-    project_id: UUID
+    project_id: UUID | None = None
 
 
 class ChatSessionResponse(BaseModel):
@@ -48,6 +48,8 @@ class ChatStreamRequest(BaseModel):
     """Request model for chat streaming."""
 
     message: str
+    share_project_context: bool = False
+    model: str | None = None
 
 
 class ChatStreamEvent(BaseModel):

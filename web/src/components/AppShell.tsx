@@ -335,6 +335,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       chatInitiator?: 'home' | 'new-tab' | 'journey-page';
     } | null
   )?.chatInitiator;
+  const initialModel = (
+    location.state as {
+      model?: string;
+    } | null
+  )?.model;
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -448,6 +453,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const appendPPTArtifactMessage = activeWorkerActions?.appendPPTArtifactMessage;
   const addUserMessageOnly = activeWorkerActions?.addUserMessageOnly;
   const addAssistantMessageOnly = activeWorkerActions?.addAssistantMessageOnly;
+  const { loadStrategyFlowFromChat, setDocumentFreeze } = useStrategyFlowChannel();
 
   // Wire draft PUT stream handlers so add/delete step can show stream in chat panel
   useEffect(() => {
@@ -469,6 +475,9 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     ensureTabContent(currentChatIDState);
     isRestoringCanvasRef.current = true;
     const restored = getCanvasDocument(currentChatIDState);
+    // Always unfreeze on chat switch so a previously frozen journey does not block
+    // rehydration of the newly active chat's canvas.
+    setDocumentFreeze(false);
     setStrategyFlowDocument(restored);
     setActiveRuntimeChatId(currentChatIDState);
     setActiveRuntimeCanvasDocument(restored);
@@ -477,6 +486,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
     ensureTabContent,
     getCanvasDocument,
     setStrategyFlowDocument,
+    setDocumentFreeze,
     setActiveRuntimeChatId,
     setActiveRuntimeCanvasDocument,
   ]);
@@ -644,7 +654,6 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
 
   const getJourneyDetails = useGetJourneyDetails();
   const postCustomChatMessage = usePostCustomChatMessage();
-  const { loadStrategyFlowFromChat } = useStrategyFlowChannel();
 
   // Dev-only: real implementation for window.triggerJourneyEvent (stub is set in main.tsx so it's never "not defined")
   useEffect(() => {
@@ -708,7 +717,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       }
       const message = detail?.message;
       if (typeof message === 'string' && message.trim() && sendMessage) {
-        sendMessage(message.trim()).catch((err) => {
+        sendMessage(message.trim(), undefined, { shareProjectContext: true }).catch((err) => {
           console.warn('[AppShell] project-saved-send-to-chat failed:', err);
         });
       }
@@ -955,6 +964,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onAppendPPTArtifact: appendPPTArtifactMessage,
                       onAddUserMessageOnly: addUserMessageOnly,
                       onAddAssistantMessageOnly: addAssistantMessageOnly,
+                      initialModel,
                     }}
                   />
                 </div>

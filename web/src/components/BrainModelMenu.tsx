@@ -2,10 +2,16 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 
 const MODEL_OPTIONS = [
-  { id: 'auto', label: 'Auto', value: 'Auto' },
-  { id: 'opus-4-6', label: 'Opus 4.6', value: 'Opus 4.6' },
-  { id: 'sonnet-4-6', label: 'Sonnet 4.6', value: 'Sonnet 4.6' },
-  { id: 'haiku-4-5', label: 'Haiku 4.5', value: 'Haiku 4.5' },
+  { id: 'auto', label: 'Auto', value: 'Auto', comingSoon: true },
+  { id: 'sonnet-4-6', label: 'Claude Sonnet 4.6', value: 'Sonnet 4.6', comingSoon: true },
+  { id: 'qwen.qwen3-next-80b-a3b', label: 'Qwen3-Next-80B-A3B-Instruct', value: 'qwen.qwen3-next-80b-a3b', comingSoon: true },
+  { id: 'gpt-4o', label: 'GPT-4o', value: 'gpt-4o', comingSoon: true },
+  { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', value: 'gemini-2.5-pro', comingSoon: true },
+  { id: 'gemini-1.5-ultra', label: 'Gemini 1.5 Ultra', value: 'gemini-1.5-ultra', comingSoon: true },
+  { id: 'claude-haiku-4.5', label: 'Claude Haiku 4.5', value: 'claude-haiku-4.5', comingSoon: true },
+  { id: 'sonnet-4-5', label: 'Claude Sonnet 4.5', value: 'sonnet-4-5', comingSoon: false },
+  { id: 'claude-sonnet-3.7', label: 'Claude Sonnet 3.7', value: 'claude-sonnet-3.7', comingSoon: true },
+  { id: 'gpt-4o-mini', label: 'GPT-4o Mini', value: 'gpt-4o-mini', comingSoon: true },
 ];
 
 const DROPDOWN_MAX_HEIGHT = 320;
@@ -155,7 +161,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
               onReinventionBrainChange?.(nextReinvention);
               onIntelligentDigitalBrainChange?.(!nextReinvention);
               if (nextReinvention) {
-                onChange('Auto');
+                onChange('sonnet-4-5');
               } else {
                 onChange('');
               }
@@ -170,7 +176,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__list">
         {MODEL_OPTIONS.map((option) => {
           const isSelected = !intelligentDigitalBrain && value === option.value;
-          const isOptionDisabled = intelligentDigitalBrain || option.value !== 'Auto';
+          const isOptionDisabled = intelligentDigitalBrain || option.comingSoon;
           return (
             <button
               key={option.id}
@@ -220,7 +226,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__toggles">
         <div className="brain-model-menu__toggle-row">
           <span className="brain-model-menu__toggle-label brain-model-menu__toggle-label--muted">
-            Intelligent Digital Brain
+            Custom Orchestration Engine
           </span>
           <button
             type="button"
@@ -234,7 +240,7 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
               if (nextIntelligent) {
                 onChange('');
               } else {
-                onChange('Auto');
+                onChange('sonnet-4-5');
               }
             }}
           >
