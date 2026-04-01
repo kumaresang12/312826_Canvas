@@ -10,19 +10,23 @@ export interface McpButtonProps {
   buttons: McpButtonConfig[];
   formData: Record<string, unknown>;
   onInvokeTool?: () => void;
+  /** Called when a button with action=refresh ("No, Thanks") is clicked; receives the button value */
+  onRefresh?: (value: string) => void;
 }
 
-export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formData, onInvokeTool }) => {
+export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formData, onInvokeTool, onRefresh }) => {
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
-  const handleClick = (index: number, action?: string) => {
+  const handleClick = (index: number, btn: McpButtonConfig) => {
     setSelectedIndex(index);
-    if (action === 'invokeTool') {
+    if (btn.action === 'invokeTool') {
       onInvokeTool?.();
       return;
     }
-    if (action === 'refresh') {
-      // No Thanks: no page refresh, just visual selection
+    if (btn.action === 'refresh') {
+      // No Thanks: keep the 'refresh' action comparison, but send to stream + custom API
+      const value = (btn['Value'] ?? btn['value'] ?? btn.label ?? 'No, Thanks') as string;
+      onRefresh?.(value);
       return;
     }
     // unknown action – no-op
@@ -35,7 +39,7 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formDa
           key={i}
           type="button"
           className={`mcp-button-group__option${selectedIndex === i ? ' mcp-button-group__option--active' : ''}`}
-          onClick={() => handleClick(i, btn.action)}
+          onClick={() => handleClick(i, btn)}
         >
           {btn.label ?? 'Submit'}
         </button>
