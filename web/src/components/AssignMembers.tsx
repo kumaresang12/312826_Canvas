@@ -182,7 +182,6 @@ const AssignMembers: FC<AssignMembersProps> = ({
       .catch((err) => {
         console.error('[AssignMembers] failed to load users', err);
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listUsers]);
 
   /* Load assignees from cache on mount; always re-fetch when step_id or step_name changes */
@@ -251,7 +250,6 @@ const AssignMembers: FC<AssignMembersProps> = ({
       .catch((err) => {
         console.error('[AssignMembers] failed to load assignees', err);
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phaseId, stepId, stepName, listWorklistAssignees]);
 
   /*
@@ -561,7 +559,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
       input.style.height = `1px`;
       input.style.opacity = "0";
       input.style.pointerEvents = "auto";
-    } catch (err) {
+    } catch (_err) {
       // ignore positioning errors
     }
 
@@ -571,27 +569,26 @@ const AssignMembers: FC<AssignMembersProps> = ({
     // first-click-to-top-left behaviour. Force a layout reflow and
     // invoke the picker on the next tick to ensure correct placement.
     const openPicker = () => {
-      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-      // @ts-ignore
+      // @ts-expect-error showPicker is not in all TS DOM types yet
       if (typeof input.showPicker === "function") {
         try {
-          // @ts-ignore
+          // @ts-expect-error showPicker is not in all TS DOM types yet
           input.showPicker();
           return;
-        } catch (err) {
+        } catch (_err) {
           // fall through to focus+click fallback
         }
       }
 
       try {
         input.focus();
-      } catch (err) {
+      } catch (_err) {
         // ignore
       }
       // programmatic click as final fallback
       try {
         input.click();
-      } catch (err) {
+      } catch (_err) {
         // ignore
       }
     };

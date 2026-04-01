@@ -2005,19 +2005,19 @@ function ChatSessionsList({
       // AssignMembers can use them instead of calling /users when available.
       try {
         const mapped = (teamMembers ?? []).map((t) => ({
-          user_id: String((t as any).id ?? (t as any).user_id ?? (t as any).member_id ?? ''),
-          name: [ (t as any).first_name, (t as any).last_name ].filter(Boolean).join(' ') || (t as any).name || '',
-          email: String((t as any).email ?? ''),
+          user_id: t.id ?? '',
+          name: [t.first_name, t.last_name].filter(Boolean).join(' ') || t.name || '',
+          email: t.email ?? '',
         }));
         // set into persisted session store
-        useCanvasSessionStore.getState().setCachedUsers(mapped as any);
+        useCanvasSessionStore.getState().setCachedUsers(mapped);
         // Identify and store the current logged-in user's backend user_id so
         // AssignMembers can filter them out from the search and assigned list.
-        const selfEntry = team.find(
-          (m) => (m.id ?? m.user_id) === currentUser?.id
+        const selfEntry = teamMembers.find(
+          (m) => m.id === currentUser?.id
         );
         const selfId = selfEntry
-          ? String(selfEntry.user_id ?? selfEntry.id ?? '')
+          ? String(selfEntry.id ?? '')
           : null;
         if (selfId) {
           useCanvasSessionStore.getState().setSelfUserId(selfId);

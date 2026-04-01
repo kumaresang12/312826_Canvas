@@ -232,7 +232,7 @@ const JourneyPage: React.FC = () => {
     return () => {
       try {
         useCanvasSessionStore.getState().setCachedUsers([]);
-      } catch (err) {
+      } catch (_err) {
         // ignore
       }
     };
@@ -265,7 +265,7 @@ const JourneyPage: React.FC = () => {
           })
           .filter((x): x is { user_id: string; name: string; email: string } => x !== null);
         if (mapped.length > 0) {
-          useCanvasSessionStore.getState().setCachedUsers(mapped as any);
+          useCanvasSessionStore.getState().setCachedUsers(mapped);
           // Derive and save the logged-in user's backend user_id so AssignMembers
           // can exclude them from search results and assigned member list.
           const authId = currentUserRef.current?.id;
