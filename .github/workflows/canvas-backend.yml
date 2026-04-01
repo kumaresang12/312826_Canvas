@@ -1,5 +1,5 @@
-name: Canvas Backend Build and Deploy (Placeholder)
-
+name: Canvas Backend Build and Deploy
+run-name: Canvas Backend Build and Deploy | env=${{ github.event.inputs.environment || 'n/a' }} | deploy=${{ github.event.inputs.deploy || 'false' }}
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
   #push:
@@ -208,12 +208,12 @@ jobs:
         EM_API_URL=/riai/enterprise_memory/external_url
         TOOLS_REGION=/riai/environment/aws_region
         TOOLS_SERVICE_URL=/riai/tools/service_url
-        LLM_PROXY_API_KEY=/riai/canvas/litellm_key/tenant1
+        LLM_PROXY_API_KEY=/riai/litellm/keys/key-canvas-tenant1
         LLM_DB_URL=/riai/litellm/host
         LLM_PROXY_URL=/riai/litellm/external_url
         MP_CLIENT_SECRET=/riai/marketplace/keycloak/backend_client_secret
         MP_CLIENT_ID=/riai/marketplace/keycloak/backend_client_id
-        
+
       # Whether to fail the workflow if an SSM parameter is not found
       # Default: false (missing parameters are skipped with a warning)
       # ssm-fail-on-missing: false
