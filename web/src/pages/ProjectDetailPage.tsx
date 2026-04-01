@@ -1,12 +1,15 @@
 import {
   Dropdown,
   EllipseLoader,
+  IconButton,
   Toast,
   Typography,
   type DropdownOption,
 } from '@reinvention-ai/canvas-core';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { MdClose } from 'react-icons/md';
+import { RiAttachment2 } from 'react-icons/ri';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import type {
@@ -22,9 +25,11 @@ import {
   useGetProjectClients,
   useGetProjectIndustries,
   useGetProjectTypes,
+  useCreateBatchContexts,
   useListFavorites,
   useSetFavorite,
   useUpdateProject,
+  useEditProjectContext,
 } from '../api/session-api';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
@@ -42,11 +47,16 @@ import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { validateFiles } from '../utils/validation';
+import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
 
 interface AddContextFormData {
   title: string;
   description: string;
   attachment: File | null;
+  files: File[];
+  existingAttachmentLabels: string[];
+  /** Full attachment objects (with document_id) for existing server-side documents */
+  existingAttachments: ContextAttachment[];
 }
 
 /** Shared input border style: thin light-grey border, rounded corners, matches reference design */
@@ -57,12 +67,27 @@ const INPUT_READONLY_STYLE =
 
 /** Minimum time the update overlay stays visible so the spinner is not a flash. */
 const MIN_PROJECT_UPDATE_LOADING_MS = 2000;
+interface ContextAttachment {
+  filename: string;
+  document_id?: string;
+  size?: number;
+  displayLabel?: string;
+}
 interface ContextItem {
   id: string;
   title: string;
   date: string;
   description: string;
   attachment: string | null;
+  /** Original context_id (UUID) from server */
+  context_id?: string;
+  /** Original values for change detection */
+  original?: {
+    title: string;
+    description: string;
+  };
+  /** Attachment metadata with document_ids */
+  attachments?: ContextAttachment[];
 }
 
 function formatFileSize(bytes: number): string {
@@ -147,17 +172,20 @@ function attachmentEntryToDisplayLabel(entry: unknown): string {
   if (typeof entry === 'string') return entry.trim() || 'Attachment';
   if (!entry || typeof entry !== 'object') return 'Attachment';
   const o = entry as Record<string, unknown>;
-  const filename = o.filename ?? o.name ?? o.file_name;
+  // Backend stores filename as `canvas_filename`; fall back to generic keys
+  const filename = o.canvas_filename ?? o.filename ?? o.name ?? o.file_name;
   if (typeof filename === 'string' && filename) {
-    const size = o.size != null ? formatFileSize(Number(o.size)) : null;
+    const size = o.file_size != null ? formatFileSize(Number(o.file_size)) : null;
     return size ? `${filename} (${size})` : filename;
   }
-  const path = o.minio_path ?? o.object_path;
+  const path = o.em_minio_path ?? o.canvas_minio_path ?? o.minio_path ?? o.object_path;
   if (typeof path === 'string' && path) {
     const base = path.split('/').pop() ?? path;
     return base || 'Attachment';
   }
-  if (typeof o.document_id === 'string' && o.document_id) return o.document_id;
+  // Backend stores document_id as `em_document_id`
+  const docId = o.em_document_id ?? o.document_id;
+  if (typeof docId === 'string' && docId) return docId;
   return 'Attachment';
 }
 
@@ -175,16 +203,48 @@ function projectContextToContextItems(api: GetProjectResponse): ContextItem[] {
     const dateStr = formatContextEntityDate(updated);
     const rawAtts = c.attachments;
     let attachment: string | null = null;
+    const attachments: ContextAttachment[] = [];
+
     if (Array.isArray(rawAtts) && rawAtts.length > 0) {
       attachment = rawAtts.map(attachmentEntryToDisplayLabel).filter(Boolean).join(', ');
+      // Extract attachment metadata with document_ids
+      rawAtts.forEach((att) => {
+        if (typeof att === 'object' && att != null) {
+          // Backend stores as canvas_filename / em_document_id
+          const explicitFilename = String(att.canvas_filename ?? att.filename ?? att.name ?? att.file_name ?? '').trim();
+          // Fallback: extract filename from any minio path when canvas_filename is missing
+          const minioPath = String(att.em_minio_path ?? att.canvas_minio_path ?? att.minio_path ?? att.object_path ?? '').trim();
+          const filename = explicitFilename || (minioPath ? (minioPath.split('/').pop() ?? '') : '');
+          const document_id = String(att.em_document_id ?? att.document_id ?? att.documentId ?? '').trim() || undefined;
+          const size = typeof att.file_size === 'number' ? att.file_size : (typeof att.size === 'number' ? att.size : undefined);
+          if (filename) {
+            attachments.push({
+              filename,
+              document_id,
+              size,
+              displayLabel: attachmentEntryToDisplayLabel(att),
+            });
+          }
+        }
+      });
     }
+
     const idBase = c.context_id ?? c.contextId ?? c.id ?? index;
+    const contextId = String(idBase);
+    const title = (titleRaw ?? '').trim() || `Context ${index + 1}`;
+    const description = (descRaw ?? '').trim();
     return {
-      id: `context-entity-${String(idBase)}`,
-      title: (titleRaw ?? '').trim() || `Context ${index + 1}`,
+      id: `context-entity-${contextId}`,
+      title,
       date: dateStr,
-      description: (descRaw ?? '').trim(),
+      description,
       attachment: attachment || null,
+       context_id: contextId,
+      original: {
+        title,
+        description,
+      },
+      attachments,
     };
   });
 }
@@ -251,26 +311,44 @@ function ChevronIcon({ open }: { open: boolean }) {
 
 interface AddContextDocumentInputProps {
   file: File | null;
+  files: File[];
   onFileChange: (file: File | null) => void;
+  onFilesChange: (files: File[]) => void;
+  multiple?: boolean;
 }
 
-function AddContextDocumentInput({ file, onFileChange }: AddContextDocumentInputProps) {
+function AddContextDocumentInput({ file, files, onFileChange, onFilesChange, multiple = false }: AddContextDocumentInputProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const handleSelect = useCallback(
-    (files: File[]) => {
-      if (files.length === 0) return;
-      const validation = validateFiles([], [files[0]]);
-      if (!validation.valid) {
-        setError(validation.errors.join(' '));
-        return;
+    (selectedFiles: File[]) => {
+      if (selectedFiles.length === 0) return;
+      
+      if (multiple) {
+        const validation = validateFiles([], selectedFiles);
+        if (!validation.valid) {
+          setError(validation.errors.join(' '));
+          return;
+        }
+        setError('');
+        // Additive: append new files, skip exact-name duplicates already pending
+        onFilesChange([
+          ...files,
+          ...selectedFiles.filter((f) => !files.some((e) => e.name === f.name)),
+        ]);
+      } else {
+        const validation = validateFiles([], [selectedFiles[0]]);
+        if (!validation.valid) {
+          setError(validation.errors.join(' '));
+          return;
+        }
+        setError('');
+        onFileChange(selectedFiles[0]);
       }
-      setError('');
-      onFileChange(files[0]);
     },
-    [onFileChange]
+    [onFileChange, onFilesChange, multiple, files]
   );
 
   const handleDrop = useCallback(
@@ -290,6 +368,7 @@ function AddContextDocumentInput({ file, onFileChange }: AddContextDocumentInput
         ref={inputRef}
         type="file"
         accept=".pdf,.ppt,.pptx,.xls,.xlsx"
+        multiple={multiple}
         className="hidden"
         onChange={(e) => {
           const list = e.target.files ? Array.from(e.target.files) : [];
@@ -297,54 +376,88 @@ function AddContextDocumentInput({ file, onFileChange }: AddContextDocumentInput
           e.target.value = '';
         }}
       />
-      {file ? (
-        <div className="flex items-center justify-between gap-4 rounded-lg border border-[#e5e7eb] bg-white px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-[14px] font-medium text-[#1b203c]">{file.name}</p>
-            <p className="mt-0.5 text-[12px] text-[#6a7282]">{formatFileSize(file.size)}</p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onFileChange(null)}
-            className="flex size-8 items-center justify-center rounded text-[#75787a] hover:bg-[#f3f4f6] hover:text-[#dc2626]"
-            aria-label="Remove document"
-          >
-            ×
-          </button>
-        </div>
-      ) : (
-        <div
-          role="button"
-          tabIndex={0}
-          onClick={() => inputRef.current?.click()}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              inputRef.current?.click();
-            }
-          }}
-          onDrop={handleDrop}
-          onDragOver={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            if (e.dataTransfer.types.includes('Files')) {
-              e.dataTransfer.dropEffect = 'copy';
-              setIsDragOver(true);
-            }
-          }}
-          onDragLeave={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            setIsDragOver(false);
-          }}
-          className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm cursor-pointer transition-colors ${
-            isDragOver ? 'border-primary bg-primary/5' : 'border-[#e1e6ea] bg-white'
-          }`}
-          aria-label="Drag and drop document or click to browse"
-        >
-          Drag and Drop / Browse
+      {/* Chips for already-selected files */}
+      {multiple && files.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          {files.map((f, idx) => (
+            <div
+              key={`${f.name}-${idx}`}
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
+            >
+              <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
+              <Typography variant="body-sm" as="span" title={`${f.name} (${formatFileSize(f.size)})`}>
+                {`${f.name} (${formatFileSize(f.size)})`}
+              </Typography>
+              <IconButton
+                icon={MdClose}
+                aria-label="Remove document"
+                size="xs"
+                variant="minimal"
+                shape="rounded"
+                className="ml-1 text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-hover-light)]"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onFilesChange(files.filter((_, i) => i !== idx));
+                }}
+              />
+            </div>
+          ))}
         </div>
       )}
+      {!multiple && file && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          <div className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1">
+            <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
+            <Typography variant="body-sm" as="span" title={`${file.name} (${formatFileSize(file.size)})`}>
+              {`${file.name} (${formatFileSize(file.size)})`}
+            </Typography>
+            <IconButton
+              icon={MdClose}
+              aria-label="Remove document"
+              size="xs"
+              variant="minimal"
+              shape="rounded"
+              className="ml-1 text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-hover-light)]"
+              onClick={(e) => {
+                e.stopPropagation();
+                onFileChange(null);
+              }}
+            />
+          </div>
+        </div>
+      )}
+      {/* Drop zone — always visible so the user can keep adding/replacing files */}
+      <div
+        role="button"
+        tabIndex={0}
+        onClick={() => inputRef.current?.click()}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            inputRef.current?.click();
+          }
+        }}
+        onDrop={handleDrop}
+        onDragOver={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.dataTransfer.types.includes('Files')) {
+            e.dataTransfer.dropEffect = 'copy';
+            setIsDragOver(true);
+          }
+        }}
+        onDragLeave={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setIsDragOver(false);
+        }}
+        className={`w-full h-[69px] min-h-[69px] rounded-lg border border-dashed flex items-center justify-center text-center text-sm cursor-pointer transition-colors ${
+          isDragOver ? 'border-primary bg-primary/5' : 'border-[#e1e6ea] bg-white'
+        }`}
+        aria-label="Drag and drop document or click to browse"
+      >
+        Drag and Drop / Browse
+      </div>
       {error && <p className="text-[12px] text-[#dc2626] mt-1">{error}</p>}
     </>
   );
@@ -459,6 +572,8 @@ export default function ProjectDetailPage() {
   const getProjectTypes = useGetProjectTypes();
   const listFavorites = useListFavorites();
   const setFavorite = useSetFavorite();
+  const createBatchContexts = useCreateBatchContexts();
+  const editProjectContext = useEditProjectContext();
 
   const [project, setProject] = useState<ReturnType<typeof apiProjectToDisplay> | null>(null);
   const [chatSessions, setChatSessions] = useState<ProjectChatSessionInfo[]>([]);
@@ -474,6 +589,9 @@ export default function ProjectDetailPage() {
     title: '',
     description: '',
     attachment: null,
+    files: [],
+    existingAttachmentLabels: [],
+    existingAttachments: [],
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -520,7 +638,8 @@ export default function ProjectDetailPage() {
   const closeAddContextModal = useCallback(() => {
     setIsAddContextModalOpen(false);
     setEditingContextId(null);
-    setAddContextForm({ title: '', description: '', attachment: null });
+    setAddContextForm({ title: '', description: '', attachment: null, files: [], existingAttachmentLabels: [], existingAttachments: [] });
+    setSaveError(null);
   }, []);
 
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
@@ -540,12 +659,23 @@ export default function ProjectDetailPage() {
   }, []);
 
   const handleEditContext = useCallback((item: ContextItem) => {
+    // Use full attachment objects (with document_id) if available; fall back to display string parsing
+    const existingAtts: ContextAttachment[] = item.attachments && item.attachments.length > 0
+      ? item.attachments
+      : (item.attachment
+          ? item.attachment.split(',').map((l) => ({ filename: l.trim(), displayLabel: l.trim() })).filter((a) => a.filename)
+          : []);
+    const existingLabels = existingAtts.map((att) => att.displayLabel ?? att.filename);
     setAddContextForm({
       title: item.title,
       description: item.description,
       attachment: null,
+      files: [],
+      existingAttachmentLabels: existingLabels,
+      existingAttachments: existingAtts,
     });
     setEditingContextId(item.id);
+    setSaveError(null);
     setIsAddContextModalOpen(true);
   }, []);
 
@@ -662,39 +792,147 @@ export default function ProjectDetailPage() {
       });
   }, [getProjectTypes]);
 
-  const handleAddContext = useCallback(() => {
+  const handleAddContext = useCallback(async (contextId: string | null) => {
     const title = addContextForm.title || 'New Context';
     const description = addContextForm.description || 'Context added';
-    const attachmentFromFile = addContextForm.attachment
-      ? `${addContextForm.attachment.name} (${formatFileSize(addContextForm.attachment.size)})`
-      : null;
+     // Build attachment display string from files array (for editing) or single file (for new)
+    let attachmentFromFile: string | null = null;
+    if (addContextForm.files.length > 0) {
+      // Multiple files mode (editing)
+      attachmentFromFile = addContextForm.files
+        .map(f => `${f.name} (${formatFileSize(f.size)})`)
+        .join(', ');
+    } else if (addContextForm.attachment) {
+      // Single file mode (new context)
+      attachmentFromFile = `${addContextForm.attachment.name} (${formatFileSize(addContextForm.attachment.size)})`;
+    }
     const now = new Date();
     const dateStr = now.toLocaleDateString('en-US', { month: 'short', day: '2-digit' });
 
-    if (editingContextId) {
-      const existingItem = contextItems.find((c) => c.id === editingContextId);
-      const attachment = attachmentFromFile ?? existingItem?.attachment ?? null;
-      setContextItems((prev) =>
-        prev.map((c) =>
-          c.id === editingContextId ? { ...c, title, description, date: dateStr, attachment } : c
-        )
-      );
-    } else {
-      const newItem: ContextItem = {
-        id: `context-${Date.now()}`,
-        title,
-        date: dateStr,
-        description,
-        attachment: attachmentFromFile,
-      };
-      setContextItems((prev) => [...prev, newItem]);
-      setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
-    }
+    // contextId is passed explicitly from the onClick at call-time (not read from stale closure)
+    if (contextId) {
+      const rawContextId = contextId.replace(/^context-entity-/, '');
 
-    setAddContextForm({ title: '', description: '', attachment: null });
-    setEditingContextId(null);
-    setIsAddContextModalOpen(false);
-  }, [addContextForm, editingContextId, contextItems]);
+      const uuidPattern = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+      if (!uuidPattern.test(rawContextId)) {
+        setSaveError('Cannot update: This context does not have a server-side ID.');
+        return;
+      }
+
+      // New files the user wants to upload (add or replace)
+      const newFiles = addContextForm.files.length > 0
+        ? addContextForm.files
+        : addContextForm.attachment ? [addContextForm.attachment] : [];
+
+      // Retained existing docs: those not being replaced by a new file with the same filename
+      const newFileNames = new Set(newFiles.map((f) => f.name));
+      const retainedExisting = (addContextForm.existingAttachments ?? []).filter(
+        (att) => !newFileNames.has(att.filename)
+      );
+
+      // document_list = retained existing (with document_id) + new files (no document_id)
+      // Scenario 1 (Amend):  retained=[existing] + newFiles=[new]  → both in list
+      // Scenario 2 (Remove): retained=[subset]   + newFiles=[]      → only retained
+      // Scenario 3 (Replace):retained=[]          + newFiles=[same-name] → just new entry
+      const documentList: Array<{ filename: string; document_id?: string }> = [
+        ...retainedExisting.map((att) => ({ filename: att.filename, ...(att.document_id ? { document_id: att.document_id } : {}) })),
+        ...newFiles.map((f) => ({ filename: f.name })),
+      ];
+
+      if (documentList.length === 0) {
+        setSaveError('At least one document is required to update context.');
+        return;
+      }
+
+      // Build display string for the tile after save
+      setIsSaving(true);
+      setSaveError(null);
+      try {
+        const projectIdForApi = project?.id ?? projectId ?? '';
+        
+        const originalContext = contextItems.find((c) => c.id === contextId);
+        const titleChanged = originalContext?.original?.title !== title;
+        const descriptionChanged = originalContext?.original?.description !== description;
+
+        const payload: {
+          project_id: string;
+          context_title?: string;
+          context_description?: string;
+          document_list: Array<{ filename: string; document_id?: string }>;
+          files: File[];
+        } = {
+          project_id: projectIdForApi,
+          document_list: documentList,
+          files: newFiles,
+        };
+        
+        if (titleChanged) payload.context_title = title;
+        if (descriptionChanged) payload.context_description = description;
+
+        await editProjectContext(rawContextId, payload);
+
+        // Refresh from server so item.attachments (document_id list) is always up-to-date
+        if (projectId) {
+          const fresh = await getProject(projectId);
+          applyProjectApiToDetailState(fresh);
+        }
+        
+        setAddContextForm({ title: '', description: '', attachment: null, files: [], existingAttachmentLabels: [], existingAttachments: [] });
+        setEditingContextId(null);
+        setIsAddContextModalOpen(false);
+      } catch (err: unknown) {
+        setSaveError(err instanceof Error ? err.message : String(err));
+        return;
+      } finally {
+        setIsSaving(false);
+      }
+    } else {
+      // Create new context: if we have a projectId and files, call POST /v1/projects/context
+      const filesToUpload = addContextForm.files.length > 0 ? addContextForm.files : addContextForm.attachment ? [addContextForm.attachment] : [];
+
+      if (projectId && filesToUpload.length > 0) {
+        setIsSaving(true);
+        setSaveError(null);
+        try {
+          const contextsPayload = [
+            {
+              name: title,
+              desc: description,
+              files: filesToUpload.map((_, idx) => String(idx)).join(','),
+            },
+          ];
+
+          await createBatchContexts({ project_id: projectId, contexts: contextsPayload, files: filesToUpload });
+
+          // Refresh project data from server and update UI
+          const fresh = await getProject(projectId);
+          applyProjectApiToDetailState(fresh);
+
+          setAddContextForm({ title: '', description: '', attachment: null, files: [], existingAttachmentLabels: [], existingAttachments: [] });
+          setEditingContextId(null);
+          setIsAddContextModalOpen(false);
+        } catch (err: unknown) {
+          setSaveError(err instanceof Error ? err.message : String(err));
+          return;
+        } finally {
+          setIsSaving(false);
+        }
+      } else {
+        const newItem: ContextItem = {
+          id: `context-${Date.now()}`,
+          title,
+          date: dateStr,
+          description,
+          attachment: attachmentFromFile,
+        };
+        setContextItems((prev) => [...prev, newItem]);
+        setContextToggles((prev) => ({ ...prev, [newItem.id]: false }));
+        setAddContextForm({ title: '', description: '', attachment: null, files: [], existingAttachmentLabels: [], existingAttachments: [] });
+        setEditingContextId(null);
+        setIsAddContextModalOpen(false);
+      }
+    }
+   }, [addContextForm, contextItems, editProjectContext, createBatchContexts, getProject, applyProjectApiToDetailState, project, projectId]);
 
   const clientDropdownOptions: DropdownOption[] = useMemo(
     () =>
@@ -816,7 +1054,6 @@ export default function ProjectDetailPage() {
     updateProject,
     getProject,
     applyProjectApiToDetailState,
-    isSaving,
   ]);
 
   const handleCancelEdits = useCallback(() => {
@@ -1348,30 +1585,111 @@ export default function ProjectDetailPage() {
                                   </div>
                                   <div className="flex flex-col w-full">
                                     <label className="block text-[12px] font-medium text-[#75787a] mb-1">
-                                      Document
+                                       Document{editingContextId ? 's' : ''}
                                     </label>
-                                    <AddContextDocumentInput
-                                      file={addContextForm.attachment}
-                                      onFileChange={(file) =>
-                                        setAddContextForm((prev) => ({ ...prev, attachment: file }))
-                                      }
-                                    />
+                                    {editingContextId ? (
+                                      <div className="flex flex-col gap-3">
+                                        {/* ── Existing documents (Scenario 2: remove by clicking ×) ── */}
+                                        {addContextForm.existingAttachmentLabels.length > 0 && (
+                                          <div className="flex flex-col gap-1.5">
+                                            <p className="text-[11px] font-medium text-[#75787a] uppercase tracking-wide">
+                                              Existing Documents
+                                            </p>
+                                            <div className="flex flex-wrap gap-2">
+                                              {addContextForm.existingAttachmentLabels.map((label, idx) => (
+                                                <div
+                                                  key={idx}
+                                                  className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
+                                                >
+                                                  <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
+                                                  <Typography variant="body-sm" as="span" title={label}>
+                                                    {label}
+                                                  </Typography>
+                                                  <IconButton
+                                                    icon={MdClose}
+                                                    aria-label={`Remove ${label}`}
+                                                    size="xs"
+                                                    variant="minimal"
+                                                    shape="rounded"
+                                                    className="ml-1 text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-hover-light)]"
+                                                    onClick={(e) => {
+                                                      e.stopPropagation();
+                                                      setAddContextForm((prev) => ({
+                                                        ...prev,
+                                                        existingAttachmentLabels: prev.existingAttachmentLabels.filter((_, i) => i !== idx),
+                                                        existingAttachments: prev.existingAttachments.filter((_, i) => i !== idx),
+                                                      }));
+                                                    }}
+                                                  />
+                                                </div>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        )}
+                                        {/* ── New / replacement file upload (Scenarios 1 & 3) ── */}
+                                        <div className="flex flex-col gap-1">
+                                          <AddContextDocumentInput
+                                            file={addContextForm.attachment}
+                                            files={addContextForm.files}
+                                            onFileChange={(file) =>
+                                              setAddContextForm((prev) => ({ ...prev, attachment: file }))
+                                            }
+                                            onFilesChange={(newFiles) => {
+                                              // Auto-remove existing chips whose filename is covered by a new upload (Replace scenario)
+                                              const newFileNames = new Set(newFiles.map((f) => f.name));
+                                              setAddContextForm((prev) => ({
+                                                ...prev,
+                                                files: newFiles,
+                                                existingAttachmentLabels: prev.existingAttachmentLabels.filter(
+                                                  (_, i) => !newFileNames.has(prev.existingAttachments[i]?.filename)
+                                                ),
+                                                existingAttachments: prev.existingAttachments.filter(
+                                                  (att) => !newFileNames.has(att.filename)
+                                                ),
+                                              }));
+                                            }}
+                                            multiple={true}
+                                          />
+                                        </div>
+                                      </div>
+                                    ) : (
+                                      <AddContextDocumentInput
+                                        file={addContextForm.attachment}
+                                        files={addContextForm.files}
+                                        onFileChange={(file) =>
+                                          setAddContextForm((prev) => ({ ...prev, attachment: file }))
+                                        }
+                                        onFilesChange={(files) =>
+                                          setAddContextForm((prev) => ({ ...prev, files }))
+                                        }
+                                        multiple={true}
+                                      />
+                                    )}
                                   </div>
                                 </div>
+                                {saveError && (
+                                  <div className="mt-4 p-3 rounded-md bg-red-50 border border-red-200">
+                                    <p className="text-[13px] text-red-600" role="alert">
+                                      {saveError}
+                                    </p>
+                                  </div>
+                                )}
                                 <div className="flex justify-end gap-2 mt-4">
                                   <button
                                     type="button"
                                     onClick={closeAddContextModal}
-                                    className="rounded-md border border-[#e1e6ea] px-4 py-2 text-[14px] font-medium text-[#1b203c] hover:bg-bg-muted"
+                                    disabled={isSaving}
+                                    className="rounded-md border border-[#e1e6ea] px-4 py-2 text-[14px] font-medium text-[#1b203c] hover:bg-bg-muted disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
                                     Cancel
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={handleAddContext}
-                                    className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90"
+                                    onClick={() => void handleAddContext(editingContextId)}
+                                    disabled={isSaving}
+                                    className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
                                   >
-                                    {editingContextId ? 'Submit' : 'Add'}
+                                    {isSaving ? 'Saving...' : editingContextId ? 'Submit' : 'Add'}
                                   </button>
                                 </div>
                               </div>
@@ -1384,7 +1702,12 @@ export default function ProjectDetailPage() {
                                     </span>
                                     <button
                                       type="button"
-                                      onClick={() => setIsAddContextModalOpen(true)}
+                                      onClick={() => {
+                                        setEditingContextId(null);
+                                        setAddContextForm({ title: '', description: '', attachment: null, files: [], existingAttachmentLabels: [], existingAttachments: [] });
+                                        setSaveError(null);
+                                        setIsAddContextModalOpen(true);
+                                      }}
                                       className="rounded-md bg-primary px-4 py-2 text-[14px] font-medium text-white hover:opacity-90 transition-opacity flex items-center gap-1.5"
                                     >
                                       <span>+</span>
@@ -1415,8 +1738,22 @@ export default function ProjectDetailPage() {
                                           {item.description}
                                         </p>
                                         {item.attachment && (
-                                          <div className="inline-flex items-center gap-2 px-2.5 py-1 rounded-md text-[12px] text-[#6a7282] bg-[#f5f8f8]">
-                                            <span>{item.attachment}</span>
+                                          <div className="mt-2 flex flex-wrap items-center gap-2">
+                                            {item.attachment.split(',').map((label, i) => {
+                                              const trimmed = label.trim();
+                                              if (!trimmed) return null;
+                                              return (
+                                                <div
+                                                  key={i}
+                                                  className="inline-flex items-center gap-2 rounded-md border border-[var(--color-border-default)] bg-[var(--color-bg-muted)] px-2.5 py-1"
+                                                >
+                                                  <RiAttachment2 className="w-3.5 h-3.5 text-[color:var(--color-text-secondary)] flex-shrink-0" />
+                                                  <Typography variant="body-sm" as="span" title={trimmed}>
+                                                    {trimmed}
+                                                  </Typography>
+                                                </div>
+                                              );
+                                            })}
                                           </div>
                                         )}
                                       </div>
@@ -1519,54 +1856,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
                         {section === 'activity-log' && (
-                          <div className="space-y-3 py-4">
-                            <div className="flex items-center gap-4 py-3 border-b border-[#e5e7eb]">
-                              <div className="size-5 rounded bg-[#A100FF]/20" />
-                              <div className="flex-1">
-                                <p className="text-[14px] font-medium text-[#1d163d]">
-                                  <span className="font-semibold">{project.title}</span>
-                                  <span className="text-[#6a7282]"> project created in </span>
-                                  <span className="font-semibold">Draft</span>
-                                  <span className="text-[#6a7282]"> Status</span>
-                                </p>
-                                <span className="px-2 py-0.5 rounded bg-[#f0ebfd] text-[12px] text-[#1d163d]">
-                                  General
-                                </span>
-                              </div>
-                              <p className="text-[12px] text-[#6a7282]">
-                                Mar 11, 2026 • Current Users
-                              </p>
-                            </div>
-                            <div className="flex items-center gap-4 py-3">
-                              <svg
-                                width="24"
-                                height="24"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                className="text-[#224BFF] shrink-0"
-                              >
-                                <path
-                                  d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"
-                                  stroke="currentColor"
-                                  strokeWidth="1.5"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                              <div className="flex-1">
-                                <p className="text-[14px] font-medium text-[#1d163d]">
-                                  <span className="font-semibold">Objectives and Insights</span>
-                                  <span className="text-[#6a7282]"> has created</span>
-                                </p>
-                                <span className="px-2 py-0.5 rounded bg-[#f0ebfd] text-[12px] text-[#1d163d]">
-                                  Steps
-                                </span>
-                              </div>
-                              <p className="text-[12px] text-[#6a7282]">
-                                Mar 11, 2026 • Current Users
-                              </p>
-                            </div>
-                          </div>
+                          <ProjectActivityLog projectId={projectId}/>
                         )}
                       </div>
                     )}

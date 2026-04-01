@@ -13,6 +13,8 @@ import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import closeIcon from '../../icons/x.svg';
 import { ROUTE_PATHS } from '../../router/routes';
 import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
+import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
+import ProjectActivityLog from './ProjectActivityLog';
 
 type TabId =
   | 'chat-sessions'
@@ -29,15 +31,15 @@ interface TabDef {
 }
 
 const TABS: TabDef[] = [
-  { id: 'chat-sessions', label: 'Chat Sessions' },
   { id: 'general', label: 'General' },
   { id: 'context', label: 'Context' },
+  { id: 'chat-sessions', label: 'Chat Sessions' },
   { id: 'team-members', label: 'Team members' },
   { id: 'properties', label: 'Policies', disabled: true },
   { id: 'activity-log', label: 'Activity log' },
 ];
 
-const DEFAULT_HEIGHT_PX = 340;
+const DEFAULT_HEIGHT_PX = 400;
 const MIN_HEIGHT_PX = 70;
 const MAX_HEIGHT_RATIO = 0.75;
 const FALLBACK_VIEWPORT_HEIGHT_PX = 900;
@@ -220,7 +222,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   onClose,
   onEdit,
 }) => {
-  const [activeTab, setActiveTab] = useState<TabId>('chat-sessions');
+  const [activeTab, setActiveTab] = useState<TabId>('general');
   const [heightPx, setHeightPx] = useState(() => Math.min(DEFAULT_HEIGHT_PX, getMaxHeightPx()));
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -282,6 +284,8 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const handleOpenChat = useCallback(
     (chatId: string) => {
       if (!projectId) return;
+
+      useCanvasSessionStore.getState().setChatId(chatId);
 
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
         state: {
@@ -529,19 +533,20 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     if (!project) return renderEmpty();
 
     return (
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        <DetailField label="Status" value={toDisplayValue(project.status)} />
-        <DetailField
-          label="Current version"
-          value={String(project.current_version ?? 'Not specified')}
-        />
-        <DetailField label="Project ID" value={toDisplayValue(project.project_id)} />
-        <DetailField label="Journey ID" value={toDisplayValue(project.journey_id)} />
-        <DetailField label="Tenant ID" value={toDisplayValue(project.tenant_id)} />
-        <DetailField label="Created on" value={formatDateTime(project.created_at)} />
-        <DetailField label="Updated on" value={formatDateTime(project.updated_at)} />
-        <DetailField label="Deleted on" value={formatDateTime(project.deleted_at)} />
-      </div>
+      <ProjectActivityLog projectId={project.project_id} />
+      // <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+      //   <DetailField label="Status" value={toDisplayValue(project.status)} />
+      //   <DetailField
+      //     label="Current version"
+      //     value={String(project.current_version ?? 'Not specified')}
+      //   />
+      //   <DetailField label="Project ID" value={toDisplayValue(project.project_id)} />
+      //   <DetailField label="Journey ID" value={toDisplayValue(project.journey_id)} />
+      //   <DetailField label="Tenant ID" value={toDisplayValue(project.tenant_id)} />
+      //   <DetailField label="Created on" value={formatDateTime(project.created_at)} />
+      //   <DetailField label="Updated on" value={formatDateTime(project.updated_at)} />
+      //   <DetailField label="Deleted on" value={formatDateTime(project.deleted_at)} />
+      // </div>
     );
   };
 
@@ -613,7 +618,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 type="button"
                 onClick={() => !tab.disabled && setActiveTab(tab.id)}
                 disabled={tab.disabled}
-                className={`relative flex h-14 w-48 flex-shrink-0 items-center justify-between border-0 bg-transparent pl-4 pr-3 text-left text-sm transition-colors duration-200 focus:outline-none ${
+                className={`relative flex h-12 w-48 flex-shrink-0 items-center justify-between border-0 bg-transparent pl-4 pr-3 text-left text-sm transition-colors duration-200 focus:outline-none ${
                   tab.disabled
                     ? 'opacity-40 cursor-not-allowed text-[color:var(--color-text-secondary)]'
                     : isActive

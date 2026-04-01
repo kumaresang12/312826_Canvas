@@ -288,20 +288,40 @@ export function mergeHistoryChainOfThought(
   if (!rawMessages.length || !chatMessages.length) return chatMessages;
 
   // Map assistant message_id → reasoning thread entries to attach
-  const threadByMsgId = new Map<string, Array<{ subject: string; content: string }>>();
-  let pending: Array<{ subject: string; content: string }> = [];
+  const threadByMsgId = new Map<string, Array<{ subject: string; content: string; kind?: 'journey_source' }>>();
+  let pending: Array<{ subject: string; content: string; kind?: 'journey_source' }> = [];
 
   for (const raw of rawMessages) {
     const cot = raw.chain_of_thought;
     if (raw.type === 'system_generated' && Array.isArray(cot) && cot.length > 0) {
       for (const entry of cot) {
-        if (entry.subject || entry.content) {
+        // Skip blank placeholder entries
+        if (!entry.subject && !entry.content) continue;
+
+        if (entry.subject?.toLowerCase() === 'journey source') {
+          // Mirror stream: push as Source entry with journey_source kind
+          pending.push({ subject: 'Source', content: entry.content ?? '', kind: 'journey_source' });
+        } else {
           pending.push({ subject: entry.subject ?? '', content: entry.content ?? '' });
         }
       }
-    } else if (raw.role === 'assistant' && pending.length > 0) {
-      threadByMsgId.set(raw.message_id, pending);
-      pending = [];
+    } else if (raw.role === 'assistant') {
+      // Also process chain_of_thought entries on the assistant message itself
+      if (Array.isArray(cot) && cot.length > 0) {
+        for (const entry of cot) {
+          if (!entry.subject && !entry.content) continue;
+
+          if (entry.subject?.toLowerCase() === 'journey source') {
+            pending.push({ subject: 'Source', content: entry.content ?? '', kind: 'journey_source' });
+          } else {
+            pending.push({ subject: entry.subject ?? '', content: entry.content ?? '' });
+          }
+        }
+      }
+      if (pending.length > 0) {
+        threadByMsgId.set(raw.message_id, pending);
+        pending = [];
+      }
     } else if (raw.role === 'user') {
       pending = []; // reset on new user turn
     }

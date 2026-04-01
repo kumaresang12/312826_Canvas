@@ -1,4 +1,4 @@
-import { Toast } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LuArrowDown,
@@ -23,9 +23,16 @@ import {
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 
-type TaskType = 'Review' | 'Approval' | 'Input Required';
+type TaskType = 'Review' | 'Approve' | 'Input Required';
 type TaskStatus = 'Completed' | 'Mark as Completed';
 type SortField = 'client' | 'projectTitle' | 'stepTask' | 'taskType';
+
+const sortFieldToApiField: Record<SortField, string> = {
+  client: 'client_name',
+  projectTitle: 'project_name',
+  stepTask: 'step_name',
+  taskType: 'task_type',
+};
 type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
@@ -40,10 +47,10 @@ interface WorklistItem {
 }
 
 const normalizeTaskType = (taskType: string): TaskType => {
-  const normalized = taskType.trim().toLowerCase();
+  const normalized = taskType?.trim().toLowerCase();
 
-  if (normalized === 'approve' || normalized === 'approval') {
-    return 'Approval';
+  if (normalized === 'approve' || normalized === 'Approve') {
+    return 'Approve';
   }
 
   if (normalized === 'provide input' || normalized === 'input required') {
@@ -54,12 +61,12 @@ const normalizeTaskType = (taskType: string): TaskType => {
 };
 
 const normalizeStatus = (status: string): TaskStatus => {
-  const normalized = status.trim().toLowerCase();
+  const normalized = status?.trim().toLowerCase();
   return normalized === 'completed' ? 'Completed' : 'Mark as Completed';
 };
 
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
-  id: task.task_id,
+  id: task.chat_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
   client: task.client_name,
@@ -71,7 +78,7 @@ const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
 
 const taskTypeDotColor: Record<TaskType, string> = {
   Review: 'bg-info',
-  Approval: 'bg-danger',
+  Approve: 'bg-danger',
   'Input Required': 'bg-primary',
 };
 
@@ -98,6 +105,8 @@ export default function WorklistView() {
   const [apiTotal, setApiTotal] = useState(0);
   const [apiOffset, setApiOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedClients, setSelectedClients] = useState<string[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
@@ -107,10 +116,33 @@ export default function WorklistView() {
   const [statusById, setStatusById] = useState<Record<string, TaskStatus>>({});
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [retryCount, setRetryCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<{ title: string; visible: boolean } | null>(
     null
   );
+  // Filters that have been committed to the API (set when Apply is clicked)
+  const [appliedFilters, setAppliedFilters] = useState<{
+    project_ids: string[];
+    task_types: string[];
+  }>({ project_ids: [], task_types: [] });
+  // Map of project_name → project_id built from loaded tasks
+  const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
+
+  // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
+  useEffect(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 2000);
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [searchQuery]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -181,6 +213,21 @@ export default function WorklistView() {
     setSelectedClients([]);
     setSelectedProjects([]);
     setSelectedTasks([]);
+    setAppliedFilters({ project_ids: [], task_types: [] });
+    setCurrentPage(1);
+  };
+
+  const handleApplyFilters = () => {
+    // Resolve project IDs from selected project names using the map built from loaded tasks
+    const resolvedProjectIds = selectedProjects
+      .map((name) => projectNameToId[name])
+      .filter((id): id is string => Boolean(id));
+    setAppliedFilters({
+      project_ids: resolvedProjectIds,
+      task_types: selectedTasks,
+    });
+    setCurrentPage(1);
+    setIsFilterOpen(false);
   };
 
   const handleSort = (field: SortField) => {
@@ -202,7 +249,15 @@ export default function WorklistView() {
 
       try {
         const offset = (currentPage - 1) * resultsPerPage;
-        const response = await listWorklistTasks({ limit: resultsPerPage, offset });
+        const response = await listWorklistTasks({
+          limit: resultsPerPage,
+          offset,
+          project_ids: appliedFilters.project_ids.length > 0 ? appliedFilters.project_ids : undefined,
+          task_types: appliedFilters.task_types.length > 0 ? appliedFilters.task_types : undefined,
+          q: debouncedQuery.length > 0 ? debouncedQuery : undefined,
+          sort_by: sortField ? sortFieldToApiField[sortField] : undefined,
+          sort_order: sortField ? sortDirection : undefined,
+        });
         const mappedItems = response.tasks.map(mapApiTaskToWorklistItem);
 
         if (isCancelled) return;
@@ -211,6 +266,14 @@ export default function WorklistView() {
         setApiTotal(response.total);
         setApiOffset(response.offset);
         setStatusById(Object.fromEntries(mappedItems.map((item) => [item.id, item.status])));
+        // Build / merge project name → id map from returned tasks
+        setProjectNameToId((prev) => {
+          const next = { ...prev };
+          response.tasks.forEach((t) => {
+            if (t.project_name && t.project_id) next[t.project_name] = t.project_id;
+          });
+          return next;
+        });
       } catch (error) {
         if (isCancelled) return;
 
@@ -226,10 +289,10 @@ export default function WorklistView() {
     return () => {
       isCancelled = true;
     };
-  }, [listWorklistTasks, currentPage, resultsPerPage]);
+  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery, sortField, sortDirection, retryCount]);
 
   const filteredItems = useMemo(() => {
-    const query = searchQuery.trim().toLowerCase();
+    const query = searchQuery?.trim().toLowerCase();
 
     return items.filter((item) => {
       // Keyword-based search across visible fields: Project title, Client, Step/Tasks, Task type
@@ -266,23 +329,9 @@ export default function WorklistView() {
     });
   }, [items, searchQuery, selectedClients, selectedProjects, selectedTasks]);
 
-  const sortedItems = useMemo(() => {
-    if (!sortField) {
-      return filteredItems;
-    }
-
-    const multiplier = sortDirection === 'asc' ? 1 : -1;
-
-    return [...filteredItems].sort((a, b) => {
-      const left = a[sortField].toString().toLowerCase();
-      const right = b[sortField].toString().toLowerCase();
-      return left.localeCompare(right) * multiplier;
-    });
-  }, [filteredItems, sortDirection, sortField]);
-
   const totalPages = Math.max(1, Math.ceil(apiTotal / resultsPerPage));
   const displayStart = apiTotal === 0 ? 0 : apiOffset + 1;
-  const displayEnd = Math.min(apiOffset + sortedItems.length, apiTotal);
+  const displayEnd = Math.min(apiOffset + filteredItems.length, apiTotal);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -338,6 +387,14 @@ export default function WorklistView() {
               type="text"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (debounceTimerRef.current) {
+                    clearTimeout(debounceTimerRef.current);
+                  }
+                  setDebouncedQuery(searchQuery.trim());
+                }
+              }}
               placeholder="Search projects or clients..."
               className="h-10 w-full rounded-lg border border-border-default bg-bg-white pl-9 pr-3 text-sm text-text-primary outline-none transition focus:border-primary"
             />
@@ -523,7 +580,7 @@ export default function WorklistView() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsFilterOpen(false)}
+                  onClick={handleApplyFilters}
                   className="rounded-md bg-reinvent-gradient px-6 py-2 text-body-md font-medium text-text-inverse"
                 >
                   Apply
@@ -630,6 +687,79 @@ export default function WorklistView() {
           </div>
 
           <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
+            {/* ── Loading state ── */}
+            {isLoading && (
+              <div className="flex flex-col items-center justify-center py-20">
+                <EllipseLoader />
+              </div>
+            )}
+
+            {/* ── Error state ── */}
+            {!isLoading && loadError && (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                <svg
+                  width="48"
+                  height="48"
+                  viewBox="0 0 48 48"
+                  fill="none"
+                  className="mb-4 text-text-secondary"
+                >
+                  <path
+                    d="M24 4L44 40H4L24 4Z"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                  <line x1="24" y1="18" x2="24" y2="28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  <circle cx="24" cy="33" r="1.5" fill="currentColor" />
+                </svg>
+                <p className="text-[15px] font-semibold text-text-primary">Error</p>
+                <p className="mt-1 text-sm text-text-secondary">Unable to load tasks. Please try again.</p>
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((c) => c + 1)}
+                  className="mt-4 rounded-md border border-border-default bg-bg-white px-5 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-muted"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* ── Empty state ── */}
+            {!isLoading && !loadError && filteredItems.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                {debouncedQuery.length > 0 || searchQuery.trim().length > 0 ? (
+                  <>
+                    <svg
+                      width="44"
+                      height="44"
+                      viewBox="0 0 44 44"
+                      fill="none"
+                      className="mb-4 text-text-secondary"
+                    >
+                      <path
+                        d="M15.5 4h13l9.5 9.5v13L28.5 40h-13L6 26.5v-13L15.5 4Z"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                      />
+                      <line x1="22" y1="15" x2="22" y2="25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                      <circle cx="22" cy="30" r="1.25" fill="currentColor" />
+                    </svg>
+                    <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
+                    <p className="mt-1 text-sm text-text-secondary">
+                      We couldn&apos;t find any results for &apos;{debouncedQuery || searchQuery.trim()}&apos;
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-text-secondary">No tasks pending</p>
+                )}
+              </div>
+            )}
+
+            {/* ── Data table ── */}
+            {!isLoading && !loadError && filteredItems.length > 0 && (
             <table className="w-full min-w-[980px] table-fixed border-collapse">
               <colgroup>
                 <col className="w-[28%]" />
@@ -640,26 +770,9 @@ export default function WorklistView() {
                 <col className="w-[4%]" />
               </colgroup>
               <tbody className="bg-bg-white">
-                {isLoading && (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-4 py-8 text-center text-body-md text-text-secondary"
-                    >
-                      Loading tasks...
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && loadError && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-body-md text-danger">
-                      {loadError}
-                    </td>
-                  </tr>
-                )}
                 {!isLoading &&
                   !loadError &&
-                  sortedItems.map((item) => (
+                  filteredItems.map((item) => (
                     <tr
                       key={item.id}
                       className="group border-b border-border-default last:border-b-0"
@@ -733,18 +846,21 @@ export default function WorklistView() {
                       })()}
                     </tr>
                   ))}
-                {!isLoading && !loadError && sortedItems.length === 0 && (
+                {!isLoading && !loadError && filteredItems.length === 0 && (
                   <tr>
                     <td
                       colSpan={6}
-                      className="px-4 py-8 text-center text-body-md text-text-secondary"
+                      className="px-4 py-12 text-center text-body-md text-text-secondary"
                     >
-                      No tasks found.
+                      {debouncedQuery.length > 0 || searchQuery.trim().length > 0
+                        ? 'No matching tasks found'
+                        : 'No tasks pending'}
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
+            )}
           </div>
         </div>
 

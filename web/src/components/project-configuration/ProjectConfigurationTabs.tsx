@@ -647,6 +647,14 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
         addProject(formData.projectName, res.project_id);
 
+        // Persist project_id, project_name and chat_id in the session store
+        // so AssignMembers (and other components) can read them without prop-drilling.
+        useCanvasSessionStore.getState().setSessionIds({
+          projectId: res.project_id,
+          chatId: resolvedChatSessionId ?? chatId ?? null,
+        });
+        useCanvasSessionStore.getState().setProjectName(formData.projectName);
+
         // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
         const attachments = contextData.attachments ?? [];
@@ -909,7 +917,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 type="button"
                 onClick={() => !tab.disabled && setActiveTab(tab.id)}
                 disabled={tab.disabled}
-                className={`w-48 h-14 flex-shrink-0 relative flex items-center justify-between pl-4 pr-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 focus:outline-none ${
+                className={`w-48 h-12 flex-shrink-0 relative flex items-center justify-between pl-4 pr-3 bg-transparent border-0 text-sm text-left transition-colors duration-200 focus:outline-none ${
                   tab.disabled
                     ? 'opacity-40 cursor-not-allowed text-[color:var(--color-text-secondary)]'
                     : isActive
@@ -1014,7 +1022,9 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
                 agentSelectionPolicyOptions={agentSelectionPolicyOptions}
               />
             )}
-            {activeTab === 'activity-log' && <ProjectActivityLog isEmpty={!isEditMode} />}
+            {activeTab === 'activity-log' && (
+              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} />
+            )}
           </div>
           <div
             className="absolute right-0 w-[2px] bg-[var(--color-border-default)] pointer-events-none"

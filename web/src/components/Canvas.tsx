@@ -814,7 +814,7 @@ const Canvas: React.FC<CanvasProps> = ({
     const cachedDocument = activeChatSessionId
       ? getCachedCanvasDocument(activeChatSessionId)
       : null;
-    const cachedSessionSnapshot = activeChatSessionId
+    const _cachedSessionSnapshot = activeChatSessionId
       ? getCachedSessionSnapshot(activeChatSessionId)
       : null;
 
@@ -824,11 +824,10 @@ const Canvas: React.FC<CanvasProps> = ({
       return;
     }
 
-    // Draft was already fetched once for this open tab session and there is no cached document to restore.
-    // Avoid repeat /draft requests when switching away and back to the same tab.
-    if (cachedSessionSnapshot?.draftHydrated) {
-      return;
-    }
+    // If the tab was hydrated before but no cached document is available now,
+    // refetch the draft so switching away and back can restore the journey.
+    // This keeps the fast path when cache exists, but avoids a blank canvas when
+    // the shared journey document was reset during a tab switch.
 
     if (activeChatSessionId) {
       setTabSessionSnapshot(activeChatSessionId, { draftHydrated: true });
@@ -1018,26 +1017,22 @@ const Canvas: React.FC<CanvasProps> = ({
 
     setDocTabs((prev) => {
       const filtered = prev.filter((tab) => tab.id !== tabId);
-      const nextTabs =
-        filtered.length === 0
-          ? [
-              {
-                id: 'default',
-                title: defaultTitle,
-                chatSessionId: activeChatSessionId,
-              },
-            ]
-          : filtered;
+      
+      // If closing the last tab, navigate to home
+      if (filtered.length === 0) {
+        navigate('/');
+        return prev; // Return unchanged to avoid state update after navigation
+      }
 
       if (activeDocTabId === tabId) {
-        const nextTab = nextTabs[0];
+        const nextTab = filtered[0];
         setActiveDocTabId(nextTab.id);
         if (nextTab.chatSessionId) {
           onSelectChatTab?.(nextTab.chatSessionId);
         }
       }
 
-      return nextTabs;
+      return filtered;
     });
   };
 
@@ -1237,7 +1232,7 @@ const Canvas: React.FC<CanvasProps> = ({
                       <span className="app-canvas__doc-tab-hover-tooltip" aria-hidden>
                         {tabDisplayTitle}
                       </span>
-                      {docTabs.length > 1 && tab.id !== 'default' && (
+                      {/* {docTabs.length > 1 && tab.id !== 'default' && ( */}
                         <button
                           type="button"
                           className="app-canvas__doc-tab-close"
@@ -1247,7 +1242,7 @@ const Canvas: React.FC<CanvasProps> = ({
                         >
                           <MdClose aria-hidden />
                         </button>
-                      )}
+                      {/* )} */}
                     </div>
                   );
                 })}

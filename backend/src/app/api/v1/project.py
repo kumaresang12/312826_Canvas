@@ -417,7 +417,7 @@ async def create(
             project_id=created_project_id,
             event_data={
                 "fields_audited": _created_fields,
-                "message": f"{actor_name} created Project",
+                "message": f"The project has been successfully created",
             },
         )
 
@@ -595,7 +595,7 @@ async def create_project_handler(
             project_id=project_id,
             event_data={
                 "fields_audited": _created_fields,
-                "message": f"{actor_name} created Project",
+                "message": f"The project has been successfully created",
             },
         )
 
@@ -620,6 +620,137 @@ async def create_project_handler(
         ) from e
 
 
+# @router.put(
+#     "/edit/{project_id}",
+#     response_model=UpdateProjectResponse,
+# )
+# async def edit_project_handler(
+#     project_id: UUID,
+#     project_name: str = Form(...),
+#     project_type: str = Form(...),
+#     project_description: str | None = Form(None),
+#     client: str | None = Form(None),
+#     industry: str | None = Form(None),
+#     project_start_date: datetime | None = Form(None),
+#     project_end_date: datetime | None = Form(None),
+#     team_members: str | None = Form(None),
+#     models: str | None = Form(None),
+#     agent_selection_policy: str | None = Form(None),
+#     credentials: HTTPAuthorizationCredentials | None = Depends(security),
+# ):
+#     """Edit an existing project without context updates.
+
+#     PUT /v1/projects/edit/{project_id}
+#     """
+#     try:
+#         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+#         parsed_industry = None
+#         if industry:
+#             if industry.strip().startswith("["):
+#                 try:
+#                     parsed_industry = json.loads(industry)
+#                 except json.JSONDecodeError:
+#                     raise ValidationError("industry must be valid JSON array or comma-separated string")
+#             else:
+#                 parsed_industry = [item.strip() for item in industry.split(",") if item.strip()]
+
+#         parsed_models = None
+#         if models:
+#             if models.strip().startswith("["):
+#                 try:
+#                     parsed_models = json.loads(models)
+#                 except json.JSONDecodeError:
+#                     raise ValidationError("models must be valid JSON array or comma-separated string")
+#             else:
+#                 parsed_models = [item.strip() for item in models.split(",") if item.strip()]
+
+#         parsed_team_members = None
+#         if team_members is not None:
+#             if not team_members.strip():
+#                 parsed_team_members = []
+#             else:
+#                 try:
+#                     parsed_team_members = json.loads(team_members)
+#                     if not isinstance(parsed_team_members, list):
+#                         raise ValidationError("team_members must be a JSON array")
+#                 except json.JSONDecodeError as e:
+#                     raise ValidationError(f"team_members must be valid JSON: {str(e)}")
+
+#         request = UpdateProjectRequest(
+#             project_name=project_name,
+#             project_type=project_type,
+#             project_description=project_description,
+#             client=client,
+#             industry=parsed_industry,
+#             project_start_date=project_start_date,
+#             project_end_date=project_end_date,
+#             team_members=parsed_team_members,
+#             models=parsed_models,
+#             agent_selection_policy=agent_selection_policy,
+#         )
+
+#         updated_project_id = update_project_new(
+#             project_id=project_id,
+#             tenant_id=tenant_id,
+#             request=request,
+#         )
+        
+#         _serialize = lambda v: (
+#             v.isoformat() if hasattr(v, "isoformat") else
+#             [i.model_dump(by_alias=True) if hasattr(i, "model_dump") else i for i in v] if isinstance(v, list) else
+#             v
+#         )
+#         _changed_fields = {
+#             k: _serialize(v)
+#             for k, v in {
+#                 "project_name": request.project_name,
+#                 "project_type": request.project_type,
+#                 "project_description": request.project_description,
+#                 "client": request.client,
+#                 "industry": request.industry,
+#                 "team_members": request.team_members if request.team_members else None,
+#                 "models": request.models,
+#                 "agent_selection_policy": request.agent_selection_policy,
+#                 "project_start_date": request.project_start_date,
+#                 "project_end_date": request.project_end_date,
+#             }.items()
+#             if v is not None
+#         }
+#         emit_audit_event(
+#             event_type="project.updated",
+#             resource_type="project",
+#             resource_id=str(updated_project_id),
+#             tenant_id=tenant_id,
+#             user_id=str(user_id),
+#             project_id=updated_project_id,
+#             event_data={
+#                 "fields_audited": _changed_fields,
+#                 "message": f"{actor_name} updated Project",
+#             },
+#         )
+
+#         return UpdateProjectResponse(project_id=updated_project_id)
+
+#     except NotFoundError as e:
+#         raise HTTPException(
+#             status_code=status.HTTP_404_NOT_FOUND,
+#             detail=e.message if hasattr(e, "message") else str(e),
+#         ) from e
+#     except ValidationError as e:
+#         raise HTTPException(
+#             status_code=status.HTTP_400_BAD_REQUEST,
+#             detail=e.details if getattr(e, "details", None) is not None else (e.message if hasattr(e, "message") else str(e)),
+#         ) from e
+#     except HTTPException:
+#         raise
+#     except Exception as e:
+#         logger.error("Unexpected error in edit project: %s", e, exc_info=True)
+#         raise HTTPException(
+#             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+#             detail="Failed to edit project",
+#         ) from e
+
 @router.put(
     "/edit/{project_id}",
     response_model=UpdateProjectResponse,
@@ -643,7 +774,7 @@ async def edit_project_handler(
     PUT /v1/projects/edit/{project_id}
     """
     try:
-        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        tenant_id, user_id = extract_tenant_and_user(credentials)
 
         parsed_industry = None
         if industry:
@@ -693,6 +824,7 @@ async def edit_project_handler(
         updated_project_id = update_project_new(
             project_id=project_id,
             tenant_id=tenant_id,
+            user_id=user_id,
             request=request,
         )
         
@@ -726,7 +858,7 @@ async def edit_project_handler(
             project_id=updated_project_id,
             event_data={
                 "fields_audited": _changed_fields,
-                "message": f"{actor_name} updated Project",
+                "message": f"The project has been successfully updated",
             },
         )
 
@@ -735,6 +867,11 @@ async def edit_project_handler(
     except NotFoundError as e:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
+            detail=e.message if hasattr(e, "message") else str(e),
+        ) from e
+    except ForbiddenError as e:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
             detail=e.message if hasattr(e, "message") else str(e),
         ) from e
     except ValidationError as e:
@@ -750,8 +887,8 @@ async def edit_project_handler(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to edit project",
         ) from e
-
-
+    
+    
 @router.get("/all", response_model=list[ProjectResponse])
 async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
     """Return all projects that belong to the authenticated tenant."""
@@ -1064,7 +1201,7 @@ async def update_project_by_id(
             project_id=updated_project_id,
             event_data={
                 "fields_audited": changed_fields,
-                "message": f"{actor_name} updated Project",
+                "message": f"The project has been successfully updated",
             },
         )
 
@@ -1114,7 +1251,7 @@ async def delete_project_by_id(
             user_id=str(user_id),
             project_id=project_id,
             event_data={
-                "message": f"{actor_name} deleted Project",
+                "message": f"The project has been successfully deleted",
             },
         )
 

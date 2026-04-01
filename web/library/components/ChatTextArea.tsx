@@ -12,6 +12,8 @@ export interface ChatTextAreaButton {
   ariaLabel: string;
   onClick?: () => void;
   className?: string;
+  /** When set, this custom element is rendered instead of IconButton. */
+  render?: () => React.ReactNode;
 }
 
 export interface ChatTextAreaProps {
@@ -262,19 +264,25 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
 
                 {/* Right Buttons & Submit */}
                 <div className="flex items-center gap-spacing-sm">
-                  {rightButtons.map((btn, i) => (
-                    <IconButton
-                      key={`right-btn-${i}`}
-                      icon={btn.icon}
-                      aria-label={btn.ariaLabel}
-                      onClick={btn.onClick}
-                      size={buttonSize}
-                      variant={buttonVariant}
-                      shape="circle"
-                      className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
-                      disabled={auxiliaryDisabled}
-                    />
-                  ))}
+                  {rightButtons.map((btn, i) =>
+                    btn.render ? (
+                      <React.Fragment key={`right-btn-${i}`}>
+                        {btn.render()}
+                      </React.Fragment>
+                    ) : (
+                      <IconButton
+                        key={`right-btn-${i}`}
+                        icon={btn.icon}
+                        aria-label={btn.ariaLabel}
+                        onClick={btn.onClick}
+                        size={buttonSize}
+                        variant={buttonVariant}
+                        shape="circle"
+                        className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
+                        disabled={auxiliaryDisabled}
+                      />
+                    )
+                  )}
 
                   {submitButton && (
                     <IconButton
@@ -352,19 +360,25 @@ const ChatTextArea = React.forwardRef<HTMLDivElement, ChatTextAreaProps>(
 
               {/* Right Buttons & Submit */}
               <div className="flex items-center gap-spacing-sm sm:gap-spacing-md">
-                {rightButtons.map((btn, i) => (
-                  <IconButton
-                    key={`right-btn-${i}`}
-                    icon={btn.icon}
-                    aria-label={btn.ariaLabel}
-                    onClick={btn.onClick}
-                    size={buttonSize}
-                    variant={buttonVariant}
-                    shape="circle"
-                    className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
-                    disabled={auxiliaryDisabled}
-                  />
-                ))}
+                {rightButtons.map((btn, i) =>
+                  btn.render ? (
+                    <React.Fragment key={`right-btn-${i}`}>
+                      {btn.render()}
+                    </React.Fragment>
+                  ) : (
+                    <IconButton
+                      key={`right-btn-${i}`}
+                      icon={btn.icon}
+                      aria-label={btn.ariaLabel}
+                      onClick={btn.onClick}
+                      size={buttonSize}
+                      variant={buttonVariant}
+                      shape="circle"
+                      className={`${buttonClassName} ${btn.className ?? ''}`.trim()}
+                      disabled={auxiliaryDisabled}
+                    />
+                  )
+                )}
 
                 {submitButton && (
                   <IconButton

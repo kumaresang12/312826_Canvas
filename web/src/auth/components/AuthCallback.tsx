@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 
 import { keycloakConfig } from '../config/keycloak.config';
 import { ROUTE_PATHS } from '../../router/routes';
@@ -40,22 +40,24 @@ export const AuthCallback: React.FC = () => {
 
     // Prevent double execution (React StrictMode causes double render in dev)
     if (isProcessingRef.current) {
-      console.info('[AuthCallback] Already processing, skipping duplicate call');
+      console.info(
+        "[AuthCallback] Already processing, skipping duplicate call",
+      );
       return;
     }
 
     isProcessingRef.current = true;
-    console.info('[AuthCallback] Starting callback handling...');
+    console.info("[AuthCallback] Starting callback handling...");
 
     try {
       // Parse URL parameters
       const params = new URLSearchParams(window.location.search);
-      const code = params.get('code');
-      const state = params.get('state');
-      const errorParam = params.get('error');
-      const errorDescription = params.get('error_description');
+      const code = params.get("code");
+      const state = params.get("state");
+      const errorParam = params.get("error");
+      const errorDescription = params.get("error_description");
 
-      console.info('[AuthCallback] URL params:', {
+      console.info("[AuthCallback] URL params:", {
         hasCode: !!code,
         hasState: !!state,
         error: errorParam,
@@ -64,26 +66,28 @@ export const AuthCallback: React.FC = () => {
 
       // Check for error from Keycloak (e.g. invalid redirect_uri, access_denied)
       if (errorParam) {
-        const msg = errorDescription ? `${errorParam}: ${errorDescription}` : errorParam;
+        const msg = errorDescription
+          ? `${errorParam}: ${errorDescription}`
+          : errorParam;
         throw new Error(msg);
       }
 
       // Validate required parameters
       if (!code || !state) {
-        throw new Error('Missing authorization code or state');
+        throw new Error("Missing authorization code or state");
       }
 
       // Check if PKCE is enabled
-      const usePKCE = import.meta.env.VITE_USE_PKCE !== 'false';
+      const usePKCE = import.meta.env.VITE_USE_PKCE !== "false";
       let codeVerifier: string | undefined;
 
       if (usePKCE) {
         // Retrieve stored PKCE parameters first (before validation to preserve state)
         const pkceParams = retrievePKCEParams();
         if (!pkceParams) {
-          throw new Error('PKCE parameters not found in session');
+          throw new Error("PKCE parameters not found in session");
         }
-        console.info('[AuthCallback] PKCE parameters retrieved:', {
+        console.info("[AuthCallback] PKCE parameters retrieved:", {
           hasVerifier: !!pkceParams.codeVerifier,
           storedState: pkceParams.state,
           receivedState: state,
@@ -91,28 +95,30 @@ export const AuthCallback: React.FC = () => {
 
         // Validate state (CSRF protection)
         const isValidState = validateState(state);
-        console.info('[AuthCallback] State validation result:', isValidState);
+        console.info("[AuthCallback] State validation result:", isValidState);
 
         if (!isValidState) {
-          throw new Error('Invalid state parameter - possible CSRF attack');
+          throw new Error("Invalid state parameter - possible CSRF attack");
         }
-        console.info('[AuthCallback] State validated successfully');
+        console.info("[AuthCallback] State validated successfully");
 
         codeVerifier = pkceParams.codeVerifier;
       } else {
-        console.info('[AuthCallback] PKCE disabled - skipping PKCE validation');
+        console.info("[AuthCallback] PKCE disabled - skipping PKCE validation");
         // Note: In non-PKCE mode, you may want to add alternative state validation
         // For now, we'll still validate state if it exists in sessionStorage
         const isValidState = validateState(state);
         if (!isValidState) {
-          console.warn('[AuthCallback] State validation failed, but continuing without PKCE');
+          console.warn(
+            "[AuthCallback] State validation failed, but continuing without PKCE",
+          );
         }
       }
 
       // Exchange code for tokens
-      console.info('[AuthCallback] Exchanging code for tokens...');
+      console.info("[AuthCallback] Exchanging code for tokens...");
       const tokenResponse = await exchangeCodeForTokens(code, codeVerifier);
-      console.info('[AuthCallback] Token exchange successful');
+      console.info("[AuthCallback] Token exchange successful");
 
       // Store tokens
       setTokens({
@@ -121,7 +127,7 @@ export const AuthCallback: React.FC = () => {
         idToken: tokenResponse.id_token,
         expiresIn: tokenResponse.expires_in,
       });
-      console.info('[AuthCallback] Tokens stored successfully');
+      console.info("[AuthCallback] Tokens stored successfully");
 
       const claims = decodeToken({
         accessToken: tokenResponse.access_token,
@@ -149,11 +155,14 @@ export const AuthCallback: React.FC = () => {
 
       console.info('[AuthCallback] Redirecting to:', redirectPath);
 
+      // User creation is handled in AuthProvider when auth state becomes authenticated.
+
       // Force a page reload to ensure AuthProvider re-initializes with new tokens
       window.location.replace(getRouteUrl(redirectPath));
     } catch (error) {
-      console.error('[AuthCallback] Error:', error);
-      const errorMessage = error instanceof Error ? error.message : 'Authentication failed';
+      console.error("[AuthCallback] Error:", error);
+      const errorMessage =
+        error instanceof Error ? error.message : "Authentication failed";
       setError(errorMessage);
       isProcessingRef.current = false;
 
@@ -188,7 +197,9 @@ export const AuthCallback: React.FC = () => {
               />
             </svg>
           </div>
-          <h2 className="mb-2 text-xl font-semibold text-gray-900">Authentication Failed</h2>
+          <h2 className="mb-2 text-xl font-semibold text-gray-900">
+            Authentication Failed
+          </h2>
           <p className="mb-4 text-gray-600">{error}</p>
           <p className="text-sm text-gray-500">Redirecting to login page...</p>
         </div>

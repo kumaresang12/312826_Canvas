@@ -35,15 +35,31 @@ def upgrade() -> None:
             created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
             updated_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
             PRIMARY KEY (tenant_id, user_id),
-            FOREIGN KEY (tenant_id) REFERENCES tenant (tenant_id) ON DELETE CASCADE,
             UNIQUE (tenant_id, email),
             UNIQUE (tenant_id, preferred_username)
         )
     """))
+
+    # Add FK to tenant conditionally — tenant table may not exist yet
+    op.execute(sa.text("""
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'tenant')
+               AND NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_user_tenant')
+            THEN
+                ALTER TABLE "user"
+                    ADD CONSTRAINT fk_user_tenant
+                    FOREIGN KEY (tenant_id) REFERENCES tenant (tenant_id) ON DELETE CASCADE;
+            END IF;
+        END$$;
+    """))
     
     # Create indexes for faster lookups
     op.execute(sa.text("""
-        CREATE INDEX IF NOT EXISTS ix_user_tenant_id ON "user" (tenant_id)
+        DO $$ BEGIN
+            IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'user') THEN
+                CREATE INDEX IF NOT EXISTS ix_user_tenant_id ON "user" (tenant_id);
+            END IF;
+        END$$;
     """))
 
 

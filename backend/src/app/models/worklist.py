@@ -7,6 +7,29 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+def parse_worklist_task_type(value: object) -> WorklistTaskType:
+    if isinstance(value, WorklistTaskType):
+        return value
+
+    normalized = str(value).strip().lower().replace("_", " ")
+    task_type_aliases = {
+        "review": WorklistTaskType.REVIEW,
+        "reviewer": WorklistTaskType.REVIEW,
+        "approve": WorklistTaskType.APPROVE,
+        "approver": WorklistTaskType.APPROVE,
+        "provide input": WorklistTaskType.PROVIDE_INPUT,
+        "provide-input": WorklistTaskType.PROVIDE_INPUT,
+        "provideinput": WorklistTaskType.PROVIDE_INPUT,
+    }
+
+    try:
+        return task_type_aliases[normalized]
+    except KeyError as exc:
+        raise ValueError(
+            "Invalid task type. Allowed values: Review, Approve, Provide Input"
+        ) from exc
+
+
 class WorklistTaskType(str, Enum):
     REVIEW = "Review"
     APPROVE = "Approve"
@@ -36,29 +59,68 @@ class WorklistTaskListQuery(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     q: str | None = Field(default=None, max_length=255)
-    project_id: UUID | None = None
-    client: str | None = Field(default=None, max_length=255)
-    task_type: WorklistTaskType | None = None
+    project_ids: list[str] = Field(default_factory=list)
+    clients: list[str] = Field(default_factory=list)
+    task_types: list[WorklistTaskType] = Field(default_factory=list)
     status: WorklistTaskStatus | None = None
     sort_by: WorklistSortField = WorklistSortField.ASSIGNED_AT
     sort_order: SortOrder = SortOrder.DESC
     limit: int = Field(default=20, ge=1, le=100)
     offset: int = Field(default=0, ge=0)
 
+    @field_validator("project_ids", "clients", mode="before")
+    @classmethod
+    def _normalize_string_list(cls, value: object) -> list[str]:
+        if value is None:
+            return []
+
+        raw_values = value if isinstance(value, list) else [value]
+        normalized: list[str] = []
+
+        for raw in raw_values:
+            if raw is None:
+                continue
+            parts = str(raw).split(",")
+            for part in parts:
+                trimmed = part.strip()
+                if trimmed:
+                    normalized.append(trimmed)
+
+        return normalized
+
 
 class WorklistTaskResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     task_id: UUID
+    user_id: str | None = None
     project_id: UUID | None = None
     journey_id: UUID | None = None
     step_id: str | None = None
+    chat_id: UUID | None = None
     project_name: str
     client_name: str | None = None
+    phase: WorklistPhaseResponse | None = None
     step_name: str
     task_type: WorklistTaskType
-    status: WorklistTaskStatus
+    task_status: WorklistTaskStatus
+    due_date: datetime | None = None
+    message: str | None = None
+    completed: bool | None = None
     assigned_at: datetime
+    completed_at: datetime | None = None
+
+
+class WorklistAssigneeResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    task_id: UUID
+    user_id: str
+    task_type: str
+    status: str
+    due_date: datetime | None = None
+    message: str | None = None
+    completed: bool
     completed_at: datetime | None = None
 
 
@@ -81,29 +143,93 @@ class WorklistFiltersResponse(BaseModel):
     total: int
 
 
-class WorklistTaskCreateRequest(BaseModel):
-    model_config = ConfigDict(populate_by_name=True)
-
-    assignee_user_id: str = Field(min_length=1, max_length=255)
-    project_id: UUID
-    journey_id: UUID
-    step_id: str = Field(min_length=1, max_length=255)
-    step_name: str = Field(min_length=1, max_length=255)
-    task_type: WorklistTaskType
-    due_date: datetime | None = None
-
-    @field_validator("assignee_user_id", "step_id", "step_name")
-    @classmethod
-    def strip_and_require_value(cls, value: str) -> str:
-        value = value.strip()
-        if not value:
-            raise ValueError("Field cannot be empty")
-        return value
-
-
 class WorklistTaskStatusResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
     task_id: UUID
     status: WorklistTaskStatus
     completed_at: datetime | None = None
+
+
+class WorklistPhaseResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    phase_id: str
+    phase_name: str
+
+    @field_validator("phase_id", "phase_name")
+    @classmethod
+    def strip_phase_values(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Field cannot be empty")
+        return value
+
+
+class WorklistAssigneeCreateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    user_id: str = Field(min_length=1, max_length=255)
+    task_type: WorklistTaskType
+    status: str | None = Field(default="active", max_length=32)
+    due_date: datetime | None = None
+    message: str | None = Field(default=None, max_length=2000)
+    completed: bool | None = None
+    completed_at: datetime | None = None
+
+    @field_validator("user_id")
+    @classmethod
+    def strip_user_id(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Field cannot be empty")
+        return value
+
+    @field_validator("task_type", mode="before")
+    @classmethod
+    def parse_batch_task_type(cls, value: object) -> WorklistTaskType:
+        return parse_worklist_task_type(value)
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def normalize_assignee_status(cls, value: object) -> str | None:
+        if value is None:
+            return "active"
+
+        normalized = str(value).strip().lower()
+        if not normalized:
+            return "active"
+        if normalized not in {"active", "inactive"}:
+            raise ValueError("status must be either 'active' or 'inactive'")
+        return normalized
+
+    @field_validator("message", mode="before")
+    @classmethod
+    def normalize_message(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        return normalized or None
+
+
+class WorklistBatchCreateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    project_id: UUID
+    project_name: str | None = Field(default=None, max_length=255)
+    journey_id: UUID
+    phase: WorklistPhaseResponse
+    step_id: str = Field(min_length=1, max_length=255)
+    chat_id: UUID | None = None
+    step_name: str = Field(min_length=1, max_length=255)
+    assignees: list[WorklistAssigneeCreateRequest] = Field(min_length=1)
+
+    @field_validator("project_name", "step_id", "step_name", mode="before")
+    @classmethod
+    def strip_optional_text(cls, value: object) -> str | None:
+        if value is None:
+            return None
+        normalized = str(value).strip()
+        if not normalized:
+            return None
+        return normalized

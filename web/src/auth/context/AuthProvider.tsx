@@ -261,6 +261,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     console.info('[Auth] Logout URL:', logoutUrl);
 
     clearTokens();
+    hasRunPostAuthTaskRef.current = false;
 
     setAuthState({
       status: 'unauthenticated',

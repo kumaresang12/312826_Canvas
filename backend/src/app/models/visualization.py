@@ -24,4 +24,4 @@ class VisualizationCreateRequest(BaseModel):
     step_id: UUID
     html_output: str
     raw_output: Optional[Dict] = None
-    visualization_type: str = "html"
+    visualization_type: str = "markdown"
