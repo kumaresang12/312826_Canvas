@@ -165,7 +165,7 @@ class WorklistApiTest(unittest.TestCase):
             "assignees": [
                 {
                     "user_id": "user-1",
-                    "task_type": "Approver",
+                    "task_type": "approve",
                     "status": "active",
                     "due_date": "2026-04-15T23:59:59Z",
                     "message": "",
@@ -263,7 +263,7 @@ class WorklistApiTest(unittest.TestCase):
             {
                 "task_id": str(uuid4()),
                 "user_id": "user-1",
-                "task_type": "Approver",
+                "task_type": "Approve",
                 "status": "active",
                 "due_date": "2026-04-15T23:59:59Z",
                 "message": None,
@@ -303,6 +303,72 @@ class WorklistApiTest(unittest.TestCase):
             step_id="step-1",
         )
 
+    def test_create_worklists_supports_sync_payload_with_task_id(self):
+        existing_task_id = str(uuid4())
+        project_id = uuid4()
+        journey_id = uuid4()
+        payload = {
+            "project_id": str(project_id),
+            "project_name": "React Codebase Refactor",
+            "journey_id": str(journey_id),
+            "phase": {
+                "phase_id": "phase-1",
+                "phase_name": "Code Review Phase",
+            },
+            "step_id": "step-1",
+            "chat_id": None,
+            "step_name": "React Codebase Analysis",
+            "assignees": [
+                {
+                    "task_id": existing_task_id,
+                    "user_id": "user-1",
+                    "task_type": "approve",
+                    "status": "active",
+                    "message": "updated",
+                    "completed": False,
+                }
+            ],
+        }
+        service_response = [
+            {
+                "task_id": existing_task_id,
+                "user_id": "user-1",
+                "project_id": str(project_id),
+                "journey_id": str(journey_id),
+                "step_id": "step-1",
+                "chat_id": None,
+                "phase": {
+                    "phase_id": "phase-1",
+                    "phase_name": "Code Review Phase",
+                },
+                "project_name": "React Codebase Refactor",
+                "client_name": "Acme",
+                "step_name": "React Codebase Analysis",
+                "task_type": "Approve",
+                "task_status": "pending",
+                "due_date": None,
+                "message": "updated",
+                "completed": False,
+                "assigned_at": datetime(2026, 3, 24, 10, 0, tzinfo=timezone.utc).isoformat(),
+                "completed_at": None,
+            }
+        ]
+
+        with patch.object(
+            worklist_api,
+            "extract_tenant_and_user",
+            return_value=("tenant-1", "creator"),
+        ):
+            with patch.object(
+                worklist_api, "create_worklist_tasks", return_value=service_response
+            ) as create_tasks:
+                response = self.client.post(
+                    "/v1/worklist/tasks", json=payload, headers=self.headers
+                )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()[0]["task_id"], existing_task_id)
+        create_tasks.assert_called_once()
 
 if __name__ == "__main__":
     unittest.main()
