@@ -148,7 +148,12 @@ def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None =
         raise DatabaseError(message="Failed to retrieve conversation history", details=str(e)) from e
 
 
-def get_conversation_history_with_raw_content(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
+def get_conversation_history_with_raw_content(
+    chat_id: str,
+    tenant_id: str,
+    user_id: str | None = None,
+    since: datetime | None = None,
+) -> list[dict]:
     try:
         with Session(engine) as session:
             statement = (
@@ -160,6 +165,9 @@ def get_conversation_history_with_raw_content(chat_id: str, tenant_id: str, user
 
             if user_id is not None:
                 statement = statement.where(ConversationHistory.user_id == user_id)
+
+            if since is not None:
+                statement = statement.where(ConversationHistory.created_at > since)
 
             statement = statement.order_by(getattr(ConversationHistory, "created_at"))
 
