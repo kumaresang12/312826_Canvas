@@ -94,6 +94,7 @@ type AgentMatchPayload = {
   marketplaceDescription?: string;
   marketplaceIntegration?: string[];
   marketplaceCapabilities?: string[];
+  marketplaceRoiAndValue?: Record<string, unknown>;
 };
 
 type SecondaryAgentMatchPayload = {
@@ -193,15 +194,32 @@ const getPricingDisplay = (value: unknown): string | undefined => {
   const record = getObject(value);
   if (!record) return undefined;
 
-  const ratePerRequest =
-    typeof record.ratePerRequest === "number"
-      ? record.ratePerRequest
-      : getString(record.ratePerRequest)
-        ? Number(record.ratePerRequest as unknown as number)
-        : undefined;
+  // Prefer explicit pricePerRun if provided under roiAndValue or pricing
+  try {
+    // const roi = getObject(record.roiAndValue);
+    const roiPricing = getObject(record?.pricing);
+    const roiPricePerRun = roiPricing?.pricePerRun;
+    if (typeof roiPricePerRun === "number") return String(roiPricePerRun);
+    if (typeof roiPricePerRun === "string" && roiPricePerRun.trim())
+      return roiPricePerRun.trim();
 
-  if (typeof ratePerRequest === "number" && Number.isFinite(ratePerRequest)) {
-    return `${record.currency ?? "USD"} ${ratePerRequest}`;
+    const pricingObj = getObject(record.pricing) ?? roiPricing;
+    const pricePerRun = pricingObj?.pricePerRun;
+    if (typeof pricePerRun === "number") return String(pricePerRun);
+    if (typeof pricePerRun === "string" && pricePerRun.trim())
+      return pricePerRun.trim();
+  } catch {
+    // fall through to legacy parsing
+    const ratePerRequest =
+      typeof record.ratePerRequest === "number"
+        ? record.ratePerRequest
+        : getString(record.ratePerRequest)
+          ? Number(record.ratePerRequest as unknown as number)
+          : undefined;
+
+    if (typeof ratePerRequest === "number" && Number.isFinite(ratePerRequest)) {
+      return `${record.currency ?? "USD"} ${ratePerRequest}`;
+    }
   }
 
   return undefined;
@@ -296,6 +314,7 @@ const toAgentMatchPayload = (value: unknown): AgentMatchPayload | null => {
     marketplaceDescription: getString(marketplaceRecord?.description),
     marketplaceIntegration: getStringArray(marketplaceRecord?.integration),
     marketplaceCapabilities: getStringArray(marketplaceRecord?.capabilities),
+    marketplaceRoiAndValue: getObject(marketplaceRecord?.roiAndValue),
   };
 };
 
@@ -442,7 +461,7 @@ const buildAgentViewModelFromMatchPayload = (
       capabilities.length > 0
         ? capabilities
         : ["Market Analysis", "Trend Detection"],
-    price: getPricingDisplay(card?.pricing) ?? "$29",
+    price: getPricingDisplay(payload.marketplaceRoiAndValue) ?? "FREE",
     useCases:
       marketplaceUseCases.length > 0
         ? marketplaceUseCases
@@ -522,11 +541,11 @@ const buildAgentViewModel = (
   );
   const price =
     getPricingDisplay(
-      agentMeta.pricing ?? getObject(agentMeta.agentCard)?.pricing,
+      agentMeta.pricing ?? getObject(agentMeta.agentCard)?.pricing ?? agentMeta,
     ) ??
     getString(agentMeta.price) ??
     getString(agentMeta.cost) ??
-    "$29";
+    "FREE";
 
   return {
     name,
@@ -716,7 +735,7 @@ const AgentCard: FC<{
                     as="span"
                     className="text-text-secondary text-sidebar-section font-normal font-sans leading-5"
                   >
-                    Per Request
+                    Per Run
                   </Typography>
                 </div>
                 <div className="flex items-center gap-spacing-sm flex-shrink-0">
