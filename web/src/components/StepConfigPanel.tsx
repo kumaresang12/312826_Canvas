@@ -2,7 +2,7 @@ import type { FC } from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStrategyFlowStore } from '../stores';
-import type { StrategyFlowStep, StrategyFlowStepUser } from '../utils/journeyFlowTypes';
+import type { StrategyFlowStep } from '../utils/journeyFlowTypes';
 import { getStepDisplayDescription, getStepDisplayTitle } from '../utils/journeyFlowTypes';
 
 import StepAgent from './StepAgent';
@@ -47,7 +47,6 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
   );
-  const [_stepUsers, setStepUsers] = useState<StrategyFlowStepUser[]>(() => step?.users ?? []);
 
   // Initialize form data from step when step changes (step comes from store)
   useEffect(() => {
@@ -59,30 +58,14 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
       });
-      setStepUsers(step.users ?? []);
     } else {
       setOverviewFormData(getInitialStepOverviewFormData());
-      setStepUsers([]);
     }
   }, [step]);
 
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
-
-  const _handleStepUsersUpdate = useCallback(
-    (users: StrategyFlowStepUser[]) => {
-      setStepUsers(users);
-      const stepId = step?.id;
-      if (stepId) {
-        updateDocument((prev) => ({
-          ...prev,
-          steps: prev.steps.map((s) => (s.id === stepId ? { ...s, users } : s)),
-        }));
-      }
-    },
-    [step?.id, updateDocument]
-  );
 
   // Get all top-level steps for the Map Step dropdown from central store only
   const availableSteps: Step[] = useMemo(() => {

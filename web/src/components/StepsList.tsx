@@ -70,7 +70,7 @@ const StepsList: FC<StepsListProps> = ({
     updateDocument,
     getDocumentOrEmpty,
   } = useStrategyFlowStore();
-  const { hasCreatedProject, projects } = useProjects();
+  const { hasCreatedProject: _hasCreatedProject, projects } = useProjects();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
   const sessionProjectId = useCanvasSessionStore((s) => s.projectId);
   const updateJourneyDraft = useUpdateJourneyDraft();
@@ -99,7 +99,6 @@ const StepsList: FC<StepsListProps> = ({
       tab === "assign-members" ||
       tab === "overview" ||
       tab === "agent" ||
-      // tab === "users" ||
       tab === "history"
     ) {
       setActiveTab(tab);
@@ -562,7 +561,6 @@ const StepsList: FC<StepsListProps> = ({
             activeTab={activeTab}
             onTabChange={setActiveTab}
             orientation="vertical"
-            disableUserTab={!hasCreatedProject}
           />
         </aside>
 
