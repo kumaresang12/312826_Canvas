@@ -590,103 +590,104 @@ export default function WorklistView() {
           )}
         </div>
 
-        <div className="overflow-x-auto">
-          <div className="overflow-hidden rounded-t-xl border border-border-default border-b-0 bg-bg-white">
-            <table className="w-full min-w-[980px] table-fixed border-collapse">
-              <colgroup>
-                <col className="w-[28%]" />
-                <col className="w-[24%]" />
-                <col className="w-[20%]" />
-                <col className="w-[14%]" />
-                <col className="w-[10%]" />
-                <col className="w-[4%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-border-default bg-bg-white text-left">
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('client')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Client
-                      {sortField === 'client' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+        <div className="overflow-x-auto scrollbar-thin pb-4">
+          <div className="min-w-[980px] align-top">
+            <div className="overflow-hidden rounded-t-xl border border-border-default border-b-0 bg-bg-white">
+              <table className="w-full table-auto border-collapse">
+                <colgroup>
+                  <col className="min-w-[180px]" />
+                  <col className="min-w-[220px]" />
+                  <col className="min-w-[260px]" />
+                  <col className="min-w-[150px]" />
+                  <col className="min-w-[120px]" />
+                  <col className="min-w-[60px]" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-border-default bg-bg-white text-left">
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('client')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Client
+                        {sortField === 'client' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('projectTitle')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Project
-                      {sortField === 'projectTitle' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('projectTitle')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Project
+                        {sortField === 'projectTitle' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('stepTask')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Step
-                      {sortField === 'stepTask' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('stepTask')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Step
+                        {sortField === 'stepTask' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('taskType')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Task
-                      {sortField === 'taskType' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('taskType')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Task
+                        {sortField === 'taskType' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    Status
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
-                    &nbsp;
-                  </th>
-                </tr>
-              </thead>
-            </table>
-          </div>
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      Status
+                    </th>
+                    <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
+                      &nbsp;
+                    </th>
+                  </tr>
+                </thead>
+              </table>
+            </div>
 
-          <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
+            <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
             {/* ── Loading state ── */}
             {isLoading && (
               <div className="flex flex-col items-center justify-center py-20">
@@ -760,14 +761,14 @@ export default function WorklistView() {
 
             {/* ── Data table ── */}
             {!isLoading && !loadError && filteredItems.length > 0 && (
-            <table className="w-full min-w-[980px] table-fixed border-collapse">
+            <table className="w-full table-auto border-collapse">
               <colgroup>
-                <col className="w-[28%]" />
-                <col className="w-[24%]" />
-                <col className="w-[20%]" />
-                <col className="w-[14%]" />
-                <col className="w-[10%]" />
-                <col className="w-[4%]" />
+                <col className="min-w-[180px]" />
+                <col className="min-w-[220px]" />
+                <col className="min-w-[260px]" />
+                <col className="min-w-[150px]" />
+                <col className="min-w-[120px]" />
+                <col className="min-w-[60px]" />
               </colgroup>
               <tbody className="bg-bg-white">
                 {!isLoading &&
@@ -786,10 +787,10 @@ export default function WorklistView() {
                             <td className="px-4 py-3 text-sm font-normal text-text-primary">
                               {item.client}
                             </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
+                            <td className="px-4 py-3 text-sm text-text-secondary whitespace-normal break-words">
                               {item.projectTitle}
                             </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
+                            <td className="px-4 py-3 text-sm text-text-secondary whitespace-normal break-words">
                               {item.stepTask}
                             </td>
                             <td className="px-4 py-3 text-sm text-text-primary">
@@ -861,6 +862,7 @@ export default function WorklistView() {
               </tbody>
             </table>
             )}
+          </div>
           </div>
         </div>
 

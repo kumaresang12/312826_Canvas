@@ -45,6 +45,8 @@ import FolderOpenIcon from '../icons/folder-green.svg';
 import { ROUTE_PATHS } from '../router/routes';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
+import { useCanvasSessionStore } from '../stores/canvasSessionStore';
+import { useAuth } from '../auth/hooks/useAuth';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
@@ -1995,9 +1997,36 @@ function ChatSessionsList({
   onProjectFavoriteToggle: () => void;
 }) {
   const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
 
   const handleOpenChat = useCallback(
     (chatId: string) => {
+      // Persist project team members into the canvas session store so
+      // AssignMembers can use them instead of calling /users when available.
+      try {
+        const mapped = (teamMembers ?? []).map((t) => ({
+          user_id: String((t as any).id ?? (t as any).user_id ?? (t as any).member_id ?? ''),
+          name: [ (t as any).first_name, (t as any).last_name ].filter(Boolean).join(' ') || (t as any).name || '',
+          email: String((t as any).email ?? ''),
+        }));
+        // set into persisted session store
+        useCanvasSessionStore.getState().setCachedUsers(mapped as any);
+        // Identify and store the current logged-in user's backend user_id so
+        // AssignMembers can filter them out from the search and assigned list.
+        const selfEntry = team.find(
+          (m) => (m.id ?? m.user_id) === currentUser?.id
+        );
+        const selfId = selfEntry
+          ? String(selfEntry.user_id ?? selfEntry.id ?? '')
+          : null;
+        if (selfId) {
+          useCanvasSessionStore.getState().setSelfUserId(selfId);
+        }
+      } catch (err) {
+        // non-blocking
+        console.error('[ProjectDetail] failed to set cached team members', err);
+      }
+
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
         state: {
           sessionId: chatId,

@@ -2,9 +2,11 @@ import { EllipseLoader, Typography } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
-import { useCreateChatSession } from '../api/session-api';
+import { useCreateChatSession, useGetProject } from '../api/session-api';
+import { useAuth } from '../auth/hooks/useAuth';
 import AppShell from '../components/AppShell';
 import { ROUTE_PATHS } from '../router/routes';
+import { useCanvasSessionStore } from '@/stores';
 
 /**
  * Strategy Page (Playground)
@@ -20,6 +22,9 @@ const JourneyPage: React.FC = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const createChatSession = useCreateChatSession();
+  const getProject = useGetProject();
+  const { user: currentUser } = useAuth();
+  const currentUserRef = useRef(currentUser);
 
   const [currentChatID, setCurrentChatID] = useState<string | null>(null);
   const [playgroundChatSessions, setPlaygroundChatSessions] = useState<string[]>([]);
@@ -220,6 +225,70 @@ const JourneyPage: React.FC = () => {
 
     initializePlayground();
   }, [chatSessionIdParam, currentChatID, location.state, trackPlaygroundChatSession]);
+
+  // Clear cached project team members when leaving the playground page so
+  // AssignMembers falls back to /users when appropriate.
+  useEffect(() => {
+    return () => {
+      try {
+        useCanvasSessionStore.getState().setCachedUsers([]);
+      } catch (err) {
+        // ignore
+      }
+    };
+  }, []);
+
+  // On mount (or refresh), if we have a projectId in the session store but no
+  // cached users, fetch the project once to populate `cachedUsers` from
+  // GET /v1/projects/{projectId} -> team_members. This avoids calling /users
+  // repeatedly and ensures AssignMembers can search project team members.
+  useEffect(() => {
+    let inFlight = false;
+    const tryLoadProjectTeam = async () => {
+      try {
+        const state = useCanvasSessionStore.getState();
+        const projectId = state.projectId;
+        const cached = state.cachedUsers;
+        if (!projectId) return;
+        if (cached && cached.length > 0) return;
+        if (inFlight) return;
+        inFlight = true;
+        const project = await getProject(projectId);
+        const team = project.team_members ?? [];
+        const mapped = team
+          .map((m) => {
+            const user_id = (m.id ?? m.user_id ?? '') as string;
+            const first = (m.first_name ?? '').toString();
+            const last = (m.last_name ?? '').toString();
+            const name = `${first} ${last}`.trim() || (m.email ?? '') || user_id;
+            return user_id ? { user_id, name, email: m.email ?? '' } : null;
+          })
+          .filter((x): x is { user_id: string; name: string; email: string } => x !== null);
+        if (mapped.length > 0) {
+          useCanvasSessionStore.getState().setCachedUsers(mapped as any);
+          // Derive and save the logged-in user's backend user_id so AssignMembers
+          // can exclude them from search results and assigned member list.
+          const authId = currentUserRef.current?.id;
+          const selfEntry = team.find(
+            (m) => (m.id ?? m.user_id) === authId
+          );
+          const selfId = selfEntry
+            ? String(selfEntry.user_id ?? selfEntry.id ?? '')
+            : null;
+          if (selfId) {
+            useCanvasSessionStore.getState().setSelfUserId(selfId);
+          }
+        }
+      } catch (err) {
+        console.error('Failed to load project team members for playground:', err);
+      } finally {
+        inFlight = false;
+      }
+    };
+
+    tryLoadProjectTeam();
+    // run only once on mount / refresh
+  }, [getProject]);
 
   const handleCurrentChatCreated = useCallback(
     (chatId: string, initiator: 'new-tab' | 'home' | 'journey-page' = 'new-tab') => {

@@ -1,5 +1,5 @@
 import { Dropdown, type DropdownOption } from "@reinvention-ai/canvas-core";
-import type { FC } from "react";
+import type { FC, MouseEvent as ReactMouseEvent, ChangeEvent } from "react";
 import {
   useCallback,
   useEffect,
@@ -29,6 +29,7 @@ export interface Member {
   email: string;
   role: MemberRole;
   due_date?: string;
+  task_id?: string;
   [key: string]: unknown;
 }
 
@@ -82,6 +83,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const storedProjectName = useCanvasSessionStore((s) => s.projectName);
   const cachedUsers = useCanvasSessionStore((s) => s.cachedUsers);
   const cachedAssignees = useCanvasSessionStore((s) => s.cachedAssignees);
+  const selfUserId = useCanvasSessionStore((s) => s.selfUserId);
   const [availableUsers, setAvailableUsers] = useState<
     { id: string; name: string; email: string }[]
   >([]);
@@ -90,8 +92,8 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showNoProjectModal, setShowNoProjectModal] = useState(false);
   const [members, setMembers] = useState<Member[]>(() => {
-    const name = currentUser?.name ?? "Jeremy Zucker";
-    const email = currentUser?.email ?? "jeremyzucker@email.com";
+    const name = currentUser?.name ?? "";
+    const email = currentUser?.email ?? "";
     return [
       {
         id: currentUser?.id ?? "me",
@@ -162,7 +164,9 @@ const AssignMembers: FC<AssignMembersProps> = ({
   useEffect(() => {
     if (cachedUsers.length > 0) {
       setAvailableUsers(
-        cachedUsers.map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
+        cachedUsers
+          .filter((u) => !selfUserId || u.user_id !== selfUserId)
+          .map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
       );
       return;
     }
@@ -170,7 +174,9 @@ const AssignMembers: FC<AssignMembersProps> = ({
       .then((users) => {
         useCanvasSessionStore.getState().setCachedUsers(users);
         setAvailableUsers(
-          users.map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
+          users
+            .filter((u) => !selfUserId || u.user_id !== selfUserId)
+            .map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
         );
       })
       .catch((err) => {
@@ -194,6 +200,14 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
     const applyAssignees = (assignees: typeof cached) => {
       if (!assignees) return;
+      // If we don't have resolved project team members yet, don't show assignees
+      // (they would otherwise fall back to raw ids). Wait until cachedUsers
+      // are available and then reconcile.
+      if (resolvedUsers.length === 0) {
+        setMembers([]);
+        return;
+      }
+
       const userMap = new Map(resolvedUsers.map((u) => [u.user_id, u]));
       const seen = new Set<string>();
       const deduped = assignees.filter((a) => {
@@ -201,15 +215,24 @@ const AssignMembers: FC<AssignMembersProps> = ({
         seen.add(a.user_id);
         return true;
       });
+
+      // Only include assignees that exist in the project's team_members
+      // and exclude the currently logged-in user (selfUserId).
+      const allowed = deduped.filter(
+        (a) => userMap.has(a.user_id) && (!selfUserId || a.user_id !== selfUserId)
+      );
+
       setMembers(
-        deduped.map((a) => {
-          const u = userMap.get(a.user_id);
+        allowed.map((a) => {
+          const u = userMap.get(a.user_id)!;
           return {
             id: a.user_id,
-            name: u?.name ?? a.name ?? a.user_id,
+            name: u?.name ?? a.name ?? "",
             email: u?.email ?? a.email ?? "",
             role: (a.task_type as MemberRole) ?? "Review",
             due_date: a.due_date,
+            // preserve backend assignment/task id so edits can include it in payload
+            task_id: (a.task_id as string) ?? (a.assignment_id as string) ?? undefined,
           };
         }),
       );
@@ -230,6 +253,42 @@ const AssignMembers: FC<AssignMembersProps> = ({
       });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phaseId, stepId, stepName, listWorklistAssignees]);
+
+  /*
+   * When cachedUsers (project team_members) arrive after assignees were loaded,
+   * reconcile and populate members only for assignees that match the team's user_ids.
+   */
+  useEffect(() => {
+    if (!stepId) return;
+    const assignees = cachedAssignees[stepId];
+    if (!assignees) return;
+    if (cachedUsers.length === 0) return; // nothing to reconcile yet
+
+    const userMap = new Map(cachedUsers.map((u) => [u.user_id, u]));
+    const seen = new Set<string>();
+    const deduped = assignees.filter((a) => {
+      if (seen.has(a.user_id)) return false;
+      seen.add(a.user_id);
+      return true;
+    });
+
+    const allowed = deduped.filter(
+      (a) => userMap.has(a.user_id) && (!selfUserId || a.user_id !== selfUserId)
+    );
+    setMembers(
+      allowed.map((a) => {
+        const u = userMap.get(a.user_id)!;
+        return {
+          id: a.user_id,
+          name: u?.name ?? a.name ?? "",
+          email: u?.email ?? a.email ?? "",
+          role: (a.task_type as MemberRole) ?? "Review",
+          due_date: a.due_date,
+          task_id: (a.task_id as string) ?? (a.assignment_id as string) ?? undefined,
+        };
+      }),
+    );
+  }, [cachedUsers, cachedAssignees, stepId, selfUserId]);
 
   // Normalize any date/datetime string to a full ISO 8601 datetime at end-of-day UTC.
   // If input is YYYY-MM-DD, returns YYYY-MM-DDT23:59:59.000Z. Falls back to today EOD.
@@ -281,6 +340,8 @@ const AssignMembers: FC<AssignMembersProps> = ({
         user_id: m.id,
         task_type: m.role,
         status: "active",
+        // include existing assignment/task id when editing so backend can reconcile
+        task_id: m.task_id,
         due_date: toEndOfDayISO(m.due_date ?? rawDue),
         message: "",
         completed: false,
@@ -392,7 +453,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   /* close dropdown on outside click */
   useEffect(() => {
     if (!showDropdown) return;
-    const onClickOutside = (e: MouseEvent) => {
+    const onClickOutside = (e: Event) => {
       if (
         dropdownRef.current &&
         !dropdownRef.current.contains(e.target as Node)
@@ -419,8 +480,143 @@ const AssignMembers: FC<AssignMembersProps> = ({
     return AVATAR_COLOR_CYCLE[Math.abs(hash) % AVATAR_COLOR_CYCLE.length];
   };
 
+  const dateInputRef = useRef<HTMLInputElement | null>(null);
+  const [activeDateMember, setActiveDateMember] = useState<string | null>(null);
+
+  const isoToDateInput = (iso?: string) => {
+    if (!iso) return "";
+    // accept YYYY-MM-DD or full ISO
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    // Use UTC date parts when parsing full ISO datetimes from backend
+    // (backend sends end-of-day UTC like 2026-04-30T23:59:59Z). Using
+    // UTC parts prevents timezone shifts that would display the wrong
+    // day in the native date picker (e.g., showing May 1 instead of Apr 30).
+    const y = d.getUTCFullYear();
+    const m = `${d.getUTCMonth() + 1}`.padStart(2, "0");
+    const day = `${d.getUTCDate()}`.padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  };
+
+  const handleDateInputChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const val: string = e.target.value; // YYYY-MM-DD or empty
+    if (!activeDateMember) return;
+    setMembers((prev) => {
+      const updated = prev.map((m) =>
+        m.id === activeDateMember ? { ...m, due_date: val || undefined } : m,
+      );
+      onMembersChange?.(updated);
+      return updated;
+    });
+    // reset
+    setActiveDateMember(null);
+    if (dateInputRef.current) dateInputRef.current.value = "";
+  };
+
+  const handleDateInputBlur = () => {
+    setActiveDateMember(null);
+    const input = dateInputRef.current;
+    if (!input) return;
+    // reset to original hidden corner position
+    input.style.left = `0px`;
+    input.style.top = `0px`;
+    input.style.width = `1px`;
+    input.style.height = `1px`;
+    input.style.opacity = "0";
+  };
+
+  const openDatePicker = (e: ReactMouseEvent<HTMLButtonElement>, member: Member) => {
+    e.preventDefault();
+    setActiveDateMember(member.id);
+    // if assignee has a due_date from API, convert using UTC date parts so
+    // the native picker shows the same calendar day as the backend value.
+    // If no due_date is present, default to today's local date.
+    let v = "";
+    if (member.due_date) {
+      v = isoToDateInput(member.due_date);
+    } else {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = `${now.getMonth() + 1}`.padStart(2, "0");
+      const day = `${now.getDate()}`.padStart(2, "0");
+      v = `${y}-${m}-${day}`;
+    }
+    const input = dateInputRef.current;
+    if (!input) return;
+    // set value
+    input.value = v;
+
+    // position the hidden input near the button so the native picker appears next to the icon
+    try {
+      const btn = e.currentTarget as HTMLElement;
+      const rect = btn.getBoundingClientRect();
+      // place the input just below the button (or above if near bottom)
+      const left = Math.max(2, rect.left);
+      const top = rect.bottom + 6;
+      input.style.position = "fixed";
+      input.style.left = `${left}px`;
+      input.style.top = `${top}px`;
+      input.style.width = `1px`;
+      input.style.height = `1px`;
+      input.style.opacity = "0";
+      input.style.pointerEvents = "auto";
+    } catch (err) {
+      // ignore positioning errors
+    }
+
+    // prefer showPicker if available. Some browsers will open the
+    // native picker at the element's *previous* position if the
+    // style changes haven't been applied yet, which causes the
+    // first-click-to-top-left behaviour. Force a layout reflow and
+    // invoke the picker on the next tick to ensure correct placement.
+    const openPicker = () => {
+      // eslint-disable-next-line @typescript-eslint/ban-ts-comment
+      // @ts-ignore
+      if (typeof input.showPicker === "function") {
+        try {
+          // @ts-ignore
+          input.showPicker();
+          return;
+        } catch (err) {
+          // fall through to focus+click fallback
+        }
+      }
+
+      try {
+        input.focus();
+      } catch (err) {
+        // ignore
+      }
+      // programmatic click as final fallback
+      try {
+        input.click();
+      } catch (err) {
+        // ignore
+      }
+    };
+
+    // force reflow so the browser recognises the new fixed position
+    // before opening the picker
+    // eslint-disable-next-line @typescript-eslint/no-unused-expressions
+    input.offsetHeight;
+    // open on next microtask so styles have time to apply
+    Promise.resolve().then(openPicker);
+  };
+
   return (
     <div className="h-full flex flex-col overflow-hidden rounded-lg bg-[var(--color-bg-white)] font-sans">
+      {/* hidden native date input used to trigger browser date picker */}
+      <input
+        ref={dateInputRef}
+        type="date"
+        onChange={handleDateInputChange}
+        onBlur={handleDateInputBlur}
+        // keep the input visually hidden but present in the viewport so
+        // programmatic click/focus can open the native picker in all browsers
+        className="fixed left-0 top-0 w-px h-px opacity-0"
+        style={{ pointerEvents: "auto" }}
+      />
       {/* No-project warning modal */}
       {showNoProjectModal &&
         createPortal(
@@ -603,16 +799,8 @@ const AssignMembers: FC<AssignMembersProps> = ({
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
-                      aria-label={`Remove due date for ${member.name}`}
-                      onClick={() => {
-                        const updated = members.map((m) =>
-                          m.id === member.id
-                            ? { ...m, due_date: undefined }
-                            : m,
-                        );
-                        setMembers(updated);
-                        onMembersChange?.(updated);
-                      }}
+                      aria-label={`Set due date for ${member.name}`}
+                      onClick={(e) => openDatePicker(e, member)}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[#75787a] transition-colors hover:bg-[#f3f4f6] hover:text-[#1b203c]"
                     >
                       <FiCalendar className="h-4 w-4" />

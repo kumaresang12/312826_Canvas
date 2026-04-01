@@ -18,6 +18,8 @@ export interface CanvasSessionStore {
   cachedUsers: UserItem[];
   /** Cached /v1/worklist/assignee responses keyed by step_id */
   cachedAssignees: Record<string, WorklistAssigneeItem[]>;
+  /** Backend user_id of the currently logged-in user (from /project/ API team_members) */
+  selfUserId: string | null;
   setJourneyId: (id: string | null) => void;
   setChatId: (id: string | null) => void;
   setProjectId: (id: string | null) => void;
@@ -25,6 +27,7 @@ export interface CanvasSessionStore {
   setJourneyIds: (ids: string[]) => void;
   setCachedUsers: (users: UserItem[]) => void;
   setCachedAssignees: (stepId: string, assignees: WorklistAssigneeItem[]) => void;
+  setSelfUserId: (id: string | null) => void;
   /** Set all session identifiers at once (e.g. after resume/init from useSession) */
   setSessionIds: (opts: {
     projectId?: string | null;
@@ -47,12 +50,14 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
       journeyIds: [],
       cachedUsers: [],
       cachedAssignees: {},
+      selfUserId: null,
       setJourneyId: (id) => set({ journeyId: id }),
       setChatId: (id) => set({ chatId: id }),
       setProjectId: (id) => set({ projectId: id }),
       setProjectName: (name) => set({ projectName: name }),
       setJourneyIds: (ids) => set({ journeyIds: ids ?? [] }),
       setCachedUsers: (users) => set({ cachedUsers: users }),
+      setSelfUserId: (id) => set({ selfUserId: id }),
       setCachedAssignees: (stepId, assignees) =>
         set((s) => ({
           cachedAssignees: { ...s.cachedAssignees, [stepId]: assignees },
@@ -66,7 +71,7 @@ export const useCanvasSessionStore = create<CanvasSessionStore>()(
           journeyIds: opts.journeyIds !== undefined ? opts.journeyIds : s.journeyIds,
         })),
       clearSession: () =>
-        set({ projectId: null, projectName: null, chatId: null, journeyId: null, journeyIds: [], cachedUsers: [], cachedAssignees: {} }),
+        set({ projectId: null, projectName: null, chatId: null, journeyId: null, journeyIds: [], cachedUsers: [], cachedAssignees: {}, selfUserId: null }),
     }),
     { name: 'canvas-session', storage: createJSONStorage(() => sessionStorage) }
   )
