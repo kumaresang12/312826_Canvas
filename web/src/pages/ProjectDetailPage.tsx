@@ -979,12 +979,8 @@ export default function ProjectDetailPage() {
       industry: project.industry ?? 'Healthcare',
       description: project.description ?? '',
       associatedEntity: project.associatedEntity ?? '',
-      projectStartDate: project.projectStartDate
-        ? new Date(project.projectStartDate).toISOString().slice(0, 10)
-        : '',
-      projectEndDate: project.projectEndDate
-        ? new Date(project.projectEndDate).toISOString().slice(0, 10)
-        : '',
+      projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
+      projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
     });
     setActiveTab('overview');
     setExpandedSections((prev) => ({
@@ -1003,12 +999,8 @@ export default function ProjectDetailPage() {
     setSaveError(null);
     const saveStartedAt = Date.now();
     try {
-      const startDate = editForm.projectStartDate
-        ? new Date(editForm.projectStartDate).toISOString().slice(0, 10)
-        : null;
-      const endDate = editForm.projectEndDate
-        ? new Date(editForm.projectEndDate).toISOString().slice(0, 10)
-        : null;
+      const startDate = editForm.projectStartDate ? String(editForm.projectStartDate).slice(0, 10) : null;
+      const endDate = editForm.projectEndDate ? String(editForm.projectEndDate).slice(0, 10) : null;
       const payload = {
         project_name: editForm.title.trim() || undefined,
         project_type: editForm.projectType.trim() || null,
@@ -1065,12 +1057,8 @@ export default function ProjectDetailPage() {
       industry: project.industry ?? 'Healthcare',
       description: project.description ?? '',
       associatedEntity: project.associatedEntity ?? '',
-      projectStartDate: project.projectStartDate
-        ? new Date(project.projectStartDate).toISOString().slice(0, 10)
-        : '',
-      projectEndDate: project.projectEndDate
-        ? new Date(project.projectEndDate).toISOString().slice(0, 10)
-        : '',
+      projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
+      projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
     });
     setIsGeneralEditing(false);
   }, [project]);
