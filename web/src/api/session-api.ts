@@ -425,6 +425,55 @@ export function useSetFavorite() {
 }
 
 
+export interface UserItem {
+  user_id: string;
+  tenant_id?: string;
+  name: string;
+  email: string;
+  preferred_username?: string;
+  given_name?: string;
+  family_name?: string;
+  roles?: string[];
+  email_verified?: boolean;
+  region?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/**
+ * Fetch all users in the tenant.
+ * GET /v1/users
+ */
+export function useListUsers() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<UserItem[]> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error('User not authenticated');
+    }
+    const response = await fetch(`${API_BASE_URL}/v1/users`, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+    const data: UserItem[] = await response.json();
+    return data;
+  }, [user]);
+}
+
 /**
  * Model item as returned by GET /v1/models
  * The backend may return either strings or objects; callers should handle both.
@@ -490,7 +539,7 @@ export function useGetModels() {
 
 
 export interface WorklistTaskItem {
-  task_id: string;
+  chat_id: string;
   project_id: string;
   journey_id: string;
   step_id: string;
@@ -518,6 +567,12 @@ export interface ListWorklistTasksParams {
   project_ids?: string[];
   /** Comma-separated task types to filter by, e.g. ["Review","Approval"] → ?task_types=Review,Approval */
   task_types?: string[];
+  /** Full-text search query → ?q=atlas */
+  q?: string;
+  /** Field to sort by, e.g. client_name, project_name, step_name, task_type */
+  sort_by?: string;
+  /** Sort direction */
+  sort_order?: 'asc' | 'desc';
 }
 
 /** GET /v1/worklist/tasks — same contract as `useListWorklistTasks` (dashboard, etc.). */
@@ -541,6 +596,15 @@ export async function fetchListWorklistTasks(
   }
   if (params?.task_types && params.task_types.length > 0) {
     searchParams.set('task_types', params.task_types.join(','));
+  }
+  if (params?.q && params.q.trim().length > 0) {
+    searchParams.set('q', params.q.trim());
+  }
+  if (params?.sort_by) {
+    searchParams.set('sort_by', params.sort_by);
+  }
+  if (params?.sort_order) {
+    searchParams.set('sort_order', params.sort_order);
   }
 
   const query = searchParams.toString();
@@ -701,6 +765,58 @@ export function useGetWorklistFilters() {
     const data: WorklistFiltersResponse = await response.json();
     return data;
   }, [user]);
+}
+
+/* ── List Worklist Assignees ── */
+
+export interface WorklistAssigneeItem {
+  user_id: string;
+  name?: string;
+  email?: string;
+  task_type: string;
+  status?: string;
+  due_date?: string;
+}
+
+/**
+ * Fetch the existing assignees for a specific step.
+ * GET /v1/worklists/assignee?phase=<phase>&step_id=<step_id>
+ */
+export function useListWorklistAssignees() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (phase: string, step_id: string): Promise<WorklistAssigneeItem[]> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error('User not authenticated');
+      }
+      const params = new URLSearchParams({ phase, step_id });
+      const response = await fetch(
+        `${API_BASE_URL}/v1/worklist/assignee?${params.toString()}`,
+        {
+          method: 'GET',
+          headers: {
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+      const data: WorklistAssigneeItem[] = await response.json();
+      return data;
+    },
+    [user],
+  );
 }
 
 export interface ProjectAttachmentRequest {

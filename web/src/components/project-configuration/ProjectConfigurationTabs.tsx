@@ -647,6 +647,14 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
         addProject(formData.projectName, res.project_id);
 
+        // Persist project_id, project_name and chat_id in the session store
+        // so AssignMembers (and other components) can read them without prop-drilling.
+        useCanvasSessionStore.getState().setSessionIds({
+          projectId: res.project_id,
+          chatId: resolvedChatSessionId ?? chatId ?? null,
+        });
+        useCanvasSessionStore.getState().setProjectName(formData.projectName);
+
         // POST /v1/projects/context after project create (multipart: project_id, contexts JSON, files[])
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
         const attachments = contextData.attachments ?? [];

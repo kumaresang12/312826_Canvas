@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef } from 'react';
 import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX } from 'react-icons/bs';
+import './Toast.css';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
@@ -98,7 +99,7 @@ const Toast: React.FC<ToastProps> = ({
   return (
     <div
       role="status"
-      className={`pointer-events-auto fixed bottom-6 left-6 z-[var(--z-toast)] flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-full border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-[var(--shadow-toast)] ${styles.shell}`}
+      className={`pointer-events-auto fixed bottom-6 left-6 z-[var(--z-toast)] toast-enter flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-full border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-lg ${styles.shell}`}
     >
       <div className="flex min-w-0 flex-1 items-center gap-[var(--size-toast-gap)]">
         <div
