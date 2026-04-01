@@ -222,6 +222,7 @@ class TestCreateWorklistTasksBatchPersistence(unittest.TestCase):
             {"user_id": "user-2"},
             inserted_rows[1],
         ]
+        mock_cur.fetchall.side_effect = [[], inserted_rows]
 
         request = WorklistBatchCreateRequest(
             project_id=project_id,
@@ -265,6 +266,107 @@ class TestCreateWorklistTasksBatchPersistence(unittest.TestCase):
         self.assertEqual(result[1].task_type, WorklistTaskType.PROVIDE_INPUT)
         self.assertEqual(result[1].task_status.value, "pending")
         self.assertEqual(result[1].message, "Needs follow-up")
+        mock_conn.commit.assert_called_once()
+
+    @patch("app.services.worklist_service.get_connection")
+    def test_sync_updates_existing_and_deletes_removed(self, mock_get_conn):
+        mock_conn, mock_cur = _make_conn_cur()
+        mock_get_conn.return_value = mock_conn
+
+        keep_task_id = str(uuid4())
+        remove_task_id = str(uuid4())
+        project_id = str(uuid4())
+        journey_id = str(uuid4())
+
+        existing_rows = [
+            {
+                "task_id": keep_task_id,
+                "assignee_user_id": "user-1",
+                "project_id": project_id,
+                "journey_id": journey_id,
+                "step_id": "step-1",
+                "chat_id": None,
+                "phase_id": "phase-1",
+                "phase_name": "Code Review Phase",
+                "project_name": "React Codebase Refactor",
+                "client_name": "Acme",
+                "step_name": "React Codebase Analysis",
+                "due_date": None,
+                "message": None,
+                "task_type": "Review",
+                "status": "pending",
+                "is_valid": True,
+                "assigned_at": datetime(2026, 3, 25, tzinfo=timezone.utc),
+                "completed_at": None,
+            },
+            {
+                "task_id": remove_task_id,
+                "assignee_user_id": "user-2",
+                "project_id": project_id,
+                "journey_id": journey_id,
+                "step_id": "step-1",
+                "chat_id": None,
+                "phase_id": "phase-1",
+                "phase_name": "Code Review Phase",
+                "project_name": "React Codebase Refactor",
+                "client_name": "Acme",
+                "step_name": "React Codebase Analysis",
+                "due_date": None,
+                "message": None,
+                "task_type": "Approve",
+                "status": "pending",
+                "is_valid": True,
+                "assigned_at": datetime(2026, 3, 25, tzinfo=timezone.utc),
+                "completed_at": None,
+            },
+        ]
+
+        final_rows = [
+            {
+                **existing_rows[0],
+                "assignee_user_id": "user-1",
+                "task_type": "Approve",
+                "status": "pending",
+                "is_valid": True,
+                "message": "updated",
+            }
+        ]
+
+        mock_cur.fetchall.side_effect = [existing_rows, final_rows]
+        mock_cur.fetchone.side_effect = [
+            {"user_id": "user-1"},
+            {"task_id": keep_task_id},
+        ]
+
+        request = WorklistBatchCreateRequest(
+            project_id=uuid4(),
+            project_name="React Codebase Refactor",
+            journey_id=uuid4(),
+            phase={"phase_id": "phase-1", "phase_name": "Code Review Phase"},
+            step_id="step-1",
+            chat_id=None,
+            step_name="React Codebase Analysis",
+            assignees=[
+                {
+                    "task_id": keep_task_id,
+                    "user_id": "user-1",
+                    "task_type": "approve",
+                    "status": "active",
+                    "message": "updated",
+                    "completed": False,
+                }
+            ],
+        )
+
+        result = create_worklist_tasks(tenant_id="tenant-1", request=request)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0].task_type, WorklistTaskType.APPROVE)
+        self.assertEqual(result[0].message, "updated")
+
+        execute_sql = [call[0][0] for call in mock_cur.execute.call_args_list]
+        self.assertTrue(any("SET assignee_user_id" in sql for sql in execute_sql))
+        self.assertTrue(any("SET is_deleted = TRUE" in sql for sql in execute_sql))
         mock_conn.commit.assert_called_once()
 
 

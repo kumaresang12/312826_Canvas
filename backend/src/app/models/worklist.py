@@ -165,6 +165,7 @@ class WorklistPhaseResponse(BaseModel):
 class WorklistAssigneeCreateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
+    task_id: UUID | None = None
     user_id: str = Field(min_length=1, max_length=255)
     task_type: WorklistTaskType
     status: str | None = Field(default="active", max_length=32)

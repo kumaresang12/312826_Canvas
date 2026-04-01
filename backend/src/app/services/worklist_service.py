@@ -88,6 +88,83 @@ def _serialize_assignee_row(row: dict[str, object]) -> dict[str, object]:
     }
 
 
+def _fetch_assignee_rows(
+    cur,
+    *,
+    tenant_id: str,
+    phase: str,
+    step_id: str,
+) -> list[dict[str, object]]:
+    cur.execute(
+        """
+        SELECT
+            wt.task_id,
+            wt.assignee_user_id AS user_id,
+            wt.task_type,
+            LOWER(wt.status) AS task_status,
+            wt.is_valid,
+            wt.due_date,
+            wt.message,
+            wt.completed_at
+        FROM worklist_task wt
+        WHERE wt.tenant_id = %s
+          AND wt.is_deleted = FALSE
+          AND wt.step_id = %s
+          AND (
+              wt.phase_id = %s
+              OR LOWER(COALESCE(wt.phase_name, '')) = LOWER(%s)
+          )
+        ORDER BY wt.assigned_at ASC, wt.task_id ASC
+        """,
+        [tenant_id, step_id, phase, phase],
+    )
+    return cur.fetchall()
+
+
+def _fetch_task_rows_for_step_phase(
+    cur,
+    *,
+    tenant_id: str,
+    phase_id: str,
+    phase_name: str,
+    step_id: str,
+) -> list[dict[str, object]]:
+    cur.execute(
+        """
+        SELECT
+            wt.task_id,
+            wt.assignee_user_id,
+            wt.project_id,
+            wt.journey_id,
+            wt.step_id::text AS step_id,
+            wt.chat_id,
+            wt.phase_id,
+            wt.phase_name,
+            wt.project_name,
+            wt.client_name,
+            wt.step_name,
+            wt.due_date,
+            wt.message,
+            wt.task_type,
+            LOWER(wt.status) AS status,
+            wt.is_valid,
+            wt.assigned_at,
+            wt.completed_at
+        FROM worklist_task wt
+        WHERE wt.tenant_id = %s
+          AND wt.is_deleted = FALSE
+          AND wt.step_id = %s
+          AND (
+              wt.phase_id = %s
+              OR LOWER(COALESCE(wt.phase_name, '')) = LOWER(%s)
+          )
+        ORDER BY wt.assigned_at ASC, wt.task_id ASC
+        """,
+        [tenant_id, step_id, phase_id, phase_name],
+    )
+    return cur.fetchall()
+
+
 def _validate_project(cur, tenant_id: str, project_id: str) -> dict[str, object]:
     cur.execute(
         """
@@ -482,30 +559,12 @@ def get_worklist_assignees(
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                """
-                SELECT
-                    wt.task_id,
-                    wt.assignee_user_id AS user_id,
-                    wt.task_type,
-                    LOWER(wt.status) AS task_status,
-                    wt.is_valid,
-                    wt.due_date,
-                    wt.message,
-                    wt.completed_at
-                FROM worklist_task wt
-                WHERE wt.tenant_id = %s
-                  AND wt.is_deleted = FALSE
-                  AND wt.step_id = %s
-                  AND (
-                      wt.phase_id = %s
-                      OR LOWER(COALESCE(wt.phase_name, '')) = LOWER(%s)
-                  )
-                ORDER BY wt.assigned_at ASC, wt.task_id ASC
-                """,
-                [tenant_id, step_id, phase, phase],
+            rows = _fetch_assignee_rows(
+                cur,
+                tenant_id=tenant_id,
+                phase=phase,
+                step_id=step_id,
             )
-            rows = cur.fetchall()
             return [
                 WorklistAssigneeResponse.model_validate(_serialize_assignee_row(row))
                 for row in rows
@@ -660,16 +719,31 @@ def create_worklist_tasks(
     tenant_id: str,
     request: WorklistBatchCreateRequest,
 ) -> list[WorklistTaskResponse]:
-    """Create one worklist task per assignee and return the created task list."""
+    """Create/update/delete assignee tasks for a step and return the latest task list."""
     conn = None
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
-            project_row = _validate_project(cur, tenant_id, str(request.project_id))
-            _validate_journey(cur, str(request.journey_id), str(request.project_id))
+            existing_rows = _fetch_task_rows_for_step_phase(
+                cur,
+                tenant_id=tenant_id,
+                phase_id=request.phase.phase_id,
+                phase_name=request.phase.phase_name,
+                step_id=request.step_id,
+            )
 
-            created_rows: list[dict[str, object]] = []
+            existing_by_task_id = {
+                str(row["task_id"]): row
+                for row in existing_rows
+            }
             now = datetime.now(timezone.utc)
+
+            needs_insert = any(assignee.task_id is None for assignee in request.assignees)
+
+            project_row: dict[str, object] | None = None
+            if not existing_rows and needs_insert:
+                project_row = _validate_project(cur, tenant_id, str(request.project_id))
+                _validate_journey(cur, str(request.journey_id), str(request.project_id))
 
             for assignee in request.assignees:
                 _validate_assignee(cur, assignee.user_id)
@@ -678,34 +752,130 @@ def create_worklist_tasks(
                     if assignee.completed
                     else WorklistTaskStatus.PENDING.value
                 )
-                created_rows.append(
-                    _insert_worklist_task(
-                        cur,
-                        tenant_id=tenant_id,
-                        assignee_user_id=assignee.user_id,
-                        project_id=str(request.project_id),
-                        journey_id=str(request.journey_id),
-                        step_id=request.step_id,
-                        chat_id=str(request.chat_id) if request.chat_id else None,
-                        phase_id=request.phase.phase_id,
-                        phase_name=request.phase.phase_name,
-                        project_name=str(project_row["project_name"]),
-                        client_name=project_row["client_name"],
-                        step_name=request.step_name,
-                        task_type=assignee.task_type,
-                        task_status=task_status,
-                        due_date=assignee.due_date,
-                        message=assignee.message,
-                        completed_at=assignee.completed_at if assignee.completed else None,
-                        is_valid=assignee.status != "inactive",
-                        assigned_at=now,
+
+                if assignee.task_id is not None:
+                    existing_row = existing_by_task_id.get(str(assignee.task_id))
+                    if existing_row is None:
+                        raise NotFoundError(
+                            message="Worklist task not found for assignee update",
+                            resource="worklist_task",
+                        )
+
+                    cur.execute(
+                        """
+                        UPDATE worklist_task wt
+                        SET assignee_user_id = %s,
+                            task_type = %s,
+                            status = %s,
+                            is_valid = %s,
+                            due_date = %s,
+                            message = %s,
+                            completed_at = %s,
+                            updated_at = %s
+                        WHERE wt.task_id = %s
+                          AND wt.tenant_id = %s
+                          AND wt.is_deleted = FALSE
+                        RETURNING wt.task_id
+                        """,
+                        [
+                            assignee.user_id,
+                            assignee.task_type.value,
+                            task_status,
+                            assignee.status != "inactive",
+                            assignee.due_date,
+                            assignee.message,
+                            assignee.completed_at if assignee.completed else None,
+                            now,
+                            str(assignee.task_id),
+                            tenant_id,
+                        ],
                     )
+                    updated_row = cur.fetchone()
+                    if updated_row is None:
+                        raise NotFoundError(
+                            message="Worklist task not found for assignee update",
+                            resource="worklist_task",
+                        )
+                    continue
+
+                if existing_rows:
+                    seed_row = existing_rows[0]
+                    project_id = str(seed_row["project_id"])
+                    journey_id = str(seed_row["journey_id"])
+                    chat_id = (
+                        str(seed_row["chat_id"]) if seed_row.get("chat_id") else None
+                    )
+                    phase_id = str(seed_row["phase_id"]) if seed_row.get("phase_id") else request.phase.phase_id
+                    phase_name = str(seed_row["phase_name"]) if seed_row.get("phase_name") else request.phase.phase_name
+                    project_name = str(seed_row["project_name"])
+                    client_name = seed_row.get("client_name")
+                    step_name = str(seed_row["step_name"])
+                else:
+                    project_id = str(request.project_id)
+                    journey_id = str(request.journey_id)
+                    chat_id = str(request.chat_id) if request.chat_id else None
+                    phase_id = request.phase.phase_id
+                    phase_name = request.phase.phase_name
+                    project_name = str(project_row["project_name"])
+                    client_name = project_row["client_name"]
+                    step_name = request.step_name
+
+                _insert_worklist_task(
+                    cur,
+                    tenant_id=tenant_id,
+                    assignee_user_id=assignee.user_id,
+                    project_id=project_id,
+                    journey_id=journey_id,
+                    step_id=request.step_id,
+                    chat_id=chat_id,
+                    phase_id=phase_id,
+                    phase_name=phase_name,
+                    project_name=project_name,
+                    client_name=client_name,
+                    step_name=step_name,
+                    task_type=assignee.task_type,
+                    task_status=task_status,
+                    due_date=assignee.due_date,
+                    message=assignee.message,
+                    completed_at=assignee.completed_at if assignee.completed else None,
+                    is_valid=assignee.status != "inactive",
+                    assigned_at=now,
                 )
+
+            incoming_task_ids = {
+                str(assignee.task_id)
+                for assignee in request.assignees
+                if assignee.task_id is not None
+            }
+            if existing_rows:
+                existing_task_ids = set(existing_by_task_id.keys())
+                delete_task_ids = existing_task_ids - incoming_task_ids
+                for task_id in delete_task_ids:
+                    cur.execute(
+                        """
+                        UPDATE worklist_task wt
+                        SET is_deleted = TRUE,
+                            deleted_at = %s,
+                            updated_at = %s
+                        WHERE wt.task_id = %s
+                          AND wt.tenant_id = %s
+                          AND wt.is_deleted = FALSE
+                        """,
+                        [now, now, task_id, tenant_id],
+                    )
+
+            final_rows = _fetch_task_rows_for_step_phase(
+                cur,
+                tenant_id=tenant_id,
+                phase_id=request.phase.phase_id,
+                phase_name=request.phase.phase_name,
+                step_id=request.step_id,
+            )
 
             conn.commit()
             return [
                 WorklistTaskResponse.model_validate(_serialize_task_row(row))
-                for row in created_rows
+                for row in final_rows
             ]
 
     except NotFoundError:
