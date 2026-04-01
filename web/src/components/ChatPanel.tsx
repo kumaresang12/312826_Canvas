@@ -420,11 +420,14 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const prevScrollSessionRef = useRef<string | undefined>(undefined);
 
   const [inputText, setInputText] = useState("");
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState("Agent");
-  const [selectedModel, setSelectedModel] = useState(initialModel || "sonnet-4-5");
+  const [selectedModel, setSelectedModel] = useState(
+    initialModel || "sonnet-4-5",
+  );
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [customEventMessagesByChat, setCustomEventMessagesByChat] = useState<
@@ -641,15 +644,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const container = messagesContainerRef.current;
     if (!container) return;
 
-    const scrollToBottom = () => {
+    // Detect tab/session switch — snap instantly so it doesn't look like the chat is loading
+    const isSessionSwitch = prevScrollSessionRef.current !== chatSessionId;
+    prevScrollSessionRef.current = chatSessionId;
+
+    const scrollToBottom = (behavior: ScrollBehavior = "smooth") => {
       container.scrollTo({
         top: container.scrollHeight,
-        behavior: "smooth",
+        behavior,
       });
     };
 
-    // Always scroll on new messages
-    scrollToBottom();
+    scrollToBottom(isSessionSwitch ? "instant" : "smooth");
 
     // Also scroll when streaming (follow bottom during chunks) — but only if user is already near bottom,
     // so when thinking loader is showing the user can scroll up without being pulled back down
@@ -659,13 +665,13 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         const { scrollTop, scrollHeight, clientHeight } = container;
         const distanceFromBottom = scrollHeight - scrollTop - clientHeight;
         if (distanceFromBottom <= NEAR_BOTTOM_PX) {
-          scrollToBottom();
+          scrollToBottom("smooth");
         }
       }, 120);
       return () => clearInterval(id);
     }
     return undefined;
-  }, [messages, isStreaming]);
+  }, [messages, isStreaming, chatSessionId]);
 
   // const handleRefreshChat = () => {
   // Refresh chat logic - can be wired to reset/refresh session if needed
@@ -1802,7 +1808,9 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     className="filePreviewCard__remove"
                     onClick={() => handleRemoveFile(i)}
                     aria-label={`Remove ${file.name}`}
-                    disabled={isLoading || isActivelyStreaming || isToolLockActive}
+                    disabled={
+                      isLoading || isActivelyStreaming || isToolLockActive
+                    }
                   >
                     ×
                   </button>
@@ -1866,7 +1874,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                 aria-label="Send"
                 onClick={handleSend}
                 disabled={
-                  isLoading || isActivelyStreaming || isToolLockActive || !canSend
+                  isLoading ||
+                  isActivelyStreaming ||
+                  isToolLockActive ||
+                  !canSend
                 }
               >
                 <img
