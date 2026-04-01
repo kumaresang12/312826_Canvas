@@ -1,9 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { keycloakConfig } from '../config/keycloak.config';
 import { ROUTE_PATHS } from '../../router/routes';
 import { getRouteUrl } from '../../utils/assets';
-import { getAccessToken, isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
+import { clearTokens, decodeToken, isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
 import { exchangeCodeForTokens } from '../services/KeycloakAPI';
 import { clearPKCEParams, retrievePKCEParams, validateState } from '../utils/pkce';
 
@@ -20,9 +21,20 @@ export const AuthCallback: React.FC = () => {
     // Early return if user has valid authentication
     // This handles: back button after login, manual navigation to /callback while logged in
     if (isUserAuthenticated()) {
+      const currentUser = decodeToken({
+        accessToken: localStorage.getItem('access_token') || '',
+        refreshToken: localStorage.getItem('refresh_token') || '',
+        idToken: localStorage.getItem('id_token') || '',
+        expiresIn: 0,
+      });
+
+      const hasAppAccess = !!currentUser?.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+
       // Clear any stale PKCE params before redirecting
       clearPKCEParams();
-      window.location.replace(getRouteUrl(ROUTE_PATHS.HOME));
+      window.location.replace(
+        getRouteUrl(hasAppAccess ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED),
+      );
       return;
     }
 
@@ -111,47 +123,29 @@ export const AuthCallback: React.FC = () => {
       });
       console.info('[AuthCallback] Tokens stored successfully');
 
+      const claims = decodeToken({
+        accessToken: tokenResponse.access_token,
+        refreshToken: tokenResponse.refresh_token,
+        idToken: tokenResponse.id_token,
+        expiresIn: tokenResponse.expires_in,
+      });
+      const hasAppAccess = !!claims?.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+
       // Clear PKCE params
       clearPKCEParams();
 
-      // Fire-and-forget: POST to /user endpoint to create user in DB
-      // This only runs once after SSO completes (not on page refresh or token refresh)
-      (async () => {
-        try {
-          const accessToken = getAccessToken();
-          if (!accessToken) {
-            console.warn('[AuthCallback] No access token available for user creation');
-            return;
-          }
-
-          const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '';
-          const response = await fetch(`${apiBaseUrl}/v1/users`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${accessToken}`,
-            },
-          });
-
-          if (!response.ok) {
-            console.error(
-              '[AuthCallback] User creation request failed:',
-              response.status,
-              response.statusText
-            );
-            return;
-          }
-
-          console.info('[AuthCallback] User created in DB successfully');
-        } catch (error) {
-          console.error('[AuthCallback] User creation error:', error);
-        }
-      })();
-
       // Get redirect path (default to home if not set or was /login)
       const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
-      const redirectPath =
-        savedPath && savedPath !== ROUTE_PATHS.LOGIN ? savedPath : ROUTE_PATHS.HOME;
+      const redirectPath = hasAppAccess && savedPath && savedPath !== ROUTE_PATHS.LOGIN
+        ? savedPath
+        : hasAppAccess
+          ? ROUTE_PATHS.HOME
+          : ROUTE_PATHS.UNAUTHORIZED;
       localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
+
+      if (!hasAppAccess) {
+        clearTokens();
+      }
 
       console.info('[AuthCallback] Redirecting to:', redirectPath);
 

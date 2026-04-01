@@ -1,9 +1,11 @@
 import React, { createContext, useCallback, useEffect, useState } from 'react';
 
 import { ROUTE_PATHS } from '../../router/routes';
+import { getConfig } from '../../config/runtime';
 import {
   clearTokens,
   decodeToken,
+  getApplicationRoles,
   getAccessToken,
   getIdToken,
   getRefreshToken,
@@ -42,6 +44,42 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     user: null,
     error: null,
   });
+
+  const hasRunPostAuthTaskRef = React.useRef(false);
+
+  const runPostAuthTask = useCallback(async () => {
+    if (hasRunPostAuthTaskRef.current) return;
+
+    const accessToken = getAccessToken();
+    if (!accessToken) {
+      console.warn('[Auth] No access token available for post-auth user creation');
+      return;
+    }
+
+    const apiBaseUrl = getConfig('VITE_API_BASE_URL');
+    try {
+      const response = await fetch(`${apiBaseUrl}/v1/users`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+      if (!response.ok) {
+        console.error('[Auth] Post-auth user creation failed', response.status, response.statusText);
+        return;
+      }
+      console.info('[Auth] User created in DB successfully');
+      hasRunPostAuthTaskRef.current = true;
+    } catch (error) {
+      console.error('[Auth] Post-auth user creation error:', error);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (authState.status === 'authenticated' && authState.user?.roles?.length) {
+      void runPostAuthTask();
+    }
+  }, [authState.status, runPostAuthTask]);
 
   /**
    * Initialize auth on app load
@@ -105,7 +143,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         id: userData.sub,
         email: userData.email,
         name: userData.name,
-        roles: userData.realm_access?.roles || [],
+        roles: getApplicationRoles(userData),
       };
 
       setAuthState({
@@ -191,7 +229,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         id: claims.sub,
         email: claims.email,
         name: claims.name,
-        roles: claims.realm_access?.roles || [],
+        roles: getApplicationRoles(claims),
       };
 
       setAuthState({

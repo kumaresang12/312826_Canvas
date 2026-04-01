@@ -756,6 +756,10 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           ? 'Error'
           : 'Not Started';
 
+  const shouldShowLoadingState =
+    isFetching || (selectedStepStatus === 'in_progress' && !apiMarkdown && !noPreview);
+  const shouldShowErrorState = !!fetchError && !shouldShowLoadingState;
+
   // ── Render ─────────────────────────────────────────────────────────────────
   return (
     <div className="fmp-container">
@@ -962,9 +966,18 @@ const FullScreenMarkdownPreview: React.FC<FullScreenMarkdownPreviewProps> = ({
           className="fmp-content markdown-body md-preview-markdown"
           aria-label="Step markdown preview"
         >
-          {isFetching ? (
-            <div className="fmp-loading">Loading markdown…</div>
-          ) : fetchError ? (
+          {shouldShowLoadingState ? (
+            selectedStepStatus === 'in_progress' ? (
+              <div className="fmp-state-error" aria-live="polite">
+                <h4>Execution in progress</h4>
+                <p>Please wait, the markdown will be available in a while.</p>
+              </div>
+            ) : (
+              <div className="fmp-loading" aria-live="polite">
+                Loading markdown…
+              </div>
+            )
+          ) : shouldShowErrorState ? (
             <div className="fmp-state-error">
               <h4>Markdown failed</h4>
               <p>{fetchError}</p>

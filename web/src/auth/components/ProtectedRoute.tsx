@@ -27,6 +27,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children, requir
     return <Navigate to={ROUTE_PATHS.LOGIN} replace />;
   }
 
+  if (!user?.roles?.length) {
+    return <Navigate to={ROUTE_PATHS.UNAUTHORIZED} replace />;
+  }
+
   // Check role-based access
   if (requiredRoles && requiredRoles.length > 0) {
     const hasRequiredRole = requiredRoles.some((role) => user?.roles?.includes(role));

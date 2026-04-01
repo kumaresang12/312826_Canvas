@@ -1,5 +1,7 @@
 import { jwtDecode } from 'jwt-decode';
 
+import { keycloakConfig } from './config/keycloak.config';
+
 import type { IdTokenClaims, TokenData, User } from './types';
 
 // In-memory cache
@@ -176,8 +178,14 @@ export function getCurrentUser(): User | null {
     id: userData.sub,
     email: userData.email,
     name: fullName,
-    roles: userData.realm_access?.roles || [],
+    roles: getApplicationRoles(userData),
   };
+}
+
+export function getApplicationRoles(userData?: IdTokenClaims | null): string[] {
+  if (!userData) return [];
+
+  return userData.resource_access?.[keycloakConfig.clientId]?.roles || [];
 }
 
 export function getUserRoles(): string[] {
@@ -187,6 +195,10 @@ export function getUserRoles(): string[] {
 export function hasAnyRole(requiredRoles: string[]): boolean {
   const roles = getUserRoles();
   return requiredRoles.some((role) => roles.includes(role));
+}
+
+export function hasApplicationAccess(): boolean {
+  return getApplicationRoles().length > 0;
 }
 
 export function clearTokens(): void {
