@@ -81,6 +81,8 @@ interface TabContentStore {
     noPreview: boolean
   ) => void;
   getNoMarkdownPreviewForStep: (chatSessionId: string, stepUuid: string) => boolean;
+  /** Clear all cached tab content (e.g. when navigating home from playground) */
+  clearAll: () => void;
 }
 
 const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
@@ -103,6 +105,10 @@ const createEmptyTabContent = (chatSessionId: string): TabContentState => ({
 export const useTabContentStore = create<TabContentStore>((set, get) => ({
   contentByChatId: {},
   sessionListRefreshTrigger: 0,
+
+  clearAll: () => {
+    set({ contentByChatId: {} });
+  },
 
   triggerSessionListRefresh: () => {
     set({ sessionListRefreshTrigger: Date.now() });
