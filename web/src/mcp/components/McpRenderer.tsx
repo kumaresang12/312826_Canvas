@@ -2,6 +2,7 @@ import React, { useCallback, useRef, useState } from 'react';
 
 import { API_BASE_URL } from '../../api/session-api';
 import { getAccessToken } from '../../auth/authUtils';
+import { usePostCustomMessage } from '../../contexts/CustomMessageContext';
 import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../../events/chatEvents';
 import { useMcpParser } from '../hooks/useMcpParser';
 
@@ -56,6 +57,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const parsed = useMcpParser(response.content);
   const formDataRef = useRef<Record<string, unknown>>({});
   const [showContinueButton, setShowContinueButton] = useState(false);
+  const postCustomMessage = usePostCustomMessage();
 
   const handleFormDataChange = useCallback((formData: Record<string, unknown>) => {
     formDataRef.current = formData;
@@ -68,6 +70,20 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       void Promise.resolve(onConfirmSubmit(responseText));
     }
   }, [onConfirmSubmit]);
+
+  /** Handles "No, Thanks" (action=refresh): sends to custom message API + stream API */
+  const handleNoThanks = useCallback(
+    (value: string) => {
+      const messageText = value.trim() || 'No, Thanks';
+      // 1. Send to custom message API (stores choice in conversation history, not displayed in chat)
+      void postCustomMessage(messageText, { addToChat: false });
+      // 2. Send to stream API – stream response will display the user message in chat
+      if (onConfirmSubmit) {
+        void Promise.resolve(onConfirmSubmit(messageText));
+      }
+    },
+    [postCustomMessage, onConfirmSubmit],
+  );
 
   /** Mirrors DynamicFormRenderer handleGeneratePPTClick – calls /v1/tools/generate-ppt */
   const handleInvokeTool = useCallback(async () => {
@@ -137,6 +153,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           config={{ fields: parsed.fields }}
           onFormDataChange={handleFormDataChange}
           onButtonInvoke={() => void handleInvokeTool()}
+          onButtonRefresh={handleNoThanks}
         />
         {isInputForm && showContinueButton && (
           <button type="button" className="mcp-form__continue-btn" onClick={handleConfirmDetails}>
