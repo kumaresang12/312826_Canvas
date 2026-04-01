@@ -114,6 +114,7 @@ async def upload_document(
 
         return StreamingResponse(
                 artifact_service.upload_document(
+                    access_token=credentials.credentials,
                     file_content=file_content,
                     filename=file.filename or "unnamed",
                     content_type=content_type,

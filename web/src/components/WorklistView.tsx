@@ -1,4 +1,4 @@
-import { Toast } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LuArrowDown,
@@ -116,6 +116,7 @@ export default function WorklistView() {
   const [statusById, setStatusById] = useState<Record<string, TaskStatus>>({});
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [retryCount, setRetryCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<{ title: string; visible: boolean } | null>(
     null
   );
@@ -288,7 +289,7 @@ export default function WorklistView() {
     return () => {
       isCancelled = true;
     };
-  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery, sortField, sortDirection]);
+  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery, sortField, sortDirection, retryCount]);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery?.trim().toLowerCase();
@@ -686,6 +687,79 @@ export default function WorklistView() {
           </div>
 
           <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
+            {/* ── Loading state ── */}
+            {isLoading && (
+              <div className="flex flex-col items-center justify-center py-20">
+                <EllipseLoader />
+              </div>
+            )}
+
+            {/* ── Error state ── */}
+            {!isLoading && loadError && (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                <svg
+                  width="48"
+                  height="48"
+                  viewBox="0 0 48 48"
+                  fill="none"
+                  className="mb-4 text-text-secondary"
+                >
+                  <path
+                    d="M24 4L44 40H4L24 4Z"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                  <line x1="24" y1="18" x2="24" y2="28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  <circle cx="24" cy="33" r="1.5" fill="currentColor" />
+                </svg>
+                <p className="text-[15px] font-semibold text-text-primary">Error</p>
+                <p className="mt-1 text-sm text-text-secondary">Unable to load tasks. Please try again.</p>
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((c) => c + 1)}
+                  className="mt-4 rounded-md border border-border-default bg-bg-white px-5 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-muted"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* ── Empty state ── */}
+            {!isLoading && !loadError && filteredItems.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                {debouncedQuery.length > 0 || searchQuery.trim().length > 0 ? (
+                  <>
+                    <svg
+                      width="44"
+                      height="44"
+                      viewBox="0 0 44 44"
+                      fill="none"
+                      className="mb-4 text-text-secondary"
+                    >
+                      <path
+                        d="M15.5 4h13l9.5 9.5v13L28.5 40h-13L6 26.5v-13L15.5 4Z"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                      />
+                      <line x1="22" y1="15" x2="22" y2="25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                      <circle cx="22" cy="30" r="1.25" fill="currentColor" />
+                    </svg>
+                    <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
+                    <p className="mt-1 text-sm text-text-secondary">
+                      We couldn&apos;t find any results for &apos;{debouncedQuery || searchQuery.trim()}&apos;
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-text-secondary">No tasks pending</p>
+                )}
+              </div>
+            )}
+
+            {/* ── Data table ── */}
+            {!isLoading && !loadError && filteredItems.length > 0 && (
             <table className="w-full min-w-[980px] table-fixed border-collapse">
               <colgroup>
                 <col className="w-[28%]" />
@@ -696,23 +770,6 @@ export default function WorklistView() {
                 <col className="w-[4%]" />
               </colgroup>
               <tbody className="bg-bg-white">
-                {isLoading && (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-4 py-8 text-center text-body-md text-text-secondary"
-                    >
-                      Loading tasks...
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && loadError && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-body-md text-danger">
-                      {loadError}
-                    </td>
-                  </tr>
-                )}
                 {!isLoading &&
                   !loadError &&
                   filteredItems.map((item) => (
@@ -793,14 +850,17 @@ export default function WorklistView() {
                   <tr>
                     <td
                       colSpan={6}
-                      className="px-4 py-8 text-center text-body-md text-text-secondary"
+                      className="px-4 py-12 text-center text-body-md text-text-secondary"
                     >
-                      No tasks found.
+                      {debouncedQuery.length > 0 || searchQuery.trim().length > 0
+                        ? 'No matching tasks found'
+                        : 'No tasks pending'}
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
+            )}
           </div>
         </div>
 
