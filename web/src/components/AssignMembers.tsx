@@ -176,7 +176,6 @@ const AssignMembers: FC<AssignMembersProps> = ({
       .catch((err) => {
         console.error('[AssignMembers] failed to load users', err);
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listUsers]);
 
   /* Load assignees from cache on mount; always re-fetch when step_id or step_name changes */
@@ -228,7 +227,6 @@ const AssignMembers: FC<AssignMembersProps> = ({
       .catch((err) => {
         console.error('[AssignMembers] failed to load assignees', err);
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phaseId, stepId, stepName, listWorklistAssignees]);
 
   // Normalize any date/datetime string to a full ISO 8601 datetime at end-of-day UTC.
@@ -259,32 +257,32 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
   const buildPayload = (meta: Record<string, unknown>, activeMembers: Member[]) => {
     const rawDue =
-      meta.due_date ??
+      (meta.due_date ??
       meta.dueDate ??
-      activeMembers.find((m) => m.due_date)?.due_date;
+      activeMembers.find((m) => m.due_date)?.due_date) as string | undefined;
     const computedDueDate = toEndOfDayISO(rawDue);
+    const metaPhase = meta.phase as { phase_id?: string; phase_name?: string } | undefined;
 
     return {
-      project_id: meta.project_id ?? meta.projectId ?? storedProjectId ?? "",
-      project_name: meta.project_name ?? meta.projectName ?? storedProjectName ?? "",
-      journey_id: journeyId ?? meta.journey_id ?? meta.journeyId ?? "",
+      project_id: (meta.project_id ?? meta.projectId ?? storedProjectId ?? "") as string,
+      project_name: (meta.project_name ?? meta.projectName ?? storedProjectName ?? "") as string,
+      journey_id: (journeyId ?? meta.journey_id ?? meta.journeyId ?? "") as string,
       phase: {
-        phase_id: meta.phase?.phase_id ?? meta.phase_id ?? meta.phaseId ?? "",
-        phase_name:
-          meta.phase?.phase_name ?? meta.phase_name ?? meta.phaseName ?? "",
+        phase_id: (metaPhase?.phase_id ?? meta.phase_id ?? meta.phaseId ?? "") as string,
+        phase_name: (metaPhase?.phase_name ?? meta.phase_name ?? meta.phaseName ?? "") as string,
       },
-      step_id: meta.step_id ?? meta.stepId ?? "",
-      chat_id: meta.chat_id ?? meta.chatId ?? "",
-      step_name: meta.step_name ?? meta.stepName ?? "",
+      step_id: (meta.step_id ?? meta.stepId ?? "") as string,
+      chat_id: (meta.chat_id ?? meta.chatId ?? "") as string,
+      step_name: (meta.step_name ?? meta.stepName ?? "") as string,
+      task_type: (meta.task_type ?? meta.taskType ?? "task") as string,
       due_date: computedDueDate,
       assignees: activeMembers.map((m) => ({
         user_id: m.id,
-        task_type: m.role,
+        role: m.role,
         status: "active",
-        due_date: toEndOfDayISO(m.due_date ?? rawDue),
         message: "",
-        completed: false,
-        completed_at: null,
+        completed: "false",
+        completed_at: "",
       })),
     };
   };
