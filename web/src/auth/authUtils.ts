@@ -198,7 +198,7 @@ export function hasAnyRole(requiredRoles: string[]): boolean {
 }
 
 export function hasApplicationAccess(): boolean {
-  return getApplicationRoles().length > 0;
+  return getUserRoles().length > 0;
 }
 
 export function clearTokens(): void {

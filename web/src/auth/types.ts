@@ -53,7 +53,7 @@ export interface IdTokenClaims {
   resource_access?: {
     [clientId: string]: {
       roles: string[];
-    } | undefined;
+    };
   };
   exp: number;
   iat: number;

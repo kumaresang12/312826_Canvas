@@ -22,19 +22,30 @@ export const AuthCallback: React.FC = () => {
     // This handles: back button after login, manual navigation to /callback while logged in
     if (isUserAuthenticated()) {
       const currentUser = decodeToken({
-        accessToken: localStorage.getItem('access_token') || '',
-        refreshToken: localStorage.getItem('refresh_token') || '',
-        idToken: localStorage.getItem('id_token') || '',
+        accessToken: localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN) || '',
+        refreshToken: localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN) || '',
+        idToken: localStorage.getItem(STORAGE_KEYS.ID_TOKEN) || '',
         expiresIn: 0,
       });
 
-      const hasAppAccess = !!currentUser?.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+      if (!currentUser) {
+        // If tokens cannot be decoded, treat the session as invalid rather than unauthorized.
+        clearTokens();
+        clearPKCEParams();
+        window.location.replace(getRouteUrl(ROUTE_PATHS.LOGIN));
+        return;
+      }
+
+      const hasAppAccess = !!currentUser.resource_access?.[keycloakConfig.clientId]?.roles?.length;
 
       // Clear any stale PKCE params before redirecting
       clearPKCEParams();
-      window.location.replace(
-        getRouteUrl(hasAppAccess ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED),
-      );
+
+      if (!hasAppAccess) {
+        clearTokens();
+      }
+
+      window.location.replace(getRouteUrl(hasAppAccess ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED));
       return;
     }
 
