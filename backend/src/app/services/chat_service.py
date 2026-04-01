@@ -1208,6 +1208,37 @@ def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, s
         raise
 
 
+async def get_ih_models(access_token: str | None) -> Any:
+    """Fetch available models from Integration Hub and return response payload as-is."""
+    ih_access_token = None
+    if access_token:
+        ih_access_token = await exchange_token_for_access(
+            access_token,
+            audience=settings.ih_audience,
+        )
+
+    if not ih_access_token:
+        logger.warning(
+            "Could not obtain IH access token via token exchange; proceeding without Authorization header."
+        )
+
+    headers = {
+        "accept": "application/json",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/models"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.get(url, headers=headers)
+        response.raise_for_status()
+        return response.json()
+
+
 async def stream_and_log_chat_completion(
     message: str,
     access_token: str | None,

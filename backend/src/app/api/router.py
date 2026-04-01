@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from .v1 import audit, chat, health, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users
+from .v1 import audit, chat, health, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users, models
 
 api_router = APIRouter(prefix="/v1")
 
@@ -9,6 +9,7 @@ api_router.include_router(chat.router, prefix="/chat-sessions", tags=["Chat Sess
 api_router.include_router(favorites.router, prefix="/projects", tags=["Project Favorites"])
 api_router.include_router(project.router, prefix="/projects", tags=["Project"])
 api_router.include_router(project_context.router, prefix="/projects", tags=["Project Context"])
+api_router.include_router(models.router, prefix="", tags=["Models"])
 api_router.include_router(
 	favorites.router,
 	prefix="",
