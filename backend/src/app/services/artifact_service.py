@@ -20,6 +20,7 @@ from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory
 from app.services.chat_service import stream_and_log_chat_completion
 from app.utils.minio_client import MinioClient, build_object_path
+from app.utils.keycloak import exchange_token_for_access
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +108,7 @@ class ArtifactService:
         project_id: str | None,
         chat_id: str,
         message: str = "",
+        access_token: str | None = None
     ) -> AsyncGenerator[str, None]:
         """Upload a document to MinIO and Enterprise Memory, then stream IH response.
 
@@ -163,6 +165,7 @@ class ArtifactService:
             # --- Enterprise Memory upload (reuse the same temp file) ---
             tmp_file.seek(0)
             em_response = await self._send_to_enterprise_memory(
+                access_token=access_token,
                 tenant_id=settings.em_tenant_id,
                 file_obj=tmp_file,
                 filename=filename,
@@ -196,6 +199,7 @@ class ArtifactService:
         documents = [{"ingestion_id": ingestion_id}]
 
         async for event in stream_and_log_chat_completion(
+            access_token=access_token,
             message=message,
             chat_id=UUID(chat_id),
             project_id=UUID(project_id) if project_id else None,
@@ -236,6 +240,7 @@ class ArtifactService:
         filename: str,
         content_type: str,
         language: str = "en",
+        access_token: str | None = None
     ) -> dict | None:
         """Forward the file to the Enterprise Memory and return its response.
 
@@ -247,6 +252,7 @@ class ArtifactService:
         """
         try:
             em_response = await self._call_enterprise_memory(
+                access_token=access_token,
                 tenant_id=tenant_id,
                 file_obj=file_obj,
                 filename=filename,
@@ -285,6 +291,7 @@ class ArtifactService:
         filename: str,
         content_type: str,
         language: str = "en",
+        access_token: str | None = None
     ) -> dict[str, Any]:
         """Upload the file to the Enterprise Memory for processing.
 
@@ -293,13 +300,15 @@ class ArtifactService:
         multipart upload body.
         """
         url = f"{settings.em_api_url}/v1/ingestions"
+        if access_token:
+            em_access_token = await exchange_token_for_access(access_token,audience=settings.em_audience)
         headers = {
-            "authorization": "Bearer test-token-123",  # Authorization not implemented yet in EM, Using placeholder token for now
+            "authorization": f"Bearer {em_access_token}",  # Authorization not implemented yet in EM, Using placeholder token for now
             "tenant-id": settings.em_tenant_id,
             "classification-context": "sop",  # TODO: Make this dynamic based on the use case (e.g. sop, rfp, etc.)
             "language": language,
             "x-productCaller": "canvas-backend",
-            "x-api-key":settings.em_api_key
+            # "x-api-key":settings.em_api_key
             # "x-transactionId": "07b5ec60-cc6f-4062-bdd9-857ac93306fd", # TODO: Generate and pass a unique transaction ID for better traceability in logs across systems, Currently Optional since EM can also accept requests without it
         }
         files = cast(Any, {"files": (filename, file_obj, content_type)})

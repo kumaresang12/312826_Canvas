@@ -17,6 +17,8 @@ export interface McpFormProps {
   onFormDataChange?: (formData: Record<string, unknown>) => void;
   /** Called when a button with action=invokeTool is clicked */
   onButtonInvoke?: () => void;
+  /** Called when a button with action=refresh ("No, Thanks") is clicked; value sent to APIs */
+  onButtonRefresh?: (value: string) => void;
 }
 
 type FieldRenderContext = {
@@ -24,6 +26,7 @@ type FieldRenderContext = {
   onChange: (label: string, value: string | string[]) => void;
   getFieldKey: (field: McpFieldConfig) => string;
   onButtonInvoke?: () => void;
+  onButtonRefresh?: (value: string) => void;
 };
 
 /**
@@ -71,14 +74,14 @@ function getFieldRenderers(): Record<
               value: (field as { value?: string }).value,
             },
           ];
-      return <McpButton key={key} buttons={buttons} formData={ctx.formData} onInvokeTool={ctx.onButtonInvoke} />;
+      return <McpButton key={key} buttons={buttons} formData={ctx.formData} onInvokeTool={ctx.onButtonInvoke} onRefresh={ctx.onButtonRefresh} />;
     },
   };
 }
 
 const FIELD_RENDERERS = getFieldRenderers();
 
-export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke }) => {
+export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke, onButtonRefresh }) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const fields = config.fields ?? [];
 
@@ -99,6 +102,7 @@ export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onBu
     onChange: handleChange,
     getFieldKey,
     onButtonInvoke,
+    onButtonRefresh,
   };
 
   return (
