@@ -159,6 +159,17 @@ This repository is structured to ensure seamless navigation and quick access to 
   - [Architecture Blueprints](https://github.com/Accenture-NEU/312826_architecture_blueprints)
   - [CI/CD Actions](https://github.com/Accenture-NEU/312826_ci-cd)
 
+## Pre-commit Linting
+
+This repository uses `pre-commit` to block commits that have lint/format issues in:
+
+- Python backend code under `backend/` (Ruff lint + format check)
+- React/TypeScript frontend code under `web/` (ESLint)
+
+Setup and usage instructions for Windows, Linux, and macOS are documented here:
+
+- [docs/PRE_COMMIT_SETUP.md](docs/PRE_COMMIT_SETUP.md)
+
 ## Continuous Integration (CI) Pipeline
 As a contributor, you are responsible for the CI pipeline. Ensure that all changes are matching the guidelines in each static branch. Inform the `neu.riai.devops` team about any newly added artifacts that require deployment pipelines into environments.
 
