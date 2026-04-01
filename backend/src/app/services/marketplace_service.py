@@ -315,7 +315,7 @@ async def get_marketplace_agents(
                 request_id="marketplace-get-mp-agents",
                 method="tools/call",
                 params={
-                    "name": "get_mp_agents",
+                    "name": "get_agent_details",
                     "arguments": {},
                 },
             )

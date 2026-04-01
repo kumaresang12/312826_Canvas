@@ -814,7 +814,7 @@ const Canvas: React.FC<CanvasProps> = ({
     const cachedDocument = activeChatSessionId
       ? getCachedCanvasDocument(activeChatSessionId)
       : null;
-    const cachedSessionSnapshot = activeChatSessionId
+    const _cachedSessionSnapshot = activeChatSessionId
       ? getCachedSessionSnapshot(activeChatSessionId)
       : null;
 

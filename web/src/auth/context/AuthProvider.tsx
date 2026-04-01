@@ -5,6 +5,7 @@ import { getConfig } from '../../config/runtime';
 import {
   clearTokens,
   decodeToken,
+  getApplicationRoles,
   getAccessToken,
   getIdToken,
   getRefreshToken,
@@ -45,6 +46,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   });
 
   const hasRunPostAuthTaskRef = React.useRef(false);
+  const hasAppRoles = !!authState.user?.roles?.length;
 
   const runPostAuthTask = useCallback(async () => {
     if (hasRunPostAuthTaskRef.current) return;
@@ -75,10 +77,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    if (authState.status === 'authenticated') {
+    if (authState.status === 'authenticated' && hasAppRoles) {
       void runPostAuthTask();
     }
-  }, [authState.status, runPostAuthTask]);
+  }, [authState.status, hasAppRoles, runPostAuthTask]);
 
   /**
    * Initialize auth on app load
@@ -142,7 +144,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         id: userData.sub,
         email: userData.email,
         name: userData.name,
-        roles: userData.realm_access?.roles || [],
+        roles: getApplicationRoles(userData),
       };
 
       setAuthState({
@@ -228,7 +230,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         id: claims.sub,
         email: claims.email,
         name: claims.name,
-        roles: claims.realm_access?.roles || [],
+        roles: getApplicationRoles(claims),
       };
 
       setAuthState({

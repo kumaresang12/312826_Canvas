@@ -749,6 +749,7 @@
   margin-top: 6px;
   min-width: 0;
   gap: 8px;
+  overflow: hidden;
 }
 
 .chatUtilityRow__spacer {
@@ -764,39 +765,42 @@
   flex-shrink: 0;
 }
 
-/* Only when panel is narrow (min resize / less space): compact buttons, dropdowns, and padding */
-@container chat-panel (max-width: 320px) {
+.leftUtilities {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Medium narrow: start compressing dropdowns */
+@container chat-panel (max-width: 400px) {
   .chatTextareaContainer {
-    padding: 12px 12px 10px 12px;
+    padding: 12px 14px 10px 14px;
   }
 
   .chatUtilityRow {
     gap: 6px;
   }
 
-  .chatUtilityRow .leftUtilities,
-  .chatUtilityRow .rightUtilities {
-    gap: 6px;
-  }
-
   .chatUtilityRow .leftUtilities {
+    gap: 4px;
     min-width: 0;
-    max-width: 58%;
     flex: 1 1 auto;
+    overflow: hidden;
   }
 
   .chatUtilityRow .leftUtilities > * {
-    max-width: 72px;
     min-width: 0;
-    flex: 0 1 auto;
+    flex-shrink: 1;
   }
 
   .chatUtilityRow .leftUtilities .relative {
-    max-width: 72px;
+    min-width: 0;
+    max-width: 80px;
   }
 
   .chatUtilityRow .leftUtilities .brain-model-menu {
-    max-width: 72px;
+    min-width: 0;
+    max-width: 80px;
   }
 
   .chatUtilityRow .leftUtilities .brain-model-menu__trigger,
@@ -805,6 +809,73 @@
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .chatUtilityRow .rightUtilities {
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .chatUtilityRow .bubbleIcon {
+    width: 30px;
+    height: 30px;
+    padding: 7px;
+    min-width: 30px;
+    min-height: 30px;
+
+    img {
+      width: 16px;
+      height: 16px;
+      object-fit: contain;
+    }
+  }
+}
+
+/* Only when panel is narrow (min resize / less space): compact buttons, dropdowns, and padding */
+@container chat-panel (max-width: 320px) {
+  .chatTextareaContainer {
+    padding: 12px 12px 10px 12px;
+  }
+
+  .chatUtilityRow {
+    gap: 4px;
+  }
+
+  .chatUtilityRow .leftUtilities,
+  .chatUtilityRow .rightUtilities {
+    gap: 4px;
+  }
+
+  .chatUtilityRow .leftUtilities {
+    min-width: 0;
+    max-width: 55%;
+    flex: 1 1 auto;
+  }
+
+  .chatUtilityRow .leftUtilities > * {
+    max-width: 62px;
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+
+  .chatUtilityRow .leftUtilities .relative {
+    max-width: 62px;
+    min-width: 0;
+  }
+
+  .chatUtilityRow .leftUtilities .brain-model-menu {
+    max-width: 62px;
+    min-width: 0;
+  }
+
+  .chatUtilityRow .leftUtilities .brain-model-menu__trigger,
+  .chatUtilityRow .leftUtilities [role='combobox'] {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .chatUtilityRow .bubbleIcon {
@@ -818,6 +889,49 @@
       width: 14px;
       height: 14px;
       object-fit: contain;
+    }
+  }
+}
+
+/* Ultra narrow: hide dropdown labels, icon-only mode */
+@container chat-panel (max-width: 260px) {
+  .chatTextareaContainer {
+    padding: 10px 10px 8px 10px;
+  }
+
+  .chatUtilityRow {
+    gap: 3px;
+  }
+
+  .chatUtilityRow .leftUtilities {
+    gap: 3px;
+    max-width: 50%;
+  }
+
+  .chatUtilityRow .leftUtilities > * {
+    max-width: 52px;
+  }
+
+  .chatUtilityRow .leftUtilities .relative,
+  .chatUtilityRow .leftUtilities .brain-model-menu {
+    max-width: 52px;
+  }
+
+  /* Hide the text label inside dropdowns, show only the icon/chevron */
+  .chatUtilityRow .leftUtilities [role='combobox'] span:not(.dropdown__chevron) {
+    display: none;
+  }
+
+  .chatUtilityRow .bubbleIcon {
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+    min-width: 26px;
+    min-height: 26px;
+
+    img {
+      width: 13px;
+      height: 13px;
     }
   }
 }

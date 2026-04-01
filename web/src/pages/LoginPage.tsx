@@ -4,12 +4,11 @@ import { Link, Navigate } from 'react-router-dom';
 
 import { useAuth } from '../auth/hooks/useAuth';
 import Loader from '../components/Loader';
-import ReinventionWordmark from '../icons/REINVENTION.AI.png';
 import { ROUTE_PATHS } from '../router/routes';
 import { img } from '../utils/assets';
 
 const LoginPage: React.FC = () => {
-  const { login, status, isAuthenticated } = useAuth();
+  const { login, status, isAuthenticated, userInfo } = useAuth();
 
   React.useEffect(() => {
     document.documentElement.classList.add('login-no-scroll');
@@ -25,14 +24,19 @@ const LoginPage: React.FC = () => {
   }
 
   if (isAuthenticated) {
-    return <Navigate to={ROUTE_PATHS.HOME} replace />;
+    const redirectTo = userInfo?.roles?.length ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED;
+    return <Navigate to={redirectTo} replace />;
   }
 
   return (
     <div className="login-page relative flex h-full min-h-0 w-full min-w-0 flex-col overflow-hidden">
       <div className="absolute left-spacing-xl top-spacing-lg z-20">
         <Link to={ROUTE_PATHS.LOGIN} className="login-brand flex items-center">
-          <img src={ReinventionWordmark} alt="REINVENTION.AI" className="login-brand-logo" />
+          <img
+            src={img('re-ai-full-logo.svg')}
+            alt="REINVENTION.AI"
+            className="login-brand-logo h-6 w-auto"
+          />
         </Link>
       </div>
       <div className="absolute inset-0" />

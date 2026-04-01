@@ -22,6 +22,7 @@
 # =============================================================================
 
 name: Canvas Web Build and Deploy
+run-name: Canvas Web Build and Deploy | env=${{ github.event.inputs.environment || 'n/a' }} | deploy=${{ github.event.inputs.deploy || 'false' }}
 
 on:
   # Uncomment this section when you are ready for a full automated build+deploy
