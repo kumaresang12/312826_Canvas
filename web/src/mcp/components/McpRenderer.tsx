@@ -71,18 +71,14 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     }
   }, [onConfirmSubmit]);
 
-  /** Handles "No, Thanks" (action=refresh): sends to custom message API + stream API */
+  /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
   const handleNoThanks = useCallback(
     (value: string) => {
       const messageText = value.trim() || 'No, Thanks';
-      // 1. Send to custom message API (stores choice in conversation history, not displayed in chat)
-      void postCustomMessage(messageText, { addToChat: false });
-      // 2. Send to stream API – stream response will display the user message in chat
-      if (onConfirmSubmit) {
-        void Promise.resolve(onConfirmSubmit(messageText));
-      }
+      // Send to custom API with addToChat: true so the message is displayed in the chat interface
+      void postCustomMessage(messageText, { addToChat: true });
     },
-    [postCustomMessage, onConfirmSubmit],
+    [postCustomMessage],
   );
 
   /** Mirrors DynamicFormRenderer handleGeneratePPTClick – calls /v1/tools/generate-ppt */
