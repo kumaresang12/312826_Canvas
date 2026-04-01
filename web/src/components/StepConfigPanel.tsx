@@ -13,7 +13,6 @@ import StepOverview, {
   type StepOverviewFormData,
 } from './StepOverview';
 import type { StepTabId } from './StepTabs';
-import StepUsers from './StepUsers';
 
 interface StepConfigPanelProps {
   stepId?: string | null;
@@ -48,7 +47,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
   const [overviewFormData, setOverviewFormData] = useState<StepOverviewFormData>(
     getInitialStepOverviewFormData
   );
-  const [stepUsers, setStepUsers] = useState<StrategyFlowStepUser[]>(() => step?.users ?? []);
+  const [_stepUsers, setStepUsers] = useState<StrategyFlowStepUser[]>(() => step?.users ?? []);
 
   // Initialize form data from step when step changes (step comes from store)
   useEffect(() => {
@@ -71,7 +70,7 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
     setOverviewFormData(data);
   }, []);
 
-  const handleStepUsersUpdate = useCallback(
+  const _handleStepUsersUpdate = useCallback(
     (users: StrategyFlowStepUser[]) => {
       setStepUsers(users);
       const stepId = step?.id;
@@ -173,13 +172,13 @@ const StepConfigPanel: FC<StepConfigPanelProps> = ({
             }}
           />
         );
-      case 'users':
-        return (
-          <StepUsers
-            step={step ? { ...step, users: stepUsers } : null}
-            onUpdateUsers={handleStepUsersUpdate}
-          />
-        );
+      // case 'users':
+      //   return (
+      //     <StepUsers
+      //       step={step ? { ...step, users: stepUsers } : null}
+      //       onUpdateUsers={handleStepUsersUpdate}
+      //     />
+      //   );
       case 'history':
         return <StepExecutionHistory />;
       default:

@@ -176,7 +176,6 @@ const AssignMembers: FC<AssignMembersProps> = ({
       .catch((err) => {
         console.error('[AssignMembers] failed to load users', err);
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listUsers]);
 
   /* Load assignees from cache on mount; always re-fetch when step_id or step_name changes */
@@ -228,7 +227,6 @@ const AssignMembers: FC<AssignMembersProps> = ({
       .catch((err) => {
         console.error('[AssignMembers] failed to load assignees', err);
       });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phaseId, stepId, stepName, listWorklistAssignees]);
 
   // Normalize any date/datetime string to a full ISO 8601 datetime at end-of-day UTC.

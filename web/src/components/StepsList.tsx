@@ -37,7 +37,6 @@ import StepOverview, {
   type Step as StepOverviewType,
 } from "./StepOverview";
 import StepTabs, { type StepTabId } from "./StepTabs";
-import StepUsers from "./StepUsers";
 import AssignMembers from "./AssignMembers";
 
 interface StepsListProps {
@@ -100,7 +99,7 @@ const StepsList: FC<StepsListProps> = ({
       tab === "assign-members" ||
       tab === "overview" ||
       tab === "agent" ||
-      tab === "users" ||
+      // tab === "users" ||
       tab === "history"
     ) {
       setActiveTab(tab);
@@ -239,13 +238,13 @@ const StepsList: FC<StepsListProps> = ({
             }}
           />
         );
-      case "users":
-        return (
-          <StepUsers
-            step={step ? { ...step, users: stepUsers } : null}
-            onUpdateUsers={(u) => handleStepUsersUpdate(u)}
-          />
-        );
+      // case "users":
+      //   return (
+      //     <StepUsers
+      //       step={step ? { ...step, users: stepUsers } : null}
+      //       onUpdateUsers={(u) => handleStepUsersUpdate(u)}
+      //     />
+      //   );
       case "assign-members":
         return (
           <AssignMembers
@@ -501,12 +500,13 @@ const StepsList: FC<StepsListProps> = ({
                 onClick={() => void handleSave()}
                 disabled={isSaving}
                 aria-label={isSaving ? "Saving step" : "Save step"}
-                className="w-8 h-8 rounded-[100px] border border-border-default flex items-center justify-center disabled:opacity-70 disabled:cursor-not-allowed mr-3"
+                className="flex items-center justify-center w-8 h-8 rounded-[100px] border border-border-default p-0 transition-colors text-text-secondary hover:bg-bg-hover-light disabled:opacity-70 disabled:cursor-not-allowed mr-3"
               >
                 <img
                   src={correctIcon}
                   alt=""
-                  className="w-4 h-4"
+                  width={18}
+                  height={18}
                   aria-hidden="true"
                 />
               </button>
