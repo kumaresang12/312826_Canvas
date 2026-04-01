@@ -290,6 +290,54 @@ const JourneyPage: React.FC = () => {
     // run only once on mount / refresh
   }, [getProject]);
 
+  // When a project is saved/updated from within the playground (ProjectConfigurationTabs),
+  // the Canvas dispatches a `project-saved` event. Listen for that and refresh the
+  // project's team members into the canvas session store so AssignMembers sees the
+  // latest `team_members` immediately.
+  useEffect(() => {
+    const onProjectSaved = async (ev: Event) => {
+      const custom = ev as CustomEvent<{ projectId?: string } | undefined>;
+      const projectId = custom?.detail?.projectId ?? useCanvasSessionStore.getState().projectId;
+      if (!projectId) return;
+
+      try {
+        const project = await getProject(projectId);
+        const team = project.team_members ?? [];
+        const mapped = team
+          .map((m) => {
+            const user_id = (m.id ?? m.user_id ?? '') as string;
+            const first = (m.first_name ?? '').toString();
+            const last = (m.last_name ?? '').toString();
+            const name = `${first} ${last}`.trim() || (m.email ?? '') || user_id;
+            return user_id ? { user_id, name, email: m.email ?? '' } : null;
+          })
+          .filter((x): x is { user_id: string; name: string; email: string } => x !== null);
+
+        if (mapped.length > 0) {
+          useCanvasSessionStore.getState().setCachedUsers(mapped);
+
+          // Derive and save the logged-in user's backend user_id so AssignMembers
+          // can exclude them from search results and assigned member list.
+          const authId = currentUserRef.current?.id;
+          const selfEntry = team.find((m) => (m.id ?? m.user_id) === authId);
+          const selfId = selfEntry ? String(selfEntry.user_id ?? selfEntry.id ?? '') : null;
+          if (selfId) {
+            useCanvasSessionStore.getState().setSelfUserId(selfId);
+          }
+        }
+      } catch (err) {
+        // non-fatal; leave existing cachedUsers as-is
+        // eslint-disable-next-line no-console
+        console.error('Failed to refresh project after save:', err);
+      }
+    };
+
+    window.addEventListener('project-saved', onProjectSaved as EventListener);
+    return () => {
+      window.removeEventListener('project-saved', onProjectSaved as EventListener);
+    };
+  }, [getProject]);
+
   const handleCurrentChatCreated = useCallback(
     (chatId: string, initiator: 'new-tab' | 'home' | 'journey-page' = 'new-tab') => {
       if (!chatId) return;
