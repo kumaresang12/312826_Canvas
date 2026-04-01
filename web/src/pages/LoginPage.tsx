@@ -8,7 +8,7 @@ import { ROUTE_PATHS } from '../router/routes';
 import { img } from '../utils/assets';
 
 const LoginPage: React.FC = () => {
-  const { login, status, isAuthenticated } = useAuth();
+  const { login, status, isAuthenticated, userInfo } = useAuth();
 
   React.useEffect(() => {
     document.documentElement.classList.add('login-no-scroll');
@@ -24,7 +24,8 @@ const LoginPage: React.FC = () => {
   }
 
   if (isAuthenticated) {
-    return <Navigate to={ROUTE_PATHS.HOME} replace />;
+    const redirectTo = userInfo?.roles?.length ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED;
+    return <Navigate to={redirectTo} replace />;
   }
 
   return (
