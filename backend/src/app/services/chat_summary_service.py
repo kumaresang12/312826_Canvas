@@ -2,7 +2,9 @@
 
 import json
 import logging
+from collections.abc import Mapping
 from datetime import datetime, timezone
+from typing import Any, TypedDict
 from uuid import UUID
 
 from sqlmodel import Session, select
@@ -14,11 +16,60 @@ from app.services.tools_service import ToolsService
 
 logger = logging.getLogger(__name__)
 
+
+class ChatSummaryTriggerRule(TypedDict, total=False):
+	"""Rule describing when chat-summary auto-generation should run."""
+
+	event: str
+	message_equals: str
+
+
+# Centralized trigger rules for summary generation from streamed system events.
+# Add/remove rules here as new frontend-emitted events become eligible.
+CHAT_SUMMARY_TRIGGER_RULES: tuple[ChatSummaryTriggerRule, ...] = (
+	{"event": "journey_created"},
+	{"event": "journey_run_started"},
+	{"event": "agent_activity", "message_equals": "approved"},
+)
+
 SUMMARY_MESSAGE_TYPES: list[str] = [
 	"chat_message",
 	"journey_json",
 	"document"
 ]
+
+
+def _normalize_trigger_text(value: Any) -> str:
+	if value is None:
+		return ""
+	return str(value).strip().lower()
+
+
+def _rule_matches_system_event(
+	metadata: Mapping[str, Any],
+	rule: ChatSummaryTriggerRule,
+) -> bool:
+	event_name = _normalize_trigger_text(metadata.get("event"))
+	if event_name != _normalize_trigger_text(rule.get("event")):
+		return False
+
+	required_message = rule.get("message_equals")
+	if required_message is None:
+		return True
+
+	message_value = _normalize_trigger_text(metadata.get("message"))
+	return message_value == _normalize_trigger_text(required_message)
+
+
+def resolve_chat_summary_trigger(metadata: Mapping[str, Any] | None) -> str | None:
+	"""Return a stable trigger key when a system event should start summary generation."""
+	if not isinstance(metadata, Mapping):
+		return None
+
+	for idx, rule in enumerate(CHAT_SUMMARY_TRIGGER_RULES):
+		if _rule_matches_system_event(metadata, rule):
+			return f"{_normalize_trigger_text(rule.get('event'))}:{idx}"
+	return None
 
 
 def _normalize_chat_role(role: str | None) -> str:

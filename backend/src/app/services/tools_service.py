@@ -269,6 +269,7 @@ class ToolsService:
             log_execution_context["ctx"]["params"].pop("chat_history", None)
 
             logger.info(
+                "Cumulative summary MCP request payload:\n%s",
                 json.dumps(
                     {
                         "tool": cumulative_summary_tool_name,
@@ -278,7 +279,9 @@ class ToolsService:
                         "execution_context": log_execution_context,
                     },
                     default=str,
-                )
+                    indent=2,
+                    sort_keys=True,
+                ),
             )
 
             tools = await mcp_client.get_tools(server_name="reinvention-ai-tools")
