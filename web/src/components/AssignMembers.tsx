@@ -8,11 +8,13 @@ import {
   useRef,
   useState,
 } from "react";
-import { FiCheck, FiSearch, FiTrash2, FiCalendar } from "react-icons/fi";
+import { createPortal } from "react-dom";
+import { FiCheck, FiSearch, FiTrash2, FiCalendar, FiAlertCircle } from "react-icons/fi";
 
 import { useAuth } from "../auth/hooks/useAuth";
 import {
   useCreateWorklistTask,
+  useGetChatSessionById,
   useListUsers,
   useListWorklistAssignees,
 } from "../api/session-api";
@@ -67,6 +69,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
 }) => {
   const { user: currentUser } = useAuth();
   const createWorklistTask = useCreateWorklistTask();
+  const getChatSessionById = useGetChatSessionById();
   const listUsers = useListUsers();
   const listWorklistAssignees = useListWorklistAssignees();
   const inputId = useId();
@@ -74,12 +77,18 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const journeyId = useCanvasSessionStore(
     (s) => s.journeyId ?? s.journeyIds?.[0] ?? null,
   );
+  const chatId = useCanvasSessionStore((s) => s.chatId);
+  const storedProjectId = useCanvasSessionStore((s) => s.projectId);
+  const storedProjectName = useCanvasSessionStore((s) => s.projectName);
+  const cachedUsers = useCanvasSessionStore((s) => s.cachedUsers);
+  const cachedAssignees = useCanvasSessionStore((s) => s.cachedAssignees);
   const [availableUsers, setAvailableUsers] = useState<
     { id: string; name: string; email: string }[]
   >([]);
   const [query, setQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [showNoProjectModal, setShowNoProjectModal] = useState(false);
   const [members, setMembers] = useState<Member[]>(() => {
     const name = currentUser?.name ?? "Jeremy Zucker";
     const email = currentUser?.email ?? "jeremyzucker@email.com";
@@ -116,49 +125,111 @@ const AssignMembers: FC<AssignMembersProps> = ({
     );
   }, [taskMeta]);
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [users, assignees] = await Promise.all([
-          listUsers(),
-          phaseId && stepId
-            ? listWorklistAssignees(phaseId, stepId)
-            : Promise.resolve([]),
-        ]);
+  const stepName = useMemo(() => {
+    if (!taskMeta) return null;
+    return (
+      (taskMeta.step_name as string | undefined) ??
+      (taskMeta.stepName as string | undefined) ??
+      null
+    );
+  }, [taskMeta]);
 
+  /* Track previous stepId+stepName to detect changes and force a fresh fetch */
+  const prevStepRef = useRef<{ stepId: string | null; stepName: string | null }>({
+    stepId: null,
+    stepName: null,
+  });
+
+  /* If journeyId is not in the store yet, fetch it from the chat session API */
+  useEffect(() => {
+    if (journeyId || !chatId) return;
+
+    getChatSessionById(chatId)
+      .then((session) => {
+        const ids = session.journey_ids ?? [];
+        const primary = ids[0] ?? null;
+        useCanvasSessionStore.getState().setSessionIds({
+          journeyId: primary,
+          journeyIds: ids,
+        });
+      })
+      .catch((err) => {
+        console.error('[AssignMembers] failed to fetch journeyId from chat session:', err);
+      });
+  }, [journeyId, chatId, getChatSessionById]);
+
+  /* Load users from cache or fetch once per session */
+  useEffect(() => {
+    if (cachedUsers.length > 0) {
+      setAvailableUsers(
+        cachedUsers.map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
+      );
+      return;
+    }
+    listUsers()
+      .then((users) => {
+        useCanvasSessionStore.getState().setCachedUsers(users);
         setAvailableUsers(
           users.map((u) => ({ id: u.user_id, name: u.name, email: u.email })),
         );
+      })
+      .catch((err) => {
+        console.error('[AssignMembers] failed to load users', err);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [listUsers]);
 
-        if (assignees.length > 0) {
-          const userMap = new Map(
-            users.map((u) => [u.user_id, u]),
-          );
-          const seen = new Set<string>();
-          const deduped = assignees.filter((a) => {
-            if (seen.has(a.user_id)) return false;
-            seen.add(a.user_id);
-            return true;
-          });
-          setMembers(
-            deduped.map((a) => {
-              const u = userMap.get(a.user_id);
-              return {
-                id: a.user_id,
-                name: u?.name ?? a.name ?? a.user_id,
-                email: u?.email ?? a.email ?? "",
-                role: (a.task_type as MemberRole) ?? "Review",
-                due_date: a.due_date,
-              };
-            }),
-          );
-        }
-      } catch (err) {
-        console.error("[AssignMembers] failed to load data", err);
-      }
+  /* Load assignees from cache on mount; always re-fetch when step_id or step_name changes */
+  useEffect(() => {
+    if (!phaseId || !stepId) return;
+
+    const stepChanged =
+      prevStepRef.current.stepId !== stepId ||
+      prevStepRef.current.stepName !== stepName;
+
+    prevStepRef.current = { stepId, stepName };
+
+    const cached = cachedAssignees[stepId];
+    const resolvedUsers = cachedUsers.length > 0 ? cachedUsers : [];
+
+    const applyAssignees = (assignees: typeof cached) => {
+      if (!assignees) return;
+      const userMap = new Map(resolvedUsers.map((u) => [u.user_id, u]));
+      const seen = new Set<string>();
+      const deduped = assignees.filter((a) => {
+        if (seen.has(a.user_id)) return false;
+        seen.add(a.user_id);
+        return true;
+      });
+      setMembers(
+        deduped.map((a) => {
+          const u = userMap.get(a.user_id);
+          return {
+            id: a.user_id,
+            name: u?.name ?? a.name ?? a.user_id,
+            email: u?.email ?? a.email ?? "",
+            role: (a.task_type as MemberRole) ?? "Review",
+            due_date: a.due_date,
+          };
+        }),
+      );
     };
-    fetchData();
-  }, [phaseId, stepId, listUsers, listWorklistAssignees]);
+
+    if (cached && !stepChanged) {
+      applyAssignees(cached);
+      return;
+    }
+
+    listWorklistAssignees(phaseId, stepId)
+      .then((assignees) => {
+        useCanvasSessionStore.getState().setCachedAssignees(stepId, assignees);
+        applyAssignees(assignees);
+      })
+      .catch((err) => {
+        console.error('[AssignMembers] failed to load assignees', err);
+      });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phaseId, stepId, stepName, listWorklistAssignees]);
 
   // Normalize any date/datetime string to a full ISO 8601 datetime at end-of-day UTC.
   // If input is YYYY-MM-DD, returns YYYY-MM-DDT23:59:59.000Z. Falls back to today EOD.
@@ -194,8 +265,8 @@ const AssignMembers: FC<AssignMembersProps> = ({
     const computedDueDate = toEndOfDayISO(rawDue);
 
     return {
-      project_id: meta.project_id ?? meta.projectId ?? "",
-      project_name: meta.project_name ?? meta.projectName ?? "",
+      project_id: meta.project_id ?? meta.projectId ?? storedProjectId ?? "",
+      project_name: meta.project_name ?? meta.projectName ?? storedProjectName ?? "",
       journey_id: journeyId ?? meta.journey_id ?? meta.journeyId ?? "",
       phase: {
         phase_id: meta.phase?.phase_id ?? meta.phase_id ?? meta.phaseId ?? "",
@@ -219,6 +290,16 @@ const AssignMembers: FC<AssignMembersProps> = ({
   };
 
   const handleSave = useCallback(async () => {
+    const resolvedProjectId =
+      taskMeta?.project_id ?? taskMeta?.projectId ?? storedProjectId;
+    const resolvedProjectName =
+      taskMeta?.project_name ?? taskMeta?.projectName ?? storedProjectName;
+
+    if (!resolvedProjectId || !resolvedProjectName) {
+      setShowNoProjectModal(true);
+      return;
+    }
+
     if (!taskMeta) {
       console.warn("[AssignMembers] taskMeta not provided; skipping save");
       return;
@@ -340,6 +421,47 @@ const AssignMembers: FC<AssignMembersProps> = ({
 
   return (
     <div className="h-full flex flex-col overflow-hidden rounded-lg bg-[var(--color-bg-white)] font-sans">
+      {/* No-project warning modal */}
+      {showNoProjectModal &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+            <div className="relative w-full max-w-sm rounded-2xl bg-white px-8 py-8 shadow-xl text-center">
+              <button
+                type="button"
+                aria-label="Close"
+                onClick={() => setShowNoProjectModal(false)}
+                className="absolute right-4 top-4 flex h-7 w-7 items-center justify-center rounded-full border border-[#e1e6ea] text-[#75787a] hover:bg-[#f3f4f6] transition-colors"
+              >
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <path d="M1 1l12 12M13 1L1 13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
+                </svg>
+              </button>
+
+              <div className="mb-4 flex justify-center">
+                <FiAlertCircle className="h-10 w-10 text-[#f59e0b]" />
+              </div>
+
+              <h2 className="mb-2 text-[17px] font-semibold text-[#1b203c]">
+                No Project Found
+              </h2>
+              <p className="text-sm leading-relaxed text-[#75787a]">
+                You need to create a project before assigning team
+                members. Please create a project first and then come back to
+                assign tasks.
+              </p>
+
+              <button
+                type="button"
+                onClick={() => setShowNoProjectModal(false)}
+                className="mt-6 w-full rounded-lg bg-[#1b203c] py-2.5 text-sm font-medium text-white transition-opacity hover:opacity-90"
+              >
+                Close
+              </button>
+            </div>
+          </div>,
+          document.body
+        )}
+
       {/* Header */}
       <div className="flex-1 overflow-y-auto px-6 py-4">
         {/* ── Heading */}

@@ -13,6 +13,7 @@ import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import closeIcon from '../../icons/x.svg';
 import { ROUTE_PATHS } from '../../router/routes';
 import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
+import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
 import ProjectActivityLog from './ProjectActivityLog';
 
 type TabId =
@@ -283,6 +284,8 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const handleOpenChat = useCallback(
     (chatId: string) => {
       if (!projectId) return;
+
+      useCanvasSessionStore.getState().setChatId(chatId);
 
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
         state: {
