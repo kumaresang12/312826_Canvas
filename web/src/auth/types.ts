@@ -51,7 +51,7 @@ export interface IdTokenClaims {
     roles: string[];
   };
   resource_access?: {
-    account?: {
+    [clientId: string]: {
       roles: string[];
     };
   };

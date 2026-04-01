@@ -1,15 +1,12 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
-import { ROUTE_PATHS } from "../../router/routes";
-import { getRouteUrl } from "../../utils/assets";
-import { isUserAuthenticated, setTokens, STORAGE_KEYS } from "../authUtils";
-import { exchangeCodeForTokens } from "../services/KeycloakAPI";
-import {
-  clearPKCEParams,
-  retrievePKCEParams,
-  validateState,
-} from "../utils/pkce";
+import { keycloakConfig } from '../config/keycloak.config';
+import { ROUTE_PATHS } from '../../router/routes';
+import { getRouteUrl } from '../../utils/assets';
+import { clearTokens, decodeToken, isUserAuthenticated, setTokens, STORAGE_KEYS } from '../authUtils';
+import { exchangeCodeForTokens } from '../services/KeycloakAPI';
+import { clearPKCEParams, retrievePKCEParams, validateState } from '../utils/pkce';
 
 export const AuthCallback: React.FC = () => {
   const navigate = useNavigate();
@@ -24,9 +21,31 @@ export const AuthCallback: React.FC = () => {
     // Early return if user has valid authentication
     // This handles: back button after login, manual navigation to /callback while logged in
     if (isUserAuthenticated()) {
+      const currentUser = decodeToken({
+        accessToken: localStorage.getItem(STORAGE_KEYS.ACCESS_TOKEN) || '',
+        refreshToken: localStorage.getItem(STORAGE_KEYS.REFRESH_TOKEN) || '',
+        idToken: localStorage.getItem(STORAGE_KEYS.ID_TOKEN) || '',
+        expiresIn: 0,
+      });
+
+      if (!currentUser) {
+        // If tokens cannot be decoded, treat the session as invalid rather than unauthorized.
+        clearTokens();
+        clearPKCEParams();
+        window.location.replace(getRouteUrl(ROUTE_PATHS.LOGIN));
+        return;
+      }
+
+      const hasAppAccess = !!currentUser.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+
       // Clear any stale PKCE params before redirecting
       clearPKCEParams();
-      window.location.replace(getRouteUrl(ROUTE_PATHS.HOME));
+
+      if (!hasAppAccess) {
+        clearTokens();
+      }
+
+      window.location.replace(getRouteUrl(hasAppAccess ? ROUTE_PATHS.HOME : ROUTE_PATHS.UNAUTHORIZED));
       return;
     }
 
@@ -121,20 +140,33 @@ export const AuthCallback: React.FC = () => {
       });
       console.info("[AuthCallback] Tokens stored successfully");
 
+      const claims = decodeToken({
+        accessToken: tokenResponse.access_token,
+        refreshToken: tokenResponse.refresh_token,
+        idToken: tokenResponse.id_token,
+        expiresIn: tokenResponse.expires_in,
+      });
+      const hasAppAccess = !!claims?.resource_access?.[keycloakConfig.clientId]?.roles?.length;
+
       // Clear PKCE params
       clearPKCEParams();
 
-      // User creation is now handled in AuthProvider when auth state becomes authenticated.
-
       // Get redirect path (default to home if not set or was /login)
       const savedPath = localStorage.getItem(STORAGE_KEYS.AUTH_REDIRECT);
-      const redirectPath =
-        savedPath && savedPath !== ROUTE_PATHS.LOGIN
-          ? savedPath
-          : ROUTE_PATHS.HOME;
+      const redirectPath = hasAppAccess && savedPath && savedPath !== ROUTE_PATHS.LOGIN
+        ? savedPath
+        : hasAppAccess
+          ? ROUTE_PATHS.HOME
+          : ROUTE_PATHS.UNAUTHORIZED;
       localStorage.removeItem(STORAGE_KEYS.AUTH_REDIRECT);
 
-      console.info("[AuthCallback] Redirecting to:", redirectPath);
+      if (!hasAppAccess) {
+        clearTokens();
+      }
+
+      console.info('[AuthCallback] Redirecting to:', redirectPath);
+
+      // User creation is handled in AuthProvider when auth state becomes authenticated.
 
       // Force a page reload to ensure AuthProvider re-initializes with new tokens
       window.location.replace(getRouteUrl(redirectPath));
