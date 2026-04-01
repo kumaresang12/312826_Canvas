@@ -18,6 +18,8 @@ export interface RightPanelContentProps {
   journeyId?: string | null;
   onClose?: () => void;
   initialTab?: string | null;
+  /** Task metadata passed through to AssignMembers (e.g. project_id, step_id, phase). */
+  taskMeta?: Record<string, unknown>;
 }
 
 const PANEL_PARAM = 'panel';
