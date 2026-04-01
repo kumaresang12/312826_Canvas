@@ -16,7 +16,7 @@ router = APIRouter()
 security = HTTPBearer()
 
 
-@router.get("/models", status_code=status.HTTP_200_OK)
+@router.get("/ih-models", status_code=status.HTTP_200_OK)
 async def list_models(credentials: HTTPAuthorizationCredentials = Depends(security)):
     """Proxy Integration Hub models endpoint and return response payload unchanged."""
     try:
