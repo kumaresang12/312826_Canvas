@@ -895,7 +895,7 @@ async def edit_project_handler(
         if team_members_added:
             _changed_fields["team_members"] = _serialize(request.team_members)
         audit_message = (
-            "The team members is updated sucessfully"
+            "The team members is updated successfully"
             if team_members_added
             else "The project has been successfully updated"
         )
@@ -1246,7 +1246,7 @@ async def update_project_by_id(
         if team_members_added:
             changed_fields["team_members"] = _serialize(request.team_members)
         audit_message = (
-            "The team members is updated sucessfully"
+            "The team members is updated successfully"
             if team_members_added
             else "The project has been successfully updated"
         )
