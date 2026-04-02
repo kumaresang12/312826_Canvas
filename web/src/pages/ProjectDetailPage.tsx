@@ -646,6 +646,7 @@ export default function ProjectDetailPage() {
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
   const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
     setProject(apiProjectToDisplay(api));
+    useCanvasSessionStore.getState().setSelfUserId(api.user_id ?? '');
     const pid = api?.project_id ?? "";
     const incoming = api?.team_members ?? [];
     try {

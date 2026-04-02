@@ -85,7 +85,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const cachedAssignees = useCanvasSessionStore((s) => s.cachedAssignees);
   const selfUserId = useCanvasSessionStore((s) => s.selfUserId);
   const projectTeamMembers = useCanvasSessionStore((s) => s.projectTeamMembers);
-console.log({selfUserId})
+
   /* Priority 1: project-scoped team members; Priority 2: global cachedUsers */
   const availableUsers = useMemo(() => {
     const projectMembers = storedProjectId
@@ -95,7 +95,6 @@ console.log({selfUserId})
     const source =
       projectMembers.length > 0
         ? projectMembers.map((u: any) => {
-          console.log('-->',u)
             const id = u.user_id ?? u.id ?? "";
             const cached = cacheMap.get(id);
             return {
@@ -206,7 +205,24 @@ console.log({selfUserId})
     prevStepRef.current = { stepId, stepName };
 
     const cached = cachedAssignees[stepId];
-    const resolvedUsers = cachedUsers.length > 0 ? cachedUsers : [];
+    // Merge cached global users with project-scoped team members so
+    // assignees can be resolved to names/emails even when cachedUsers
+    // is empty but projectTeamMembers for the project exist.
+    const projectMembersForProject = storedProjectId
+      ? projectTeamMembers?.[storedProjectId] ?? []
+      : [];
+    const resolvedUsers: Array<any> = [...cachedUsers];
+    for (const pm of projectMembersForProject) {
+      const id = pm.user_id ?? pm.id ?? "";
+      if (!id) continue;
+      if (!resolvedUsers.find((u) => u.user_id === id)) {
+        resolvedUsers.push({
+          user_id: id,
+          name: `${pm.first_name ?? ""} ${pm.last_name ?? ""}`.trim(),
+          email: pm.email ?? undefined,
+        });
+      }
+    }
 
     const applyAssignees = (assignees: typeof cached) => {
       if (!assignees) return;
@@ -271,9 +287,28 @@ console.log({selfUserId})
     if (!stepId) return;
     const assignees = cachedAssignees[stepId];
     if (!assignees) return;
-    if (cachedUsers.length === 0) return; // nothing to reconcile yet
+    // Allow reconciling when either cachedUsers or projectTeamMembers
+    // are available so names can be resolved from either source.
+    const projectMembersForProject = storedProjectId
+      ? projectTeamMembers?.[storedProjectId] ?? []
+      : [];
+    if (cachedUsers.length === 0 && projectMembersForProject.length === 0)
+      return; // nothing to reconcile yet
 
-    const userMap = new Map(cachedUsers.map((u) => [u.user_id, u]));
+    const resolvedUsers: Array<any> = [...cachedUsers];
+    for (const pm of projectMembersForProject) {
+      const id = pm.user_id ?? pm.id ?? "";
+      if (!id) continue;
+      if (!resolvedUsers.find((u) => u.user_id === id)) {
+        resolvedUsers.push({
+          user_id: id,
+          name: `${pm.first_name ?? ""} ${pm.last_name ?? ""}`.trim(),
+          email: pm.email ?? undefined,
+        });
+      }
+    }
+
+    const userMap = new Map(resolvedUsers.map((u) => [u.user_id, u]));
     const seen = new Set<string>();
     const deduped = assignees.filter((a) => {
       if (seen.has(a.user_id)) return false;
@@ -345,17 +380,20 @@ console.log({selfUserId})
       chat_id: meta.chat_id ?? meta.chatId ?? "",
       step_name: meta.step_name ?? meta.stepName ?? "",
       due_date: computedDueDate,
-      assignees: activeMembers.map((m) => ({
-        user_id: m.id,
-        task_type: m.role,
-        status: "active",
-        // include existing assignment/task id when editing so backend can reconcile
-        task_id: m.task_id,
-        due_date: toEndOfDayISO(m.due_date ?? rawDue),
-        message: "",
-        completed: false,
-        completed_at: null,
-      })),
+      assignees: activeMembers.map((m) => {
+        const a: Record<string, unknown> = {
+          user_id: m.id,
+          task_type: m.role,
+          status: "active",
+          due_date: toEndOfDayISO(m.due_date ?? rawDue),
+          message: "",
+          completed: false,
+          completed_at: null,
+        };
+        // Only include task_id when present so new members omit it
+        if (m.task_id) a.task_id = m.task_id;
+        return a;
+      }),
     };
   };
 
@@ -713,7 +751,6 @@ console.log({selfUserId})
                   </div>
                 ) : (
                   filteredUsers.map((user) => {
-                    console.log(user)
                     const isSelected = selectedIds.includes(user.id);
                     return (
                       <button
