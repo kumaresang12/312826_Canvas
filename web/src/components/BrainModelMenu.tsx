@@ -64,15 +64,12 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
   useEffect(() => {
     let mounted = true;
     fetchIhModels()
-      .then((items) => {
+      .then((res) => {
         if (!mounted) return;
-        const ids: string[] = [];
-        for (const it of items) {
-          if (!it) continue;
-          if (typeof it === 'string') ids.push(it);
-          else ids.push(it.id ?? it.value ?? it.label ?? '');
-        }
-        setAvailableModelIds(ids.filter(Boolean));
+        const items: Array<{ id: string; object?: string }> =
+          Array.isArray(res) ? res : (res?.data ?? []);
+        const ids = items.map((it) => it?.id ?? '').filter(Boolean);
+        setAvailableModelIds(ids);
       })
       .catch(() => {
         // ignore fetch errors; leave options unchanged
