@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef } from 'react';
+import ReactDOM from 'react-dom';
 import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX } from 'react-icons/bs';
 import './Toast.css';
 
@@ -96,7 +97,7 @@ const Toast: React.FC<ToastProps> = ({
 
   if (!visible) return null;
 
-  return (
+  return ReactDOM.createPortal(
     <div
       role="status"
       className={`pointer-events-auto fixed bottom-6 left-6 z-[var(--z-toast)] toast-enter flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-full border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-lg ${styles.shell}`}
@@ -130,7 +131,8 @@ const Toast: React.FC<ToastProps> = ({
       >
         <BsX className="h-[var(--size-toast-close-icon)] w-[var(--size-toast-close-icon)]" aria-hidden />
       </button>
-    </div>
+    </div>,
+    document.body
   );
 };
 
