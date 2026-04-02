@@ -85,7 +85,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const cachedAssignees = useCanvasSessionStore((s) => s.cachedAssignees);
   const selfUserId = useCanvasSessionStore((s) => s.selfUserId);
   const projectTeamMembers = useCanvasSessionStore((s) => s.projectTeamMembers);
-
+console.log({selfUserId})
   /* Priority 1: project-scoped team members; Priority 2: global cachedUsers */
   const availableUsers = useMemo(() => {
     const projectMembers = storedProjectId
@@ -94,12 +94,13 @@ const AssignMembers: FC<AssignMembersProps> = ({
     const cacheMap = new Map(cachedUsers.map((u) => [u.user_id, u]));
     const source =
       projectMembers.length > 0
-        ? projectMembers.map((u: { user_id: string; name?: string; email?: string }) => {
+        ? projectMembers.map((u: any) => {
+          console.log('-->',u)
             const id = u.user_id ?? u.id ?? "";
             const cached = cacheMap.get(id);
             return {
               id,
-              name: u.name ?? cached?.name ?? "",
+              name: `${u.first_name} ${u.last_name}` ?? cached?.name ?? "",
               email: u.email ?? cached?.email ?? "",
             };
           })
@@ -111,15 +112,15 @@ const AssignMembers: FC<AssignMembersProps> = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [showNoProjectModal, setShowNoProjectModal] = useState(false);
   const [members, setMembers] = useState<Member[]>(() => {
-    const name = currentUser?.name ?? "";
-    const email = currentUser?.email ?? "";
+    // const name = currentUser?.name ?? "";
+    // const email = currentUser?.email ?? "";
     return [
-      {
-        id: currentUser?.id ?? "me",
-        name,
-        email,
-        role: "Review" as MemberRole,
-      },
+      // {
+      //   id: currentUser?.id ?? "me",
+      //   name,
+      //   email,
+      //   role: "Review" as MemberRole,
+      // },
     ];
   });
 
@@ -392,7 +393,9 @@ const AssignMembers: FC<AssignMembersProps> = ({
   /* filtered search results */
   const filteredUsers = useMemo(() => {
     const memberIds = new Set(members.map((m) => m.id));
-    const available = availableUsers.filter((u) => !memberIds.has(u.id));
+    const available = availableUsers.filter(
+      (u) => !memberIds.has(u.id) && u.id !== currentUser?.id,
+    );
     const term = query.trim().toLowerCase();
     if (!term) return available;
     return available.filter(
@@ -400,7 +403,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
         u.name.toLowerCase().includes(term) ||
         u.email.toLowerCase().includes(term),
     );
-  }, [query, members, availableUsers]);
+  }, [query, members, availableUsers, currentUser]);
 
   /* toggle selection in search dropdown */
   const toggleSelection = (id: string) => {
@@ -710,6 +713,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                   </div>
                 ) : (
                   filteredUsers.map((user) => {
+                    console.log(user)
                     const isSelected = selectedIds.includes(user.id);
                     return (
                       <button
@@ -729,7 +733,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
                             {getInitial(user.name)}
                           </div>
                           <span className="text-sm text-[color:var(--color-text-primary)]">
-                            {user.name},{" "}
+                            {user.name}
                             <span className="font-normal text-[color:var(--color-text-secondary)]">
                               {user.email}
                             </span>
