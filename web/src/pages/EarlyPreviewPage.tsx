@@ -1,0 +1,180 @@
+import React, { useCallback, useMemo, useState } from 'react';
+
+import { getConfig } from '../config/runtime';
+import { img } from '../utils/assets';
+
+import '../styles/EarlyPreviewPage.scss';
+
+type EarlyPreviewFormState = {
+  email: string;
+  businessAndRegions: string;
+  marketsIndustryDetails: string;
+};
+
+const API_BASE_URL = getConfig('VITE_API_BASE_URL').trim();
+const EARLY_ACCESS_REQUEST_URL = API_BASE_URL
+  ? `${API_BASE_URL}/v1/early-access/request`
+  : '/v1/early-access/request';
+
+const INITIAL_FORM_STATE: EarlyPreviewFormState = {
+  email: '',
+  businessAndRegions: '',
+  marketsIndustryDetails: '',
+};
+
+async function submitEarlyPreviewRequest(payload: EarlyPreviewFormState): Promise<boolean> {
+  const requestPayload = {
+    email: payload.email,
+    business_and_regions: payload.businessAndRegions,
+    markets_and_industry_details: payload.marketsIndustryDetails,
+  };
+
+  try {
+    const response = await fetch(EARLY_ACCESS_REQUEST_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(requestPayload),
+    });
+
+    if (!response.ok) {
+      return false;
+    }
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const EarlyPreviewPage: React.FC = () => {
+  const [formState, setFormState] = useState<EarlyPreviewFormState>(INITIAL_FORM_STATE);
+  const [hasSubmitted, setHasSubmitted] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  const description = useMemo(
+    () =>
+      'Reinvention.AI is Accenture\'s unified, AI-powered platform to accelerate reinvention for clients. Platform integrates and orchestrates across the best of Accenture and Ecosystem assets to deliver a seamless reinvention journey',
+    []
+  );
+
+  const updateField = useCallback(
+    (field: keyof EarlyPreviewFormState) =>
+      (event: React.ChangeEvent<HTMLInputElement>) => {
+        setSubmitError(null);
+        setFormState((prev) => ({
+          ...prev,
+          [field]: event.target.value,
+        }));
+      },
+    []
+  );
+
+  const handleSubmit = useCallback(
+    async (event: React.FormEvent<HTMLFormElement>) => {
+      event.preventDefault();
+      const isSuccessful = await submitEarlyPreviewRequest(formState);
+      if (isSuccessful) {
+        setSubmitError(null);
+        setHasSubmitted(true);
+        return;
+      }
+
+      setHasSubmitted(false);
+      setSubmitError('We could not submit your request right now. Please check your details and try again.');
+    },
+    [formState]
+  );
+
+  return (
+    <div className="early-preview-page">
+      <div className="early-preview-page__brand">
+        <img
+          src={img('re-ai-full-logo.svg')}
+          alt="REINVENTION.AI"
+          className="early-preview-page__brand-logo"
+        />
+      </div>
+
+      <main className="early-preview-page__main">
+        <section className="early-preview-page__intro" aria-label="Early preview overview">
+          <h1 className="early-preview-page__title" aria-label="Reinvention.AI">
+            <span className="early-preview-page__title-mark">Reinvention</span>
+            <span className="early-preview-page__title-accent">.AI</span>
+          </h1>
+          <p className="early-preview-page__tagline">Make AI Reinvent for you</p>
+          <p className="early-preview-page__description">{description}</p>
+        </section>
+
+        <section className="early-preview-page__card" aria-label="Early preview access form">
+          <div className="early-preview-page__card-border">
+            <div className="early-preview-page__card-inner">
+              <header className="early-preview-page__card-header">
+                <h2 className="early-preview-page__card-title">Reinvention.AI Early Preview</h2>
+                <p className="early-preview-page__card-subtitle">Submit the Form to Get Access</p>
+              </header>
+
+              <form className="early-preview-page__form" onSubmit={handleSubmit}>
+                {submitError ? (
+                  <p className="early-preview-page__error-message" role="alert" aria-live="polite">
+                    {submitError}
+                  </p>
+                ) : null}
+
+                {!hasSubmitted ? (
+                  <>
+                    <div className="early-preview-page__fields">
+                      <input
+                        className="early-preview-page__input"
+                        type="email"
+                        name="email"
+                        value={formState.email}
+                        onChange={updateField('email')}
+                        placeholder="Official Email"
+                        aria-label="Official Email"
+                      />
+                      <input
+                        className="early-preview-page__input"
+                        type="text"
+                        name="businessAndRegions"
+                        value={formState.businessAndRegions}
+                        onChange={updateField('businessAndRegions')}
+                        placeholder="Enter Business Unit, Region"
+                        aria-label="Enter Business Unit, Region"
+                      />
+                      <input
+                        className="early-preview-page__input"
+                        type="text"
+                        name="marketsIndustryDetails"
+                        value={formState.marketsIndustryDetails}
+                        onChange={updateField('marketsIndustryDetails')}
+                        placeholder="Enter Markets & Industry Details"
+                        aria-label="Enter Markets & Industry Details"
+                      />
+                    </div>
+                  </>
+                ) : (
+                  <p className="early-preview-page__submitted-copy">
+                    Thank you for your submission. We&apos;ve received your request successfully.
+                    Our team will review the details and get back to you with further information.
+                  </p>
+                )}
+
+                {!hasSubmitted ? (
+                  <button type="submit" className="early-preview-page__submit-button">
+                    Submit
+                  </button>
+                ) : null}
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <p className="early-preview-page__footer">© 2026 Accenture. All rights reserved.</p>
+    </div>
+  );
+};
+
+export default EarlyPreviewPage;
