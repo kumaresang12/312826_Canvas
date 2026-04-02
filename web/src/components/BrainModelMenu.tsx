@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { fetchIhModels } from '../api/session-api';
 
 const MODEL_OPTIONS = [
   { id: 'auto', label: 'Auto', value: 'Auto', comingSoon: true },
@@ -57,6 +58,29 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
   const selectedLabel = value
     ? (MODEL_OPTIONS.find((o) => o.value === value)?.label ?? value)
     : 'Model';
+
+  const [availableModelIds, setAvailableModelIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    fetchIhModels()
+      .then((items) => {
+        if (!mounted) return;
+        const ids: string[] = [];
+        for (const it of items) {
+          if (!it) continue;
+          if (typeof it === 'string') ids.push(it);
+          else ids.push(it.id ?? it.value ?? it.label ?? '');
+        }
+        setAvailableModelIds(ids.filter(Boolean));
+      })
+      .catch(() => {
+        // ignore fetch errors; leave options unchanged
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
@@ -176,7 +200,8 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__list">
         {MODEL_OPTIONS.map((option) => {
           const isSelected = !intelligentDigitalBrain && value === option.value;
-          const isOptionDisabled = intelligentDigitalBrain || option.comingSoon;
+          const isAvailable = availableModelIds.includes(option.id);
+          const isOptionDisabled = intelligentDigitalBrain || (option.comingSoon && !isAvailable);
           return (
             <button
               key={option.id}
