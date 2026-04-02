@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { FiCheck, FiSearch, FiTrash2, FiCalendar, FiAlertCircle } from "react-icons/fi";
 
 import { useAuth } from "../auth/hooks/useAuth";
+import type { UserItem, ProjectTeamMemberItem } from "../api/session-api";
 import {
   useCreateWorklistTask,
   useGetChatSessionById,
@@ -32,6 +33,16 @@ export interface Member {
   task_id?: string;
   [key: string]: unknown;
 }
+
+// Loose shape used when project team member objects come from different sources
+type LooseMember = {
+  user_id?: string;
+  id?: string;
+  first_name?: string;
+  last_name?: string;
+  name?: string;
+  email?: string;
+};
 
 /* ── constants ── */
 const ROLE_OPTIONS: DropdownOption[] = [
@@ -94,16 +105,18 @@ const AssignMembers: FC<AssignMembersProps> = ({
     const cacheMap = new Map(cachedUsers.map((u) => [u.user_id, u]));
     const source =
       projectMembers.length > 0
-        ? projectMembers.map((u: any) => {
-            const id = u.user_id ?? u.id ?? "";
+        ? projectMembers.map((u: ProjectTeamMemberItem | LooseMember) => {
+            const p = u as ProjectTeamMemberItem & LooseMember;
+            const id = p.user_id ?? p.id ?? "";
             const cached = cacheMap.get(id);
+            const nameFromProject = p.name ?? (p.first_name || p.last_name ? `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim() : undefined);
             return {
               id,
-              name: `${u.first_name} ${u.last_name}` ?? cached?.name ?? "",
-              email: u.email ?? cached?.email ?? "",
+              name: cached?.name ?? nameFromProject ?? "",
+              email: p.email ?? cached?.email ?? "",
             };
           })
-        : cachedUsers.map((u) => ({ id: u.user_id, name: u.name, email: u.email }));
+        : cachedUsers.map((u: UserItem) => ({ id: u.user_id, name: u.name, email: u.email }));
     return source.filter((u) => !selfUserId || u.id !== selfUserId);
   }, [projectTeamMembers, storedProjectId, cachedUsers, selfUserId]);
   const [query, setQuery] = useState("");
@@ -211,15 +224,21 @@ const AssignMembers: FC<AssignMembersProps> = ({
     const projectMembersForProject = storedProjectId
       ? projectTeamMembers?.[storedProjectId] ?? []
       : [];
-    const resolvedUsers: Array<any> = [...cachedUsers];
-    for (const pm of projectMembersForProject) {
-      const id = pm.user_id ?? pm.id ?? "";
+    type ResolvedUser = { user_id: string; name?: string; email?: string };
+    const resolvedUsers: ResolvedUser[] = cachedUsers.map((u) => ({
+      user_id: u.user_id,
+      name: u.name,
+      email: u.email,
+    }));
+    for (const pm of projectMembersForProject as Array<ProjectTeamMemberItem | LooseMember>) {
+      const p = pm as ProjectTeamMemberItem & LooseMember;
+      const id = p.user_id ?? p.id ?? "";
       if (!id) continue;
       if (!resolvedUsers.find((u) => u.user_id === id)) {
         resolvedUsers.push({
           user_id: id,
-          name: `${pm.first_name ?? ""} ${pm.last_name ?? ""}`.trim(),
-          email: pm.email ?? undefined,
+          name: p.name ?? `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim(),
+          email: p.email ?? undefined,
         });
       }
     }
@@ -295,15 +314,21 @@ const AssignMembers: FC<AssignMembersProps> = ({
     if (cachedUsers.length === 0 && projectMembersForProject.length === 0)
       return; // nothing to reconcile yet
 
-    const resolvedUsers: Array<any> = [...cachedUsers];
-    for (const pm of projectMembersForProject) {
-      const id = pm.user_id ?? pm.id ?? "";
+    type ResolvedUser = { user_id: string; name?: string; email?: string };
+    const resolvedUsers: ResolvedUser[] = cachedUsers.map((u) => ({
+      user_id: u.user_id,
+      name: u.name,
+      email: u.email,
+    }));
+    for (const pm of projectMembersForProject as Array<ProjectTeamMemberItem | LooseMember>) {
+      const p = pm as ProjectTeamMemberItem & LooseMember;
+      const id = p.user_id ?? p.id ?? "";
       if (!id) continue;
       if (!resolvedUsers.find((u) => u.user_id === id)) {
         resolvedUsers.push({
           user_id: id,
-          name: `${pm.first_name ?? ""} ${pm.last_name ?? ""}`.trim(),
-          email: pm.email ?? undefined,
+          name: p.name ?? `${p.first_name ?? ""} ${p.last_name ?? ""}`.trim(),
+          email: p.email ?? undefined,
         });
       }
     }
