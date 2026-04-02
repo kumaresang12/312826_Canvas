@@ -1,5 +1,6 @@
 import React, { useCallback, useMemo, useState } from 'react';
 
+import { getConfig } from '../config/runtime';
 import { img } from '../utils/assets';
 
 import '../styles/EarlyPreviewPage.scss';
@@ -10,7 +11,10 @@ type EarlyPreviewFormState = {
   marketsIndustryDetails: string;
 };
 
-const EARLY_ACCESS_REQUEST_URL = '/riai/canvas-backend/v1/early-access/request';
+const API_BASE_URL = getConfig('VITE_API_BASE_URL').trim();
+const EARLY_ACCESS_REQUEST_URL = API_BASE_URL
+  ? `${API_BASE_URL}/v1/early-access/request`
+  : '/v1/early-access/request';
 
 const INITIAL_FORM_STATE: EarlyPreviewFormState = {
   email: '',
