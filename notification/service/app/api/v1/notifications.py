@@ -1,0 +1,139 @@
+"""REST API endpoints for notifications."""
+
+import logging
+from typing import Optional
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ...dependencies import get_db
+from ...schemas.notification import (
+    NotificationDetailSchema,
+    NotificationListResponseSchema,
+    NotificationListSchema,
+    UnreadCountSchema,
+)
+from ...services.notification_service import NotificationService
+
+router = APIRouter(prefix="/notifications", tags=["notifications"])
+logger = logging.getLogger(__name__)
+
+
+@router.get("", response_model=NotificationListResponseSchema)
+async def list_notifications(
+    db: AsyncSession = Depends(get_db),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+    sort: str = Query("newest", regex="(newest|oldest)"),
+    priority: Optional[list[str]] = Query(None),
+    org_id: Optional[list[str]] = Query(None),
+    status: Optional[list[str]] = Query(None),
+    search: Optional[str] = Query(None),
+    # In a real app, this would come from authentication context
+    user_id: str = Query("user-042", alias="X-User-ID"),
+) -> NotificationListResponseSchema:
+    """List notifications for the authenticated user."""
+    service = NotificationService(db)
+    items, total = await service.list_notifications(
+        recipient_user_id=user_id,
+        page=page,
+        page_size=page_size,
+        sort=sort,
+        priority=priority,
+        org_id=org_id,
+        status=status,
+        search=search,
+    )
+
+    return NotificationListResponseSchema(
+        items=[NotificationListSchema.model_validate(item) for item in items],
+        total=total,
+        page=page,
+        page_size=page_size,
+        has_more=(page * page_size) < total,
+    )
+
+
+@router.get("/{notification_id}", response_model=NotificationDetailSchema)
+async def get_notification(
+    notification_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> NotificationDetailSchema:
+    """Retrieve a single notification with full details."""
+    service = NotificationService(db)
+    notification = await service.get_notification(notification_id)
+
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+
+    return NotificationDetailSchema.model_validate(notification)
+
+
+@router.patch("/{notification_id}/read")
+async def mark_as_read(
+    notification_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> NotificationDetailSchema:
+    """Mark a notification as read."""
+    service = NotificationService(db)
+    notification = await service.mark_as_read(notification_id)
+
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+
+    return NotificationDetailSchema.model_validate(notification)
+
+
+@router.patch("/{notification_id}/unread")
+async def mark_as_unread(
+    notification_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> NotificationDetailSchema:
+    """Mark a notification as unread."""
+    service = NotificationService(db)
+    notification = await service.mark_as_unread(notification_id)
+
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+
+    return NotificationDetailSchema.model_validate(notification)
+
+
+@router.post("/mark-all-read")
+async def mark_all_read(
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Query("user-042", alias="X-User-ID"),
+) -> dict:
+    """Mark all notifications as read for the authenticated user."""
+    service = NotificationService(db)
+    count = await service.mark_all_read(user_id)
+
+    return {"count": count}
+
+
+@router.get("/unread-count", response_model=UnreadCountSchema)
+async def get_unread_count(
+    db: AsyncSession = Depends(get_db),
+    user_id: str = Query("user-042", alias="X-User-ID"),
+) -> UnreadCountSchema:
+    """Get unread notification count for the authenticated user."""
+    service = NotificationService(db)
+    count = await service.get_unread_count(user_id)
+
+    return UnreadCountSchema(count=count)
+
+
+@router.delete("/{notification_id}")
+async def delete_notification(
+    notification_id: UUID,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Soft-delete a notification."""
+    service = NotificationService(db)
+    deleted = await service.delete_notification(notification_id)
+
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Notification not found")
+
+    return {"deleted": True}
