@@ -48,6 +48,7 @@ import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
+import { useCanvasSessionStore } from '@/stores';
 
 interface AddContextFormData {
   title: string;
@@ -645,6 +646,18 @@ export default function ProjectDetailPage() {
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
   const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
     setProject(apiProjectToDisplay(api));
+    useCanvasSessionStore.getState().setSelfUserId(api.user_id ?? '');
+    const pid = api?.project_id ?? "";
+    const incoming = api?.team_members ?? [];
+    try {
+      const existing = useCanvasSessionStore.getState().projectTeamMembers?.[pid] ?? null;
+      const same = existing && JSON.stringify(existing) === JSON.stringify(incoming);
+      if (!same) {
+        useCanvasSessionStore.getState().setProjectTeamMembers(pid, incoming);
+      }
+    } catch (_err) {
+      useCanvasSessionStore.getState().setProjectTeamMembers(pid, incoming);
+    }
     setChatSessions(api.chat_sessions ?? []);
     const items = contextItemsFromProject(api);
     setContextItems(items);
