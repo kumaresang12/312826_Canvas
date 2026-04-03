@@ -426,7 +426,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState("Agent");
   const [selectedModel, setSelectedModel] = useState(
-    initialModel || "sonnet-4-5",
+    initialModel || "Auto",
   );
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);

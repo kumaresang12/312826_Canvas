@@ -909,6 +909,18 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
     } catch (error) {
       console.error("Failed to add favorite", error);
+      const detail =
+        error instanceof Error && error.message.trim() !== ""
+          ? error.message
+          : "Something went wrong. Please try again.";
+      showToast({
+        title:
+          sidebarContextMenu.kind === "chat"
+            ? "Couldn’t add chat to favorites"
+            : "Couldn’t add project to favorites",
+        message: detail,
+        variant: "error",
+      });
     } finally {
       setIsAddingFavorite(false);
       setSidebarContextMenu(null);

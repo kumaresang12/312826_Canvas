@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX } from 'react-icons/bs';
-import './Toast.css';
 
 type ToastVariant = 'success' | 'error' | 'warning' | 'info';
 
@@ -22,7 +22,7 @@ const variantStyles: Record<ToastVariant, { chip: string; icon: string; shell: s
   error: {
     chip: 'bg-danger',
     icon: 'text-text-inverse',
-    shell: 'border-danger bg-bg-white text-text-primary',
+    shell: 'border-border-default bg-bg-white text-text-primary',
   },
   warning: {
     chip: 'bg-warning',
@@ -96,7 +96,7 @@ const Toast: React.FC<ToastProps> = ({
 
   if (!visible) return null;
 
-  return (
+  const content = (
     <div
       role="status"
       className={`pointer-events-auto fixed bottom-6 left-6 z-[var(--z-toast)] toast-enter flex w-max min-h-[var(--size-toast-min-height)] min-w-[var(--size-toast-min-width)] max-w-[var(--size-toast-max-width)] items-center justify-between gap-[var(--size-toast-gap)] rounded-full border px-[var(--size-toast-padding-x)] py-[var(--size-toast-padding-y)] shadow-lg ${styles.shell}`}
@@ -132,6 +132,12 @@ const Toast: React.FC<ToastProps> = ({
       </button>
     </div>
   );
+
+  if (typeof document === 'undefined') {
+    return content;
+  }
+
+  return createPortal(content, document.body);
 };
 
 export default Toast;

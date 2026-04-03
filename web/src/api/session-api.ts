@@ -474,7 +474,7 @@ export function useListUsers() {
 }
 
 /**
- * Model item as returned by GET /v1/models
+ * Model item as returned by GET /v1/ih-models
  * The backend may return either strings or objects; callers should handle both.
  */
 export type ModelItemFromApi =
@@ -483,9 +483,9 @@ export type ModelItemFromApi =
 
 /**
  * Fetch available models from the backend.
- * GET /v1/models
+ * GET /v1/ih-models
  */
-export async function fetchModels(): Promise<ModelItemFromApi[]> {
+export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
   const token = getAccessToken();
   if (!token || !getCurrentUser()) {
     throw new Error("User not authenticated");
@@ -508,7 +508,7 @@ export async function fetchModels(): Promise<ModelItemFromApi[]> {
     // ignore if runtime config key not present
   }
 
-  const response = await fetch(`${API_BASE_URL}/v1/models`, {
+  const response = await fetch(`${API_BASE_URL}/v1/ih-models`, {
     method: "GET",
     headers,
   });

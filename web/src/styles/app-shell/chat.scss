@@ -1812,3 +1812,22 @@
   flex-shrink: 0;
   color: var(--color-brand-teal);
 }
+
+.brain-model-menu__spinner {
+  width: 18px;
+  height: 18px;
+  display: inline-block;
+  margin-left: 8px;
+  vertical-align: middle;
+  color: var(--color-text-secondary);
+  animation: brain-model-spin 0.9s linear infinite;
+}
+.brain-model-menu__spinner circle,
+.brain-model-menu__spinner path {
+  stroke: currentColor;
+}
+
+@keyframes brain-model-spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
