@@ -1,32 +1,29 @@
+import { Dropdown } from '@reinvention-ai/canvas-core';
 import React, { useCallback, useMemo, useState } from 'react';
 
 import { getConfig } from '../config/runtime';
 import { img } from '../utils/assets';
+import {
+  BUSINESS_UNIT_OPTIONS,
+  INDUSTRY_OPTIONS,
+  INITIAL_FORM_STATE,
+  LOCATION_OPTIONS,
+  type EarlyPreviewFormState,
+} from './earlyPreview.constants';
 
 import '../styles/EarlyPreviewPage.scss';
-
-type EarlyPreviewFormState = {
-  email: string;
-  businessAndRegions: string;
-  marketsIndustryDetails: string;
-};
 
 const API_BASE_URL = getConfig('VITE_API_BASE_URL').trim();
 const EARLY_ACCESS_REQUEST_URL = API_BASE_URL
   ? `${API_BASE_URL}/v1/early-access/request`
   : '/v1/early-access/request';
 
-const INITIAL_FORM_STATE: EarlyPreviewFormState = {
-  email: '',
-  businessAndRegions: '',
-  marketsIndustryDetails: '',
-};
-
 async function submitEarlyPreviewRequest(payload: EarlyPreviewFormState): Promise<boolean> {
   const requestPayload = {
     email: payload.email,
     business_and_regions: payload.businessAndRegions,
     markets_and_industry_details: payload.marketsIndustryDetails,
+    location: payload.location,
   };
 
   try {
@@ -71,9 +68,26 @@ const EarlyPreviewPage: React.FC = () => {
     []
   );
 
+  const updateDropdownField = useCallback(
+    (field: 'businessAndRegions' | 'marketsIndustryDetails' | 'location') => (value: string) => {
+      setSubmitError(null);
+      setFormState((prev) => ({
+        ...prev,
+        [field]: value,
+      }));
+    },
+    []
+  );
+
   const handleSubmit = useCallback(
     async (event: React.FormEvent<HTMLFormElement>) => {
       event.preventDefault();
+
+      if (!formState.consentAccepted) {
+        setSubmitError('Please accept the consent to continue.');
+        return;
+      }
+
       const isSuccessful = await submitEarlyPreviewRequest(formState);
       if (isSuccessful) {
         setSubmitError(null);
@@ -131,27 +145,54 @@ const EarlyPreviewPage: React.FC = () => {
                         name="email"
                         value={formState.email}
                         onChange={updateField('email')}
-                        placeholder="Official Email"
-                        aria-label="Official Email"
+                        placeholder="Email"
+                        aria-label="Email"
                       />
-                      <input
-                        className="early-preview-page__input"
-                        type="text"
-                        name="businessAndRegions"
+                      <Dropdown
+                        id="early-preview-business-unit"
+                        className="early-preview-page__dropdown"
+                        options={BUSINESS_UNIT_OPTIONS}
                         value={formState.businessAndRegions}
-                        onChange={updateField('businessAndRegions')}
-                        placeholder="Enter Business Unit, Region"
-                        aria-label="Enter Business Unit, Region"
+                        onChange={(value) => updateDropdownField('businessAndRegions')(value)}
+                        placeholder="Business Unit"
+                        expandAllByDefault
                       />
-                      <input
-                        className="early-preview-page__input"
-                        type="text"
-                        name="marketsIndustryDetails"
+                      <Dropdown
+                        id="early-preview-industry"
+                        className="early-preview-page__dropdown"
+                        options={INDUSTRY_OPTIONS}
                         value={formState.marketsIndustryDetails}
-                        onChange={updateField('marketsIndustryDetails')}
-                        placeholder="Enter Markets & Industry Details"
-                        aria-label="Enter Markets & Industry Details"
+                        onChange={(value) => updateDropdownField('marketsIndustryDetails')(value)}
+                        placeholder="Industry"
                       />
+                      <Dropdown
+                        id="early-preview-location"
+                        className="early-preview-page__dropdown"
+                        options={LOCATION_OPTIONS}
+                        value={formState.location}
+                        onChange={(value) => updateDropdownField('location')(value)}
+                        placeholder="Country"
+                        searchable
+                      />
+                      <label className="early-preview-page__consent-row">
+                        <input
+                          className="early-preview-page__consent-checkbox"
+                          type="checkbox"
+                          checked={formState.consentAccepted}
+                          onChange={(event) => {
+                            setSubmitError(null);
+                            setFormState((prev) => ({
+                              ...prev,
+                              consentAccepted: event.target.checked,
+                            }));
+                          }}
+                          aria-label="Consent to processing of personal data"
+                        />
+                        <span className="early-preview-page__consent-copy">
+                          I consent to the processing of my personal data for managing my request for
+                          early preview access to Reinvention.AI
+                        </span>
+                      </label>
                     </div>
                   </>
                 ) : (
