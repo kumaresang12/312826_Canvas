@@ -1,6 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useRef, useState } from 'react';
-import { MdCheck, MdInfo, MdOutlineRefresh, MdPriorityHigh } from 'react-icons/md';
+import { MdCheck, MdDrafts, MdFactCheck, MdInfo, MdOutlineRefresh, MdPriorityHigh } from 'react-icons/md';
 
 import threeDotsIcon from '../../icons/3dots.svg';
 import agentIcon from '../../icons/agent.svg';
@@ -55,6 +55,14 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const status = typeof d.status === 'string' ? d.status.trim().toLowerCase() : '';
+  const definitionStatus =
+    typeof d.definitionStatus === 'string'
+      ? d.definitionStatus.trim().toLowerCase()
+      : typeof d.definition_status === 'string'
+        ? d.definition_status.trim().toLowerCase()
+        : '';
+  const isDraftDefinition = definitionStatus === 'draft';
+  const isDefinedDefinition = definitionStatus === 'defined';
   const isCompleted = status === 'completed' || d.isCompleted === true;
   const isCurrentStep = d.isCurrentStep === true || status === 'started' || status === 'in_progress';
   const isReady = status === 'ready';
@@ -131,14 +139,14 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
         if (ext.onRequestAddStep) {
           ext.onRequestAddStep(d.id, d.phaseId, dropdownAnchorEl, true);
         }
-      } else if (actionId === "assign-members") {
+      } else if (actionId === 'assign-members') {
         openStepConfig({
           stepId: d.id,
           phaseId: d.phaseId,
           step: d,
-          initialTab: "assign-members",
+          initialTab: 'assign-members',
         });
-      }else if (actionId === 'delete') {
+      } else if (actionId === 'delete') {
         const ext = d as DiagramStepNodeData & {
           onRequestDeleteStep?: (stepId: string) => void;
         };
@@ -203,6 +211,24 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
             <MdCheck size={BADGE_ICON_SIZE} />
           </div>
         )}
+        {!d.isSubStep && !isCompleted && !isCurrentStep && !isFailed && isDraftDefinition && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--yellow ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Draft Step"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
+            <MdDrafts size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!d.isSubStep && !isCompleted && !isCurrentStep && !isFailed && !isDraftDefinition && isDefinedDefinition && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--light-blue ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Defined Step"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
+            <MdFactCheck size={BADGE_ICON_SIZE} />
+          </div>
+        )}
         {!d.isSubStep && !isCompleted && isCurrentStep && !isFailed && (
           <div
             className={`journey-flow-step-node__badge journey-flow-step-node__badge--in-progress journey-flow-diagram__step-badge--yellow ${DIAGRAM_BADGE_CLASS}`}
@@ -260,7 +286,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
             <MdInfo size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {!d.isSubStep && !hasStatusBadge && (
+        {!d.isSubStep && !hasStatusBadge && !isDraftDefinition && !isDefinedDefinition && (
           <div
             className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--info ${DIAGRAM_BADGE_CLASS}`}
             aria-label="Info"

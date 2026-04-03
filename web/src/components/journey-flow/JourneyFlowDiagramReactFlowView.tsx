@@ -521,6 +521,7 @@ function JourneyFlowDiagramReactFlowView({
             title: stepName,
             phaseId,
             parentStepId,
+            definitionStatus: 'draft',
           });
           return nextDoc;
         } catch {

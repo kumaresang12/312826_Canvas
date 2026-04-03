@@ -39,6 +39,8 @@ export interface JourneyStepFromApi {
   count?: number | null;
   users?: Array<{ id: string; name: string }>;
   documents?: Array<{ id: string; name: string }>;
+  definitionStatus?: string;
+  definition_status?: string;
   [key: string]: unknown;
 }
 
@@ -165,6 +167,23 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
     const stepTitle = getStepDisplayTitle(s as Record<string, unknown>);
     const stepDesc = getStepDisplayDescription(s as Record<string, unknown>);
     const stepUuid = (s as { id?: string }).id;
+    const definitionStatus =
+      typeof s.definitionStatus === 'string'
+        ? s.definitionStatus.trim().toLowerCase()
+        : typeof s.definition_status === 'string'
+          ? s.definition_status.trim().toLowerCase()
+        : s.mapStepId == null
+          ? 'draft'
+          : undefined;
+    if (process.env.NODE_ENV !== 'production') {
+      console.log('[journeyDetailsApiResponseToStrategyFlowDocument] step normalize', {
+        step_id: s.step_id,
+        mapStepId: s.mapStepId,
+        definitionStatus: s.definitionStatus,
+        definition_status: s.definition_status,
+        resolvedDefinitionStatus: definitionStatus,
+      });
+    }
     return {
       id: s.step_id,
       ...(stepUuid && { stepUuid }),
@@ -179,6 +198,7 @@ export function journeyDetailsApiResponseToStrategyFlowDocument(
       Description: stepDesc,
       'Pre-Requisite': s['Pre-Requisite'] ?? null,
       mapStepId: s.mapStepId ?? undefined,
+      ...(definitionStatus ? { definitionStatus } : {}),
       stepType: s.stepType ?? 'independent',
       status: s.status,
       count: s.count ?? null,
