@@ -40,6 +40,7 @@ import AddNewPhasePopover from "./AddNewPhasePopover";
 import AddNewStepPopover from "./AddNewStepPopover";
 import DiagramPhaseNode from "./DiagramPhaseNode";
 import DiagramStepNode from "./DiagramStepNode";
+import VideoNode from "./VideoNode";
 import PhaseToPhaseEdge from "./PhaseToPhaseEdge";
 import PhaseToStepEdge from "./PhaseToStepEdge";
 import StepToStepEdge from "./StepToStepEdge";
@@ -62,6 +63,7 @@ const TOPBAR_ACTIONS = [
     src: img("journey-save.svg"),
     ariaLabel: "Save Journey",
   },
+  { key: 'ppt-preview', src: img('journey-preview.svg'), ariaLabel: 'Open PPT Flow' },
   { key: "menu", src: img("3-dots.svg"), ariaLabel: "Menu" },
   // { key: 'users', src: img('journey-users.svg'), ariaLabel: 'Users' },
   // { key: 'share', src: img('journey-share.svg'), ariaLabel: 'Share' },
@@ -71,6 +73,7 @@ const TOPBAR_ACTIONS = [
 const nodeTypes: NodeTypes = {
   diagramPhase: DiagramPhaseNode,
   diagramStep: DiagramStepNode,
+  video: VideoNode,
 };
 
 const edgeTypes: EdgeTypes = {
@@ -183,6 +186,12 @@ function DiagramFlowInner({
               onClick={(e) => {
                 if (key === "journey-save") {
                   onSaveJourney?.();
+                } else if (key === 'ppt-preview') {
+                  try {
+                    window.open('/home/ppt-flow', '_blank');
+                  } catch (err) {
+                    console.warn('Failed to open PPT flow in new tab', err);
+                  }
                 } else if (key === "project-view") {
                   onOpenProjectConfig?.("view");
                 } else if (key === "menu") {
@@ -245,7 +254,19 @@ function DiagramFlowInner({
       </div>
       <div className="journey-flow-diagram-reactflow-wrapper">
         <ReactFlow
-          nodes={nodes}
+          nodes={
+            // POC: append a video node so the video renders inside the canvas React Flow
+            [
+              ...nodes,
+              {
+                id: 'llm-video-node',
+                type: 'video',
+                position: { x: 200, y: 300 },
+                data: { title: 'Video Check' },
+                draggable: false,
+              },
+            ]
+          }
           edges={edges}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
@@ -269,9 +290,9 @@ function DiagramFlowInner({
           <Background
             variant={BackgroundVariant.Dots}
             gap={16}
-            size={1}
-            color="var(--color-text-tertiary)"
-            style={{ opacity: 0.4 }}
+            size={2}
+            color="rgba(156, 163, 175, 0.4)"
+            style={{ zIndex: -2 }}
           />
           <Controls showInteractive={false} />
         </ReactFlow>

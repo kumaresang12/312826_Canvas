@@ -23,6 +23,9 @@ import ProjectsPage from '../pages/ProjectsPage';
 import PromptLibrary from '../pages/PromptLibrary';
 import TypographyDemo from '../pages/TypographyDemo';
 import { UnauthorizedPage } from '../pages/UnauthorizedPage';
+import VideoPreviewPage from '../pages/VideoPreviewPage';
+import PptFlowPage from '../pages/PptFlowPage';
+import PdfJsPage from '../pages/PdfJsPage';
 import WorklistPage from '../pages/WorklistPage';
 
 export const ROUTE_PATHS = {
@@ -46,6 +49,8 @@ export const ROUTE_PATHS = {
   PROJECTS: '/projects',
   WORKLIST: '/worklist',
   FAVORITES: '/favorites',
+  VIDEO_PREVIEW: '/home/preview/video',
+  PDF_JS: '/home/pdf-js',
 } as const;
 
 export type RoutePath = (typeof ROUTE_PATHS)[keyof typeof ROUTE_PATHS];
@@ -78,6 +83,9 @@ export const routes: RouteObject[] = [
       { path: 'projects/:projectId', element: <ProjectDetailPage /> },
       { path: 'worklist', element: <WorklistPage /> },
       { path: 'favorites', element: <FavoritesPage /> },
+      { path: 'preview/video', element: <VideoPreviewPage /> },
+      { path: 'ppt-flow', element: <PptFlowPage /> },
+      { path: 'pdf-js', element: <PdfJsPage /> },
     ],
   },
   {

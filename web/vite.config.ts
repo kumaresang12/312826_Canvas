@@ -48,16 +48,21 @@ export default defineConfig({
       ignored: ['**/node_modules/**', '**/dist/**'],
     },
     // Proxy /v1 and /api to backend (backend must be running on port 8000)
-    // proxy: {
-    //   '/v1': {
-    //     target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
-    //     changeOrigin: true,
-    //   },
-    //   '/api': {
-    //     target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
-    //     changeOrigin: true,
-    //   },
-    // },
+    proxy: {
+      // FastAPI is mounted with a ROOT_PATH of /riai/canvas-backend in development
+      // Rewrite requests so frontend can call /v1/... while backend expects
+      // /riai/canvas-backend/v1/...
+      '/v1': {
+        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/v1/, '/riai/canvas-backend/v1'),
+      },
+      '/api': {
+        target: process.env.VITE_API_PROXY_TARGET || 'http://localhost:8000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, '/riai/canvas-backend/api'),
+      },
+    },
   },
   build: {
     outDir: 'dist',

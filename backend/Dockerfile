@@ -24,6 +24,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# NOTE: LibreOffice and wkhtmltopdf were removed from this image to avoid
+# large installs and apt failures in slim images. Use one of the following
+# approaches for document conversion at runtime:
+#  - Run a separate conversion service/container (recommended) based on a
+#    LibreOffice image and call it from this app.
+#  - Install `libreoffice`/`wkhtmltopdf` on the host or a separate image
+#    and mount/use it from the app container.
+
 # Install Poetry
 RUN curl -sSL https://install.python-poetry.org | python3 -
 
