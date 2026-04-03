@@ -18,6 +18,7 @@ import { useNavigate } from 'react-router-dom';
 import {
   useGetWorklistFilters,
   useListWorklistTasks,
+  usePatchWorklistTask,
   type WorklistTaskItem,
 } from '../api/session-api';
 import { useTheme } from '../contexts/ThemeProvider';
@@ -36,6 +37,7 @@ const sortFieldToApiField: Record<SortField, string> = {
 type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
+  task_id: string;
   id: string;
   projectTitle: string;
   stepTask: string;
@@ -66,6 +68,7 @@ const normalizeStatus = (status: string): TaskStatus => {
 };
 
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
+  task_id: task.task_id,
   id: task.chat_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
@@ -128,6 +131,8 @@ export default function WorklistView() {
   // Map of project_name → project_id built from loaded tasks
   const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
+  const patchWorklistTask = usePatchWorklistTask();
+  const lastActivityRef = useRef<number>(Date.now());
 
   // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
   useEffect(() => {
@@ -143,6 +148,23 @@ export default function WorklistView() {
       }
     };
   }, [searchQuery]);
+
+  // Update last-activity timestamp when user interacts with filters/search/pagination
+  useEffect(() => {
+    lastActivityRef.current = Date.now();
+  }, [debouncedQuery, selectedClients, selectedProjects, selectedTasks, currentPage, resultsPerPage, appliedFilters.project_ids, appliedFilters.task_types, sortField, sortDirection]);
+
+  // Auto-refresh if idle for 60s
+  useEffect(() => {
+    const id = setInterval(() => {
+      const now = Date.now();
+      if (now - lastActivityRef.current >= 60000) {
+        setRetryCount((c) => c + 1);
+      }
+    }, 60000);
+
+    return () => clearInterval(id);
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
@@ -183,24 +205,33 @@ export default function WorklistView() {
     }
   }, [lastProjectUpdate]);
 
-  const toggleRowStatus = (id: string, projectTitle: string) => {
-    setStatusById((prev) => {
-      const currentStatus = prev[id] ?? 'Mark as Completed';
-      const nextStatus = currentStatus === 'Mark as Completed' ? 'Completed' : 'Mark as Completed';
+  const toggleRowStatus = (id: string) => {
+    // Optimistic UI update: toggle locally, then call PATCH API
+    const currentStatus = statusById[id] ?? 'Mark as Completed';
+    const nextStatus = currentStatus === 'Mark as Completed' ? 'Completed' : 'Mark as Completed';
 
-      setToastMessage({
-        title:
-          nextStatus === 'Completed'
-            ? `${projectTitle} marked as completed`
-            : `${projectTitle} marked as pending`,
-        visible: true,
-      });
+    // Apply optimistic update
+    
 
-      return {
-        ...prev,
-        [id]: nextStatus,
-      };
-    });
+    // setToastMessage({
+    //   title:
+    //     nextStatus === 'Completed' ? `${projectTitle} marked as completed` : `${projectTitle} marked as pending`,
+    //   visible: true,
+    // });
+
+    const path = `${id}/${nextStatus === 'Completed' ? 'complete' : 'reopen'}`;
+
+    (async () => {
+      try {
+        await patchWorklistTask(path);
+        setStatusById((prev) => ({ ...prev, [id]: nextStatus }));
+      } catch (err) {
+        // revert optimistic update on failure
+        setStatusById((prev) => ({ ...prev, [id]: currentStatus }));
+        console.error('Failed to update task status:', err);
+        setToastMessage({ title: 'Unable to update worklist task. Please try again', visible: true });
+      }
+    })();
   };
 
   const toggleTaskFilter = (value: TaskType) => {
@@ -266,6 +297,8 @@ export default function WorklistView() {
         setApiTotal(response.total);
         setApiOffset(response.offset);
         setStatusById(Object.fromEntries(mappedItems.map((item) => [item.id, item.status])));
+        // mark activity when we successfully refresh from the API
+        lastActivityRef.current = Date.now();
         // Build / merge project name → id map from returned tasks
         setProjectNameToId((prev) => {
           const next = { ...prev };
@@ -775,12 +808,12 @@ export default function WorklistView() {
                   !loadError &&
                   filteredItems.map((item) => (
                     <tr
-                      key={item.id}
+                      key={item.task_id}
                       className="group border-b border-border-default last:border-b-0"
                     >
                       {/** Status can be updated per row when user clicks Mark as Completed */}
                       {(() => {
-                        const effectiveStatus = statusById[item.id] ?? item.status;
+                        const effectiveStatus = statusById[item.task_id] ?? item.status;
 
                         return (
                           <>
@@ -805,7 +838,7 @@ export default function WorklistView() {
                               {effectiveStatus === 'Mark as Completed' ? (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id)}
                                   className={markAsCompletedButtonClassName}
                                 >
                                   Mark as Completed
@@ -813,7 +846,7 @@ export default function WorklistView() {
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id)}
                                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition hover:opacity-85 ${statusClassName[effectiveStatus]}`}
                                 >
                                   {effectiveStatus}

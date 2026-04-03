@@ -540,6 +540,7 @@ export function useGetModels() {
 }
 
 export interface WorklistTaskItem {
+  task_id: string;
   chat_id: string;
   project_id: string;
   journey_id: string;
@@ -766,6 +767,49 @@ export function useGetWorklistFilters() {
 
     const data: WorklistFiltersResponse = await response.json();
     return data;
+  }, [user]);
+}
+
+/**
+ * Patch a worklist task using a path suffix.
+ * Example: pass "{task_id}/complete" or "{task_id}/reopen".
+ * PATCH /v1/worklist/tasks/{path}
+ */
+export function usePatchWorklistTask() {
+  const { user } = useAuth();
+
+  return useCallback(async (path: string): Promise<unknown> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error("User not authenticated");
+    }
+
+    // Allow callers to pass either "{task_id}/complete" or "/{task_id}/complete"
+    const normalizedPath = path.startsWith("/") ? path.slice(1) : path;
+
+    const response = await fetch(
+      `${API_BASE_URL}/v1/worklist/tasks/${normalizedPath}`,
+      {
+        method: "PATCH",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      },
+    );
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      throw new Error(errorMessage);
+    }
+
+    return response.json();
   }, [user]);
 }
 
