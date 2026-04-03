@@ -63,6 +63,7 @@ async def get_chat_summary_handler(
 			chat_id=str(chat_session_id),
 			tenant_id=tenant_id,
 			user_id=user_id,
+			access_token=credentials.credentials,
 			since=offset,
 		)
 
