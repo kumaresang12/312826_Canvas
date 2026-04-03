@@ -1361,7 +1361,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-diagram-reactflow-wrapper .react-flow {
   height: 100%;
-  background-color: var(--color-bg-canvas, #fff);
+  background-color: var(--color-bg-muted, #fff);
   /* Same dotted background as app-canvas__content-actions */
   background-image: radial-gradient(circle,
       rgba(156, 163, 175, 0.4) 1px,
