@@ -270,7 +270,7 @@ async def create_batch_contexts(
 			event_data={
 				"context_count": len(contexts_data),
 				"context_names": [str(ctx.get("name", "")).strip() for ctx in contexts_data if isinstance(ctx, dict)],
-				"message": f"{actor_name} added Context to Project",
+				"message": "The context has been added successfully",
 			},
 		)
 		
