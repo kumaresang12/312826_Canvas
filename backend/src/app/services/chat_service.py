@@ -162,12 +162,14 @@ async def _invoke_chat_summary_trigger(
     tenant_id: str,
     user_id: str,
     trigger_key: str,
+    access_token: str | None,
 ) -> None:
     try:
         await invoke_cumulative_summary_tool(
             chat_id=str(chat_id),
             tenant_id=tenant_id,
             user_id=user_id,
+            access_token=access_token,
         )
         logger.info(
             "Triggered cumulative chat summary for chat=%s tenant=%s trigger=%s",
@@ -220,6 +222,7 @@ def _schedule_deferred_summary_triggers(
     chat_id = stream_context.get("chat_id")
     tenant_id = stream_context.get("tenant_id")
     user_id = stream_context.get("user_id")
+    access_token = stream_context.get("access_token")
     if not isinstance(chat_id, UUID) or not isinstance(tenant_id, str) or not isinstance(user_id, str):
         logger.debug(
             "Skipping summary trigger due to missing context: chat_id=%s tenant_id=%s user_id=%s",
@@ -229,19 +232,23 @@ def _schedule_deferred_summary_triggers(
         )
         return
 
-    for trigger_key in sorted(pending_keys):
-        if trigger_key in triggered_keys:
-            continue
+    pending_keys_sorted = sorted(pending_keys)
+    if not pending_keys_sorted:
+        return
 
+    for trigger_key in pending_keys_sorted:
         triggered_keys.add(trigger_key)
-        asyncio.create_task(
-            _invoke_chat_summary_trigger(
-                chat_id=chat_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                trigger_key=trigger_key,
-            )
+
+    batched_trigger_key = f"batched:{len(pending_keys_sorted)}:{pending_keys_sorted[0]}"
+    asyncio.create_task(
+        _invoke_chat_summary_trigger(
+            chat_id=chat_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            trigger_key=batched_trigger_key,
+            access_token=access_token if isinstance(access_token, str) else None,
         )
+    )
     pending_keys.clear()
 
 
@@ -1540,6 +1547,7 @@ async def stream_and_log_chat_completion(
         "project_id": project_id,
         "tenant_id": tenant_id,
         "user_id": user_id,
+        "access_token": access_token,
         "model_used": model_for_payload,
         "minio_bucket_name": minio_bucket_name,
         "document_path": document_path,

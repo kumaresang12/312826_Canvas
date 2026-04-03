@@ -169,6 +169,7 @@ async def invoke_cumulative_summary_tool(
 	chat_id: str,
 	tenant_id: str,
 	user_id: str | None,
+	access_token: str | None,
 	since: datetime | None = None,
 ) -> dict:
 	"""Invoke tools.rfp.generateCumulativeSummary for a chat session."""
@@ -185,7 +186,12 @@ async def invoke_cumulative_summary_tool(
 	)
 
 	tools_service = ToolsService()
-	result = await tools_service.generate_cumulative_summary(summary_context)
+	result = await tools_service.generate_cumulative_summary(summary_context, access_token)
+	logger.info(
+		"\n Cumulative summary fetched successfully for chat=%s tenant=%s \n ",
+		chat_id,
+		tenant_id,
+	)
 
 	summarised_text = _extract_summarised_text(result)
 	if summarised_text:

@@ -1,7 +1,6 @@
 from fastapi import APIRouter
 
-from .v1 import audit, chat, chat_summary, health, ih_models, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users
-, early_access
+from .v1 import audit, chat, chat_summary, health, ih_models, project, project_context, journey, visualization, artifacts, tools, marketplace, favorites, worklist, users, early_access
 
 api_router = APIRouter(prefix="/v1")
 

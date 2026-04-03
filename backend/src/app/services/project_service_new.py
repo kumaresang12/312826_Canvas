@@ -33,7 +33,11 @@ from app.models.project_new import (
     ProjectEntityResponse,
     UpdateProjectRequest,
 )
-from app.services.project_service import _normalize_team_members_for_response
+from app.services.project_service import (
+    _normalize_team_members_for_response,
+    create_user,
+    user_exists,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -362,6 +366,12 @@ def create_project(
                 [m.model_dump() for m in (request.team_members or [])]
             )
             created_by_user_id = _extract_owner_user_id(team_members_jsonb)
+
+            # Ensure FK targets exist before inserting project row.
+            if user_id and not user_exists(session, tenant_id, user_id):
+                create_user(session, tenant_id, user_id)
+            if created_by_user_id and not user_exists(session, tenant_id, created_by_user_id):
+                create_user(session, tenant_id, created_by_user_id)
             
             # Create project
             project_id = uuid4()

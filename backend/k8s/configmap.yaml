@@ -84,6 +84,7 @@ data:
   # ==========================================================================
   TOOLS_REGION: "${TOOLS_REGION}"
   TOOLS_SERVICE_URL: "${ENVIRONMENT_URL}/riai/tools-mcp/mcp"
+  TOOLS_AUDIENCE: "tools-backend-core"
 
   # =========================
   # Canvas LLM Layer (LiteLLM proxy)
