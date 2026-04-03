@@ -7,7 +7,7 @@ import {
   type FC,
   type ReactNode,
 } from 'react';
-
+import { formatDateLabel } from '../../utils/formatDates';
 import { useGetAuditLog, type AuditLogEvent, type AuditLogResponse } from '../../api/session-api';
 
 interface ProjectActivityLogProps {
@@ -50,21 +50,7 @@ class ProjectActivityLogErrorBoundary extends Component<
   }
 }
 
-const formatDateLabel = (value: string): string => {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
 
-  return parsed.toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
-};
 
 const getEventBadge = (resourceType: string): string => {
   const normalized = resourceType.trim().toLowerCase();

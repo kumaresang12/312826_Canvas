@@ -37,6 +37,7 @@ type FavoriteItem = {
 
 type FavoritesSortOption = 'most-recently-favorited' | 'last-accessed';
 type MarketplaceFilterOption = 'all' | 'agents' | 'tools' | 'mcps';
+type RemoveToastState = { title: string; message: string; variant?: 'info' | 'error' };
 
 const GRID_GAP_PX = 20;
 const ESTIMATED_CARD_HEIGHT_PX = 320;
@@ -178,7 +179,7 @@ const FavoritesPage: React.FC = () => {
   const unfavorite = useUnfavorite();
   const favoritesVersion = useFavoritesStore((s) => s.version);
   const [initialVersion] = useState(favoritesVersion);
-  const [removeToast, setRemoveToast] = useState<{ title: string; message: string } | null>(null);
+  const [removeToast, setRemoveToast] = useState<RemoveToastState | null>(null);
   const cardsScrollContainerRef = useRef<HTMLDivElement>(null);
   const [cardsContainerWidth, setCardsContainerWidth] = useState(0);
   const [cardsViewportHeight, setCardsViewportHeight] = useState(0);
@@ -316,6 +317,7 @@ const FavoritesPage: React.FC = () => {
         setRemoveToast({
           title: `${label}: ${truncatedTitle}`,
           message: 'Removed from favorites list',
+          variant: 'info',
         });
         return;
       }
@@ -331,6 +333,7 @@ const FavoritesPage: React.FC = () => {
       setRemoveToast({
         title: `${label}: ${truncatedTitle}`,
         message: 'Removed from favorites list',
+        variant: 'info',
       });
       if (payload?.entity_type === 'project' && payload.project_id) {
         useFavoritesStore.getState().toggle('project', payload.project_id, false);
@@ -343,6 +346,7 @@ const FavoritesPage: React.FC = () => {
       setRemoveToast({
         title: `${label}: ${truncatedTitle}`,
         message: 'Failed to remove from favorites',
+        variant: 'error',
       });
     }
   };
@@ -1039,7 +1043,7 @@ const FavoritesPage: React.FC = () => {
         <Toast
           title={removeToast.title}
           message={removeToast.message}
-          variant="info"
+          variant={removeToast.variant ?? 'info'}
           onClose={() => setRemoveToast(null)}
         />
       )}
