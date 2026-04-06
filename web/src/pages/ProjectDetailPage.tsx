@@ -599,7 +599,7 @@ export default function ProjectDetailPage() {
   const isProjectFavorite = useFavoritesStore((s) => s.favoritedProjectIds.has(projectId ?? ''));
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
-    variant: 'success' | 'error';
+    variant: 'success' | 'error' | 'info';
   } | null>(null);
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
   const lastChatUpdate = useEntitySyncStore((s) => s.lastChatUpdate);
@@ -761,8 +761,10 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (!projectId) return;
     if (!lastProjectUpdate || lastProjectUpdate.projectId !== projectId) return;
-    if (lastProjectUpdate.kind !== 'deleted') return;
-    navigate(`${ROUTE_PATHS.HOME}/projects`);
+    if (lastProjectUpdate.kind !== 'archived') return;
+    navigate(`${ROUTE_PATHS.HOME}/projects`, {
+      state: { archiveToast: { title: 'Project moved to archive.', variant: 'info' } },
+    });
   }, [projectId, lastProjectUpdate, navigate]);
 
   useEffect(() => {
@@ -1112,11 +1114,14 @@ export default function ProjectDetailPage() {
       try {
         await deleteProject(targetProjectId);
         syncDeletionSuccess({ entityType: 'project', entityId: targetProjectId });
-        setFavoriteToast({
-          title: 'Project deleted successfully.',
-          variant: 'success',
+        navigate(`${ROUTE_PATHS.HOME}/projects`, {
+          state: {
+            archiveToast: {
+              title: `${project?.title?.trim() || 'Untitled'} project moved to archive.`,
+              variant: 'info',
+            },
+          },
         });
-        navigate(`${ROUTE_PATHS.HOME}/projects`);
       } catch (err) {
         const message =
           err instanceof Error && err.message.trim() !== ''
@@ -1281,7 +1286,7 @@ export default function ProjectDetailPage() {
                       });
                     }}
                   >
-                    Delete
+                    Archive
                   </button>
                 </div>
               </>,
