@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FC } from 'react';
+import { useEffect, useMemo, useRef, useState, type FC, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 
 export interface ActivityLogDateRange {
   startDate: string | null;
@@ -8,8 +9,16 @@ export interface ActivityLogDateRange {
 interface ProjectActivityLogDateRangeDialogProps {
   isOpen: boolean;
   value: ActivityLogDateRange;
+  anchorRef?: RefObject<HTMLElement | null>;
   onApply: (range: ActivityLogDateRange) => void;
   onClose: () => void;
+}
+
+interface DateDialogPosition {
+  top: number;
+  left: number;
+  width: number;
+  maxHeight: number;
 }
 
 const WEEKDAY_LABELS = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -24,6 +33,12 @@ const rangeFormatter = new Intl.DateTimeFormat('en-US', {
   month: 'short',
   year: 'numeric',
 });
+
+const DIALOG_MARGIN = 16;
+const DIALOG_OFFSET = 12;
+const DIALOG_MAX_WIDTH = 640;
+const DIALOG_MIN_HEIGHT = 320;
+const DIALOG_APPROX_HEIGHT = 560;
 
 const ariaDateFormatter = new Intl.DateTimeFormat('en-US', {
   weekday: 'long',
@@ -251,12 +266,69 @@ const CalendarMonth: FC<CalendarMonthProps> = ({
 const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogProps> = ({
   isOpen,
   value,
+  anchorRef,
   onApply,
   onClose,
 }) => {
   const [draftRange, setDraftRange] = useState<ActivityLogDateRange>(value);
   const [visibleMonth, setVisibleMonth] = useState<Date>(() => normalizeMonth(new Date()));
   const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [position, setPosition] = useState<DateDialogPosition | null>(null);
+
+  useEffect(() => {
+    if (!isOpen) {
+      setPosition(null);
+      return;
+    }
+
+    const updatePosition = (): void => {
+      const anchorElement = anchorRef?.current;
+      const viewportWidth = window.innerWidth;
+      const viewportHeight = window.innerHeight;
+      const width = Math.min(DIALOG_MAX_WIDTH, viewportWidth - DIALOG_MARGIN * 2);
+
+      if (!anchorElement) {
+        setPosition({
+          top: DIALOG_MARGIN,
+          left: Math.max(DIALOG_MARGIN, (viewportWidth - width) / 2),
+          width,
+          maxHeight: Math.max(DIALOG_MIN_HEIGHT, viewportHeight - DIALOG_MARGIN * 2),
+        });
+        return;
+      }
+
+      const anchorRect = anchorElement.getBoundingClientRect();
+      const availableBelow = viewportHeight - anchorRect.bottom - DIALOG_OFFSET - DIALOG_MARGIN;
+      const availableAbove = anchorRect.top - DIALOG_OFFSET - DIALOG_MARGIN;
+      const placeAbove = availableBelow < DIALOG_MIN_HEIGHT && availableAbove > availableBelow;
+      const maxHeight = Math.max(
+        DIALOG_MIN_HEIGHT,
+        placeAbove ? availableAbove : availableBelow
+      );
+      const top = placeAbove
+        ? Math.max(
+            DIALOG_MARGIN,
+            anchorRect.top - DIALOG_OFFSET - Math.min(DIALOG_APPROX_HEIGHT, maxHeight)
+          )
+        : Math.max(DIALOG_MARGIN, anchorRect.bottom + DIALOG_OFFSET);
+      const left = Math.min(
+        Math.max(DIALOG_MARGIN, anchorRect.right - width),
+        viewportWidth - width - DIALOG_MARGIN
+      );
+
+      setPosition({ top, left, width, maxHeight });
+    };
+
+    updatePosition();
+
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+
+    return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
+    };
+  }, [anchorRef, isOpen]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -274,28 +346,20 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
       return;
     }
 
-    const handleOutsideClick = (event: MouseEvent): void => {
-      if (dialogRef.current && !dialogRef.current.contains(event.target as Node)) {
-        onClose();
-      }
-    };
-
     const handleEscape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
         onClose();
       }
     };
 
-    document.addEventListener('mousedown', handleOutsideClick);
     document.addEventListener('keydown', handleEscape);
 
     return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleEscape);
     };
   }, [isOpen, onClose]);
 
-  if (!isOpen) {
+  if (!isOpen || typeof document === 'undefined' || position === null) {
     return null;
   }
 
@@ -303,14 +367,28 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
   const rightMonth = addMonths(visibleMonth, 1);
   const canApply = draftRange.startDate !== null && draftRange.endDate !== null;
 
-  return (
-    <div className="absolute right-0 top-full z-40 mt-3 w-full max-w-[640px] sm:w-auto">
+  return createPortal(
+    <div
+      className="fixed inset-0 z-[80]"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         ref={dialogRef}
         role="dialog"
-        aria-modal="false"
+        aria-modal="true"
         aria-label="Select date range"
-        className="flex max-h-[min(560px,calc(100vh-8rem))] w-full min-w-0 max-w-[640px] flex-col overflow-hidden rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-[0px_18px_48px_rgba(16,24,40,0.14),0px_6px_18px_rgba(16,24,40,0.08)] sm:min-w-[560px]"
+        className="absolute flex min-w-0 flex-col overflow-hidden rounded-[16px] border border-[var(--color-border-default)] bg-[var(--color-bg-white)] shadow-[0px_18px_48px_rgba(16,24,40,0.14),0px_6px_18px_rgba(16,24,40,0.08)] sm:min-w-[560px]"
+        style={{
+          top: position.top,
+          left: position.left,
+          width: position.width,
+          maxHeight: position.maxHeight,
+        }}
+        onMouseDown={(event) => event.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border-default)] px-4 py-4 sm:px-5">
           <div className="flex flex-col gap-2">
@@ -374,7 +452,8 @@ const ProjectActivityLogDateRangeDialog: FC<ProjectActivityLogDateRangeDialogPro
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 

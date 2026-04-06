@@ -2,6 +2,7 @@ import {
   Component,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ErrorInfo,
   type FC,
@@ -274,9 +275,10 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     endDate: null,
   });
   const [isDateDialogOpen, setIsDateDialogOpen] = useState(false);
+  const dateDialogAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const handleDateClick = (): void => {
-    setIsDateDialogOpen(true);
+    setIsDateDialogOpen((currentValue) => !currentValue);
   };
 
   useEffect(() => {
@@ -566,7 +568,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
 
   return (
     <div className="flex w-full flex-col gap-4">
-      <div className="relative">
+      <div ref={dateDialogAnchorRef} className="relative">
         <ProjectActivityLogHeader
           showTitle={showTitle}
           searchValue={searchQuery}
@@ -583,6 +585,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
         <ProjectActivityLogDateRangeDialog
           isOpen={isDateDialogOpen}
           value={dateRange}
+          anchorRef={dateDialogAnchorRef}
           onApply={setDateRange}
           onClose={() => setIsDateDialogOpen(false)}
         />
