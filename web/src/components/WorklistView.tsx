@@ -333,6 +333,37 @@ export default function WorklistView() {
   const displayStart = apiTotal === 0 ? 0 : apiOffset + 1;
   const displayEnd = Math.min(apiOffset + filteredItems.length, apiTotal);
 
+  // Pagination window: compute up to 5 page buttons according to rules
+  const getPageWindow = (cur: number, total: number) => {
+    if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
+
+    // Try to center current page in 3rd position when possible
+    let start = cur - 2;
+    let end = start + 4;
+
+    if (start < 1) {
+      start = 1;
+      end = 5;
+    }
+
+    if (end > total) {
+      end = total;
+      start = Math.max(1, end - 4);
+    }
+
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  };
+
+  const pageWindow = useMemo(() => getPageWindow(currentPage, totalPages), [
+    currentPage,
+    totalPages,
+  ]);
+
+  // Internal page change handler used by prev/next and page buttons
+  const onPageChange = (page: number) => {
+    setCurrentPage(page);
+  };
+
   useEffect(() => {
     setCurrentPage(1);
   }, [resultsPerPage]);
@@ -891,19 +922,19 @@ export default function WorklistView() {
               type="button"
               aria-label="Previous page"
               disabled={currentPage === 1}
-              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
             >
               <LuChevronLeft size={16} />
             </button>
 
-            {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+            {pageWindow.map((page) => (
               <button
                 key={page}
                 type="button"
                 aria-label={`Page ${page}`}
                 aria-current={currentPage === page ? 'page' : undefined}
-                onClick={() => setCurrentPage(page)}
+                onClick={() => onPageChange(page)}
                 className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition ${
                   currentPage === page
                     ? mode === 'dark'
@@ -920,7 +951,7 @@ export default function WorklistView() {
               type="button"
               aria-label="Next page"
               disabled={currentPage === totalPages || apiTotal === 0}
-              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
             >
               <LuChevronRight size={16} />
