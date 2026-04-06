@@ -23,6 +23,7 @@ from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj,
 from app.helpers.conversation_helpers import (
     format_conversation_context,
     log_conversation_message,
+    should_include_in_ih_replay,
     update_conversation_system_event,
     tenant_exists,
     create_tenant,
@@ -1434,9 +1435,9 @@ async def stream_and_log_chat_completion(
         history_records = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=None)
         if history_records:
             for msg in history_records:
-                role = (msg.get("role") or "").lower()
-                if role not in ("user", "assistant"):
+                if not should_include_in_ih_replay(msg):
                     continue
+                role = (msg.get("role") or "").lower()
                 content = msg.get("raw_content") or msg.get("content") or ""
                 messages.append({"role": role, "content": content})
     except Exception as e:
@@ -1456,9 +1457,9 @@ async def stream_and_log_chat_completion(
             simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=None)
             if simple_history:
                 for msg in simple_history:
-                    role = (msg.get("role") or "").lower()
-                    if role not in ("user", "assistant"):
+                    if not should_include_in_ih_replay(msg):
                         continue
+                    role = (msg.get("role") or "").lower()
                     content = msg.get("raw_content") or msg.get("content") or ""
                     messages.append({"role": role, "content": content})
         except Exception as e:
