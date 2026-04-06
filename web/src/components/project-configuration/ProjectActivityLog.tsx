@@ -32,6 +32,14 @@ type ProjectActivityLogErrorBoundaryState = {
   hasError: boolean;
 };
 
+interface ActivityLogStatusMessageProps {
+  message: string;
+}
+
+interface ActivityLogEmptyStateProps {
+  message: string;
+}
+
 class ProjectActivityLogErrorBoundary extends Component<
   ProjectActivityLogErrorBoundaryProps,
   ProjectActivityLogErrorBoundaryState
@@ -58,6 +66,27 @@ class ProjectActivityLogErrorBoundary extends Component<
     return this.props.children;
   }
 }
+
+const ActivityLogStatusMessage: FC<ActivityLogStatusMessageProps> = ({ message }) => (
+  <div className="flex items-center justify-center py-8 text-sm text-text-secondary">{message}</div>
+);
+
+const ActivityLogEmptyState: FC<ActivityLogEmptyStateProps> = ({ message }) => (
+  <div className="flex min-h-[420px] w-full items-center justify-center rounded-2xl border border-[var(--color-border-default)] bg-[var(--color-bg-white)] px-6 py-10">
+    <div className="flex max-w-[320px] flex-col items-center text-center">
+      <div className="flex h-10 w-10 items-center justify-center">
+        <img
+          src="/images/Icons/No_activity_log.svg"
+          alt="No activity log"
+          className="max-h-full max-w-full object-contain"
+        />
+      </div>
+      <p className="mt-4 font-['Graphik'] text-[15px] font-medium leading-6 text-[#11153B]">
+        {message}
+      </p>
+    </div>
+  </div>
+);
 
 
 
@@ -313,6 +342,11 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
     [dateRange, searchQuery, selectedFilters, sortedActivities]
   );
 
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 ||
+    selectedFilters.length !== ALL_FILTER_CATEGORIES.length ||
+    (dateRange.startDate !== null && dateRange.endDate !== null);
+
   const handleExport = async (format: ActivityLogExportFormat): Promise<void> => {
     if (typeof window === 'undefined' || visibleActivities.length === 0) {
       return;
@@ -416,34 +450,22 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
 
   const content = (() => {
     if (loading) {
-      return (
-        <div className="flex items-center justify-center py-8 text-sm text-text-secondary">
-          Loading activity log...
-        </div>
-      );
+      return <ActivityLogStatusMessage message="Loading activity log..." />;
     }
 
     if (error) {
-      return (
-        <div className="flex items-center justify-center py-8 text-sm text-text-secondary">
-          {error}
-        </div>
-      );
+      return <ActivityLogStatusMessage message={error} />;
     }
 
     if (isEmpty || sortedActivities.length === 0) {
-      return (
-        <div className="flex items-center justify-center py-8 text-sm text-text-secondary">
-          No activity yet.
-        </div>
-      );
+      return <ActivityLogEmptyState message="No Activity log found!" />;
     }
 
     if (visibleActivities.length === 0) {
       return (
-        <div className="flex items-center justify-center py-8 text-sm text-text-secondary">
-          No activity matched your search.
-        </div>
+        <ActivityLogEmptyState
+          message={hasActiveFilters ? 'No Activity log found!' : 'No activity yet.'}
+        />
       );
     }
 
