@@ -5,14 +5,14 @@ export type ActivityLogExportFormat = 'csv' | 'pdf';
 export type ActivityLogFilterCategory =
   | 'General'
   | 'Context'
-  | 'Team Member'
+  | 'Team Members'
   | 'Policies';
 
 const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
   'General',
   'Context',
-  'Team Member',
   'Policies',
+  'Team Members',
 ];
 
 interface ProjectActivityLogHeaderProps {

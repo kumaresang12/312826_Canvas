@@ -19,6 +19,47 @@ describe('ProjectActivityLog', () => {
     vi.useRealTimers();
   });
 
+  it('renders grouped audit events as category accordions with the latest event first', async () => {
+    mockGetAuditLog.mockResolvedValue({
+      project_id: 'project-1',
+      audit_events: {
+        context: [
+          {
+            message: 'Context name has been set to Compliance Guidelines.',
+            timestamp: '2026-03-31T10:25:44.207473Z',
+            username: 'Ajith Rajendran',
+          },
+          {
+            message: 'Compliance_guide V1 document has been uploaded to Blue Wheel',
+            timestamp: '2026-03-30T10:25:44.207473Z',
+            username: 'Ajith Rajendran',
+          },
+        ],
+        'team-members': [
+          {
+            message: 'Diana Jackob has been assigned the Step Owner role.',
+            timestamp: '2026-03-29T10:25:44.207473Z',
+            username: '',
+          },
+        ],
+      },
+    });
+
+    const user = userEvent.setup();
+
+    render(<ProjectActivityLog projectId="project-1" />);
+
+    await screen.findByText('Context name has been set to Compliance Guidelines.');
+    expect(screen.getByText('Compliance_guide V1 document has been uploaded to Blue Wheel')).toBeTruthy();
+    expect(screen.getByText('Team Members')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Context activity log group' }));
+
+    await waitFor(() => {
+      expect(screen.queryByText('Compliance_guide V1 document has been uploaded to Blue Wheel')).toBeNull();
+    });
+  });
+
   it('filters activity entries by the applied date range', async () => {
     mockGetAuditLog.mockResolvedValue([
       {
