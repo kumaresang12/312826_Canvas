@@ -1470,6 +1470,8 @@ async def stream_and_log_chat_completion(
     
     # Use model provided by frontend only; fall back to "auto" when absent.
     model_for_payload = (model.strip() if isinstance(model, str) and model.strip() else "auto")
+    if model_for_payload.lower() == "auto":
+        model_for_payload = "auto"
 
     # Build the request payload
     payload = {
