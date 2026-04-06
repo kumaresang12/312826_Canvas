@@ -855,6 +855,7 @@ class EarlyAccessRequest(SQLModel, table=True):
     email: str = Field(max_length=255, nullable=False)
     business_and_regions: Optional[str] = Field(default=None, max_length=1000, nullable=False)
     markets_and_industry_details: Optional[str] = Field(default=None, max_length=1000, nullable=False)
+    location: Optional[str] = Field(default=None, max_length=255, nullable=False)
     created_at: datetime = Field(
         default_factory=lambda: datetime.now(timezone.utc),
         sa_column=Column(TIMESTAMP(timezone=True))
