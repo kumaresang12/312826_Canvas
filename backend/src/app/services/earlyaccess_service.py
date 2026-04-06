@@ -12,7 +12,7 @@ from app.db.models import EarlyAccessRequest
 logger = logging.getLogger(__name__)
 
 
-def process_early_access_request(email: str, business_and_regions: str, markets_and_industry_details: str) -> None:
+def process_early_access_request(email: str, business_and_regions: str, markets_and_industry_details: str, location: str) -> None:
     """Process an early access request.
 
     In a real implementation, this would involve saving the request to a database,
@@ -22,6 +22,7 @@ def process_early_access_request(email: str, business_and_regions: str, markets_
         email: The email address of the requester.
         business_and_regions: Information about the requester's business and regions of operation.
         markets_and_industry_details: Details about the markets and industries relevant to the requester.
+        location: The location of the requester.
     """
     session = None
     try:
@@ -29,7 +30,8 @@ def process_early_access_request(email: str, business_and_regions: str, markets_
             early_access_request = EarlyAccessRequest(
                 email=email,
                 business_and_regions=business_and_regions,
-                markets_and_industry_details=markets_and_industry_details
+                markets_and_industry_details=markets_and_industry_details,
+                location=location
             )
             session.add(early_access_request)
             session.commit()
