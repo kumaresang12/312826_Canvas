@@ -14,6 +14,7 @@ import {
 } from '@xyflow/react';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { LuWorkflow } from 'react-icons/lu';
 
 import { useRightPanel, useStepProgress, useStrategyFlowStore } from '../../stores';
 import { img } from '../../utils/assets';
@@ -700,9 +701,28 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
     [doc, nodes]
   );
 
+  const handleOpenBpmn = useCallback(() => {
+    window.dispatchEvent(
+      new CustomEvent('open-bpmn-viewer', {
+        detail: { tabId: `bpmn-${Date.now()}` },
+      }),
+    );
+  }, []);
+
   const contentActionsBar = (
     <div className="app-canvas__content-actions">
-      <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
+      <div className="app-canvas__content-actions-left">
+        <button
+          type="button"
+          className="app-canvas__bpmn-btn"
+          aria-label="Open BPMN Flowchart"
+          title="Open BPMN Flowchart in new tab"
+          onClick={handleOpenBpmn}
+        >
+          <LuWorkflow size={16} aria-hidden />
+          <span>BPMN</span>
+        </button>
+        <div className="app-canvas__view-toggle" role="group" aria-label="Canvas view">
         <button
           type="button"
           className="app-canvas__view-toggle-pill"
@@ -759,6 +779,7 @@ const StrategyFlowView: React.FC<StrategyFlowViewProps> = ({
             </span>
           </span>
         </button>
+      </div>
       </div>
       <span className="app-canvas__content-actions-separator" aria-hidden>
         |

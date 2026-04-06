@@ -21,7 +21,64 @@ export interface McpRendererProps {
   onAddUserMessageOnly?: (content: string) => void;
 }
 
-/** Serialize MCP form data to plain text (same style as metadata: "Label: value" per line) for stream API */
+/** Shape of a single metrics-table row after JSON.parse */
+interface MetricsRowData {
+  metric: string;
+  valueDriver: string;
+  unit: string;
+  trend: string;
+  asIs: number;
+  ambition: number;
+}
+
+/** Try to parse a JSON string as a metrics-table row array. Returns null on failure. */
+function tryParseMetricsRows(value: string): MetricsRowData[] | null {
+  try {
+    const parsed = JSON.parse(value);
+    if (
+      Array.isArray(parsed) &&
+      parsed.length > 0 &&
+      typeof parsed[0] === 'object' &&
+      'metric' in parsed[0] &&
+      'valueDriver' in parsed[0]
+    ) {
+      return parsed as MetricsRowData[];
+    }
+  } catch {
+    /* not JSON – ignore */
+  }
+  return null;
+}
+
+/**
+ * Format metrics rows as a readable text block for the chat bubble.
+ *
+ * Example output:
+ *   Value Driver Metrics
+ *   ─────────────────────
+ *   • Digital Channels
+ *     Metric: Total Cost to Serve …
+ *     Unit: %  |  Trend: Decreasing
+ *     As-Is: 60  |  Ambition: 40
+ */
+function formatMetricsForChat(rows: MetricsRowData[]): string {
+  const lines: string[] = ['Value Driver Metrics', '─'.repeat(30)];
+  rows.forEach((r) => {
+    lines.push(`• ${r.valueDriver}`);
+    lines.push(`  Metric: ${r.metric}`);
+    lines.push(`  Unit: ${r.unit}  |  Trend: ${r.trend}`);
+    lines.push(`  As-Is: ${r.asIs}  |  Ambition: ${r.ambition}`);
+    lines.push('');
+  });
+  return lines.join('\n').trimEnd();
+}
+
+/**
+ * Serialize MCP form data for the stream API.
+ *  – plain strings → "Label: value"
+ *  – arrays (multiselect) → "Label: a, b, c"
+ *  – JSON metrics rows → readable table block
+ */
 function serializeFormDataToResponse(formData: Record<string, unknown>): string {
   const lines: string[] = [];
   Object.entries(formData).forEach(([label, value]) => {
@@ -29,10 +86,34 @@ function serializeFormDataToResponse(formData: Record<string, unknown>): string 
     if (Array.isArray(value) && value.length > 0) {
       lines.push(`${label}: ${(value as string[]).join(', ')}`);
     } else if (typeof value === 'string' && value.trim()) {
-      lines.push(`${label}: ${value.trim()}`);
+      // Check whether the string is a JSON-encoded metrics table
+      const metricsRows = tryParseMetricsRows(value);
+      if (metricsRows) {
+        lines.push(formatMetricsForChat(metricsRows));
+      } else {
+        lines.push(`${label}: ${value.trim()}`);
+      }
     }
   });
   return lines.join('\n');
+}
+
+/**
+ * Build the structured JSON payload to send to the stream API.
+ * Regular fields are key/value, metrics-table fields are parsed back into objects.
+ */
+function buildStructuredPayload(formData: Record<string, unknown>): Record<string, unknown> {
+  const payload: Record<string, unknown> = {};
+  Object.entries(formData).forEach(([label, value]) => {
+    if (value === undefined || value === null) return;
+    if (typeof value === 'string') {
+      const rows = tryParseMetricsRows(value);
+      payload[label] = rows ?? value;
+    } else {
+      payload[label] = value;
+    }
+  });
+  return payload;
 }
 
 /** Check if form has any non-empty values */
@@ -65,11 +146,125 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   }, []);
 
   const handleConfirmDetails = useCallback(() => {
-    const responseText = serializeFormDataToResponse(formDataRef.current);
-    if (onConfirmSubmit && responseText.trim()) {
-      void Promise.resolve(onConfirmSubmit(responseText));
+    const readableText = serializeFormDataToResponse(formDataRef.current);
+    const structuredPayload = buildStructuredPayload(formDataRef.current);
+
+    // 1. Show a readable user message bubble in the chat panel
+    if (onAddUserMessageOnly && readableText.trim()) {
+      onAddUserMessageOnly(readableText);
     }
-  }, [onConfirmSubmit]);
+
+    // 2. Send structured JSON to the stream API so IH gets the full object
+    if (onConfirmSubmit) {
+      const streamContent = JSON.stringify(structuredPayload);
+      void Promise.resolve(onConfirmSubmit(streamContent));
+    }
+
+    // Dev mock: if the submitted form contains value-driver selections,
+    // simulate the IH response by injecting a carousel with
+    // value levers & processes for only the selected drivers.
+    if (import.meta.env.DEV) {
+      const allMockDrivers: Record<string, Array<{ category: string; items: string[] }>> = {
+        Scalability: [
+          { category: 'Value Levers', items: ['Cloud Infrastructure', 'Auto-scaling Architecture', 'Distributed Computing'] },
+          { category: 'Processes', items: ['Capacity Planning', 'Load Balancing', 'Performance Monitoring'] },
+        ],
+        Efficiency: [
+          { category: 'Value Levers', items: ['Process Automation', 'Resource Optimisation', 'Waste Reduction'] },
+          { category: 'Processes', items: ['Lean Operations', 'Continuous Improvement', 'Workflow Streamlining'] },
+        ],
+        'Digital Channels': [
+          { category: 'Value Levers', items: ['Omni-channel Integration', 'Customer Self-Service', 'Mobile-first Strategy'] },
+          { category: 'Processes', items: ['Channel Management', 'Digital Onboarding', 'Cross-channel Analytics'] },
+        ],
+      };
+
+      // Find which value drivers were selected in the form data
+      const selectedDrivers = Object.values(formDataRef.current)
+        .filter(Array.isArray)
+        .flat() as string[];
+
+      const matched = selectedDrivers
+        .filter((d) => d in allMockDrivers)
+        .map((d) => ({ label: d, children: allMockDrivers[d] }));
+
+      if (matched.length > 0) {
+        const carouselPayload = {
+          responseType: 'ui',
+          uiKind: 'inputForm',
+          data: {
+            fields: [{
+              type: 'carousel',
+              label: 'Value Levers & Processes',
+              carouselSlides: matched,
+            }],
+          },
+        };
+        // Delay slightly so the user message renders first
+        setTimeout(() => {
+          window.dispatchEvent(
+            new CustomEvent('mcp-card-action', {
+              detail: { type: 'mcp-ui', content: JSON.stringify(carouselPayload) },
+            }),
+          );
+        }, 600);
+
+        // After the carousel, dispatch a Value Driver Metrics table
+        // Each selected driver produces one metrics row.
+        const metricsRowMockData: Record<string, { metric: string; asIs: number; ambition: number }> = {
+          Scalability: {
+            metric: 'Throughput Capacity per Node in Peak Hours for Enterprise Workloads',
+            asIs: 45,
+            ambition: 80,
+          },
+          Efficiency: {
+            metric: 'Operational Cost Ratio of Automated vs Manual Processes Across Business Units',
+            asIs: 70,
+            ambition: 35,
+          },
+          'Digital Channels': {
+            metric: 'Total Cost to Serve Banking Customers via Mobile Banking Channel (Including Web-Based and Mobile Applications) per Retail Banking Customer',
+            asIs: 60,
+            ambition: 40,
+          },
+        };
+
+        const metricsRows = selectedDrivers
+          .filter((d) => d in metricsRowMockData)
+          .map((d) => ({
+            metric: metricsRowMockData[d].metric,
+            valueDriver: d,
+            unitOptions: ['%', '#', '$', '€'],
+            unit: '%',
+            trendOptions: ['Increasing', 'Decreasing', 'Stable'],
+            trend: d === 'Efficiency' || d === 'Digital Channels' ? 'Decreasing' : 'Increasing',
+            asIsValue: metricsRowMockData[d].asIs,
+            ambitionValue: metricsRowMockData[d].ambition,
+          }));
+
+        if (metricsRows.length > 0) {
+          const metricsPayload = {
+            responseType: 'ui',
+            uiKind: 'inputForm',
+            data: {
+              fields: [{
+                type: 'metricsTable',
+                label: 'Value Driver Metrics',
+                metricsRows,
+              }],
+            },
+          };
+          setTimeout(() => {
+            window.dispatchEvent(
+              new CustomEvent('mcp-card-action', {
+                detail: { type: 'mcp-ui', content: JSON.stringify(metricsPayload) },
+              }),
+            );
+          }, 1200);
+        }
+      }
+    }
+  }, [onConfirmSubmit, onAddUserMessageOnly]);
 
   /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
   const handleNoThanks = useCallback(
@@ -130,6 +325,49 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     }
   }, [chatSessionId, projectId, onAppendPPTArtifact, onGeneratePPTFailed, onAddUserMessageOnly]);
 
+  /** Handle card action clicks. "view" injects a follow-up MCP_UI with value drivers checkbox list.
+   *  "dismiss" sends a chat message like the "No, Thanks" flow. */
+  const handleCardAction = useCallback(
+    (action: string, cardTitle: string, _value?: string) => {
+      if (action === 'view') {
+        // Step 1: show a plain multiselect checkbox list of value drivers.
+        // After the user selects items and clicks Continue, the form data
+        // is sent to the stream API. IH then responds with a
+        // carousel containing the value levers & processes for
+        // the selected drivers.
+        const followUp: Record<string, unknown> = {
+          responseType: 'ui',
+          uiKind: 'inputForm',
+          data: {
+            fields: [
+              {
+                type: 'multiselect',
+                label: `Select Value Drivers — ${cardTitle}`,
+                data: [
+                  { value: '0', label: 'Scalability' },
+                  { value: '1', label: 'Efficiency' },
+                  { value: '2', label: 'Digital Channels' },
+                ],
+                required: false,
+              },
+            ],
+          },
+        };
+        // Dispatch a custom event so AppShell / __injectMcpUI can pick it up in dev,
+        // and in production the same processSSEMessage path is used.
+        window.dispatchEvent(
+          new CustomEvent('mcp-card-action', {
+            detail: { type: 'mcp-ui', content: JSON.stringify(followUp) },
+          }),
+        );
+      } else if (action === 'dismiss') {
+        const messageText = `Dismissed: ${cardTitle}`;
+        void postCustomMessage(messageText, { addToChat: true });
+      }
+    },
+    [postCustomMessage],
+  );
+
   if (parsed == null) {
     return (
       <div className="mcp-renderer mcp-renderer--error" role="alert">
@@ -141,8 +379,9 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const uiKind = parsed.uiKind;
   const isInputForm = uiKind === 'inputForm';
   const isButtonOnly = uiKind === 'button';
+  const isCard = uiKind === 'card';
 
-  if (isInputForm || isButtonOnly) {
+  if (isInputForm || isButtonOnly || isCard) {
     return (
       <div className="mcp-form">
         <McpForm
@@ -150,6 +389,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           onFormDataChange={handleFormDataChange}
           onButtonInvoke={() => void handleInvokeTool()}
           onButtonRefresh={handleNoThanks}
+          onCardAction={handleCardAction}
         />
         {isInputForm && showContinueButton && (
           <button type="button" className="mcp-form__continue-btn" onClick={handleConfirmDetails}>

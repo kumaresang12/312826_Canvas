@@ -1,0 +1,6 @@
+/* Vendor CSS imports — kept in a plain .css file so Vite processes them
+   as regular CSS instead of piping them through Sass (which can't parse
+   Tailwind v4 @property / @theme / @utility syntax). */
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";

@@ -22,7 +22,10 @@ import { useTabMetadataStore } from '../stores/useTabMetadataStore';
 import type { ProjectConfigPanelMode } from '../stores/useTabUiStore';
 import { parseAndValidateStrategyFlow } from '../utils/journeyFlowTypes';
 
+import { MOCK_BPMN_XML, useBpmnStore } from '../stores';
+
 import AgentMarketplacePanel from './AgentMarketplacePanel';
+import BpmnDiagramViewer from './BpmnDiagramViewer';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
@@ -73,6 +76,7 @@ type DocTab = {
   isProjects?: boolean;
   isFavorites?: boolean;
   isDashboard?: boolean;
+  isBpmn?: boolean;
 };
 type ViewTab = 'journey-canvas' | 'preview';
 
@@ -1164,12 +1168,28 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenBpmnViewer = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string }>;
+      const tabId = customEvent.detail.tabId;
+
+      // Check if BPMN tab already exists — reuse it
+      const existingBpmnTab = docTabsRef.current.find((tab) => tab.isBpmn);
+      if (existingBpmnTab) {
+        setActiveDocTabId(existingBpmnTab.id);
+        return;
+      }
+      // Create new BPMN tab
+      setDocTabs((prev) => [...prev, { id: tabId, title: 'BPMN Flowchart', isBpmn: true }]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener('open-marketplace', handleOpenMarketplace);
     window.addEventListener('open-collections', handleOpenCollections);
     window.addEventListener('open-projects', handleOpenProjects);
     window.addEventListener('open-worklist', handleWorklist);
     window.addEventListener('open-favorites', handleOpenFavorites);
     window.addEventListener('open-dashboard', handleOpenDashboard);
+    window.addEventListener('open-bpmn-viewer', handleOpenBpmnViewer);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
       window.removeEventListener('open-collections', handleOpenCollections);
@@ -1177,6 +1197,7 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener('open-worklist', handleWorklist);
       window.removeEventListener('open-favorites', handleOpenFavorites);
       window.removeEventListener('open-dashboard', handleOpenDashboard);
+      window.removeEventListener('open-bpmn-viewer', handleOpenBpmnViewer);
     };
   }, []);
 
@@ -1193,6 +1214,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isWorklistActive = activeTab?.isWorklist === true;
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
+  const isBpmnActive = activeTab?.isBpmn === true;
 
   return (
     <>
@@ -1309,6 +1331,16 @@ const Canvas: React.FC<CanvasProps> = ({
               style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
             >
               <MarketplaceDashboard />
+            </div>
+          ) : isBpmnActive ? (
+            <div
+              className="w-full overflow-hidden"
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
+            >
+              <BpmnDiagramViewer
+                xml={useBpmnStore.getState().bpmnXml ?? MOCK_BPMN_XML}
+                className="bpmn-canvas-tab"
+              />
             </div>
           ) : (
             <>

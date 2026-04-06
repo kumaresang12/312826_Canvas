@@ -6,6 +6,7 @@ import { AuthProvider } from './auth/context/AuthProvider';
 import { ProjectsProvider } from './contexts/ProjectsContext';
 import { ThemeProvider } from './theme';
 
+import './styles/vendors.css';
 import './styles/index.scss';
 
 // Dev-only: define triggerJourneyEvent on window immediately so it's never "not defined".
@@ -44,6 +45,15 @@ if (import.meta.env.DEV) {
       globalThis as unknown as Window & { triggerProjectConfiguration: typeof projectConfigStub }
     ).triggerProjectConfiguration = projectConfigStub;
   }
+
+  // Dev-only: stub so __injectMcpUI is never "not defined". Real impl is set when AppShell mounts.
+  (window as unknown as Record<string, unknown>).__injectMcpUI = (payload: unknown) => {
+    console.warn(
+      '[__injectMcpUI] Open a chat tab first. Then call e.g.:\n' +
+        'window.__injectMcpUI({responseType:"ui",uiKind:"inputForm",data:{fields:[{type:"card",label:"My Card",description:"Card body",tags:["tag1"]}]}})',
+      '\nReceived:', payload,
+    );
+  };
 
   // Dev-only: stub so loadMockJourneyDraft is never "not defined". Real impl overwrites this when JourneyFlowChannelProvider mounts (e.g. on playground).
   (window as unknown as Window & { loadMockJourneyDraft: () => void }).loadMockJourneyDraft =

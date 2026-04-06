@@ -32,3 +32,6 @@ export { useFavoritesStore } from './useFavoritesStore';
 export { usePlaygroundDashboardStore } from './playgroundDashboardStore';
 export { useNotificationStore } from './notificationStore';
 export type { NotificationStore, NotificationFiltersState } from './notificationStore';
+
+export { MOCK_BPMN_XML, useBpmnStore } from './bpmnStore';
+export type { BpmnStore } from './bpmnStore';

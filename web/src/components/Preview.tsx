@@ -5,9 +5,18 @@ import { MdCheck } from 'react-icons/md';
 
 import type { AgentPreviewResponse } from '../api/session-api';
 import { useGetAgentPreview } from '../api/session-api';
-import { useStepProgress } from '../stores';
+import { useBpmnStore, useStepProgress } from '../stores';
 import type { StrategyFlowDocument } from '../utils/journeyFlowTypes';
 import { isUuid } from '../utils/journeyFlowTypes';
+
+/** Detect whether a string is a BPMN 2.0 XML document */
+function isBpmnXml(content: string | null | undefined): boolean {
+  if (!content) return false;
+  const trimmed = content.trimStart();
+  return (
+    trimmed.startsWith('<?xml') && trimmed.includes('bpmn:definitions')
+  ) || trimmed.startsWith('<bpmn:definitions');
+}
 
 /** Extract HTML from visualization API response (data or raw_output). */
 function getHtmlFromPreviewResponse(
@@ -81,6 +90,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
   const steps = doc?.steps ?? [];
   const getAgentPreview = useGetAgentPreview();
   const { completedSteps, startedSteps, stepUuidByStepKey, currentStepId } = useStepProgress();
+  const setBpmnXml = useBpmnStore((s) => s.setBpmnXml);
 
   const [selectedStepIndex, setSelectedStepIndex] = useState<number>(-1);
 
@@ -340,6 +350,15 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
         (previewStepIdRef.current === selectedStepUuid ? previewHtml : null))
       : null;
 
+  /* Publish BPMN XML to the store so the toolbar button can open it in a new tab.
+     Only overwrite when real BPMN content is detected — never clear to null so the
+     mock/fallback XML remains available for the BPMN button. */
+  useEffect(() => {
+    if (isBpmnXml(displayedHtml)) {
+      setBpmnXml(displayedHtml);
+    }
+  }, [displayedHtml, setBpmnXml]);
+
   const renderContent = () => {
     // Error: show failure message (prioritized over loader so failed fetches are visible)
     if (previewError) {
@@ -360,6 +379,7 @@ const Preview: React.FC<PreviewProps> = ({ document: doc }) => {
 
     // Visualization content: show when we have HTML for the selected step (cache or current previewHtml)
     if (displayedHtml) {
+      // Regular HTML visualization
       return (
         <div
           className="preview__visualization"
