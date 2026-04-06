@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { getAccessToken } from '../auth/authUtils';
+import { redirectToLoginOnUnauthorized } from '../auth/sessionInvalidation';
 import { getConfig } from '../config/runtime';
 
 export interface SSEMessage {
@@ -131,6 +132,11 @@ export function useSSE(options: UseSSEOptions): UseSSEReturn {
         });
 
         if (!response.ok) {
+          if (response.status === 401) {
+            setIsStreaming(false);
+            redirectToLoginOnUnauthorized('Chat stream returned 401');
+            return;
+          }
           const errorText = await response.text();
           const streamError = new Error(`HTTP error ${response.status}: ${errorText}`);
           console.error('[API] POST /v1/chat-sessions/:id/stream -> failed', {

@@ -14,6 +14,7 @@ import React, {
 import { BsCheck } from "react-icons/bs";
 
 import { API_BASE_URL, useGetPresignedArtifactUrl } from "../api/session-api";
+import { redirectToLoginOnUnauthorized } from "../auth/sessionInvalidation";
 import { getAccessToken } from "../auth/authUtils";
 import {
   isEventForActiveChat,
@@ -48,6 +49,7 @@ import {
 } from "../stores";
 import { getAssistantMessageCopyText } from "../utils/assistantMessageCopy";
 import { getInitializingJourneyDocument } from "../utils/journeyFlowTypes";
+import { sanitizeUserContent } from "../utils/sanitizeUserContent";
 
 import BrainModelMenu from "./BrainModelMenu";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
@@ -717,6 +719,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         body: formData,
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
+      if (res.status === 401) {
+        redirectToLoginOnUnauthorized("Chat panel upload returned 401");
+        return;
+      }
       if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
       if (!res.body) return;
       const reader = res.body.getReader();
@@ -1342,7 +1348,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           className={`app-chat__message app-chat__message--${message.role}`}
         >
           {hasContent && (
-            <p className="app-chat__message-text">{message.content}</p>
+            <p className="app-chat__message-text">{sanitizeUserContent(message.content)}</p>
           )}
           {hasFileUploads && (
             <div className="fileBubbles">
@@ -1731,7 +1737,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                   className="app-chat__message app-chat__message--user app-chat__message--user-left"
                   role="article"
                 >
-                  <p className="app-chat__message-text">{item.data.content}</p>
+                  <p className="app-chat__message-text">{sanitizeUserContent(item.data.content)}</p>
                 </div>
               ),
             )}

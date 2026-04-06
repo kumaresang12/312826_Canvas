@@ -13,6 +13,7 @@ import UserMenu from './UserMenu';
 
 const isPublicRoute = (pathname: string): boolean =>
   pathname === ROUTE_PATHS.LOGIN ||
+  pathname === ROUTE_PATHS.LOGIN_REDIRECT ||
   pathname === ROUTE_PATHS.AUTH_CALLBACK ||
   pathname === ROUTE_PATHS.LOGOUT ||
   pathname === ROUTE_PATHS.UNAUTHORIZED;
@@ -49,7 +50,9 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
         {pathname !== ROUTE_PATHS.LOGIN && <Header showLogo showRightActions={false} />}
         <main
           className={`flex-1 overflow-y-auto ${
-            pathname !== ROUTE_PATHS.LOGIN ? 'pt-[var(--size-header-height)]' : ''
+            pathname !== ROUTE_PATHS.LOGIN && pathname !== ROUTE_PATHS.LOGIN_REDIRECT
+              ? 'pt-[var(--size-header-height)]'
+              : ''
           }`}
         >
           <Outlet />

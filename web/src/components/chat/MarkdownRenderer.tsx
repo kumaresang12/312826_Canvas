@@ -5,6 +5,7 @@ import rehypeRaw from 'rehype-raw';
 import remarkGfm from 'remark-gfm';
 
 import { normalizeMarkdown } from '../../utils/normalizeMarkdown';
+import { sanitizeUserContent } from '../../utils/sanitizeUserContent';
 
 interface MarkdownRendererProps {
   content: string;
@@ -13,6 +14,9 @@ interface MarkdownRendererProps {
 
 export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, className = '' }) => {
   if (!content || content.trim() === '') return null;
+
+  const sanitizedContent = sanitizeUserContent(content);
+  if (!sanitizedContent || sanitizedContent.trim() === '') return null;
 
   return (
     <div className={`markdown-content ${className}`}>
@@ -94,7 +98,7 @@ export const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content, cla
           },
         }}
       >
-        {normalizeMarkdown(content)}
+        {normalizeMarkdown(sanitizedContent)}
       </ReactMarkdown>
     </div>
   );

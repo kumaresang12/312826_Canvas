@@ -2,11 +2,14 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 
 import App from './App';
+import { installBff401FetchInterceptor } from './auth/sessionInvalidation';
 import { AuthProvider } from './auth/context/AuthProvider';
 import { ProjectsProvider } from './contexts/ProjectsContext';
 import { ThemeProvider } from './theme';
 
 import './styles/index.scss';
+
+installBff401FetchInterceptor();
 
 // Dev-only: define triggerJourneyEvent on window immediately so it's never "not defined".
 // The real implementation is set when the Journey/Strategy page mounts (AppShell).
