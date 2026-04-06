@@ -18,11 +18,13 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Respo
 from pydantic import ValidationError as PydanticValidationError
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from minio.error import S3Error
+from psycopg.rows import dict_row
 from starlette.concurrency import run_in_threadpool
 
 from app.api.exceptions import ForbiddenError, NotFoundError, ValidationError
 from app.core.config import settings
 from app.core.security import extract_tenant_and_user,  extract_tenant_user_and_info, require_any_role
+from app.db.postgres import get_connection
 from app.models.project import (
     ProjectAgentSelectionPolicyDropdownResponse,
     ProjectClientDropdownResponse,
@@ -61,6 +63,7 @@ from app.services.project_service_new import (
     get_project_entity,
     update_project as update_project_new,
 )
+from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse
 from app.services.audit_service import emit_audit_event
 from app.utils.file_validation import (
     read_upload_file_bytes,
@@ -1146,6 +1149,154 @@ async def get_keycloak_users(
 #             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
 #             detail="Failed to get project",
 #         ) from e
+
+
+@router.get("/{project_id}/audit-events", response_model=ProjectAuditLogResponse)
+async def get_project_audit_events(
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return the activity log for a project grouped by category.
+
+    Categories: general, context, policies, team-members
+    Entries are ordered most-recent first within each category.
+    """
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        events_sql = """
+            SELECT
+                id,
+                event_type,
+                user_id,
+                event_data,
+                occurred_at
+            FROM audit_events
+            WHERE tenant_id = %s
+              AND project_id = %s::uuid
+            ORDER BY occurred_at DESC
+        """
+
+        connection = None
+        try:
+            connection = get_connection()
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(events_sql, (tenant_id, str(project_id)))
+                rows = cursor.fetchall()
+
+            # Build username map
+            unique_user_ids = sorted(
+                {
+                    str(row.get("user_id"))
+                    for row in rows
+                    if row.get("user_id") is not None and str(row.get("user_id")).strip()
+                }
+            )
+            username_map: dict[str, str] = {}
+            if unique_user_ids:
+                user_sql = """
+                    SELECT
+                        u.user_id,
+                        COALESCE(
+                            NULLIF(u.display_name, ''),
+                            NULLIF(u.name, ''),
+                            NULLIF(u.preferred_username, ''),
+                            NULLIF(CONCAT_WS(' ', u.given_name, u.family_name), ''),
+                            NULLIF(u.email, ''),
+                            u.user_id
+                        ) AS username
+                    FROM "user" u
+                    WHERE u.tenant_id = %s
+                      AND u.user_id = ANY(%s)
+                """
+                with connection.cursor(row_factory=dict_row) as cursor:
+                    cursor.execute(user_sql, (tenant_id, unique_user_ids))
+                    user_rows = cursor.fetchall()
+                username_map = {
+                    str(r["user_id"]): str(r["username"])
+                    for r in user_rows
+                    if r.get("user_id") and r.get("username")
+                }
+        finally:
+            if connection is not None:
+                try:
+                    connection.close()
+                except Exception:
+                    logger.exception("Failed to close audit query DB connection")
+
+        grouped = ProjectAuditEventsGrouped()
+
+        for row in rows:
+            event_type: str = row.get("event_type") or ""
+            event_data: dict = row.get("event_data") or {}
+            occurred_at = row.get("occurred_at")
+            uid = str(row.get("user_id")) if row.get("user_id") else None
+
+            # Resolve username: prefer actor_name embedded in event_data
+            actor_name = event_data.get("actor_name")
+            if isinstance(actor_name, str) and actor_name.strip():
+                resolved_username = actor_name.strip()
+            elif uid:
+                resolved_username = username_map.get(uid, uid)
+            else:
+                resolved_username = "System"
+
+            # Resolve message from event_data
+            message = str(event_data.get("message") or event_type)
+
+            # Determine category
+            category = _classify_audit_event(event_type, event_data)
+
+            entry = ProjectAuditEntry(
+                message=message,
+                timestamp=occurred_at,
+                username=resolved_username,
+            )
+            if category == "context":
+                grouped.context.append(entry)
+            elif category == "policies":
+                grouped.policies.append(entry)
+            elif category == "team-members":
+                grouped.team_members.append(entry)
+            else:
+                grouped.general.append(entry)
+
+        return ProjectAuditLogResponse(
+            project_id=str(project_id),
+            audit_events=grouped,
+        )
+
+    except ForbiddenError as e:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=e.message) from e
+    except NotFoundError as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=e.message) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error fetching project audit events: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch project audit events",
+        ) from e
+
+
+def _classify_audit_event(event_type: str, event_data: dict) -> str:
+    """Map an audit event to one of the four display categories."""
+    if "context" in event_type:
+        return "context"
+    if "polic" in event_type:
+        return "policies"
+    if "team" in event_type or "member" in event_type:
+        return "team-members"
+    if event_type in ("project.created", "project.updated", "project.deleted", "project.draft"):
+        # If the only audited field is team_members it is a team-member change
+        fields_audited = event_data.get("fields_audited")
+        if isinstance(fields_audited, dict) and list(fields_audited.keys()) == ["team_members"]:
+            return "team-members"
+        message = str(event_data.get("message") or "").lower()
+        if "team member" in message:
+            return "team-members"
+    return "general"
 
 
 @router.get("/{project_id}", response_model=ProjectEntityResponse)
