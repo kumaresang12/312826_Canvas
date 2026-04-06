@@ -100,7 +100,7 @@ const Toast: React.FC<ToastProps> = ({
   useEffect(() => {
     timeoutRef.current = setTimeout(() => {
       handleClose();
-    }, 3000);
+    }, 30000);
 
     // Cleanup timeout on unmount
     return () => {
@@ -120,9 +120,9 @@ const Toast: React.FC<ToastProps> = ({
     >
       <div className="flex min-w-0 flex-1 items-center gap-[var(--size-toast-gap)]">
         <div
-          className={`flex h-[var(--size-toast-icon)] w-[var(--size-toast-icon)] shrink-0 items-center justify-center rounded-[var(--radius-toast-icon)] ${styles.chip}`}
+          className={`flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded-[4px] ${styles.chip}`}
         >
-          <span className={styles.icon}>{variantIcon[variant]}</span>
+          <span className={`${styles.icon} text-[14px]`}>{variantIcon[variant]}</span>
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">

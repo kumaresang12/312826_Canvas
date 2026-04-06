@@ -143,6 +143,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCollapsed, setIsCollapsed] = useState(true);
   const [activeItem, setActiveItem] = useState("NewChat");
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
+  const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
@@ -529,6 +530,10 @@ const Sidebar: React.FC<SidebarProps> = ({
 
   const handleRecentChatsToggle = () => {
     setIsRecentChatsOpen((prev) => !prev);
+  };
+
+  const handleArchiveToggle = () => {
+    setIsArchiveOpen((prev) => !prev);
   };
 
   const handleOpenProjectPanel = async (projectId?: string) => {
@@ -1615,6 +1620,50 @@ const Sidebar: React.FC<SidebarProps> = ({
                   </div>
                 )}
               </div>
+
+              {/* Archive Accordion */}
+              <div className="mt-[var(--spacing-xs)] pt-[var(--spacing-sm)] pl-[var(--spacing-sm)] border-t border-[var(--color-border-light)]">
+                <button
+                  type="button"
+                  className="flex items-center px-[var(--spacing-sm)] text-[length:var(--font-size-sidebar-section)] text-[color:var(--color-text-tertiary)] cursor-pointer w-full bg-transparent border-none text-left hover:text-[var(--color-text-primary)] transition-colors duration-[var(--transition-base)] py-[var(--spacing-xs)]"
+                  onClick={handleArchiveToggle}
+                  aria-label="Toggle archive"
+                  aria-expanded={isArchiveOpen}
+                >
+                  <span className="font-normal text-[12px] text-[var(--color-text-primary)] leading-[1rem] pr-[6px]">
+                    Archive
+                  </span>
+                  <svg
+                    className={`svg-icon text-[var(--color-text-secondary)] transition-transform duration-[var(--transition-base)] !w-[var(--size-icon-sm)] !h-[var(--size-icon-sm)] relative top-[var(--size-sidebar-chevron-adjust)] ${
+                      isArchiveOpen ? "rotate-180" : ""
+                    }`}
+                    viewBox="0 0 20 20"
+                    width={18}
+                    height={18}
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M5 7.5L10 12.5L15 7.5"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </button>
+                {isArchiveOpen && (
+                  <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-2xs)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)]">
+                    <Typography
+                      variant="caption"
+                      className="text-[var(--color-text-tertiary)]"
+                      as="div"
+                    >
+                      No archived items
+                    </Typography>
+                  </div>
+                )}
+              </div>
             </>
           )}
         </div>
@@ -1736,7 +1785,7 @@ const Sidebar: React.FC<SidebarProps> = ({
               [
                 { label: "Rename" },
                 { label: "Share", muted: true, disabled: true },
-                { label: "Delete" },
+                { label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete" },
               ] as {
                 label: string;
                 muted?: boolean;
@@ -1781,7 +1830,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                     return;
                   }
                   if (
-                    label === "Delete" &&
+                    label === "Archive" &&
                     sidebarContextMenu.kind === "project"
                   ) {
                     const { projectId, projectName } = sidebarContextMenu;
