@@ -174,6 +174,43 @@ ROLE_DROPDOWN_VALUES = [
 ]
 
 
+def _extract_member_identifiers(members: object) -> set[str]:
+    """Normalize team member lists into comparable identifier sets."""
+    if not isinstance(members, list):
+        return set()
+
+    identifiers: set[str] = set()
+    for member in members:
+        if hasattr(member, "model_dump"):
+            try:
+                member = member.model_dump(by_alias=True)
+            except Exception:
+                member = None
+        if not isinstance(member, dict):
+            continue
+
+        raw_id = member.get("user_id") or member.get("id") or member.get("email")
+        if raw_id is None:
+            first_name = str(member.get("first_name") or "").strip().lower()
+            last_name = str(member.get("last_name") or "").strip().lower()
+            if first_name or last_name:
+                raw_id = f"name:{first_name}:{last_name}"
+            else:
+                continue
+
+        token = str(raw_id).strip().lower()
+        if token:
+            identifiers.add(token)
+
+    return identifiers
+
+
+def _has_team_member_addition(previous_members: object, incoming_members: object) -> bool:
+    previous_ids = _extract_member_identifiers(previous_members)
+    incoming_ids = _extract_member_identifiers(incoming_members)
+    return len(incoming_ids - previous_ids) > 0
+
+
 def _parse_team_members_form(team_members: str | None) -> list[dict]:
     if team_members is None or not team_members.strip():
         return []
@@ -775,6 +812,12 @@ async def edit_project_handler(
     """
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
+        existing_project = get_project_entity(project_id, tenant_id, str(user_id))
+        previous_team_members = (
+            existing_project.get("team_members")
+            if isinstance(existing_project, dict)
+            else getattr(existing_project, "team_members", None)
+        )
 
         parsed_industry = None
         if industry:
@@ -841,7 +884,6 @@ async def edit_project_handler(
                 "project_description": request.project_description,
                 "client": request.client,
                 "industry": request.industry,
-                "team_members": request.team_members if request.team_members else None,
                 "models": request.models,
                 "agent_selection_policy": request.agent_selection_policy,
                 "project_start_date": request.project_start_date,
@@ -849,6 +891,14 @@ async def edit_project_handler(
             }.items()
             if v is not None
         }
+        team_members_added = _has_team_member_addition(previous_team_members, request.team_members)
+        if team_members_added:
+            _changed_fields["team_members"] = _serialize(request.team_members)
+        audit_message = (
+            "The team members is updated successfully"
+            if team_members_added
+            else "The project has been successfully updated"
+        )
         emit_audit_event(
             event_type="project.updated",
             resource_type="project",
@@ -858,7 +908,7 @@ async def edit_project_handler(
             project_id=updated_project_id,
             event_data={
                 "fields_audited": _changed_fields,
-                "message": f"The project has been successfully updated",
+                "message": audit_message,
             },
         )
 
@@ -1142,6 +1192,8 @@ async def update_project_by_id(
 ):
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+        existing_project = get_project(project_id, str(user_id))
+        previous_team_members = getattr(existing_project, "team_members", None)
 
         updated_project_id = update_project(
             project_id=project_id,
@@ -1179,7 +1231,6 @@ async def update_project_by_id(
                 "project_name": request.project_name,
                 "client": request.client,
                 "industry": request.industry,
-                "team_members": request.team_members,
                 "models": request.models,
                 "agent_selection_policy": request.agent_selection_policy,
                 "description": request.description,
@@ -1191,6 +1242,14 @@ async def update_project_by_id(
             }.items()
             if v is not None
         }
+        team_members_added = _has_team_member_addition(previous_team_members, request.team_members)
+        if team_members_added:
+            changed_fields["team_members"] = _serialize(request.team_members)
+        audit_message = (
+            "The team members is updated successfully"
+            if team_members_added
+            else "The project has been successfully updated"
+        )
 
         emit_audit_event(
             event_type="project.updated",
@@ -1201,7 +1260,7 @@ async def update_project_by_id(
             project_id=updated_project_id,
             event_data={
                 "fields_audited": changed_fields,
-                "message": f"The project has been successfully updated",
+                "message": audit_message,
             },
         )
 

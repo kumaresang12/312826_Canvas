@@ -580,6 +580,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
         await updateProject(editProjectId, {
           project_name: formData.projectName,
+          project_type: formData.projectType || null,
           client: formData.client || null,
           industry: industryArray.length > 0 ? industryArray : null,
           team_members: formData.teamMembers.map((m) => ({

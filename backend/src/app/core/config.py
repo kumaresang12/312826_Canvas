@@ -104,10 +104,12 @@ class Settings(BaseSettings):
     em_api_url: str = Field(default="", description="Enterprise Memory API URL")
     em_tenant_id: str = Field(default="", description="Enterprise Memory tenant ID")
     em_api_key: str = Field(default="",description="Enterprise Memory API key")
-
+    em_audience: str = Field(default="", description="Audience for Enterprise Memory access tokens")
+    
     # Tools settings
     tools_region: str = Field(default="", description="Tools region")
     tools_service_url: str = Field(default="", description="Tools service URL")
+    tools_audience: str = Field(default="", description="Audience for tools access tokens")
     tools_name: str = Field(default="tools.rfp.generateSummary", description="Tools name to invoke in MCP")
     tools_tenant_id: str = Field(default="", description="Tenant ID to pass in MCP execution context for tools")
     tools_classification_context: str = Field(default="Internal", description="Classification context to pass in MCP execution context for tools")

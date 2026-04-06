@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -39,6 +40,7 @@ from app.helpers.response_formatter import (
     transform_json_to_mcp_ui,
 )
 from app.helpers.streaming_event_handlers import build_flow_json_from_execution_payload, handle_stream_event
+from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
 
@@ -141,6 +143,113 @@ def _parse_sse_payload(sse_event: str) -> dict[str, Any] | None:
     if isinstance(payload, dict):
         return payload
     return None
+
+
+def _extract_system_generated_metadata_from_sse_event(sse_event: str) -> dict[str, Any] | None:
+    payload = _parse_sse_payload(sse_event)
+    if not isinstance(payload, dict):
+        return None
+    if str(payload.get("type") or "").strip().lower() != "system_generated":
+        return None
+    metadata = payload.get("metadata")
+    if isinstance(metadata, dict):
+        return metadata
+    return None
+
+
+async def _invoke_chat_summary_trigger(
+    chat_id: UUID,
+    tenant_id: str,
+    user_id: str,
+    trigger_key: str,
+    access_token: str | None,
+) -> None:
+    try:
+        await invoke_cumulative_summary_tool(
+            chat_id=str(chat_id),
+            tenant_id=tenant_id,
+            user_id=user_id,
+            access_token=access_token,
+        )
+        logger.info(
+            "Triggered cumulative chat summary for chat=%s tenant=%s trigger=%s",
+            chat_id,
+            tenant_id,
+            trigger_key,
+        )
+    except Exception:
+        logger.exception(
+            "Failed cumulative chat summary trigger for chat=%s tenant=%s trigger=%s",
+            chat_id,
+            tenant_id,
+            trigger_key,
+        )
+
+
+def _record_summary_trigger_for_sse_event(
+    sse_event: str,
+    stream_state: dict[str, Any],
+) -> None:
+    metadata = _extract_system_generated_metadata_from_sse_event(sse_event)
+    trigger_key = resolve_chat_summary_trigger(metadata)
+    if not trigger_key:
+        return
+
+    pending_keys = stream_state.get("summary_pending_trigger_keys")
+    if not isinstance(pending_keys, set):
+        pending_keys = set()
+        stream_state["summary_pending_trigger_keys"] = pending_keys
+
+    if trigger_key in pending_keys:
+        return
+
+    pending_keys.add(trigger_key)
+
+
+def _schedule_deferred_summary_triggers(
+    stream_state: dict[str, Any],
+    stream_context: dict[str, Any],
+) -> None:
+    pending_keys = stream_state.get("summary_pending_trigger_keys")
+    if not isinstance(pending_keys, set) or not pending_keys:
+        return
+
+    triggered_keys = stream_state.get("summary_triggered_keys")
+    if not isinstance(triggered_keys, set):
+        triggered_keys = set()
+        stream_state["summary_triggered_keys"] = triggered_keys
+
+    chat_id = stream_context.get("chat_id")
+    tenant_id = stream_context.get("tenant_id")
+    user_id = stream_context.get("user_id")
+    access_token = stream_context.get("access_token")
+    if not isinstance(chat_id, UUID) or not isinstance(tenant_id, str) or not isinstance(user_id, str):
+        logger.debug(
+            "Skipping summary trigger due to missing context: chat_id=%s tenant_id=%s user_id=%s",
+            chat_id,
+            tenant_id,
+            user_id,
+        )
+        return
+
+    pending_keys_sorted = sorted(pending_keys)
+    if not pending_keys_sorted:
+        return
+
+    for trigger_key in pending_keys_sorted:
+        triggered_keys.add(trigger_key)
+
+    batched_trigger_key = f"batched:{len(pending_keys_sorted)}:{pending_keys_sorted[0]}"
+    asyncio.create_task(
+        _invoke_chat_summary_trigger(
+            chat_id=chat_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            trigger_key=batched_trigger_key,
+            access_token=access_token if isinstance(access_token, str) else None,
+        )
+    )
+    pending_keys.clear()
 
 
 def _resolve_stream_event_name(event_type: str | None, event_data: dict[str, Any]) -> str:
@@ -1208,6 +1317,37 @@ def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, s
         raise
 
 
+async def get_ih_models(access_token: str | None) -> Any:
+    """Fetch available models from Integration Hub and return response payload as-is."""
+    ih_access_token = None
+    if access_token:
+        ih_access_token = await exchange_token_for_access(
+            access_token,
+            audience=settings.ih_audience,
+        )
+
+    if not ih_access_token:
+        logger.warning(
+            "Could not obtain IH access token via token exchange; proceeding without Authorization header."
+        )
+
+    headers = {
+        "accept": "application/json",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/models"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.get(url, headers=headers)
+        response.raise_for_status()
+        return response.json()
+
+
 async def stream_and_log_chat_completion(
     message: str,
     access_token: str | None,
@@ -1299,6 +1439,8 @@ async def stream_and_log_chat_completion(
     
     # Use model provided by frontend only; fall back to "auto" when absent.
     model_for_payload = (model.strip() if isinstance(model, str) and model.strip() else "auto")
+    if model_for_payload.lower() == "auto":
+        model_for_payload = "auto"
 
     # Build the request payload
     payload = {
@@ -1389,6 +1531,8 @@ async def stream_and_log_chat_completion(
         "ih_handled": False,
         "prioritize_formatted_response": True,
         "post_format_event_queue": [],
+        "summary_triggered_keys": set(),
+        "summary_pending_trigger_keys": set(),
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -1405,6 +1549,7 @@ async def stream_and_log_chat_completion(
         "project_id": project_id,
         "tenant_id": tenant_id,
         "user_id": user_id,
+        "access_token": access_token,
         "model_used": model_for_payload,
         "minio_bucket_name": minio_bucket_name,
         "document_path": document_path,
@@ -1556,6 +1701,7 @@ async def stream_and_log_chat_completion(
                                         _queue_post_format_events(_stream_state, emit_events)
                                     else:
                                         for _ev in emit_events:
+                                            _record_summary_trigger_for_sse_event(_ev, _stream_state)
                                             yield _ev
 
                                     # If handler flagged that IH response processing is needed, run it here (awaitable)
@@ -1599,6 +1745,10 @@ async def stream_and_log_chat_completion(
                                             if _stream_state.get("prioritize_formatted_response"):
                                                 queued_events = _drain_post_format_events(_stream_state)
                                                 for _ev in queued_events:
+                                                    _record_summary_trigger_for_sse_event(
+                                                        _ev,
+                                                        _stream_state,
+                                                    )
                                                     yield _ev
 
                                             _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
@@ -1644,6 +1794,10 @@ async def stream_and_log_chat_completion(
                                                     except Exception:
                                                         logger.exception("Failed to update conversation system event")
 
+                                                _record_summary_trigger_for_sse_event(
+                                                    "data: " + json.dumps(system_event) + "\n\n",
+                                                    _stream_state,
+                                                )
                                                 yield "data: " + json.dumps(system_event) + "\n\n"
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
@@ -1743,6 +1897,10 @@ async def stream_and_log_chat_completion(
                     if _stream_state.get("prioritize_formatted_response"):
                         queued_events = _drain_post_format_events(_stream_state)
                         for _ev in queued_events:
+                            _record_summary_trigger_for_sse_event(
+                                _ev,
+                                _stream_state,
+                            )
                             yield _ev
 
                     _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
@@ -1790,6 +1948,10 @@ async def stream_and_log_chat_completion(
                                     logger.exception(
                                         "Failed to update conversation system event (finally path)"
                                     )
+                            _record_summary_trigger_for_sse_event(
+                                "data: " + json.dumps(system_event) + "\n\n",
+                                _stream_state,
+                            )
                             yield "data: " + json.dumps(system_event) + "\n\n"
                         except Exception:
                             logger.exception("Failed to yield post-stream journey_created event")
@@ -1811,6 +1973,11 @@ async def stream_and_log_chat_completion(
                 _stream_state["stream_ended"] = True
         except Exception:
             logger.debug("Failed to yield final stream_end/[DONE]")
+
+        try:
+            _schedule_deferred_summary_triggers(_stream_state, _stream_context)
+        except Exception:
+            logger.exception("Failed to schedule deferred chat summary triggers")
                         
 def update_chat_session_title(chat_id: str, title: str):
     """Update the title of a chat session.

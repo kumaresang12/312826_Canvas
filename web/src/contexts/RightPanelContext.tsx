@@ -25,6 +25,8 @@ export interface RightPanelContentProps {
   onClose?: () => void;
   /** Hint to auto-select a specific tab when opening the step config panel. */
   initialTab?: string | null;
+  /** Task metadata passed through to AssignMembers (e.g. project_id, step_id, phase). */
+  taskMeta?: Record<string, unknown>;
 }
 
 const PANEL_PARAM = 'panel';

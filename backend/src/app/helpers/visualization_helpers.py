@@ -346,18 +346,39 @@ def save_visualization_for_step(
                 image_url = normalize_image_url(image_url)
 
                 if uuid_step is not None:
-                    if html_output:
-                        vis_service.store_visual_output(
-                            message_id=message_uuid,
-                            visualization_type="html",
-                            visualization_output=html_output,
-                            raw_output=event_data,
-                            step_id=uuid_step,
-                            journey_id=journey_id_val,
-                        )
-                        visualization_saved = True
+                    # If the original event `output` explicitly provided an
+                    # `md_content` key (either as a dict or a JSON string), or
+                    # if extract_visualization_content returned an explicit
+                    # `md_output`, prefer markdown storage and do NOT copy
+                    # html_content into markdown. Otherwise store HTML when
+                    # available.
+                    prefer_markdown = False
+                    wrapper_md_value = None
+                    raw_output_field = event_data.get("output")
+                    try:
+                        if isinstance(raw_output_field, dict):
+                            if "md_content" in raw_output_field:
+                                prefer_markdown = True
+                                wrapper_md_value = raw_output_field.get("md_content")
+                        elif isinstance(raw_output_field, str):
+                            try:
+                                parsed = json.loads(raw_output_field)
+                                if isinstance(parsed, dict) and "md_content" in parsed:
+                                    prefer_markdown = True
+                                    wrapper_md_value = parsed.get("md_content")
+                            except Exception:
+                                pass
+                    except Exception:
+                        pass
 
-                    if md_output:
+                    # Use extracted md_output if present; otherwise use wrapper value
+                    if md_output is not None:
+                        prefer_markdown = True
+                    elif wrapper_md_value is not None and isinstance(wrapper_md_value, str) and wrapper_md_value.strip():
+                        md_output = wrapper_md_value
+                        prefer_markdown = True
+
+                    if prefer_markdown and md_output:
                         markdown_raw_output = build_type_specific_raw_output(
                             event_data=event_data,
                             visualization_type="markdown",
@@ -370,6 +391,16 @@ def save_visualization_for_step(
                             visualization_type="markdown",
                             visualization_output=md_output,
                             raw_output=markdown_raw_output,
+                            step_id=uuid_step,
+                            journey_id=journey_id_val,
+                        )
+                        visualization_saved = True
+                    elif html_output:
+                        vis_service.store_visual_output(
+                            message_id=message_uuid,
+                            visualization_type="html",
+                            visualization_output=html_output,
+                            raw_output=event_data,
                             step_id=uuid_step,
                             journey_id=journey_id_val,
                         )

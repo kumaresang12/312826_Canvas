@@ -48,6 +48,7 @@ import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
+import { useCanvasSessionStore } from '@/stores';
 
 interface AddContextFormData {
   title: string;
@@ -645,6 +646,18 @@ export default function ProjectDetailPage() {
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
   const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
     setProject(apiProjectToDisplay(api));
+    useCanvasSessionStore.getState().setSelfUserId(api.user_id ?? '');
+    const pid = api?.project_id ?? "";
+    const incoming = api?.team_members ?? [];
+    try {
+      const existing = useCanvasSessionStore.getState().projectTeamMembers?.[pid] ?? null;
+      const same = existing && JSON.stringify(existing) === JSON.stringify(incoming);
+      if (!same) {
+        useCanvasSessionStore.getState().setProjectTeamMembers(pid, incoming);
+      }
+    } catch (_err) {
+      useCanvasSessionStore.getState().setProjectTeamMembers(pid, incoming);
+    }
     setChatSessions(api.chat_sessions ?? []);
     const items = contextItemsFromProject(api);
     setContextItems(items);
@@ -979,12 +992,8 @@ export default function ProjectDetailPage() {
       industry: project.industry ?? 'Healthcare',
       description: project.description ?? '',
       associatedEntity: project.associatedEntity ?? '',
-      projectStartDate: project.projectStartDate
-        ? new Date(project.projectStartDate).toISOString().slice(0, 10)
-        : '',
-      projectEndDate: project.projectEndDate
-        ? new Date(project.projectEndDate).toISOString().slice(0, 10)
-        : '',
+      projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
+      projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
     });
     setActiveTab('overview');
     setExpandedSections((prev) => ({
@@ -1003,12 +1012,8 @@ export default function ProjectDetailPage() {
     setSaveError(null);
     const saveStartedAt = Date.now();
     try {
-      const startDate = editForm.projectStartDate
-        ? new Date(editForm.projectStartDate).toISOString().slice(0, 10)
-        : null;
-      const endDate = editForm.projectEndDate
-        ? new Date(editForm.projectEndDate).toISOString().slice(0, 10)
-        : null;
+      const startDate = editForm.projectStartDate ? String(editForm.projectStartDate).slice(0, 10) : null;
+      const endDate = editForm.projectEndDate ? String(editForm.projectEndDate).slice(0, 10) : null;
       const payload = {
         project_name: editForm.title.trim() || undefined,
         project_type: editForm.projectType.trim() || null,
@@ -1065,12 +1070,8 @@ export default function ProjectDetailPage() {
       industry: project.industry ?? 'Healthcare',
       description: project.description ?? '',
       associatedEntity: project.associatedEntity ?? '',
-      projectStartDate: project.projectStartDate
-        ? new Date(project.projectStartDate).toISOString().slice(0, 10)
-        : '',
-      projectEndDate: project.projectEndDate
-        ? new Date(project.projectEndDate).toISOString().slice(0, 10)
-        : '',
+      projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
+      projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
     });
     setIsGeneralEditing(false);
   }, [project]);

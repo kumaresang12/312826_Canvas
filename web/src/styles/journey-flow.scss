@@ -1187,7 +1187,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
   height: 100%;
   padding: var(--spacing-12) var(--spacing-16);
   background: var(--color-bg-white);
-  border: 1.2px solid var(--color-brand-gold);
+  border: 1.8px solid hsl(40 55% 70%);
   border-radius: var(--radius-md);
   font-family: var(--font-family-primary), sans-serif;
   font-size: var(--font-size-body-sm);
@@ -1208,8 +1208,9 @@ $journey-flow-step-label-color: var(--color-text-primary);
   .journey-flow-diagram__step-title {
     flex: 1;
     min-width: 0;
-    white-space: normal;
-    overflow: visible;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 
@@ -1228,7 +1229,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 /* Sub-step: design – circular lavender nodes with white icon, black text */
 .journey-flow-diagram__step-node-rf--substep {
   background: none;
-  border: 1.2px solid color-mix(in srgb, var(--color-brand-teal-light) 50%, #b7a8f9 50%);
+  border: 1.8px solid hsl(40 55% 72%);
   border-radius: calc(var(--radius-lg) + var(--spacing-10));
   padding: 16px 4px;
 
@@ -1263,13 +1264,13 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-diagram__step-node-rf--substep.journey-flow-diagram__step-node-rf--selected {
-  border-color: var(--color-brand-gold-dark);
+  border-color: hsl(40 55% 62%);
 }
 
-/* Selected diagram step node: thick golden-yellow border, golden-yellow icon */
+/* Selected diagram step node: no border change, keep default */
 .journey-flow-diagram__step-node-rf--selected {
   border-width: 2.5px;
-  border-color: var(--color-brand-gold-dark);
+  border-color: hsl(40 55% 62%);
 
   .journey-flow-diagram__step-icon {
     color: var(--color-brand-gold-dark);
@@ -1360,7 +1361,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-diagram-reactflow-wrapper .react-flow {
   height: 100%;
-  background-color: var(--color-bg-canvas, #fff);
+  background-color: var(--color-bg-muted, #fff);
   /* Same dotted background as app-canvas__content-actions */
   background-image: radial-gradient(circle,
       rgba(156, 163, 175, 0.4) 1px,

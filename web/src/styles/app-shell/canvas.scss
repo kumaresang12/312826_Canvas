@@ -4,7 +4,7 @@
 .app-canvas {
   grid-column: 2;
   grid-row: 2;
-  background: var(--color-bg-default) !important;
+  background: var(--color-bg-muted) !important;
   overflow: visible;
   display: flex;
   flex-direction: column;
@@ -33,7 +33,7 @@
   gap: 0;
   height: var(--size-tab-bar-height);
   padding: 0;
-  background: var(--color-bg-default);
+  background: var(--color-bg-muted);
   flex-shrink: 0;
   min-width: 0;
   overflow: visible;
@@ -60,7 +60,7 @@
   align-self: flex-end;
   border-top-left-radius: var(--chrome-tab-radius);
   border-top-right-radius: var(--chrome-tab-radius);
-  background: var(--color-bg-default);
+  background: var(--color-bg-muted);
   color: var(--color-text-secondary);
   font-size: var(--font-size-helper);
   font-weight: var(--font-weight-helper);

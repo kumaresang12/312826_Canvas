@@ -1,4 +1,4 @@
-import { Toast } from '@reinvention-ai/canvas-core';
+import { EllipseLoader, Toast } from '@reinvention-ai/canvas-core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   LuArrowDown,
@@ -26,6 +26,13 @@ import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 type TaskType = 'Review' | 'Approve' | 'Input Required';
 type TaskStatus = 'Completed' | 'Mark as Completed';
 type SortField = 'client' | 'projectTitle' | 'stepTask' | 'taskType';
+
+const sortFieldToApiField: Record<SortField, string> = {
+  client: 'client_name',
+  projectTitle: 'project_name',
+  stepTask: 'step_name',
+  taskType: 'task_type',
+};
 type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
@@ -59,7 +66,7 @@ const normalizeStatus = (status: string): TaskStatus => {
 };
 
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
-  id: task.task_id,
+  id: task.chat_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
   client: task.client_name,
@@ -98,6 +105,8 @@ export default function WorklistView() {
   const [apiTotal, setApiTotal] = useState(0);
   const [apiOffset, setApiOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [isFilterOpen, setIsFilterOpen] = useState(false);
   const [selectedClients, setSelectedClients] = useState<string[]>([]);
   const [selectedProjects, setSelectedProjects] = useState<string[]>([]);
@@ -107,6 +116,7 @@ export default function WorklistView() {
   const [statusById, setStatusById] = useState<Record<string, TaskStatus>>({});
   const [sortField, setSortField] = useState<SortField | null>(null);
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [retryCount, setRetryCount] = useState(0);
   const [toastMessage, setToastMessage] = useState<{ title: string; visible: boolean } | null>(
     null
   );
@@ -118,6 +128,21 @@ export default function WorklistView() {
   // Map of project_name → project_id built from loaded tasks
   const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
+
+  // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
+  useEffect(() => {
+    if (debounceTimerRef.current) {
+      clearTimeout(debounceTimerRef.current);
+    }
+    debounceTimerRef.current = setTimeout(() => {
+      setDebouncedQuery(searchQuery.trim());
+    }, 2000);
+    return () => {
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+      }
+    };
+  }, [searchQuery]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -229,6 +254,9 @@ export default function WorklistView() {
           offset,
           project_ids: appliedFilters.project_ids.length > 0 ? appliedFilters.project_ids : undefined,
           task_types: appliedFilters.task_types.length > 0 ? appliedFilters.task_types : undefined,
+          q: debouncedQuery.length > 0 ? debouncedQuery : undefined,
+          sort_by: sortField ? sortFieldToApiField[sortField] : undefined,
+          sort_order: sortField ? sortDirection : undefined,
         });
         const mappedItems = response.tasks.map(mapApiTaskToWorklistItem);
 
@@ -261,7 +289,7 @@ export default function WorklistView() {
     return () => {
       isCancelled = true;
     };
-  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters]);
+  }, [listWorklistTasks, currentPage, resultsPerPage, appliedFilters, debouncedQuery, sortField, sortDirection, retryCount]);
 
   const filteredItems = useMemo(() => {
     const query = searchQuery?.trim().toLowerCase();
@@ -301,23 +329,9 @@ export default function WorklistView() {
     });
   }, [items, searchQuery, selectedClients, selectedProjects, selectedTasks]);
 
-  const sortedItems = useMemo(() => {
-    if (!sortField) {
-      return filteredItems;
-    }
-
-    const multiplier = sortDirection === 'asc' ? 1 : -1;
-
-    return [...filteredItems].sort((a, b) => {
-      const left = a[sortField].toString().toLowerCase();
-      const right = b[sortField].toString().toLowerCase();
-      return left.localeCompare(right) * multiplier;
-    });
-  }, [filteredItems, sortDirection, sortField]);
-
   const totalPages = Math.max(1, Math.ceil(apiTotal / resultsPerPage));
   const displayStart = apiTotal === 0 ? 0 : apiOffset + 1;
-  const displayEnd = Math.min(apiOffset + sortedItems.length, apiTotal);
+  const displayEnd = Math.min(apiOffset + filteredItems.length, apiTotal);
 
   useEffect(() => {
     setCurrentPage(1);
@@ -373,6 +387,14 @@ export default function WorklistView() {
               type="text"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  if (debounceTimerRef.current) {
+                    clearTimeout(debounceTimerRef.current);
+                  }
+                  setDebouncedQuery(searchQuery.trim());
+                }
+              }}
               placeholder="Search projects or clients..."
               className="h-10 w-full rounded-lg border border-border-default bg-bg-white pl-9 pr-3 text-sm text-text-primary outline-none transition focus:border-primary"
             />
@@ -568,133 +590,190 @@ export default function WorklistView() {
           )}
         </div>
 
-        <div className="overflow-x-auto">
-          <div className="overflow-hidden rounded-t-xl border border-border-default border-b-0 bg-bg-white">
-            <table className="w-full min-w-[980px] table-fixed border-collapse">
-              <colgroup>
-                <col className="w-[28%]" />
-                <col className="w-[24%]" />
-                <col className="w-[20%]" />
-                <col className="w-[14%]" />
-                <col className="w-[10%]" />
-                <col className="w-[4%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-border-default bg-bg-white text-left">
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('client')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Client
-                      {sortField === 'client' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+        <div className="overflow-x-auto scrollbar-thin pb-4">
+          <div className="min-w-[980px] align-top">
+            <div className="overflow-hidden rounded-t-xl border border-border-default border-b-0 bg-bg-white">
+              <table className="w-full table-auto border-collapse">
+                <colgroup>
+                  <col className="min-w-[180px]" />
+                  <col className="min-w-[220px]" />
+                  <col className="min-w-[260px]" />
+                  <col className="min-w-[150px]" />
+                  <col className="min-w-[120px]" />
+                  <col className="min-w-[60px]" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-border-default bg-bg-white text-left">
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('client')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Client
+                        {sortField === 'client' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('projectTitle')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Project
-                      {sortField === 'projectTitle' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('projectTitle')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Project
+                        {sortField === 'projectTitle' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('stepTask')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Step
-                      {sortField === 'stepTask' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('stepTask')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Step
+                        {sortField === 'stepTask' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('taskType')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Task
-                      {sortField === 'taskType' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('taskType')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Task
+                        {sortField === 'taskType' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    Status
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
-                    &nbsp;
-                  </th>
-                </tr>
-              </thead>
-            </table>
-          </div>
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      Status
+                    </th>
+                    <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
+                      &nbsp;
+                    </th>
+                  </tr>
+                </thead>
+              </table>
+            </div>
 
-          <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
-            <table className="w-full min-w-[980px] table-fixed border-collapse">
+            <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
+            {/* ── Loading state ── */}
+            {isLoading && (
+              <div className="flex flex-col items-center justify-center py-20">
+                <EllipseLoader />
+              </div>
+            )}
+
+            {/* ── Error state ── */}
+            {!isLoading && loadError && (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                <svg
+                  width="48"
+                  height="48"
+                  viewBox="0 0 48 48"
+                  fill="none"
+                  className="mb-4 text-text-secondary"
+                >
+                  <path
+                    d="M24 4L44 40H4L24 4Z"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinejoin="round"
+                    fill="none"
+                  />
+                  <line x1="24" y1="18" x2="24" y2="28" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                  <circle cx="24" cy="33" r="1.5" fill="currentColor" />
+                </svg>
+                <p className="text-[15px] font-semibold text-text-primary">Error</p>
+                <p className="mt-1 text-sm text-text-secondary">Unable to load tasks. Please try again.</p>
+                <button
+                  type="button"
+                  onClick={() => setRetryCount((c) => c + 1)}
+                  className="mt-4 rounded-md border border-border-default bg-bg-white px-5 py-2 text-sm font-medium text-text-primary transition hover:bg-bg-muted"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {/* ── Empty state ── */}
+            {!isLoading && !loadError && filteredItems.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-20 text-center">
+                {debouncedQuery.length > 0 || searchQuery.trim().length > 0 ? (
+                  <>
+                    <svg
+                      width="44"
+                      height="44"
+                      viewBox="0 0 44 44"
+                      fill="none"
+                      className="mb-4 text-text-secondary"
+                    >
+                      <path
+                        d="M15.5 4h13l9.5 9.5v13L28.5 40h-13L6 26.5v-13L15.5 4Z"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                      />
+                      <line x1="22" y1="15" x2="22" y2="25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                      <circle cx="22" cy="30" r="1.25" fill="currentColor" />
+                    </svg>
+                    <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
+                    <p className="mt-1 text-sm text-text-secondary">
+                      We couldn&apos;t find any results for &apos;{debouncedQuery || searchQuery.trim()}&apos;
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-sm text-text-secondary">No tasks pending</p>
+                )}
+              </div>
+            )}
+
+            {/* ── Data table ── */}
+            {!isLoading && !loadError && filteredItems.length > 0 && (
+            <table className="w-full table-auto border-collapse">
               <colgroup>
-                <col className="w-[28%]" />
-                <col className="w-[24%]" />
-                <col className="w-[20%]" />
-                <col className="w-[14%]" />
-                <col className="w-[10%]" />
-                <col className="w-[4%]" />
+                <col className="min-w-[180px]" />
+                <col className="min-w-[220px]" />
+                <col className="min-w-[260px]" />
+                <col className="min-w-[150px]" />
+                <col className="min-w-[120px]" />
+                <col className="min-w-[60px]" />
               </colgroup>
               <tbody className="bg-bg-white">
-                {isLoading && (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-4 py-8 text-center text-body-md text-text-secondary"
-                    >
-                      Loading tasks...
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && loadError && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-8 text-center text-body-md text-danger">
-                      {loadError}
-                    </td>
-                  </tr>
-                )}
                 {!isLoading &&
                   !loadError &&
-                  sortedItems.map((item) => (
+                  filteredItems.map((item) => (
                     <tr
                       key={item.id}
                       className="group border-b border-border-default last:border-b-0"
@@ -708,10 +787,10 @@ export default function WorklistView() {
                             <td className="px-4 py-3 text-sm font-normal text-text-primary">
                               {item.client}
                             </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
+                            <td className="px-4 py-3 text-sm text-text-secondary whitespace-normal break-words">
                               {item.projectTitle}
                             </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
+                            <td className="px-4 py-3 text-sm text-text-secondary whitespace-normal break-words">
                               {item.stepTask}
                             </td>
                             <td className="px-4 py-3 text-sm text-text-primary">
@@ -768,18 +847,22 @@ export default function WorklistView() {
                       })()}
                     </tr>
                   ))}
-                {!isLoading && !loadError && sortedItems.length === 0 && (
+                {!isLoading && !loadError && filteredItems.length === 0 && (
                   <tr>
                     <td
                       colSpan={6}
-                      className="px-4 py-8 text-center text-body-md text-text-secondary"
+                      className="px-4 py-12 text-center text-body-md text-text-secondary"
                     >
-                      No tasks found.
+                      {debouncedQuery.length > 0 || searchQuery.trim().length > 0
+                        ? 'No matching tasks found'
+                        : 'No tasks pending'}
                     </td>
                   </tr>
                 )}
               </tbody>
             </table>
+            )}
+          </div>
           </div>
         </div>
 
