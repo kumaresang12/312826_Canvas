@@ -1,0 +1,1158 @@
+{
+  "info": {
+    "name": "Canvas Backend API",
+    "_postman_id": "d8f6b7f4-0f9a-4f0f-a65f-9d5f3c2a11b1",
+    "description": "Postman collection for Canvas backend endpoints.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{accessToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000/riai/canvas-backend"
+    },
+    {
+      "key": "accessToken",
+      "value": ""
+    },
+    {
+      "key": "chatId",
+      "value": "550e8400-e29b-41d4-a716-446655440000"
+    },
+    {
+      "key": "chatSessionId",
+      "value": "550e8400-e29b-41d4-a716-446655440000"
+    },
+    {
+      "key": "projectId",
+      "value": "770e8400-e29b-41d4-a716-446655440002"
+    },
+    {
+      "key": "contextId",
+      "value": "123e4567-e89b-12d3-a456-426614174000"
+    },
+    {
+      "key": "journeyId",
+      "value": "880e8400-e29b-41d4-a716-446655440003"
+    },
+    {
+      "key": "versionId",
+      "value": "990e8400-e29b-41d4-a716-446655440009"
+    },
+    {
+      "key": "stepId",
+      "value": "22222222-2222-2222-2222-222222222222"
+    },
+    {
+      "key": "taskId",
+      "value": "660e8400-e29b-41d4-a716-446655440001"
+    }
+  ],
+  "item": [
+    {
+      "name": "Public",
+      "item": [
+        {
+          "name": "GET /",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/"
+          }
+        },
+        {
+          "name": "GET /health",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "GET /v1/health/",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/health/"
+          }
+        },
+        {
+          "name": "GET /v1/health/db",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/health/db"
+          }
+        },
+        {
+          "name": "GET /v1/health/ready",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/health/ready"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chat Sessions",
+      "item": [
+        {
+          "name": "POST /v1/chat-sessions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{projectId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/chat-sessions"
+          }
+        },
+        {
+          "name": "GET /v1/chat-sessions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/chat-sessions"
+          }
+        },
+        {
+          "name": "GET /v1/chat-sessions/{chat_id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/chat-sessions/{{chatId}}"
+          }
+        },
+        {
+          "name": "PUT /v1/chat-sessions/{chat_id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{projectId}}\",\n  \"status\": \"Active\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/chat-sessions/{{chatId}}"
+          }
+        },
+        {
+          "name": "DELETE /v1/chat-sessions/{chat_id}",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/chat-sessions/{{chatId}}"
+          }
+        },
+        {
+          "name": "POST /v1/chat-sessions/{chat_id}/stream",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Summarize project updates\",\n  \"share_project_context\": true,\n  \"model\": \"gpt-4.1\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/chat-sessions/{{chatId}}/stream"
+          }
+        },
+        {
+          "name": "GET /v1/chat-sessions/{chat_id}/history",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/chat-sessions/{{chatId}}/history"
+          }
+        },
+        {
+          "name": "POST /v1/chat-sessions/{chat_id}/custom",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Custom system message\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/chat-sessions/{{chatId}}/custom"
+          }
+        },
+        {
+          "name": "PUT /v1/chat-sessions/rename/{chat_id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Renamed chat\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/chat-sessions/rename/{{chatId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Chat Summary",
+      "item": [
+        {
+          "name": "GET /v1/chat-sessions/{chat_session_id}/summary",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/chat-sessions/{{chatSessionId}}/summary?offset=2026-04-06T00:00:00Z",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "chat-sessions",
+                "{{chatSessionId}}",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "offset",
+                  "value": "2026-04-06T00:00:00Z"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Projects",
+      "item": [
+        {
+          "name": "POST /v1/projects/create",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "project_name",
+                  "value": "Sample Project",
+                  "type": "text"
+                },
+                {
+                  "key": "client",
+                  "value": "Contoso",
+                  "type": "text"
+                },
+                {
+                  "key": "industry",
+                  "value": "Technology,AI",
+                  "type": "text"
+                },
+                {
+                  "key": "team_members",
+                  "value": "[{\"id\":\"current-user\",\"firstName\":\"Ajith\",\"lastName\":\"Rajendran\",\"role\":\"Manager\"}]",
+                  "type": "text"
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/v1/projects/create"
+          }
+        },
+        {
+          "name": "POST /v1/projects",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "project_name",
+                  "value": "Sample Project",
+                  "type": "text"
+                },
+                {
+                  "key": "project_type",
+                  "value": "delivery",
+                  "type": "text"
+                },
+                {
+                  "key": "project_description",
+                  "value": "Project description",
+                  "type": "text"
+                },
+                {
+                  "key": "client",
+                  "value": "Contoso",
+                  "type": "text"
+                },
+                {
+                  "key": "industry",
+                  "value": "Technology,AI",
+                  "type": "text"
+                },
+                {
+                  "key": "team_members",
+                  "value": "[{\"id\":\"current-user\",\"firstName\":\"Ajith\",\"lastName\":\"Rajendran\",\"role\":\"Manager\"}]",
+                  "type": "text"
+                },
+                {
+                  "key": "models",
+                  "value": "gpt-4.1",
+                  "type": "text"
+                },
+                {
+                  "key": "agent_selection_policy",
+                  "value": "manual",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/v1/projects"
+          }
+        },
+        {
+          "name": "PUT /v1/projects/edit/{project_id}",
+          "request": {
+            "method": "PUT",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "project_name",
+                  "value": "Updated Project",
+                  "type": "text"
+                },
+                {
+                  "key": "project_type",
+                  "value": "delivery",
+                  "type": "text"
+                },
+                {
+                  "key": "project_description",
+                  "value": "Updated description",
+                  "type": "text"
+                },
+                {
+                  "key": "client",
+                  "value": "Contoso",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/v1/projects/edit/{{projectId}}"
+          }
+        },
+        {
+          "name": "GET /v1/projects/all",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/all"
+          }
+        },
+        {
+          "name": "GET /v1/projects",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/projects?project_type=delivery",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "projects"
+              ],
+              "query": [
+                {
+                  "key": "project_type",
+                  "value": "delivery"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /v1/projects/clients",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/clients"
+          }
+        },
+        {
+          "name": "GET /v1/projects/industries",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/industries"
+          }
+        },
+        {
+          "name": "GET /v1/projects/type",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/type"
+          }
+        },
+        {
+          "name": "GET /v1/projects/team-members",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/team-members"
+          }
+        },
+        {
+          "name": "GET /v1/projects/models",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/models"
+          }
+        },
+        {
+          "name": "GET /v1/projects/agent_selection_policies",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/agent_selection_policies"
+          }
+        },
+        {
+          "name": "GET /v1/projects/roles",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/roles"
+          }
+        },
+        {
+          "name": "GET /v1/projects/keycloak_users",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/keycloak_users"
+          }
+        },
+        {
+          "name": "GET /v1/projects/{project_id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/{{projectId}}"
+          }
+        },
+        {
+          "name": "PUT /v1/projects/{project_id}",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_name\": \"Updated Project\",\n  \"client\": \"Contoso\",\n  \"industry\": [\"Technology\"],\n  \"team_members\": [{\n    \"id\": \"current-user\",\n    \"first_name\": \"Ajith\",\n    \"last_name\": \"Rajendran\",\n    \"role\": \"Manager\"\n  }],\n  \"models\": [\"gpt-4.1\"],\n  \"agent_selection_policy\": \"manual\",\n  \"status\": \"active\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/projects/{{projectId}}"
+          }
+        },
+        {
+          "name": "DELETE /v1/projects/{project_id}",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/v1/projects/{{projectId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Project Context",
+      "item": [
+        {
+          "name": "POST /v1/projects/context",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "project_id",
+                  "value": "{{projectId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "contexts",
+                  "value": "[{\"name\":\"Market scan\",\"desc\":\"Benchmark pack\",\"files\":\"0\"}]",
+                  "type": "text"
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/v1/projects/context"
+          }
+        },
+        {
+          "name": "GET /v1/projects/context/all",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/context/all"
+          }
+        },
+        {
+          "name": "GET /v1/projects/{project_id}/context",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/{{projectId}}/context"
+          }
+        },
+        {
+          "name": "GET /v1/projects/{project_id}/context/{context_id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/{{projectId}}/context/{{contextId}}"
+          }
+        },
+        {
+          "name": "PUT /v1/projects/context/edit/{context_id}",
+          "request": {
+            "method": "PUT",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "project_id",
+                  "value": "{{projectId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "context_title",
+                  "value": "Updated context title",
+                  "type": "text"
+                },
+                {
+                  "key": "context_description",
+                  "value": "Updated context description",
+                  "type": "text"
+                },
+                {
+                  "key": "document_list",
+                  "value": "[]",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/v1/projects/context/edit/{{contextId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Favorites",
+      "item": [
+        {
+          "name": "POST /v1/projects/favorites",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entity_type\": \"project\",\n  \"project_id\": \"{{projectId}}\",\n  \"flag\": true\n}"
+            },
+            "url": "{{baseUrl}}/v1/projects/favorites"
+          }
+        },
+        {
+          "name": "GET /v1/projects/favorites",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/projects/favorites?entity_type=project",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "projects",
+                "favorites"
+              ],
+              "query": [
+                {
+                  "key": "entity_type",
+                  "value": "project"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Integration Hub Models",
+      "item": [
+        {
+          "name": "GET /v1/ih-models",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/ih-models"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Journeys",
+      "item": [
+        {
+          "name": "POST /v1/journeys/",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"chat_id\": \"{{chatId}}\",\n  \"flow_json\": {\n    \"workflow_title\": \"Operating model redesign\",\n    \"phases\": []\n  }\n}"
+            },
+            "url": "{{baseUrl}}/v1/journeys/"
+          }
+        },
+        {
+          "name": "GET /v1/journeys/{journey_id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/journeys/{{journeyId}}"
+          }
+        },
+        {
+          "name": "GET /v1/journeys/{journey_id}/draft",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/journeys/{{journeyId}}/draft"
+          }
+        },
+        {
+          "name": "PUT /v1/journeys/{journey_id}/draft",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"flow_json\": {\n    \"workflow_title\": \"Operating model redesign\",\n    \"phases\": []\n  },\n  \"flow_metadata\": {},\n  \"model\": \"gpt-4.1\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/journeys/{{journeyId}}/draft"
+          }
+        },
+        {
+          "name": "POST /v1/journeys/{journey_id}/versions",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"draft_id\": \"{{versionId}}\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/journeys/{{journeyId}}/versions"
+          }
+        },
+        {
+          "name": "GET /v1/journeys/{journey_id}/versions",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/journeys/{{journeyId}}/versions"
+          }
+        },
+        {
+          "name": "GET /v1/journeys/{journey_id}/versions/{version_id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/journeys/{{journeyId}}/versions/{{versionId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Visualization",
+      "item": [
+        {
+          "name": "GET /v1/visualization/{step_id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/visualization/{{stepId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Artifacts",
+      "item": [
+        {
+          "name": "POST /v1/artifact/upload",
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/v1/artifact/upload?chat_id={{chatId}}&project_id={{projectId}}&message=Uploaded+from+Postman",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "artifact",
+                "upload"
+              ],
+              "query": [
+                {
+                  "key": "chat_id",
+                  "value": "{{chatId}}"
+                },
+                {
+                  "key": "project_id",
+                  "value": "{{projectId}}"
+                },
+                {
+                  "key": "message",
+                  "value": "Uploaded from Postman"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /v1/artifact/presigned-url",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/artifact/presigned-url?chat_id={{chatId}}&project_id={{projectId}}&bucket_name=canvas-artifacts&document_path=sample.pdf",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "artifact",
+                "presigned-url"
+              ],
+              "query": [
+                {
+                  "key": "chat_id",
+                  "value": "{{chatId}}"
+                },
+                {
+                  "key": "project_id",
+                  "value": "{{projectId}}"
+                },
+                {
+                  "key": "bucket_name",
+                  "value": "canvas-artifacts"
+                },
+                {
+                  "key": "document_path",
+                  "value": "sample.pdf"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Tools",
+      "item": [
+        {
+          "name": "POST /v1/tools/generate-ppt",
+          "request": {
+            "method": "POST",
+            "url": {
+              "raw": "{{baseUrl}}/v1/tools/generate-ppt?chat_id={{chatId}}&project_id={{projectId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tools",
+                "generate-ppt"
+              ],
+              "query": [
+                {
+                  "key": "chat_id",
+                  "value": "{{chatId}}"
+                },
+                {
+                  "key": "project_id",
+                  "value": "{{projectId}}"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Marketplace",
+      "item": [
+        {
+          "name": "GET /v1/marketplace/get-tools-list",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/marketplace/get-tools-list"
+          }
+        },
+        {
+          "name": "GET /v1/marketplace/get-marketplace-agents",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/marketplace/get-marketplace-agents"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Worklist",
+      "item": [
+        {
+          "name": "GET /v1/worklist/tasks",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/worklist/tasks?q=review&project_titles=Technology+Reinvention&clients=Contoso&task_types=Review,Approve&status=pending&sort_by=assigned_at&sort_order=desc&limit=20&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "worklist",
+                "tasks"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "review"
+                },
+                {
+                  "key": "project_titles",
+                  "value": "Technology Reinvention"
+                },
+                {
+                  "key": "clients",
+                  "value": "Contoso"
+                },
+                {
+                  "key": "task_types",
+                  "value": "Review,Approve"
+                },
+                {
+                  "key": "status",
+                  "value": "pending"
+                },
+                {
+                  "key": "sort_by",
+                  "value": "assigned_at"
+                },
+                {
+                  "key": "sort_order",
+                  "value": "desc"
+                },
+                {
+                  "key": "limit",
+                  "value": "20"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "POST /v1/worklist/tasks",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"project_id\": \"{{projectId}}\",\n  \"project_name\": \"Technology Reinvention\",\n  \"journey_id\": \"{{journeyId}}\",\n  \"phase\": {\n    \"phase_id\": \"phase-1\",\n    \"phase_name\": \"Discovery\"\n  },\n  \"step_id\": \"step-03\",\n  \"chat_id\": \"{{chatId}}\",\n  \"step_name\": \"Finalize review\",\n  \"assignees\": [\n    {\n      \"user_id\": \"user-123\",\n      \"task_type\": \"Review\",\n      \"status\": \"active\",\n      \"message\": \"Please review\"\n    }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}/v1/worklist/tasks"
+          }
+        },
+        {
+          "name": "GET /v1/worklist/assignee",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/worklist/assignee?phase=Discovery&step_id=step-03",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "worklist",
+                "assignee"
+              ],
+              "query": [
+                {
+                  "key": "phase",
+                  "value": "Discovery"
+                },
+                {
+                  "key": "step_id",
+                  "value": "step-03"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /v1/worklist/filters",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/worklist/filters"
+          }
+        },
+        {
+          "name": "PATCH /v1/worklist/tasks/{task_id}/complete",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/worklist/tasks/{{taskId}}/complete"
+          }
+        },
+        {
+          "name": "PATCH /v1/worklist/tasks/{task_id}/reopen",
+          "request": {
+            "method": "PATCH",
+            "url": "{{baseUrl}}/v1/worklist/tasks/{{taskId}}/reopen"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Users",
+      "item": [
+        {
+          "name": "POST /v1/users",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/v1/users"
+          }
+        },
+        {
+          "name": "GET /v1/users",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/users"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Audit",
+      "item": [
+        {
+          "name": "GET /v1/audit/events",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/audit/events?resource_type=project&project_id={{projectId}}&limit=50&offset=0",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "audit",
+                "events"
+              ],
+              "query": [
+                {
+                  "key": "resource_type",
+                  "value": "project"
+                },
+                {
+                  "key": "project_id",
+                  "value": "{{projectId}}"
+                },
+                {
+                  "key": "limit",
+                  "value": "50"
+                },
+                {
+                  "key": "offset",
+                  "value": "0"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "GET /v1/audit/events/{project_id}",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/audit/events/{{projectId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Early Access",
+      "item": [
+        {
+          "name": "POST /v1/early-access/request",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"jane.doe@company.com\",\n  \"business_and_regions\": \"Products, North America\",\n  \"markets_and_industry_details\": \"Retail and consumer goods\",\n  \"location\": \"Chicago\"\n}"
+            },
+            "url": "{{baseUrl}}/v1/early-access/request"
+          }
+        },
+        {
+          "name": "GET /v1/early-access/requests",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/early-access/requests"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Compatibility (Hidden Routes)",
+      "item": [
+        {
+          "name": "GET /v1/projects/",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/v1/projects/"
+          }
+        },
+        {
+          "name": "POST /v1/favorites",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"entity_type\": \"project\",\n  \"project_id\": \"{{projectId}}\",\n  \"flag\": true\n}"
+            },
+            "url": "{{baseUrl}}/v1/favorites"
+          }
+        },
+        {
+          "name": "GET /v1/favorites",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/v1/favorites?entity_type=project",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "v1",
+                "favorites"
+              ],
+              "query": [
+                {
+                  "key": "entity_type",
+                  "value": "project"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
