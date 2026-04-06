@@ -145,8 +145,10 @@ class ToolsService:
                         document_urls.append(path)
             if not chat_history:
                 raise ValueError("No chat history found for the given chat ID")
-            
-            tools_response = await self.invoke_tools_mcp(chat_history, document_urls, access_token)
+            if access_token:
+                tools_access_token = await exchange_token_for_access(access_token,audience=settings.tools_audience)
+
+            tools_response = await self.invoke_tools_mcp(chat_history, document_urls, tools_access_token)
             
             # Extract PPT URL from tool response
             ppt_url = None

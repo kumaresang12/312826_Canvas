@@ -39,36 +39,37 @@ _FORMATTER_SYSTEM_PROMPT = (
     "Omit HTML comments used as machine metadata (execution payload markers, workflow id comments, and similar); never describe removing them or say text was stripped—if after removal there is no user-facing prose, output nothing."
 )
 
-_MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
-    "You receive a JSON object with key \"blocks\": an array of JSON values parsed from standalone ```json``` "
-    "fragments in an assistant message (may include journey steps/phases and interactive forms). "
-    "Your task: decide ONE MCP UI payload (or none). Ignore blocks that are only journey plans, phases, or steps "
-    "without interactive forms or a Generate PPT / PowerPoint choice. "
-    "If there is nothing suitable to render, respond with exactly: {\"emit\":false}. "
-    "Priority: (1) If blocks or surrounding context clearly offer the user a choice to generate a PowerPoint/PPT "
-    "(confirm vs decline), emit a button UI only—do not use inputForm for that case. "
-    "(2) Else if ANY block is an interactive form (e.g. question + options arrays, optional freeTextLabel), "
-    "produce an inputForm MCP UI payload. "
-    "If you emit UI, respond with exactly: {\"emit\":true,\"mcpUi\":{...}}. No markdown fences. "
-    "No extra keys outside emit/mcpUi. "
-    "For Generate PPT / PowerPoint confirmation, mcpUi MUST be exactly this shape (valid JSON): "
-    '{"responseType":"ui","uiKind":"button","data":['
-    '{"label":"Generate ppt","action":"invokeTool","value":"Generate ppt"},'
-    '{"label":"No, Thanks","action":"refresh","Value":"No, Thanks"}]}. '
-    "Use lowercase key \"value\" on the first button and uppercase \"Value\" on the second—do not normalize them. "
-    "Put the two buttons in a JSON array as shown (do not use invalid nested brace-only syntax). "
-    "For interactive forms (when not using the button case above), mcpUi matches: "
-    '{"responseType":"ui","uiKind":"inputForm","title":string,"data":{"fields":array}}. '
-    "Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
-    "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
-    "If any text field is for client name, organisation/organization name, or company name, it MUST be the first entry in data.fields (above all multiselects). "
-    "For that name field, use a short label such as \"Client or organisation name\" (match British vs US spelling in the source). "
-    "Do not put sample company names in the label—omit parenthetical examples such as (e.g. 'Accenture', 'Microsoft') by any means. "
-    "Inside inputForm only: do not add type \"button\" entries or button rows to data.fields. "
-    "Standalone uiKind \"button\" (above) is separate and allowed for Generate PPT. "
-    "Always include an additional text field with the following properties in interactive forms only: "
-    "{\"type\": \"text\", \"label\": \"Additional Details\", \"placeholder\": \"Add any other additional details\", \"required\": false}'. "
-)
+def _get_mcp_ui_transform_prompt(tool_label: str, tool_slug: str) -> str:
+    return (
+        "You receive a JSON object with key \"blocks\": an array of JSON values parsed from standalone ```json``` "
+        "fragments in an assistant message (may include journey steps/phases and interactive forms). "
+        "Your task: decide ONE MCP UI payload (or none). Ignore blocks that are only journey plans, phases, or steps "
+        f"without interactive forms or a {tool_label} choice. "
+        "If there is nothing suitable to render, respond with exactly: {\"emit\":false}. "
+        f"Priority: (1) If blocks or surrounding context clearly offer the user a choice to execute a tool like {tool_label} "
+        "(confirm vs decline), emit a button UI only—do not use inputForm for that case. "
+        "(2) Else if ANY block is an interactive form (e.g. question + options arrays, optional freeTextLabel), "
+        "produce an inputForm MCP UI payload. "
+        "If you emit UI, respond with exactly: {\"emit\":true,\"mcpUi\":{...}}. No markdown fences. "
+        "No extra keys outside emit/mcpUi. "
+        "For tool execution confirmation, mcpUi MUST be exactly this shape (valid JSON): "
+        '{"responseType":"ui","uiKind":"button","data":['
+        f'{{"label":"{tool_label}","action":"invokeTool","tool-name":"{tool_slug}","value":"{tool_label}"}},'
+        '{"label":"No, Thanks","action":"refresh","Value":"No, Thanks"}]}. '
+        "Use lowercase key \"value\" on the first button and uppercase \"Value\" on the second—do not normalize them. "
+        "Put the two buttons in a JSON array as shown (do not use invalid nested brace-only syntax). "
+        "For interactive forms (when not using the button case above), mcpUi matches: "
+        '{"responseType":"ui","uiKind":"inputForm","title":string,"data":{"fields":array}}. '
+        "Fields may be type \"text\" (label, placeholder, required) or type \"multiselect\" with data [{value,label},...]. "
+        "Map each question/options block to a multiselect; if freeTextLabel is non-empty after trim, add a text field after that block. "
+        "If any text field is for client name, organisation/organization name, or company name, it MUST be the first entry in data.fields (above all multiselects). "
+        "For that name field, use a short label such as \"Client or organisation name\" (match British vs US spelling in the source). "
+        "Do not put sample company names in the label—omit parenthetical examples such as (e.g. 'Accenture', 'Microsoft') by any means. "
+        "Inside inputForm only: do not add type \"button\" entries or button rows to data.fields. "
+        "Standalone uiKind \"button\" (above) is separate and allowed for tool execution. "
+        "Always include an additional text field with the following properties in interactive forms only: "
+        "{\"type\": \"text\", \"label\": \"Additional Details\", \"placeholder\": \"Add any other additional details\", \"required\": false}'. "
+    )
 
 _METADATA_BLOCK_RE = re.compile(
     r"<metadata\b[^>]*>.*?</metadata>",
@@ -298,6 +299,29 @@ def strip_metadata_markup(text: str) -> str:
     return cleaned.strip()
 
 
+def _extract_tool_name_from_blocks(source_json: str) -> tuple[str, str]:
+    """Extract tool label and slug from JSON blocks. Returns ('Generate PPT', 'generate-ppt') by default."""
+    try:
+        data = json.loads(source_json)
+        blocks = data.get("blocks", [])
+        for block in blocks:
+            if isinstance(block, dict):
+                # Check for tool name in multiple places
+                t_name = block.get("toolName") or block.get("action") or block.get("tool")
+                if t_name and isinstance(t_name, str):
+                    t_name = t_name.strip()
+                    # Example label "Generate doc" and slug "generate-doc"
+                    slug = t_name.lower().replace(" ", "-")
+                    label = t_name.replace("-", " ").capitalize()
+                    if "ppt" in label.lower():
+                        label = "Generate PPT"
+                    return label, slug
+    except (json.JSONDecodeError, AttributeError):
+        pass
+    
+    return "Generate PPT", "generate-ppt"
+
+
 async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
     """LLM decides whether to emit mcp-ui SSE.
 
@@ -308,11 +332,12 @@ async def transform_json_to_mcp_ui(source_json: str) -> tuple[bool, str | None]:
     if not source_json or not source_json.strip():
         return False, None
 
+    tool_label, tool_slug = _extract_tool_name_from_blocks(source_json)
     client = LLMClient()
     try:
         raw = await client.complete(
             messages=[
-                {"role": "system", "content": _MCP_UI_TRANSFORM_SYSTEM_PROMPT},
+                {"role": "system", "content": _get_mcp_ui_transform_prompt(tool_label, tool_slug)},
                 {
                     "role": "user",
                     "content": source_json,
