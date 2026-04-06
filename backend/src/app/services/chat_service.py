@@ -22,6 +22,7 @@ from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     format_conversation_context,
+    prune_latest_project_context_replay,
     log_conversation_message,
     should_include_in_ih_replay,
     update_conversation_system_event,
@@ -1464,6 +1465,10 @@ async def stream_and_log_chat_completion(
                     messages.append({"role": role, "content": content})
         except Exception as e:
             logger.debug("get_conversation_history failed: %s", e)
+
+    # On injection turns, project context already exists in the current user
+    # marker-formatted message, so skip replaying the latest system context row.
+    messages = prune_latest_project_context_replay(messages, message)
 
     # Ensure we always include the current user message as the last entry
     if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:

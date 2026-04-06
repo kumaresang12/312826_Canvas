@@ -194,6 +194,37 @@ def should_include_in_ih_replay(message_record: dict) -> bool:
     return role == "system" and message_record.get("type") == "project_context"
 
 
+def is_project_context_injected_prompt(message: str) -> bool:
+    """Return True when the outbound user message contains context markers.
+
+    Injection turns send the current user message with a PROJECT_CONTEXT block
+    followed by USER_PROMPT markers. This signal is used to avoid replaying the
+    same context again as a separate system message in the same IH payload.
+    """
+    if not isinstance(message, str):
+        return False
+    return "<!-- PROJECT_CONTEXT -->" in message and "<!-- USER_PROMPT_START -->" in message
+
+
+def prune_latest_project_context_replay(messages: list[dict], current_message: str) -> list[dict]:
+    """Remove the latest replayed project_context system message on injection turns.
+
+    This prevents same-turn duplication where project context is present both as:
+    1) a replayed system project_context row, and
+    2) the current marker-formatted user message.
+    """
+    if not is_project_context_injected_prompt(current_message):
+        return messages
+
+    pruned = list(messages)
+    for i in range(len(pruned) - 1, -1, -1):
+        entry = pruned[i]
+        if (entry.get("role") or "").lower() == "system":
+            pruned.pop(i)
+            break
+    return pruned
+
+
 def format_conversation_context(
     message: str,
     chat_id: UUID,
