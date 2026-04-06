@@ -1,16 +1,19 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from "react";
 
-import { API_BASE_URL } from '../../api/session-api';
-import { getAccessToken } from '../../auth/authUtils';
-import { usePostCustomMessage } from '../../contexts/CustomMessageContext';
-import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../../events/chatEvents';
-import { useMcpParser } from '../hooks/useMcpParser';
-
-import { McpForm } from './McpForm';
+import { API_BASE_URL } from "../../api/session-api";
+import { getAccessToken } from "../../auth/authUtils";
+import { usePostCustomMessage } from "../../contexts/CustomMessageContext";
+import {
+  emitAssistantThinkingStart,
+  emitAssistantThinkingStop,
+} from "../../events/chatEvents";
+import { useMcpParser } from "../hooks/useMcpParser";
+import { useMcpValidator } from "../hooks/useMcpValidator";
+import { McpForm } from "./McpForm";
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
 export interface McpRendererProps {
-  response: { type: 'MCP_UI'; content?: string };
+  response: { type: "MCP_UI"; content?: string };
   /** Called when user clicks Continue – serialized form data is sent to stream API (same as metadata submit) */
   onConfirmSubmit?: (responseText: string) => void | Promise<void>;
   /** PPT tool invocation props – mirrors DynamicFormRenderer generate-ppt flow */
@@ -22,17 +25,19 @@ export interface McpRendererProps {
 }
 
 /** Serialize MCP form data to plain text (same style as metadata: "Label: value" per line) for stream API */
-function serializeFormDataToResponse(formData: Record<string, unknown>): string {
+function serializeFormDataToResponse(
+  formData: Record<string, unknown>,
+): string {
   const lines: string[] = [];
   Object.entries(formData).forEach(([label, value]) => {
     if (value === undefined || value === null) return;
     if (Array.isArray(value) && value.length > 0) {
-      lines.push(`${label}: ${(value as string[]).join(', ')}`);
-    } else if (typeof value === 'string' && value.trim()) {
+      lines.push(`${label}: ${(value as string[]).join(", ")}`);
+    } else if (typeof value === "string" && value.trim()) {
       lines.push(`${label}: ${value.trim()}`);
     }
   });
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 /** Check if form has any non-empty values */
@@ -40,7 +45,7 @@ function hasFormValues(formData: Record<string, unknown>): boolean {
   return Object.values(formData).some((value) => {
     if (value === undefined || value === null) return false;
     if (Array.isArray(value)) return value.length > 0;
-    if (typeof value === 'string') return value.trim().length > 0;
+    if (typeof value === "string") return value.trim().length > 0;
     return true;
   });
 }
@@ -55,26 +60,32 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   onAddUserMessageOnly,
 }) => {
   const parsed = useMcpParser(response.content);
+  const { validate, fieldErrors } = useMcpValidator(parsed);
   const formDataRef = useRef<Record<string, unknown>>({});
   const [showContinueButton, setShowContinueButton] = useState(false);
   const postCustomMessage = usePostCustomMessage();
 
-  const handleFormDataChange = useCallback((formData: Record<string, unknown>) => {
-    formDataRef.current = formData;
-    setShowContinueButton(hasFormValues(formData));
-  }, []);
+  const handleFormDataChange = useCallback(
+    (formData: Record<string, unknown>) => {
+      formDataRef.current = formData;
+      setShowContinueButton(hasFormValues(formData));
+    },
+    [],
+  );
 
   const handleConfirmDetails = useCallback(() => {
+    const isValid = validate(formDataRef.current);
+    if (!isValid) return; // block submission – inline errors are now shown
     const responseText = serializeFormDataToResponse(formDataRef.current);
     if (onConfirmSubmit && responseText.trim()) {
       void Promise.resolve(onConfirmSubmit(responseText));
     }
-  }, [onConfirmSubmit]);
+  }, [onConfirmSubmit, validate]);
 
   /** Handles "No, Thanks" (action=refresh): sends to custom message API and displays in chat */
   const handleNoThanks = useCallback(
     (value: string) => {
-      const messageText = value.trim() || 'No, Thanks';
+      const messageText = value.trim() || "No, Thanks";
       // Send to custom API with addToChat: true so the message is displayed in the chat interface
       void postCustomMessage(messageText, { addToChat: true });
     },
@@ -88,7 +99,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
       return;
     }
 
-    onAddUserMessageOnly?.('Yes, Generate PPT');
+    onAddUserMessageOnly?.("Yes, Generate PPT");
 
     const token = getAccessToken();
     if (!token) {
@@ -99,11 +110,11 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     emitAssistantThinkingStart(chatSessionId);
     try {
       const params = new URLSearchParams();
-      params.set('chat_id', chatSessionId);
-      if (projectId) params.set('project_id', projectId);
+      params.set("chat_id", chatSessionId);
+      if (projectId) params.set("project_id", projectId);
       const url = `${API_BASE_URL}/v1/tools/generate-ppt?${params.toString()}`;
       const res = await fetch(url, {
-        method: 'POST',
+        method: "POST",
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!res.ok) {
@@ -128,7 +139,13 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     } finally {
       emitAssistantThinkingStop(chatSessionId);
     }
-  }, [chatSessionId, projectId, onAppendPPTArtifact, onGeneratePPTFailed, onAddUserMessageOnly]);
+  }, [
+    chatSessionId,
+    projectId,
+    onAppendPPTArtifact,
+    onGeneratePPTFailed,
+    onAddUserMessageOnly,
+  ]);
 
   if (parsed == null) {
     return (
@@ -139,8 +156,8 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   }
 
   const uiKind = parsed.uiKind;
-  const isInputForm = uiKind === 'inputForm';
-  const isButtonOnly = uiKind === 'button';
+  const isInputForm = uiKind === "inputForm";
+  const isButtonOnly = uiKind === "button";
 
   if (isInputForm || isButtonOnly) {
     return (
@@ -150,9 +167,14 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           onFormDataChange={handleFormDataChange}
           onButtonInvoke={() => void handleInvokeTool()}
           onButtonRefresh={handleNoThanks}
+          fieldErrors={fieldErrors}
         />
         {isInputForm && showContinueButton && (
-          <button type="button" className="mcp-form__continue-btn" onClick={handleConfirmDetails}>
+          <button
+            type="button"
+            className="mcp-form__continue-btn"
+            onClick={handleConfirmDetails}
+          >
             Continue
           </button>
         )}
@@ -162,7 +184,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
 
   return (
     <div className="mcp-renderer mcp-renderer--fallback">
-      Unsupported MCP UI type: {String(uiKind ?? 'unknown')}.
+      Unsupported MCP UI type: {String(uiKind ?? "unknown")}.
     </div>
   );
 };
