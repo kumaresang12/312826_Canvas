@@ -1,8 +1,13 @@
-import React, { useCallback, useEffect, useRef } from 'react';
-import { createPortal } from 'react-dom';
-import { BsCheck, BsExclamationTriangle, BsInfoCircle, BsX } from 'react-icons/bs';
+import React, { useCallback, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
+import {
+  BsCheck,
+  BsExclamationTriangle,
+  BsInfoCircle,
+  BsX,
+} from "react-icons/bs";
 
-type ToastVariant = 'success' | 'error' | 'warning' | 'info';
+type ToastVariant = "success" | "error" | "warning" | "info";
 
 interface ToastProps {
   title: string;
@@ -13,35 +18,44 @@ interface ToastProps {
 }
 
 /** Layout aligned with shadcn/Radix toast: pill, border, primary-style icon chip, compact title. */
-const variantStyles: Record<ToastVariant, { chip: string; icon: string; shell: string }> = {
+const variantStyles: Record<
+  ToastVariant,
+  { chip: string; icon: string; shell: string }
+> = {
   success: {
-    chip: 'bg-primary',
-    icon: 'text-text-inverse',
-    shell: 'border-border-default bg-bg-white text-text-primary',
+    chip: "bg-primary",
+    icon: "text-text-inverse",
+    shell: "border-border-default bg-bg-white text-text-primary",
   },
   error: {
-    chip: 'bg-danger',
-    icon: 'text-text-inverse',
-    shell: 'border-border-default bg-bg-white text-text-primary',
+    chip: "bg-danger",
+    icon: "text-text-inverse",
+    shell: "border-border-default bg-bg-white text-text-primary",
   },
   warning: {
-    chip: 'bg-warning',
-    icon: 'text-text-inverse',
-    shell: 'border-border-default bg-bg-white text-text-primary',
+    chip: "bg-warning",
+    icon: "text-text-inverse",
+    shell: "border-border-default bg-bg-white text-text-primary",
   },
   info: {
-    chip: 'bg-info',
-    icon: 'text-text-inverse',
-    shell: 'border-border-default bg-bg-white text-text-primary',
+    chip: "bg-info",
+    icon: "text-text-inverse",
+    shell: "border-border-default bg-bg-white text-text-primary",
   },
 };
 
 const variantIcon: Record<ToastVariant, React.ReactNode> = {
   success: (
-    <BsCheck className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]" aria-hidden />
+    <BsCheck
+      className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]"
+      aria-hidden
+    />
   ),
   error: (
-    <BsX className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]" aria-hidden />
+    <BsX
+      className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]"
+      aria-hidden
+    />
   ),
   warning: (
     <BsExclamationTriangle
@@ -50,7 +64,10 @@ const variantIcon: Record<ToastVariant, React.ReactNode> = {
     />
   ),
   info: (
-    <BsInfoCircle className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]" aria-hidden />
+    <BsInfoCircle
+      className="h-[var(--size-toast-icon-inner)] w-[var(--size-toast-icon-inner)]"
+      aria-hidden
+    />
   ),
 };
 
@@ -59,7 +76,7 @@ const Toast: React.FC<ToastProps> = ({
   projectName,
   message,
   onClose,
-  variant = 'success',
+  variant = "success",
 }) => {
   const [visible, setVisible] = React.useState(true);
   const styles = variantStyles[variant];
@@ -109,7 +126,9 @@ const Toast: React.FC<ToastProps> = ({
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-          <p className="text-notification-title font-medium text-text-primary">{title}</p>
+          <p className="text-notification-title font-medium text-text-primary">
+            {title}
+          </p>
           {projectName && (
             <p className="text-notification-body text-text-secondary opacity-90">
               Project name: {projectName}
@@ -128,12 +147,15 @@ const Toast: React.FC<ToastProps> = ({
         className="shrink-0 rounded-full p-1 text-text-primary transition-opacity hover:opacity-70 cursor-pointer"
         aria-label="Close notification"
       >
-        <BsX className="h-[var(--size-toast-close-icon)] w-[var(--size-toast-close-icon)]" aria-hidden />
+        <BsX
+          className="h-[var(--size-toast-close-icon)] w-[var(--size-toast-close-icon)]"
+          aria-hidden
+        />
       </button>
     </div>
   );
 
-  if (typeof document === 'undefined') {
+  if (typeof document === "undefined") {
     return content;
   }
 

@@ -12,6 +12,7 @@ class EarlyPreviewAccessRequest(BaseModel):
     )
     business_and_regions: str
     markets_and_industry_details: str
+    location: str
 
 
 class EarlyAccessResponse(BaseModel):
@@ -19,6 +20,7 @@ class EarlyAccessResponse(BaseModel):
     email: str
     business_and_regions: str
     markets_and_industry_details: str
+    location: str
     created_at: datetime
 
     model_config = {"from_attributes": True}

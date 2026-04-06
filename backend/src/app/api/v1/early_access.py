@@ -14,10 +14,17 @@ router = APIRouter()
 def request_early_preview_access(request: EarlyPreviewAccessRequest):
     '''Endpoint for users to request early access.'''
     try:
+        # Before processing, add strip and lower the email to ensure consistency
+        request.email = request.email.strip().lower()
+        request.business_and_regions = request.business_and_regions.strip()
+        request.markets_and_industry_details = request.markets_and_industry_details.strip()
+        request.location = request.location.strip()
+
         process_early_access_request(
             email=request.email,
             business_and_regions=request.business_and_regions,
-            markets_and_industry_details=request.markets_and_industry_details
+            markets_and_industry_details=request.markets_and_industry_details,
+            location=request.location
         )
         
         return {"message": "Request added successfully."}

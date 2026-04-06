@@ -2382,44 +2382,60 @@ function applyDefaultStepStatusesForDraft(
  * Fetch journey draft (flow_json) from GET /v1/journeys/{journey_id}/draft.
  * Use when loading the canvas from the backend draft.
  */
+const journeyDraftRequestInFlight = new Map<string, Promise<StrategyFlowDocument>>();
+
 export function useGetJourneyDraft() {
   const { user } = useAuth();
 
   return async (journeyId: string): Promise<StrategyFlowDocument> => {
+    const existingRequest = journeyDraftRequestInFlight.get(journeyId);
+    if (existingRequest) {
+      return existingRequest;
+    }
+
     const token = getAccessToken();
     if (!token || !user) {
       throw new Error("User not authenticated");
     }
 
-    const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
+    const request = (async () => {
+      const endpoint = `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/draft`;
 
-    const response = await fetch(endpoint, {
-      method: "GET",
-      headers: {
-        Accept: "application/json",
-        Authorization: `Bearer ${token}`,
-      },
-    });
+      const response = await fetch(endpoint, {
+        method: "GET",
+        headers: {
+          Accept: "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
-    if (!response.ok) {
-      let errorMessage = `HTTP error ${response.status}`;
-      try {
-        const errorData = await response.json();
-        errorMessage = errorData.detail || errorData.message || errorMessage;
-      } catch {
-        errorMessage = response.statusText || errorMessage;
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
-      throw new Error(errorMessage);
-    }
 
-    const data = (await response.json()) as JourneyDraftApiResponse;
-    const raw = data?.flow_json ?? data;
-    const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
-      ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
-      : (raw as unknown as StrategyFlowDocument);
-    const normalized = normalizeStrategyFlowDocument(doc);
-    const withDefaultStatuses = applyDefaultStepStatusesForDraft(normalized);
-    return withDefaultStatuses;
+      const data = (await response.json()) as JourneyDraftApiResponse;
+      const raw = data?.flow_json ?? data;
+      const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
+        ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
+        : (raw as unknown as StrategyFlowDocument);
+      const normalized = normalizeStrategyFlowDocument(doc);
+      const withDefaultStatuses = applyDefaultStepStatusesForDraft(normalized);
+      return withDefaultStatuses;
+    })();
+
+    journeyDraftRequestInFlight.set(journeyId, request);
+    try {
+      return await request;
+    } finally {
+      journeyDraftRequestInFlight.delete(journeyId);
+    }
   };
 }
 
@@ -2601,12 +2617,13 @@ export function useUpdateJourneyDraft() {
 
 /** Single version entry returned by GET /v1/journeys/{journeyId}/versions */
 export interface JourneyVersionItem {
-  version: number;
+  journey_version_id: string;
   journey_id: string;
-  draft_id?: string | null;
-  status?: string | null;
+  version_number: number;
+  snapshot_json?: Record<string, unknown> | null;
+  parent_version_id?: string | null;
+  created_by?: string | null;
   created_at: string;
-  updated_at?: string | null;
   [key: string]: unknown;
 }
 
@@ -2650,7 +2667,11 @@ export function useGetJourneyVersions() {
         throw new Error(errorMessage);
       }
 
-      const data: JourneyVersionsResponse = await response.json();
+      const raw: unknown = await response.json();
+      // API may return an array directly or wrapped in { versions: [...] }
+      const data: JourneyVersionsResponse = Array.isArray(raw)
+        ? { versions: raw as JourneyVersionItem[] }
+        : (raw as JourneyVersionsResponse);
       return data;
     },
     [user],
@@ -2691,6 +2712,52 @@ export function useCreateJourneyVersion() {
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(body ?? {}),
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: JourneyVersionItem = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Fetch a single journey version by version ID.
+ * GET /v1/journeys/{journeyId}/versions/{versionId}
+ */
+export function useGetJourneyVersion() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (
+      journeyId: string,
+      versionId: string,
+    ): Promise<JourneyVersionItem> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/journeys/${encodeURIComponent(journeyId)}/versions/${encodeURIComponent(versionId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
         },
       );
 

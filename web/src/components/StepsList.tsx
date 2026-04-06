@@ -311,6 +311,15 @@ const StepsList: FC<StepsListProps> = ({
     const resolvedMapStepId = isManuallyAddedStep
       ? null
       : (overviewFormData.mappedStepId ?? step.mapStepId ?? null);
+    const hasDescription = overviewFormData.description.trim().length > 0;
+    const hasMappedStep = resolvedMapStepId != null && String(resolvedMapStepId).trim().length > 0;
+    const hasDefinitionDetails = hasDescription && (isManuallyAddedStep || hasMappedStep);
+    const nextDefinitionStatus =
+      typeof step.definitionStatus === 'string' || isManuallyAddedStep
+        ? hasDefinitionDetails
+          ? 'defined'
+          : 'draft'
+        : undefined;
 
     const nextDoc = storeDocument
       ? {
@@ -326,6 +335,7 @@ const StepsList: FC<StepsListProps> = ({
                   users: stepUsers ?? [],
                   agent: resolvedAgent,
                   status: nextStatus,
+                  ...(nextDefinitionStatus !== undefined ? { definitionStatus: nextDefinitionStatus } : {}),
                 }
               : s,
           ),
