@@ -275,8 +275,6 @@ def _index_team_members(members: object) -> dict[str, dict]:
 
 
 def _project_event_type_for_field(field_name: str) -> str:
-    if field_name in {"client", "industry", "project_description", "description"}:
-        return "project.context.updated"
     if field_name in {"models", "agent_selection_policy"}:
         return "project.policy.updated"
     return "project.updated"
