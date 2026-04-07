@@ -19,7 +19,6 @@ export const APP_UI_SCHEMA = {
   anyOf: [
     { required: ["uiKind"] },
     { required: ["responseType"] },
-    { required: ["data"] },
     { required: ["fields"] },
   ],
 
@@ -56,6 +55,27 @@ export const APP_UI_SCHEMA = {
                 label: { type: "string" },
                 name: { type: "string" },
               },
+              if: {
+                properties: { type: { const: "button" } },
+                required: ["type"],
+              },
+              then: {},
+              else: {
+                anyOf: [
+                  {
+                    required: ["label"],
+                    properties: {
+                      label: { type: "string", minLength: 1, pattern: "\\S" },
+                    },
+                  },
+                  {
+                    required: ["name"],
+                    properties: {
+                      name: { type: "string", minLength: 1, pattern: "\\S" },
+                    },
+                  },
+                ],
+              },
             },
           },
         },
@@ -77,9 +97,149 @@ export const APP_UI_SCHEMA = {
           label: { type: "string" },
           name: { type: "string" },
         },
+        if: {
+          properties: { type: { const: "button" } },
+          required: ["type"],
+        },
+        then: {},
+        else: {
+          anyOf: [
+            {
+              required: ["label"],
+              properties: {
+                label: { type: "string", minLength: 1, pattern: "\\S" },
+              },
+            },
+            {
+              required: ["name"],
+              properties: {
+                name: { type: "string", minLength: 1, pattern: "\\S" },
+              },
+            },
+          ],
+        },
       },
     },
   },
+  /**
+   * Link `uiKind` / `responseType` to the expected `data` shape.
+   * - `inputForm` (or `responseType: "ui"`) -> `data` must be an object with `fields` array
+   * - `button` -> `data` must be object or array (button configs)
+   */
+  allOf: [
+    {
+      if: {
+        properties: { uiKind: { const: "inputForm" } },
+        required: ["uiKind"],
+      },
+      then: {
+        properties: {
+          data: {
+            type: "object",
+            required: ["fields"],
+            properties: {
+              fields: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["type"],
+                  properties: {
+                    type: {
+                      type: "string",
+                      enum: ["text", "multiselect", "button"],
+                    },
+                    label: { type: "string" },
+                    name: { type: "string" },
+                  },
+                  if: {
+                    properties: { type: { const: "button" } },
+                    required: ["type"],
+                  },
+                  then: {},
+                  else: {
+                    anyOf: [
+                      {
+                        required: ["label"],
+                        properties: {
+                          label: {
+                            type: "string",
+                            minLength: 1,
+                            pattern: "\\S",
+                          },
+                        },
+                      },
+                      {
+                        required: ["name"],
+                        properties: {
+                          name: {
+                            type: "string",
+                            minLength: 1,
+                            pattern: "\\S",
+                          },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            },
+          },
+        },
+        required: ["data"],
+      },
+    },
+    {
+      if: { properties: { uiKind: { const: "button" } }, required: ["uiKind"] },
+      then: {
+        properties: {
+          data: { anyOf: [{ type: "array" }, { type: "object" }] },
+        },
+        required: ["data"],
+      },
+    },
+    {
+      if: {
+        properties: { responseType: { const: "ui" } },
+        required: ["responseType"],
+      },
+      then: {
+        properties: {
+          data: {
+            type: "object",
+            required: ["fields"],
+            properties: {
+              fields: {
+                type: "array",
+                items: {
+                  type: "object",
+                  required: ["type"],
+                  anyOf: [
+                    {
+                      required: ["label"],
+                      properties: { label: { type: "string", pattern: "\\S" } },
+                    },
+                    {
+                      required: ["name"],
+                      properties: { name: { type: "string", pattern: "\\S" } },
+                    },
+                  ],
+                  properties: {
+                    type: {
+                      type: "string",
+                      enum: ["text", "multiselect", "button"],
+                    },
+                    label: { type: "string" },
+                    name: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+        },
+        required: ["data"],
+      },
+    },
+  ],
 
   additionalProperties: true,
 } as const;

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 
 import type { McpFieldConfig } from "../hooks/useMcpParser";
+import { getMcpFieldKey } from "../utils/fieldKey";
 
 import { McpButton } from "./McpButton";
 import { McpFieldFallback } from "./McpFieldFallback";
@@ -113,14 +114,14 @@ export const McpForm: React.FC<McpFormProps> = ({
   }, [formData, onFormDataChange]);
 
   const handleChange = useCallback(
-    (label: string, value: string | string[]) => {
-      setFormData((prev) => ({ ...prev, [label]: value }));
+    (fieldKey: string, value: string | string[]) => {
+      setFormData((prev) => ({ ...prev, [fieldKey]: value }));
     },
     [],
   );
 
   const getFieldKey = useCallback((field: McpFieldConfig) => {
-    return field.label ?? field.name ?? "";
+    return getMcpFieldKey(field);
   }, []);
 
   const context: FieldRenderContext = {
@@ -135,7 +136,8 @@ export const McpForm: React.FC<McpFormProps> = ({
   return (
     <>
       {fields.map((field, index) => {
-        const key = field.name ?? field.label ?? `field-${index}`;
+        const fieldKey = getFieldKey(field);
+        const key = fieldKey || `field-${index}`;
         const renderer = field.type ? FIELD_RENDERERS[field.type] : undefined;
         if (renderer) {
           return renderer(field, context, key);

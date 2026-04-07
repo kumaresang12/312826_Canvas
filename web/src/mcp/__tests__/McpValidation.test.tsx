@@ -59,6 +59,47 @@ describe("MCP validation and rendering", () => {
     expect(parsed!.fields![1].type).toBe("text");
   });
 
+  it("falls back to non-empty name when label is blank", async () => {
+    const [{ parseMcpMessageContent }, { getMcpFieldKey }] = await Promise.all([
+      import("../hooks/useMcpParser"),
+      import("../utils/fieldKey"),
+    ]);
+
+    expect(getMcpFieldKey({ label: "   ", name: "Version" })).toBe("Version");
+
+    const parsed = parseMcpMessageContent(
+      JSON.stringify({
+        responseType: "ui",
+        uiKind: "inputForm",
+        data: {
+          fields: [
+            { type: "text", label: "   ", name: "Version", required: true },
+          ],
+        },
+      }),
+    );
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.fields).toHaveLength(1);
+    expect(getMcpFieldKey(parsed!.fields![0])).toBe("Version");
+  });
+
+  it("rejects fields when both label and name are blank", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+
+    const parsed = parseMcpMessageContent(
+      JSON.stringify({
+        responseType: "ui",
+        uiKind: "inputForm",
+        data: {
+          fields: [{ type: "text", label: "   ", name: "   " }],
+        },
+      }),
+    );
+
+    expect(parsed).toBeNull();
+  });
+
   it("useMcpValidator validates form data and reports field-level errors", async () => {
     const { useMcpValidator } = await import("../hooks/useMcpValidator");
 

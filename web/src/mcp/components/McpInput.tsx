@@ -1,5 +1,7 @@
 import React from "react";
 
+import { getMcpFieldKey } from "../utils/fieldKey";
+
 export interface McpInputProps {
   label?: string;
   name?: string;
@@ -17,8 +19,11 @@ export const McpInput: React.FC<McpInputProps> = ({
   error,
   onChange,
 }) => {
-  const fieldLabel = label || name || "";
-  const inputId = name ?? `mcp-input-${fieldLabel.replace(/\s/g, "-")}`;
+  const fieldKey = getMcpFieldKey({ label, name });
+  const fieldLabel = fieldKey;
+  const inputId = fieldKey
+    ? `mcp-input-${fieldKey.replace(/\s/g, "-")}`
+    : "mcp-input";
   const errorId = error ? `${inputId}-error` : undefined;
   return (
     <div className="mcp-field">
@@ -35,7 +40,7 @@ export const McpInput: React.FC<McpInputProps> = ({
         placeholder={placeholder}
         aria-invalid={error ? true : undefined}
         aria-describedby={errorId}
-        onChange={(e) => onChange(fieldLabel, e.target.value)}
+        onChange={(e) => onChange(fieldKey, e.target.value)}
       />
       {error && (
         <span id={errorId} className="mcp-field__error" role="alert">

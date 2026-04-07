@@ -4,6 +4,7 @@ import Ajv from "ajv";
 import type { ErrorObject } from "ajv";
 
 import type { McpFieldConfig, McpParsedContent } from "./useMcpParser";
+import { getMcpFieldKey } from "../utils/fieldKey";
 
 /** Derive a JSON Schema object from MCP field configs. */
 function deriveSchema(fields: McpFieldConfig[]): object {
@@ -12,7 +13,7 @@ function deriveSchema(fields: McpFieldConfig[]): object {
 
   for (const field of fields) {
     if (field.type === "button") continue;
-    const key = field.label ?? field.name ?? "";
+    const key = getMcpFieldKey(field);
     if (!key) continue;
 
     if (field.type === "text") {
@@ -72,8 +73,9 @@ export function useMcpValidator(parsed: McpParsedContent | null): {
 } {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const validator = useMemo(() => {
-    if (!parsed) return null;
+  const { validator, compileError } = useMemo(() => {
+    if (!parsed)
+      return { validator: null as any, compileError: null as Error | null };
     const schema =
       (parsed.schema as object | undefined) ??
       (parsed.jsonSchema as object | undefined) ??
@@ -81,20 +83,45 @@ export function useMcpValidator(parsed: McpParsedContent | null): {
     try {
       // Fresh Ajv instance per schema compile — prevents cache accumulation
       // on the shared instance across component mounts.
-      return new Ajv({ allErrors: true }).compile(schema);
-    } catch {
-      return null;
+      return {
+        validator: new Ajv({ allErrors: true }).compile(schema),
+        compileError: null,
+      };
+    } catch (err) {
+      // Log compile errors so contract issues are visible in telemetry/console.
+      // We intentionally fail-closed in `validate()` when a compile error exists.
+      // Include some context to help diagnose which schema failed to compile.
+      try {
+        // eslint-disable-next-line no-console
+        console.error("[MCP] schema compile error:", err, {
+          schemaPreview: parsed.schema ?? parsed.jsonSchema,
+        });
+      } catch {}
+      return {
+        validator: null as any,
+        compileError: err instanceof Error ? err : new Error(String(err)),
+      };
     }
   }, [parsed]);
 
   const validate = useCallback(
     (data: Record<string, unknown>): boolean => {
-      if (!validator) return true; // no schema → allow submission
+      // If schema failed to compile, fail closed and surface a generic form-level error.
+      if (!validator) {
+        if (compileError) {
+          setFieldErrors({
+            _form: "Form schema invalid: compiled schema failed (see console).",
+          });
+          return false;
+        }
+        // no schema provided/derived → allow submission (existing behavior)
+        return true;
+      }
       const isValid = validator(data) as boolean;
       setFieldErrors(mapErrors(validator.errors));
       return isValid;
     },
-    [validator],
+    [validator, compileError],
   );
 
   const clearErrors = useCallback(() => setFieldErrors({}), []);
