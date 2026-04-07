@@ -633,15 +633,17 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                 conn.close()
 
 
-def list_archived_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
+def list_archived_projects_for_tenant(
+    tenant_id: str,
+    project_id: UUID | None = None,
+) -> list[ProjectResponse]:
     """Return archived (soft-deleted) projects for a tenant with related chat sessions."""
     results: list[ProjectResponse] = []
     conn = None
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
-            cur.execute(
-                f"""
+            query = f"""
                 SELECT
                     p.project_id::text AS project_id,
                     p.tenant_id,
@@ -673,11 +675,20 @@ def list_archived_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
                     ORDER BY jcs.created_at DESC
                     LIMIT 1
                 ) ljcs ON TRUE
-                WHERE p.tenant_id = %s
-                  AND p.deleted_at IS NOT NULL
-                ORDER BY p.deleted_at DESC, p.created_at DESC
-                """,
-                (tenant_id, tenant_id),
+                                WHERE p.tenant_id = %s
+                                    AND (p.deleted_at IS NOT NULL OR COALESCE(p.is_deleted, FALSE) = TRUE)
+            """
+
+            params: list[object] = [tenant_id, tenant_id]
+            if project_id is not None:
+                                query += " AND p.project_id::text = %s"
+                                params.append(str(project_id))
+
+            query += " ORDER BY p.deleted_at DESC, p.created_at DESC"
+
+            cur.execute(
+                query,
+                tuple(params),
             )
             rows = cur.fetchall()
 
