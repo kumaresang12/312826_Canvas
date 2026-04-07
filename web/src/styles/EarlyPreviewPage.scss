@@ -247,6 +247,23 @@
     font-size: 14px !important;
     font-weight: 600 !important;
   }
+
+  /* Ensure the popup/search panel matches the combobox visual when open */
+  &, /* each listbox */
+  & input,
+  & [role='textbox'],
+  & [role='searchbox'] {
+    --tw-ring-offset-shadow: 0 0 #0000;
+    --tw-ring-shadow: 0 0 #0000;
+    background: var(--color-white) !important;
+    color: var(--early-preview-text-color) !important;
+  }
+
+  &:not([hidden]) {
+    border: 1px solid var(--early-preview-input-border-color) !important;
+    border-radius: var(--early-preview-input-radius) !important;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-border-focus) 6%, transparent) !important;
+  }
 }
 
 .early-preview-page__dropdown {
@@ -273,11 +290,34 @@
     font-size: var(--font-size-caption-sm) !important;
     line-height: 1 !important;
     box-sizing: border-box !important;
+    background: var(--color-white) !important;
+    outline: none !important;
+    --tw-ring-offset-shadow: 0 0 #0000;
+    --tw-ring-shadow: 0 0 #0000;
+    box-shadow: 0 1px 1px rgba(15, 23, 42, 0.02) !important;
+  }
+
+  [role='combobox']:focus,
+  [role='combobox']:focus-visible,
+  [role='combobox'][aria-expanded='true'] {
+    border-color: var(--color-border-focus) !important;
+    background: var(--color-white) !important;
+    outline: none !important;
+    --tw-ring-offset-shadow: 0 0 #0000;
+    --tw-ring-shadow: 0 0 #0000;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-border-focus) 10%, transparent) !important;
   }
 
   [role='combobox'] svg {
     width: 14px;
     height: 14px;
+  }
+
+  /* Searchable variant: inner text input should be transparent (bg comes from combobox wrapper) */
+  [role='combobox'] input {
+    background: transparent !important;
+    box-shadow: none !important;
+    outline: none !important;
   }
 }
 
@@ -352,7 +392,7 @@
   font-family: var(--font-family-primary);
   font-size: var(--font-size-caption-sm);
   line-height: 1;
-  font-weight: var(--font-weight-document-title-first);
+  font-weight: var(--font-weight-phase-title);
   color: var(--early-preview-text-color);
   outline: none;
   box-shadow: 0 1px 1px rgba(15, 23, 42, 0.02);
