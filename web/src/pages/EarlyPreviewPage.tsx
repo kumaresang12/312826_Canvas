@@ -156,6 +156,7 @@ const EarlyPreviewPage: React.FC = () => {
                         onChange={(value) => updateDropdownField('businessAndRegions')(value)}
                         placeholder="Business Unit"
                         expandAllByDefault
+                        dropdownDirection="below"
                       />
                       <Dropdown
                         id="early-preview-industry"
