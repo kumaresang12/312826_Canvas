@@ -18,8 +18,10 @@ import { useNavigate } from 'react-router-dom';
 import {
   useGetWorklistFilters,
   useListWorklistTasks,
+  useUpdateWorklistTaskStatus,
   type WorklistTaskItem,
 } from '../api/session-api';
+import noActivityLogIcon from '../icons/No_activity_log.svg';
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 
@@ -36,6 +38,7 @@ const sortFieldToApiField: Record<SortField, string> = {
 type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
+  task_id: string;
   id: string;
   projectTitle: string;
   stepTask: string;
@@ -66,6 +69,7 @@ const normalizeStatus = (status: string): TaskStatus => {
 };
 
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
+  task_id: task.task_id,
   id: task.chat_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
@@ -128,7 +132,8 @@ export default function WorklistView() {
   // Map of project_name → project_id built from loaded tasks
   const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
-
+  const lastActivityRef = useRef<number>(Date.now());
+  
   // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
   useEffect(() => {
     if (debounceTimerRef.current) {
@@ -165,6 +170,22 @@ export default function WorklistView() {
     };
   }, [getWorklistFilters]);
 
+useEffect(() => {
+    lastActivityRef.current = Date.now();
+  }, [debouncedQuery, selectedClients, selectedProjects, selectedTasks, currentPage, resultsPerPage, appliedFilters.project_ids, appliedFilters.task_types, sortField, sortDirection]);
+
+  // Auto-refresh if idle for 60s
+  useEffect(() => {
+    const id = setInterval(() => {
+      const now = Date.now();
+      if (now - lastActivityRef.current >= 60000) {
+        setRetryCount((c) => c + 1);
+      }
+    }, 60000);
+
+    return () => clearInterval(id);
+  }, []);
+
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== 'renamed') return;
     const { projectId, project_name, previous_project_name } = lastProjectUpdate;
@@ -183,24 +204,32 @@ export default function WorklistView() {
     }
   }, [lastProjectUpdate]);
 
-  const toggleRowStatus = (id: string, projectTitle: string) => {
-    setStatusById((prev) => {
-      const currentStatus = prev[id] ?? 'Mark as Completed';
-      const nextStatus = currentStatus === 'Mark as Completed' ? 'Completed' : 'Mark as Completed';
+  const updateWorklistTaskStatus = useUpdateWorklistTaskStatus();
 
-      setToastMessage({
-        title:
-          nextStatus === 'Completed'
-            ? `${projectTitle} marked as completed`
-            : `${projectTitle} marked as pending`,
-        visible: true,
-      });
+  const toggleRowStatus = async (taskId: string, projectTitle: string = "") => {
+    const currentStatus = statusById[taskId] ?? 'Mark as Completed';
 
-      return {
-        ...prev,
-        [id]: nextStatus,
-      };
-    });
+    // When marking as completed, call API and only update state on success
+    if (currentStatus === 'Mark as Completed') {
+      try {
+        const resp = await updateWorklistTaskStatus(taskId, 'completed');
+        if (resp && String(resp.status).toLowerCase() === 'completed') {
+          setStatusById((prev) => ({ ...prev, [taskId]: 'Completed' }));
+          setToastMessage({ title: `${projectTitle} marked as completed`, visible: true });
+        } else {
+          // API did not return completed — show response and don't change local status
+          setToastMessage({ title: `Task status: ${resp?.status ?? 'unknown'}`, visible: true });
+        }
+      } catch (err) {
+        console.error('Failed to update task status:', err);
+        setToastMessage({ title: 'Unable to update worklist task. Please try again', visible: true });
+      }
+      return;
+    }
+
+    // If currently Completed, toggle back locally to 'Mark as Completed'
+    setStatusById((prev) => ({ ...prev, [taskId]: 'Mark as Completed' }));
+    setToastMessage({ title: `${projectTitle} marked as pending`, visible: true });
   };
 
   const toggleTaskFilter = (value: TaskType) => {
@@ -265,8 +294,9 @@ export default function WorklistView() {
         setItems(mappedItems);
         setApiTotal(response.total);
         setApiOffset(response.offset);
-        setStatusById(Object.fromEntries(mappedItems.map((item) => [item.id, item.status])));
+        setStatusById(Object.fromEntries(mappedItems.map((item) => [item.task_id, item.status])));
         // Build / merge project name → id map from returned tasks
+        lastActivityRef.current = Date.now();
         setProjectNameToId((prev) => {
           const next = { ...prev };
           response.tasks.forEach((t) => {
@@ -397,7 +427,7 @@ export default function WorklistView() {
       document.removeEventListener('touchstart', handleClickOutside);
     };
   }, [isFilterOpen]);
-
+const noTask = false
   return (
     <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
       <div className="flex w-full min-w-0 flex-col gap-4">
@@ -408,6 +438,22 @@ export default function WorklistView() {
           </p>
         </header>
 
+        {!isLoading && noTask ? (
+          <div className="flex grow items-center justify-center py-40">
+            <div className="text-center">
+              <img
+                src={noActivityLogIcon}
+                alt="No tasks"
+                width={80}
+                height={80}
+                className="mb-6 mx-auto"
+              />
+              <h2 className="text-[20px] font-semibold text-text-primary">No tasks assigned yet!</h2>
+              <p className="mt-2 text-sm text-text-secondary">You don&apos;t have any task assigned right now.</p>
+            </div>
+          </div>
+        ) : (
+          <>
         <div ref={filterAreaRef} className="relative flex flex-wrap items-center gap-3">
           <label className="relative min-w-[280px] flex-1">
             <LuSearch
@@ -763,22 +809,13 @@ export default function WorklistView() {
               <div className="flex flex-col items-center justify-center py-20 text-center">
                 {debouncedQuery.length > 0 || searchQuery.trim().length > 0 ? (
                   <>
-                    <svg
-                      width="44"
-                      height="44"
-                      viewBox="0 0 44 44"
-                      fill="none"
-                      className="mb-4 text-text-secondary"
-                    >
-                      <path
-                        d="M15.5 4h13l9.5 9.5v13L28.5 40h-13L6 26.5v-13L15.5 4Z"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinejoin="round"
-                      />
-                      <line x1="22" y1="15" x2="22" y2="25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                      <circle cx="22" cy="30" r="1.25" fill="currentColor" />
-                    </svg>
+                   <img
+                            src={noActivityLogIcon}
+                            alt="No tasks"
+                            width={80}
+                            height={80}
+                            className="mb-6 mx-auto"
+                          />
                     <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
                     <p className="mt-1 text-sm text-text-secondary">
                       We couldn&apos;t find any results for &apos;{debouncedQuery || searchQuery.trim()}&apos;
@@ -811,7 +848,7 @@ export default function WorklistView() {
                     >
                       {/** Status can be updated per row when user clicks Mark as Completed */}
                       {(() => {
-                        const effectiveStatus = statusById[item.id] ?? item.status;
+                        const effectiveStatus = statusById[item.task_id] ?? item.status;
 
                         return (
                           <>
@@ -836,7 +873,7 @@ export default function WorklistView() {
                               {effectiveStatus === 'Mark as Completed' ? (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle)}
                                   className={markAsCompletedButtonClassName}
                                 >
                                   Mark as Completed
@@ -844,7 +881,7 @@ export default function WorklistView() {
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle)}
                                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition hover:opacity-85 ${statusClassName[effectiveStatus]}`}
                                 >
                                   {effectiveStatus}
@@ -892,8 +929,8 @@ export default function WorklistView() {
                 )}
               </tbody>
             </table>
-            )}
-          </div>
+             )}
+            </div>
           </div>
         </div>
 
@@ -958,7 +995,8 @@ export default function WorklistView() {
             </button>
           </div>
         </div>
-
+      </>
+      )}
         <footer className="pt-6 text-right text-body-md text-text-secondary">
           <p>© 2026 Accenture. All rights reserved.</p>
         </footer>
