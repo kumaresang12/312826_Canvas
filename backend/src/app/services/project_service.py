@@ -5,12 +5,12 @@ import logging
 from uuid import UUID, uuid4
 
 from psycopg.rows import dict_row
-from sqlalchemy import delete
+from sqlalchemy import delete, update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
-from app.db.models import ChatSession, Favorite, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
+from app.db.models import ChatSession, ConversationHistory, Favorite, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
 from app.db.postgres import get_connection
 from app.db.engine import engine
 from app.models.project import ProjectChatSessionInfo, ProjectResponse, ProjectTeamMember
@@ -622,6 +622,99 @@ def list_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
             "Error listing projects for tenant %s: %s", tenant_id, e, exc_info=True
         )
         raise DatabaseError(message="Failed to list projects", details=str(e)) from e
+
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def list_archived_projects_for_tenant(tenant_id: str) -> list[ProjectResponse]:
+    """Return archived (soft-deleted) projects for a tenant with related chat sessions."""
+    results: list[ProjectResponse] = []
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(
+                f"""
+                SELECT
+                    p.project_id::text AS project_id,
+                    p.tenant_id,
+                    chat_sessions_lateral.chat_sessions AS chat_sessions,
+                    ljcs.journey_id::text AS journey_id,
+                    p.title AS project_name,
+                    p.client,
+                    p.industry,
+                    p.context,
+                    {TEAM_MEMBERS_JSON_SQL} AS team_members,
+                    p.models,
+                    p.agent_selection_policy AS agent_selection_policy,
+                    p.description,
+                    p.attachments,
+                    p.project_start_date,
+                    p.project_end_date,
+                    p.status,
+                    p.project_type,
+                    p.current_version,
+                    p.created_at,
+                    p.updated_at,
+                    p.deleted_at
+                FROM project p
+                {CHAT_SESSIONS_LATERAL_SQL}
+                LEFT JOIN LATERAL (
+                    SELECT jcs.journey_id
+                    FROM journey_chat_session jcs
+                    WHERE jcs.chat_id = (chat_sessions_lateral.chat_sessions->0->>'chat_id')::uuid
+                    ORDER BY jcs.created_at DESC
+                    LIMIT 1
+                ) ljcs ON TRUE
+                WHERE p.tenant_id = %s
+                  AND p.deleted_at IS NOT NULL
+                ORDER BY p.deleted_at DESC, p.created_at DESC
+                """,
+                (tenant_id, tenant_id),
+            )
+            rows = cur.fetchall()
+
+        contexts_by_project = _fetch_all_project_contexts(conn, rows)
+
+        for row in rows:
+            project = ProjectResponse(
+                project_id=row["project_id"],
+                tenant_id=row["tenant_id"],
+                chat_sessions=_parse_chat_sessions(row.get("chat_sessions")),
+                journey_id=row["journey_id"],
+                project_name=row["project_name"],
+                client=row["client"],
+                industry=row["industry"],
+                team_members=_normalize_team_members_for_response(row["team_members"]),
+                models=row["models"],
+                agent_selection_policy=row["agent_selection_policy"],
+                description=row["description"],
+                attachments=row["attachments"] or [],
+                context=contexts_by_project.get(row["project_id"], []),
+                project_start_date=row["project_start_date"],
+                project_end_date=row["project_end_date"],
+                status=row["status"],
+                project_type=row["project_type"],
+                current_version=row["current_version"],
+                created_at=row["created_at"],
+                updated_at=row["updated_at"],
+                deleted_at=row["deleted_at"],
+            )
+            results.append(project)
+
+        return results
+
+    except Exception as e:
+        logger.error(
+            "Error listing archived projects for tenant %s: %s",
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(message="Failed to list archived projects", details=str(e)) from e
 
     finally:
         if conn is not None:
@@ -1379,6 +1472,29 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
             )
 
             now = datetime.now(timezone.utc)
+
+            # Soft-delete messages for all sessions linked to this project.
+            session.exec(
+                update(ConversationHistory)
+                .where(
+                    ConversationHistory.tenant_id == tenant_id,
+                    ConversationHistory.chat_id.in_(chat_session_ids_subquery),
+                    ConversationHistory.is_deleted == False,  # noqa: E712
+                )
+                .values(is_deleted=True, deleted_at=now)
+            )
+
+            # Soft-delete all sessions linked to this project.
+            session.exec(
+                update(ChatSession)
+                .where(
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.project_id == project_id,
+                    ChatSession.is_deleted == False,  # noqa: E712
+                )
+                .values(is_deleted=True, deleted_at=now)
+            )
+
             project.is_deleted = True
             project.deleted_at = now
             project.updated_at = now
@@ -1398,5 +1514,80 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
         )
         raise DatabaseError(
             message="Failed to delete project",
+            details=str(e),
+        ) from e
+
+
+def restore_project(project_id: UUID, tenant_id: str) -> None:
+    """Restore a soft-deleted project and its related chat sessions/messages.
+
+    This sets `is_deleted = False` and `deleted_at = NULL` on the project,
+    all `chat_session` rows for that project, and all `conversation_history`
+    rows linked to those chat sessions. Changes are committed in a single
+    transaction.
+    """
+    try:
+        with Session(engine) as session:
+            statement = select(Project).where(
+                Project.project_id == project_id,
+                Project.tenant_id == tenant_id,
+                Project.deleted_at != None,
+            )
+            project = session.exec(statement).first()
+
+            if not project:
+                raise NotFoundError(
+                    message=f"Project with id {project_id} not found or not archived",
+                    resource="project",
+                )
+
+            # Subquery for chat ids linked to this project
+            chat_session_ids_subquery = select(ChatSession.chat_id).where(
+                ChatSession.tenant_id == tenant_id,
+                ChatSession.project_id == project_id,
+            )
+
+            # Restore messages for all sessions linked to this project.
+            session.exec(
+                update(ConversationHistory)
+                .where(
+                    ConversationHistory.tenant_id == tenant_id,
+                    ConversationHistory.chat_id.in_(chat_session_ids_subquery),
+                    ConversationHistory.is_deleted == True,  # noqa: E712
+                )
+                .values(is_deleted=False, deleted_at=None)
+            )
+
+            # Restore chat sessions linked to this project.
+            session.exec(
+                update(ChatSession)
+                .where(
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.project_id == project_id,
+                    ChatSession.is_deleted == True,  # noqa: E712
+                )
+                .values(is_deleted=False, deleted_at=None)
+            )
+
+            # Restore the project tombstone
+            project.is_deleted = False
+            project.deleted_at = None
+            project.updated_at = datetime.now(timezone.utc)
+
+            session.add(project)
+            session.commit()
+
+    except NotFoundError:
+        raise
+    except Exception as e:
+        logger.error(
+            "Error restoring project %s for tenant %s: %s",
+            project_id,
+            tenant_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to restore project",
             details=str(e),
         ) from e
