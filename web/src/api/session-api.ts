@@ -323,6 +323,50 @@ export function useListProjects() {
   }, [user]);
 }
 
+/** Plain async fetch for GET /v1/projects/archived — usable from Zustand and hooks. */
+export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/projects/archived`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ListProjectItem[] = await response.json();
+  return data;
+}
+
+/**
+ * Fetch archived projects for the authenticated user.
+ * GET /v1/projects/archived
+ */
+export function useGetArchiveProjects() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ListProjectItem[]> => {
+    if (!user) {
+      throw new Error("User not authenticated");
+    }
+    return fetchGetArchiveProjects();
+  }, [user]);
+}
 /**
  * GET /v1/favorites — optional `entity_type` query: `project` | `chat_session` | `agent` | `tool`.
  * Omit to return all favourites for the authenticated user (full enriched rows).
@@ -1992,6 +2036,52 @@ export function useDeleteProject() {
         }
         throw new Error(errorMessage);
       }
+    },
+    [user],
+  );
+}
+
+/**
+ * Restore an archived project.
+ * POST /v1/projects/{project_id}/restore
+ */
+export function useRestoreProject() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string): Promise<Record<string, unknown> | null> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/restore`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      return (await response.json()) as Record<string, unknown>;
     },
     [user],
   );

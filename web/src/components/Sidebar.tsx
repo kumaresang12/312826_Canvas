@@ -11,12 +11,15 @@ import { useLocation, useNavigate } from "react-router-dom";
 
 import {
   addtoFavoriteChat,
+  type ListProjectItem,
   useCreateChatSession,
   useDeleteChatSession,
   useDeleteProject,
+  useGetArchiveProjects,
   useGetFavorites,
   useListChatSessions,
   useRenameChatSession,
+  useRestoreProject,
   useUpdateProject,
   type ChatSessionData,
 } from "../api/session-api";
@@ -58,16 +61,6 @@ type SidebarToastState = {
   variant: "success" | "error" | "info";
 } | null;
 
-const ArchivedProjects = [
-  {
-    project_id: "6dea8c8d-5622-4655-ab25-0876ca97fec1",
-    project_name: "sample project 001",
-  },
-  {
-    project_id: "90b8dba8-2d48-4353-a18e-d79508d3b3db",
-    project_name: "kjsa",
-  },
-];
 const getCssVarPx = (name: string, fallback: number) => {
   if (typeof window === "undefined") return fallback;
   const value = getComputedStyle(document.documentElement)
@@ -163,8 +156,12 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isRecentChatsOpen, setIsRecentChatsOpen] = useState(true);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [recentChats, setRecentChats] = useState<ChatSessionData[]>([]);
+  const [archivedProjects, setArchivedProjects] = useState<ListProjectItem[]>([]);
   const [isLoadingRecentChats, setIsLoadingRecentChats] = useState(false);
+  const [isLoadingArchivedProjects, setIsLoadingArchivedProjects] =
+    useState(false);
   const [recentChatsError, setRecentChatsError] = useState<string | null>(null);
+  const [archivedProjectsError, setArchivedProjectsError] = useState<string | null>(null);
   const [sidebarContextMenu, setSidebarContextMenu] =
     useState<SidebarContextMenuState | null>(null);
   const [archivedProjectContextMenu, setArchivedProjectContextMenu] =
@@ -190,6 +187,8 @@ const Sidebar: React.FC<SidebarProps> = ({
     chatTitle?: string | null;
   } | null>(null);
   const [isDeletingChat, setIsDeletingChat] = useState(false);
+  const [isRestoringArchivedProject, setIsRestoringArchivedProject] =
+    useState(false);
   const projectRenameRef = useRef(projectRename);
   const projectRenameInputRef = useRef<HTMLInputElement>(null);
   const projectRenameSaveLock = useRef(false);
@@ -208,6 +207,7 @@ const Sidebar: React.FC<SidebarProps> = ({
     useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
+  const getArchiveProjects = useGetArchiveProjects();
   const listChatSessions = useListChatSessions();
   const renameChatSession = useRenameChatSession();
   const sessionListRefreshTrigger = useTabContentStore(
@@ -229,6 +229,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   );
   const deleteChatSession = useDeleteChatSession();
   const deleteProject = useDeleteProject();
+  const restoreProject = useRestoreProject();
   const putUpdateProject = useUpdateProject();
   const navigate = useNavigate();
   const { pathname } = useLocation();
@@ -257,6 +258,29 @@ const Sidebar: React.FC<SidebarProps> = ({
     [],
   );
 
+  const refreshArchivedProjects = useCallback(async () => {
+    if (!user) {
+      setArchivedProjects([]);
+      setArchivedProjectsError(null);
+      return;
+    }
+
+    try {
+      setIsLoadingArchivedProjects(true);
+      setArchivedProjectsError(null);
+      const response = await getArchiveProjects();
+      setArchivedProjects(response || []);
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Failed to load archived projects";
+      setArchivedProjectsError(message);
+    } finally {
+      setIsLoadingArchivedProjects(false);
+    }
+  }, [getArchiveProjects, user]);
+
   const performProjectDelete = useCallback(
     async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
       try {
@@ -270,6 +294,7 @@ const Sidebar: React.FC<SidebarProps> = ({
           prev.filter((chat) => chat.project_id !== projectId),
         );
         refreshProjects();
+        await refreshArchivedProjects();
         const displayProjectName = projectName?.trim() || "Untitled";
         showToast({
           title: `${displayProjectName} project moved to archive.`,
@@ -289,7 +314,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         throw err;
       }
     },
-    [deleteProject, refreshProjects, removeProject, showToast],
+    [deleteProject, refreshArchivedProjects, refreshProjects, removeProject, showToast],
   );
 
   const {
@@ -582,13 +607,49 @@ const Sidebar: React.FC<SidebarProps> = ({
     });
   };
 
-  const handleArchivedProjectRestore = (projectName: string) => {
-    setArchivedProjectContextMenu(null);
-    showToast({
-      title: `Restore is not available yet for ${projectName.trim() || "Untitled"}.`,
-      variant: "info",
-    });
-  };
+  const handleArchivedProjectRestore = useCallback(
+    async (projectId: string, projectName: string) => {
+      if (isRestoringArchivedProject) return;
+
+      setIsRestoringArchivedProject(true);
+      try {
+        await restoreProject(projectId);
+        setArchivedProjectContextMenu(null);
+        await refreshArchivedProjects();
+        refreshProjects();
+        markProjectUpdated({
+          projectId,
+          project_name: projectName,
+          kind: "updated",
+        });
+        const displayProjectName = projectName.trim() || "Untitled";
+        showToast({
+          title: `${displayProjectName} project restored successfully.`,
+          variant: "success",
+        });
+      } catch (error) {
+        const detail =
+          error instanceof Error && error.message.trim() !== ""
+            ? error.message
+            : "Something went wrong. Please try again.";
+        showToast({
+          title: "Couldn’t restore project",
+          message: detail,
+          variant: "error",
+        });
+      } finally {
+        setIsRestoringArchivedProject(false);
+      }
+    },
+    [
+      isRestoringArchivedProject,
+      refreshArchivedProjects,
+      refreshProjects,
+      markProjectUpdated,
+      restoreProject,
+      showToast,
+    ],
+  );
 
   const handleOpenProjectPanel = async (projectId?: string) => {
     if (isCreatingProjectSession) {
@@ -774,12 +835,13 @@ const Sidebar: React.FC<SidebarProps> = ({
     };
 
     loadRecentChats();
+    void refreshArchivedProjects();
     refreshProjects();
 
     return () => {
       isMounted = false;
     };
-  }, [isCollapsed, listChatSessions, refreshProjects]);
+  }, [isCollapsed, listChatSessions, refreshArchivedProjects, refreshProjects]);
 
   // Refresh recent sessions when execution completes (triggered by TabContentStore)
   useEffect(() => {
@@ -822,14 +884,20 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
   }, [pathname]);
 
-  // Sync external project deletions (e.g. from ProjectDetailPage or ProjectsPage) into the sidebar.
+  // Sync external project archive/delete updates (e.g. from ProjectDetailPage or ProjectsPage) into the sidebar.
   useEffect(() => {
-    if (!lastProjectUpdate || lastProjectUpdate.kind !== "archived") return;
+    if (!lastProjectUpdate) return;
+    if (
+      lastProjectUpdate.kind !== "archived" &&
+      lastProjectUpdate.kind !== "deleted"
+    )
+      return;
     removeProject(lastProjectUpdate.projectId);
     setRecentChats((prev) =>
       prev.filter((chat) => chat.project_id !== lastProjectUpdate.projectId),
     );
-  }, [lastProjectUpdate, removeProject]);
+    void refreshArchivedProjects();
+  }, [lastProjectUpdate, refreshArchivedProjects, removeProject]);
 
   useEffect(() => {
     if (!lastChatUpdate) return;
@@ -1742,7 +1810,23 @@ const Sidebar: React.FC<SidebarProps> = ({
                 </button>
                 {isArchiveOpen && (
                   <div className="mt-[var(--spacing-xs)] flex flex-col gap-[var(--spacing-2xs)] px-[var(--spacing-sm)] py-[var(--spacing-2xs)]">
-                    {ArchivedProjects.length === 0 ? (
+                    {isLoadingArchivedProjects ? (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        Loading archived items...
+                      </Typography>
+                    ) : archivedProjectsError ? (
+                      <Typography
+                        variant="caption"
+                        className="text-[var(--color-text-tertiary)]"
+                        as="div"
+                      >
+                        {archivedProjectsError}
+                      </Typography>
+                    ) : archivedProjects.length === 0 ? (
                       <Typography
                         variant="caption"
                         className="text-[var(--color-text-tertiary)]"
@@ -1751,7 +1835,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                         No archived items
                       </Typography>
                     ) : (
-                      ArchivedProjects.map((project) => (
+                      archivedProjects.map((project) => (
                         <div
                           key={project.project_id}
                           className="group/archived-project relative"
@@ -2002,10 +2086,14 @@ const Sidebar: React.FC<SidebarProps> = ({
               type="button"
               className="sidebar-context-menu__item"
               onClick={() =>
-                handleArchivedProjectRestore(archivedProjectContextMenu.projectName)
+                void handleArchivedProjectRestore(
+                  archivedProjectContextMenu.projectId,
+                  archivedProjectContextMenu.projectName,
+                )
               }
+              disabled={isRestoringArchivedProject}
             >
-              Restore
+              {isRestoringArchivedProject ? "Restoring..." : "Restore"}
             </button>
           </div>,
           document.body,
@@ -2048,6 +2136,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
+        promptTitle="Archive project?"
+        promptDescription="It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
         onConfirm={() => {
           void confirmProjectDelete();
         }}

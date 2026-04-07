@@ -768,14 +768,23 @@ export default function ProjectDetailPage() {
     setEditForm((prev) => ({ ...prev, title: lastProjectUpdate.project_name }));
   }, [projectId, lastProjectUpdate]);
 
-  useEffect(() => {
-    if (!projectId) return;
-    if (!lastProjectUpdate || lastProjectUpdate.projectId !== projectId) return;
-    if (lastProjectUpdate.kind !== 'archived') return;
-    navigate(`${ROUTE_PATHS.HOME}/projects`, {
-      state: { archiveToast: { title: 'Project moved to archive.', variant: 'info' } },
-    });
-  }, [projectId, lastProjectUpdate, navigate]);
+ useEffect(() => {
+  const isArchivedProjectUpdate =
+    projectId &&
+    lastProjectUpdate?.projectId === projectId &&
+    lastProjectUpdate?.kind === 'archived';
+
+  if (!isArchivedProjectUpdate) return;
+
+  navigate(`${ROUTE_PATHS.HOME}/projects`, {
+    state: {
+      archiveToast: {
+        title: 'Project moved to archive.',
+        variant: 'info',
+      },
+    },
+  });
+}, [projectId, lastProjectUpdate, navigate]);
 
   useEffect(() => {
     if (!lastChatUpdate) return;
@@ -1957,6 +1966,8 @@ export default function ProjectDetailPage() {
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
+        promptTitle="Archive project?"
+        promptDescription="It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
         onConfirm={() => {
           void confirmProjectDelete();
         }}
