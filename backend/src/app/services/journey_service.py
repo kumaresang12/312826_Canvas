@@ -56,6 +56,7 @@ def _get_journey_link_and_chat_session(
 def create_journey(
     chat_id: str, 
     flow_json: dict | None = None,
+    execution_payload: dict | None = None,
     project_id: str | None = None,
     tenant_id: str | None = None,
 ) -> dict:
@@ -69,6 +70,7 @@ def create_journey(
     Args:
         chat_id: UUID of the chat session
         flow_json: Initial flow JSON for the journey (optional, defaults to {})
+        execution_payload: Initial execution payload for the journey (optional, defaults to {})
         project_id: Optional project UUID (inferred from chat session if not provided)
         tenant_id: Tenant identifier (inferred from chat session if not provided)
     
@@ -111,10 +113,12 @@ def create_journey(
             
             # Create JourneyDraft entry
             initial_flow = flow_json if flow_json is not None else {}
+            initial_execution_payload = execution_payload if execution_payload is not None else {}
             journey_draft = JourneyDraft(
                 journey_id=journey.journey_id,
                 project_id=final_project_id,
                 flow_json=initial_flow,
+                execution_payload=initial_execution_payload,
                 flow_metadata={},
                 version=1,
                 status="ACTIVE",
@@ -590,6 +594,7 @@ def create_journey_version_for_user(
 
             journey_version = JourneyVersion(
                 journey_id=journey_uuid,
+                draft_id=UUID(draft_id),
                 version_number=next_version_number,
                 snapshot_json=draft.flow_json,
                 parent_version_id=parent_version_id,
@@ -600,7 +605,10 @@ def create_journey_version_for_user(
             session.commit()
             session.refresh(journey_version)
 
-            return journey_version.model_dump(mode="json")
+            return {
+                **journey_version.model_dump(mode="json"),
+                "execution_payload": draft.execution_payload or {},
+            }
 
     except NotFoundError:
         raise
@@ -631,14 +639,25 @@ def list_journey_versions_for_user(
             _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
 
             statement = (
-                select(JourneyVersion)
+                select(JourneyVersion, JourneyDraft.execution_payload)
+                .join(
+                    JourneyDraft,
+                    JourneyDraft.draft_id == JourneyVersion.draft_id,
+                    isouter=True,
+                )
                 .where(JourneyVersion.journey_id == journey_uuid)
                 .order_by(desc(JourneyVersion.version_number))
             )
             result = session.exec(statement)
             versions = result.all()
 
-            return [version.model_dump(mode="json") for version in versions]
+            return [
+                {
+                    **version.model_dump(mode="json"),
+                    "execution_payload": execution_payload or {},
+                }
+                for version, execution_payload in versions
+            ]
 
     except NotFoundError:
         raise
@@ -671,21 +690,30 @@ def get_journey_version_for_user(
             _get_journey_link_and_chat_session(session, journey_uuid, tenant_id, user_id)
 
             statement = (
-                select(JourneyVersion)
+                select(JourneyVersion, JourneyDraft.execution_payload)
+                .join(
+                    JourneyDraft,
+                    JourneyDraft.draft_id == JourneyVersion.draft_id,
+                    isouter=True,
+                )
                 .where(JourneyVersion.journey_id == journey_uuid)
                 .where(JourneyVersion.journey_version_id == version_uuid)
             )
             result = session.exec(statement)
-            version = result.first()
+            version_row = result.first()
 
-            if not version:
+            if not version_row:
                 raise NotFoundError(
                     message=f"Journey version {journey_version_id} not found",
                     resource="journey_version",
                 )
 
-            return version.model_dump(mode="json")
+            version, execution_payload = version_row
 
+            return {
+                **version.model_dump(mode="json"),
+                "execution_payload": execution_payload or {},
+            }
     except NotFoundError:
         raise
 
