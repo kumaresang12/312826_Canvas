@@ -156,7 +156,6 @@ export function parseMcpMessageContent(
     const isValidPayload = _validateApiPayload(parsed);
     if (!isValidPayload) {
       // Log validation errors to help diagnose failing tests.
-      // eslint-disable-next-line no-console
       console.warn(
         "[MCP] API payload failed app_ui schema validation:",
         _validateApiPayload.errors,

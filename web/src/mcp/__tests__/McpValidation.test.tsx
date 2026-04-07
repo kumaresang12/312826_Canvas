@@ -1,7 +1,8 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { vi, describe, it, expect, beforeEach } from "vitest";
+import { vi, describe, it, expect } from "vitest";
+import type { McpParsedContent } from "../hooks/useMcpParser";
 
 // ---------------------------------------------------------------------------
 // Module mocks – must be at the top so Vitest hoists them before any imports.
@@ -89,7 +90,7 @@ describe("MCP parser – valid payloads", () => {
     // Button array is normalised into a single field of type "button"
     expect(parsed!.fields).toHaveLength(1);
     expect(parsed!.fields![0].type).toBe("button");
-    const buttons = parsed!.fields![0].buttons as any[];
+    const buttons = parsed!.fields![0].buttons as Array<{ label?: string; action?: string; value?: string }>;
     expect(buttons).toHaveLength(2);
     expect(buttons[0]).toMatchObject({
       label: "Generate ppt",
@@ -148,7 +149,7 @@ describe("MCP parser – valid payloads", () => {
     );
     expect(parsed).not.toBeNull();
     expect(parsed!.uiKind).toBe("button");
-    const buttons = parsed!.fields![0].buttons as any[];
+    const buttons = parsed!.fields![0].buttons as Array<{ label?: string; action?: string; value?: string }>;
     expect(buttons[0].label).toBe("Go");
   });
 
@@ -349,7 +350,7 @@ describe("useMcpValidator – form data validation", () => {
   it("validates form data and reports field-level errors for required fields", async () => {
     const { useMcpValidator } = await import("../hooks/useMcpValidator");
 
-    function Harness({ parsed }: { parsed: any }) {
+    function Harness({ parsed }: { parsed: McpParsedContent | null }) {
       const { validate, fieldErrors } = useMcpValidator(parsed);
       const [lastValid, setLastValid] = React.useState<string>("null");
       return (
@@ -431,7 +432,7 @@ describe("McpRenderer – button-only payload", () => {
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
           response={
-            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) } as any
+            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }
           }
         />
       </CustomMessageProvider>,
@@ -454,7 +455,7 @@ describe("McpRenderer – button-only payload", () => {
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
           response={
-            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) } as any
+            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) }
           }
           onAddUserMessageOnly={onAddUserMessage}
           chatSessionId="sess-1"
@@ -480,7 +481,7 @@ describe("McpRenderer – inputForm payload", () => {
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
           response={
-            { type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) } as any
+            { type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) }
           }
           onConfirmSubmit={vi.fn()}
         />
@@ -518,7 +519,7 @@ describe("McpRenderer – inputForm payload", () => {
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
         <McpRenderer
-          response={{ type: "MCP_UI", content } as any}
+          response={{ type: "MCP_UI" as const, content }}
           onConfirmSubmit={onConfirmSubmit}
         />
       </CustomMessageProvider>,
@@ -546,7 +547,7 @@ describe("McpRenderer – malformed payload", () => {
 
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
-        <McpRenderer response={{ type: "MCP_UI", content: "{}" } as any} />
+        <McpRenderer response={{ type: "MCP_UI" as const, content: "{}" }} />
       </CustomMessageProvider>,
     );
 
