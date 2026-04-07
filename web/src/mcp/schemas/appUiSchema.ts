@@ -201,6 +201,7 @@ export const APP_UI_SCHEMA = {
       if: {
         properties: { responseType: { const: "ui" } },
         required: ["responseType"],
+        not: { required: ["uiKind"] },
       },
       then: {
         properties: {
