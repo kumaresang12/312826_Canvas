@@ -155,18 +155,12 @@ export function parseMcpMessageContent(
     // Validate the raw API payload against the app_ui schema before trusting it.
     const isValidPayload = _validateApiPayload(parsed);
     if (!isValidPayload) {
-      // Avoid noisy test output when running under Vitest / NODE_ENV=test.
-      const isTestEnv =
-        typeof process !== "undefined" &&
-        process.env &&
-        (process.env.NODE_ENV === "test" || process.env.VITEST === "true");
-      if (import.meta.env.DEV && !isTestEnv) {
-        // eslint-disable-next-line no-console
-        console.warn(
-          "[MCP] API payload failed app_ui schema validation:",
-          _validateApiPayload.errors,
-        );
-      }
+      // Log validation errors to help diagnose failing tests.
+      // eslint-disable-next-line no-console
+      console.warn(
+        "[MCP] API payload failed app_ui schema validation:",
+        _validateApiPayload.errors,
+      );
       return null;
     }
     return normalizeApiPayload(parsed as Record<string, unknown>);
