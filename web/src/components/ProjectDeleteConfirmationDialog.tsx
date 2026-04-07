@@ -96,7 +96,7 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onCancel}
               disabled={isDeleting}
             >
-              Cancel
+              No, Cancel
             </button>
             <button
               type="button"
@@ -104,7 +104,7 @@ export default function ProjectDeleteConfirmationDialog({
               onClick={onConfirm}
               disabled={isDeleting}
             >
-              {isDeleting ? "Deleting..." : "Delete"}
+              {isDeleting ? "Archiving..." : "Yes, Proceed"}
             </button>
           </div>
         </div>

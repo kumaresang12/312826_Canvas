@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import type {
   GetProjectResponse,
@@ -605,6 +605,7 @@ interface GeneralEditForm {
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
@@ -676,6 +677,7 @@ export default function ProjectDetailPage() {
   const contextTilesRef = useRef<HTMLDivElement>(null);
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
+  const isReadOnlyArchive = location.pathname.includes('/archive/');
 
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
@@ -765,6 +767,14 @@ export default function ProjectDetailPage() {
     window.addEventListener('keydown', handleEscape);
     return () => window.removeEventListener('keydown', handleEscape);
   }, [isAddContextModalOpen, closeAddContextModal]);
+
+  useEffect(() => {
+    if (!isReadOnlyArchive) return;
+    setIsMenuOpen(false);
+    setIsGeneralEditing(false);
+    setIsAddContextModalOpen(false);
+  }, [isReadOnlyArchive]);
+
 
   useEffect(() => {
     if (!projectId) return;
@@ -1196,7 +1206,7 @@ export default function ProjectDetailPage() {
   };
 
   const handleProjectFavoriteToggle = useCallback(async () => {
-    if (!projectId) return;
+    if (!projectId || isReadOnlyArchive) return;
     const nextIsFavorite = !isProjectFavorite;
     const name = project?.title?.trim() || 'Project';
     useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
@@ -1220,7 +1230,7 @@ export default function ProjectDetailPage() {
         variant: 'error',
       });
     }
-  }, [projectId, project, isProjectFavorite, setFavorite]);
+  }, [projectId, project, isProjectFavorite, isReadOnlyArchive, setFavorite]);
 
   const performProjectDelete = useCallback(
     async ({ projectId: targetProjectId }: { projectId: string }) => {
@@ -1334,6 +1344,7 @@ export default function ProjectDetailPage() {
                 onClick={() => {
                   void handleProjectFavoriteToggle();
                 }}
+                disabled={isReadOnlyArchive}
               >
                 <img
                   src={isProjectFavorite ? BookmarkCheckIcon : BookmarkIcon}
@@ -1352,12 +1363,14 @@ export default function ProjectDetailPage() {
                   e.stopPropagation();
                   setIsMenuOpen((prev) => !prev);
                 }}
+                disabled={isReadOnlyArchive}
               >
                 <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
               </button>
             </div>
           </div>
           {isMenuOpen &&
+            !isReadOnlyArchive &&
             menuButtonRef.current &&
             createPortal(
               <>
@@ -2107,16 +2120,21 @@ function ChatSessionsList({
   chatSessions,
   isProjectFavorite,
   onProjectFavoriteToggle,
+  readOnly,
 }: {
   projectId: string;
   chatSessions: ProjectChatSessionInfo[];
   isProjectFavorite: boolean;
   onProjectFavoriteToggle: () => void;
+  readOnly?: boolean;
 }) {
   const navigate = useNavigate();
 
   const handleOpenChat = useCallback(
     (chatId: string) => {
+      if (readOnly) {
+        return;
+      }
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
         state: {
           sessionId: chatId,
@@ -2127,7 +2145,7 @@ function ChatSessionsList({
         },
       });
     },
-    [navigate, projectId]
+    [navigate, projectId, readOnly]
   );
 
   if (!chatSessions || chatSessions.length === 0) {
