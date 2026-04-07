@@ -11,7 +11,8 @@ export const APP_UI_SCHEMA = {
     responseType: { type: "string" },
     title: { type: "string" },
 
-    data: { type: "object" },
+    // data can be object (inputForm) or array (button); shape constrained per uiKind in allOf
+    data: { anyOf: [{ type: "object" }, { type: "array" }] },
 
     // legacy support
     fields: {
