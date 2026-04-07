@@ -1,7 +1,11 @@
 import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { vi, describe, it, expect } from "vitest";
+import { vi, describe, it, expect, beforeEach } from "vitest";
+
+// ---------------------------------------------------------------------------
+// Module mocks – must be at the top so Vitest hoists them before any imports.
+// ---------------------------------------------------------------------------
 
 // Mock the runtime config alias the app uses so imports that reference
 // '@/config/runtime' do not cause Vite to fail when importing app modules.
@@ -10,66 +14,177 @@ vi.mock("@/config/runtime", () => ({
   getRequiredConfig: (_: string) => "",
 }));
 
-vi.mock("../../api/session-api", () => ({
-  API_BASE_URL: "",
-}));
-
-vi.mock("../../auth/authUtils", () => ({
-  getAccessToken: () => "test-token",
-}));
-
+vi.mock("../../api/session-api", () => ({ API_BASE_URL: "" }));
+vi.mock("../../auth/authUtils", () => ({ getAccessToken: () => "test-token" }));
 vi.mock("../../events/chatEvents", () => ({
   emitAssistantThinkingStart: vi.fn(),
   emitAssistantThinkingStop: vi.fn(),
 }));
 
-describe("MCP validation and rendering", () => {
-  it("parses a demo payload and normalizes fields", async () => {
-    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
 
-    const content = JSON.stringify({
-      responseType: "ui",
-      uiKind: "inputForm",
-      title: "HDFC Demo",
-      data: {
-        fields: [
-          {
-            type: "multiselect",
-            label:
-              "Great context so far — what's the primary goal for this journey?",
-            data: [
-              { value: "0", label: "Cost reduction" },
-              { value: "1", label: "Improved user experience" },
-            ],
-          },
-          {
-            type: "text",
-            label: "Additional Details",
-            placeholder: "Add details",
-            required: false,
-          },
-        ],
+/** Stringify and pass through MCP content as the renderer expects it. */
+const toContent = (payload: object) => JSON.stringify(payload);
+
+/** The exact button-only payload received from stream. */
+const BUTTON_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "button",
+  data: [
+    { label: "Generate ppt", action: "invokeTool", value: "Generate ppt" },
+    { label: "No, Thanks", action: "refresh", Value: "No, Thanks" },
+  ],
+};
+
+/** The exact inputForm payload received from stream. */
+const INPUT_FORM_PAYLOAD = {
+  responseType: "ui",
+  uiKind: "inputForm",
+  title: "Personalise Your Journey",
+  data: {
+    fields: [
+      {
+        type: "text",
+        label: "Client or organisation name",
+        placeholder: "Enter client or organisation name",
+        required: false,
       },
-    });
+      {
+        type: "multiselect",
+        label:
+          "To personalise your journey — which industry does this relate to?",
+        data: [
+          { value: "0", label: "Financial Services" },
+          { value: "1", label: "Technology" },
+          { value: "2", label: "Healthcare & Life Sciences" },
+          { value: "3", label: "Retail & Consumer" },
+          { value: "4", label: "Manufacturing & Operations" },
+        ],
+        required: false,
+      },
+      {
+        type: "text",
+        label: "Additional Details",
+        placeholder: "Add any other additional details",
+        required: false,
+      },
+    ],
+  },
+};
 
-    const parsed = parseMcpMessageContent(content);
+// ---------------------------------------------------------------------------
+// Parser tests
+// ---------------------------------------------------------------------------
+
+describe("MCP parser – valid payloads", () => {
+  it("parses the exact button-only stream payload", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(toContent(BUTTON_PAYLOAD));
+
     expect(parsed).not.toBeNull();
-    expect(parsed!.fields).toHaveLength(2);
-    expect(parsed!.fields![0].type).toBe("multiselect");
-    expect(parsed!.fields![1].type).toBe("text");
+    expect(parsed!.uiKind).toBe("button");
+    // Button array is normalised into a single field of type "button"
+    expect(parsed!.fields).toHaveLength(1);
+    expect(parsed!.fields![0].type).toBe("button");
+    const buttons = parsed!.fields![0].buttons as any[];
+    expect(buttons).toHaveLength(2);
+    expect(buttons[0]).toMatchObject({
+      label: "Generate ppt",
+      action: "invokeTool",
+    });
+    // Capital-V Value is normalised to value
+    expect(buttons[1]).toMatchObject({
+      label: "No, Thanks",
+      action: "refresh",
+      value: "No, Thanks",
+    });
   });
 
-  it("falls back to non-empty name when label is blank", async () => {
+  it("parses the exact inputForm stream payload", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(toContent(INPUT_FORM_PAYLOAD));
+
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("inputForm");
+    expect(parsed!.fields).toHaveLength(3);
+    expect(parsed!.fields![0].type).toBe("text");
+    expect(parsed!.fields![1].type).toBe("multiselect");
+    // Multiselect options are normalised from data[].label
+    expect(parsed!.fields![1].options).toEqual([
+      "Financial Services",
+      "Technology",
+      "Healthcare & Life Sciences",
+      "Retail & Consumer",
+      "Manufacturing & Operations",
+    ]);
+    expect(parsed!.fields![2].type).toBe("text");
+  });
+
+  it("treats responseType=ui + uiKind=inputForm together as inputForm", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(
+      toContent({
+        responseType: "ui",
+        uiKind: "inputForm",
+        data: { fields: [{ type: "text", label: "Title" }] },
+      }),
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("inputForm");
+    expect(parsed!.fields).toHaveLength(1);
+  });
+
+  it("treats responseType=ui + uiKind=button together as button (uiKind wins)", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(
+      toContent({
+        responseType: "ui",
+        uiKind: "button",
+        data: [{ label: "Go", action: "invokeTool" }],
+      }),
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("button");
+    const buttons = parsed!.fields![0].buttons as any[];
+    expect(buttons[0].label).toBe("Go");
+  });
+
+  it("treats responseType=ui without uiKind as inputForm (legacy fallback)", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(
+      toContent({
+        responseType: "ui",
+        data: { fields: [{ type: "text", label: "Topic" }] },
+      }),
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.uiKind).toBe("inputForm");
+  });
+
+  it("parses legacy top-level fields array (no uiKind / data wrapper)", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    const parsed = parseMcpMessageContent(
+      toContent({
+        fields: [
+          { type: "text", label: "Name" },
+          { type: "text", label: "Email" },
+        ],
+      }),
+    );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.fields).toHaveLength(2);
+  });
+
+  it("accepts a non-button field that has a blank label but a non-blank name", async () => {
     const [{ parseMcpMessageContent }, { getMcpFieldKey }] = await Promise.all([
       import("../hooks/useMcpParser"),
       import("../utils/fieldKey"),
     ]);
 
-    expect(getMcpFieldKey({ label: "   ", name: "Version" })).toBe("Version");
-
     const parsed = parseMcpMessageContent(
-      JSON.stringify({
-        responseType: "ui",
+      toContent({
         uiKind: "inputForm",
         data: {
           fields: [
@@ -78,32 +193,156 @@ describe("MCP validation and rendering", () => {
         },
       }),
     );
-
     expect(parsed).not.toBeNull();
-    expect(parsed!.fields).toHaveLength(1);
     expect(getMcpFieldKey(parsed!.fields![0])).toBe("Version");
   });
 
-  it("rejects fields when both label and name are blank", async () => {
+  it("accepts a button-type field with no label or name (button exempt from identifier rule)", async () => {
     const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
-
+    // A button field inside inputForm data — type=button is exempt from label/name requirement
     const parsed = parseMcpMessageContent(
-      JSON.stringify({
-        responseType: "ui",
+      toContent({
         uiKind: "inputForm",
         data: {
-          fields: [{ type: "text", label: "   ", name: "   " }],
+          fields: [
+            { type: "text", label: "Topic" },
+            {
+              type: "button",
+              buttons: [{ label: "Submit", action: "invokeTool" }],
+            },
+          ],
         },
       }),
     );
+    expect(parsed).not.toBeNull();
+    expect(parsed!.fields).toHaveLength(2);
+  });
+});
 
-    expect(parsed).toBeNull();
+describe("MCP parser – invalid / rejected payloads", () => {
+  it("returns null for an empty object (no MCP discriminator)", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(parseMcpMessageContent(toContent({}))).toBeNull();
   });
 
-  it("useMcpValidator validates form data and reports field-level errors", async () => {
+  it("returns null for null / empty / non-string content", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(parseMcpMessageContent(undefined)).toBeNull();
+    expect(parseMcpMessageContent("")).toBeNull();
+    expect(parseMcpMessageContent("   ")).toBeNull();
+  });
+
+  it("returns null for invalid JSON", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(parseMcpMessageContent("{not valid json}")).toBeNull();
+  });
+
+  it("returns null for non-object JSON (e.g. a string or array)", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(parseMcpMessageContent('"hello"')).toBeNull();
+    expect(parseMcpMessageContent("[]")).toBeNull();
+    expect(parseMcpMessageContent("42")).toBeNull();
+  });
+
+  it("returns null for uiKind=inputForm without a data key", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(toContent({ uiKind: "inputForm" })),
+    ).toBeNull();
+  });
+
+  it("returns null for uiKind=inputForm with an empty fields array", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(
+        toContent({ uiKind: "inputForm", data: { fields: [] } }),
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null for non-button field with blank label AND blank name", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(
+        toContent({
+          uiKind: "inputForm",
+          data: { fields: [{ type: "text", label: "   ", name: "   " }] },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null for non-button field missing both label and name", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(
+        toContent({
+          uiKind: "inputForm",
+          data: { fields: [{ type: "text" }] },
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null for uiKind=button without a data key", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(parseMcpMessageContent(toContent({ uiKind: "button" }))).toBeNull();
+  });
+
+  it("returns null for uiKind=button with an empty data array", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(toContent({ uiKind: "button", data: [] })),
+    ).toBeNull();
+  });
+
+  it("returns null for uiKind=button item missing the required action field", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(
+        toContent({
+          uiKind: "button",
+          data: [{ label: "Go" }], // missing action
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null for uiKind=button item with an unknown action value", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(
+        toContent({
+          uiKind: "button",
+          data: [{ label: "Go", action: "doSomethingElse" }],
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("returns null for an unknown uiKind value", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(toContent({ uiKind: "carousel" })),
+    ).toBeNull();
+  });
+
+  it("returns null when responseType=ui (no uiKind) and data.fields is missing", async () => {
+    const { parseMcpMessageContent } = await import("../hooks/useMcpParser");
+    expect(
+      parseMcpMessageContent(toContent({ responseType: "ui", data: {} })),
+    ).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Validator hook tests
+// ---------------------------------------------------------------------------
+
+describe("useMcpValidator – form data validation", () => {
+  it("validates form data and reports field-level errors for required fields", async () => {
     const { useMcpValidator } = await import("../hooks/useMcpValidator");
 
-    // Harness component to exercise the hook
     function Harness({ parsed }: { parsed: any }) {
       const { validate, fieldErrors } = useMcpValidator(parsed);
       const [lastValid, setLastValid] = React.useState<string>("null");
@@ -130,39 +369,135 @@ describe("MCP validation and rendering", () => {
       );
     }
 
-    const parsed = {
-      fields: [
-        { type: "text", label: "Title", required: true },
-        { type: "text", label: "Version", required: true },
-      ],
-    } as any;
-
-    render(<Harness parsed={parsed} />);
+    render(
+      <Harness
+        parsed={{
+          fields: [
+            { type: "text", label: "Title", required: true },
+            { type: "text", label: "Version", required: true },
+          ],
+        }}
+      />,
+    );
     const user = userEvent.setup();
 
-    // validate-empty -> should be invalid and set errors for required properties
     await user.click(screen.getByRole("button", { name: "validate-empty" }));
-    expect(screen.getByTestId("errors").textContent || "").toMatch(
-      /Version|Title/i,
-    );
+    expect(screen.getByTestId("errors").textContent).toMatch(/Version|Title/i);
 
-    // validate-title -> still invalid (Version missing)
     await user.click(screen.getByRole("button", { name: "validate-title" }));
-    expect(screen.getByTestId("errors").textContent || "").toMatch(/Version/i);
+    expect(screen.getByTestId("errors").textContent).toMatch(/Version/i);
 
-    // validate-both -> valid
     await user.click(screen.getByRole("button", { name: "validate-both" }));
     expect(screen.getByTestId("lastValid").textContent).toBe("true");
   });
 
-  it("McpRenderer blocks invalid submit, shows inline error, then submits when valid", async () => {
+  it("returns true (allow) when parsed is null (no schema to validate against)", async () => {
+    const { useMcpValidator } = await import("../hooks/useMcpValidator");
+
+    function Harness() {
+      const { validate } = useMcpValidator(null);
+      const [result, setResult] = React.useState("");
+      return (
+        <div>
+          <button onClick={() => setResult(String(validate({})))}>go</button>
+          <div data-testid="result">{result}</div>
+        </div>
+      );
+    }
+    render(<Harness />);
+    await userEvent.click(screen.getByRole("button", { name: "go" }));
+    expect(screen.getByTestId("result").textContent).toBe("true");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Renderer integration tests
+// ---------------------------------------------------------------------------
+
+describe("McpRenderer – button-only payload", () => {
+  it("renders the two buttons from the exact stream payload", async () => {
     const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
       import("../components/McpRenderer"),
       import("../../contexts/CustomMessageContext"),
     ]);
 
-    const content = JSON.stringify({
-      responseType: "ui",
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={
+            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) } as any
+          }
+        />
+      </CustomMessageProvider>,
+    );
+
+    expect(screen.getByRole("button", { name: "Generate ppt" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "No, Thanks" })).toBeTruthy();
+    // No Continue button for button-only kind
+    expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  });
+
+  it("fires onAddUserMessageOnly when the invokeTool button is clicked", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+    const onAddUserMessage = vi.fn();
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={
+            { type: "MCP_UI", content: toContent(BUTTON_PAYLOAD) } as any
+          }
+          onAddUserMessageOnly={onAddUserMessage}
+          chatSessionId="sess-1"
+          onAppendPPTArtifact={vi.fn()}
+          onGeneratePPTFailed={vi.fn()}
+        />
+      </CustomMessageProvider>,
+    );
+
+    await userEvent.click(screen.getByRole("button", { name: "Generate ppt" }));
+    expect(onAddUserMessage).toHaveBeenCalledWith("Yes, Generate PPT");
+  });
+});
+
+describe("McpRenderer – inputForm payload", () => {
+  it("renders form fields from the exact stream payload", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer
+          response={
+            { type: "MCP_UI", content: toContent(INPUT_FORM_PAYLOAD) } as any
+          }
+          onConfirmSubmit={vi.fn()}
+        />
+      </CustomMessageProvider>,
+    );
+
+    expect(screen.getByLabelText("Client or organisation name")).toBeTruthy();
+    expect(screen.getByLabelText("Additional Details")).toBeTruthy();
+    // Multiselect label
+    expect(
+      screen.getByText(
+        "To personalise your journey — which industry does this relate to?",
+      ),
+    ).toBeTruthy();
+  });
+
+  it("blocks submit when required fields are empty and shows inline errors", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    const content = toContent({
       uiKind: "inputForm",
       data: {
         fields: [
@@ -171,23 +506,21 @@ describe("MCP validation and rendering", () => {
         ],
       },
     });
-
-    const response = { type: "MCP_UI", content } as any;
     const onConfirmSubmit = vi.fn();
     const user = userEvent.setup();
 
     render(
       <CustomMessageProvider postCustomMessage={async () => {}}>
-        <McpRenderer response={response} onConfirmSubmit={onConfirmSubmit} />
+        <McpRenderer
+          response={{ type: "MCP_UI", content } as any}
+          onConfirmSubmit={onConfirmSubmit}
+        />
       </CustomMessageProvider>,
     );
 
     await user.type(screen.getByLabelText("Title"), "HDFC");
-    const continueButton = await screen.findByRole("button", {
-      name: "Continue",
-    });
+    await user.click(await screen.findByRole("button", { name: "Continue" }));
 
-    await user.click(continueButton);
     expect(onConfirmSubmit).not.toHaveBeenCalled();
     expect(screen.getByText(/must have required property/i)).toBeTruthy();
 
@@ -195,5 +528,22 @@ describe("MCP validation and rendering", () => {
     await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(onConfirmSubmit).toHaveBeenCalledTimes(1);
     expect(onConfirmSubmit).toHaveBeenCalledWith("Title: HDFC\nVersion: 1.0");
+  });
+});
+
+describe("McpRenderer – malformed payload", () => {
+  it("shows an error state for a completely invalid payload", async () => {
+    const [{ McpRenderer }, { CustomMessageProvider }] = await Promise.all([
+      import("../components/McpRenderer"),
+      import("../../contexts/CustomMessageContext"),
+    ]);
+
+    render(
+      <CustomMessageProvider postCustomMessage={async () => {}}>
+        <McpRenderer response={{ type: "MCP_UI", content: "{}" } as any} />
+      </CustomMessageProvider>,
+    );
+
+    expect(screen.getByText(/unable to load mcp content/i)).toBeTruthy();
   });
 });
