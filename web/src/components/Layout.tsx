@@ -102,7 +102,7 @@ const Layout: React.FC<LayoutProps> = ({ app = false }) => {
   const isProjectsRoute =
     pathname === ROUTE_PATHS.PROJECTS ||
     pathname.endsWith('/projects') ||
-    /\/projects\/[^/]+/.test(pathname);
+    /\/(projects|archive)\/[^/]+/.test(pathname);
 
   const hasGradientBackground =
     isHomeRoute ||
