@@ -188,7 +188,7 @@ def format_conversation_context(
 ) -> list[dict]:
     """Build Integration Hub message context from stored conversation history.
 
-    Retrieves full chat history for the provided chat session and tenant, keeps only
+    Retrieves chat history for the provided chat session, tenant, and authenticated user, keeps only
     supported roles (``user`` and ``assistant``), and maps each record to the payload
     shape expected by Integration Hub: ``{"role": ..., "content": ...}``.
     For each historical record, ``raw_content`` is preferred when available,
@@ -197,11 +197,11 @@ def format_conversation_context(
     The current user message is appended only when it is not already the final
     user entry in history, preventing duplicate consecutive user prompts.
     """
-    # Fetch full conversation history for the chat (include all users)
+    # Fetch conversation history scoped to this authenticated user.
     history = get_conversation_history_with_raw_content(
         str(chat_id),
         tenant_id,
-        user_id=None,
+        user_id=user_id,
     )
 
     messages = []
