@@ -91,7 +91,9 @@ spec:
             - name: http
               containerPort: 8000
               protocol: TCP
-
+          env:
+            - name: PYTHONPATH
+              value: /app/src:/otel-auto-instrumentation-python/opentelemetry/instrumentation/auto_instrumentation:/otel-auto-instrumentation-python
           envFrom:
             - configMapRef:
                 name: canvas-backend-config
