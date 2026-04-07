@@ -216,6 +216,7 @@ data: {"type":"workflowJson","content":"{\"steps\":[...] }"}
 | `GET` | `/v1/projects` | `project_type` | None | `ProjectListByUserResponse` |
 | `GET` | `/v1/projects/all` | None | None | `list[ProjectResponse]` |
 | `GET` | `/v1/projects/{project_id}` | `project_id` path param | None | `ProjectEntityResponse` |
+| `GET` | `/v1/projects/{project_id}/audit-events` | `project_id` path param | None | `ProjectAuditLogResponse` |
 | `PUT` | `/v1/projects/{project_id}` | `project_id` path param | JSON | `ProjectResponse` |
 | `DELETE` | `/v1/projects/{project_id}` | `project_id` path param | None | `204 No Content` |
 | `GET` | `/v1/projects/clients` | None | None | `list[ProjectClientDropdownResponse]` |
@@ -366,6 +367,63 @@ Sample response:
   "deleted_at": null
 }
 ```
+
+#### Get project activity log
+
+Returns a grouped, read-only activity feed for one project.
+
+Sample request:
+
+```bash
+curl --location --request GET 'https://<BASE_URL>/v1/projects/770e8400-e29b-41d4-a716-446655440002/audit-events' \
+  --header 'Authorization: Bearer <access-token>' \
+  --header 'Accept: application/json'
+```
+
+Sample response:
+
+```json
+{
+  "project_id": "770e8400-e29b-41d4-a716-446655440002",
+  "audit_events": {
+    "general": [
+      {
+        "message": "Project created.",
+        "timestamp": "2026-04-06T09:40:00Z",
+        "username": "Ajith Rajendran"
+      }
+    ],
+    "context": [
+      {
+        "message": "Context name set to Market scan.",
+        "timestamp": "2026-04-06T10:10:00Z",
+        "username": "Ajith Rajendran"
+      }
+    ],
+    "policies": [
+      {
+        "message": "Agent selection policy updated to manual.",
+        "timestamp": "2026-04-06T10:20:00Z",
+        "username": "Ajith Rajendran"
+      }
+    ],
+    "team-members": [
+      {
+        "message": "Diana Jackob added to the project.",
+        "timestamp": "2026-04-06T10:25:00Z",
+        "username": "Ajith Rajendran"
+      }
+    ]
+  }
+}
+```
+
+Response notes:
+
+- Categories are fixed: `general`, `context`, `policies`, `team-members`.
+- Each entry contains `message`, `timestamp`, and `username`.
+- Entries are ordered most-recent first within each category.
+- System-generated events may return empty `username`.
 
 #### Update project
 
@@ -728,6 +786,7 @@ Sample response:
 | --- | --- | --- | --- | --- |
 | `GET` | `/v1/audit/events` | Full filter set plus pagination | None | `AuditEventListResponse` |
 | `GET` | `/v1/audit/events/{project_id}` | Backward-compatible project path plus same filters | None | `AuditEventListResponse` |
+| `GET` | `/v1/projects/{project_id}/audit-events` | Project-scoped grouped activity feed | None | `ProjectAuditLogResponse` |
 
 Query parameters:
 
