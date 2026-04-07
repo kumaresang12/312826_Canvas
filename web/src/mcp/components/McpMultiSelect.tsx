@@ -1,34 +1,47 @@
-import React from 'react';
-import { Checkbox } from './Checkbox';
+import React from "react";
+
+import { getMcpFieldKey } from "../utils/fieldKey";
+
+import { Checkbox } from "./Checkbox";
 export interface McpMultiSelectProps {
   label?: string;
   name?: string;
   options?: string[];
   value?: string[];
+  error?: string;
   onChange: (label: string, value: string[]) => void;
 }
 
 export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
-  label = '',
+  label = "",
   name,
   options = [],
   value = [],
+  error,
   onChange,
 }) => {
-  const fieldLabel = label || name || '';
+  const fieldKey = getMcpFieldKey({ label, name });
+  const fieldLabel = fieldKey;
   const selectedSet = new Set(value);
-  const groupId =
-    name != null && name !== ''
-      ? `mcp-multiselect-${String(name).replace(/\s/g, '-')}`
-      : `mcp-multiselect-${fieldLabel.replace(/\s/g, '-')}`;
+  const groupId = fieldKey
+    ? `mcp-multiselect-${fieldKey.replace(/\s/g, "-")}`
+    : "mcp-multiselect";
 
   const handleToggle = (option: string) => {
-    const next = selectedSet.has(option) ? value.filter((v) => v !== option) : [...value, option];
-    onChange(fieldLabel, next);
+    const next = selectedSet.has(option)
+      ? value.filter((v) => v !== option)
+      : [...value, option];
+    onChange(fieldKey, next);
   };
 
+  const errorId = error ? `${groupId}-error` : undefined;
+
   return (
-    <fieldset className="mcp-fieldset" aria-labelledby={fieldLabel ? groupId : undefined}>
+    <fieldset
+      className="mcp-fieldset"
+      aria-labelledby={fieldLabel ? groupId : undefined}
+      aria-describedby={errorId}
+    >
       {fieldLabel && (
         <div id={groupId} className="mcp-field__group-heading">
           {fieldLabel}
@@ -45,6 +58,11 @@ export const McpMultiSelect: React.FC<McpMultiSelectProps> = ({
           </label>
         ))}
       </div>
+      {error && (
+        <span id={errorId} className="mcp-field__error" role="alert">
+          {error}
+        </span>
+      )}
     </fieldset>
   );
 };

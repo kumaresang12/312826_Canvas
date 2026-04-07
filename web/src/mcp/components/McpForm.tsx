@@ -1,11 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from "react";
 
-import type { McpFieldConfig } from '../hooks/useMcpParser';
+import type { McpFieldConfig } from "../hooks/useMcpParser";
+import { getMcpFieldKey } from "../utils/fieldKey";
 
-import { McpButton } from './McpButton';
-import { McpFieldFallback } from './McpFieldFallback';
-import { McpInput } from './McpInput';
-import { McpMultiSelect } from './McpMultiSelect';
+import { McpButton } from "./McpButton";
+import { McpFieldFallback } from "./McpFieldFallback";
+import { McpInput } from "./McpInput";
+import { McpMultiSelect } from "./McpMultiSelect";
 
 export interface McpFormConfig {
   fields?: McpFieldConfig[];
@@ -19,12 +20,15 @@ export interface McpFormProps {
   onButtonInvoke?: () => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; value sent to APIs */
   onButtonRefresh?: (value: string) => void;
+  /** Inline field-level validation errors keyed by field label */
+  fieldErrors?: Record<string, string>;
 }
 
 type FieldRenderContext = {
   formData: Record<string, unknown>;
   onChange: (label: string, value: string | string[]) => void;
   getFieldKey: (field: McpFieldConfig) => string;
+  fieldErrors: Record<string, string>;
   onButtonInvoke?: () => void;
   onButtonRefresh?: (value: string) => void;
 };
@@ -35,7 +39,11 @@ type FieldRenderContext = {
  */
 function getFieldRenderers(): Record<
   string,
-  (field: McpFieldConfig, ctx: FieldRenderContext, key: string) => React.ReactNode
+  (
+    field: McpFieldConfig,
+    ctx: FieldRenderContext,
+    key: string,
+  ) => React.ReactNode
 > {
   return {
     text: (field, ctx, key) => {
@@ -46,7 +54,8 @@ function getFieldRenderers(): Record<
           label={field.label}
           name={field.name}
           placeholder={field.placeholder}
-          value={(ctx.formData[fieldKey] as string) ?? ''}
+          value={(ctx.formData[fieldKey] as string) ?? ""}
+          error={ctx.fieldErrors[fieldKey]}
           onChange={ctx.onChange}
         />
       );
@@ -60,6 +69,7 @@ function getFieldRenderers(): Record<
           name={field.name}
           options={field.options}
           value={(ctx.formData[fieldKey] as string[]) ?? []}
+          error={ctx.fieldErrors[fieldKey]}
           onChange={ctx.onChange}
         />
       );
@@ -74,14 +84,28 @@ function getFieldRenderers(): Record<
               value: (field as { value?: string }).value,
             },
           ];
-      return <McpButton key={key} buttons={buttons} formData={ctx.formData} onInvokeTool={ctx.onButtonInvoke} onRefresh={ctx.onButtonRefresh} />;
+      return (
+        <McpButton
+          key={key}
+          buttons={buttons}
+          formData={ctx.formData}
+          onInvokeTool={ctx.onButtonInvoke}
+          onRefresh={ctx.onButtonRefresh}
+        />
+      );
     },
   };
 }
 
 const FIELD_RENDERERS = getFieldRenderers();
 
-export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke, onButtonRefresh }) => {
+export const McpForm: React.FC<McpFormProps> = ({
+  config,
+  onFormDataChange,
+  onButtonInvoke,
+  onButtonRefresh,
+  fieldErrors = {},
+}) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const fields = config.fields ?? [];
 
@@ -89,18 +113,22 @@ export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onBu
     onFormDataChange?.(formData);
   }, [formData, onFormDataChange]);
 
-  const handleChange = useCallback((label: string, value: string | string[]) => {
-    setFormData((prev) => ({ ...prev, [label]: value }));
-  }, []);
+  const handleChange = useCallback(
+    (fieldKey: string, value: string | string[]) => {
+      setFormData((prev) => ({ ...prev, [fieldKey]: value }));
+    },
+    [],
+  );
 
   const getFieldKey = useCallback((field: McpFieldConfig) => {
-    return field.label ?? field.name ?? '';
+    return getMcpFieldKey(field);
   }, []);
 
   const context: FieldRenderContext = {
     formData,
     onChange: handleChange,
     getFieldKey,
+    fieldErrors,
     onButtonInvoke,
     onButtonRefresh,
   };
@@ -108,7 +136,8 @@ export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onBu
   return (
     <>
       {fields.map((field, index) => {
-        const key = field.name ?? field.label ?? `field-${index}`;
+        const fieldKey = getFieldKey(field);
+        const key = fieldKey || `field-${index}`;
         const renderer = field.type ? FIELD_RENDERERS[field.type] : undefined;
         if (renderer) {
           return renderer(field, context, key);
