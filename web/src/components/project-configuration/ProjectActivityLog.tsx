@@ -16,6 +16,7 @@ import {
   type AuditLogGroupedResponse,
   type AuditLogResponse,
 } from '../../api/session-api';
+import noActivityLogIcon from '../../icons/No_activity_log.svg';
 import ProjectActivityLogHeader, {
   type ActivityLogExportFormat,
   type ActivityLogFilterCategory,
@@ -98,7 +99,7 @@ const ActivityLogEmptyState: FC<ActivityLogEmptyStateProps> = ({ message }) => (
     <div className="flex max-w-[320px] flex-col items-center text-center">
       <div className="flex h-10 w-10 items-center justify-center">
         <img
-          src="/images/Icons/No_activity_log.svg"
+          src={noActivityLogIcon}
           alt="No activity log"
           className="max-h-full max-w-full object-contain"
         />
