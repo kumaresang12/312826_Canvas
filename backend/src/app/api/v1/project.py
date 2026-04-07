@@ -5,6 +5,7 @@ Endpoints:
 - POST /v1/projects/              (header: access_token) -> creates project and returns { project_id, em_project_id, chat_sessions }
 - GET /v1/projects/all            (header: access_token) -> returns list of projects for tenant
 - GET /v1/projects/archived       (header: access_token) -> returns archived projects for tenant with chat sessions
+- GET /v1/projects/archived/{project_id} (header: access_token) -> returns archived project for tenant by project id
 - GET /v1/projects/               (header: access_token) -> returns list of projects for logged-in user
 """
 
@@ -1180,12 +1181,15 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = De
 
 
 @router.get("/archived", response_model=list[ProjectResponse])
-async def get_archived_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security)):
+async def get_archived_projects(
+    project_id: UUID | None = Query(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
     """Return archived (soft-deleted) projects that belong to the authenticated tenant."""
     try:
         tenant_id, _user_id = extract_tenant_and_user(credentials)
 
-        return list_archived_projects_for_tenant(tenant_id)
+        return list_archived_projects_for_tenant(tenant_id, project_id=project_id)
 
     except HTTPException:
         raise
@@ -1194,6 +1198,32 @@ async def get_archived_projects(credentials: HTTPAuthorizationCredentials | None
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to list archived projects",
+        ) from e
+
+
+@router.get("/archived/{project_id}", response_model=ProjectResponse)
+async def get_archived_project_by_id(
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return a specific archived (soft-deleted) project for the authenticated tenant."""
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        projects = list_archived_projects_for_tenant(tenant_id=tenant_id, project_id=project_id)
+        if not projects:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Archived project with id {project_id} not found",
+            )
+        return projects[0]
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in get archived project by id: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch archived project",
         ) from e
 
 
