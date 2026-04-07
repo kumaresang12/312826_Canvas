@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 
-import Ajv from "ajv";
+import Ajv, { type ValidateFunction } from "ajv";
 import type { ErrorObject } from "ajv";
 
 import type { McpFieldConfig, McpParsedContent } from "./useMcpParser";
@@ -73,9 +73,12 @@ export function useMcpValidator(parsed: McpParsedContent | null): {
 } {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
-  const { validator, compileError } = useMemo(() => {
+  const { validator, compileError } = useMemo<{
+    validator: ValidateFunction<unknown> | null;
+    compileError: Error | null;
+  }>(() => {
     if (!parsed)
-      return { validator: null as any, compileError: null as Error | null };
+      return { validator: null, compileError: null };
     const schema =
       (parsed.schema as object | undefined) ??
       (parsed.jsonSchema as object | undefined) ??
@@ -92,13 +95,14 @@ export function useMcpValidator(parsed: McpParsedContent | null): {
       // We intentionally fail-closed in `validate()` when a compile error exists.
       // Include some context to help diagnose which schema failed to compile.
       try {
-        // eslint-disable-next-line no-console
         console.error("[MCP] schema compile error:", err, {
           schemaPreview: parsed.schema ?? parsed.jsonSchema,
         });
-      } catch {}
+      } catch {
+        // intentionally empty – console.error failure should not throw
+      }
       return {
-        validator: null as any,
+        validator: null,
         compileError: err instanceof Error ? err : new Error(String(err)),
       };
     }
