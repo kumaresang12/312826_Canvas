@@ -31,7 +31,7 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
   const d = data as DiagramPhaseNodeData;
   const label = d.phaseName ?? d.title ?? '';
   const enableAddPhase = d.enableAddPhase !== false;
-  const taskDisabled = Boolean((d as unknown as Record<string, any>)?.disabled === true);
+  const taskDisabled = Boolean((d as unknown as Record<string, unknown>)?.disabled === true);
   const [isHovered, setIsHovered] = useState(false);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 

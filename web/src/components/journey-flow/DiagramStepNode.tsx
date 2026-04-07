@@ -53,7 +53,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const task_id = (stateAny as { task_id?: string } | null)?.task_id;
   const step_id = (stateAny as { step_id?: string } | null)?.step_id;
   const isTaskView = task_id != null && step_id != null;
-  const taskDisabled = Boolean((d as unknown as Record<string, any>)?.disabled === true);
+  const taskDisabled = Boolean((d as unknown as Record<string, unknown>)?.disabled === true);
   const { openStepConfig, activeStepId } = useRightPanel();
   const selected = activeStepId === d.id;
   const [isHovered, setIsHovered] = useState(false);
