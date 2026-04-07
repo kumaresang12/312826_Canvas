@@ -1016,7 +1016,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
               />
             )}
             {activeTab === 'activity-log' && (
-              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} />
+              <ProjectActivityLog projectId={existingProjectId} isEmpty={!isEditMode} showTitle={true} />
             )}
           </div>
           <div
