@@ -113,8 +113,8 @@ const ActivityLogEmptyState: FC<ActivityLogEmptyStateProps> = ({ message }) => (
 const ALL_FILTER_CATEGORIES: ActivityLogFilterCategory[] = [
   'General',
   'Context',
-  'Policies',
   'Team Members',
+  'Policies',
 ];
 
 const CATEGORY_LABEL_BY_KEY: Record<string, ActivityLogFilterCategory> = {
@@ -237,6 +237,7 @@ const getCategoryBadgeClassName = (category: ActivityLogFilterCategory): string 
   return 'bg-[#E6F7FC] text-[#2E5560]';
 };
 
+// Normalizes the legacy flat audit event shape into the grouped activity log view model.
 const createActivityEntryFromFlatEvent = (activity: AuditLogEvent): ActivityLogEntry => {
   const category = getActivityFilterCategory(activity);
 
@@ -251,6 +252,7 @@ const createActivityEntryFromFlatEvent = (activity: AuditLogEvent): ActivityLogE
   };
 };
 
+// Normalizes the new backend audit_events payload so the renderer can stay shape-agnostic.
 const createActivityEntriesFromGroupedResponse = (result: AuditLogGroupedResponse): ActivityLogEntry[] =>
   Object.entries(result.audit_events).flatMap(([categoryKey, entries]) => {
     const category = getCategoryFromKey(categoryKey);
@@ -364,6 +366,7 @@ const formatActivityDateOnly = (value: string): string => {
   }).format(date);
 };
 
+// Shared metadata keeps the parent and child rows visually consistent while allowing date-only headings.
 const ChevronIcon: FC<{ isExpanded: boolean }> = ({ isExpanded }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -412,6 +415,7 @@ interface ActivityLogTreeConnectorProps {
   isLast: boolean;
 }
 
+// The child connector is isolated so the tree path can be tuned without touching card layout logic.
 const ActivityLogTreeConnector: FC<ActivityLogTreeConnectorProps> = ({ isLast }) => (
   <div className="absolute left-0 top-[-18px] bottom-0 w-11" aria-hidden="true">
     <div
@@ -593,7 +597,10 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
       groups.set(activity.category, [activity]);
     });
 
-    return Array.from(groups.entries()).map(([category, entries]) => ({ category, entries }));
+    return ALL_FILTER_CATEGORIES.filter((category) => groups.has(category)).map((category) => ({
+      category,
+      entries: groups.get(category) ?? [],
+    }));
   }, [visibleActivities]);
 
   const hasActiveFilters =

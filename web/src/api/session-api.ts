@@ -3346,7 +3346,8 @@ export function useGetAuditLog() {
         throw new Error("User not authenticated");
       }
 
-      const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
+      // const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
+      const url = `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/audit-events`;
 
       const response = await fetch(url, {
         method: "GET",

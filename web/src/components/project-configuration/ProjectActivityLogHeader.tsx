@@ -11,8 +11,8 @@ export type ActivityLogFilterCategory =
 const FILTER_OPTIONS: ActivityLogFilterCategory[] = [
   'General',
   'Context',
-  'Policies',
   'Team Members',
+  'Policies',
 ];
 
 interface ProjectActivityLogHeaderProps {
