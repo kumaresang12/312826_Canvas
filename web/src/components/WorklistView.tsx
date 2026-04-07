@@ -36,6 +36,8 @@ const sortFieldToApiField: Record<SortField, string> = {
 type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
+  task_id: string;
+  step_id:string;
   id: string;
   projectTitle: string;
   stepTask: string;
@@ -67,6 +69,8 @@ const normalizeStatus = (status: string): TaskStatus => {
 
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
   id: task.chat_id,
+  task_id: task.task_id,
+  step_id:task.step_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
   client: task.client_name,
@@ -806,12 +810,12 @@ export default function WorklistView() {
                   !loadError &&
                   filteredItems.map((item) => (
                     <tr
-                      key={item.id}
+                      key={item.task_id}
                       className="group border-b border-border-default last:border-b-0"
                     >
                       {/** Status can be updated per row when user clicks Mark as Completed */}
                       {(() => {
-                        const effectiveStatus = statusById[item.id] ?? item.status;
+                        const effectiveStatus = statusById[item.task_id] ?? item.status;
 
                         return (
                           <>
@@ -836,7 +840,7 @@ export default function WorklistView() {
                               {effectiveStatus === 'Mark as Completed' ? (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle)}
                                   className={markAsCompletedButtonClassName}
                                 >
                                   Mark as Completed
@@ -844,7 +848,7 @@ export default function WorklistView() {
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle)}
                                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition hover:opacity-85 ${statusClassName[effectiveStatus]}`}
                                 >
                                   {effectiveStatus}
@@ -864,6 +868,9 @@ export default function WorklistView() {
                                         journey_ids: item.journey_ids ?? [],
                                         project_id: item.projectId,
                                         projectId: item.projectId,
+                                        task_id: item.task_id,
+                                        step_id: item.step_id,
+                                        step_name: item.stepTask,
                                       },
                                     })
                                   }
