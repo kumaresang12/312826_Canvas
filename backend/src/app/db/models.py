@@ -578,6 +578,13 @@ class JourneyDraft(SQLModel, table=True):
             server_default=text("'{}'::jsonb")
         )
     )
+    execution_payload: dict = Field(
+        sa_column=Column(
+            JSONB,
+            nullable=False,
+            server_default=text("'{}'::jsonb")
+        )
+    )    
     version: int = Field(
         default=1,
         sa_column_kwargs={"server_default": text("1")}
@@ -624,6 +631,12 @@ class JourneyVersion(SQLModel, table=True):
             nullable=False
         )
     )
+    draft_id: uuid.UUID = Field(
+        sa_column=Column(
+            ForeignKey("journey_draft.draft_id", ondelete="CASCADE"),
+            nullable=False
+        )
+    )    
     version_number: int = Field(nullable=False)
     snapshot_json: dict = Field(
         sa_column=Column(

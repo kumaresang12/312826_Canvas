@@ -61,6 +61,7 @@ from app.services.project_service import (
 from app.services.project_service_new import (
     create_project,
     get_project_entity,
+    is_duplicate_project_name,
     update_project as update_project_new,
 )
 from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse
@@ -446,6 +447,27 @@ def _parse_team_members_form(team_members: str | None) -> list[dict]:
         raise ValidationError("team_members must contain objects with id, first_name, last_name, and role")
 
     return parsed
+
+
+def _normalize_optional_text_form(value: str | None) -> str | None:
+    if value is None:
+        return None
+    normalized = value.strip()
+    return normalized if normalized else None
+
+
+def _parse_optional_datetime_form(field_name: str, value: str | None) -> datetime | None:
+    if value is None:
+        return None
+
+    normalized = value.strip()
+    if not normalized:
+        return None
+
+    try:
+        return datetime.fromisoformat(normalized.replace("Z", "+00:00"))
+    except ValueError as e:
+        raise ValidationError(f"{field_name} must be a valid ISO date or datetime") from e
 
 
 def _get_minio_client() -> MinioClient:
@@ -1015,13 +1037,13 @@ async def create_project_handler(
 )
 async def edit_project_handler(
     project_id: UUID,
-    project_name: str = Form(...),
-    project_type: str = Form(...),
+    project_name: str | None = Form(None),
+    project_type: str | None = Form(None),
     project_description: str | None = Form(None),
     client: str | None = Form(None),
     industry: str | None = Form(None),
-    project_start_date: datetime | None = Form(None),
-    project_end_date: datetime | None = Form(None),
+    project_start_date: str | None = Form(None),
+    project_end_date: str | None = Form(None),
     team_members: str | None = Form(None),
     models: str | None = Form(None),
     agent_selection_policy: str | None = Form(None),
@@ -1034,15 +1056,66 @@ async def edit_project_handler(
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
         existing_project = get_project_entity(project_id, tenant_id, str(user_id))
+        provided_fields: set[str] = set()
+
+        if project_name is not None:
+            provided_fields.add("project_name")
+        if project_type is not None:
+            provided_fields.add("project_type")
+        if project_description is not None:
+            provided_fields.add("project_description")
+        if client is not None:
+            provided_fields.add("client")
+        if industry is not None:
+            provided_fields.add("industry")
+        if project_start_date is not None:
+            provided_fields.add("project_start_date")
+        if project_end_date is not None:
+            provided_fields.add("project_end_date")
+        if team_members is not None:
+            provided_fields.add("team_members")
+        if models is not None:
+            provided_fields.add("models")
+        if agent_selection_policy is not None:
+            provided_fields.add("agent_selection_policy")
+
         previous_team_members = (
             existing_project.get("team_members")
             if isinstance(existing_project, dict)
             else getattr(existing_project, "team_members", None)
         )
 
+        normalized_project_name = _normalize_optional_text_form(project_name)
+        if project_name is not None and normalized_project_name is None:
+            raise ValidationError("project_name cannot be empty")
+
+        normalized_project_type = project_type.strip() if project_type is not None else None
+        normalized_project_description = (
+            project_description.strip() if project_description is not None else None
+        )
+        normalized_client = client.strip() if client is not None else None
+        normalized_agent_selection_policy = (
+            agent_selection_policy.strip() if agent_selection_policy is not None else None
+        )
+        normalized_project_start_date = _parse_optional_datetime_form(
+            "project_start_date", project_start_date
+        )
+        normalized_project_end_date = _parse_optional_datetime_form(
+            "project_end_date", project_end_date
+        )
+
+        if normalized_project_name is not None and is_duplicate_project_name(
+            tenant_id,
+            normalized_project_name,
+            exclude_project_id=project_id,
+        ):
+            raise ValidationError("A project with the same name already exists.")
+
         parsed_industry = None
-        if industry:
-            if industry.strip().startswith("["):
+        if industry is not None:
+            if not industry.strip():
+                parsed_industry = []
+            elif industry.strip().startswith("["):
                 try:
                     parsed_industry = json.loads(industry)
                 except json.JSONDecodeError:
@@ -1051,8 +1124,10 @@ async def edit_project_handler(
                 parsed_industry = [item.strip() for item in industry.split(",") if item.strip()]
 
         parsed_models = None
-        if models:
-            if models.strip().startswith("["):
+        if models is not None:
+            if not models.strip():
+                parsed_models = []
+            elif models.strip().startswith("["):
                 try:
                     parsed_models = json.loads(models)
                 except json.JSONDecodeError:
@@ -1073,16 +1148,16 @@ async def edit_project_handler(
                     raise ValidationError(f"team_members must be valid JSON: {str(e)}")
 
         request = UpdateProjectRequest(
-            project_name=project_name,
-            project_type=project_type,
-            project_description=project_description,
-            client=client,
+            project_name=normalized_project_name,
+            project_type=normalized_project_type,
+            project_description=normalized_project_description,
+            client=normalized_client,
             industry=parsed_industry,
-            project_start_date=project_start_date,
-            project_end_date=project_end_date,
+            project_start_date=normalized_project_start_date,
+            project_end_date=normalized_project_end_date,
             team_members=parsed_team_members,
             models=parsed_models,
-            agent_selection_policy=agent_selection_policy,
+            agent_selection_policy=normalized_agent_selection_policy,
         )
 
         updated_project_id = update_project_new(
@@ -1090,6 +1165,7 @@ async def edit_project_handler(
             tenant_id=tenant_id,
             user_id=user_id,
             request=request,
+            provided_fields=provided_fields,
         )
         
         previous_fields = {
