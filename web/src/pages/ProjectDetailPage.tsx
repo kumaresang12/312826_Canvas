@@ -1841,7 +1841,7 @@ export default function ProjectDetailPage() {
                                           {member.name}
                                         </p>
                                         <p className="text-[12px] text-[#6a7282]">
-                                          {member.name.toLowerCase().replace(' ', '.')}@example.com
+                                          {member.email.toLowerCase()}
                                         </p>
                                       </div>
                                     </div>
