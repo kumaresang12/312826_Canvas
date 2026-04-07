@@ -1857,7 +1857,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
                         {section === 'activity-log' && (
-                          <ProjectActivityLog projectId={projectId}/>
+                          <ProjectActivityLog projectId={projectId} showTitle={false}/>
                         )}
                       </div>
                     )}
