@@ -508,7 +508,7 @@ async def stream_chat_handler(
             tenant_id=tenant_id,
             user_id=user_id,
             message=payload.message,
-            raw_message=json.dumps({"message": payload.message, "project_id": str(project_id) if project_id else None}),
+            raw_message=payload.message,
             role="User",
             message_type="chat_message",
         )
@@ -593,6 +593,9 @@ async def get_chat_history_handler(
             str(tenant_id),
             user_id=user_id,
         )
+
+        # Keep only chat message rows in the chat history response.
+        messages_data = [msg for msg in messages_data if msg.get("type") == "chat_message"]
 
         # Convert to ConversationMessage objects
         messages = [

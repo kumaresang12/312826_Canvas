@@ -260,12 +260,14 @@ def _normalize_team_members_for_response(team_members: object) -> list[ProjectTe
                     str(member.get("display_name") or member.get("displayName") or "")
                 )            
             role = str(member.get("role") or "")
+            email = str(member.get("email") or "").strip()
             normalized.append(
                 ProjectTeamMember(
                     id=member_id,
                     first_name=first_name,
                     last_name=last_name,
                     role=role,
+                    email=email,
                 )
             )
             continue
@@ -280,6 +282,7 @@ def _normalize_team_members_for_response(team_members: object) -> list[ProjectTe
                     first_name=first_name,
                     last_name=last_name,
                     role="",
+                    email="",
                 )
             )
 
@@ -327,6 +330,7 @@ def _persist_project_team_members(
         role = str(member.get("role") or "").strip()
         first_name = str(member.get("first_name") or member.get("firstName") or "").strip() or None
         last_name = str(member.get("last_name") or member.get("lastName") or "").strip() or None
+        email = str(member.get("email") or "").strip() or None
 
         _ensure_user_exists(
             session,

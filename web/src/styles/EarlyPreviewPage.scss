@@ -201,6 +201,54 @@
   gap: var(--early-preview-card-gap);
 }
 
+/* Portal panel for business-unit dropdown — fix fonts to match Figma */
+#early-preview-business-unit-listbox,
+#early-preview-industry-listbox,
+#early-preview-location-listbox {
+  /* allow horizontal scrolling for wide content */
+  overflow-x: auto !important;
+
+  /* allow inner scroll container to scroll horizontally */
+  > div {
+    overflow-x: auto !important;
+  }
+
+  /* show a thin horizontal scrollbar (webkit) */
+  ::-webkit-scrollbar {
+    height: 8px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-border-default, #e4e4e7);
+    border-radius: 4px;
+  }
+
+  /* Firefox scrollbar */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border-default, #e4e4e7) transparent;
+  }
+
+  [role='option'] {
+    font-family: var(--font-family-primary) !important;
+    font-size: 12px !important;
+    font-weight: 400 !important;
+    color: var(--color-text-secondary) !important;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  [role='option'].font-semibold {
+    font-size: 14px !important;
+    font-weight: 600 !important;
+  }
+}
+
 .early-preview-page__dropdown {
   width: 100%;
 
