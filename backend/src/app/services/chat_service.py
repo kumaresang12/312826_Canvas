@@ -1431,9 +1431,14 @@ async def stream_and_log_chat_completion(
     # Build messages array from conversation history with robust fallbacks.
     messages = []
 
-    # 1) Prefer raw history (keeps assistant's raw responses intact)
+    # 1) Prefer raw history for this authenticated user only.
+    # This avoids mixing messages from other users in shared chat sessions.
     try:
-        history_records = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=None)
+        history_records = get_conversation_history_with_raw_content(
+            str(chat_id),
+            tenant_id,
+            user_id=user_id,
+        )
         if history_records:
             for msg in history_records:
                 if not should_include_in_ih_replay(msg):
@@ -1455,7 +1460,11 @@ async def stream_and_log_chat_completion(
     # 3) As a further fallback, try the non-raw history fetch
     if not messages:
         try:
-            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=None)
+            simple_history = get_conversation_history(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
             if simple_history:
                 for msg in simple_history:
                     if not should_include_in_ih_replay(msg):
