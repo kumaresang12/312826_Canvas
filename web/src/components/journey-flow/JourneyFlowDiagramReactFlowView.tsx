@@ -86,6 +86,7 @@ export interface JourneyFlowDiagramReactFlowViewProps {
   onTogglePreview?: (toPreview: boolean) => void;
   onShare?: () => void;
   onOpenProjectConfig?: (mode: "save" | "view") => void;
+  isReadOnly?: boolean;
   /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
   enableAddPhase?: boolean;
 }
@@ -102,6 +103,7 @@ function DiagramFlowInner({
   menuDropdown,
   setMenuDropdown,
   isSaving = false,
+  isReadOnly = false,
 }: {
   nodes: ReturnType<typeof strategyFlowToDiagramFlow>["nodes"];
   edges: ReturnType<typeof strategyFlowToDiagramFlow>["edges"];
@@ -114,6 +116,7 @@ function DiagramFlowInner({
   menuDropdown: HTMLElement | null;
   setMenuDropdown: (element: HTMLElement | null) => void;
   isSaving?: boolean;
+  isReadOnly?: boolean;
 }) {
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
@@ -266,6 +269,11 @@ function DiagramFlowInner({
           minZoom={0.25}
           maxZoom={1.5}
           defaultViewport={{ x: 0, y: 0, zoom: 1 }}
+          nodesDraggable={!isReadOnly}
+          nodesConnectable={!isReadOnly}
+          elementsSelectable={!isReadOnly}
+          panOnDrag={!isReadOnly}
+          zoomOnScroll={!isReadOnly}
           proOptions={{ hideAttribution: true }}
           className="journey-flow-diagram-reactflow"
         >
@@ -319,6 +327,7 @@ function JourneyFlowDiagramReactFlowView({
   onTogglePreview,
   onShare,
   onOpenProjectConfig,
+  isReadOnly = false,
   enableAddPhase = DEFAULT_ENABLE_ADD_PHASE,
 }: JourneyFlowDiagramReactFlowViewProps) {
   const {
@@ -756,6 +765,7 @@ function JourneyFlowDiagramReactFlowView({
         onTogglePreview={onTogglePreview}
         menuDropdown={menuDropdown}
         setMenuDropdown={setMenuDropdown}
+        isReadOnly={isReadOnly}
       />
       <AddNewStepPopover
         anchorEl={addStepPopover?.anchorEl ?? null}

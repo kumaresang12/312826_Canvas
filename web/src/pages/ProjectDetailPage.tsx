@@ -22,6 +22,7 @@ import type {
 } from '../api/session-api';
 import {
   useDeleteProject,
+  useGetArchivedProjectDetail,
   useGetProject,
   useGetProjectClients,
   useGetProjectIndustries,
@@ -50,7 +51,7 @@ import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
 import { useCanvasSessionStore } from '@/stores';
-
+import FolderIcon from '../icons/folder.svg';
 interface AddContextFormData {
   title: string;
   description: string;
@@ -608,6 +609,7 @@ export default function ProjectDetailPage() {
   const location = useLocation();
   const navigate = useNavigate();
   const getProject = useGetProject();
+  const getArchivedProjectDetail = useGetArchivedProjectDetail();
   const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
   const getProjectClients = useGetProjectClients();
@@ -779,9 +781,12 @@ export default function ProjectDetailPage() {
   useEffect(() => {
     if (!projectId) return;
     let isCancelled = false;
+    const getProjectDetail = isReadOnlyArchive
+      ? getArchivedProjectDetail
+      : getProject;
     setLoading(true);
     setError(null);
-    Promise.all([getProject(projectId), listFavorites('project')])
+    Promise.all([getProjectDetail(projectId), listFavorites('project')])
       .then(([api, projectFavoriteItems]) => {
         if (isCancelled) return;
         const favoriteProjectIds = new Set(
@@ -801,8 +806,14 @@ export default function ProjectDetailPage() {
     return () => {
       isCancelled = true;
     };
-    // Intentionally only refetch when projectId changes (avoid re-running on getProject identity changes).
-  }, [projectId, applyProjectApiToDetailState, getProject, listFavorites]);
+  }, [
+    projectId,
+    isReadOnlyArchive,
+    applyProjectApiToDetailState,
+    getArchivedProjectDetail,
+    getProject,
+    listFavorites,
+  ]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
@@ -1266,7 +1277,7 @@ export default function ProjectDetailPage() {
         throw err;
       }
     },
-    [deleteProject, navigate]
+    [deleteProject, navigate, project]
   );
 
   const {
@@ -1346,6 +1357,17 @@ export default function ProjectDetailPage() {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {isReadOnlyArchive ? (<>
+              <button
+            className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
+            style={{ background: 'var(--gradient-reinvent)' }}
+            
+          >
+            <img src={FolderIcon} className="w-4 h-4" alt="folder" />
+            <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
+              Restore
+            </div>
+          </button></>) : (<>
               <button
                 type="button"
                 className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
@@ -1353,7 +1375,6 @@ export default function ProjectDetailPage() {
                 onClick={() => {
                   void handleProjectFavoriteToggle();
                 }}
-                disabled={isReadOnlyArchive}
               >
                 <img
                   src={isProjectFavorite ? BookmarkCheckIcon : BookmarkIcon}
@@ -1372,10 +1393,11 @@ export default function ProjectDetailPage() {
                   e.stopPropagation();
                   setIsMenuOpen((prev) => !prev);
                 }}
-                disabled={isReadOnlyArchive}
               >
                 <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
               </button>
+              </>)}
+              
             </div>
           </div>
           {isMenuOpen &&
@@ -1487,6 +1509,7 @@ export default function ProjectDetailPage() {
               chatSessions={chatSessions}
               isProjectFavorite={isProjectFavorite}
               onProjectFavoriteToggle={handleProjectFavoriteToggle}
+              readOnly={isReadOnlyArchive}
             />
           </div>
         ) : (
@@ -2143,9 +2166,6 @@ function ChatSessionsList({
 
   const handleOpenChat = useCallback(
     (chatId: string) => {
-      if (readOnly) {
-        return;
-      }
       navigate(`${ROUTE_PATHS.PLAYGROUND}/${chatId}`, {
         state: {
           sessionId: chatId,
@@ -2153,10 +2173,11 @@ function ChatSessionsList({
           projectId,
           project_id: projectId,
           chatInitiator: 'project-detail',
+          isReadOnly: readOnly,
         },
       });
     },
-    [navigate, projectId, readOnly]
+    [chatSessions, navigate, projectId, readOnly]
   );
 
   if (!chatSessions || chatSessions.length === 0) {
