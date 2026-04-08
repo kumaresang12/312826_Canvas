@@ -22,7 +22,9 @@ from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     format_conversation_context,
+    prune_latest_project_context_replay,
     log_conversation_message,
+    should_include_in_ih_replay,
     update_conversation_system_event,
     tenant_exists,
     create_tenant,
@@ -69,6 +71,31 @@ def _is_first_message(chat_id: UUID, tenant_id: str) -> bool:
             return result is None
     except Exception as e:
         logger.debug("Error checking if first message: %s", e)
+        return False
+
+
+def _chat_session_has_project_id(chat_id: UUID, tenant_id: str) -> bool:
+    """Return True when the chat session exists and has a non-null project_id."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ChatSession.project_id)
+                .where(
+                    ChatSession.chat_id == chat_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted.is_(False),
+                )
+                .limit(1)
+            )
+            project_id = session.exec(statement).first()
+            return project_id is not None
+    except Exception:
+        logger.debug(
+            "Could not determine project association for chat=%s tenant=%s",
+            chat_id,
+            tenant_id,
+            exc_info=True,
+        )
         return False
 
 
@@ -190,6 +217,9 @@ def _record_summary_trigger_for_sse_event(
     sse_event: str,
     stream_state: dict[str, Any],
 ) -> None:
+    if not bool(stream_state.get("summary_trigger_detection_enabled")):
+        return
+
     metadata = _extract_system_generated_metadata_from_sse_event(sse_event)
     trigger_key = resolve_chat_summary_trigger(metadata)
     if not trigger_key:
@@ -210,6 +240,9 @@ def _schedule_deferred_summary_triggers(
     stream_state: dict[str, Any],
     stream_context: dict[str, Any],
 ) -> None:
+    if not bool(stream_state.get("summary_trigger_detection_enabled")):
+        return
+
     pending_keys = stream_state.get("summary_pending_trigger_keys")
     if not isinstance(pending_keys, set) or not pending_keys:
         return
@@ -1398,14 +1431,19 @@ async def stream_and_log_chat_completion(
     # Build messages array from conversation history with robust fallbacks.
     messages = []
 
-    # 1) Prefer raw history (keeps assistant's raw responses intact)
+    # 1) Prefer raw history for this authenticated user only.
+    # This avoids mixing messages from other users in shared chat sessions.
     try:
-        history_records = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=None)
+        history_records = get_conversation_history_with_raw_content(
+            str(chat_id),
+            tenant_id,
+            user_id=user_id,
+        )
         if history_records:
             for msg in history_records:
-                role = (msg.get("role") or "").lower()
-                if role not in ("user", "assistant"):
+                if not should_include_in_ih_replay(msg):
                     continue
+                role = (msg.get("role") or "").lower()
                 content = msg.get("raw_content") or msg.get("content") or ""
                 messages.append({"role": role, "content": content})
     except Exception as e:
@@ -1422,16 +1460,24 @@ async def stream_and_log_chat_completion(
     # 3) As a further fallback, try the non-raw history fetch
     if not messages:
         try:
-            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=None)
+            simple_history = get_conversation_history(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
             if simple_history:
                 for msg in simple_history:
-                    role = (msg.get("role") or "").lower()
-                    if role not in ("user", "assistant"):
+                    if not should_include_in_ih_replay(msg):
                         continue
+                    role = (msg.get("role") or "").lower()
                     content = msg.get("raw_content") or msg.get("content") or ""
                     messages.append({"role": role, "content": content})
         except Exception as e:
             logger.debug("get_conversation_history failed: %s", e)
+
+    # On injection turns, project context already exists in the current user
+    # marker-formatted message, so skip replaying the latest system context row.
+    messages = prune_latest_project_context_replay(messages, message)
 
     # Ensure we always include the current user message as the last entry
     if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
@@ -1478,6 +1524,14 @@ async def stream_and_log_chat_completion(
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
+
+    summary_trigger_detection_enabled = _chat_session_has_project_id(chat_id, tenant_id)
+    if not summary_trigger_detection_enabled:
+        logger.debug(
+            "Skipping summary trigger detection for chat=%s tenant=%s because no project_id is associated",
+            chat_id,
+            tenant_id,
+        )
 
     _stream_state = {}
 
@@ -1533,6 +1587,7 @@ async def stream_and_log_chat_completion(
         "post_format_event_queue": [],
         "summary_triggered_keys": set(),
         "summary_pending_trigger_keys": set(),
+        "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -2419,6 +2474,7 @@ async def handleIHResponse(
                     chat_id=chat_id,
                     project_id=project_id,
                     flow_json=flow,
+                    execution_payload=exec_payload,
                     existing_journey_id=existing_jid,
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,

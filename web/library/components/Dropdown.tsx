@@ -362,7 +362,6 @@ export const Dropdown: React.FC<DropdownProps> = ({
     }
   }, [isOpen, searchable]);
 
-  // Scroll highlighted option into view
   useEffect(() => {
     if (highlightedIndex !== undefined && optionRefs.current.has(highlightedIndex)) {
       optionRefs.current.get(highlightedIndex)?.scrollIntoView({
@@ -530,7 +529,8 @@ export const Dropdown: React.FC<DropdownProps> = ({
           </div>
         )}
 
-        <div className="overflow-y-auto max-h-[280px]">
+        <div className="relative">
+          <div className="overflow-y-auto max-h-[230px] pr-3">
           {!hasOptions ? (
             <div className="px-spacing-md py-spacing-lg text-body-md text-text-tertiary text-center">
               No options available
@@ -548,7 +548,15 @@ export const Dropdown: React.FC<DropdownProps> = ({
               const hasChildren = option.children && option.children.length > 0;
               const indentLevel = Math.min(level, 4); // Cap indentation at 4 levels
 
+              const nextItem = filteredVisibleOptions[index + 1];
+              const showGroupDivider =
+                expandAllByDefault &&
+                isLeaf &&
+                nextItem !== undefined &&
+                nextItem.level === 0;
+
               return (
+                <React.Fragment key={option.id}>
                 <div
                   key={option.id}
                   ref={(el) => {
@@ -606,9 +614,14 @@ export const Dropdown: React.FC<DropdownProps> = ({
                     </span>
                   )}
                 </div>
+                {showGroupDivider && (
+                  <hr className="my-0 mx-[10px] border-0 border-t border-zinc-200" />
+                )}
+                </React.Fragment>
               );
             })
           )}
+          </div>
         </div>
       </div>
     );

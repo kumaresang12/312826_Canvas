@@ -50,8 +50,16 @@ def upgrade() -> None:
     op.add_column(
         "early_access_request",
         sa.Column(
-            "location", sqlmodel.sql.sqltypes.AutoString(length=255), nullable=False
+            "location", sqlmodel.sql.sqltypes.AutoString(length=255), nullable=True
         ),
+    )
+    op.execute("UPDATE early_access_request SET location = '' WHERE location IS NULL")
+    
+    op.alter_column(
+        "early_access_request",
+        "location",
+        existing_type=sqlmodel.sql.sqltypes.AutoString(length=255),
+        nullable=False,
     )
     op.alter_column(
         "early_access_request",

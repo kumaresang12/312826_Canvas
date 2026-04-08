@@ -14,6 +14,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation } from 'react-router-dom';
 import { LuDownload, LuShare2, LuUsers } from "react-icons/lu";
 
 import {
@@ -357,6 +358,7 @@ function JourneyFlowDiagramReactFlowView({
     [completedSteps],
   );
   const failedStepKeys = useMemo(() => new Set(failedSteps), [failedSteps]);
+  const location = useLocation();
 
   const handleSaveJourney = useCallback(async () => {
     if (!journeyId || !doc) return;
@@ -616,11 +618,35 @@ function JourneyFlowDiagramReactFlowView({
       enableAddPhase,
     });
     const nodesWithCallbacks = result.nodes.map((node) => {
+      // If location state includes task_id/step_id/step_name, only enable the matching step
+      // and disable all other nodes. We check node.data.id and node.data.displayTitle/title.
+      const stateAny = (location.state ?? {});
+      const hasTaskFilter = !!(stateAny?.task_id && stateAny?.step_id && stateAny?.step_name);
+      let disabled = false;
+      if (hasTaskFilter) {
+        // default disabled true; only enable exact match
+        disabled = true;
+      }
       if (node.type === "diagramStep" && node.data) {
+        // compute disabled for step nodes when filter is active
+        if (hasTaskFilter) {
+          const d = node.data;
+          const nodeId = node.id;
+          const nodeStepName = (d.displayTitle ?? d.title ?? d.step_name ?? '').toString();
+          const matchId = String(stateAny.step_id);
+          const matchName = String(stateAny.step_name);
+          if (nodeId === matchId && nodeStepName === matchName) {
+            disabled = false;
+          } else {
+            disabled = true;
+          }
+        }
+
         return {
           ...node,
           data: {
             ...node.data,
+            disabled,
             onRequestAddStep: handleRequestAddStep,
             onRequestDeleteStep: handleRequestDeleteStep,
             onToggleSubstepsCollapse: handleToggleSubstepsCollapse,
@@ -628,10 +654,15 @@ function JourneyFlowDiagramReactFlowView({
         };
       }
       if (node.type === "diagramPhase" && node.data) {
+        // when task filter active, disable phases as well
+        const dataExt = { ...node.data }
+        if (stateAny?.task_id) {
+          dataExt.disabled = true;
+        }
         return {
           ...node,
           data: {
-            ...node.data,
+            ...dataExt,
             onRequestAddPhase: handleRequestAddPhase,
           },
         };
@@ -646,6 +677,7 @@ function JourneyFlowDiagramReactFlowView({
     failedStepKeys,
     collapsedStepIds,
     enableAddPhase,
+    location.state,
     handleRequestAddStep,
     handleRequestAddPhase,
     handleRequestDeleteStep,

@@ -584,6 +584,7 @@ export function useGetModels() {
 }
 
 export interface WorklistTaskItem {
+  task_id: string;
   chat_id: string;
   project_id: string;
   journey_id: string;
@@ -1915,6 +1916,7 @@ export function useGetProject() {
 export interface UpdateProjectRequest {
   project_name?: string;
   project_type?: string | null;
+  project_description?: string | null;
   client?: string | null;
   industry?: string[] | null;
   team_members?: {
@@ -1926,6 +1928,7 @@ export interface UpdateProjectRequest {
   context?: ProjectContextPayloadItem[];
   models?: string[] | null;
   agent_selection_policy?: string | null;
+  /** @deprecated prefer project_description */
   description?: string | null;
   attachments?: ProjectAttachmentItem[];
   purpose?: string | null;
@@ -1950,29 +1953,42 @@ export function useUpdateProject() {
       }
 
       const formData = new FormData();
-      formData.append("project_name", body.project_name ?? "");
-      formData.append("project_type", body.project_type ?? "");
-      if (body.description != null) {
-        formData.append("project_description", body.description);
+      if (body.project_name !== undefined) {
+        formData.append("project_name", body.project_name ?? "");
       }
-      if (body.client != null) {
-        formData.append("client", body.client);
+      if (body.project_type !== undefined) {
+        formData.append("project_type", body.project_type ?? "");
       }
-      if (body.industry != null) {
-        formData.append("industry", JSON.stringify(body.industry));
+      const resolvedProjectDescription =
+        body.project_description !== undefined ? body.project_description : body.description;
+      if (resolvedProjectDescription !== undefined) {
+        formData.append("project_description", resolvedProjectDescription ?? "");
       }
-      if (body.project_start_date != null) {
-        formData.append("project_start_date", body.project_start_date);
+      if (body.client !== undefined) {
+        formData.append("client", body.client ?? "");
       }
-      if (body.project_end_date != null) {
-        formData.append("project_end_date", body.project_end_date);
+      if (body.industry !== undefined) {
+        formData.append("industry", JSON.stringify(body.industry ?? []));
       }
-      formData.append("team_members", JSON.stringify(body.team_members ?? []));
-      if (body.models != null) {
-        formData.append("models", JSON.stringify(body.models));
+      if (body.project_start_date !== undefined) {
+        formData.append("project_start_date", body.project_start_date ?? "");
       }
-      if (body.agent_selection_policy != null) {
-        formData.append("agent_selection_policy", body.agent_selection_policy);
+      if (body.project_end_date !== undefined) {
+        formData.append("project_end_date", body.project_end_date ?? "");
+      }
+      if (body.team_members !== undefined) {
+        formData.append("team_members", JSON.stringify(body.team_members ?? []));
+      }
+      if (body.models !== undefined) {
+        formData.append("models", JSON.stringify(body.models ?? []));
+      }
+      if (body.agent_selection_policy !== undefined) {
+        formData.append("agent_selection_policy", body.agent_selection_policy ?? "");
+      }
+
+      const hasAnyField = Array.from(formData.keys()).length > 0;
+      if (!hasAnyField) {
+        return;
       }
 
       const response = await fetch(
@@ -3451,8 +3467,19 @@ export interface AuditLogListResponse {
   events: AuditLogEvent[];
 }
 
+export interface AuditLogGroupedEntry {
+  message?: string;
+  timestamp: string;
+  username?: string | null;
+}
+
+export interface AuditLogGroupedResponse {
+  project_id: string;
+  audit_events: Record<string, AuditLogGroupedEntry[]>;
+}
+
 /** Response structure from GET /v1/audit/events/{project_id}. */
-export type AuditLogResponse = AuditLogListResponse | AuditLogEvent[];
+export type AuditLogResponse = AuditLogListResponse | AuditLogEvent[] | AuditLogGroupedResponse;
 
 /**
  * Fetch audit log events for a project.
@@ -3468,7 +3495,8 @@ export function useGetAuditLog() {
         throw new Error("User not authenticated");
       }
 
-      const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
+      // const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
+      const url = `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/audit-events`;
 
       const response = await fetch(url, {
         method: "GET",
