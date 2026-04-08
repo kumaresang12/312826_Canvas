@@ -1710,9 +1710,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Memoize the combined and sorted list of messages
   const allMessages = useMemo(() => {
-    const standardMsgs = messages.map((m) => ({
+    const standardMsgs = messages.map((m, index) => ({
       type: "standard" as const,
       data: m,
+      order: index,
       ts:
         m.timestamp instanceof Date
           ? m.timestamp.getTime()
@@ -1721,9 +1722,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const customMsgs = customEventMessages.map((m) => ({
       type: "custom" as const,
       data: m,
+      order: Number.MAX_SAFE_INTEGER,
       ts: m.timestamp,
     }));
-    return [...standardMsgs, ...customMsgs].sort((a, b) => a.ts - b.ts);
+
+    // Preserve incoming order for normal chat messages (/history order),
+    // while custom event bubbles continue to use timestamp ordering.
+    return [...standardMsgs, ...customMsgs].sort((a, b) => {
+      if (a.type === "standard" && b.type === "standard") {
+        return a.order - b.order;
+      }
+      return a.ts - b.ts;
+    });
   }, [messages, customEventMessages]);
 
   // Fix 4: refresh version list when a new version is saved from the diagram view

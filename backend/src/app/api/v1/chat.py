@@ -23,6 +23,7 @@ from app.services.chat_service import (
     delete_chat_session,
     get_chat_session_by_id,
     get_conversation_history,
+    reorder_user_document_then_chat_message,
     list_chat_sessions_for_user,
     log_conversation_message,
     rename_chat_session_title,
@@ -593,6 +594,9 @@ async def get_chat_history_handler(
             str(tenant_id),
             user_id=user_id,
         )
+
+        # Reframe adjacent user turns so chat text appears before uploaded document rows.
+        messages_data = reorder_user_document_then_chat_message(messages_data)
 
         # Convert to ConversationMessage objects
         messages = [
