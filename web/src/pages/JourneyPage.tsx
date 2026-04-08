@@ -64,6 +64,7 @@ const JourneyPage: React.FC = () => {
       chatInitiator?: 'home' | 'new-tab' | 'journey-page';
       openProjectConfiguration?: boolean;
       projectConfigMode?: 'save' | 'view';
+      isReadOnly?: boolean;
     } | null;
     const stateSessionId = state?.sessionId;
     const requestedSessionId = chatSessionIdParam || stateSessionId || null;
@@ -174,6 +175,7 @@ const JourneyPage: React.FC = () => {
           chatInitiator?: 'home' | 'new-tab' | 'journey-page';
           openProjectConfiguration?: boolean;
           projectConfigMode?: 'save' | 'view';
+          isReadOnly?: boolean;
         } | null;
 
         const chatInitiator = latestState?.chatInitiator
@@ -198,6 +200,7 @@ const JourneyPage: React.FC = () => {
             journey_ids: (locationStateRef.current as { journey_ids?: string[] } | null)
               ?.journey_ids,
             model: (locationStateRef.current as { model?: string } | null)?.model,
+            isReadOnly: latestState?.isReadOnly,
           },
         });
 

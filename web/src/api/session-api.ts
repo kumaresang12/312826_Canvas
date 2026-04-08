@@ -2087,6 +2087,49 @@ export function useRestoreProject() {
   );
 }
 
+/**
+ * Get archived project by ID.
+ * GET /v1/projects/archived/{project_id}
+ */
+export function useGetArchivedProjectDetail() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string): Promise<GetProjectResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/projects/archived/${encodeURIComponent(projectId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: GetProjectResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
 // ============================================================================
 // CHAT SESSION API (no project_id in paths or responses)
 // ============================================================================
