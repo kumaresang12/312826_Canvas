@@ -45,6 +45,7 @@ from app.helpers.streaming_event_handlers import build_flow_json_from_execution_
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
+from app.utils.event_ids import create_event_id_generator, wrap_sse_with_event_id
 
 logger = logging.getLogger(__name__)
 
@@ -1590,9 +1591,22 @@ async def stream_and_log_chat_completion(
         "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
     }
 
+    # Event ID generator for SSE idempotency and reconnect replay
+    _next_event_id = create_event_id_generator(chat_id)
+
+    def _sse(payload: dict) -> str:
+        """Build an SSE string with an ``id:`` field for event deduplication."""
+        eid = _next_event_id()
+        payload["event_id"] = eid
+        return f"id: {eid}\ndata: {json.dumps(payload)}\n\n"
+
+    def _tag_sse(sse_string: str) -> str:
+        """Inject event_id into a pre-formatted SSE string from event handlers."""
+        return wrap_sse_with_event_id(sse_string, _next_event_id())
+
     # Emit a stream start event immediately so frontend knows streaming began
     try:
-        yield "data: " + json.dumps({"type": "stream_start"}) + "\n\n"
+        yield _sse({"type": "stream_start"})
         _stream_state["stream_started"] = True
     except Exception:
         # non-fatal if client disconnects immediately
@@ -1685,14 +1699,14 @@ async def stream_and_log_chat_completion(
                                         # emit subject event immediately
                                         try:
                                             subj_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content_subject", "content": subject or ""}}
-                                            yield "data: " + json.dumps(subj_evt) + "\n\n"
+                                            yield _sse(subj_evt)
                                         except Exception:
                                             logger.exception("Failed to yield reasoning_content_subject SSE")
 
                                         # also emit a system_generated reasoning_content event with the full content
                                         try:
                                             content_evt = {"type": "system_generated", "metadata": {"event": "reasoning_content", "content": content_val or ""}}
-                                            yield "data: " + json.dumps(content_evt) + "\n\n"
+                                            yield _sse(content_evt)
                                         except Exception:
                                             logger.exception("Failed to yield reasoning_content SSE")
 
@@ -1736,7 +1750,7 @@ async def stream_and_log_chat_completion(
                                                     "details": event_data,
                                                 },
                                             }
-                                            yield "data: " + json.dumps(system_evt) + "\n\n"
+                                            yield _sse(system_evt)
                                         except Exception:
                                             logger.exception("Failed to yield journey_source system_generated SSE")
                                 except Exception:
@@ -1756,8 +1770,9 @@ async def stream_and_log_chat_completion(
                                         _queue_post_format_events(_stream_state, emit_events)
                                     else:
                                         for _ev in emit_events:
-                                            _record_summary_trigger_for_sse_event(_ev, _stream_state)
-                                            yield _ev
+                                            _tagged = _tag_sse(_ev)
+                                            _record_summary_trigger_for_sse_event(_tagged, _stream_state)
+                                            yield _tagged
 
                                     # If handler flagged that IH response processing is needed, run it here (awaitable)
                                     if _stream_state.get("needs_handleIH") and not _stream_state.get("ih_handled"):
@@ -1789,22 +1804,17 @@ async def stream_and_log_chat_completion(
                                                 )
                                                 if _mcp_emit and _mcp_ui:
                                                     _stream_state["mcp_ui_content"] = _mcp_ui
-                                                    yield (
-                                                        "data: "
-                                                        + json.dumps(
-                                                            {"type": "mcp-ui", "content": _mcp_ui}
-                                                        )
-                                                        + "\n\n"
-                                                    )
+                                                    yield _sse({"type": "mcp-ui", "content": _mcp_ui})
 
                                             if _stream_state.get("prioritize_formatted_response"):
                                                 queued_events = _drain_post_format_events(_stream_state)
                                                 for _ev in queued_events:
+                                                    _tagged = _tag_sse(_ev)
                                                     _record_summary_trigger_for_sse_event(
-                                                        _ev,
+                                                        _tagged,
                                                         _stream_state,
                                                     )
-                                                    yield _ev
+                                                    yield _tagged
 
                                             _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
@@ -1849,11 +1859,12 @@ async def stream_and_log_chat_completion(
                                                     except Exception:
                                                         logger.exception("Failed to update conversation system event")
 
+                                                _tagged = _sse(system_event)
                                                 _record_summary_trigger_for_sse_event(
-                                                    "data: " + json.dumps(system_event) + "\n\n",
+                                                    _tagged,
                                                     _stream_state,
                                                 )
-                                                yield "data: " + json.dumps(system_event) + "\n\n"
+                                                yield _tagged
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
                                         finally:
@@ -1882,13 +1893,13 @@ async def stream_and_log_chat_completion(
             }
         }
         try:
-            yield "data: " + json.dumps(error_event) + "\n\n"
+            yield _sse(error_event)
         except Exception:
             logger.exception("Failed to yield error event")
         # Optionally yield stream_end and [DONE] markers
         try:
             _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
-            yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
+            yield _sse({"type": "stream_end", "time_taken_ms": _err_ms})
             yield "data: [DONE]\n\n"
             if '_stream_state' in locals():
                 _stream_state["stream_ended"] = True
@@ -1905,12 +1916,12 @@ async def stream_and_log_chat_completion(
             }
         }
         try:
-            yield "data: " + json.dumps(error_event) + "\n\n"
+            yield _sse(error_event)
         except Exception:
             logger.exception("Failed to yield error event")
         try:
             _err_ms = int((time.monotonic() - _stream_start_time) * 1000)
-            yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _err_ms}) + "\n\n"
+            yield _sse({"type": "stream_end", "time_taken_ms": _err_ms})
             yield "data: [DONE]\n\n"
         except Exception:
             logger.debug("Failed to yield final stream_end/[DONE] after error")
@@ -1934,29 +1945,22 @@ async def stream_and_log_chat_completion(
                     )
                     async for chunk in _iter_formatted_chat_chunks(_fmt_in):
                         formatted_chat_response += chunk
-                        yield (
-                            "data: "
-                            + json.dumps({"type": "content", "content": chunk})
-                            + "\n\n"
-                        )
+                        yield _sse({"type": "content", "content": chunk})
                     if _mcp_src:
                         _mcp_emit, _mcp_ui = await transform_json_to_mcp_ui(_mcp_src)
                         if _mcp_emit and _mcp_ui:
                             _stream_state["mcp_ui_content"] = _mcp_ui
-                            yield (
-                                "data: "
-                                + json.dumps({"type": "mcp-ui", "content": _mcp_ui})
-                                + "\n\n"
-                            )
+                            yield _sse({"type": "mcp-ui", "content": _mcp_ui})
 
                     if _stream_state.get("prioritize_formatted_response"):
                         queued_events = _drain_post_format_events(_stream_state)
                         for _ev in queued_events:
+                            _tagged = _tag_sse(_ev)
                             _record_summary_trigger_for_sse_event(
-                                _ev,
+                                _tagged,
                                 _stream_state,
                             )
-                            yield _ev
+                            yield _tagged
 
                     _elapsed_ms = int((time.monotonic() - _stream_start_time) * 1000)
 
@@ -2003,11 +2007,12 @@ async def stream_and_log_chat_completion(
                                     logger.exception(
                                         "Failed to update conversation system event (finally path)"
                                     )
+                            _tagged = _sse(system_event)
                             _record_summary_trigger_for_sse_event(
-                                "data: " + json.dumps(system_event) + "\n\n",
+                                _tagged,
                                 _stream_state,
                             )
-                            yield "data: " + json.dumps(system_event) + "\n\n"
+                            yield _tagged
                         except Exception:
                             logger.exception("Failed to yield post-stream journey_created event")
 
@@ -2023,7 +2028,7 @@ async def stream_and_log_chat_completion(
         try:
             if not _stream_state.get("stream_ended"):
                 _total_ms = int((time.monotonic() - _stream_start_time) * 1000)
-                yield "data: " + json.dumps({"type": "stream_end", "time_taken_ms": _total_ms}) + "\n\n"
+                yield _sse({"type": "stream_end", "time_taken_ms": _total_ms})
                 yield "data: [DONE]\n\n"
                 _stream_state["stream_ended"] = True
         except Exception:
