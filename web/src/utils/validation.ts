@@ -200,7 +200,7 @@ export const ALLOWED_FILE_EXTENSIONS = [
 /**
  * Maximum number of files allowed for upload
  */
-export const MAX_UPLOAD_FILES = 2;
+export const MAX_UPLOAD_FILES = 10;
 
 /**
  * Validates file type against allowed extensions

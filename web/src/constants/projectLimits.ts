@@ -1,0 +1,1 @@
+export const MAX_CONTEXT_ITEMS_PER_PROJECT = 5;

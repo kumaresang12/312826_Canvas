@@ -36,6 +36,7 @@ import {
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
+import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useProjectRestore } from '../hooks/useProjectRestore';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
@@ -49,7 +50,7 @@ import { ROUTE_PATHS } from '../router/routes';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
-import { validateFiles } from '../utils/validation';
+import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
 import { useCanvasSessionStore } from '@/stores';
 import FolderIcon from '../icons/folder.svg';
@@ -316,12 +317,20 @@ function ChevronIcon({ open }: { open: boolean }) {
 interface AddContextDocumentInputProps {
   file: File | null;
   files: File[];
+  existingFileCount?: number;
   onFileChange: (file: File | null) => void;
   onFilesChange: (files: File[]) => void;
   multiple?: boolean;
 }
 
-function AddContextDocumentInput({ file, files, onFileChange, onFilesChange, multiple = false }: AddContextDocumentInputProps) {
+function AddContextDocumentInput({
+  file,
+  files,
+  existingFileCount = 0,
+  onFileChange,
+  onFilesChange,
+  multiple = false,
+}: AddContextDocumentInputProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -331,17 +340,25 @@ function AddContextDocumentInput({ file, files, onFileChange, onFilesChange, mul
       if (selectedFiles.length === 0) return;
       
       if (multiple) {
-        const validation = validateFiles([], selectedFiles);
+        const uniqueSelected = selectedFiles.filter((f) => !files.some((e) => e.name === f.name));
+        const totalCount = existingFileCount + files.length + uniqueSelected.length;
+        if (totalCount > MAX_UPLOAD_FILES) {
+          setError(
+            `Maximum ${MAX_UPLOAD_FILES} files allowed. You selected ${totalCount} file${
+              totalCount > 1 ? 's' : ''
+            }.`
+          );
+          return;
+        }
+
+        const validation = validateFiles(files, uniqueSelected);
         if (!validation.valid) {
           setError(validation.errors.join(' '));
           return;
         }
         setError('');
         // Additive: append new files, skip exact-name duplicates already pending
-        onFilesChange([
-          ...files,
-          ...selectedFiles.filter((f) => !files.some((e) => e.name === f.name)),
-        ]);
+        onFilesChange([...files, ...uniqueSelected]);
       } else {
         const validation = validateFiles([], [selectedFiles[0]]);
         if (!validation.valid) {
@@ -919,6 +936,11 @@ export default function ProjectDetailPage() {
   }, [getProjectTypes]);
 
   const handleAddContext = useCallback(async (contextId: string | null) => {
+    if (!contextId && contextItems.length >= MAX_CONTEXT_ITEMS_PER_PROJECT) {
+      setSaveError(`You can add up to ${MAX_CONTEXT_ITEMS_PER_PROJECT} contexts only.`);
+      return;
+    }
+
     const title = addContextForm.title || 'New Context';
     const description = addContextForm.description || 'Context added';
      // Build attachment display string from files array (for editing) or single file (for new)
@@ -1869,6 +1891,7 @@ export default function ProjectDetailPage() {
                                           <AddContextDocumentInput
                                             file={addContextForm.attachment}
                                             files={addContextForm.files}
+                                            existingFileCount={addContextForm.existingAttachments.length}
                                             onFileChange={(file) =>
                                               setAddContextForm((prev) => ({ ...prev, attachment: file }))
                                             }
@@ -1894,6 +1917,7 @@ export default function ProjectDetailPage() {
                                       <AddContextDocumentInput
                                         file={addContextForm.attachment}
                                         files={addContextForm.files}
+                                        existingFileCount={0}
                                         onFileChange={(file) =>
                                           setAddContextForm((prev) => ({ ...prev, attachment: file }))
                                         }
