@@ -397,6 +397,11 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       model?: string;
     } | null
   )?.model;
+  const isReadOnly = (
+    location.state as {
+      isReadOnly?: boolean;
+    } | null
+  )?.isReadOnly === true;
 
   useEffect(() => {
     setCurrentChatIDState(currentChatID);
@@ -1118,6 +1123,7 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
                       onAddUserMessageOnly: addUserMessageOnly,
                       onAddAssistantMessageOnly: addAssistantMessageOnly,
                       initialModel,
+                      isReadOnly,
                     }}
                   />
                 </div>

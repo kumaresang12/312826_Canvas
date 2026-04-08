@@ -100,7 +100,7 @@ const Toast: React.FC<ToastProps> = ({
   useEffect(() => {
     timeoutRef.current = setTimeout(() => {
       handleClose();
-    }, 30000);
+    }, 3000);
 
     // Cleanup timeout on unmount
     return () => {
