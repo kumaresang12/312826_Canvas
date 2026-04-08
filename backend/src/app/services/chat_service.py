@@ -24,6 +24,7 @@ from app.helpers.conversation_helpers import (
     format_conversation_context,
     prune_latest_project_context_replay,
     log_conversation_message,
+    reorder_user_document_then_chat_message,
     should_include_in_ih_replay,
     update_conversation_system_event,
     tenant_exists,

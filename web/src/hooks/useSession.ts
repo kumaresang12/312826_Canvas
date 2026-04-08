@@ -1307,7 +1307,13 @@ export const useSession = (
 
   // Update last user message with file uploads when upload_complete arrives
   const updateLastUploadingFileMessage = useCallback(
-    (payload: { uploading: boolean; objectPath?: string; fileName: string }) => {
+    (payload: {
+      uploading: boolean;
+      objectPath?: string;
+      minioBucketName?: string;
+      documentPath?: string;
+      fileName: string;
+    }) => {
       setSession((prev) => {
         if (!prev) return prev;
         // Find last user message with fileUploads
@@ -1325,6 +1331,8 @@ export const useSession = (
             ...uploads[idx],
             uploading: payload.uploading,
             objectPath: payload.objectPath,
+            minioBucketName: payload.minioBucketName,
+            documentPath: payload.documentPath,
           };
           updated[i] = { ...msg, fileUploads: uploads };
           const updatedSession = { ...prev, messages: updated };
@@ -1374,6 +1382,8 @@ export const useSession = (
         updateLastUploadingFileMessage({
           uploading: false,
           objectPath: sseMessage.object_path,
+          minioBucketName: sseMessage.bucket,
+          documentPath: sseMessage.object_path,
           fileName: sseMessage.file_name,
         });
         // DO NOT return - stream_start comes next
