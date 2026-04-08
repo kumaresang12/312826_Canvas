@@ -225,7 +225,6 @@ const FileBubbleWithDownload: React.FC<{
 }> = ({ file: f, chatSessionId, projectId }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
-  const hasAutoDownloadedRef = React.useRef(false);
 
   const hasDirectDownload = Boolean(f.downloadUrl);
   const hasMinioDownload = Boolean(
@@ -260,13 +259,6 @@ const FileBubbleWithDownload: React.FC<{
   const handleMinioDownload = useCallback(() => {
     void runMinioDownload();
   }, [runMinioDownload]);
-
-  // When history document tile is displayed, auto force-download once (no manual click)
-  React.useEffect(() => {
-    if (!hasMinioDownload || hasAutoDownloadedRef.current) return;
-    hasAutoDownloadedRef.current = true;
-    void runMinioDownload();
-  }, [hasMinioDownload, runMinioDownload]);
 
   return (
     <div className="fileBubble" key={`${f.fileName}`}>
