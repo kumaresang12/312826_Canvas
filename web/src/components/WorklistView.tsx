@@ -75,7 +75,8 @@ const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
   stepTask: task.step_name,
   client: task.client_name,
   taskType: normalizeTaskType(task.task_type),
-  status: normalizeStatus(task.status),
+  // Prefer `task_status` from API but fall back to `status` for backward compatibility
+  status: normalizeStatus((task as any).task_status ?? task.status ?? ''),
   journey_ids: task.journey_id,
   projectId: task.project_id,
 });
@@ -206,30 +207,25 @@ useEffect(() => {
 
   const updateWorklistTaskStatus = useUpdateWorklistTaskStatus();
 
-  const toggleRowStatus = async (taskId: string, projectTitle: string = "") => {
-    const currentStatus = statusById[taskId] ?? 'Mark as Completed';
+  const toggleRowStatus = async (taskId: string, projectTitle: string = "", status: string) => {
+    try {
+      const resp = await updateWorklistTaskStatus(taskId, status);
+      const respStatus = String(resp?.status ?? '').toLowerCase();
 
-    // When marking as completed, call API and only update state on success
-    if (currentStatus === 'Mark as Completed') {
-      try {
-        const resp = await updateWorklistTaskStatus(taskId, 'completed');
-        if (resp && String(resp.status).toLowerCase() === 'completed') {
-          setStatusById((prev) => ({ ...prev, [taskId]: 'Completed' }));
-          setToastMessage({ title: `${projectTitle} marked as completed`, visible: true });
-        } else {
-          // API did not return completed — show response and don't change local status
-          setToastMessage({ title: `Task status: ${resp?.status ?? 'unknown'}`, visible: true });
-        }
-      } catch (err) {
-        console.error('Failed to update task status:', err);
-        setToastMessage({ title: 'Unable to update worklist task. Please try again', visible: true });
+      if (respStatus === 'completed') {
+        setStatusById((prev) => ({ ...prev, [taskId]: 'Completed' }));
+        setToastMessage({ title: `${projectTitle} marked as completed`, visible: true });
+      } else if (respStatus === 'pending') {
+        setStatusById((prev) => ({ ...prev, [taskId]: 'Mark as Completed' }));
+        setToastMessage({ title: `${projectTitle} marked as pending`, visible: true });
+      } else {
+        // API returned unexpected status — show it but don't change local status
+        setToastMessage({ title: `Task status: ${resp?.status ?? 'unknown'}`, visible: true });
       }
-      return;
+    } catch (err) {
+      console.error('Failed to update task status:', err);
+      setToastMessage({ title: 'Unable to update worklist task. Please try again', visible: true });
     }
-
-    // If currently Completed, toggle back locally to 'Mark as Completed'
-    setStatusById((prev) => ({ ...prev, [taskId]: 'Mark as Completed' }));
-    setToastMessage({ title: `${projectTitle} marked as pending`, visible: true });
   };
 
   const toggleTaskFilter = (value: TaskType) => {
@@ -873,7 +869,7 @@ const noTask = false
                               {effectiveStatus === 'Mark as Completed' ? (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle, 'completed')}
                                   className={markAsCompletedButtonClassName}
                                 >
                                   Mark as Completed
@@ -881,7 +877,7 @@ const noTask = false
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle, 'pending')}
                                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition hover:opacity-85 ${statusClassName[effectiveStatus]}`}
                                 >
                                   {effectiveStatus}

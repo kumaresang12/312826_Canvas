@@ -538,7 +538,9 @@ export interface WorklistTaskItem {
   client_name: string;
   step_name: string;
   task_type: string;
-  status: string;
+  /** Some API responses use `task_status` (preferred), others use `status` */
+  status?: string;
+  task_status?: string;
   assigned_at: string;
   completed_at: string | null;
 }
