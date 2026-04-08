@@ -43,9 +43,10 @@ export const BUSINESS_UNIT_OPTIONS: DropdownOption[] = [
   },
   {
     id: 'client-success-commercial',
-    label: 'Client Success Commercial',
+    label: 'Client Success',
     value: 'client-success-commercial',
     children: [
+      { id: 'commercial', label: 'Commercial', value: 'Commercial' },
       { id: 'offerings-and-products', label: 'Offerings and Products', value: 'Offerings and Products' },
       {
         id: 'integrated-delivery-governance',
@@ -59,6 +60,11 @@ export const BUSINESS_UNIT_OPTIONS: DropdownOption[] = [
       },
       { id: 'growth-and-strategy', label: 'Growth and Strategy', value: 'Growth and Strategy' },
     ],
+  },
+  {
+    id: 'others',
+    label: 'Others',
+    value: 'Others',
   },
 ];
 
@@ -85,6 +91,7 @@ export const INDUSTRY_OPTIONS: DropdownOption[] = [
   { id: 'natural-resources', label: 'Natural Resources', value: 'Natural Resources' },
   { id: 'energy', label: 'Energy', value: 'Energy' },
   { id: 'utilities', label: 'Utilities', value: 'Utilities' },
+  { id: 'others', label: 'Others', value: 'Others' },
 ];
 
 export const LOCATION_OPTIONS: DropdownOption[] = [
@@ -148,6 +155,7 @@ export const LOCATION_OPTIONS: DropdownOption[] = [
   { id: 'uk', label: 'United Kingdom', value: 'United Kingdom' },
   { id: 'us', label: 'United States', value: 'United States' },
   { id: 'vietnam', label: 'Vietnam', value: 'Vietnam' },
+  { id: 'others', label: 'Others', value: 'Others' },
 ];
 
 export const INITIAL_FORM_STATE: EarlyPreviewFormState = {

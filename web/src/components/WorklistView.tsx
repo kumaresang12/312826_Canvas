@@ -39,6 +39,7 @@ type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
   task_id: string;
+  step_id:string;
   id: string;
   projectTitle: string;
   stepTask: string;
@@ -71,6 +72,8 @@ const normalizeStatus = (status: string): TaskStatus => {
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
   task_id: task.task_id,
   id: task.chat_id,
+  task_id: task.task_id,
+  step_id:task.step_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
   client: task.client_name,
@@ -839,7 +842,7 @@ const noTask = false
                   !loadError &&
                   filteredItems.map((item) => (
                     <tr
-                      key={item.id}
+                      key={item.task_id}
                       className="group border-b border-border-default last:border-b-0"
                     >
                       {/** Status can be updated per row when user clicks Mark as Completed */}
@@ -897,6 +900,9 @@ const noTask = false
                                         journey_ids: item.journey_ids ?? [],
                                         project_id: item.projectId,
                                         projectId: item.projectId,
+                                        task_id: item.task_id,
+                                        step_id: item.step_id,
+                                        step_name: item.stepTask,
                                       },
                                     })
                                   }

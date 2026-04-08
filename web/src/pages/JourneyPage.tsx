@@ -181,7 +181,7 @@ const JourneyPage: React.FC = () => {
           : latestState?.initialMessage || (latestState?.initialFiles?.length ?? 0) > 0
             ? 'home'
             : 'journey-page';
-
+          console.log(locationStateRef.current, latestState)
         navigateRef.current(ROUTE_PATHS.PLAYGROUND, {
           replace: true,
           state: {
@@ -198,6 +198,9 @@ const JourneyPage: React.FC = () => {
             journey_ids: (locationStateRef.current as { journey_ids?: string[] } | null)
               ?.journey_ids,
             model: (locationStateRef.current as { model?: string } | null)?.model,
+            task_id: (locationStateRef.current as { task_id?: string } | null)?.task_id,
+            step_id: (locationStateRef.current as { step_id?: string } | null)?.step_id,
+            step_name: (locationStateRef.current as { step_name?: string } | null)?.step_name,
           },
         });
 

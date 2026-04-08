@@ -19,6 +19,11 @@ from app.models.worklist import (
     WorklistTaskStatusResponse,
     WorklistTaskType,
     parse_worklist_task_type,
+    WorklistTaskStatus,
+    WorklistTaskStatusResponse,
+    BaseModel,
+    ConfigDict,
+    Field,
 )
 from app.services.worklist_service import (
     complete_worklist_task,
@@ -263,6 +268,62 @@ async def reopen_worklist_task_handler(
     except DatabaseError as e:
         logger.error(
             "Database error while reopening worklist task: %s", e.details, exc_info=True
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to update worklist task. Please try again.",
+        ) from e
+
+
+
+class TaskStatusUpdateRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    task_status: WorklistTaskStatus
+
+
+@router.patch("/tasks/{task_id}/status", response_model=WorklistTaskStatusResponse)
+async def update_worklist_task_status(
+    task_id: UUID,
+    payload: TaskStatusUpdateRequest,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Update a single worklist task's status to `completed` or `pending`."""
+    try:
+        tenant_id, user_id = extract_tenant_and_user(credentials)
+
+        if payload.task_status == WorklistTaskStatus.COMPLETED:
+            return complete_worklist_task(
+                tenant_id=tenant_id, user_id=str(user_id), task_id=str(task_id)
+            )
+
+        if payload.task_status == WorklistTaskStatus.PENDING:
+            return reopen_worklist_task(
+                tenant_id=tenant_id, user_id=str(user_id), task_id=str(task_id)
+            )
+
+        # For other statuses, return 422
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Unsupported task_status. Allowed: 'completed', 'pending'",
+        )
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail=e.message
+        ) from e
+    except HTTPException:
+        raise
+    except DatabaseError as e:
+        logger.error(
+            "Database error while updating worklist task status: %s", e.details, exc_info=True
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to update worklist task. Please try again.",
+        ) from e
+    except Exception as e:
+        logger.error(
+            "Unexpected error while updating worklist task status: %s", e, exc_info=True
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,

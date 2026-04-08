@@ -3,13 +3,14 @@ import React, { useState } from 'react';
 export interface McpButtonConfig {
   label?: string;
   action?: string;
+  "tool-name"?: string;
   [key: string]: unknown;
 }
 
 export interface McpButtonProps {
   buttons: McpButtonConfig[];
   formData: Record<string, unknown>;
-  onInvokeTool?: () => void;
+  onInvokeTool?: (toolName?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; receives the button value */
   onRefresh?: (value: string) => void;
 }
@@ -20,7 +21,7 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formDa
   const handleClick = (index: number, btn: McpButtonConfig) => {
     setSelectedIndex(index);
     if (btn.action === 'invokeTool') {
-      onInvokeTool?.();
+      onInvokeTool?.(btn["tool-name"]);
       return;
     }
     if (btn.action === 'refresh') {
