@@ -43,9 +43,188 @@ _VISIBLE_TASK_BASE_WHERE: list[str] = [
     "wt.assignee_user_id = %s",
     "wt.is_deleted = FALSE",
     "wt.is_valid = TRUE",
+    "p.project_id IS NOT NULL",
     "p.deleted_at IS NULL",
-    "(wt.journey_id IS NULL OR j.journey_id IS NOT NULL)",
+    "wt.journey_id IS NOT NULL",
+    "j.journey_id IS NOT NULL",
+    "wt.step_id IS NOT NULL",
 ]
+
+
+def _soft_delete_invalid_tasks_for_user(
+    cur,
+    *,
+    tenant_id: str,
+    user_id: str,
+) -> None:
+    """Soft-delete stale worklist tasks that no longer have valid references.
+
+    Validity rules enforced here:
+    - project exists and is not deleted
+    - journey still exists
+    - step_id still exists in the latest journey draft
+    - assignee is still part of project team (only when project has team members)
+    """
+    now = datetime.now(timezone.utc)
+    cur.execute(
+        """
+        WITH latest_draft AS (
+            SELECT DISTINCT ON (jd.journey_id)
+                jd.journey_id,
+                jd.flow_json
+            FROM journey_draft jd
+            ORDER BY jd.journey_id, jd.updated_at DESC NULLS LAST, jd.draft_id DESC
+        ),
+        stale_tasks AS (
+            SELECT wt.task_id
+            FROM worklist_task wt
+            LEFT JOIN project p
+                ON p.project_id = wt.project_id
+               AND p.tenant_id = wt.tenant_id
+            LEFT JOIN journey j
+                ON j.journey_id = wt.journey_id
+            LEFT JOIN latest_draft ld
+                ON ld.journey_id = wt.journey_id
+            WHERE wt.tenant_id = %s
+              AND wt.assignee_user_id = %s
+              AND wt.is_deleted = FALSE
+              AND (
+                  p.project_id IS NULL
+                  OR p.deleted_at IS NOT NULL
+                  OR wt.journey_id IS NULL
+                  OR j.journey_id IS NULL
+                  OR wt.step_id IS NULL
+                  OR ld.journey_id IS NULL
+                  OR NOT EXISTS (
+                      SELECT 1
+                      FROM jsonb_array_elements(COALESCE(ld.flow_json -> 'steps', '[]'::jsonb)) AS step_obj
+                      WHERE COALESCE(step_obj ->> 'id', '') = wt.step_id
+                  )
+                  OR (
+                      EXISTS (
+                          SELECT 1
+                          FROM project_team_member ptm_any
+                          WHERE ptm_any.project_id = wt.project_id
+                      )
+                      AND NOT EXISTS (
+                          SELECT 1
+                          FROM project_team_member ptm_assignee
+                          WHERE ptm_assignee.project_id = wt.project_id
+                            AND ptm_assignee.user_id = wt.assignee_user_id
+                      )
+                  )
+              )
+        )
+        UPDATE worklist_task wt
+        SET is_deleted = TRUE,
+            deleted_at = COALESCE(wt.deleted_at, %s::timestamptz),
+            updated_at = %s::timestamptz
+        FROM stale_tasks st
+        WHERE wt.task_id = st.task_id
+        """,
+        [tenant_id, user_id, now, now],
+    )
+
+
+def _soft_delete_tasks_by_scope(
+    *,
+    tenant_id: str,
+    where_sql: str,
+    params: list[object],
+) -> int:
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                f"""
+                UPDATE worklist_task wt
+                SET is_deleted = TRUE,
+                    deleted_at = COALESCE(wt.deleted_at, %s::timestamptz),
+                    updated_at = %s::timestamptz
+                WHERE wt.tenant_id = %s
+                  AND wt.is_deleted = FALSE
+                  AND {where_sql}
+                """,
+                [now, now, tenant_id, *params],
+            )
+            updated_rows = int(cur.rowcount or 0)
+            conn.commit()
+            return updated_rows
+    except Exception as e:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+        logger.error(
+            "Error soft-deleting worklist tasks for tenant %s scope [%s]: %s",
+            tenant_id,
+            where_sql,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to soft-delete worklist tasks", details=str(e)
+        ) from e
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
+
+
+def soft_delete_worklist_tasks_by_project_id(
+    *,
+    tenant_id: str,
+    project_id: str,
+) -> int:
+    return _soft_delete_tasks_by_scope(
+        tenant_id=tenant_id,
+        where_sql="wt.project_id = %s",
+        params=[project_id],
+    )
+
+
+def soft_delete_worklist_tasks_by_journey_id(
+    *,
+    tenant_id: str,
+    journey_id: str,
+) -> int:
+    return _soft_delete_tasks_by_scope(
+        tenant_id=tenant_id,
+        where_sql="wt.journey_id = %s",
+        params=[journey_id],
+    )
+
+
+def soft_delete_worklist_tasks_by_step_ids(
+    *,
+    tenant_id: str,
+    step_ids: list[str],
+) -> int:
+    normalized_step_ids = [step_id for step_id in step_ids if step_id]
+    if not normalized_step_ids:
+        return 0
+    return _soft_delete_tasks_by_scope(
+        tenant_id=tenant_id,
+        where_sql="wt.step_id = ANY(%s)",
+        params=[normalized_step_ids],
+    )
+
+
+def soft_delete_worklist_tasks_for_removed_users(
+    *,
+    tenant_id: str,
+    project_id: str,
+    removed_user_ids: list[str],
+) -> int:
+    normalized_user_ids = [user_id for user_id in removed_user_ids if user_id]
+    if not normalized_user_ids:
+        return 0
+    return _soft_delete_tasks_by_scope(
+        tenant_id=tenant_id,
+        where_sql="wt.project_id = %s AND wt.assignee_user_id = ANY(%s)",
+        params=[project_id, normalized_user_ids],
+    )
 
 def _serialize_task_row(row: dict[str, object]) -> dict[str, object]:
     payload = dict(row)
@@ -334,6 +513,12 @@ def list_worklist_tasks(
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
+            _soft_delete_invalid_tasks_for_user(
+                cur,
+                tenant_id=tenant_id,
+                user_id=user_id,
+            )
+            conn.commit()
             where_clauses, params = _build_visible_tasks_where(
                 tenant_id=tenant_id,
                 user_id=user_id,
@@ -469,6 +654,12 @@ def get_worklist_filters(
     try:
         conn = get_connection()
         with conn.cursor(row_factory=dict_row) as cur:
+            _soft_delete_invalid_tasks_for_user(
+                cur,
+                tenant_id=tenant_id,
+                user_id=user_id,
+            )
+            conn.commit()
             where_clauses, params = _build_visible_tasks_where(
                 tenant_id=tenant_id,
                 user_id=user_id,
