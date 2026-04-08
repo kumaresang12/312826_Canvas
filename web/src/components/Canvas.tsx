@@ -1377,6 +1377,7 @@ const Canvas: React.FC<CanvasProps> = ({
                               <ProjectDetailsPanel
                                 projectId={resolvedProjectId}
                                 onClose={handleProjectClose}
+                                isReadOnly={isReadOnly}
                                 onEdit={() => openProjectConfigurationForActiveChat('save')}
                               />
                             );

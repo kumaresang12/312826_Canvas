@@ -185,8 +185,9 @@ function DiagramFlowInner({
               className="app-canvas__action-icon"
               aria-label={ariaLabel}
               title={ariaLabel}
-              disabled={key === "menu"}
+              disabled={key === "menu" || (isReadOnly && key !== "project-view")}
               onClick={(e) => {
+                if (isReadOnly && key !== "project-view") return;
                 if (key === "journey-save") {
                   onSaveJourney?.();
                 } else if (key === "project-view") {
@@ -249,7 +250,11 @@ function DiagramFlowInner({
           )}
         </div>
       </div>
-      <div className="journey-flow-diagram-reactflow-wrapper">
+      <div
+        className={`journey-flow-diagram-reactflow-wrapper${
+          isReadOnly ? " journey-flow-diagram-reactflow-wrapper--readonly" : ""
+        }`}
+      >
         <ReactFlow
           nodes={nodes}
           edges={edges}

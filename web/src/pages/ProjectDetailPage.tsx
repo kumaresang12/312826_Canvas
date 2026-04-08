@@ -37,6 +37,7 @@ import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirma
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
+import { useProjectRestore } from '../hooks/useProjectRestore';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import ChevronDownIcon from '../icons/chevron-down.svg';
@@ -611,7 +612,7 @@ export default function ProjectDetailPage() {
   const getProject = useGetProject();
   const getArchivedProjectDetail = useGetArchivedProjectDetail();
   const updateProject = useUpdateProject();
-  const deleteProject = useDeleteProject();
+  const archiveProject = useDeleteProject();
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
   const getProjectTypes = useGetProjectTypes();
@@ -619,6 +620,7 @@ export default function ProjectDetailPage() {
   const setFavorite = useSetFavorite();
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
+  const { isRestoringProject, restoreProjectById } = useProjectRestore();
 
   const [project, setProject] = useState<ReturnType<typeof apiProjectToDisplay> | null>(null);
   const [chatSessions, setChatSessions] = useState<ProjectChatSessionInfo[]>([]);
@@ -777,6 +779,22 @@ export default function ProjectDetailPage() {
     setIsAddContextModalOpen(false);
   }, [isReadOnlyArchive]);
 
+  useEffect(() => {
+    const state = location.state as
+      | {
+          restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
+        }
+      | null;
+
+    if (!state?.restoreToast) return;
+    setFavoriteToast(state.restoreToast);
+
+    navigate(location.pathname, {
+      replace: true,
+      state: {},
+    });
+  }, [location.pathname, location.state, navigate]);
+
 
   useEffect(() => {
     if (!projectId) return;
@@ -829,16 +847,36 @@ export default function ProjectDetailPage() {
     lastProjectUpdate?.kind === 'archived';
 
   if (!isArchivedProjectUpdate) return;
+  if (location.pathname.includes('/archive/')) return;
 
   navigate(`${ROUTE_PATHS.HOME}/projects`, {
     state: {
       archiveToast: {
-        title: 'Project moved to archive.',
+        title: `${project?.title} project moved to archive.`,
         variant: 'info',
       },
     },
   });
-}, [projectId, lastProjectUpdate, navigate]);
+}, [location.pathname, projectId, project, lastProjectUpdate, navigate]);
+
+ useEffect(() => {
+  const isRestoredCurrentArchivedProject =
+    projectId &&
+    lastProjectUpdate?.projectId === projectId &&
+    lastProjectUpdate?.kind === 'updated' &&
+    location.pathname.includes('/archive/');
+
+  if (!isRestoredCurrentArchivedProject) return;
+
+  navigate(`${ROUTE_PATHS.HOME}/projects`, {
+    state: {
+      archiveToast: {
+        title: `${project?.title ?? 'Project'} restored successfully.`,
+        variant: 'success',
+      },
+    },
+  });
+}, [location.pathname, projectId, project?.title, lastProjectUpdate, navigate]);
 
   useEffect(() => {
     if (!lastChatUpdate) return;
@@ -1252,10 +1290,42 @@ export default function ProjectDetailPage() {
     }
   }, [projectId, project, isProjectFavorite, isReadOnlyArchive, setFavorite]);
 
-  const performProjectDelete = useCallback(
+  const handleRestoreProject = useCallback(async () => {
+    if (!projectId || isRestoringProject) return;
+
+    const displayProjectName = project?.title?.trim() || 'Untitled';
+    try {
+      const restored = await restoreProjectById({
+        projectId,
+        projectName: displayProjectName,
+      });
+      if (!restored) return;
+
+      navigate(`${ROUTE_PATHS.HOME}/projects/${projectId}`, {
+        replace: true,
+        state: {
+          restoreToast: {
+            title: `${displayProjectName} project restored successfully.`,
+            variant: 'success',
+          },
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim() !== ''
+          ? err.message
+          : 'Could not restore project. Please try again.';
+      setFavoriteToast({
+        title: message,
+        variant: 'error',
+      });
+    }
+  }, [isRestoringProject, navigate, project?.title, projectId, restoreProjectById]);
+
+  const performProjectArchive = useCallback(
     async ({ projectId: targetProjectId }: { projectId: string }) => {
       try {
-        await deleteProject(targetProjectId);
+        await archiveProject(targetProjectId);
         syncDeletionSuccess({ entityType: 'project', entityId: targetProjectId });
         navigate(`${ROUTE_PATHS.HOME}/projects`, {
           state: {
@@ -1277,17 +1347,17 @@ export default function ProjectDetailPage() {
         throw err;
       }
     },
-    [deleteProject, navigate, project]
+    [archiveProject, navigate, project]
   );
 
   const {
     deleteTarget: projectDeleteTarget,
     isDeleteDialogOpen: isProjectDeleteDialogOpen,
     isDeleting: isDeletingProject,
-    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    requestDeleteConfirmation: requestProjectArchiveConfirmation,
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
-  } = useProjectDeleteConfirmation(performProjectDelete);
+  } = useProjectDeleteConfirmation(performProjectArchive);
 
   if (!projectId) {
     navigate(`${ROUTE_PATHS.HOME}/projects`);
@@ -1359,13 +1429,17 @@ export default function ProjectDetailPage() {
             <div className="flex shrink-0 items-center gap-2">
               {isReadOnlyArchive ? (<>
               <button
+            type="button"
             className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
             style={{ background: 'var(--gradient-reinvent)' }}
-            
+            onClick={() => {
+              void handleRestoreProject();
+            }}
+            disabled={isRestoringProject}
           >
             <img src={FolderIcon} className="w-4 h-4" alt="folder" />
             <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
-              Restore
+              {isRestoringProject ? 'Restoring...' : 'Restore'}
             </div>
           </button></>) : (<>
               <button
@@ -1437,7 +1511,7 @@ export default function ProjectDetailPage() {
                     onClick={(e) => {
                       e.stopPropagation();
                       closeMenu();
-                      requestProjectDeleteConfirmation({
+                      requestProjectArchiveConfirmation({
                         projectId,
                         projectName: project.title,
                       });

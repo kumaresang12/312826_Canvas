@@ -103,7 +103,7 @@ export default function ProjectsPage() {
   const listProjects = useListProjects();
   const listFavorites = useListFavorites();
   const setFavorite = useSetFavorite();
-  const deleteProject = useDeleteProject();
+  const archiveProject = useDeleteProject();
   const createChatSession = useCreateChatSession();
   const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
@@ -245,10 +245,10 @@ export default function ProjectsPage() {
     }
   };
 
-  const performProjectDelete = useCallback(
+  const performProjectArchive = useCallback(
     async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
       try {
-        await deleteProject(projectId);
+        await archiveProject(projectId);
         syncDeletionSuccess({ entityType: 'project', entityId: projectId });
         setProjects((prev) => prev.filter((p) => p.id !== projectId));
         setFavoriteToast({
@@ -266,17 +266,17 @@ export default function ProjectsPage() {
         setOpenDropdownId(null);
       }
     },
-    [deleteProject]
+    [archiveProject]
   );
 
   const {
     deleteTarget: projectDeleteTarget,
     isDeleteDialogOpen: isProjectDeleteDialogOpen,
     isDeleting: isDeletingProject,
-    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    requestDeleteConfirmation: requestProjectArchiveConfirmation,
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
-  } = useProjectDeleteConfirmation(performProjectDelete);
+  } = useProjectDeleteConfirmation(performProjectArchive);
 
   return (
     <>
@@ -470,7 +470,7 @@ export default function ProjectsPage() {
                                 e.stopPropagation();
                                 e.preventDefault();
                                 setOpenDropdownId(null);
-                                requestProjectDeleteConfirmation({
+                                requestProjectArchiveConfirmation({
                                   projectId: project.id,
                                   projectName: project.title,
                                 });

@@ -19,13 +19,13 @@ import {
   useGetFavorites,
   useListChatSessions,
   useRenameChatSession,
-  useRestoreProject,
   useUpdateProject,
   type ChatSessionData,
 } from "../api/session-api";
 import { useAuth } from "../auth/hooks/useAuth";
 import { useProjects } from "../contexts/ProjectsContext";
 import { useProjectDeleteConfirmation } from "../hooks/useProjectDeleteConfirmation";
+import { useProjectRestore } from "../hooks/useProjectRestore";
 import chatIcon from "../icons/chat.svg";
 import folderCheckIcon from "../icons/folder-check.svg";
 import folderPlusIcon from "../icons/folder-plus.svg";
@@ -187,8 +187,6 @@ const Sidebar: React.FC<SidebarProps> = ({
     chatTitle?: string | null;
   } | null>(null);
   const [isDeletingChat, setIsDeletingChat] = useState(false);
-  const [isRestoringArchivedProject, setIsRestoringArchivedProject] =
-    useState(false);
   const projectRenameRef = useRef(projectRename);
   const projectRenameInputRef = useRef<HTMLInputElement>(null);
   const projectRenameSaveLock = useRef(false);
@@ -228,9 +226,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     (s) => s.favoritedChatSessionIds,
   );
   const deleteChatSession = useDeleteChatSession();
-  const deleteProject = useDeleteProject();
-  const restoreProject = useRestoreProject();
+  const archiveProject = useDeleteProject();
   const putUpdateProject = useUpdateProject();
+  const {
+    isRestoringProject: isRestoringArchivedProject,
+    restoreProjectById,
+  } = useProjectRestore();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const sidebarRef = useRef<HTMLDivElement>(null);
@@ -281,10 +282,10 @@ const Sidebar: React.FC<SidebarProps> = ({
     }
   }, [getArchiveProjects, user]);
 
-  const performProjectDelete = useCallback(
+  const performProjectArchive = useCallback(
     async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
       try {
-        await deleteProject(projectId);
+        await archiveProject(projectId);
         syncDeletionSuccess({
           entityType: "project",
           entityId: projectId,
@@ -295,6 +296,27 @@ const Sidebar: React.FC<SidebarProps> = ({
         );
         refreshProjects();
         await refreshArchivedProjects();
+        const isOnPlayground =
+          pathname === ROUTE_PATHS.PLAYGROUND ||
+          pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+        const currentState =
+          (location.state as
+            | {
+                projectId?: string;
+                project_id?: string;
+                isReadOnly?: boolean;
+              }
+            | null) ?? null;
+        const currentProjectId = currentState?.projectId ?? currentState?.project_id;
+        if (isOnPlayground && currentProjectId === projectId && !currentState?.isReadOnly) {
+          navigate(pathname, {
+            replace: true,
+            state: {
+              ...(currentState ?? {}),
+              isReadOnly: true,
+            },
+          });
+        }
         const displayProjectName = projectName?.trim() || "Untitled";
         showToast({
           title: `${displayProjectName} project moved to archive.`,
@@ -314,17 +336,26 @@ const Sidebar: React.FC<SidebarProps> = ({
         throw err;
       }
     },
-    [deleteProject, refreshArchivedProjects, refreshProjects, removeProject, showToast],
+    [
+      archiveProject,
+      location.state,
+      navigate,
+      pathname,
+      refreshArchivedProjects,
+      refreshProjects,
+      removeProject,
+      showToast,
+    ],
   );
 
   const {
     deleteTarget: projectDeleteTarget,
     isDeleteDialogOpen: isProjectDeleteDialogOpen,
     isDeleting: isDeletingProject,
-    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    requestDeleteConfirmation: requestProjectArchiveConfirmation,
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
-  } = useProjectDeleteConfirmation(performProjectDelete);
+  } = useProjectDeleteConfirmation(performProjectArchive);
 
   const requestChatDeleteConfirmation = useCallback(
     (target: { chatId: string; chatTitle?: string | null }) => {
@@ -576,7 +607,14 @@ const Sidebar: React.FC<SidebarProps> = ({
   };
 
   const handleOpenArchivedProject = (projectId: string) => {
-    navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.ARCHIVE}/${projectId}`);
+    navigate(`${ROUTE_PATHS.HOME}${ROUTE_PATHS.ARCHIVE}/${projectId}`, {
+      state: {
+        ...(location.state as Record<string, unknown> | null),
+        isReadOnly: true,
+        projectId,
+        project_id: projectId,
+      },
+    });
   };
 
   const handleRecentChatsToggle = () => {
@@ -610,18 +648,36 @@ const Sidebar: React.FC<SidebarProps> = ({
   const handleArchivedProjectRestore = useCallback(
     async (projectId: string, projectName: string) => {
       if (isRestoringArchivedProject) return;
-
-      setIsRestoringArchivedProject(true);
       try {
-        await restoreProject(projectId);
+        const restored = await restoreProjectById({
+          projectId,
+          projectName,
+        });
+        if (!restored) return;
         setArchivedProjectContextMenu(null);
         await refreshArchivedProjects();
         refreshProjects();
-        markProjectUpdated({
-          projectId,
-          project_name: projectName,
-          kind: "updated",
-        });
+        const isOnPlayground =
+          pathname === ROUTE_PATHS.PLAYGROUND ||
+          pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+        const currentState =
+          (location.state as
+            | {
+                projectId?: string;
+                project_id?: string;
+                isReadOnly?: boolean;
+              }
+            | null) ?? null;
+        const currentProjectId = currentState?.projectId ?? currentState?.project_id;
+        if (isOnPlayground && currentProjectId === projectId && currentState?.isReadOnly) {
+          navigate(pathname, {
+            replace: true,
+            state: {
+              ...(currentState ?? {}),
+              isReadOnly: false,
+            },
+          });
+        }
         const displayProjectName = projectName.trim() || "Untitled";
         showToast({
           title: `${displayProjectName} project restored successfully.`,
@@ -637,16 +693,16 @@ const Sidebar: React.FC<SidebarProps> = ({
           message: detail,
           variant: "error",
         });
-      } finally {
-        setIsRestoringArchivedProject(false);
       }
     },
     [
       isRestoringArchivedProject,
+      location.state,
+      restoreProjectById,
       refreshArchivedProjects,
       refreshProjects,
-      markProjectUpdated,
-      restoreProject,
+      navigate,
+      pathname,
       showToast,
     ],
   );
@@ -888,8 +944,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   useEffect(() => {
     if (!lastProjectUpdate) return;
     if (
-      lastProjectUpdate.kind !== "archived" &&
-      lastProjectUpdate.kind !== "deleted"
+      lastProjectUpdate.kind !== "archived"
     )
       return;
     removeProject(lastProjectUpdate.projectId);
@@ -898,6 +953,53 @@ const Sidebar: React.FC<SidebarProps> = ({
     );
     void refreshArchivedProjects();
   }, [lastProjectUpdate, refreshArchivedProjects, removeProject]);
+
+  useEffect(() => {
+    if (!lastProjectUpdate) return;
+    if (lastProjectUpdate.kind !== "updated") return;
+    void refreshArchivedProjects();
+    refreshProjects();
+  }, [lastProjectUpdate, refreshArchivedProjects, refreshProjects]);
+
+  useEffect(() => {
+    if (!lastProjectUpdate) return;
+    const isOnPlayground =
+      pathname === ROUTE_PATHS.PLAYGROUND ||
+      pathname.startsWith(`${ROUTE_PATHS.PLAYGROUND}/`);
+    if (!isOnPlayground) return;
+
+    const currentState =
+      (location.state as
+        | {
+            projectId?: string;
+            project_id?: string;
+            isReadOnly?: boolean;
+          }
+        | null) ?? null;
+    const currentProjectId = currentState?.projectId ?? currentState?.project_id;
+    if (!currentProjectId || currentProjectId !== lastProjectUpdate.projectId) return;
+
+    if (lastProjectUpdate.kind === "archived" && !currentState?.isReadOnly) {
+      navigate(pathname, {
+        replace: true,
+        state: {
+          ...(currentState ?? {}),
+          isReadOnly: true,
+        },
+      });
+      return;
+    }
+
+    if (lastProjectUpdate.kind === "updated" && currentState?.isReadOnly) {
+      navigate(pathname, {
+        replace: true,
+        state: {
+          ...(currentState ?? {}),
+          isReadOnly: false,
+        },
+      });
+    }
+  }, [lastProjectUpdate, location.state, navigate, pathname]);
 
   useEffect(() => {
     if (!lastChatUpdate) return;
@@ -2047,7 +2149,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   ) {
                     const { projectId, projectName } = sidebarContextMenu;
                     setSidebarContextMenu(null);
-                    requestProjectDeleteConfirmation({
+                    requestProjectArchiveConfirmation({
                       projectId,
                       projectName,
                     });
