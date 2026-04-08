@@ -76,7 +76,7 @@ const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
   client: task.client_name,
   taskType: normalizeTaskType(task.task_type),
   // Prefer `task_status` from API but fall back to `status` for backward compatibility
-  status: normalizeStatus((task as any).task_status ?? task.status ?? ''),
+  status: normalizeStatus(task.task_status ?? task.status ?? ''),
   journey_ids: task.journey_id,
   projectId: task.project_id,
 });
