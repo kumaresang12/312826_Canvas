@@ -635,6 +635,7 @@ def get_project_context_for_ih(
                 "description": project.description or "",
                 "client": project.client or "",
                 "industry": project.industry or [],
+                "em_project_id": project.em_project_id,
                 "documents": documents,
             }
 
