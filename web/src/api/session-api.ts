@@ -9,6 +9,7 @@ import { getAccessToken, getCurrentUser } from "../auth/authUtils";
 import { useAuth } from "../auth/hooks/useAuth";
 import { getConfig } from "../config/runtime";
 import type { SSEMessage } from "../hooks/useSSE";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import {
   isJourneyDetailsListResponse,
@@ -1916,9 +1917,14 @@ export function useUpdateProject() {
         formData.append("project_type", body.project_type ?? "");
       }
       const resolvedProjectDescription =
-        body.project_description !== undefined ? body.project_description : body.description;
+        body.project_description !== undefined
+          ? body.project_description
+          : body.description;
       if (resolvedProjectDescription !== undefined) {
-        formData.append("project_description", resolvedProjectDescription ?? "");
+        formData.append(
+          "project_description",
+          resolvedProjectDescription ?? "",
+        );
       }
       if (body.client !== undefined) {
         formData.append("client", body.client ?? "");
@@ -1933,13 +1939,19 @@ export function useUpdateProject() {
         formData.append("project_end_date", body.project_end_date ?? "");
       }
       if (body.team_members !== undefined) {
-        formData.append("team_members", JSON.stringify(body.team_members ?? []));
+        formData.append(
+          "team_members",
+          JSON.stringify(body.team_members ?? []),
+        );
       }
       if (body.models !== undefined) {
         formData.append("models", JSON.stringify(body.models ?? []));
       }
       if (body.agent_selection_policy !== undefined) {
-        formData.append("agent_selection_policy", body.agent_selection_policy ?? "");
+        formData.append(
+          "agent_selection_policy",
+          body.agent_selection_policy ?? "",
+        );
       }
 
       const hasAnyField = Array.from(formData.keys()).length > 0;
@@ -2398,7 +2410,10 @@ function applyDefaultStepStatusesForDraft(
  * Fetch journey draft (flow_json) from GET /v1/journeys/{journey_id}/draft.
  * Use when loading the canvas from the backend draft.
  */
-const journeyDraftRequestInFlight = new Map<string, Promise<StrategyFlowDocument>>();
+const journeyDraftRequestInFlight = new Map<
+  string,
+  Promise<StrategyFlowDocument>
+>();
 
 export function useGetJourneyDraft() {
   const { user } = useAuth();
@@ -2437,6 +2452,9 @@ export function useGetJourneyDraft() {
       }
 
       const data = (await response.json()) as JourneyDraftApiResponse;
+      if (data?.draft_id) {
+        useCanvasSessionStore.getState().setDraftId(data.draft_id);
+      }
       const raw = data?.flow_json ?? data;
       const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
         ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
@@ -2696,9 +2714,7 @@ export function useGetJourneyVersions() {
 
 /** Request body for POST /v1/journeys/{journeyId}/versions */
 export interface CreateJourneyVersionRequest {
-  flow_json?: Record<string, unknown>;
-  flow_metadata?: Record<string, unknown>;
-  [key: string]: unknown;
+  draft_id?: string;
 }
 
 /**
@@ -3346,7 +3362,10 @@ export interface AuditLogGroupedResponse {
 }
 
 /** Response structure from GET /v1/audit/events/{project_id}. */
-export type AuditLogResponse = AuditLogListResponse | AuditLogEvent[] | AuditLogGroupedResponse;
+export type AuditLogResponse =
+  | AuditLogListResponse
+  | AuditLogEvent[]
+  | AuditLogGroupedResponse;
 
 /**
  * Fetch audit log events for a project.

@@ -14,7 +14,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useLocation } from 'react-router-dom';
+import { useLocation } from "react-router-dom";
 import { LuDownload, LuShare2, LuUsers } from "react-icons/lu";
 
 import {
@@ -330,6 +330,7 @@ function JourneyFlowDiagramReactFlowView({
   const { completedSteps, currentStartedStepKey, failedSteps } =
     useStepProgress();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const draftId = useCanvasSessionStore((s) => s.draftId);
   const updateJourneyDraft = useUpdateJourneyDraft();
   const createJourneyVersion = useCreateJourneyVersion();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
@@ -355,9 +356,10 @@ function JourneyFlowDiagramReactFlowView({
     if (!journeyId || !doc) return;
     setIsSaving(true);
     try {
-      await createJourneyVersion(journeyId, {
-        flow_json: doc as unknown as Record<string, unknown>,
-      });
+      await createJourneyVersion(
+        journeyId,
+        draftId ? { draft_id: draftId } : undefined,
+      );
       setSaveToast({
         title: "Journey saved",
         message: "A new version of this journey has been saved.",
@@ -377,7 +379,7 @@ function JourneyFlowDiagramReactFlowView({
     } finally {
       setIsSaving(false);
     }
-  }, [journeyId, doc, createJourneyVersion]);
+  }, [journeyId, draftId, doc, createJourneyVersion]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -541,7 +543,7 @@ function JourneyFlowDiagramReactFlowView({
             title: stepName,
             phaseId,
             parentStepId,
-            definitionStatus: 'draft',
+            definitionStatus: "draft",
           });
           return nextDoc;
         } catch {
@@ -611,8 +613,12 @@ function JourneyFlowDiagramReactFlowView({
     const nodesWithCallbacks = result.nodes.map((node) => {
       // If location state includes task_id/step_id/step_name, only enable the matching step
       // and disable all other nodes. We check node.data.id and node.data.displayTitle/title.
-      const stateAny = (location.state ?? {});
-      const hasTaskFilter = !!(stateAny?.task_id && stateAny?.step_id && stateAny?.step_name);
+      const stateAny = location.state ?? {};
+      const hasTaskFilter = !!(
+        stateAny?.task_id &&
+        stateAny?.step_id &&
+        stateAny?.step_name
+      );
       let disabled = false;
       if (hasTaskFilter) {
         // default disabled true; only enable exact match
@@ -623,7 +629,12 @@ function JourneyFlowDiagramReactFlowView({
         if (hasTaskFilter) {
           const d = node.data;
           const nodeId = node.id;
-          const nodeStepName = (d.displayTitle ?? d.title ?? d.step_name ?? '').toString();
+          const nodeStepName = (
+            d.displayTitle ??
+            d.title ??
+            d.step_name ??
+            ""
+          ).toString();
           const matchId = String(stateAny.step_id);
           const matchName = String(stateAny.step_name);
           if (nodeId === matchId && nodeStepName === matchName) {
@@ -646,7 +657,7 @@ function JourneyFlowDiagramReactFlowView({
       }
       if (node.type === "diagramPhase" && node.data) {
         // when task filter active, disable phases as well
-        const dataExt = { ...node.data }
+        const dataExt = { ...node.data };
         if (stateAny?.task_id) {
           dataExt.disabled = true;
         }
