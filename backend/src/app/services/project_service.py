@@ -15,6 +15,10 @@ from app.db.postgres import get_connection
 from app.db.engine import engine
 from app.models.project import ProjectChatSessionInfo, ProjectResponse, ProjectTeamMember
 from app.models.project_context import ProjectContextResponse
+from app.services.worklist_service import (
+    soft_delete_worklist_tasks_by_project_id,
+    soft_delete_worklist_tasks_for_removed_users,
+)
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -1229,6 +1233,7 @@ def update_project(
     status: Optional[str] = None,
 ) -> UUID:
     try:
+        removed_team_member_ids: list[str] = []
         with Session(engine) as session:
             statement = select(Project).where(
                 Project.project_id == project_id,
@@ -1298,6 +1303,25 @@ def update_project(
             if status is not None:
                 project.status = status
             if team_members is not None:
+                existing_team_members = session.exec(
+                    select(ProjectTeamMemberRecord.user_id).where(
+                        ProjectTeamMemberRecord.project_id == project.project_id
+                    )
+                ).all()
+                existing_team_member_ids = {
+                    str(member_id).strip()
+                    for member_id in existing_team_members
+                    if str(member_id).strip()
+                }
+                incoming_team_member_ids = {
+                    str(member.get("id") or member.get("user_id") or "").strip()
+                    for member in team_members
+                    if str(member.get("id") or member.get("user_id") or "").strip()
+                }
+                removed_team_member_ids = sorted(
+                    existing_team_member_ids - incoming_team_member_ids
+                )
+
                 _replace_project_team_members(
                     session,
                     project_id=project.project_id,
@@ -1309,6 +1333,13 @@ def update_project(
             session.add(project)
             session.commit()
             session.refresh(project)
+
+            if removed_team_member_ids:
+                soft_delete_worklist_tasks_for_removed_users(
+                    tenant_id=tenant_id,
+                    project_id=str(project.project_id),
+                    removed_user_ids=removed_team_member_ids,
+                )
 
             return project.project_id
 
@@ -1389,6 +1420,11 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
 
             session.add(project)
             session.commit()
+
+            soft_delete_worklist_tasks_by_project_id(
+                tenant_id=tenant_id,
+                project_id=str(project_id),
+            )
 
     except NotFoundError:
         raise
