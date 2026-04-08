@@ -660,7 +660,7 @@ export function useUpdateWorklistTaskStatus() {
           throw new Error('User not authenticated');
         }
 
-        const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}/status`, {
+        const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
