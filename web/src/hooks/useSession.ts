@@ -37,6 +37,8 @@ import {
 import { type SessionSSECompleteContext, type SessionStreamingContext } from './sessionStreaming';
 import { createSessionUploadActions, type SessionUploadContext } from './sessionUpload';
 import { useSSE, type SSEMessage } from './useSSE';
+import { useMultiplexedSSEContext } from '../contexts/MultiplexedSSEContext';
+import type { MultiplexedSSEMessage } from './useMultiplexedSSE';
 
 /**
  * Session state types
@@ -112,6 +114,10 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
+  /** True when the assistant stream failed — enables retry UI */
+  streamFailed?: boolean;
+  /** The backend message UUID to pass as retry_message_id when retrying */
+  retryMessageId?: string;
 }
 
 export interface SendMessageOptions {
@@ -148,6 +154,10 @@ interface UseSessionReturn {
   addUserMessageOnly: (content: string) => void;
   /** Add an assistant message to chat without calling stream (e.g. system/agent notifications) */
   addAssistantMessageOnly: (content: string) => void;
+  /** Multiplexed SSE connection status ('connected' | 'reconnecting' | 'connecting' | 'disconnected'). */
+  sseStatus: import('./useMultiplexedSSE').SSEConnectionStatus;
+  /** Retry a failed assistant message by re-sending the preceding user message. */
+  retryMessage: (failedAssistantMessageId: string) => Promise<void>;
 }
 
 /**
@@ -1757,6 +1767,29 @@ export const useSession = (
     enabled: !!session?.sessionId,
   });
 
+  // Multiplexed SSE: subscribe to events for this chat session when the
+  // persistent connection is active. Events arrive here instead of through
+  // the per-request useSSE stream when the backend returns 202.
+  const multiplexedSSE = useMultiplexedSSEContext();
+  const isMultiplexedConnected = multiplexedSSE.status === 'connected';
+
+  useEffect(() => {
+    const chatId = session?.sessionId;
+    if (!chatId || !isMultiplexedConnected) return;
+
+    const handler = (event: MultiplexedSSEMessage) => {
+      // Route through the same SSE message pipeline
+      if (event.type === 'stream_end') {
+        handleSSEMessage(event as SSEMessage);
+        handleSSEComplete();
+      } else {
+        handleSSEMessage(event as SSEMessage);
+      }
+    };
+
+    return multiplexedSSE.subscribe(chatId, handler);
+  }, [session?.sessionId, isMultiplexedConnected, multiplexedSSE, handleSSEMessage, handleSSEComplete]);
+
   // Register stream controller ownership for this chat worker while mounted.
   useEffect(() => {
     const chatId = session?.sessionId;
@@ -1873,10 +1906,174 @@ export const useSession = (
         streamEndedRef.current = false;
         firstStreamChunksRef.current = [];
         setActiveStreams((prev) => prev + 1);
-        startStream(content.trim(), model, options);
+
+        if (isMultiplexedConnected) {
+          // Multiplexed path: POST the message; backend returns 202 and
+          // streams events to the persistent SSE connection.  The subscription
+          // set up above will route events to handleSSEMessage.
+          const token = (await import('../auth/authUtils')).getAccessToken();
+          const apiBase = (await import('../config/runtime')).getConfig('VITE_API_BASE_URL');
+          fetch(`${apiBase}/v1/chat-sessions/${session.sessionId}/stream`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              message: content.trim(),
+              model: model || 'sonnet-4-5',
+              ...(options?.shareProjectContext === true && { share_project_context: true }),
+            }),
+          }).catch((err) => {
+            console.error('[MultiplexedSSE] POST /stream failed, falling back', err);
+          });
+        } else {
+          // Classic path: per-request SSE stream
+          startStream(content.trim(), model, options);
+        }
       }
     },
-    [session, startStream]
+    [session, startStream, isMultiplexedConnected]
+  );
+
+  /**
+   * Retry a failed assistant message.
+   * Finds the preceding user message, removes the failed assistant bubble,
+   * and re-sends the user message with `retry_message_id` so the backend
+   * skips re-inserting the user row.
+   */
+  const retryMessage = useCallback(
+    async (failedAssistantMessageId: string) => {
+      if (!session?.sessionId) return;
+
+      // Find the failed assistant message and the preceding user message
+      const messages = session.messages;
+      const failedIdx = messages.findIndex((m) => m.id === failedAssistantMessageId);
+      if (failedIdx < 0) return;
+
+      let userMsg: ChatMessage | undefined;
+      for (let i = failedIdx - 1; i >= 0; i--) {
+        if (messages[i].role === 'user') {
+          userMsg = messages[i];
+          break;
+        }
+      }
+      if (!userMsg) return;
+
+      // Remove the failed assistant message from local state
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = {
+          ...prev,
+          messages: prev.messages.filter((m) => m.id !== failedAssistantMessageId),
+        };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+
+      // Create a fresh assistant placeholder
+      const assistantMessageId = `assistant-${Date.now()}`;
+      const assistantMessage: ChatMessage = {
+        id: assistantMessageId,
+        role: 'assistant',
+        content: '',
+        parts: [],
+        timestamp: new Date(),
+        isStreaming: true,
+      };
+
+      streamingBufferRef.current = '';
+      streamingContentRef.current = '';
+      streamingPartsRef.current = [];
+      streamEndedRef.current = false;
+      streamingMessageIdRef.current = assistantMessageId;
+      typingQueueRef.current = [];
+      isTypingRef.current = false;
+      firstStreamChunksRef.current = [];
+      streamCompletionInProgressRef.current = false;
+
+      setSession((prev) => {
+        if (!prev) return prev;
+        const updated = { ...prev, messages: [...prev.messages, assistantMessage] };
+        storeSessionData(updated.sessionId, updated);
+        return updated;
+      });
+
+      setActiveStreams((prev) => prev + 1);
+
+      // The retryMessageId should be the backend UUID of the user message.
+      // Messages loaded from history have UUID-style ids; locally created
+      // messages have client ids like "user-1234..." and won't have a
+      // backend-side retry_message_id. In that case, fall back to a normal re-send.
+      const retryId = userMsg.retryMessageId;
+
+      // Re-send via useSSE startStream (the retry_message_id goes in the body).
+      // Since startStream doesn't accept retry_message_id, re-send as a normal
+      // message. The backend will create a new user message row (acceptable for
+      // client-only messages).
+      if (!retryId) {
+        startStream(userMsg.content);
+        return;
+      }
+
+      // For messages with a known backend ID: POST directly with retry_message_id
+      const token = (await import('../auth/authUtils')).getAccessToken();
+      const apiBase = (await import('../config/runtime')).getConfig('VITE_API_BASE_URL');
+      try {
+        const response = await fetch(`${apiBase}/v1/chat-sessions/${session.sessionId}/stream`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'text/event-stream',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            message: userMsg.content,
+            retry_message_id: retryId,
+          }),
+        });
+
+        if (!response.ok || !response.body) {
+          console.error('[retryMessage] POST /stream failed', response.status);
+          return;
+        }
+
+        // If multiplexed SSE is active, the backend returns 202 — events arrive via subscription.
+        if (response.status === 202) return;
+
+        // Otherwise, manually read the SSE stream and feed it into handleSSEMessage.
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) {
+            handleSSEComplete();
+            break;
+          }
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop() || '';
+          for (const line of lines) {
+            if (!line.trim() || !line.startsWith('data: ')) continue;
+            if (line.trim() === 'data: [DONE]') {
+              handleSSEComplete();
+              reader.cancel();
+              return;
+            }
+            try {
+              const data: SSEMessage = JSON.parse(line.slice(6));
+              handleSSEMessage(data);
+            } catch {
+              // skip unparseable
+            }
+          }
+        }
+      } catch (err) {
+        console.error('[retryMessage] fetch failed', err);
+      }
+    },
+    [session, startStream, handleSSEMessage, handleSSEComplete]
   );
 
   // Start text stream only (no user message) — for combined bootstrap when user message already exists
@@ -2348,5 +2545,7 @@ export const useSession = (
     appendPPTArtifactMessage,
     addUserMessageOnly,
     addAssistantMessageOnly,
+    sseStatus: multiplexedSSE.status,
+    retryMessage,
   };
 };

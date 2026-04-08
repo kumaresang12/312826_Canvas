@@ -509,6 +509,21 @@ export function createHandleSSEMessage(
     }
 
     if (sseMessage.type === "error") {
+      // Mark the currently streaming assistant message as failed for retry UI
+      const failedMsgId = streamingMessageIdRef.current;
+      if (failedMsgId) {
+        setSession((prev) => {
+          if (!prev) return prev;
+          const updated = {
+            ...prev,
+            messages: prev.messages.map((m) =>
+              m.id === failedMsgId ? { ...m, isStreaming: false, streamFailed: true } : m,
+            ),
+          };
+          storeData(updated.sessionId, updated);
+          return updated;
+        });
+      }
       handleSSEComplete();
       return;
     }

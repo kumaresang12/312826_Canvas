@@ -38,6 +38,10 @@ from app.services.chat_service import (
 from app.services.project_service_new import get_project_context_for_ih
 from app.services.audit_service import emit_audit_event
 from app.services.sse_connection_manager import SSEConnectionManager, SSEEvent
+from app.helpers.conversation_helpers import (
+    delete_assistant_messages_after,
+    get_message_by_id,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -546,17 +550,28 @@ async def stream_chat_handler(
             trigger_reason,
         )
 
-        # Log user message to conversation history
-        user_message_id = log_conversation_message(
-            chat_id=chat_id,
-            project_id=project_id,
-            tenant_id=tenant_id,
-            user_id=user_id,
-            message=payload.message,
-            raw_message=payload.message,
-            role="User",
-            message_type="chat_message",
-        )
+        # Log user message to conversation history (skip if retrying an existing message)
+        if payload.retry_message_id:
+            existing = get_message_by_id(payload.retry_message_id)
+            if not existing:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Retry message not found",
+                )
+            # Clean up incomplete assistant responses from the previous attempt
+            delete_assistant_messages_after(chat_id, payload.retry_message_id, tenant_id)
+            user_message_id = str(payload.retry_message_id)
+        else:
+            user_message_id = log_conversation_message(
+                chat_id=chat_id,
+                project_id=project_id,
+                tenant_id=tenant_id,
+                user_id=user_id,
+                message=payload.message,
+                raw_message=payload.message,
+                role="User",
+                message_type="chat_message",
+            )
 
         # Stream from Integration Hub and log assistant response
         generator = stream_and_log_chat_completion(

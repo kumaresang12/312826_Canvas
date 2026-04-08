@@ -118,6 +118,72 @@ def update_conversation_system_event(message_id: str, payload: dict) -> None:
         logger.error("Failed to update conversation message with system_event: %s", e, exc_info=True)
 
 
+def get_message_by_id(message_id: UUID) -> dict | None:
+    """Retrieve a single conversation message by its ID."""
+    try:
+        with Session(engine) as session:
+            stmt = select(ConversationHistory).where(
+                ConversationHistory.message_id == message_id
+            )
+            result = session.exec(stmt)
+            msg = result.first()
+            return msg.model_dump(mode="json") if msg else None
+    except Exception as e:
+        logger.error("Error retrieving message %s: %s", message_id, e, exc_info=True)
+        raise DatabaseError(message="Failed to retrieve conversation message", details=str(e)) from e
+
+
+def delete_assistant_messages_after(
+    chat_id: UUID,
+    after_message_id: UUID,
+    tenant_id: str,
+) -> int:
+    """Soft-delete assistant messages created after the given user message.
+
+    Used for retry: removes incomplete assistant responses so the stream can
+    produce a fresh response without duplicating data.
+
+    Returns the number of messages soft-deleted.
+    """
+    try:
+        with Session(engine) as session:
+            # Find the timestamp of the reference user message
+            ref_stmt = select(ConversationHistory).where(
+                ConversationHistory.message_id == after_message_id
+            )
+            ref_msg = session.exec(ref_stmt).first()
+            if not ref_msg:
+                logger.warning("Reference message %s not found for retry cleanup", after_message_id)
+                return 0
+
+            # Soft-delete assistant messages after that timestamp in the same chat
+            stmt = (
+                select(ConversationHistory)
+                .where(ConversationHistory.chat_id == chat_id)
+                .where(ConversationHistory.tenant_id == tenant_id)
+                .where(ConversationHistory.role == "assistant")
+                .where(ConversationHistory.is_deleted == False)
+                .where(ConversationHistory.created_at >= ref_msg.created_at)
+            )
+            messages = session.exec(stmt).all()
+            count = 0
+            for msg in messages:
+                msg.is_deleted = True
+                session.add(msg)
+                count += 1
+            session.commit()
+            logger.info(
+                "Retry cleanup: soft-deleted %d assistant messages after %s in chat %s",
+                count,
+                after_message_id,
+                chat_id,
+            )
+            return count
+    except Exception as e:
+        logger.error("Error during retry cleanup for chat %s: %s", chat_id, e, exc_info=True)
+        raise DatabaseError(message="Failed to clean up messages for retry", details=str(e)) from e
+
+
 def get_conversation_history(chat_id: str, tenant_id: str, user_id: str | None = None) -> list[dict]:
     try:
         with Session(engine) as session:

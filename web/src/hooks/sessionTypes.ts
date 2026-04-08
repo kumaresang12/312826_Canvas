@@ -75,6 +75,10 @@ export interface ChatMessage {
   isInitialCombined?: boolean;
   /** Accumulated reasoning/thinking thread from system_generated events during streaming */
   reasoningThread?: Array<{ subject: string; content: string; kind?: 'journey_source' }>;
+  /** True when the assistant stream failed — enables retry UI */
+  streamFailed?: boolean;
+  /** The user message ID to pass as retry_message_id when retrying */
+  retryMessageId?: string;
 }
 
 export interface SendMessageOptions {

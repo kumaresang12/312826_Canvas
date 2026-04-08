@@ -50,6 +50,7 @@ class ChatStreamRequest(BaseModel):
     message: str
     share_project_context: bool = False
     model: str | None = None
+    retry_message_id: UUID | None = None
 
 
 class ChatStreamEvent(BaseModel):
