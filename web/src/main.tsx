@@ -2,11 +2,16 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 
 import App from './App';
+import { installGlobal401Handler } from './api/httpInterceptor';
 import { AuthProvider } from './auth/context/AuthProvider';
 import { ProjectsProvider } from './contexts/ProjectsContext';
 import { ThemeProvider } from './theme';
 
 import './styles/index.scss';
+
+// Install global 401 handler before any API calls are made
+// Automatically redirects to /login when any API returns 401 Unauthorized
+installGlobal401Handler();
 
 // Dev-only: define triggerJourneyEvent on window immediately so it's never "not defined".
 // The real implementation is set when the Journey/Strategy page mounts (AppShell).
