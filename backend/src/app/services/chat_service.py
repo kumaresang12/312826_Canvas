@@ -2474,6 +2474,7 @@ async def handleIHResponse(
                     chat_id=chat_id,
                     project_id=project_id,
                     flow_json=flow,
+                    execution_payload=exec_payload,
                     existing_journey_id=existing_jid,
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,

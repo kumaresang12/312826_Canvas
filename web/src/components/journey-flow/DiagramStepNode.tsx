@@ -1,5 +1,6 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { MdCheck, MdDrafts, MdFactCheck, MdInfo, MdOutlineRefresh, MdPriorityHigh } from 'react-icons/md';
 
 import threeDotsIcon from '../../icons/3dots.svg';
@@ -47,6 +48,12 @@ function truncateStepTitle(title: string, maxChars: number): string {
 
 const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const d = data as DiagramStepNodeData;
+  const location = useLocation();
+  const stateAny = (location.state ?? {});
+  const task_id = (stateAny as { task_id?: string } | null)?.task_id;
+  const step_id = (stateAny as { step_id?: string } | null)?.step_id;
+  const isTaskView = task_id != null && step_id != null;
+  const taskDisabled = Boolean((d as unknown as Record<string, unknown>)?.disabled === true);
   const { openStepConfig, activeStepId } = useRightPanel();
   const selected = activeStepId === d.id;
   const [isHovered, setIsHovered] = useState(false);
@@ -160,17 +167,18 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
 
   return (
     <div
-      className="journey-flow-diagram__step-node-wrapper"
-      onMouseEnter={showAddStep}
-      onMouseLeave={scheduleHideAddStep}
+      className={`journey-flow-diagram__step-node-wrapper`}
+      data-is-task-view={isTaskView}
+      onMouseEnter={!isTaskView ? showAddStep : undefined}
+      onMouseLeave={!isTaskView ? scheduleHideAddStep : undefined}
     >
       <div
-        className={`journey-flow-diagram__step-node-rf${selected ? ' journey-flow-diagram__step-node-rf--selected' : ''}${d.isSubStep ? ' journey-flow-diagram__step-node-rf--substep' : ''}`}
+        className={`journey-flow-diagram__step-node-rf${selected ? ' journey-flow-diagram__step-node-rf--selected' : ''}${d.isSubStep ? ' journey-flow-diagram__step-node-rf--substep' : ''}${taskDisabled ? ' journey-flow-diagram__step-node-rf--disabled' : ''}`}
         role="button"
         tabIndex={0}
-        onClick={handleClick}
+        onClick={taskDisabled ? undefined : handleClick}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          if (!taskDisabled && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
             handleClick();
           }
@@ -294,7 +302,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
             <MdInfo size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {!d.isSubStep && isHovered && (
+        {!d.isSubStep && isHovered && !isTaskView && (
           <div className="journey-flow-diagram__step-node-actions nodrag">
             <button
               type="button"
@@ -304,6 +312,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
             >
               <img src={moveIcon} alt="" width={14} height={14} aria-hidden />
             </button>
+            {!isTaskView && (
             <button
               type="button"
               className="journey-flow-diagram__step-node-action journey-flow-diagram__step-node-action--more"
@@ -313,7 +322,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
               onClick={handleMoreOptionsClick}
             >
               <img src={threeDotsIcon} alt="" width={14} height={14} aria-hidden />
-            </button>
+            </button>)}
             {d.hasSubsteps && (
               <button
                 type="button"
@@ -341,7 +350,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
           </div>
         )}
       </div>
-      {isHovered && (
+      {isHovered && !isTaskView && (
         <button
           type="button"
           className="journey-flow-diagram__add-step-link nodrag"

@@ -42,6 +42,22 @@ class ToolsService:
     def __init__(self):
         self.minio_client = _get_minio_client()
 
+    async def invoke_tool(
+        self,
+        tool_name: str,
+        project_id: str | None,
+        chat_id: str,
+        tenant_id: str,
+        user_id: str,
+        access_token: str | None,
+    ) -> dict:
+        """Dispatch to the appropriate tool handler based on tool_name."""
+        if tool_name == "generate-ppt":
+            return await self.generate_ppt(
+                project_id, chat_id, tenant_id, user_id, access_token,
+            )
+        raise ValueError(f"Unsupported tool: {tool_name}")
+
     async def _build_tools_auth_headers(self, access_token: str | None) -> dict[str, str]:
         """Build authorization headers using token exchange for tools audience."""
         if not access_token or not access_token.strip():

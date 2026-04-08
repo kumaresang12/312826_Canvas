@@ -53,8 +53,9 @@ _MCP_UI_TRANSFORM_SYSTEM_PROMPT = (
     "No extra keys outside emit/mcpUi. "
     "For Generate PPT / PowerPoint confirmation, mcpUi MUST be exactly this shape (valid JSON): "
     '{"responseType":"ui","uiKind":"button","data":['
-    '{"label":"Generate ppt","action":"invokeTool","value":"Generate ppt"},'
+    '{"label":"Generate ppt","action":"invokeTool","tool-name":"generate-ppt","value":"Generate ppt"},'
     '{"label":"No, Thanks","action":"refresh","Value":"No, Thanks"}]}. '
+    "Always include \"tool-name\" on invokeTool buttons to identify which backend tool to call. "
     "Use lowercase key \"value\" on the first button and uppercase \"Value\" on the second—do not normalize them. "
     "Put the two buttons in a JSON array as shown (do not use invalid nested brace-only syntax). "
     "For interactive forms (when not using the button case above), mcpUi matches: "
