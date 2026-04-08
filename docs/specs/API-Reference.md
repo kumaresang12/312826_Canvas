@@ -621,8 +621,7 @@ text/event-stream
 | `POST` | `/v1/worklist/tasks` | None | `WorklistBatchCreateRequest` | `list[WorklistTaskResponse]` |
 | `GET` | `/v1/worklist/assignee` | `phase`, `step_id` | None | `list[WorklistAssigneeResponse]` |
 | `GET` | `/v1/worklist/filters` | None | None | `WorklistFiltersResponse` |
-| `PATCH` | `/v1/worklist/tasks/{task_id}/complete` | `task_id` path param | None | `WorklistTaskStatusResponse` |
-| `PATCH` | `/v1/worklist/tasks/{task_id}/reopen` | `task_id` path param | None | `WorklistTaskStatusResponse` |
+| `PATCH` | `/v1/worklist/tasks/{task_id}` | `task_id` path param | `{ "task_status": "completed" \| "pending" }` or `{ "chat_id": "<uuid>" }` | `WorklistTaskStatusResponse` or `WorklistTaskChatResponse` |
 
 #### List worklist tasks
 
@@ -675,6 +674,7 @@ Sample response:
     }
   ],
   "total": 1,
+  "total_tasks": 12,
   "limit": 20,
   "offset": 0,
   "has_more": false
