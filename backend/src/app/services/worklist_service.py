@@ -45,8 +45,6 @@ _VISIBLE_TASK_BASE_WHERE: list[str] = [
     "p.deleted_at IS NULL",
     "(wt.journey_id IS NULL OR j.journey_id IS NOT NULL)",
 ]
-_DEFAULT_VISIBLE_STATUSES: tuple[str, str] = ("pending", "in_progress")
-
 
 def _serialize_task_row(row: dict[str, object]) -> dict[str, object]:
     payload = dict(row)
@@ -318,10 +316,7 @@ def _build_visible_tasks_where(
     where_clauses = [*_VISIBLE_TASK_BASE_WHERE]
     params: list[object] = [tenant_id, user_id]
 
-    if status is None:
-        where_clauses.append("wt.status = ANY(%s)")
-        params.append(list(_DEFAULT_VISIBLE_STATUSES))
-    else:
+    if status is not None:
         where_clauses.append("wt.status = %s")
         params.append(status.value)
 
@@ -634,19 +629,19 @@ def _update_worklist_task_status(
             cur.execute(
                 """
                 UPDATE worklist_task wt
-                SET status = %s,
+                SET status = %s::text,
                     completed_at = CASE
-                        WHEN %s = 'completed' THEN COALESCE(wt.completed_at, %s)
-                        ELSE %s
+                        WHEN %s::text = 'completed' THEN COALESCE(wt.completed_at, %s::timestamptz)
+                        ELSE %s::timestamptz
                     END,
-                    updated_at = %s
+                    updated_at = %s::timestamptz
                 WHERE wt.task_id = %s
                   AND wt.tenant_id = %s
                   AND wt.assignee_user_id = %s
                   AND wt.is_deleted = FALSE
                   AND wt.is_valid = TRUE
-                  AND (%s IS NULL OR wt.status = %s)
-                  AND wt.status != %s
+                  AND (%s::text IS NULL OR wt.status = %s::text)
+                  AND wt.status != %s::text
                 RETURNING wt.task_id, LOWER(wt.status) AS status, wt.completed_at
                 """,
                 [
