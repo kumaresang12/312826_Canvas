@@ -73,6 +73,7 @@ export const APP_UI_SCHEMA = {
         action: { type: "string", enum: ["invokeTool", "refresh"] },
         value: { type: "string" },
         Value: { type: "string" },
+        "tool-name": { type: "string" },
       },
       additionalProperties: true,
     },
