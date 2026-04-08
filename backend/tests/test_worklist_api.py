@@ -155,6 +155,7 @@ class WorklistApiTest(unittest.TestCase):
         task_list_payload = {
             "tasks": [],
             "total": 0,
+            "total_tasks": 0,
             "limit": 20,
             "offset": 0,
             "has_more": False,

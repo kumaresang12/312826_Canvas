@@ -125,6 +125,7 @@ class WorklistTaskListResponse(BaseModel):
 
     tasks: list[WorklistTaskResponse]
     total: int
+    total_tasks: int
     limit: int
     offset: int
     has_more: bool

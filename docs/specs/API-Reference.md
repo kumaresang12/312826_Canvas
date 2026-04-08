@@ -674,6 +674,7 @@ Sample response:
     }
   ],
   "total": 1,
+  "total_tasks": 12,
   "limit": 20,
   "offset": 0,
   "has_more": false

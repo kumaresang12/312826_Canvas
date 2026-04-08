@@ -382,6 +382,19 @@ def list_worklist_tasks(
             count_row = cur.fetchone() or {"total": 0}
             total = int(count_row["total"])
 
+            total_tasks_where_clauses, total_tasks_params = _build_visible_tasks_where(
+                tenant_id=tenant_id,
+                user_id=user_id,
+                status=None,
+            )
+            total_tasks_where_sql = " AND ".join(total_tasks_where_clauses)
+            total_tasks_sql = (
+                f"SELECT COUNT(*) AS total {base_from_sql} WHERE {total_tasks_where_sql}"
+            )
+            cur.execute(total_tasks_sql, total_tasks_params)
+            total_tasks_row = cur.fetchone() or {"total": 0}
+            total_tasks = int(total_tasks_row["total"])
+
             sort_sql = _SORT_BY_SQL[query.sort_by]
             sort_direction = "ASC" if query.sort_order == SortOrder.ASC else "DESC"
 
@@ -423,6 +436,7 @@ def list_worklist_tasks(
             return WorklistTaskListResponse(
                 tasks=tasks,
                 total=total,
+                total_tasks=total_tasks,
                 limit=query.limit,
                 offset=query.offset,
                 has_more=has_more,
