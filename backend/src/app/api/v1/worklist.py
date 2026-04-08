@@ -19,11 +19,8 @@ from app.models.worklist import (
     WorklistTaskStatusResponse,
     WorklistTaskType,
     parse_worklist_task_type,
-    WorklistTaskStatus,
-    WorklistTaskStatusResponse,
     BaseModel,
     ConfigDict,
-    Field,
 )
 from app.services.worklist_service import (
     complete_worklist_task,
@@ -211,71 +208,6 @@ async def get_worklist_filters_endpoint(
 
 
 
-@router.patch("/tasks/{task_id}/complete", response_model=WorklistTaskStatusResponse)
-async def complete_worklist_task_handler(
-    task_id: UUID,
-    credentials: HTTPAuthorizationCredentials | None = Depends(security),
-):
-    """Mark a worklist task as completed for the authenticated assignee."""
-    try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
-        return complete_worklist_task(
-            tenant_id=tenant_id, user_id=str(user_id), task_id=str(task_id)
-        )
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=e.message
-        ) from e
-    except HTTPException:
-        raise
-    except DatabaseError as e:
-        logger.error(
-            "Database error while completing worklist task: %s",
-            e.details,
-            exc_info=True,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to update worklist task. Please try again.",
-        ) from e
-    except Exception as e:
-        logger.error(
-            "Unexpected error while completing worklist task: %s", e, exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to update worklist task. Please try again.",
-        ) from e
-
-
-@router.patch("/tasks/{task_id}/reopen", response_model=WorklistTaskStatusResponse)
-async def reopen_worklist_task_handler(
-    task_id: UUID,
-    credentials: HTTPAuthorizationCredentials | None = Depends(security),
-):
-    """Reopen a completed worklist task for the authenticated assignee."""
-    try:
-        tenant_id, user_id = extract_tenant_and_user(credentials)
-        return reopen_worklist_task(
-            tenant_id=tenant_id, user_id=str(user_id), task_id=str(task_id)
-        )
-    except NotFoundError as e:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=e.message
-        ) from e
-    except HTTPException:
-        raise
-    except DatabaseError as e:
-        logger.error(
-            "Database error while reopening worklist task: %s", e.details, exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to update worklist task. Please try again.",
-        ) from e
-
-
-
 class TaskStatusUpdateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     task_status: WorklistTaskStatus
@@ -324,14 +256,6 @@ async def update_worklist_task_status(
     except Exception as e:
         logger.error(
             "Unexpected error while updating worklist task status: %s", e, exc_info=True
-        )
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="Unable to update worklist task. Please try again.",
-        ) from e
-    except Exception as e:
-        logger.error(
-            "Unexpected error while reopening worklist task: %s", e, exc_info=True
         )
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
