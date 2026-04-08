@@ -117,10 +117,14 @@ const StepsList: FC<StepsListProps> = ({
 
   useEffect(() => {
     if (step) {
+      const executionModeValue = (step.execution_mode as string) ?? (step.executionMode as string);
+      const validExecutionMode = executionModeValue === 'agent' || executionModeValue === 'human' ? executionModeValue : (step.agent ? 'agent' : 'human');
+
       setOverviewFormData({
         stepName: getStepDisplayTitle(step),
         description: getStepDisplayDescription(step),
         stepType: step.stepType || "",
+        execution_mode: validExecutionMode,
         mappedStepId: step.mapStepId || undefined,
         selectedFile: null,
       });
@@ -145,6 +149,13 @@ const StepsList: FC<StepsListProps> = ({
   const handleOverviewFormChange = useCallback((data: StepOverviewFormData) => {
     setOverviewFormData(data);
   }, []);
+
+  // If executionMode switches to human, ensure agent tab is not active
+  useEffect(() => {
+    if (overviewFormData.execution_mode === 'human' && activeTab === 'agent') {
+      setActiveTab('overview');
+    }
+  }, [overviewFormData.execution_mode, activeTab]);
 
   const handleStepUsersUpdate = useCallback(
     (users: StrategyFlowStep["users"]) => {
@@ -331,6 +342,7 @@ const StepsList: FC<StepsListProps> = ({
                   title: overviewFormData.stepName,
                   description: overviewFormData.description,
                   stepType: overviewFormData.stepType,
+                  execution_mode: overviewFormData.execution_mode,
                   mapStepId: resolvedMapStepId,
                   users: stepUsers ?? [],
                   agent: resolvedAgent,
@@ -567,11 +579,12 @@ const StepsList: FC<StepsListProps> = ({
       <div className="flex-1 flex min-h-0">
         {/* Left vertical tabs */}
         <aside className="shrink-0 border-r border-border-muted pt-0 pb-4 bg-bg-white">
-          <StepTabs
-            activeTab={activeTab}
-            onTabChange={setActiveTab}
-            orientation="vertical"
-          />
+            <StepTabs
+              activeTab={activeTab}
+              onTabChange={setActiveTab}
+              orientation="vertical"
+              allowAgent={overviewFormData.execution_mode === 'agent'}
+            />
         </aside>
 
         {/* Right content area */}
