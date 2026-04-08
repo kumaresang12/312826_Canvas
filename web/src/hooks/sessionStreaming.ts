@@ -26,6 +26,8 @@ import type { SSEMessage } from "./useSSE";
 export interface UpdateLastUploadingFileMessagePayload {
   uploading: boolean;
   objectPath?: string;
+  minioBucketName?: string;
+  documentPath?: string;
   fileName: string;
 }
 
@@ -457,6 +459,8 @@ export function createHandleSSEMessage(
       updateLastUploadingFileMessage({
         uploading: false,
         objectPath: sseMessage.object_path,
+        minioBucketName: sseMessage.bucket,
+        documentPath: sseMessage.object_path,
         fileName: sseMessage.file_name,
       });
     }

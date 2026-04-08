@@ -16,6 +16,7 @@ export interface SSEMessage {
   error?: string;
   file_name?: string;
   object_path?: string; // From upload_complete event (backend sends snake_case)
+  bucket?: string; // From upload_complete event (artifact storage bucket)
   time_taken_ms?: number;
   metadata?: {
     event?: string;
