@@ -1672,7 +1672,7 @@ def _classify_audit_event(event_type: str, event_data: dict) -> str:
         return "policies"
     if "team" in event_type or "member" in event_type:
         return "team-members"
-    if event_type in ("project.created", "project.updated", "project.deleted", "project.draft"):
+    if event_type in ("project.created", "project.updated", "project.deleted", "project.archived", "project.draft"):
         # If the only audited field is team_members it is a team-member change
         fields_audited = event_data.get("fields_audited")
         if isinstance(fields_audited, dict) and list(fields_audited.keys()) == ["team_members"]:
@@ -1834,14 +1834,14 @@ async def delete_project_by_id(
         delete_project(project_id=project_id, tenant_id=tenant_id)
         
         emit_audit_event(
-            event_type="project.deleted",
+            event_type="project.archived",
             resource_type="project",
             resource_id=str(project_id),
             tenant_id=tenant_id,
             user_id=str(user_id),
             project_id=project_id,
             event_data={
-                "message": "Project deleted.",
+                "message": "Project archived.",
             },
         )
 
