@@ -14,7 +14,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LuDownload, LuShare2, LuUsers } from "react-icons/lu";
+import { LuDownload, LuShare2, LuUsers, LuWorkflow } from "react-icons/lu";
 
 import {
   useCreateJourneyVersion,
