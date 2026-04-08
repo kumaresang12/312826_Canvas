@@ -15,6 +15,7 @@ from app.core.config import settings
 from app.core.logging import init_logging
 from app.db.init_db import init_db
 from app.middleware.auth_api_key import APIKeyMiddleware
+from app.services.sse_connection_manager import SSEConnectionManager
 
 init_logging()  # Reads log level from settings
 logger = logging.getLogger(__name__)
@@ -41,6 +42,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
     """
     # Startup
     logger.info(f"Starting {settings.app_name} in {settings.environment} mode")
+
+    # Initialize SSE connection manager
+    app.state.connection_manager = SSEConnectionManager()
     
     # try:
     #     # Incremental schema changes are handled by Alembic migrations
@@ -57,6 +61,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:  # noqa: ARG001
         raise
     finally:
         # Shutdown
+        await app.state.connection_manager.shutdown()
         logger.info(f"Shutting down {settings.app_name}")
 
 
