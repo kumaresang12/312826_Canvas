@@ -631,8 +631,9 @@ def get_project_context_for_ih(
 
             # Build response with project context
             return {
+                "project_id": project.em_project_id or "",
                 "project_name": project.project_name or "",
-                "description": project.description or "",
+                "project_description": project.description or "",
                 "client": project.client or "",
                 "industry": project.industry or [],
                 "documents": documents,
