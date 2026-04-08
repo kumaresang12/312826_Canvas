@@ -291,7 +291,7 @@ useEffect(() => {
         if (isCancelled) return;
 
         setItems(mappedItems);
-        setApiTotalTask(response?.total_tasks);
+        setApiTotalTask(response?.total_tasks ?? response.total ?? 0);
         setApiTotal(response.total);
         setApiOffset(response.offset);
         setStatusById(Object.fromEntries(mappedItems.map((item) => [item.task_id, item.status])));
@@ -438,7 +438,7 @@ useEffect(() => {
           </p>
         </header>
 
-        {!isLoading && apiTotalTask !== 0 ? (
+        {!isLoading && apiTotalTask === 0 ? (
           <div className="flex grow items-center justify-center py-40">
             <div className="text-center">
               <img
