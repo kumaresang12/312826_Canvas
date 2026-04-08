@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import type {
   GetProjectResponse,
@@ -620,9 +620,14 @@ interface GeneralEditForm {
   projectEndDate: string;
 }
 
+interface ProjectDetailLocationState {
+  shouldEditOnLoad?: boolean;
+}
+
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const getProject = useGetProject();
   const updateProject = useUpdateProject();
   const deleteProject = useDeleteProject();
@@ -810,6 +815,37 @@ export default function ProjectDetailPage() {
     };
     // Intentionally only refetch when projectId changes (avoid re-running on getProject identity changes).
   }, [projectId, applyProjectApiToDetailState, getProject, listFavorites]);
+
+  useEffect(() => {
+    if (!loading && project && (location.state as ProjectDetailLocationState)?.shouldEditOnLoad) {
+      const nextEditForm = {
+        title: project.title,
+        projectType: project.projectType ?? '',
+        industry: project.industry ?? 'Healthcare',
+        description: project.description ?? '',
+        associatedEntity: project.associatedEntity ?? '',
+        projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
+        projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
+      };
+      setEditForm(nextEditForm);
+      editFormBaselineRef.current = nextEditForm;
+      teamMembersBaselineRef.current = cloneTeamMembers(teamMembers);
+      setActiveTab('overview');
+      setExpandedSections((prev) => ({
+        ...prev,
+        general: true,
+        context: true,
+        'team-members': true,
+      }));
+      setIsGeneralEditing(true);
+      // Remove state from history so reloading doesn't re-trigger edit mode
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [loading, project, teamMembers, location.state]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
