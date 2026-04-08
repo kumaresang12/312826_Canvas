@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from app.api.exceptions import DatabaseError, NotFoundError, ValidationError
-from app.db.models import ChatSession, ConversationHistory, Favorite, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
+from app.db.models import ChatSession, Favorite, JourneyChatSession, Project, ProjectTeamMember as ProjectTeamMemberRecord, Tenant, User
 from app.db.postgres import get_connection
 from app.db.engine import engine
 from app.models.project import ProjectChatSessionInfo, ProjectResponse, ProjectTeamMember
@@ -1459,52 +1459,7 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
                 )
             )
 
-            # Remove chat-session favourites for sessions that belong to this project.
-            chat_session_ids_subquery = select(ChatSession.chat_id).where(
-                ChatSession.tenant_id == tenant_id,
-                ChatSession.project_id == project_id,
-            )
-            session.exec(
-                delete(Favorite).where(
-                    Favorite.tenant_id == tenant_id,
-                    Favorite.entity_type == "chat_session",
-                    Favorite.chat_session_id.in_(chat_session_ids_subquery),
-                )
-            )
-
-            # Backward compatibility cleanup: legacy chat-session favourites
-            # that persisted session linkage in project_id.
-            session.exec(
-                delete(Favorite).where(
-                    Favorite.tenant_id == tenant_id,
-                    Favorite.entity_type == "chat_session",
-                    Favorite.project_id == project_id,
-                )
-            )
-
             now = datetime.now(timezone.utc)
-
-            # Soft-delete messages for all sessions linked to this project.
-            session.exec(
-                update(ConversationHistory)
-                .where(
-                    ConversationHistory.tenant_id == tenant_id,
-                    ConversationHistory.chat_id.in_(chat_session_ids_subquery),
-                    ConversationHistory.is_deleted == False,  # noqa: E712
-                )
-                .values(is_deleted=True, deleted_at=now)
-            )
-
-            # Soft-delete all sessions linked to this project.
-            session.exec(
-                update(ChatSession)
-                .where(
-                    ChatSession.tenant_id == tenant_id,
-                    ChatSession.project_id == project_id,
-                    ChatSession.is_deleted == False,  # noqa: E712
-                )
-                .values(is_deleted=True, deleted_at=now)
-            )
 
             project.is_deleted = True
             project.deleted_at = now
@@ -1530,13 +1485,7 @@ def delete_project(project_id: UUID, tenant_id: str) -> None:
 
 
 def restore_project(project_id: UUID, tenant_id: str) -> None:
-    """Restore a soft-deleted project and its related chat sessions/messages.
-
-    This sets `is_deleted = False` and `deleted_at = NULL` on the project,
-    all `chat_session` rows for that project, and all `conversation_history`
-    rows linked to those chat sessions. Changes are committed in a single
-    transaction.
-    """
+    """Restore a soft-deleted project by clearing project tombstone fields."""
     try:
         with Session(engine) as session:
             statement = select(Project).where(
@@ -1551,34 +1500,6 @@ def restore_project(project_id: UUID, tenant_id: str) -> None:
                     message=f"Project with id {project_id} not found or not archived",
                     resource="project",
                 )
-
-            # Subquery for chat ids linked to this project
-            chat_session_ids_subquery = select(ChatSession.chat_id).where(
-                ChatSession.tenant_id == tenant_id,
-                ChatSession.project_id == project_id,
-            )
-
-            # Restore messages for all sessions linked to this project.
-            session.exec(
-                update(ConversationHistory)
-                .where(
-                    ConversationHistory.tenant_id == tenant_id,
-                    ConversationHistory.chat_id.in_(chat_session_ids_subquery),
-                    ConversationHistory.is_deleted == True,  # noqa: E712
-                )
-                .values(is_deleted=False, deleted_at=None)
-            )
-
-            # Restore chat sessions linked to this project.
-            session.exec(
-                update(ChatSession)
-                .where(
-                    ChatSession.tenant_id == tenant_id,
-                    ChatSession.project_id == project_id,
-                    ChatSession.is_deleted == True,  # noqa: E712
-                )
-                .values(is_deleted=False, deleted_at=None)
-            )
 
             # Restore the project tombstone
             project.is_deleted = False
