@@ -17,7 +17,7 @@ export interface McpFormProps {
   /** Notify parent of formData changes so Confirm CTA (outside form) can use latest values */
   onFormDataChange?: (formData: Record<string, unknown>) => void;
   /** Called when a button with action=invokeTool is clicked */
-  onButtonInvoke?: () => void;
+  onButtonInvoke?: (toolName?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; value sent to APIs */
   onButtonRefresh?: (value: string) => void;
   /** Inline field-level validation errors keyed by field label */
@@ -29,7 +29,7 @@ type FieldRenderContext = {
   onChange: (label: string, value: string | string[]) => void;
   getFieldKey: (field: McpFieldConfig) => string;
   fieldErrors: Record<string, string>;
-  onButtonInvoke?: () => void;
+  onButtonInvoke?: (toolName?: string) => void;
   onButtonRefresh?: (value: string) => void;
 };
 

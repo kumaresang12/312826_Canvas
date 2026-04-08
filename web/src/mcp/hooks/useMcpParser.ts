@@ -37,6 +37,7 @@ type ButtonItem = {
   action?: string;
   value?: string;
   Value?: string;
+  "tool-name"?: string;
   [key: string]: unknown;
 };
 
@@ -46,6 +47,7 @@ function toButtonArray(data: unknown): ButtonItem[] {
       label: (b as ButtonItem).label,
       action: (b as ButtonItem).action,
       value: (b as ButtonItem).value ?? (b as ButtonItem).Value,
+      "tool-name": (b as ButtonItem)["tool-name"],
     }));
   }
   if (data !== null && typeof data === "object") {
@@ -65,6 +67,7 @@ function toButtonArray(data: unknown): ButtonItem[] {
           label: b.label,
           action: b.action,
           value: b.value ?? b.Value,
+          "tool-name": b["tool-name"],
         }));
     }
   }
@@ -162,7 +165,7 @@ export function parseMcpMessageContent(
       );
       return null;
     }
-    return normalizeApiPayload(parsed as Record<string, unknown>);
+    return normalizeApiPayload(parsed as unknown as Record<string, unknown>);
   } catch {
     return null;
   }

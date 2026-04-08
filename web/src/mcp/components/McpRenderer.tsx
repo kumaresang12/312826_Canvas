@@ -92,8 +92,8 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     [postCustomMessage],
   );
 
-  /** Mirrors DynamicFormRenderer handleGeneratePPTClick – calls /v1/tools/generate-ppt */
-  const handleInvokeTool = useCallback(async () => {
+  /** Calls generalized /v1/tools/invoke with the tool-name from the button payload */
+  const handleInvokeTool = useCallback(async (toolName?: string) => {
     if (!chatSessionId || !onAppendPPTArtifact) {
       onGeneratePPTFailed?.();
       return;
@@ -110,9 +110,10 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     emitAssistantThinkingStart(chatSessionId);
     try {
       const params = new URLSearchParams();
+      params.set("tool_name", toolName ?? "generate-ppt");
       params.set("chat_id", chatSessionId);
       if (projectId) params.set("project_id", projectId);
-      const url = `${API_BASE_URL}/v1/tools/generate-ppt?${params.toString()}`;
+      const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
       const res = await fetch(url, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}` },
@@ -165,7 +166,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
         <McpForm
           config={{ fields: parsed.fields }}
           onFormDataChange={handleFormDataChange}
-          onButtonInvoke={() => void handleInvokeTool()}
+          onButtonInvoke={(toolName) => void handleInvokeTool(toolName)}
           onButtonRefresh={handleNoThanks}
           fieldErrors={fieldErrors}
         />
