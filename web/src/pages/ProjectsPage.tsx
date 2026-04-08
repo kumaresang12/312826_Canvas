@@ -455,6 +455,9 @@ export default function ProjectsPage() {
                                 e.stopPropagation();
                                 e.preventDefault();
                                 setOpenDropdownId(null);
+                                navigate(`${ROUTE_PATHS.HOME}/projects/${project.id}`, {
+                                  state: { shouldEditOnLoad: true },
+                                });
                               }}
                             >
                               Edit
