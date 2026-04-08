@@ -3467,19 +3467,8 @@ export interface AuditLogListResponse {
   events: AuditLogEvent[];
 }
 
-export interface AuditLogGroupedEntry {
-  message?: string;
-  timestamp: string;
-  username?: string | null;
-}
-
-export interface AuditLogGroupedResponse {
-  project_id: string;
-  audit_events: Record<string, AuditLogGroupedEntry[]>;
-}
-
 /** Response structure from GET /v1/audit/events/{project_id}. */
-export type AuditLogResponse = AuditLogListResponse | AuditLogEvent[] | AuditLogGroupedResponse;
+export type AuditLogResponse = AuditLogListResponse | AuditLogEvent[];
 
 /**
  * Fetch audit log events for a project.
@@ -3495,8 +3484,7 @@ export function useGetAuditLog() {
         throw new Error("User not authenticated");
       }
 
-      // const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
-      const url = `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/audit-events`;
+      const url = `${API_BASE_URL}/v1/audit/events/${encodeURIComponent(projectId)}`;
 
       const response = await fetch(url, {
         method: "GET",

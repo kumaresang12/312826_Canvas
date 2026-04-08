@@ -216,7 +216,6 @@ class ProjectTeamMember(BaseModel):
     first_name: str = Field(validation_alias=AliasChoices("first_name", "firstName"))
     last_name: str = Field(validation_alias=AliasChoices("last_name", "lastName"))
     role: str
-    email: str = Field(validation_alias=AliasChoices("email", "email"))
 
 
 class ProjectTeamMemberDropdownResponse(ProjectTeamMember):

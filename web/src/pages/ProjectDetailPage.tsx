@@ -2004,7 +2004,7 @@ export default function ProjectDetailPage() {
                                           {member.name}
                                         </p>
                                         <p className="text-[12px] text-[#6a7282]">
-                                          {member.email.toLowerCase()}
+                                          {member.name.toLowerCase().replace(' ', '.')}@example.com
                                         </p>
                                       </div>
                                     </div>
@@ -2020,7 +2020,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
                         {section === 'activity-log' && (
-                          <ProjectActivityLog projectId={projectId} showTitle={false}/>
+                          <ProjectActivityLog projectId={projectId}/>
                         )}
                       </div>
                     )}
