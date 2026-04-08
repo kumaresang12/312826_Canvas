@@ -215,7 +215,7 @@ async def create_batch_contexts(
 			project_uuid = UUID(project_id)
 		except ValueError:
 			raise ValidationError(f"Invalid project_id format: {project_id}")
-		
+
 		# Parse contexts JSON
 		try:
 			contexts_data = json.loads(contexts) if isinstance(contexts, str) else contexts
@@ -229,6 +229,21 @@ async def create_batch_contexts(
 		# Validate contexts are not empty
 		if not contexts_data:
 			raise ValidationError("At least one context is required")
+
+		# Validate existing count from database and enforce max contexts per project
+		existing_contexts = list_project_contexts(tenant_id=tenant_id, project_id=project_uuid)
+		if len(existing_contexts) >= 5:
+			raise ValidationError(
+				"Maximum of 5 contexts per project reached. "
+				f"Existing contexts: {len(existing_contexts)}"
+			)
+
+		# Validate total contexts count (existing + new) does not exceed 5
+		if len(existing_contexts) + len(contexts_data) > 5:
+			raise ValidationError(
+				f"Creating {len(contexts_data)} contexts would exceed the maximum of 5 contexts per project. "
+				f"Existing contexts: {len(existing_contexts)}"
+			)
 		
 		# Read all file contents first
 		file_contents = []
@@ -258,6 +273,9 @@ async def create_batch_contexts(
 		files_by_context = {}
 		
 		for ctx_idx, ctx_data in enumerate(contexts_data):
+			if not isinstance(ctx_data, dict):
+				raise ValidationError(f"Context at index {ctx_idx} must be an object")
+
 			# Validate context has required fields
 			if "name" not in ctx_data:
 				raise ValidationError(f"Context at index {ctx_idx} is missing required field 'name'")
@@ -473,21 +491,38 @@ async def edit_context(
             raise ValidationError("context_description cannot be empty if provided")
 
         documents_data = _parse_document_list_json(document_list)
+        try:
+            validate_file_count(len(documents_data))
+        except ValueError as e:
+            raise ValidationError(str(e)) from e
 
         # Read uploaded files (optional)
         file_contents: list[tuple[str, bytes]] = []
         if files:
+            try:
+                validate_file_count(len(files))
+            except ValueError as e:
+                raise ValidationError(str(e)) from e
+
             for upload_file in files:
-                if upload_file.filename is None or not upload_file.filename.strip():
+                file_name = (upload_file.filename or "").strip()
+                if not file_name:
                     raise ValidationError("Uploaded files must include a valid filename")
 
-                data = await upload_file.read()
-                if not data:
-                    raise ValidationError(
-                        f"Uploaded file '{upload_file.filename}' is empty"
-                    )
+                content_type = upload_file.content_type or "application/octet-stream"
+                validation_content_type = resolve_content_type_for_validation(
+                    file_name,
+                    content_type,
+                )
 
-                file_contents.append((upload_file.filename.strip(), data))
+                try:
+                    validate_file_type_allowed(file_name, content_type)
+                    data = await read_upload_file_bytes(upload_file)
+                except ValueError as e:
+                    raise ValidationError(str(e)) from e
+
+                validate_file_content(data, validation_content_type)
+                file_contents.append((file_name, data))
 
         # NEW: STRICT VALIDATION (supports replacement)
         document_filenames = {

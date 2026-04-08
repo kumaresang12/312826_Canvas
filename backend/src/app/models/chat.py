@@ -2,11 +2,18 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class ChatSessionRequest(BaseModel):
     project_id: UUID | None = None
+    journey_ids: list[UUID] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_journey_ids_requires_project_id(self) -> "ChatSessionRequest":
+        if self.journey_ids and self.project_id is None:
+            raise ValueError("project_id is required when journey_ids are provided")
+        return self
 
 
 class ChatSessionResponse(BaseModel):
