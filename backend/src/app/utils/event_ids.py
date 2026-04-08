@@ -26,8 +26,12 @@ def create_event_id_generator(chat_id: UUID | str) -> Callable[[], str]:
     Each call to the returned function yields the next ID in the sequence::
 
         gen = create_event_id_generator("a1b2c3d4-...")
-        gen()  # "a1b2c3d4:0"
-        gen()  # "a1b2c3d4:1"
+        gen()  # "a1b2c3d4-f9e1:0"
+        gen()  # "a1b2c3d4-f9e1:1"
+
+    The ID includes a random 4-char stream suffix so that two generators
+    for the *same* chat_id (e.g. two sequential messages) produce distinct
+    IDs and are never treated as duplicates by client-side dedup.
 
     Args:
         chat_id: The chat session UUID (or its string representation).
@@ -35,7 +39,9 @@ def create_event_id_generator(chat_id: UUID | str) -> Callable[[], str]:
     Returns:
         A zero-argument callable that returns the next ``str`` event ID.
     """
-    prefix = str(chat_id).replace("-", "")[:8]
+    chat_prefix = str(chat_id).replace("-", "")[:8]
+    stream_suffix = uuid.uuid4().hex[:4]
+    prefix = f"{chat_prefix}-{stream_suffix}"
     counter = itertools.count()
     return lambda: f"{prefix}:{next(counter)}"
 
