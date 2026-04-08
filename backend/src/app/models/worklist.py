@@ -147,6 +147,13 @@ class WorklistTaskStatusResponse(BaseModel):
     completed_at: datetime | None = None
 
 
+class WorklistTaskChatResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    task_id: UUID
+    chat_id: UUID | None = None
+
+
 class WorklistPhaseResponse(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 

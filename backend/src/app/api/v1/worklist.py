@@ -10,6 +10,7 @@ from app.models.worklist import (
     SortOrder,
     WorklistAssigneeResponse,
     WorklistBatchCreateRequest,
+    WorklistTaskChatResponse,
     WorklistFiltersResponse,
     WorklistSortField,
     WorklistTaskListQuery,
@@ -29,6 +30,7 @@ from app.services.worklist_service import (
     get_worklist_filters,
     list_worklist_tasks,
     reopen_worklist_task,
+    update_worklist_task_chat_id,
 )
 
 logger = logging.getLogger(__name__)
@@ -208,20 +210,41 @@ async def get_worklist_filters_endpoint(
 
 
 
-class TaskStatusUpdateRequest(BaseModel):
+class TaskUpdateRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
-    task_status: WorklistTaskStatus
+    task_status: WorklistTaskStatus | None = None
+    chat_id: UUID | None = None
 
 
-@router.patch("/tasks/{task_id}/status", response_model=WorklistTaskStatusResponse)
-async def update_worklist_task_status(
+@router.patch(
+    "/tasks/{task_id}",
+    response_model=WorklistTaskStatusResponse | WorklistTaskChatResponse,
+)
+async def update_worklist_task(
     task_id: UUID,
-    payload: TaskStatusUpdateRequest,
+    payload: TaskUpdateRequest,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
-    """Update a single worklist task's status to `completed` or `pending`."""
+    """Update a single worklist task's status or chat_id for the authenticated assignee."""
     try:
         tenant_id, user_id = extract_tenant_and_user(credentials)
+
+        has_task_status = payload.task_status is not None
+        has_chat_id = payload.chat_id is not None
+
+        if has_task_status == has_chat_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Payload must include exactly one of: 'task_status' or 'chat_id'",
+            )
+
+        if has_chat_id:
+            return update_worklist_task_chat_id(
+                tenant_id=tenant_id,
+                user_id=str(user_id),
+                task_id=str(task_id),
+                chat_id=str(payload.chat_id),
+            )
 
         if payload.task_status == WorklistTaskStatus.COMPLETED:
             return complete_worklist_task(

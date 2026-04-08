@@ -35,7 +35,7 @@ class WorklistApiTest(unittest.TestCase):
                 worklist_api, "complete_worklist_task", return_value=payload
             ) as complete_task:
                 response = self.client.patch(
-                    f"/v1/worklist/tasks/{task_id}/status",
+                    f"/v1/worklist/tasks/{task_id}",
                     headers=self.headers,
                     json={"task_status": "completed"},
                 )
@@ -58,7 +58,7 @@ class WorklistApiTest(unittest.TestCase):
                 ),
             ):
                 response = self.client.patch(
-                    f"/v1/worklist/tasks/{task_id}/status",
+                    f"/v1/worklist/tasks/{task_id}",
                     headers=self.headers,
                     json={"task_status": "completed"},
                 )
@@ -81,7 +81,7 @@ class WorklistApiTest(unittest.TestCase):
                 worklist_api, "reopen_worklist_task", return_value=payload
             ) as reopen_task:
                 response = self.client.patch(
-                    f"/v1/worklist/tasks/{task_id}/status",
+                    f"/v1/worklist/tasks/{task_id}",
                     headers=self.headers,
                     json={"task_status": "pending"},
                 )
@@ -104,13 +104,52 @@ class WorklistApiTest(unittest.TestCase):
                 ),
             ):
                 response = self.client.patch(
-                    f"/v1/worklist/tasks/{task_id}/status",
+                    f"/v1/worklist/tasks/{task_id}",
                     headers=self.headers,
                     json={"task_status": "pending"},
                 )
 
         self.assertEqual(response.status_code, 404)
         self.assertEqual(response.json()["detail"], "Worklist task not found")
+
+    def test_update_worklist_task_chat_id_success(self):
+        task_id = str(uuid4())
+        chat_id = str(uuid4())
+        payload = {
+            "task_id": task_id,
+            "chat_id": chat_id,
+        }
+
+        with patch.object(
+            worklist_api, "extract_tenant_and_user", return_value=("tenant-1", "user-1")
+        ):
+            with patch.object(
+                worklist_api, "update_worklist_task_chat_id", return_value=payload
+            ) as update_chat:
+                response = self.client.patch(
+                    f"/v1/worklist/tasks/{task_id}",
+                    headers=self.headers,
+                    json={"chat_id": chat_id},
+                )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["chat_id"], chat_id)
+        update_chat.assert_called_once()
+
+    def test_update_worklist_task_rejects_payload_without_supported_fields(self):
+        task_id = str(uuid4())
+
+        with patch.object(
+            worklist_api, "extract_tenant_and_user", return_value=("tenant-1", "user-1")
+        ):
+            response = self.client.patch(
+                f"/v1/worklist/tasks/{task_id}",
+                headers=self.headers,
+                json={},
+            )
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn("exactly one", response.json()["detail"])
 
     def test_get_worklist_tasks_supports_plural_multi_value_filters(self):
         task_list_payload = {

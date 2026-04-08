@@ -13,6 +13,7 @@ from app.models.worklist import (
     WorklistAssigneeResponse,
     SortOrder,
     WorklistBatchCreateRequest,
+    WorklistTaskChatResponse,
     WorklistFiltersResponse,
     WorklistSortField,
     WorklistTaskListQuery,
@@ -611,6 +612,67 @@ def reopen_worklist_task(
         completed_at=None,
         required_current_status="completed",
     )
+
+
+def update_worklist_task_chat_id(
+    tenant_id: str,
+    user_id: str,
+    task_id: str,
+    chat_id: str | None,
+) -> WorklistTaskChatResponse:
+    """Update chat_id for a worklist task owned by the current assignee."""
+    conn = None
+    try:
+        conn = get_connection()
+        with conn.cursor(row_factory=dict_row) as cur:
+            now = datetime.now(timezone.utc)
+            cur.execute(
+                """
+                UPDATE worklist_task wt
+                SET chat_id = %s,
+                    updated_at = %s::timestamptz
+                WHERE wt.task_id = %s
+                  AND wt.tenant_id = %s
+                  AND wt.assignee_user_id = %s
+                  AND wt.is_deleted = FALSE
+                  AND wt.is_valid = TRUE
+                RETURNING wt.task_id, wt.chat_id
+                """,
+                [chat_id, now, task_id, tenant_id, user_id],
+            )
+            updated_row = cur.fetchone()
+            if updated_row is None:
+                raise NotFoundError(
+                    message="Worklist task not found", resource="worklist_task"
+                )
+
+            conn.commit()
+            return WorklistTaskChatResponse.model_validate(updated_row)
+
+    except NotFoundError:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+        raise
+    except Exception as e:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.rollback()
+        logger.error(
+            "Error updating worklist task chat_id for tenant %s user %s task %s: %s",
+            tenant_id,
+            user_id,
+            task_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to update worklist task", details=str(e)
+        ) from e
+    finally:
+        if conn is not None:
+            with contextlib.suppress(Exception):
+                conn.close()
 
 
 def _update_worklist_task_status(
