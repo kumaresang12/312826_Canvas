@@ -551,6 +551,7 @@ export interface ListWorklistTasksResponse {
   limit: number;
   offset: number;
   has_more: boolean;
+  total_tasks: number;
 }
 
 export interface ListWorklistTasksParams {

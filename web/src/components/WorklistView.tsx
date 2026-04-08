@@ -72,7 +72,6 @@ const normalizeStatus = (status: string): TaskStatus => {
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
   task_id: task.task_id,
   id: task.chat_id,
-  task_id: task.task_id,
   step_id:task.step_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
@@ -111,6 +110,7 @@ export default function WorklistView() {
   const [filterProjects, setFilterProjects] = useState<string[]>([]);
   const [filterTasks, setFilterTasks] = useState<TaskType[]>([]);
   const [apiTotal, setApiTotal] = useState(0);
+  const [apiTotalTask, setApiTotalTask] = useState(0);
   const [apiOffset, setApiOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -291,6 +291,7 @@ useEffect(() => {
         if (isCancelled) return;
 
         setItems(mappedItems);
+        setApiTotalTask(response?.total_tasks);
         setApiTotal(response.total);
         setApiOffset(response.offset);
         setStatusById(Object.fromEntries(mappedItems.map((item) => [item.task_id, item.status])));
@@ -426,7 +427,7 @@ useEffect(() => {
       document.removeEventListener('touchstart', handleClickOutside);
     };
   }, [isFilterOpen]);
-const noTask = false
+
   return (
     <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
       <div className="flex w-full min-w-0 flex-col gap-4">
@@ -437,7 +438,7 @@ const noTask = false
           </p>
         </header>
 
-        {!isLoading && noTask ? (
+        {!isLoading && apiTotalTask !== 0 ? (
           <div className="flex grow items-center justify-center py-40">
             <div className="text-center">
               <img
