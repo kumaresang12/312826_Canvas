@@ -238,3 +238,12 @@ class WorklistBatchCreateRequest(BaseModel):
         if not normalized:
             return None
         return normalized
+
+    @field_validator("chat_id", mode="before")
+    @classmethod
+    def normalize_chat_id(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
