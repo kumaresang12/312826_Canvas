@@ -4,6 +4,8 @@ Endpoints:
 - GET /v1/projects/{project_id}   (header: access_token) -> returns full project details
 - POST /v1/projects/              (header: access_token) -> creates project and returns { project_id, em_project_id, chat_sessions }
 - GET /v1/projects/all            (header: access_token) -> returns list of projects for tenant
+- GET /v1/projects/archived       (header: access_token) -> returns archived projects for tenant with chat sessions
+- GET /v1/projects/archived/{project_id} (header: access_token) -> returns archived project for tenant by project id
 - GET /v1/projects/               (header: access_token) -> returns list of projects for logged-in user
 """
 
@@ -52,11 +54,13 @@ from app.services.keycloak_admin_service import KeycloakAdminError, list_all_key
 from app.services.project_service import (
     create_project as create_project_legacy,
     get_project ,
+    list_archived_projects_for_tenant,
     list_projects_for_tenant ,
     list_projects_for_user ,
     list_projects_for_user_categorized,
     update_project ,
     delete_project ,
+    restore_project,
 )
 from app.services.project_service_new import (
     create_project,
@@ -1250,6 +1254,96 @@ async def get_all_projects(credentials: HTTPAuthorizationCredentials | None = De
         ) from e
 
 
+@router.get("/archived", response_model=list[ProjectResponse])
+async def get_archived_projects(
+    project_id: UUID | None = Query(default=None),
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return archived (soft-deleted) projects that belong to the authenticated tenant."""
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+
+        return list_archived_projects_for_tenant(tenant_id, project_id=project_id)
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in list archived projects: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to list archived projects",
+        ) from e
+
+
+@router.get("/archived/{project_id}", response_model=ProjectResponse)
+async def get_archived_project_by_id(
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Return a specific archived (soft-deleted) project for the authenticated tenant."""
+    try:
+        tenant_id, _user_id = extract_tenant_and_user(credentials)
+        projects = list_archived_projects_for_tenant(tenant_id=tenant_id, project_id=project_id)
+        if not projects:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Archived project with id {project_id} not found",
+            )
+        return projects[0]
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in get archived project by id: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to fetch archived project",
+        ) from e
+
+
+@router.post("/{project_id}/restore", status_code=status.HTTP_200_OK)
+async def restore_project_by_id(
+    project_id: UUID,
+    credentials: HTTPAuthorizationCredentials | None = Depends(security),
+):
+    """Restore a previously archived project and its related chat sessions."""
+    try:
+        tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
+
+        restore_project(project_id=project_id, tenant_id=tenant_id)
+
+        emit_audit_event(
+            event_type="project.restored",
+            resource_type="project",
+            resource_id=str(project_id),
+            tenant_id=tenant_id,
+            user_id=str(user_id),
+            project_id=project_id,
+            event_data={"message": "The project has been restored from archive"},
+        )
+
+        return {"project_id": str(project_id), "restored": True}
+
+    except NotFoundError as e:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=str(e.message),
+        ) from e
+    except ValidationError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=e.message if hasattr(e, "message") else str(e),
+        ) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error("Unexpected error in restore project: %s", e, exc_info=True)
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to restore project",
+        ) from e
+
+
 @router.get("", response_model=ProjectListByUserResponse)
 @router.get("/", response_model=ProjectListByUserResponse, include_in_schema=False)
 async def get_login_user_projects(credentials: HTTPAuthorizationCredentials | None = Depends(security), project_type: str | None = Query(default=None)):
@@ -1578,7 +1672,7 @@ def _classify_audit_event(event_type: str, event_data: dict) -> str:
         return "policies"
     if "team" in event_type or "member" in event_type:
         return "team-members"
-    if event_type in ("project.created", "project.updated", "project.deleted", "project.draft"):
+    if event_type in ("project.created", "project.updated", "project.deleted", "project.archived", "project.draft"):
         # If the only audited field is team_members it is a team-member change
         fields_audited = event_data.get("fields_audited")
         if isinstance(fields_audited, dict) and list(fields_audited.keys()) == ["team_members"]:
@@ -1740,14 +1834,14 @@ async def delete_project_by_id(
         delete_project(project_id=project_id, tenant_id=tenant_id)
         
         emit_audit_event(
-            event_type="project.deleted",
+            event_type="project.archived",
             resource_type="project",
             resource_id=str(project_id),
             tenant_id=tenant_id,
             user_id=str(user_id),
             project_id=project_id,
             event_data={
-                "message": "Project deleted.",
+                "message": "Project archived.",
             },
         )
 

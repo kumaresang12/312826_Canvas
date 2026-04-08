@@ -92,6 +92,7 @@ class TestListWorklistTasksStatusFilter(unittest.TestCase):
         result = list_worklist_tasks(tenant_id="t1", user_id="u1", query=query)
 
         self.assertEqual(result.total, 25)
+        self.assertEqual(result.total_tasks, 25)
         self.assertEqual(result.limit, 10)
         self.assertEqual(result.offset, 20)
         self.assertFalse(result.has_more)
@@ -153,6 +154,20 @@ class TestListWorklistTasksStatusFilter(unittest.TestCase):
         self.assertIn(["reinvent ai", "project atlas"], count_params)
         self.assertIn(["acme", "globex"], count_params)
         self.assertIn(["Review", "Approve"], count_params)
+
+    @patch("app.services.worklist_service.get_connection")
+    def test_total_tasks_is_unfiltered_by_client_filters(self, mock_get_conn):
+        mock_conn, mock_cur = _make_conn_cur()
+        mock_get_conn.return_value = mock_conn
+        # First fetchone -> filtered total, second -> unfiltered total_tasks
+        mock_cur.fetchone.side_effect = [{"total": 2}, {"total": 10}]
+        mock_cur.fetchall.return_value = []
+
+        query = WorklistTaskListQuery(clients=["Acme"])
+        result = list_worklist_tasks(tenant_id="t1", user_id="u1", query=query)
+
+        self.assertEqual(result.total, 2)
+        self.assertEqual(result.total_tasks, 10)
 
 
 class TestCreateWorklistTasksBatchPersistence(unittest.TestCase):

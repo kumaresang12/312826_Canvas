@@ -225,7 +225,6 @@ const FileBubbleWithDownload: React.FC<{
 }> = ({ file: f, chatSessionId, projectId }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
-  const hasAutoDownloadedRef = React.useRef(false);
 
   const hasDirectDownload = Boolean(f.downloadUrl);
   const hasMinioDownload = Boolean(
@@ -260,13 +259,6 @@ const FileBubbleWithDownload: React.FC<{
   const handleMinioDownload = useCallback(() => {
     void runMinioDownload();
   }, [runMinioDownload]);
-
-  // When history document tile is displayed, auto force-download once (no manual click)
-  React.useEffect(() => {
-    if (!hasMinioDownload || hasAutoDownloadedRef.current) return;
-    hasAutoDownloadedRef.current = true;
-    void runMinioDownload();
-  }, [hasMinioDownload, runMinioDownload]);
 
   return (
     <div className="fileBubble" key={`${f.fileName}`}>
@@ -1718,9 +1710,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Memoize the combined and sorted list of messages
   const allMessages = useMemo(() => {
-    const standardMsgs = messages.map((m) => ({
+    const standardMsgs = messages.map((m, index) => ({
       type: "standard" as const,
       data: m,
+      order: index,
       ts:
         m.timestamp instanceof Date
           ? m.timestamp.getTime()
@@ -1729,9 +1722,18 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const customMsgs = customEventMessages.map((m) => ({
       type: "custom" as const,
       data: m,
+      order: Number.MAX_SAFE_INTEGER,
       ts: m.timestamp,
     }));
-    return [...standardMsgs, ...customMsgs].sort((a, b) => a.ts - b.ts);
+
+    // Preserve incoming order for normal chat messages (/history order),
+    // while custom event bubbles continue to use timestamp ordering.
+    return [...standardMsgs, ...customMsgs].sort((a, b) => {
+      if (a.type === "standard" && b.type === "standard") {
+        return a.order - b.order;
+      }
+      return a.ts - b.ts;
+    });
   }, [messages, customEventMessages]);
 
   // Fix 4: refresh version list when a new version is saved from the diagram view

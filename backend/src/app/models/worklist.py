@@ -125,6 +125,7 @@ class WorklistTaskListResponse(BaseModel):
 
     tasks: list[WorklistTaskResponse]
     total: int
+    total_tasks: int
     limit: int
     offset: int
     has_more: bool
@@ -145,6 +146,13 @@ class WorklistTaskStatusResponse(BaseModel):
     task_id: UUID
     status: WorklistTaskStatus
     completed_at: datetime | None = None
+
+
+class WorklistTaskChatResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    task_id: UUID
+    chat_id: UUID | None = None
 
 
 class WorklistPhaseResponse(BaseModel):
@@ -230,3 +238,12 @@ class WorklistBatchCreateRequest(BaseModel):
         if not normalized:
             return None
         return normalized
+
+    @field_validator("chat_id", mode="before")
+    @classmethod
+    def normalize_chat_id(cls, value: object) -> object:
+        if value is None:
+            return None
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value

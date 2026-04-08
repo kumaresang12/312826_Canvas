@@ -12,7 +12,7 @@ import httpx
 from sqlalchemy import update
 from sqlmodel import Session, desc, select
 
-from app.api.exceptions import DatabaseError
+from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Tenant, JourneyChatSession
@@ -24,6 +24,7 @@ from app.helpers.conversation_helpers import (
     format_conversation_context,
     prune_latest_project_context_replay,
     log_conversation_message,
+    reorder_user_document_then_chat_message,
     should_include_in_ih_replay,
     update_conversation_system_event,
     tenant_exists,
@@ -805,11 +806,13 @@ def create_chat_session(
     status: str = "Active",
     memory_id: str | None = None,
     project_id: str | UUID | None = None,
+    journey_ids: list[str | UUID] | None = None,
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
-    Inserts:
-      chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+        Inserts:
+            chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+        Optionally links the chat session to journey_ids when provided.
     """
     # Ensure tenant exists, create if necessary
     if not tenant_exists(tenant_id):
@@ -825,6 +828,52 @@ def create_chat_session(
             else:
                 resolved_project_id = UUID(project_id)
 
+            resolved_journey_ids: list[UUID] = []
+            if journey_ids:
+                if resolved_project_id is None:
+                    raise ValidationError(
+                        message="project_id is required when journey_ids are provided",
+                    )
+                for journey_id in journey_ids:
+                    if isinstance(journey_id, UUID):
+                        resolved_journey_ids.append(journey_id)
+                    else:
+                        resolved_journey_ids.append(UUID(str(journey_id)))
+                resolved_journey_ids = list(dict.fromkeys(resolved_journey_ids))
+
+                journeys = session.exec(
+                    select(Journey).where(
+                        Journey.journey_id.in_(resolved_journey_ids),
+                        Journey.tenant_id == tenant_id,
+                    )
+                ).all()
+                journey_by_id = {journey.journey_id: journey for journey in journeys}
+
+                missing_journey_ids = [
+                    str(journey_id)
+                    for journey_id in resolved_journey_ids
+                    if journey_id not in journey_by_id
+                ]
+                if missing_journey_ids:
+                    raise ValidationError(
+                        message="Some journey_ids were not found for the tenant",
+                        details={"journey_ids": missing_journey_ids},
+                    )
+
+                mismatched_project_journey_ids = [
+                    str(journey_id)
+                    for journey_id in resolved_journey_ids
+                    if journey_by_id[journey_id].project_id != resolved_project_id
+                ]
+                if mismatched_project_journey_ids:
+                    raise ValidationError(
+                        message="Some journey_ids do not belong to the provided project_id",
+                        details={
+                            "project_id": str(resolved_project_id),
+                            "journey_ids": mismatched_project_journey_ids,
+                        },
+                    )
+
             # Create new chat session
             chat_session = ChatSession(
                 tenant_id=tenant_id,
@@ -838,10 +887,33 @@ def create_chat_session(
             )
             
             session.add(chat_session)
+            session.flush()
+
+            if resolved_journey_ids:
+                now = datetime.now(timezone.utc)
+                for resolved_journey_id in resolved_journey_ids:
+                    session.add(
+                        JourneyChatSession(
+                            journey_id=resolved_journey_id,
+                            project_id=resolved_project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            chat_id=chat_session.chat_id,
+                            status="LINKED",
+                            created_at=now,
+                            last_activity_at=now,
+                        )
+                    )
+
             session.commit()
             session.refresh(chat_session)
-            
-            return chat_session.model_dump(mode="json")
+
+            row = chat_session.model_dump(mode="json")
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
+            return row
+
+    except AppException:
+        raise
 
     except Exception as e:
         logger.error(
