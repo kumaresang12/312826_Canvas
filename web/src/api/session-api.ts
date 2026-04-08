@@ -529,17 +529,6 @@ export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
   return data;
 }
 
-export function useGetModels() {
-  const { user } = useAuth();
-
-  return useCallback(async (): Promise<ModelItemFromApi[]> => {
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-    return fetchModels();
-  }, [user]);
-}
-
 export interface WorklistTaskItem {
   task_id: string;
   chat_id: string;
@@ -550,7 +539,9 @@ export interface WorklistTaskItem {
   client_name: string;
   step_name: string;
   task_type: string;
-  status: string;
+  /** Some API responses use `task_status` (preferred), others use `status` */
+  status?: string;
+  task_status?: string;
   assigned_at: string;
   completed_at: string | null;
 }
@@ -561,6 +552,7 @@ export interface ListWorklistTasksResponse {
   limit: number;
   offset: number;
   has_more: boolean;
+  total_tasks: number;
 }
 
 export interface ListWorklistTasksParams {
@@ -654,6 +646,45 @@ export function useListWorklistTasks() {
     },
     [user],
   );
+}
+
+/**
+ * Update a worklist task status.
+ * PATCH /v1/worklist/tasks/{task_id}/status
+ */
+export function useUpdateWorklistTaskStatus() {
+  const { user } = useAuth();
+
+  return useCallback(async (taskId: string, taskStatus: string): Promise<{ task_id: string; status: string; completed_at?: string }> => {
+        const token = getAccessToken();
+        if (!token || !user) {
+          throw new Error('User not authenticated');
+        }
+
+        const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({ task_status: taskStatus }),
+        });
+
+        if (!response.ok) {
+          let errorMessage = `HTTP error ${response.status}`;
+          try {
+            const errorData = await response.json();
+            errorMessage = errorData.detail || errorData.message || errorMessage;
+          } catch {
+            errorMessage = response.statusText || errorMessage;
+          }
+          throw new Error(errorMessage);
+        }
+
+        const data = await response.json();
+        return data;
+  }, [user]);
 }
 
 /* ── Create Worklist Task ── */
