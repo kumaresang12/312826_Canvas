@@ -594,9 +594,6 @@ async def get_chat_history_handler(
             user_id=user_id,
         )
 
-        # Keep only chat message rows in the chat history response.
-        messages_data = [msg for msg in messages_data if msg.get("type") == "chat_message"]
-
         # Convert to ConversationMessage objects
         messages = [
             ConversationMessage(
