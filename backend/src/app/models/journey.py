@@ -85,7 +85,9 @@ class JourneyVersionCreateRequest(BaseModel):
 class JourneyVersionResponse(BaseModel):
     journey_version_id: UUID
     journey_id: UUID
+    draft_id: UUID
     version_number: int
+    execution_payload: dict[str, Any]
     snapshot_json: dict[str, Any]
     parent_version_id: UUID | None = None
     created_by: str | None = None

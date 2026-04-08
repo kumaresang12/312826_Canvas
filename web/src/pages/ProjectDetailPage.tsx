@@ -18,6 +18,7 @@ import type {
   ProjectChatSessionInfo,
   ProjectIndustryOption,
   ProjectTypeOption,
+  UpdateProjectRequest,
 } from '../api/session-api';
 import {
   useDeleteProject,
@@ -552,6 +553,46 @@ function apiProjectToDisplay(api: GetProjectResponse) {
   };
 }
 
+function cloneTeamMembers(members: TeamMember[]): TeamMember[] {
+  return members.map((member) => ({ ...member }));
+}
+
+function normalizeEditText(value: string | null | undefined): string {
+  return (value ?? '').trim();
+}
+
+function normalizeEditDate(value: string | null | undefined): string {
+  return value ? String(value).slice(0, 10) : '';
+}
+
+function normalizeTeamMembersForComparison(members: TeamMember[]): string[] {
+  return members
+    .map((member) => {
+      const normalizedId = (member.id ?? '').trim().toLowerCase();
+      const normalizedFirstName = (member.first_name ?? '').trim();
+      const normalizedLastName = (member.last_name ?? '').trim();
+      const normalizedRole = (member.role ?? '').trim();
+      const normalizedEmail = (member.email ?? '').trim().toLowerCase();
+      return [
+        normalizedId,
+        normalizedFirstName,
+        normalizedLastName,
+        normalizedRole,
+        normalizedEmail,
+      ].join('|');
+    })
+    .sort();
+}
+
+function areTeamMembersEquivalent(left: TeamMember[], right: TeamMember[]): boolean {
+  const normalizedLeft = normalizeTeamMembersForComparison(left);
+  const normalizedRight = normalizeTeamMembersForComparison(right);
+  if (normalizedLeft.length !== normalizedRight.length) {
+    return false;
+  }
+  return normalizedLeft.every((value, index) => value === normalizedRight[index]);
+}
+
 interface GeneralEditForm {
   title: string;
   projectType: string;
@@ -633,6 +674,8 @@ export default function ProjectDetailPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const contextTilesRef = useRef<HTMLDivElement>(null);
+  const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
+  const teamMembersBaselineRef = useRef<TeamMember[]>([]);
 
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
@@ -986,7 +1029,7 @@ export default function ProjectDetailPage() {
 
   const handleEditClick = useCallback(() => {
     if (!project) return;
-    setEditForm({
+    const nextEditForm = {
       title: project.title,
       projectType: project.projectType ?? '',
       industry: project.industry ?? 'Healthcare',
@@ -994,7 +1037,10 @@ export default function ProjectDetailPage() {
       associatedEntity: project.associatedEntity ?? '',
       projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
       projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
-    });
+    };
+    setEditForm(nextEditForm);
+    editFormBaselineRef.current = nextEditForm;
+    teamMembersBaselineRef.current = cloneTeamMembers(teamMembers);
     setActiveTab('overview');
     setExpandedSections((prev) => ({
       ...prev,
@@ -1004,36 +1050,95 @@ export default function ProjectDetailPage() {
     }));
     setIsGeneralEditing(true);
     closeMenu();
-  }, [project, closeMenu]);
+  }, [project, teamMembers, closeMenu]);
 
   const handleSaveEdits = useCallback(async () => {
     if (!projectId || !project || isSaving) return;
+
+    const baseline =
+      editFormBaselineRef.current ?? {
+        title: project.title,
+        projectType: project.projectType ?? '',
+        industry: project.industry ?? 'Healthcare',
+        description: project.description ?? '',
+        associatedEntity: project.associatedEntity ?? '',
+        projectStartDate: normalizeEditDate(project.projectStartDate),
+        projectEndDate: normalizeEditDate(project.projectEndDate),
+      };
+
+    const payload: UpdateProjectRequest = {};
+
+    const nextProjectName = normalizeEditText(editForm.title);
+    const previousProjectName = normalizeEditText(baseline.title);
+    if (nextProjectName !== previousProjectName) {
+      payload.project_name = nextProjectName;
+    }
+
+    const nextProjectType = normalizeEditText(editForm.projectType);
+    const previousProjectType = normalizeEditText(baseline.projectType);
+    if (nextProjectType !== previousProjectType) {
+      payload.project_type = nextProjectType;
+    }
+
+    const nextDescription = normalizeEditText(editForm.description);
+    const previousDescription = normalizeEditText(baseline.description);
+    if (nextDescription !== previousDescription) {
+      payload.project_description = nextDescription;
+    }
+
+    const nextClient = normalizeEditText(editForm.associatedEntity);
+    const previousClient = normalizeEditText(baseline.associatedEntity);
+    if (nextClient !== previousClient) {
+      payload.client = nextClient;
+    }
+
+    const nextIndustry = normalizeEditText(editForm.industry);
+    const previousIndustry = normalizeEditText(baseline.industry);
+    if (nextIndustry !== previousIndustry) {
+      payload.industry = nextIndustry ? [nextIndustry] : [];
+    }
+
+    const nextStartDate = normalizeEditDate(editForm.projectStartDate);
+    const previousStartDate = normalizeEditDate(baseline.projectStartDate);
+    if (nextStartDate !== previousStartDate) {
+      payload.project_start_date = nextStartDate;
+    }
+
+    const nextEndDate = normalizeEditDate(editForm.projectEndDate);
+    const previousEndDate = normalizeEditDate(baseline.projectEndDate);
+    if (nextEndDate !== previousEndDate) {
+      payload.project_end_date = nextEndDate;
+    }
+
+    const baselineTeamMembers = teamMembersBaselineRef.current ?? [];
+    if (!areTeamMembersEquivalent(teamMembers, baselineTeamMembers)) {
+      payload.team_members = teamMembers.map((member) => ({
+        id: (member.id ?? '').trim(),
+        first_name: member.first_name ?? '',
+        last_name: member.last_name ?? '',
+        role: member.role ?? '',
+        email: member.email ?? '',
+      }));
+    }
+
+    if (Object.keys(payload).length === 0) {
+      setSaveError(null);
+      setIsGeneralEditing(false);
+      editFormBaselineRef.current = null;
+      teamMembersBaselineRef.current = [];
+      return;
+    }
+
     setIsSaving(true);
     setSaveError(null);
     const saveStartedAt = Date.now();
     try {
-      const startDate = editForm.projectStartDate ? String(editForm.projectStartDate).slice(0, 10) : null;
-      const endDate = editForm.projectEndDate ? String(editForm.projectEndDate).slice(0, 10) : null;
-      const payload = {
-        project_name: editForm.title.trim() || undefined,
-        project_type: editForm.projectType.trim() || null,
-        description: editForm.description.trim() || null,
-        client: editForm.associatedEntity.trim() || null,
-        industry: editForm.industry ? [editForm.industry] : null,
-        project_start_date: startDate,
-        project_end_date: endDate,
-        team_members: teamMembers.map((m) => ({
-          id: (m.id ?? '').trim(),
-          first_name: m.first_name ?? '',
-          last_name: m.last_name ?? '',
-          role: m.role ?? '',
-          email: m.email ?? '',
-        })),
-      };
       await updateProject(projectId, payload);
       const fresh = await getProject(projectId);
       applyProjectApiToDetailState(fresh);
       setIsGeneralEditing(false);
+      editFormBaselineRef.current = null;
+      teamMembersBaselineRef.current = [];
       window.dispatchEvent(
         new CustomEvent('project-saved', {
           detail: { projectId, message: 'Project saved successfully.' },
@@ -1064,15 +1169,23 @@ export default function ProjectDetailPage() {
   const handleCancelEdits = useCallback(() => {
     if (!project) return;
     setSaveError(null);
-    setEditForm({
-      title: project.title,
-      projectType: project.projectType ?? '',
-      industry: project.industry ?? 'Healthcare',
-      description: project.description ?? '',
-      associatedEntity: project.associatedEntity ?? '',
-      projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
-      projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
-    });
+    const baseline = editFormBaselineRef.current;
+    if (baseline) {
+      setEditForm(baseline);
+      setTeamMembers(cloneTeamMembers(teamMembersBaselineRef.current));
+    } else {
+      setEditForm({
+        title: project.title,
+        projectType: project.projectType ?? '',
+        industry: project.industry ?? 'Healthcare',
+        description: project.description ?? '',
+        associatedEntity: project.associatedEntity ?? '',
+        projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
+        projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
+      });
+    }
+    editFormBaselineRef.current = null;
+    teamMembersBaselineRef.current = [];
     setIsGeneralEditing(false);
   }, [project]);
 
