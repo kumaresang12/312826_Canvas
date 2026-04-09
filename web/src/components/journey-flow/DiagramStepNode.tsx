@@ -55,7 +55,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const isTaskView = task_id != null && step_id != null;
   const taskDisabled = Boolean((d as unknown as Record<string, unknown>)?.disabled === true);
   const { openStepConfig, activeStepId } = useRightPanel();
-  const selected = activeStepId === d.id;
+  const selected = Boolean(d.selected) || activeStepId === d.id;
   const [isHovered, setIsHovered] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [dropdownAnchorEl, setDropdownAnchorEl] = useState<HTMLElement | null>(null);

@@ -1264,13 +1264,15 @@ $journey-flow-step-label-color: var(--color-text-primary);
 }
 
 .journey-flow-diagram__step-node-rf--substep.journey-flow-diagram__step-node-rf--selected {
-  border-color: hsl(40 55% 62%);
+  border-color: hsl(40 55% 72%);
+  box-shadow: 0 0 0 2px rgba(196, 164, 104, 0.18);
 }
 
-/* Selected diagram step node: no border change, keep default */
+/* Selected diagram step node: keep the step border color and increase emphasis */
 .journey-flow-diagram__step-node-rf--selected {
   border-width: 2.5px;
-  border-color: hsl(40 55% 62%);
+  border-color: hsl(40 55% 70%);
+  box-shadow: 0 0 0 2px rgba(196, 164, 104, 0.18);
 
   .journey-flow-diagram__step-icon {
     color: var(--color-brand-gold-dark);
@@ -1365,6 +1367,7 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__phase-node-rf,
 .journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__phase-node-rf--disabled,
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__phase-node-rf--selected,
 .journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__step-node-rf,
 .journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__step-node-rf--substep,
 .journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__step-node-rf--selected,
@@ -1382,6 +1385,27 @@ $journey-flow-step-label-color: var(--color-text-primary);
       rgba(156, 163, 175, 0.4) 1px,
       transparent 1px);
   background-size: 16px 16px;
+}
+
+.journey-flow-diagram-reactflow-wrapper .react-flow__selection,
+.journey-flow-diagram-reactflow-wrapper .react-flow__nodesselection-rect {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+/* Hide persistent multi-selected bounding rectangle; node-level highlight remains visible. */
+.journey-flow-diagram-reactflow-wrapper .react-flow__nodesselection,
+.journey-flow-diagram-reactflow-wrapper .react-flow__nodesselection-rect {
+  display: none !important;
+}
+
+.journey-flow-diagram-reactflow-wrapper .react-flow:has(.react-flow__pane.selection) .react-flow__selection {
+  opacity: 1;
+}
+
+/* Only for Shift + drag-selection: keep regular arrow instead of grab/grabbing hand cursor. */
+.journey-flow-diagram-reactflow-wrapper--shift-select .react-flow:has(.react-flow__pane.selection) .react-flow__pane.selection {
+  cursor: default !important;
 }
 
 /* Hide connection handles in diagram – edges (Figma-style curves + arrow) connect without visible dots */
@@ -1738,4 +1762,10 @@ $journey-flow-step-label-color: var(--color-text-primary);
 
 .journey-flow-diagram__phase-node-rf--disabled span {
   color: #6b7280;
+}
+
+.journey-flow-diagram__phase-node-rf--selected {
+  background: #dbeafe;
+  border-color: #3b82f6;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
 }

@@ -10,7 +10,11 @@ import {
   Controls,
   ReactFlow,
   ReactFlowProvider,
+  type Edge,
   type EdgeTypes,
+  SelectionMode,
+  type Node,
+  type NodeMouseHandler,
   type NodeTypes,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -94,8 +98,10 @@ export interface JourneyFlowDiagramReactFlowViewProps {
 function DiagramFlowInner({
   nodes,
   edges,
+  selectedStepCount = 0,
   onOpenProjectConfig,
   onSaveJourney,
+  onRun,
   onShare,
   journeyRunStarted = false,
   isPreviewSelected = false,
@@ -104,12 +110,18 @@ function DiagramFlowInner({
   setMenuDropdown,
   isSaving = false,
   isReadOnly = false,
+  isShiftPressed = false,
+  handleSelectionChange,
+  onNodeClick,
+  onPaneClick,
 }: {
   nodes: ReturnType<typeof strategyFlowToDiagramFlow>["nodes"];
   edges: ReturnType<typeof strategyFlowToDiagramFlow>["edges"];
+  selectedStepCount?: number;
   onShare?: () => void;
   onOpenProjectConfig?: (mode: "save" | "view") => void;
   onSaveJourney?: () => void;
+  onRun?: () => void;
   journeyRunStarted?: boolean;
   isPreviewSelected?: boolean;
   onTogglePreview?: (toPreview: boolean) => void;
@@ -117,7 +129,13 @@ function DiagramFlowInner({
   setMenuDropdown: (element: HTMLElement | null) => void;
   isSaving?: boolean;
   isReadOnly?: boolean;
+  isShiftPressed?: boolean;
+  handleSelectionChange: (params: { nodes: Node[]; edges: Edge[] }) => void;
+  onNodeClick: NodeMouseHandler<Node>;
+  onPaneClick: () => void;
 }) {
+  const isRunEnabled = selectedStepCount > 0;
+
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
       <div className="app-canvas__content-actions app-canvas__content-actions--with-toggle">
@@ -248,16 +266,43 @@ function DiagramFlowInner({
               </button>
             </div>
           )}
+          <button
+            type="button"
+            className={`h-10 px-4 py-3 rounded-lg inline-flex justify-center items-center gap-3 app-canvas__action-run min-w-[80px] ${
+              isRunEnabled ? "bg-teal-400" : "bg-teal-400/50"
+            }`}
+            aria-label="Run"
+            title="Run"
+            disabled={!isRunEnabled}
+            onClick={() => {
+              if (!isRunEnabled) return;
+              onRun?.();
+            }}
+          >
+            <div className="justify-start text-white text-sm font-medium font-['Inter']">
+              {selectedStepCount > 0 ? `Run (${selectedStepCount})` : "Run"}
+            </div>
+          </button>
         </div>
       </div>
       <div
         className={`journey-flow-diagram-reactflow-wrapper${
           isReadOnly ? " journey-flow-diagram-reactflow-wrapper--readonly" : ""
+        }${
+          isShiftPressed
+            ? " journey-flow-diagram-reactflow-wrapper--shift-select"
+            : ""
         }`}
       >
         <ReactFlow
           nodes={nodes}
           edges={edges}
+          multiSelectionKeyCode={["Shift", "Control", "Meta"]}
+          selectionOnDrag={!isReadOnly}
+          selectionMode={SelectionMode.Partial}
+          onSelectionChange={handleSelectionChange}
+          onNodeClick={onNodeClick}
+          onPaneClick={onPaneClick}
           nodeTypes={nodeTypes}
           edgeTypes={edgeTypes}
           fitView
@@ -335,6 +380,7 @@ function JourneyFlowDiagramReactFlowView({
   isReadOnly = false,
   enableAddPhase = DEFAULT_ENABLE_ADD_PHASE,
 }: JourneyFlowDiagramReactFlowViewProps) {
+  const location = useLocation();
   const {
     document: doc,
     updateDocument,
@@ -359,12 +405,46 @@ function JourneyFlowDiagramReactFlowView({
     variant: "success" | "error";
   } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isShiftPressed, setIsShiftPressed] = useState(false);
+  const [selectedNodeIds, setSelectedNodeIds] = useState<Set<string>>(new Set());
   const completedStepKeys = useMemo(
     () => new Set(completedSteps),
     [completedSteps],
   );
   const failedStepKeys = useMemo(() => new Set(failedSteps), [failedSteps]);
-  const location = useLocation();
+  const handleSelectionChange = useCallback((params: { nodes: Node[]; edges: Edge[] }) => {
+    const selectedNodes = Array.isArray(params?.nodes) ? params.nodes : [];
+    const newSelectedIds = new Set(selectedNodes.map((n) => n.id));
+    setSelectedNodeIds(newSelectedIds);
+  }, []);
+  const handleNodeClick: NodeMouseHandler<Node> = useCallback((event, node) => {
+    if (isReadOnly) return;
+    const multi = event.ctrlKey || event.metaKey || event.shiftKey;
+    setSelectedNodeIds((prev) => {
+      if (!multi) return new Set([node.id]);
+      const next = new Set(prev);
+      if (next.has(node.id)) {
+        next.delete(node.id);
+      } else {
+        next.add(node.id);
+      }
+      return next;
+    });
+  }, [isReadOnly]);
+  const handlePaneClick = useCallback(() => {
+    if (isReadOnly) return;
+    setSelectedNodeIds(new Set());
+  }, [isReadOnly]);
+  const selectedStepCount = useMemo(() => {
+    if (!doc) return 0;
+    return doc.steps.reduce((count, step) => count + (selectedNodeIds.has(step.id) ? 1 : 0), 0);
+  }, [doc, selectedNodeIds]);
+
+  const handleRunClick = useCallback(() => {
+    if (!doc) return;
+    const selectedSteps = doc.steps.filter((step) => selectedNodeIds.has(step.id));
+    console.log("[JourneyFlowDiagram] Selected steps on Run click:", selectedSteps);
+  }, [doc, selectedNodeIds]);
 
   const handleSaveJourney = useCallback(async () => {
     if (!journeyId || !doc) return;
@@ -409,6 +489,30 @@ function JourneyFlowDiagramReactFlowView({
       return () => document.removeEventListener("click", handleClickOutside);
     }
   }, [menuDropdown]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Shift") {
+        setIsShiftPressed(true);
+      }
+    };
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.key === "Shift") {
+        setIsShiftPressed(false);
+      }
+    };
+    const handleWindowBlur = () => setIsShiftPressed(false);
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("blur", handleWindowBlur);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+      window.removeEventListener("blur", handleWindowBlur);
+    };
+  }, []);
 
   const handleRequestDeleteStep = useCallback(
     async (stepId: string) => {
@@ -660,9 +764,11 @@ function JourneyFlowDiagramReactFlowView({
 
         return {
           ...node,
+          selected: selectedNodeIds.has(node.id),
           data: {
             ...node.data,
             disabled,
+            selected: selectedNodeIds.has(node.id),
             onRequestAddStep: handleRequestAddStep,
             onRequestDeleteStep: handleRequestDeleteStep,
             onToggleSubstepsCollapse: handleToggleSubstepsCollapse,
@@ -677,8 +783,10 @@ function JourneyFlowDiagramReactFlowView({
         }
         return {
           ...node,
+          selected: selectedNodeIds.has(node.id),
           data: {
             ...dataExt,
+            selected: selectedNodeIds.has(node.id),
             onRequestAddPhase: handleRequestAddPhase,
           },
         };
@@ -694,6 +802,7 @@ function JourneyFlowDiagramReactFlowView({
     collapsedStepIds,
     enableAddPhase,
     location.state,
+    selectedNodeIds,
     handleRequestAddStep,
     handleRequestAddPhase,
     handleRequestDeleteStep,
@@ -771,6 +880,12 @@ function JourneyFlowDiagramReactFlowView({
         menuDropdown={menuDropdown}
         setMenuDropdown={setMenuDropdown}
         isReadOnly={isReadOnly}
+        isShiftPressed={isShiftPressed}
+        selectedStepCount={selectedStepCount}
+        onRun={handleRunClick}
+        handleSelectionChange={handleSelectionChange}
+        onNodeClick={handleNodeClick}
+        onPaneClick={handlePaneClick}
       />
       <AddNewStepPopover
         anchorEl={addStepPopover?.anchorEl ?? null}

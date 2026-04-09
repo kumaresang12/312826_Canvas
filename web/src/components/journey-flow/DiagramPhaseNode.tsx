@@ -32,6 +32,7 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
   const label = d.phaseName ?? d.title ?? '';
   const enableAddPhase = d.enableAddPhase !== false;
   const taskDisabled = Boolean((d as unknown as Record<string, unknown>)?.disabled === true);
+  const selected = Boolean((d as unknown as Record<string, unknown>)?.selected === true);
   const [isHovered, setIsHovered] = useState(false);
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -71,7 +72,7 @@ const DiagramPhaseNode: React.FC<NodeProps> = ({ data }) => {
       onMouseEnter={enableAddPhase && !taskDisabled ? showAddPhase : undefined}
       onMouseLeave={enableAddPhase && !taskDisabled ? scheduleHideAddPhase : undefined}
     >
-      <div className={`journey-flow-diagram__phase-node-rf${taskDisabled ? ' journey-flow-diagram__phase-node-rf--disabled' : ''}`}>
+      <div className={`journey-flow-diagram__phase-node-rf${selected ? ' journey-flow-diagram__phase-node-rf--selected' : ''}${taskDisabled ? ' journey-flow-diagram__phase-node-rf--disabled' : ''}`}>
         <Handle type="target" position={Position.Top} id="top" />
         <Handle type="source" position={Position.Right} id="right" />
         <Handle type="source" position={Position.Bottom} id="bottom" />

@@ -445,6 +445,8 @@ export type DiagramPhaseNodeData = StrategyFlowPhase & {
   type: 'diagramPhase';
   /** When false, hides the "+ Add Phase" on-hover link. Default true. */
   enableAddPhase?: boolean;
+  /** True when this node is selected in multi-selection mode. */
+  selected?: boolean;
 } & Record<string, unknown>;
 export type DiagramStepNodeData = StrategyFlowStep & {
   type: 'diagramStep';
@@ -460,6 +462,8 @@ export type DiagramStepNodeData = StrategyFlowStep & {
   hasSubsteps?: boolean;
   /** True when sub-steps are currently collapsed. */
   isCollapsed?: boolean;
+  /** True when this node is selected in multi-selection mode. */
+  selected?: boolean;
 } & Record<string, unknown>;
 
 export interface StrategyFlowToDiagramFlowResult {
