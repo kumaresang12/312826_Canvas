@@ -327,7 +327,8 @@ export function useListProjects() {
 /** Plain async fetch for GET /v1/projects/archived — usable from Zustand and hooks. */
 export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
   const token = getAccessToken();
-  if (!token || !getCurrentUser()) {
+  const currentUser = getCurrentUser();
+  if (!token || !currentUser) {
     throw new Error("User not authenticated");
   }
 
@@ -351,7 +352,30 @@ export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
   }
 
   const data: ListProjectItem[] = await response.json();
-  return data;
+
+  const normalizedUserId = currentUser.id.trim().toLowerCase();
+
+  // Visibility rule: archived projects are only shown to team members and project owner.
+  const visibleArchivedProjects = data.filter((project) => {
+    const isTeamMember =
+      project.team_members?.some(
+        (member) => member.id?.trim().toLowerCase() === normalizedUserId,
+      ) ?? false;
+
+    const rawProject = project as ListProjectItem & {
+      user_id?: string | null;
+      created_by?: string | null;
+      owner_id?: string | null;
+    };
+    const ownerId =
+      rawProject.user_id ?? rawProject.created_by ?? rawProject.owner_id ?? null;
+    const isOwner =
+      typeof ownerId === "string" && ownerId.trim().toLowerCase() === normalizedUserId;
+
+    return isTeamMember || isOwner;
+  });
+
+  return visibleArchivedProjects;
 }
 
 /**
