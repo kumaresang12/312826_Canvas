@@ -27,6 +27,7 @@ import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import saveIcon from '../../icons/save-02.svg';
 import closeIcon from '../../icons/x.svg';
 import { useCanvasSessionStore } from '../../stores/canvasSessionStore';
+import { useEntitySyncStore } from '../../stores/useEntitySyncStore';
 import type { TeamMember, TeamMemberRole } from '../TeamMembersManager';
 
 import ProjectActivityLog from './ProjectActivityLog';
@@ -301,6 +302,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
   const getProjectTypes = useGetProjectTypes();
   const getAgentSelectionPolicies = useGetAgentSelectionPolicies();
   const chatId = useCanvasSessionStore((s) => s.chatId);
+  const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
   // --- Edit mode state ---
   const [isEditMode, setIsEditMode] = useState(false);
@@ -597,6 +599,19 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
           project_start_date: formData.startDate ? toIsoDateTimeOrNull(formData.startDate) : null,
           project_end_date: formData.endDate ? toIsoDateTimeOrNull(formData.endDate) : null,
         });
+
+        const previousProjectName =
+          projects.find((project) => project.project_id === editProjectId)?.project_name?.trim() ??
+          '';
+        const nextProjectName = formData.projectName.trim();
+        if (nextProjectName && nextProjectName !== previousProjectName) {
+          markProjectUpdated({
+            projectId: editProjectId,
+            project_name: nextProjectName,
+            previous_project_name: previousProjectName || undefined,
+            kind: 'renamed',
+          });
+        }
 
         refreshProjects();
         onSave?.(editProjectId ?? undefined);

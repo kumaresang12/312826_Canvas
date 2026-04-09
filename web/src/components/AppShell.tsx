@@ -22,6 +22,8 @@ import type { ChatMessage } from "../hooks/useSession";
 import { useSession } from "../hooks/useSession";
 import { ROUTE_PATHS } from "../router/routes";
 import { useCanvasSessionStore } from "../stores/canvasSessionStore";
+import { useConversationTitleByChatStore } from "../stores/conversationTitleByChatStore";
+import { useEntitySyncStore } from "../stores/useEntitySyncStore";
 import { useNotificationStore } from "../stores/notificationStore";
 import {
   useStrategyFlowChannel,
@@ -387,6 +389,12 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
   const setActiveRuntimeCanvasDocument = useCanvasRuntimeStore(
     (state) => state.setActiveCanvasDocument,
   );
+  const sessionProjectId = useCanvasSessionStore((state) => state.projectId);
+  const setSessionProjectName = useCanvasSessionStore(
+    (state) => state.setProjectName,
+  );
+  const lastProjectUpdate = useEntitySyncStore((state) => state.lastProjectUpdate);
+  const lastChatUpdate = useEntitySyncStore((state) => state.lastChatUpdate);
   const chatInitiator = (
     location.state as {
       chatInitiator?: "home" | "new-tab" | "journey-page";
@@ -425,6 +433,19 @@ const AppShellInner: React.FC<AppShellInnerProps> = ({
       return Array.from(next);
     });
   }, [activeChatIDs, currentChatIDState]);
+
+    useEffect(() => {
+      if (!lastProjectUpdate || lastProjectUpdate.kind !== "renamed") return;
+      if (!sessionProjectId || lastProjectUpdate.projectId !== sessionProjectId) return;
+      setSessionProjectName(lastProjectUpdate.project_name);
+    }, [lastProjectUpdate, sessionProjectId, setSessionProjectName]);
+
+    useEffect(() => {
+      if (!lastChatUpdate || lastChatUpdate.kind !== "renamed") return;
+      useConversationTitleByChatStore
+        .getState()
+        .setTitleForChat(lastChatUpdate.chatId, lastChatUpdate.title);
+    }, [lastChatUpdate]);
 
   const workerChatIds = useMemo(() => {
     const next = new Set<string>();
