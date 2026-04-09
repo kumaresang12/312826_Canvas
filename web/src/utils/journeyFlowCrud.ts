@@ -89,8 +89,9 @@ export function insertStepAt(
     status: payload.status ?? 'not_started',
     stepType: payload.stepType,
     hasActions: payload.hasActions ?? false,
+    definitionStatus: payload.definitionStatus ?? 'draft',
     layout: { rowIndex: index },
-    mapStepId: null, // Manually added steps are not mapped to any prior step
+    mapStepId: undefined, // Manually added steps are not mapped to any prior step
   };
 
   const shifted = doc.steps.map((s) => {

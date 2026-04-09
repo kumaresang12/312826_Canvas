@@ -263,9 +263,10 @@ export const DynamicFormRenderer: React.FC<DynamicFormRendererProps> = ({
           emitAssistantThinkingStart(chatSessionId);
           try {
             const params = new URLSearchParams();
+            params.set('tool_name', 'generate-ppt');
             params.set('chat_id', chatSessionId);
             if (projectId) params.set('project_id', projectId);
-            const url = `${API_BASE_URL}/v1/tools/generate-ppt?${params.toString()}`;
+            const url = `${API_BASE_URL}/v1/tools/invoke?${params.toString()}`;
             const response = await fetch(url, {
               method: 'POST',
               headers: { Authorization: `Bearer ${token}` },

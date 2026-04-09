@@ -33,7 +33,11 @@ from app.models.project_new import (
     ProjectEntityResponse,
     UpdateProjectRequest,
 )
-from app.services.project_service import _normalize_team_members_for_response
+from app.services.project_service import (
+    _normalize_team_members_for_response,
+    create_user,
+    user_exists,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -362,6 +366,12 @@ def create_project(
                 [m.model_dump() for m in (request.team_members or [])]
             )
             created_by_user_id = _extract_owner_user_id(team_members_jsonb)
+
+            # Ensure FK targets exist before inserting project row.
+            if user_id and not user_exists(session, tenant_id, user_id):
+                create_user(session, tenant_id, user_id)
+            if created_by_user_id and not user_exists(session, tenant_id, created_by_user_id):
+                create_user(session, tenant_id, created_by_user_id)
             
             # Create project
             project_id = uuid4()
@@ -446,6 +456,7 @@ def update_project(
     tenant_id: str,
     user_id: str,
     request: UpdateProjectRequest,
+    provided_fields: set[str] | None = None,
 ) -> UUID:
     """Update project metadata for PUT /v1/projects/edit/{project_id}."""
     try:
@@ -462,38 +473,40 @@ def update_project(
             if not _project_has_access(session, project, tenant_id, user_id):
                 raise ForbiddenError("Access to project denied")
 
+            provided = provided_fields or set()
+
             resolved_start_date = (
                 request.project_start_date
-                if request.project_start_date is not None
+                if "project_start_date" in provided
                 else project.project_start_date
             )
             resolved_end_date = (
                 request.project_end_date
-                if request.project_end_date is not None
+                if "project_end_date" in provided
                 else project.project_end_date
             )
             _validate_project_dates(resolved_start_date, resolved_end_date)
 
-            if request.project_name is not None:
+            if "project_name" in provided:
                 project.project_name = request.project_name
-            if request.project_type is not None:
+            if "project_type" in provided:
                 project.project_type = request.project_type
-            if request.project_description is not None:
+            if "project_description" in provided:
                 project.description = request.project_description
-            if request.client is not None:
+            if "client" in provided:
                 project.client = request.client
-            if request.industry is not None:
+            if "industry" in provided:
                 project.industry = request.industry
-            if request.project_start_date is not None:
+            if "project_start_date" in provided:
                 project.project_start_date = request.project_start_date
-            if request.project_end_date is not None:
+            if "project_end_date" in provided:
                 project.project_end_date = request.project_end_date
-            if request.models is not None:
+            if "models" in provided:
                 project.models = request.models
-            if request.agent_selection_policy is not None:
+            if "agent_selection_policy" in provided:
                 project.agent_selection_policy = request.agent_selection_policy
 
-            if request.team_members is not None:
+            if "team_members" in provided:
                 project.team_members = _build_team_members_jsonb(
                     [member.model_dump() for member in request.team_members]
                 )
@@ -565,6 +578,25 @@ def get_project_entity(
         logger.error("Error fetching project entity %s: %s", project_id, e, exc_info=True)
         raise ValidationError(f"Failed to fetch project entity: {str(e)}")
 
+def is_duplicate_project_name(
+    tenant_id: str,
+    project_name: str,
+    exclude_project_id: UUID | None = None,
+) -> bool:
+    """Check if another project with the same name exists for the tenant."""
+    with Session(engine) as session:
+        stmt = select(Project).where(
+            Project.tenant_id == tenant_id,
+            func.lower(Project.project_name) == project_name.lower(),
+            Project.deleted_at == None,
+        )
+
+        if exclude_project_id is not None:
+            stmt = stmt.where(Project.project_id != exclude_project_id)
+
+        existing = session.exec(stmt).first()
+        return existing is not None
+
 
 def get_project_context_for_ih(
     project_id: UUID,
@@ -599,8 +631,9 @@ def get_project_context_for_ih(
 
             # Build response with project context
             return {
+                "project_id": project.em_project_id or "",
                 "project_name": project.project_name or "",
-                "description": project.description or "",
+                "project_description": project.description or "",
                 "client": project.client or "",
                 "industry": project.industry or [],
                 "documents": documents,

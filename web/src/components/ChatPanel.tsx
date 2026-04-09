@@ -12,8 +12,15 @@ import React, {
   useState,
 } from "react";
 import { BsCheck } from "react-icons/bs";
+import { LuChevronRight } from "react-icons/lu";
 
-import { API_BASE_URL, useGetPresignedArtifactUrl } from "../api/session-api";
+import {
+  API_BASE_URL,
+  useGetJourneyVersion,
+  useGetJourneyVersions,
+  useGetPresignedArtifactUrl,
+  type JourneyVersionItem,
+} from "../api/session-api";
 import { getAccessToken } from "../auth/authUtils";
 import {
   isEventForActiveChat,
@@ -41,18 +48,40 @@ import { isMetadataSingleHiddenOnly } from "../llm-form-engine/streamMetadataDet
 import { useMetadataFormStore } from "../llm-form-engine/useMetadataFormStore";
 import { McpRenderer } from "../mcp/components/McpRenderer";
 import {
+  useCanvasSessionStore,
   useConversationTitleStore,
   useStrategyFlowStore,
   useTabContentStore,
   useTabUiStore,
 } from "../stores";
 import { getAssistantMessageCopyText } from "../utils/assistantMessageCopy";
-import { getInitializingJourneyDocument } from "../utils/journeyFlowTypes";
+import {
+  getInitializingJourneyDocument,
+  normalizeStrategyFlowDocument,
+} from "../utils/journeyFlowTypes";
 
 import BrainModelMenu from "./BrainModelMenu";
 import { MarkdownRenderer } from "./chat/MarkdownRenderer";
 import StepsRenderer from "./chat/StepsRenderer";
 import ThinkingThread from "./chat/ThinkingThread";
+
+function formatVersionDate(dateStr: string): string {
+  const d = new Date(dateStr);
+  const now = new Date();
+  const diffMs = now.getTime() - d.getTime();
+  const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+  const diffDays = Math.floor(diffHours / 24);
+  if (diffHours < 1) return "Just now";
+  if (diffHours < 24)
+    return `${diffHours} hour${diffHours !== 1 ? "s" : ""} ago`;
+  if (diffDays === 1) return "Yesterday";
+  if (diffDays < 7) return `${diffDays} days ago`;
+  return d.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
 
 const AGENT_OPTIONS: DropdownOption[] = [
   { id: "Agent", label: "Agent", value: "Agent" },
@@ -196,7 +225,6 @@ const FileBubbleWithDownload: React.FC<{
 }> = ({ file: f, chatSessionId, projectId }) => {
   const getPresignedArtifactUrl = useGetPresignedArtifactUrl();
   const [downloading, setDownloading] = useState(false);
-  const hasAutoDownloadedRef = React.useRef(false);
 
   const hasDirectDownload = Boolean(f.downloadUrl);
   const hasMinioDownload = Boolean(
@@ -231,13 +259,6 @@ const FileBubbleWithDownload: React.FC<{
   const handleMinioDownload = useCallback(() => {
     void runMinioDownload();
   }, [runMinioDownload]);
-
-  // When history document tile is displayed, auto force-download once (no manual click)
-  React.useEffect(() => {
-    if (!hasMinioDownload || hasAutoDownloadedRef.current) return;
-    hasAutoDownloadedRef.current = true;
-    void runMinioDownload();
-  }, [hasMinioDownload, runMinioDownload]);
 
   return (
     <div className="fileBubble" key={`${f.fileName}`}>
@@ -336,6 +357,8 @@ interface ChatPanelProps {
   showEmptyStateMessage?: boolean;
   /** Model selected on the home page; seeds the BrainModelMenu in the playground */
   initialModel?: string;
+  /** Canvas read-only mode: block all chat interactions. */
+  isReadOnly?: boolean;
 }
 
 /**
@@ -369,6 +392,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   onAddUserMessageOnly,
   showEmptyStateMessage = true,
   initialModel,
+  isReadOnly = false,
 }) => {
   // 🔥 CRITICAL: Hook is called inside LLMFormProvider context
   const { state: formState } = useLLMForm();
@@ -417,6 +441,19 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   >(null);
   const [isThinkingFromTools, setIsThinkingFromTools] = useState(false);
   const [thinkingLoaderText, setThinkingLoaderText] = useState("Thinking...");
+  const [showVersionHistory, setShowVersionHistory] = useState(false);
+  const [versions, setVersions] = useState<JourneyVersionItem[]>([]);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+
+  const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const getJourneyVersions = useGetJourneyVersions();
+  const getJourneyVersion = useGetJourneyVersion();
+  const [restoringVersionId, setRestoringVersionId] = useState<string | null>(
+    null,
+  );
+  // Ref so event listeners always read the latest value without re-subscribing
+  const showVersionHistoryRef = useRef(false);
+  showVersionHistoryRef.current = showVersionHistory;
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -426,7 +463,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState("Agent");
   const [selectedModel, setSelectedModel] = useState(
-    initialModel || "sonnet-4-5",
+    initialModel || "auto",
   );
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
@@ -486,6 +523,15 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // Use only the authoritative stream count for disabling input controls;
   // `isStreaming` above also includes stale per-message flags which can lag behind.
   const isActivelyStreaming = activeStreamsProp > 0 || isStreamingProp;
+
+  const blockReadOnlyInteraction = useCallback(
+    (e: React.SyntheticEvent) => {
+      if (!isReadOnly) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    [isReadOnly],
+  );
 
   // Track ConversationTitle detection (once per session); reset when session changes so new chat can set title
   const conversationTitleDetectedRef = useRef(false);
@@ -640,9 +686,17 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     setThinkingLoaderText("Thinking...");
   }, [chatSessionId]);
 
+  // Fix 3: reset version panel when switching tabs
+  useEffect(() => {
+    setShowVersionHistory(false);
+  }, [chatSessionId]);
+
   useEffect(() => {
     const container = messagesContainerRef.current;
     if (!container) return;
+
+    // Fix 1 + 2: while version list is visible don't touch the chat scroll at all
+    if (showVersionHistory) return;
 
     // Detect tab/session switch — snap instantly so it doesn't look like the chat is loading
     const isSessionSwitch = prevScrollSessionRef.current !== chatSessionId;
@@ -655,7 +709,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       });
     };
 
-    scrollToBottom(isSessionSwitch ? "instant" : "smooth");
+    scrollToBottom(isSessionSwitch ? "auto" : "smooth");
 
     // Also scroll when streaming (follow bottom during chunks) — but only if user is already near bottom,
     // so when thinking loader is showing the user can scroll up without being pulled back down
@@ -671,7 +725,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       return () => clearInterval(id);
     }
     return undefined;
-  }, [messages, isStreaming, chatSessionId]);
+  }, [messages, isStreaming, chatSessionId, showVersionHistory]);
 
   // const handleRefreshChat = () => {
   // Refresh chat logic - can be wired to reset/refresh session if needed
@@ -683,10 +737,12 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   // };
 
   const handleFileUploadClick = () => {
+    if (isReadOnly) return;
     fileInputRef.current?.click();
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    if (isReadOnly) return;
     const files = Array.from(e.target.files || []);
     setSelectedFiles((prev) => [...prev, ...files]);
     if (fileInputRef.current) {
@@ -695,6 +751,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleRemoveFile = (index: number) => {
+    if (isReadOnly) return;
     setSelectedFiles((prev) => prev.filter((_, i) => i !== index));
   };
 
@@ -747,6 +804,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   );
 
   const startFileUploadFlow = useCallback(async () => {
+    if (isReadOnly) return;
     if (!chatSessionId || !onAddFileUploadMessages || !onStartUploadStream)
       return;
     const filesToUpload = [...selectedFiles];
@@ -766,6 +824,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       clearUploadStreaming?.();
     }
   }, [
+    isReadOnly,
     projectId,
     chatSessionId,
     selectedFiles,
@@ -833,6 +892,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   const canSend = inputText.trim().length > 0 || selectedFiles.length > 0;
 
   const handleSend = async () => {
+    if (isReadOnly) return;
     if (!canSend || isLoading || isActivelyStreaming) return;
 
     // Combined text + file flow — ONE user message, stream first THEN upload (sequential to avoid shared streamingMessageIdRef conflict)
@@ -940,6 +1000,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
   };
 
   const handleInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (isReadOnly) {
+      e.preventDefault();
+      return;
+    }
     // Typing lock: block all keyboard input when GeneratePPT tool lock is active
     if (activeToolLock?.toolName === "generate_ppt") {
       e.preventDefault();
@@ -1083,6 +1147,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   const handleThumbVote = useCallback(
     (messageId: string, vote: "up" | "down") => {
+      if (isReadOnly) return;
       setThumbVoteByMessageId((prev) => {
         if (prev[messageId] === vote) {
           const next = { ...prev };
@@ -1092,7 +1157,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         return { ...prev, [messageId]: vote };
       });
     },
-    [],
+    [isReadOnly],
   );
 
   const renderAssistantReactionBar = (assistantMsg: ChatMessage) => {
@@ -1243,6 +1308,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
             }
             onAddUserMessageOnly={onAddUserMessageOnly}
             onConfirmSubmit={async (responseText) => {
+              if (isReadOnly) return;
               if (onSendMessage && responseText.trim()) {
                 try {
                   await onSendMessage(responseText, selectedModel);
@@ -1403,6 +1469,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           }
           onConversationTitleDetected={handleConversationTitleDetected}
           onFormResponse={async (responseText) => {
+            if (isReadOnly) return;
             // Send form response directly to API as a user message
             // Don't display in input box, just send it
             if (onSendMessage && responseText.trim()) {
@@ -1498,6 +1565,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
                     formId={formId}
                     messageId={message.id}
                     onFormSubmit={async (responseText) => {
+                      if (isReadOnly) return;
                       if (onSendMessage && responseText.trim()) {
                         try {
                           await onSendMessage(responseText, selectedModel);
@@ -1543,6 +1611,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
               <GlobalMetadataSubmit
                 allForms={visibleMessageForms}
                 onFormSubmit={async (responseText) => {
+                  if (isReadOnly) return;
                   if (onSendMessage && responseText.trim()) {
                     try {
                       await onSendMessage(responseText, selectedModel);
@@ -1628,6 +1697,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
         }
         onConversationTitleDetected={handleConversationTitleDetected}
         onFormResponse={async (responseText) => {
+          if (isReadOnly) return;
           // Send form response directly to API as a user message
           // Don't display in input box, just send it
           if (onSendMessage && responseText.trim()) {
@@ -1668,9 +1738,10 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
   // Memoize the combined and sorted list of messages
   const allMessages = useMemo(() => {
-    const standardMsgs = messages.map((m) => ({
+    const standardMsgs = messages.map((m, index) => ({
       type: "standard" as const,
       data: m,
+      order: index,
       ts:
         m.timestamp instanceof Date
           ? m.timestamp.getTime()
@@ -1679,30 +1750,113 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
     const customMsgs = customEventMessages.map((m) => ({
       type: "custom" as const,
       data: m,
+      order: Number.MAX_SAFE_INTEGER,
       ts: m.timestamp,
     }));
-    return [...standardMsgs, ...customMsgs].sort((a, b) => a.ts - b.ts);
+
+    // Preserve incoming order for normal chat messages (/history order),
+    // while custom event bubbles continue to use timestamp ordering.
+    return [...standardMsgs, ...customMsgs].sort((a, b) => {
+      if (a.type === "standard" && b.type === "standard") {
+        return a.order - b.order;
+      }
+      return a.ts - b.ts;
+    });
   }, [messages, customEventMessages]);
+
+  // Fix 4: refresh version list when a new version is saved from the diagram view
+  useEffect(() => {
+    const handleVersionSaved = () => {
+      if (!showVersionHistoryRef.current || !journeyId) return;
+      setVersionsLoading(true);
+      getJourneyVersions(journeyId)
+        .then((result) => setVersions(result.versions ?? []))
+        .catch((err) =>
+          console.warn(
+            "[ChatPanel] Failed to refresh versions after save:",
+            err,
+          ),
+        )
+        .finally(() => setVersionsLoading(false));
+    };
+    window.addEventListener("journey-version-saved", handleVersionSaved);
+    return () =>
+      window.removeEventListener("journey-version-saved", handleVersionSaved);
+  }, [journeyId, getJourneyVersions]);
+
+  const handleRestoreVersion = useCallback(
+    async (v: JourneyVersionItem) => {
+      if (isReadOnly) return;
+      if (!journeyId || restoringVersionId) return;
+      setRestoringVersionId(v.journey_version_id);
+      try {
+        const result = await getJourneyVersion(journeyId, v.journey_version_id);
+        const raw = result.snapshot_json ?? {};
+        const doc = normalizeStrategyFlowDocument(raw);
+        setDocument(doc);
+        setShowVersionHistory(false);
+      } catch (err) {
+        console.warn("[ChatPanel] Failed to restore version:", err);
+      } finally {
+        setRestoringVersionId(null);
+      }
+    },
+    [isReadOnly, journeyId, restoringVersionId, getJourneyVersion, setDocument],
+  );
+
+  const handleToggleVersionHistory = useCallback(async () => {
+    if (showVersionHistory) {
+      setShowVersionHistory(false);
+      return;
+    }
+    setShowVersionHistory(true);
+    if (!journeyId) return;
+    setVersionsLoading(true);
+    try {
+      const result = await getJourneyVersions(journeyId);
+      setVersions(result.versions ?? []);
+    } catch (err) {
+      console.warn("[ChatPanel] Failed to fetch journey versions:", err);
+      setVersions([]);
+    } finally {
+      setVersionsLoading(false);
+    }
+  }, [showVersionHistory, journeyId, getJourneyVersions]);
 
   // Get header title
   const headerTitle = "Chat";
 
   return (
-    <aside className="app-chat">
+    <aside
+      className={`app-chat ${isReadOnly ? "app-chat--readonly" : ""}`}
+      aria-readonly={isReadOnly}
+      onClickCapture={blockReadOnlyInteraction}
+      onDoubleClickCapture={blockReadOnlyInteraction}
+      onMouseDownCapture={blockReadOnlyInteraction}
+      onSubmitCapture={blockReadOnlyInteraction}
+      onKeyDownCapture={blockReadOnlyInteraction}
+    >
       {/* Chat header */}
       <div className="app-chat__header">
         <div className="app-chat__header-left">
           <span className="app-chat__header-title">{headerTitle}</span>
         </div>
         <div className="app-chat__header-actions">
-          {/* <button
+          <button
             type="button"
-            className="app-chat__header-icon-btn"
-            aria-label="Refresh chat"
-            onClick={handleRefreshChat}
+            className={`app-chat__header-icon-btn${
+              showVersionHistory ? " app-chat__header-icon-btn--active" : ""
+            }`}
+            aria-label={
+              showVersionHistory ? "Show chat" : "Show version history"
+            }
+            aria-pressed={showVersionHistory}
+            onClick={() => {
+              void handleToggleVersionHistory();
+            }}
           >
-            <img src={refreshIcon} alt="" width="18" height="18" />
-          </button> */}
+            <img src={timeIcon} alt="" width="18" height="18" />
+          </button>
           <button
             type="button"
             className="app-chat__header-icon-btn"
@@ -1716,7 +1870,64 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
 
       {/* Message area */}
       <div className="app-chat__messages" ref={messagesContainerRef}>
-        {isLoading && messages.length === 0 ? (
+        {showVersionHistory ? (
+          <div className="flex flex-col gap-2 p-2">
+            <p className="text-xs font-medium uppercase tracking-wider text-text-secondary mb-4">
+              Version History
+            </p>
+            {versionsLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <EllipseLoader size={48} speed={2} />
+              </div>
+            ) : versions.length === 0 ? (
+              <p className="py-8 text-center text-sm text-text-primary">
+                No versions saved yet.
+              </p>
+            ) : (
+              versions.map((v) => (
+                <div
+                  key={v.journey_version_id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`Restore Version ${v.version_number}`}
+                  className={`flex cursor-pointer items-center gap-3 rounded-xl bg-bg-elevated border border-border-default px-3 py-3 transition-colors hover:bg-bg-muted${
+                    restoringVersionId === v.journey_version_id
+                      ? " opacity-60 pointer-events-none"
+                      : ""
+                  }`}
+                  onClick={() => {
+                    void handleRestoreVersion(v);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ")
+                      void handleRestoreVersion(v);
+                  }}
+                >
+                  <div
+                    className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-bg-muted"
+                    aria-hidden
+                  >
+                    <img src={timeIcon} alt="" width={18} height={18} />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium text-text-primary">
+                      Version {v.version_number}
+                    </p>
+                    <p className="mt-0.5 text-xs text-text-secondary">
+                      {formatVersionDate(v.created_at)}
+                    </p>
+                  </div>
+                  <span
+                    className="flex-shrink-0 text-lg text-text-secondary"
+                    aria-hidden
+                  >
+                    <LuChevronRight className="w-4 h-4 text-text-secondary" />
+                  </span>
+                </div>
+              ))
+            )}
+          </div>
+        ) : isLoading && messages.length === 0 ? (
           <div className="app-chat__messages-loading">
             <EllipseLoader size={102} speed={2} />
           </div>
@@ -1771,7 +1982,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
       {/* Input area */}
       <div className="app-chat__input-wrapper">
         <div
-          className={`chatTextareaContainer 
+          className={`chatTextareaContainer shadow-sm
             ${isToolLockActive ? "chatTextareaContainer--locked" : ""} 
             ${canSend ? "active" : ""}
           `}
@@ -1821,7 +2032,7 @@ const ChatPanelContent: React.FC<ChatPanelProps> = ({
           <textarea
             ref={textareaRef}
             className="chatTextarea"
-            placeholder="Type here"
+            placeholder="Ask anything"
             value={inputText}
             onChange={(e) => {
               const nextValue = e.target.value;

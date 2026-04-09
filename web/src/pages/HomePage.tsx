@@ -77,7 +77,7 @@ const HomePage: React.FC = () => {
   const [inputValue, setInputValue] = useState('');
   const [homeSelectedFiles, setHomeSelectedFiles] = useState<File[]>([]);
   const [selectedAgent, setSelectedAgent] = useState('Agent');
-  const [selectedModel, setSelectedModel] = useState('sonnet-4-5');
+  const [selectedModel, setSelectedModel] = useState('auto');
   const [intelligentDigitalBrain, setIntelligentDigitalBrain] = useState(false);
   const [reinventionBrain, setReinventionBrain] = useState(true);
   const [selectedProject, setSelectedProject] = useState<{ id: string; name: string } | null>(null);

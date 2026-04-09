@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import type {
   GetProjectResponse,
@@ -18,23 +18,27 @@ import type {
   ProjectChatSessionInfo,
   ProjectIndustryOption,
   ProjectTypeOption,
+  UpdateProjectRequest,
 } from '../api/session-api';
 import {
   useDeleteProject,
+  useGetArchivedProjectDetail,
   useGetProject,
   useGetProjectClients,
   useGetProjectIndustries,
   useGetProjectTypes,
   useCreateBatchContexts,
   useListFavorites,
-  useSetFavorite,
   useUpdateProject,
   useEditProjectContext,
 } from '../api/session-api';
 import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirmationDialog';
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
+import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
+import { useProjectRestore } from '../hooks/useProjectRestore';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import ChevronDownIcon from '../icons/chevron-down.svg';
@@ -44,11 +48,11 @@ import EditIcon from '../icons/edit-icon.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
 import { ROUTE_PATHS } from '../router/routes';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
-import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
-import { validateFiles } from '../utils/validation';
+import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
-
+import { useCanvasSessionStore } from '@/stores';
+import FolderIcon from '../icons/folder.svg';
 interface AddContextFormData {
   title: string;
   description: string;
@@ -312,12 +316,20 @@ function ChevronIcon({ open }: { open: boolean }) {
 interface AddContextDocumentInputProps {
   file: File | null;
   files: File[];
+  existingFileCount?: number;
   onFileChange: (file: File | null) => void;
   onFilesChange: (files: File[]) => void;
   multiple?: boolean;
 }
 
-function AddContextDocumentInput({ file, files, onFileChange, onFilesChange, multiple = false }: AddContextDocumentInputProps) {
+function AddContextDocumentInput({
+  file,
+  files,
+  existingFileCount = 0,
+  onFileChange,
+  onFilesChange,
+  multiple = false,
+}: AddContextDocumentInputProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -327,17 +339,25 @@ function AddContextDocumentInput({ file, files, onFileChange, onFilesChange, mul
       if (selectedFiles.length === 0) return;
       
       if (multiple) {
-        const validation = validateFiles([], selectedFiles);
+        const uniqueSelected = selectedFiles.filter((f) => !files.some((e) => e.name === f.name));
+        const totalCount = existingFileCount + files.length + uniqueSelected.length;
+        if (totalCount > MAX_UPLOAD_FILES) {
+          setError(
+            `Maximum ${MAX_UPLOAD_FILES} files allowed. You selected ${totalCount} file${
+              totalCount > 1 ? 's' : ''
+            }.`
+          );
+          return;
+        }
+
+        const validation = validateFiles(files, uniqueSelected);
         if (!validation.valid) {
           setError(validation.errors.join(' '));
           return;
         }
         setError('');
         // Additive: append new files, skip exact-name duplicates already pending
-        onFilesChange([
-          ...files,
-          ...selectedFiles.filter((f) => !files.some((e) => e.name === f.name)),
-        ]);
+        onFilesChange([...files, ...uniqueSelected]);
       } else {
         const validation = validateFiles([], [selectedFiles[0]]);
         if (!validation.valid) {
@@ -551,6 +571,46 @@ function apiProjectToDisplay(api: GetProjectResponse) {
   };
 }
 
+function cloneTeamMembers(members: TeamMember[]): TeamMember[] {
+  return members.map((member) => ({ ...member }));
+}
+
+function normalizeEditText(value: string | null | undefined): string {
+  return (value ?? '').trim();
+}
+
+function normalizeEditDate(value: string | null | undefined): string {
+  return value ? String(value).slice(0, 10) : '';
+}
+
+function normalizeTeamMembersForComparison(members: TeamMember[]): string[] {
+  return members
+    .map((member) => {
+      const normalizedId = (member.id ?? '').trim().toLowerCase();
+      const normalizedFirstName = (member.first_name ?? '').trim();
+      const normalizedLastName = (member.last_name ?? '').trim();
+      const normalizedRole = (member.role ?? '').trim();
+      const normalizedEmail = (member.email ?? '').trim().toLowerCase();
+      return [
+        normalizedId,
+        normalizedFirstName,
+        normalizedLastName,
+        normalizedRole,
+        normalizedEmail,
+      ].join('|');
+    })
+    .sort();
+}
+
+function areTeamMembersEquivalent(left: TeamMember[], right: TeamMember[]): boolean {
+  const normalizedLeft = normalizeTeamMembersForComparison(left);
+  const normalizedRight = normalizeTeamMembersForComparison(right);
+  if (normalizedLeft.length !== normalizedRight.length) {
+    return false;
+  }
+  return normalizedLeft.every((value, index) => value === normalizedRight[index]);
+}
+
 interface GeneralEditForm {
   title: string;
   projectType: string;
@@ -561,19 +621,27 @@ interface GeneralEditForm {
   projectEndDate: string;
 }
 
+interface ProjectDetailLocationState {
+  shouldEditOnLoad?: boolean;
+}
+
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const navigate = useNavigate();
   const getProject = useGetProject();
+  const getArchivedProjectDetail = useGetArchivedProjectDetail();
   const updateProject = useUpdateProject();
-  const deleteProject = useDeleteProject();
+  const archiveProject = useDeleteProject();
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
   const getProjectTypes = useGetProjectTypes();
   const listFavorites = useListFavorites();
-  const setFavorite = useSetFavorite();
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
+  const { isRestoringProject, restoreProjectById } = useProjectRestore();
+  const { favoritedProjectIds, favoritedChatSessionIds, hydrateFavorites, toggleFavorite } =
+    useFavoriteActions();
+  const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
   const [project, setProject] = useState<ReturnType<typeof apiProjectToDisplay> | null>(null);
   const [chatSessions, setChatSessions] = useState<ProjectChatSessionInfo[]>([]);
@@ -595,10 +663,10 @@ export default function ProjectDetailPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const isProjectFavorite = useFavoritesStore((s) => s.favoritedProjectIds.has(projectId ?? ''));
+  const isProjectFavorite = favoritedProjectIds.has(projectId ?? '');
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
-    variant: 'success' | 'error';
+    variant: 'success' | 'error' | 'info';
   } | null>(null);
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
   const lastChatUpdate = useEntitySyncStore((s) => s.lastChatUpdate);
@@ -632,6 +700,9 @@ export default function ProjectDetailPage() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const contextTilesRef = useRef<HTMLDivElement>(null);
+  const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
+  const teamMembersBaselineRef = useRef<TeamMember[]>([]);
+  const isReadOnlyArchive = location.pathname.includes('/archive/');
 
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
@@ -645,6 +716,18 @@ export default function ProjectDetailPage() {
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
   const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
     setProject(apiProjectToDisplay(api));
+    useCanvasSessionStore.getState().setSelfUserId(api.user_id ?? '');
+    const pid = api?.project_id ?? "";
+    const incoming = api?.team_members ?? [];
+    try {
+      const existing = useCanvasSessionStore.getState().projectTeamMembers?.[pid] ?? null;
+      const same = existing && JSON.stringify(existing) === JSON.stringify(incoming);
+      if (!same) {
+        useCanvasSessionStore.getState().setProjectTeamMembers(pid, incoming);
+      }
+    } catch (_err) {
+      useCanvasSessionStore.getState().setProjectTeamMembers(pid, incoming);
+    }
     setChatSessions(api.chat_sessions ?? []);
     const items = contextItemsFromProject(api);
     setContextItems(items);
@@ -711,19 +794,41 @@ export default function ProjectDetailPage() {
   }, [isAddContextModalOpen, closeAddContextModal]);
 
   useEffect(() => {
+    if (!isReadOnlyArchive) return;
+    setIsMenuOpen(false);
+    setIsGeneralEditing(false);
+    setIsAddContextModalOpen(false);
+  }, [isReadOnlyArchive]);
+
+  useEffect(() => {
+    const state = location.state as
+      | {
+          restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
+        }
+      | null;
+
+    if (!state?.restoreToast) return;
+    setFavoriteToast(state.restoreToast);
+
+    navigate(location.pathname, {
+      replace: true,
+      state: {},
+    });
+  }, [location.pathname, location.state, navigate]);
+
+
+  useEffect(() => {
     if (!projectId) return;
     let isCancelled = false;
+    const getProjectDetail = isReadOnlyArchive
+      ? getArchivedProjectDetail
+      : getProject;
     setLoading(true);
     setError(null);
-    Promise.all([getProject(projectId), listFavorites('project')])
-      .then(([api, projectFavoriteItems]) => {
+    Promise.all([getProjectDetail(projectId), listFavorites()])
+      .then(([api, favoriteItems]) => {
         if (isCancelled) return;
-        const favoriteProjectIds = new Set(
-          projectFavoriteItems
-            .filter((item) => item.entity_type === 'project' && item.is_favorite && item.project_id)
-            .map((item) => item.project_id as string)
-        );
-        useFavoritesStore.getState().toggle('project', projectId, favoriteProjectIds.has(projectId));
+        hydrateFavorites(favoriteItems);
         applyProjectApiToDetailState(api);
       })
       .catch((e) => {
@@ -735,8 +840,46 @@ export default function ProjectDetailPage() {
     return () => {
       isCancelled = true;
     };
-    // Intentionally only refetch when projectId changes (avoid re-running on getProject identity changes).
-  }, [projectId, applyProjectApiToDetailState, getProject, listFavorites]);
+  }, [
+    projectId,
+    isReadOnlyArchive,
+    applyProjectApiToDetailState,
+    getArchivedProjectDetail,
+    getProject,
+    hydrateFavorites,
+    listFavorites,
+  ]);
+
+  useEffect(() => {
+    if (!loading && project && (location.state as ProjectDetailLocationState)?.shouldEditOnLoad) {
+      const nextEditForm = {
+        title: project.title,
+        projectType: project.projectType ?? '',
+        industry: project.industry ?? 'Healthcare',
+        description: project.description ?? '',
+        associatedEntity: project.associatedEntity ?? '',
+        projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
+        projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
+      };
+      setEditForm(nextEditForm);
+      editFormBaselineRef.current = nextEditForm;
+      teamMembersBaselineRef.current = cloneTeamMembers(teamMembers);
+      setActiveTab('overview');
+      setExpandedSections((prev) => ({
+        ...prev,
+        general: true,
+        context: true,
+        'team-members': true,
+      }));
+      setIsGeneralEditing(true);
+      // Remove state from history so reloading doesn't re-trigger edit mode
+      try {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      } catch {
+        /* ignore */
+      }
+    }
+  }, [loading, project, teamMembers, location.state]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
@@ -745,12 +888,43 @@ export default function ProjectDetailPage() {
     setEditForm((prev) => ({ ...prev, title: lastProjectUpdate.project_name }));
   }, [projectId, lastProjectUpdate]);
 
-  useEffect(() => {
-    if (!projectId) return;
-    if (!lastProjectUpdate || lastProjectUpdate.projectId !== projectId) return;
-    if (lastProjectUpdate.kind !== 'deleted') return;
-    navigate(`${ROUTE_PATHS.HOME}/projects`);
-  }, [projectId, lastProjectUpdate, navigate]);
+ useEffect(() => {
+  const isArchivedProjectUpdate =
+    projectId &&
+    lastProjectUpdate?.projectId === projectId &&
+    lastProjectUpdate?.kind === 'archived';
+
+  if (!isArchivedProjectUpdate) return;
+  if (location.pathname.includes('/archive/')) return;
+
+  navigate(`${ROUTE_PATHS.HOME}/projects`, {
+    state: {
+      archiveToast: {
+        title: `${project?.title} project moved to archive.`,
+        variant: 'info',
+      },
+    },
+  });
+}, [location.pathname, projectId, project, lastProjectUpdate, navigate]);
+
+ useEffect(() => {
+  const isRestoredCurrentArchivedProject =
+    projectId &&
+    lastProjectUpdate?.projectId === projectId &&
+    lastProjectUpdate?.kind === 'updated' &&
+    location.pathname.includes('/archive/');
+
+  if (!isRestoredCurrentArchivedProject) return;
+
+  navigate(`${ROUTE_PATHS.HOME}/projects`, {
+    state: {
+      archiveToast: {
+        title: `${project?.title ?? 'Project'} restored successfully.`,
+        variant: 'success',
+      },
+    },
+  });
+}, [location.pathname, projectId, project?.title, lastProjectUpdate, navigate]);
 
   useEffect(() => {
     if (!lastChatUpdate) return;
@@ -793,6 +967,11 @@ export default function ProjectDetailPage() {
   }, [getProjectTypes]);
 
   const handleAddContext = useCallback(async (contextId: string | null) => {
+    if (!contextId && contextItems.length >= MAX_CONTEXT_ITEMS_PER_PROJECT) {
+      setSaveError(`You can add up to ${MAX_CONTEXT_ITEMS_PER_PROJECT} contexts only.`);
+      return;
+    }
+
     const title = addContextForm.title || 'New Context';
     const description = addContextForm.description || 'Context added';
      // Build attachment display string from files array (for editing) or single file (for new)
@@ -973,7 +1152,7 @@ export default function ProjectDetailPage() {
 
   const handleEditClick = useCallback(() => {
     if (!project) return;
-    setEditForm({
+    const nextEditForm = {
       title: project.title,
       projectType: project.projectType ?? '',
       industry: project.industry ?? 'Healthcare',
@@ -981,7 +1160,10 @@ export default function ProjectDetailPage() {
       associatedEntity: project.associatedEntity ?? '',
       projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
       projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
-    });
+    };
+    setEditForm(nextEditForm);
+    editFormBaselineRef.current = nextEditForm;
+    teamMembersBaselineRef.current = cloneTeamMembers(teamMembers);
     setActiveTab('overview');
     setExpandedSections((prev) => ({
       ...prev,
@@ -991,36 +1173,103 @@ export default function ProjectDetailPage() {
     }));
     setIsGeneralEditing(true);
     closeMenu();
-  }, [project, closeMenu]);
+  }, [project, teamMembers, closeMenu]);
 
   const handleSaveEdits = useCallback(async () => {
     if (!projectId || !project || isSaving) return;
+
+    const baseline =
+      editFormBaselineRef.current ?? {
+        title: project.title,
+        projectType: project.projectType ?? '',
+        industry: project.industry ?? 'Healthcare',
+        description: project.description ?? '',
+        associatedEntity: project.associatedEntity ?? '',
+        projectStartDate: normalizeEditDate(project.projectStartDate),
+        projectEndDate: normalizeEditDate(project.projectEndDate),
+      };
+
+    const payload: UpdateProjectRequest = {};
+
+    const nextProjectName = normalizeEditText(editForm.title);
+    const previousProjectName = normalizeEditText(baseline.title);
+    if (nextProjectName !== previousProjectName) {
+      payload.project_name = nextProjectName;
+    }
+
+    const nextProjectType = normalizeEditText(editForm.projectType);
+    const previousProjectType = normalizeEditText(baseline.projectType);
+    if (nextProjectType !== previousProjectType) {
+      payload.project_type = nextProjectType;
+    }
+
+    const nextDescription = normalizeEditText(editForm.description);
+    const previousDescription = normalizeEditText(baseline.description);
+    if (nextDescription !== previousDescription) {
+      payload.project_description = nextDescription;
+    }
+
+    const nextClient = normalizeEditText(editForm.associatedEntity);
+    const previousClient = normalizeEditText(baseline.associatedEntity);
+    if (nextClient !== previousClient) {
+      payload.client = nextClient;
+    }
+
+    const nextIndustry = normalizeEditText(editForm.industry);
+    const previousIndustry = normalizeEditText(baseline.industry);
+    if (nextIndustry !== previousIndustry) {
+      payload.industry = nextIndustry ? [nextIndustry] : [];
+    }
+
+    const nextStartDate = normalizeEditDate(editForm.projectStartDate);
+    const previousStartDate = normalizeEditDate(baseline.projectStartDate);
+    if (nextStartDate !== previousStartDate) {
+      payload.project_start_date = nextStartDate;
+    }
+
+    const nextEndDate = normalizeEditDate(editForm.projectEndDate);
+    const previousEndDate = normalizeEditDate(baseline.projectEndDate);
+    if (nextEndDate !== previousEndDate) {
+      payload.project_end_date = nextEndDate;
+    }
+
+    const baselineTeamMembers = teamMembersBaselineRef.current ?? [];
+    if (!areTeamMembersEquivalent(teamMembers, baselineTeamMembers)) {
+      payload.team_members = teamMembers.map((member) => ({
+        id: (member.id ?? '').trim(),
+        first_name: member.first_name ?? '',
+        last_name: member.last_name ?? '',
+        role: member.role ?? '',
+        email: member.email ?? '',
+      }));
+    }
+
+    if (Object.keys(payload).length === 0) {
+      setSaveError(null);
+      setIsGeneralEditing(false);
+      editFormBaselineRef.current = null;
+      teamMembersBaselineRef.current = [];
+      return;
+    }
+
     setIsSaving(true);
     setSaveError(null);
     const saveStartedAt = Date.now();
     try {
-      const startDate = editForm.projectStartDate ? String(editForm.projectStartDate).slice(0, 10) : null;
-      const endDate = editForm.projectEndDate ? String(editForm.projectEndDate).slice(0, 10) : null;
-      const payload = {
-        project_name: editForm.title.trim() || undefined,
-        project_type: editForm.projectType.trim() || null,
-        description: editForm.description.trim() || null,
-        client: editForm.associatedEntity.trim() || null,
-        industry: editForm.industry ? [editForm.industry] : null,
-        project_start_date: startDate,
-        project_end_date: endDate,
-        team_members: teamMembers.map((m) => ({
-          id: (m.id ?? '').trim(),
-          first_name: m.first_name ?? '',
-          last_name: m.last_name ?? '',
-          role: m.role ?? '',
-          email: m.email ?? '',
-        })),
-      };
       await updateProject(projectId, payload);
+      if (payload.project_name !== undefined) {
+        markProjectUpdated({
+          projectId,
+          project_name: payload.project_name,
+          previous_project_name: previousProjectName || undefined,
+          kind: 'renamed',
+        });
+      }
       const fresh = await getProject(projectId);
       applyProjectApiToDetailState(fresh);
       setIsGeneralEditing(false);
+      editFormBaselineRef.current = null;
+      teamMembersBaselineRef.current = [];
       window.dispatchEvent(
         new CustomEvent('project-saved', {
           detail: { projectId, message: 'Project saved successfully.' },
@@ -1044,6 +1293,7 @@ export default function ProjectDetailPage() {
     editForm,
     teamMembers,
     updateProject,
+    markProjectUpdated,
     getProject,
     applyProjectApiToDetailState,
   ]);
@@ -1051,15 +1301,23 @@ export default function ProjectDetailPage() {
   const handleCancelEdits = useCallback(() => {
     if (!project) return;
     setSaveError(null);
-    setEditForm({
-      title: project.title,
-      projectType: project.projectType ?? '',
-      industry: project.industry ?? 'Healthcare',
-      description: project.description ?? '',
-      associatedEntity: project.associatedEntity ?? '',
-      projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
-      projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
-    });
+    const baseline = editFormBaselineRef.current;
+    if (baseline) {
+      setEditForm(baseline);
+      setTeamMembers(cloneTeamMembers(teamMembersBaselineRef.current));
+    } else {
+      setEditForm({
+        title: project.title,
+        projectType: project.projectType ?? '',
+        industry: project.industry ?? 'Healthcare',
+        description: project.description ?? '',
+        associatedEntity: project.associatedEntity ?? '',
+        projectStartDate: project.projectStartDate ? String(project.projectStartDate).slice(0, 10) : '',
+        projectEndDate: project.projectEndDate ? String(project.projectEndDate).slice(0, 10) : '',
+      });
+    }
+    editFormBaselineRef.current = null;
+    teamMembersBaselineRef.current = [];
     setIsGeneralEditing(false);
   }, [project]);
 
@@ -1069,41 +1327,86 @@ export default function ProjectDetailPage() {
 
   const handleProjectFavoriteToggle = useCallback(async () => {
     if (!projectId) return;
-    const nextIsFavorite = !isProjectFavorite;
-    const name = project?.title?.trim() || 'Project';
-    useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
-    try {
-      await setFavorite({
-        entity_type: 'project',
-        project_id: projectId,
-        flag: nextIsFavorite,
+    const result = await toggleFavorite({
+      entityType: 'project',
+      entityId: projectId,
+      currentIsFavorite: isProjectFavorite,
+      title: project?.title ?? 'Project',
+      readOnly: isReadOnlyArchive,
+    });
+    if (!result.ok) {
+      console.error('Failed to update favorite: project', projectId);
+    }
+    setFavoriteToast(result.toast);
+  }, [projectId, project?.title, isProjectFavorite, isReadOnlyArchive, toggleFavorite]);
+
+  const handleChatSessionFavoriteToggle = useCallback(
+    async (session: ProjectChatSessionInfo) => {
+      const chatId = session.chat_id;
+      if (!chatId) return;
+
+      const result = await toggleFavorite({
+        entityType: 'chat_session',
+        entityId: chatId,
+        currentIsFavorite: favoritedChatSessionIds.has(chatId),
+        title: getChatSessionDisplayTitle(session.title),
+        projectId: project?.id ?? projectId,
+        readOnly: isReadOnlyArchive,
       });
-      setFavoriteToast({
-        title: nextIsFavorite
-          ? `Project: ${name} added to favorites.`
-          : `Project: ${name} removed from favorites.`,
-        variant: 'success',
+
+      if (!result.ok) {
+        console.error('Failed to update favorite: chat_session', chatId);
+      }
+      setFavoriteToast(result.toast);
+    },
+    [favoritedChatSessionIds, isReadOnlyArchive, project?.id, projectId, toggleFavorite]
+  );
+
+  const handleRestoreProject = useCallback(async () => {
+    if (!projectId || isRestoringProject) return;
+
+    const displayProjectName = project?.title?.trim() || 'Untitled';
+    try {
+      const restored = await restoreProjectById({
+        projectId,
+        projectName: displayProjectName,
+      });
+      if (!restored) return;
+
+      navigate(`${ROUTE_PATHS.HOME}/projects/${projectId}`, {
+        replace: true,
+        state: {
+          restoreToast: {
+            title: `${displayProjectName} project restored successfully.`,
+            variant: 'success',
+          },
+        },
       });
     } catch (err) {
-      console.error('Failed to update favorite:', err);
-      useFavoritesStore.getState().toggle('project', projectId, !nextIsFavorite);
+      const message =
+        err instanceof Error && err.message.trim() !== ''
+          ? err.message
+          : 'Could not restore project. Please try again.';
       setFavoriteToast({
-        title: 'Could not update favorites. Try again.',
+        title: message,
         variant: 'error',
       });
     }
-  }, [projectId, project, isProjectFavorite, setFavorite]);
+  }, [isRestoringProject, navigate, project?.title, projectId, restoreProjectById]);
 
-  const performProjectDelete = useCallback(
+  const performProjectArchive = useCallback(
     async ({ projectId: targetProjectId }: { projectId: string }) => {
       try {
-        await deleteProject(targetProjectId);
+        await archiveProject(targetProjectId);
         syncDeletionSuccess({ entityType: 'project', entityId: targetProjectId });
-        setFavoriteToast({
-          title: 'Project deleted successfully.',
-          variant: 'success',
+        navigate(`${ROUTE_PATHS.HOME}/projects`, {
+          state: {
+            archiveToast: {
+              title: `${project?.title?.trim() || 'Untitled'} project moved to archive.`,
+              variant: 'info',
+            },
+          },
         });
-        navigate(`${ROUTE_PATHS.HOME}/projects`);
       } catch (err) {
         const message =
           err instanceof Error && err.message.trim() !== ''
@@ -1116,17 +1419,17 @@ export default function ProjectDetailPage() {
         throw err;
       }
     },
-    [deleteProject, navigate]
+    [archiveProject, navigate, project]
   );
 
   const {
     deleteTarget: projectDeleteTarget,
     isDeleteDialogOpen: isProjectDeleteDialogOpen,
     isDeleting: isDeletingProject,
-    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    requestDeleteConfirmation: requestProjectArchiveConfirmation,
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
-  } = useProjectDeleteConfirmation(performProjectDelete);
+  } = useProjectDeleteConfirmation(performProjectArchive);
 
   if (!projectId) {
     navigate(`${ROUTE_PATHS.HOME}/projects`);
@@ -1196,6 +1499,21 @@ export default function ProjectDetailPage() {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {isReadOnlyArchive ? (<>
+              <button
+            type="button"
+            className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
+            style={{ background: 'var(--gradient-reinvent)' }}
+            onClick={() => {
+              void handleRestoreProject();
+            }}
+            disabled={isRestoringProject}
+          >
+            <img src={FolderIcon} className="w-4 h-4" alt="folder" />
+            <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
+              {isRestoringProject ? 'Restoring...' : 'Restore'}
+            </div>
+          </button></>) : (<>
               <button
                 type="button"
                 className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
@@ -1224,9 +1542,12 @@ export default function ProjectDetailPage() {
               >
                 <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
               </button>
+              </>)}
+              
             </div>
           </div>
           {isMenuOpen &&
+            !isReadOnlyArchive &&
             menuButtonRef.current &&
             createPortal(
               <>
@@ -1262,13 +1583,13 @@ export default function ProjectDetailPage() {
                     onClick={(e) => {
                       e.stopPropagation();
                       closeMenu();
-                      requestProjectDeleteConfirmation({
+                      requestProjectArchiveConfirmation({
                         projectId,
                         projectName: project.title,
                       });
                     }}
                   >
-                    Delete
+                    Archive
                   </button>
                 </div>
               </>,
@@ -1332,8 +1653,9 @@ export default function ProjectDetailPage() {
             <ChatSessionsList
               projectId={project.id}
               chatSessions={chatSessions}
-              isProjectFavorite={isProjectFavorite}
-              onProjectFavoriteToggle={handleProjectFavoriteToggle}
+              favoritedChatSessionIds={favoritedChatSessionIds}
+              onChatSessionFavoriteToggle={handleChatSessionFavoriteToggle}
+              readOnly={isReadOnlyArchive}
             />
           </div>
         ) : (
@@ -1619,6 +1941,7 @@ export default function ProjectDetailPage() {
                                           <AddContextDocumentInput
                                             file={addContextForm.attachment}
                                             files={addContextForm.files}
+                                            existingFileCount={addContextForm.existingAttachments.length}
                                             onFileChange={(file) =>
                                               setAddContextForm((prev) => ({ ...prev, attachment: file }))
                                             }
@@ -1644,6 +1967,7 @@ export default function ProjectDetailPage() {
                                       <AddContextDocumentInput
                                         file={addContextForm.attachment}
                                         files={addContextForm.files}
+                                        existingFileCount={0}
                                         onFileChange={(file) =>
                                           setAddContextForm((prev) => ({ ...prev, attachment: file }))
                                         }
@@ -1828,7 +2152,7 @@ export default function ProjectDetailPage() {
                                           {member.name}
                                         </p>
                                         <p className="text-[12px] text-[#6a7282]">
-                                          {member.name.toLowerCase().replace(' ', '.')}@example.com
+                                          {member.email.toLowerCase()}
                                         </p>
                                       </div>
                                     </div>
@@ -1844,7 +2168,7 @@ export default function ProjectDetailPage() {
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
                         {section === 'activity-log' && (
-                          <ProjectActivityLog projectId={projectId}/>
+                          <ProjectActivityLog projectId={projectId} showTitle={false}/>
                         )}
                       </div>
                     )}
@@ -1926,6 +2250,8 @@ export default function ProjectDetailPage() {
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
+        promptTitle="Archive project?"
+        promptDescription="It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
         onConfirm={() => {
           void confirmProjectDelete();
         }}
@@ -1974,13 +2300,15 @@ function ChatSessionCardIcon() {
 function ChatSessionsList({
   projectId,
   chatSessions,
-  isProjectFavorite,
-  onProjectFavoriteToggle,
+  favoritedChatSessionIds,
+  onChatSessionFavoriteToggle,
+  readOnly,
 }: {
   projectId: string;
   chatSessions: ProjectChatSessionInfo[];
-  isProjectFavorite: boolean;
-  onProjectFavoriteToggle: () => void;
+  favoritedChatSessionIds: ReadonlySet<string>;
+  onChatSessionFavoriteToggle: (session: ProjectChatSessionInfo) => void | Promise<void>;
+  readOnly?: boolean;
 }) {
   const navigate = useNavigate();
 
@@ -1993,10 +2321,11 @@ function ChatSessionsList({
           projectId,
           project_id: projectId,
           chatInitiator: 'project-detail',
+          isReadOnly: readOnly,
         },
       });
     },
-    [navigate, projectId]
+    [chatSessions, navigate, projectId, readOnly]
   );
 
   if (!chatSessions || chatSessions.length === 0) {
@@ -2009,79 +2338,84 @@ function ChatSessionsList({
 
   return (
     <div className="flex flex-col w-full border-t border-[#e1e6ea]">
-      {chatSessions.map((session, idx) => (
-        <div
-          key={session.chat_id}
-          className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[#e1e6ea]' : ''}`}
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[rgba(89,192,183,0.1)]">
-              <ChatSessionCardIcon />
+      {chatSessions.map((session, idx) => {
+        const isChatSessionFavorite = favoritedChatSessionIds.has(session.chat_id);
+
+        return (
+          <div
+            key={session.chat_id}
+            className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[#e1e6ea]' : ''}`}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[rgba(89,192,183,0.1)]">
+                <ChatSessionCardIcon />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-[15px] font-semibold leading-5 text-[#1a1c1e]">
+                  {getChatSessionDisplayTitle(session.title)}
+                </h2>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#75787a]">
+                  <svg width="12" height="12" viewBox="0 0 14 14" fill="none" className="shrink-0">
+                    <path
+                      d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
+                      stroke="currentColor"
+                      strokeWidth="1.17"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span className="font-medium text-[#1b203c]">Last accessed</span>
+                  <span>{formatLastAccessed(session.last_accessed)}</span>
+                </div>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate text-[15px] font-semibold leading-5 text-[#1a1c1e]">
-                {getChatSessionDisplayTitle(session.title)}
-              </h2>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#75787a]">
-                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" className="shrink-0">
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label={isChatSessionFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                disabled={readOnly}
+                onClick={() => {
+                  void onChatSessionFavoriteToggle(session);
+                }}
+              >
+                <img
+                  src={isChatSessionFavorite ? BookmarkCheckIcon : BookmarkIcon}
+                  className="w-4 h-4"
+                  alt={isChatSessionFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                />
+              </button>
+              <button
+                type="button"
+                className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
+                aria-label="More options"
+              >
+                <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenChat(session.chat_id)}
+                className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
+                style={{
+                  background:
+                    'linear-gradient(142.297deg, rgb(70, 175, 184) 21.799%, rgb(217, 164, 57) 79.495%)',
+                }}
+                aria-label="Open chat"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                   <path
-                    d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
+                    d="M6 12L10 8L6 4"
                     stroke="currentColor"
-                    strokeWidth="1.17"
+                    strokeWidth="1.33"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
                 </svg>
-                <span className="font-medium text-[#1b203c]">Last accessed</span>
-                <span>{formatLastAccessed(session.last_accessed)}</span>
-              </div>
+              </button>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
-              aria-label={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              onClick={() => {
-                void onProjectFavoriteToggle();
-              }}
-            >
-              <img
-                src={isProjectFavorite ? BookmarkCheckIcon : BookmarkIcon}
-                className="w-4 h-4"
-                alt={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              />
-            </button>
-            <button
-              type="button"
-              className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
-              aria-label="More options"
-            >
-              <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenChat(session.chat_id)}
-              className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
-              style={{
-                background:
-                  'linear-gradient(142.297deg, rgb(70, 175, 184) 21.799%, rgb(217, 164, 57) 79.495%)',
-              }}
-              aria-label="Open chat"
-            >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-                <path
-                  d="M6 12L10 8L6 4"
-                  stroke="currentColor"
-                  strokeWidth="1.33"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

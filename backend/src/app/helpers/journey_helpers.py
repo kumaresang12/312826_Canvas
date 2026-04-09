@@ -678,6 +678,7 @@ def persist_flow_json_and_emit_event(
     chat_id: UUID,
     project_id: UUID | None,
     flow_json: dict,
+    execution_payload: dict,
     existing_journey_id: UUID | None = None,
     draft_update_context: dict | None = None,
     tenant_id: str | None = None,
@@ -753,6 +754,7 @@ def persist_flow_json_and_emit_event(
                     project_id=project_id,
                     flow_json=flow_to_store,
                     flow_metadata={},
+                    execution_payload=execution_payload,
                     version=1,
                     status="ACTIVE",
                     is_auto_save=True,
@@ -789,6 +791,7 @@ def persist_flow_json_and_emit_event(
         journey_dict = create_journey(
             chat_id=str(chat_id),
             flow_json=flow_to_store,
+            execution_payload=execution_payload,
             project_id=str(project_id) if project_id else None,
             tenant_id=tenant_id,
         )

@@ -1,6 +1,7 @@
 import { Handle, type NodeProps, Position } from '@xyflow/react';
 import React, { useCallback, useRef, useState } from 'react';
-import { MdCheck, MdInfo, MdOutlineRefresh, MdPriorityHigh } from 'react-icons/md';
+import { useLocation } from 'react-router-dom';
+import { MdCheck, MdDrafts, MdFactCheck, MdInfo, MdOutlineRefresh, MdPriorityHigh } from 'react-icons/md';
 
 import threeDotsIcon from '../../icons/3dots.svg';
 import agentIcon from '../../icons/agent.svg';
@@ -47,6 +48,12 @@ function truncateStepTitle(title: string, maxChars: number): string {
 
 const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const d = data as DiagramStepNodeData;
+  const location = useLocation();
+  const stateAny = (location.state ?? {});
+  const task_id = (stateAny as { task_id?: string } | null)?.task_id;
+  const step_id = (stateAny as { step_id?: string } | null)?.step_id;
+  const isTaskView = task_id != null && step_id != null;
+  const taskDisabled = Boolean((d as unknown as Record<string, unknown>)?.disabled === true);
   const { openStepConfig, activeStepId } = useRightPanel();
   const selected = activeStepId === d.id;
   const [isHovered, setIsHovered] = useState(false);
@@ -55,6 +62,14 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
   const hideTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const status = typeof d.status === 'string' ? d.status.trim().toLowerCase() : '';
+  const definitionStatus =
+    typeof d.definitionStatus === 'string'
+      ? d.definitionStatus.trim().toLowerCase()
+      : typeof d.definition_status === 'string'
+        ? d.definition_status.trim().toLowerCase()
+        : '';
+  const isDraftDefinition = definitionStatus === 'draft';
+  const isDefinedDefinition = definitionStatus === 'defined';
   const isCompleted = status === 'completed' || d.isCompleted === true;
   const isCurrentStep = d.isCurrentStep === true || status === 'started' || status === 'in_progress';
   const isReady = status === 'ready';
@@ -131,14 +146,14 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
         if (ext.onRequestAddStep) {
           ext.onRequestAddStep(d.id, d.phaseId, dropdownAnchorEl, true);
         }
-      } else if (actionId === "assign-members") {
+      } else if (actionId === 'assign-members') {
         openStepConfig({
           stepId: d.id,
           phaseId: d.phaseId,
           step: d,
-          initialTab: "assign-members",
+          initialTab: 'assign-members',
         });
-      }else if (actionId === 'delete') {
+      } else if (actionId === 'delete') {
         const ext = d as DiagramStepNodeData & {
           onRequestDeleteStep?: (stepId: string) => void;
         };
@@ -152,17 +167,18 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
 
   return (
     <div
-      className="journey-flow-diagram__step-node-wrapper"
-      onMouseEnter={showAddStep}
-      onMouseLeave={scheduleHideAddStep}
+      className={`journey-flow-diagram__step-node-wrapper`}
+      data-is-task-view={isTaskView}
+      onMouseEnter={!isTaskView ? showAddStep : undefined}
+      onMouseLeave={!isTaskView ? scheduleHideAddStep : undefined}
     >
       <div
-        className={`journey-flow-diagram__step-node-rf${selected ? ' journey-flow-diagram__step-node-rf--selected' : ''}${d.isSubStep ? ' journey-flow-diagram__step-node-rf--substep' : ''}`}
+        className={`journey-flow-diagram__step-node-rf${selected ? ' journey-flow-diagram__step-node-rf--selected' : ''}${d.isSubStep ? ' journey-flow-diagram__step-node-rf--substep' : ''}${taskDisabled ? ' journey-flow-diagram__step-node-rf--disabled' : ''}`}
         role="button"
         tabIndex={0}
-        onClick={handleClick}
+        onClick={taskDisabled ? undefined : handleClick}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
+          if (!taskDisabled && (e.key === 'Enter' || e.key === ' ')) {
             e.preventDefault();
             handleClick();
           }
@@ -201,6 +217,24 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
           >
             <span className="journey-flow-step-node__badge-tooltip">Execution Completed</span>
             <MdCheck size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!d.isSubStep && !isCompleted && !isCurrentStep && !isFailed && isDraftDefinition && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--yellow ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Draft Step"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Draft Step</span>
+            <MdDrafts size={BADGE_ICON_SIZE} />
+          </div>
+        )}
+        {!d.isSubStep && !isCompleted && !isCurrentStep && !isFailed && !isDraftDefinition && isDefinedDefinition && (
+          <div
+            className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--light-blue ${DIAGRAM_BADGE_CLASS}`}
+            aria-label="Defined Step"
+          >
+            <span className="journey-flow-step-node__badge-tooltip">Defined Step</span>
+            <MdFactCheck size={BADGE_ICON_SIZE} />
           </div>
         )}
         {!d.isSubStep && !isCompleted && isCurrentStep && !isFailed && (
@@ -260,7 +294,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
             <MdInfo size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {!d.isSubStep && !hasStatusBadge && (
+        {!d.isSubStep && !hasStatusBadge && !isDraftDefinition && !isDefinedDefinition && (
           <div
             className={`journey-flow-step-node__badge journey-flow-diagram__step-badge--info ${DIAGRAM_BADGE_CLASS}`}
             aria-label="Info"
@@ -268,7 +302,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
             <MdInfo size={BADGE_ICON_SIZE} />
           </div>
         )}
-        {!d.isSubStep && isHovered && (
+        {!d.isSubStep && isHovered && !isTaskView && (
           <div className="journey-flow-diagram__step-node-actions nodrag">
             <button
               type="button"
@@ -278,6 +312,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
             >
               <img src={moveIcon} alt="" width={14} height={14} aria-hidden />
             </button>
+            {!isTaskView && (
             <button
               type="button"
               className="journey-flow-diagram__step-node-action journey-flow-diagram__step-node-action--more"
@@ -287,7 +322,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
               onClick={handleMoreOptionsClick}
             >
               <img src={threeDotsIcon} alt="" width={14} height={14} aria-hidden />
-            </button>
+            </button>)}
             {d.hasSubsteps && (
               <button
                 type="button"
@@ -315,7 +350,7 @@ const DiagramStepNode: React.FC<NodeProps> = ({ data }) => {
           </div>
         )}
       </div>
-      {isHovered && (
+      {isHovered && !isTaskView && (
         <button
           type="button"
           className="journey-flow-diagram__add-step-link nodrag"

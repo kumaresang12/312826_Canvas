@@ -16,10 +16,13 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import {
+  useCreateChatSession,
   useGetWorklistFilters,
   useListWorklistTasks,
+  useUpdateWorklistTask,
   type WorklistTaskItem,
 } from '../api/session-api';
+import noActivityLogIcon from '../icons/No_activity_log.svg';
 import { useTheme } from '../contexts/ThemeProvider';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
 
@@ -36,6 +39,8 @@ const sortFieldToApiField: Record<SortField, string> = {
 type SortDirection = 'asc' | 'desc';
 
 interface WorklistItem {
+  task_id: string;
+  step_id:string;
   id: string;
   projectTitle: string;
   stepTask: string;
@@ -66,12 +71,15 @@ const normalizeStatus = (status: string): TaskStatus => {
 };
 
 const mapApiTaskToWorklistItem = (task: WorklistTaskItem): WorklistItem => ({
+  task_id: task.task_id,
   id: task.chat_id,
+  step_id:task.step_id,
   projectTitle: task.project_name,
   stepTask: task.step_name,
   client: task.client_name,
   taskType: normalizeTaskType(task.task_type),
-  status: normalizeStatus(task.status),
+  // Prefer `task_status` from API but fall back to `status` for backward compatibility
+  status: normalizeStatus(task.task_status ?? task.status ?? ''),
   journey_ids: task.journey_id,
   projectId: task.project_id,
 });
@@ -103,6 +111,7 @@ export default function WorklistView() {
   const [filterProjects, setFilterProjects] = useState<string[]>([]);
   const [filterTasks, setFilterTasks] = useState<TaskType[]>([]);
   const [apiTotal, setApiTotal] = useState(0);
+  const [apiTotalTask, setApiTotalTask] = useState(0);
   const [apiOffset, setApiOffset] = useState(0);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
@@ -128,7 +137,8 @@ export default function WorklistView() {
   // Map of project_name → project_id built from loaded tasks
   const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
-
+  const createChatSession = useCreateChatSession();
+  const patchWorklistTask = useUpdateWorklistTask();
   // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
   useEffect(() => {
     if (debounceTimerRef.current) {
@@ -183,24 +193,27 @@ export default function WorklistView() {
     }
   }, [lastProjectUpdate]);
 
-  const toggleRowStatus = (id: string, projectTitle: string) => {
-    setStatusById((prev) => {
-      const currentStatus = prev[id] ?? 'Mark as Completed';
-      const nextStatus = currentStatus === 'Mark as Completed' ? 'Completed' : 'Mark as Completed';
+  
 
-      setToastMessage({
-        title:
-          nextStatus === 'Completed'
-            ? `${projectTitle} marked as completed`
-            : `${projectTitle} marked as pending`,
-        visible: true,
-      });
+  const toggleRowStatus = async (taskId: string, projectTitle: string = "", status: string) => {
+    try {
+      const resp = await patchWorklistTask(taskId, {task_status: status});
+      const respStatus = String(resp?.status ?? '').toLowerCase();
 
-      return {
-        ...prev,
-        [id]: nextStatus,
-      };
-    });
+      if (respStatus === 'completed') {
+        setStatusById((prev) => ({ ...prev, [taskId]: 'Completed' }));
+        setToastMessage({ title: `${projectTitle} marked as completed`, visible: true });
+      } else if (respStatus === 'pending') {
+        setStatusById((prev) => ({ ...prev, [taskId]: 'Mark as Completed' }));
+        setToastMessage({ title: `${projectTitle} marked as pending`, visible: true });
+      } else {
+        // API returned unexpected status — show it but don't change local status
+        setToastMessage({ title: `Task status: ${resp?.status ?? 'unknown'}`, visible: true });
+      }
+    } catch (err) {
+      console.error('Failed to update task status:', err);
+      setToastMessage({ title: 'Unable to update worklist task. Please try again', visible: true });
+    }
   };
 
   const toggleTaskFilter = (value: TaskType) => {
@@ -263,9 +276,10 @@ export default function WorklistView() {
         if (isCancelled) return;
 
         setItems(mappedItems);
+        setApiTotalTask(response?.total_tasks ?? response.total ?? 0);
         setApiTotal(response.total);
         setApiOffset(response.offset);
-        setStatusById(Object.fromEntries(mappedItems.map((item) => [item.id, item.status])));
+        setStatusById(Object.fromEntries(mappedItems.map((item) => [item.task_id, item.status])));
         // Build / merge project name → id map from returned tasks
         setProjectNameToId((prev) => {
           const next = { ...prev };
@@ -333,6 +347,37 @@ export default function WorklistView() {
   const displayStart = apiTotal === 0 ? 0 : apiOffset + 1;
   const displayEnd = Math.min(apiOffset + filteredItems.length, apiTotal);
 
+  // Pagination window: compute up to 5 page buttons according to rules
+  const getPageWindow = (cur: number, total: number) => {
+    if (total <= 5) return Array.from({ length: total }, (_, i) => i + 1);
+
+    // Try to center current page in 3rd position when possible
+    let start = cur - 2;
+    let end = start + 4;
+
+    if (start < 1) {
+      start = 1;
+      end = 5;
+    }
+
+    if (end > total) {
+      end = total;
+      start = Math.max(1, end - 4);
+    }
+
+    return Array.from({ length: end - start + 1 }, (_, i) => start + i);
+  };
+
+  const pageWindow = useMemo(() => getPageWindow(currentPage, totalPages), [
+    currentPage,
+    totalPages,
+  ]);
+
+  // Internal page change handler used by prev/next and page buttons
+  const onPageChange = (page: number) => {
+    setCurrentPage(page);
+  };
+
   useEffect(() => {
     setCurrentPage(1);
   }, [resultsPerPage]);
@@ -367,6 +412,42 @@ export default function WorklistView() {
     };
   }, [isFilterOpen]);
 
+    
+
+  const openTaskInPlayground = async (item: WorklistItem) => {
+     let chatId = item?.id ?? "";
+    try {
+      if(chatId === ""){
+      // 1) Create chat session for project
+      const chatResp = await createChatSession({ project_id: item.projectId, journey_ids: [item.journey_ids] });
+      chatId = ((chatResp as { chat_id?: string })?.chat_id) ?? "";
+
+      if (!chatId) {
+        throw new Error('Missing chat_id from create chat response');
+      }
+
+      // 2) Patch the worklist task to attach the chat_id
+      await patchWorklistTask(item.task_id, { chat_id: chatId });
+      }
+     
+      // 3) Navigate to playground with new chat id
+     navigate(`/playground/${chatId}`, {
+      state: {
+        sessionId: chatId,
+        journey_ids: item.journey_ids ?? [],
+        project_id: item.projectId,
+        projectId: item.projectId,
+        task_id: item.task_id,
+        step_id: item.step_id,
+        step_name: item.stepTask,
+      },
+    });
+    } catch (err) {
+      console.error('Failed to create/link chat session:', err);
+      setToastMessage({ title: 'Unable to open session. Please try again', visible: true });
+    }
+  };
+
   return (
     <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
       <div className="flex w-full min-w-0 flex-col gap-4">
@@ -377,6 +458,22 @@ export default function WorklistView() {
           </p>
         </header>
 
+        {!isLoading && apiTotalTask === 0 ? (
+          <div className="flex grow items-center justify-center py-40">
+            <div className="text-center">
+              <img
+                src={noActivityLogIcon}
+                alt="No tasks"
+                width={80}
+                height={80}
+                className="mb-6 mx-auto"
+              />
+              <h2 className="text-[20px] font-semibold text-text-primary">No tasks assigned yet!</h2>
+              <p className="mt-2 text-sm text-text-secondary">You don&apos;t have any task assigned right now.</p>
+            </div>
+          </div>
+        ) : (
+          <>
         <div ref={filterAreaRef} className="relative flex flex-wrap items-center gap-3">
           <label className="relative min-w-[280px] flex-1">
             <LuSearch
@@ -590,103 +687,104 @@ export default function WorklistView() {
           )}
         </div>
 
-        <div className="overflow-x-auto">
-          <div className="overflow-hidden rounded-t-xl border border-border-default border-b-0 bg-bg-white">
-            <table className="w-full min-w-[980px] table-fixed border-collapse">
-              <colgroup>
-                <col className="w-[28%]" />
-                <col className="w-[24%]" />
-                <col className="w-[20%]" />
-                <col className="w-[14%]" />
-                <col className="w-[10%]" />
-                <col className="w-[4%]" />
-              </colgroup>
-              <thead>
-                <tr className="border-b border-border-default bg-bg-white text-left">
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('client')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Client
-                      {sortField === 'client' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+        <div className="overflow-x-auto scrollbar-thin pb-4">
+          <div className="min-w-[980px] align-top">
+            <div className="overflow-hidden rounded-t-xl border border-border-default border-b-0 bg-bg-white">
+              <table className="w-full table-auto border-collapse">
+                <colgroup>
+                  <col className="min-w-[180px]" />
+                  <col className="min-w-[220px]" />
+                  <col className="min-w-[260px]" />
+                  <col className="min-w-[150px]" />
+                  <col className="min-w-[120px]" />
+                  <col className="min-w-[60px]" />
+                </colgroup>
+                <thead>
+                  <tr className="border-b border-border-default bg-bg-white text-left">
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('client')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Client
+                        {sortField === 'client' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('projectTitle')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Project
-                      {sortField === 'projectTitle' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('projectTitle')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Project
+                        {sortField === 'projectTitle' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('stepTask')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Step
-                      {sortField === 'stepTask' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('stepTask')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Step
+                        {sortField === 'stepTask' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    <button
-                      type="button"
-                      onClick={() => handleSort('taskType')}
-                      className="inline-flex items-center gap-1 transition hover:text-text-primary"
-                    >
-                      Task
-                      {sortField === 'taskType' ? (
-                        sortDirection === 'asc' ? (
-                          <LuArrowUp size={13} />
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      <button
+                        type="button"
+                        onClick={() => handleSort('taskType')}
+                        className="inline-flex items-center gap-1 transition hover:text-text-primary"
+                      >
+                        Task
+                        {sortField === 'taskType' ? (
+                          sortDirection === 'asc' ? (
+                            <LuArrowUp size={13} />
+                          ) : (
+                            <LuArrowDown size={13} />
+                          )
                         ) : (
-                          <LuArrowDown size={13} />
-                        )
-                      ) : (
-                        <LuArrowUpDown size={13} />
-                      )}
-                    </button>
-                  </th>
-                  <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
-                    Status
-                  </th>
-                  <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
-                    &nbsp;
-                  </th>
-                </tr>
-              </thead>
-            </table>
-          </div>
+                          <LuArrowUpDown size={13} />
+                        )}
+                      </button>
+                    </th>
+                    <th className="px-4 py-3 text-xs font-normal tracking-wide text-text-secondary">
+                      Status
+                    </th>
+                    <th className="px-4 py-3 text-right text-xs font-normal tracking-wide text-text-secondary">
+                      &nbsp;
+                    </th>
+                  </tr>
+                </thead>
+              </table>
+            </div>
 
-          <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
+            <div className="overflow-hidden rounded-b-xl border border-border-default border-t-0 bg-bg-white">
             {/* ── Loading state ── */}
             {isLoading && (
               <div className="flex flex-col items-center justify-center py-20">
@@ -731,22 +829,13 @@ export default function WorklistView() {
               <div className="flex flex-col items-center justify-center py-20 text-center">
                 {debouncedQuery.length > 0 || searchQuery.trim().length > 0 ? (
                   <>
-                    <svg
-                      width="44"
-                      height="44"
-                      viewBox="0 0 44 44"
-                      fill="none"
-                      className="mb-4 text-text-secondary"
-                    >
-                      <path
-                        d="M15.5 4h13l9.5 9.5v13L28.5 40h-13L6 26.5v-13L15.5 4Z"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinejoin="round"
-                      />
-                      <line x1="22" y1="15" x2="22" y2="25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-                      <circle cx="22" cy="30" r="1.25" fill="currentColor" />
-                    </svg>
+                   <img
+                            src={noActivityLogIcon}
+                            alt="No tasks"
+                            width={80}
+                            height={80}
+                            className="mb-6 mx-auto"
+                          />
                     <p className="text-[15px] font-semibold text-text-primary">No results found!</p>
                     <p className="mt-1 text-sm text-text-secondary">
                       We couldn&apos;t find any results for &apos;{debouncedQuery || searchQuery.trim()}&apos;
@@ -760,36 +849,36 @@ export default function WorklistView() {
 
             {/* ── Data table ── */}
             {!isLoading && !loadError && filteredItems.length > 0 && (
-            <table className="w-full min-w-[980px] table-fixed border-collapse">
+            <table className="w-full table-auto border-collapse">
               <colgroup>
-                <col className="w-[28%]" />
-                <col className="w-[24%]" />
-                <col className="w-[20%]" />
-                <col className="w-[14%]" />
-                <col className="w-[10%]" />
-                <col className="w-[4%]" />
+                <col className="min-w-[180px]" />
+                <col className="min-w-[220px]" />
+                <col className="min-w-[260px]" />
+                <col className="min-w-[150px]" />
+                <col className="min-w-[120px]" />
+                <col className="min-w-[60px]" />
               </colgroup>
               <tbody className="bg-bg-white">
                 {!isLoading &&
                   !loadError &&
                   filteredItems.map((item) => (
                     <tr
-                      key={item.id}
+                      key={item.task_id}
                       className="group border-b border-border-default last:border-b-0"
                     >
                       {/** Status can be updated per row when user clicks Mark as Completed */}
                       {(() => {
-                        const effectiveStatus = statusById[item.id] ?? item.status;
+                        const effectiveStatus = statusById[item.task_id] ?? item.status;
 
                         return (
                           <>
                             <td className="px-4 py-3 text-sm font-normal text-text-primary">
                               {item.client}
                             </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
+                            <td className="px-4 py-3 text-sm text-text-secondary whitespace-normal break-words">
                               {item.projectTitle}
                             </td>
-                            <td className="px-4 py-3 text-sm text-text-secondary">
+                            <td className="px-4 py-3 text-sm text-text-secondary whitespace-normal break-words">
                               {item.stepTask}
                             </td>
                             <td className="px-4 py-3 text-sm text-text-primary">
@@ -804,7 +893,7 @@ export default function WorklistView() {
                               {effectiveStatus === 'Mark as Completed' ? (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle, 'completed')}
                                   className={markAsCompletedButtonClassName}
                                 >
                                   Mark as Completed
@@ -812,7 +901,7 @@ export default function WorklistView() {
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => toggleRowStatus(item.id, item.projectTitle)}
+                                  onClick={() => toggleRowStatus(item.task_id, item.projectTitle, 'pending')}
                                   className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1 text-xs font-medium transition hover:opacity-85 ${statusClassName[effectiveStatus]}`}
                                 >
                                   {effectiveStatus}
@@ -825,16 +914,7 @@ export default function WorklistView() {
                                 <button
                                   type="button"
                                   aria-label={`Open ${item.projectTitle}`}
-                                  onClick={() =>
-                                    navigate(`/playground/${item.id}`, {
-                                      state: {
-                                        sessionId: item.id,
-                                        journey_ids: item.journey_ids ?? [],
-                                        project_id: item.projectId,
-                                        projectId: item.projectId,
-                                      },
-                                    })
-                                  }
+                                  onClick={() => openTaskInPlayground(item)}
                                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-reinvent-gradient text-text-inverse opacity-0 transition hover:bg-bg-muted group-hover:opacity-100 focus-visible:opacity-100"
                                 >
                                   <LuArrowRight size={14} />
@@ -860,7 +940,8 @@ export default function WorklistView() {
                 )}
               </tbody>
             </table>
-            )}
+             )}
+            </div>
           </div>
         </div>
 
@@ -889,19 +970,19 @@ export default function WorklistView() {
               type="button"
               aria-label="Previous page"
               disabled={currentPage === 1}
-              onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
+              onClick={() => onPageChange(Math.max(1, currentPage - 1))}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
             >
               <LuChevronLeft size={16} />
             </button>
 
-            {Array.from({ length: totalPages }, (_, index) => index + 1).map((page) => (
+            {pageWindow.map((page) => (
               <button
                 key={page}
                 type="button"
                 aria-label={`Page ${page}`}
                 aria-current={currentPage === page ? 'page' : undefined}
-                onClick={() => setCurrentPage(page)}
+                onClick={() => onPageChange(page)}
                 className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border transition ${
                   currentPage === page
                     ? mode === 'dark'
@@ -918,14 +999,15 @@ export default function WorklistView() {
               type="button"
               aria-label="Next page"
               disabled={currentPage === totalPages || apiTotal === 0}
-              onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
+              onClick={() => onPageChange(Math.min(totalPages, currentPage + 1))}
               className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-border-default bg-bg-white text-text-secondary transition hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-40"
             >
               <LuChevronRight size={16} />
             </button>
           </div>
         </div>
-
+      </>
+      )}
         <footer className="pt-6 text-right text-body-md text-text-secondary">
           <p>© 2026 Accenture. All rights reserved.</p>
         </footer>

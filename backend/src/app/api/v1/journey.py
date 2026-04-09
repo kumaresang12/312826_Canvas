@@ -28,6 +28,7 @@ from app.services.journey_service import (
     list_journey_versions_for_user,
     get_journey_version_for_user,
 )
+from app.services.worklist_service import soft_delete_worklist_tasks_by_step_ids
 from app.services.chat_service import stream_and_log_chat_completion
 from app.helpers.journey_helpers import format_flow_changes_plain_english
 
@@ -95,6 +96,22 @@ def _changed_fields(old_obj: dict, new_obj: dict, ignored: set[str]) -> list[str
         if old_obj.get(key) != new_obj.get(key):
             changed.append(key)
     return changed
+
+
+def _extract_removed_step_ids(current_flow: dict, incoming_flow: dict) -> list[str]:
+    current_steps = [step for step in current_flow.get("steps", []) if isinstance(step, dict)]
+    incoming_step_ids = {
+        str(step.get("id")).strip()
+        for step in incoming_flow.get("steps", [])
+        if isinstance(step, dict) and step.get("id") is not None and str(step.get("id")).strip()
+    }
+
+    removed_step_ids: set[str] = set()
+    for step in current_steps:
+        step_id = str(step.get("id") or "").strip()
+        if step_id and step_id not in incoming_step_ids:
+            removed_step_ids.add(step_id)
+    return sorted(removed_step_ids)
 
 
 def _emit_step_phase_audits(
@@ -506,6 +523,13 @@ async def api_update_journey_draft(
                 current_flow=current_flow,
                 incoming_flow=request.flow_json,
             )
+
+            removed_step_ids = _extract_removed_step_ids(current_flow, request.flow_json)
+            if removed_step_ids:
+                soft_delete_worklist_tasks_by_step_ids(
+                    tenant_id=tenant_id,
+                    step_ids=removed_step_ids,
+                )
 
         step_count = len(request.flow_json.get("steps", [])) if isinstance(request.flow_json, dict) else 0
         phase_count = len(request.flow_json.get("phases", [])) if isinstance(request.flow_json, dict) else 0

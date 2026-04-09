@@ -12,7 +12,7 @@ import httpx
 from sqlalchemy import update
 from sqlmodel import Session, desc, select
 
-from app.api.exceptions import DatabaseError
+from app.api.exceptions import AppException, DatabaseError, ValidationError
 from app.core.config import settings
 from app.db.engine import engine
 from app.db.models import ChatSession, ConversationHistory, Journey, JourneyDraft, Tenant, JourneyChatSession
@@ -22,7 +22,10 @@ from app.helpers.visualization_helpers import save_visualization_for_step
 from app.helpers.streaming_helpers import handle_metadata_chunk, build_step_obj, assign_step_icon
 from app.helpers.conversation_helpers import (
     format_conversation_context,
+    prune_latest_project_context_replay,
     log_conversation_message,
+    reorder_user_document_then_chat_message,
+    should_include_in_ih_replay,
     update_conversation_system_event,
     tenant_exists,
     create_tenant,
@@ -69,6 +72,31 @@ def _is_first_message(chat_id: UUID, tenant_id: str) -> bool:
             return result is None
     except Exception as e:
         logger.debug("Error checking if first message: %s", e)
+        return False
+
+
+def _chat_session_has_project_id(chat_id: UUID, tenant_id: str) -> bool:
+    """Return True when the chat session exists and has a non-null project_id."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ChatSession.project_id)
+                .where(
+                    ChatSession.chat_id == chat_id,
+                    ChatSession.tenant_id == tenant_id,
+                    ChatSession.is_deleted.is_(False),
+                )
+                .limit(1)
+            )
+            project_id = session.exec(statement).first()
+            return project_id is not None
+    except Exception:
+        logger.debug(
+            "Could not determine project association for chat=%s tenant=%s",
+            chat_id,
+            tenant_id,
+            exc_info=True,
+        )
         return False
 
 
@@ -162,12 +190,14 @@ async def _invoke_chat_summary_trigger(
     tenant_id: str,
     user_id: str,
     trigger_key: str,
+    access_token: str | None,
 ) -> None:
     try:
         await invoke_cumulative_summary_tool(
             chat_id=str(chat_id),
             tenant_id=tenant_id,
             user_id=user_id,
+            access_token=access_token,
         )
         logger.info(
             "Triggered cumulative chat summary for chat=%s tenant=%s trigger=%s",
@@ -188,6 +218,9 @@ def _record_summary_trigger_for_sse_event(
     sse_event: str,
     stream_state: dict[str, Any],
 ) -> None:
+    if not bool(stream_state.get("summary_trigger_detection_enabled")):
+        return
+
     metadata = _extract_system_generated_metadata_from_sse_event(sse_event)
     trigger_key = resolve_chat_summary_trigger(metadata)
     if not trigger_key:
@@ -208,6 +241,9 @@ def _schedule_deferred_summary_triggers(
     stream_state: dict[str, Any],
     stream_context: dict[str, Any],
 ) -> None:
+    if not bool(stream_state.get("summary_trigger_detection_enabled")):
+        return
+
     pending_keys = stream_state.get("summary_pending_trigger_keys")
     if not isinstance(pending_keys, set) or not pending_keys:
         return
@@ -220,6 +256,7 @@ def _schedule_deferred_summary_triggers(
     chat_id = stream_context.get("chat_id")
     tenant_id = stream_context.get("tenant_id")
     user_id = stream_context.get("user_id")
+    access_token = stream_context.get("access_token")
     if not isinstance(chat_id, UUID) or not isinstance(tenant_id, str) or not isinstance(user_id, str):
         logger.debug(
             "Skipping summary trigger due to missing context: chat_id=%s tenant_id=%s user_id=%s",
@@ -229,19 +266,23 @@ def _schedule_deferred_summary_triggers(
         )
         return
 
-    for trigger_key in sorted(pending_keys):
-        if trigger_key in triggered_keys:
-            continue
+    pending_keys_sorted = sorted(pending_keys)
+    if not pending_keys_sorted:
+        return
 
+    for trigger_key in pending_keys_sorted:
         triggered_keys.add(trigger_key)
-        asyncio.create_task(
-            _invoke_chat_summary_trigger(
-                chat_id=chat_id,
-                tenant_id=tenant_id,
-                user_id=user_id,
-                trigger_key=trigger_key,
-            )
+
+    batched_trigger_key = f"batched:{len(pending_keys_sorted)}:{pending_keys_sorted[0]}"
+    asyncio.create_task(
+        _invoke_chat_summary_trigger(
+            chat_id=chat_id,
+            tenant_id=tenant_id,
+            user_id=user_id,
+            trigger_key=batched_trigger_key,
+            access_token=access_token if isinstance(access_token, str) else None,
         )
+    )
     pending_keys.clear()
 
 
@@ -765,11 +806,13 @@ def create_chat_session(
     status: str = "Active",
     memory_id: str | None = None,
     project_id: str | UUID | None = None,
+    journey_ids: list[str | UUID] | None = None,
 ) -> dict:
     """Create a new chat_session DB row and return the inserted record as dict.
 
-    Inserts:
-      chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+        Inserts:
+            chat_id (uuid), project_id (nullable), tenant_id, user_id, status, memory_id, created_at, last_activity_at
+        Optionally links the chat session to journey_ids when provided.
     """
     # Ensure tenant exists, create if necessary
     if not tenant_exists(tenant_id):
@@ -785,6 +828,52 @@ def create_chat_session(
             else:
                 resolved_project_id = UUID(project_id)
 
+            resolved_journey_ids: list[UUID] = []
+            if journey_ids:
+                if resolved_project_id is None:
+                    raise ValidationError(
+                        message="project_id is required when journey_ids are provided",
+                    )
+                for journey_id in journey_ids:
+                    if isinstance(journey_id, UUID):
+                        resolved_journey_ids.append(journey_id)
+                    else:
+                        resolved_journey_ids.append(UUID(str(journey_id)))
+                resolved_journey_ids = list(dict.fromkeys(resolved_journey_ids))
+
+                journeys = session.exec(
+                    select(Journey).where(
+                        Journey.journey_id.in_(resolved_journey_ids),
+                        Journey.tenant_id == tenant_id,
+                    )
+                ).all()
+                journey_by_id = {journey.journey_id: journey for journey in journeys}
+
+                missing_journey_ids = [
+                    str(journey_id)
+                    for journey_id in resolved_journey_ids
+                    if journey_id not in journey_by_id
+                ]
+                if missing_journey_ids:
+                    raise ValidationError(
+                        message="Some journey_ids were not found for the tenant",
+                        details={"journey_ids": missing_journey_ids},
+                    )
+
+                mismatched_project_journey_ids = [
+                    str(journey_id)
+                    for journey_id in resolved_journey_ids
+                    if journey_by_id[journey_id].project_id != resolved_project_id
+                ]
+                if mismatched_project_journey_ids:
+                    raise ValidationError(
+                        message="Some journey_ids do not belong to the provided project_id",
+                        details={
+                            "project_id": str(resolved_project_id),
+                            "journey_ids": mismatched_project_journey_ids,
+                        },
+                    )
+
             # Create new chat session
             chat_session = ChatSession(
                 tenant_id=tenant_id,
@@ -798,10 +887,33 @@ def create_chat_session(
             )
             
             session.add(chat_session)
+            session.flush()
+
+            if resolved_journey_ids:
+                now = datetime.now(timezone.utc)
+                for resolved_journey_id in resolved_journey_ids:
+                    session.add(
+                        JourneyChatSession(
+                            journey_id=resolved_journey_id,
+                            project_id=resolved_project_id,
+                            tenant_id=tenant_id,
+                            user_id=user_id,
+                            chat_id=chat_session.chat_id,
+                            status="LINKED",
+                            created_at=now,
+                            last_activity_at=now,
+                        )
+                    )
+
             session.commit()
             session.refresh(chat_session)
-            
-            return chat_session.model_dump(mode="json")
+
+            row = chat_session.model_dump(mode="json")
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
+            return row
+
+    except AppException:
+        raise
 
     except Exception as e:
         logger.error(
@@ -1310,6 +1422,37 @@ def append_step_to_journey_draft_ex(journey_id: UUID, project_id: UUID | None, s
         raise
 
 
+async def get_ih_models(access_token: str | None) -> Any:
+    """Fetch available models from Integration Hub and return response payload as-is."""
+    ih_access_token = None
+    if access_token:
+        ih_access_token = await exchange_token_for_access(
+            access_token,
+            audience=settings.ih_audience,
+        )
+
+    if not ih_access_token:
+        logger.warning(
+            "Could not obtain IH access token via token exchange; proceeding without Authorization header."
+        )
+
+    headers = {
+        "accept": "application/json",
+        "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
+    }
+    if ih_access_token:
+        headers["Authorization"] = f"Bearer {ih_access_token}"
+
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/models"
+
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        response = await client.get(url, headers=headers)
+        response.raise_for_status()
+        return response.json()
+
+
 async def stream_and_log_chat_completion(
     message: str,
     access_token: str | None,
@@ -1360,14 +1503,19 @@ async def stream_and_log_chat_completion(
     # Build messages array from conversation history with robust fallbacks.
     messages = []
 
-    # 1) Prefer raw history (keeps assistant's raw responses intact)
+    # 1) Prefer raw history for this authenticated user only.
+    # This avoids mixing messages from other users in shared chat sessions.
     try:
-        history_records = get_conversation_history_with_raw_content(str(chat_id), tenant_id, user_id=None)
+        history_records = get_conversation_history_with_raw_content(
+            str(chat_id),
+            tenant_id,
+            user_id=user_id,
+        )
         if history_records:
             for msg in history_records:
-                role = (msg.get("role") or "").lower()
-                if role not in ("user", "assistant"):
+                if not should_include_in_ih_replay(msg):
                     continue
+                role = (msg.get("role") or "").lower()
                 content = msg.get("raw_content") or msg.get("content") or ""
                 messages.append({"role": role, "content": content})
     except Exception as e:
@@ -1384,16 +1532,24 @@ async def stream_and_log_chat_completion(
     # 3) As a further fallback, try the non-raw history fetch
     if not messages:
         try:
-            simple_history = get_conversation_history(str(chat_id), tenant_id, user_id=None)
+            simple_history = get_conversation_history(
+                str(chat_id),
+                tenant_id,
+                user_id=user_id,
+            )
             if simple_history:
                 for msg in simple_history:
-                    role = (msg.get("role") or "").lower()
-                    if role not in ("user", "assistant"):
+                    if not should_include_in_ih_replay(msg):
                         continue
+                    role = (msg.get("role") or "").lower()
                     content = msg.get("raw_content") or msg.get("content") or ""
                     messages.append({"role": role, "content": content})
         except Exception as e:
             logger.debug("get_conversation_history failed: %s", e)
+
+    # On injection turns, project context already exists in the current user
+    # marker-formatted message, so skip replaying the latest system context row.
+    messages = prune_latest_project_context_replay(messages, message)
 
     # Ensure we always include the current user message as the last entry
     if not messages or messages[-1]["role"] != "user" or messages[-1]["content"] != message:
@@ -1401,6 +1557,8 @@ async def stream_and_log_chat_completion(
     
     # Use model provided by frontend only; fall back to "auto" when absent.
     model_for_payload = (model.strip() if isinstance(model, str) and model.strip() else "auto")
+    if model_for_payload.lower() == "auto":
+        model_for_payload = "auto"
 
     # Build the request payload
     payload = {
@@ -1438,6 +1596,14 @@ async def stream_and_log_chat_completion(
 
     base_url = settings.ih_url.rstrip("/")
     url = f"{base_url}/v1/chat/completions/stream"
+
+    summary_trigger_detection_enabled = _chat_session_has_project_id(chat_id, tenant_id)
+    if not summary_trigger_detection_enabled:
+        logger.debug(
+            "Skipping summary trigger detection for chat=%s tenant=%s because no project_id is associated",
+            chat_id,
+            tenant_id,
+        )
 
     _stream_state = {}
 
@@ -1493,6 +1659,7 @@ async def stream_and_log_chat_completion(
         "post_format_event_queue": [],
         "summary_triggered_keys": set(),
         "summary_pending_trigger_keys": set(),
+        "summary_trigger_detection_enabled": summary_trigger_detection_enabled,
     }
 
     # Emit a stream start event immediately so frontend knows streaming began
@@ -1509,6 +1676,7 @@ async def stream_and_log_chat_completion(
         "project_id": project_id,
         "tenant_id": tenant_id,
         "user_id": user_id,
+        "access_token": access_token,
         "model_used": model_for_payload,
         "minio_bucket_name": minio_bucket_name,
         "document_path": document_path,
@@ -2378,6 +2546,7 @@ async def handleIHResponse(
                     chat_id=chat_id,
                     project_id=project_id,
                     flow_json=flow,
+                    execution_payload=exec_payload,
                     existing_journey_id=existing_jid,
                     draft_update_context=draft_update_context,
                     tenant_id=tenant_id,

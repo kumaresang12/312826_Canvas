@@ -1,15 +1,17 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { fetchIhModels } from '../api/session-api';
+import { usePlaygroundDashboardStore } from '@/stores';
 
 const MODEL_OPTIONS = [
-  { id: 'auto', label: 'Auto', value: 'Auto', comingSoon: true },
-  { id: 'sonnet-4-6', label: 'Claude Sonnet 4.6', value: 'Sonnet 4.6', comingSoon: true },
+  { id: 'auto', label: 'Auto', value: 'auto', comingSoon: true },
+  { id: 'sonnet-4-6', label: 'Claude Sonnet 4.6', value: 'sonnet-4-6', comingSoon: true },
   { id: 'qwen.qwen3-next-80b-a3b', label: 'Qwen3-Next-80B-A3B-Instruct', value: 'qwen.qwen3-next-80b-a3b', comingSoon: true },
   { id: 'gpt-4o', label: 'GPT-4o', value: 'gpt-4o', comingSoon: true },
   { id: 'gemini-2.5-pro', label: 'Gemini 2.5 Pro', value: 'gemini-2.5-pro', comingSoon: true },
   { id: 'gemini-1.5-ultra', label: 'Gemini 1.5 Ultra', value: 'gemini-1.5-ultra', comingSoon: true },
   { id: 'claude-haiku-4.5', label: 'Claude Haiku 4.5', value: 'claude-haiku-4.5', comingSoon: true },
-  { id: 'sonnet-4-5', label: 'Claude Sonnet 4.5', value: 'sonnet-4-5', comingSoon: false },
+  { id: 'sonnet-4-5', label: 'Claude Sonnet 4.5', value: 'sonnet-4-5', comingSoon: true },
   { id: 'claude-sonnet-3.7', label: 'Claude Sonnet 3.7', value: 'claude-sonnet-3.7', comingSoon: true },
   { id: 'gpt-4o-mini', label: 'GPT-4o Mini', value: 'gpt-4o-mini', comingSoon: true },
 ];
@@ -56,7 +58,37 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
 
   const selectedLabel = value
     ? (MODEL_OPTIONS.find((o) => o.value === value)?.label ?? value)
-    : 'Model';
+    : 'Auto';
+  const agentList = usePlaygroundDashboardStore((s) => s.agentList);
+  const [availableModelIds, setAvailableModelIds] = useState<string[]>([]);
+  const [isLoadingModels, setIsLoadingModels] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    if (agentList.length === 0) {
+      fetchIhModels()
+        .then((res) => {
+          if (!mounted) return;
+          const items: Array<{ id: string; object?: string }> = Array.isArray(
+            res,
+          )
+            ? res
+            : (res?.data ?? []);
+          const ids = items.map((it) => it?.id ?? "").filter(Boolean);
+          setAvailableModelIds(ids);
+          usePlaygroundDashboardStore.getState().setListAgent(ids);
+        })
+        .catch(() => {
+          // ignore fetch errors; leave options unchanged
+        })
+        .finally(() => {
+          if (mounted) setIsLoadingModels(false);
+        });
+    }
+    return () => {
+      mounted = false;
+    };
+  }, []);
 
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
@@ -176,7 +208,8 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
       <div className="brain-model-menu__list">
         {MODEL_OPTIONS.map((option) => {
           const isSelected = !intelligentDigitalBrain && value === option.value;
-          const isOptionDisabled = intelligentDigitalBrain || option.comingSoon;
+          const isAvailable = agentList?.includes(option.id) ?? availableModelIds?.includes(option.id);
+          const isOptionDisabled = intelligentDigitalBrain || (option.comingSoon && !isAvailable);
           return (
             <button
               key={option.id}
@@ -195,6 +228,21 @@ export const BrainModelMenu: React.FC<BrainModelMenuProps> = ({
                 }
               >
                 {option.label}
+                {option.id === 'auto' && agentList?.length === 0 && isLoadingModels && (
+                  <svg
+                    className="brain-model-menu__spinner"
+                    width="30"
+                    height="30"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.2"
+                    aria-hidden
+                  >
+                    <circle cx="12" cy="12" r="10" strokeOpacity="0.25" />
+                    <path d="M12 2a10 10 0 0 1 10 10" />
+                  </svg>
+                )}
               </span>
               {isSelected && (
                 <svg

@@ -3,7 +3,7 @@
  * Diagram view: phases left, steps right, connectors; built-in pan/zoom/fitView.
  */
 
-import { Toast } from "@reinvention-ai/canvas-core";
+import { Toast, EllipseLoader } from "@reinvention-ai/canvas-core";
 import {
   Background,
   BackgroundVariant,
@@ -14,6 +14,7 @@ import {
   type NodeTypes,
 } from "@xyflow/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router-dom";
 import { LuDownload, LuShare2, LuUsers } from "react-icons/lu";
 
 import {
@@ -85,6 +86,7 @@ export interface JourneyFlowDiagramReactFlowViewProps {
   onTogglePreview?: (toPreview: boolean) => void;
   onShare?: () => void;
   onOpenProjectConfig?: (mode: "save" | "view") => void;
+  isReadOnly?: boolean;
   /** When false, hides the "+ Add Phase" on-hover link for phase nodes. Default true. */
   enableAddPhase?: boolean;
 }
@@ -100,6 +102,8 @@ function DiagramFlowInner({
   onTogglePreview,
   menuDropdown,
   setMenuDropdown,
+  isSaving = false,
+  isReadOnly = false,
 }: {
   nodes: ReturnType<typeof strategyFlowToDiagramFlow>["nodes"];
   edges: ReturnType<typeof strategyFlowToDiagramFlow>["edges"];
@@ -111,6 +115,8 @@ function DiagramFlowInner({
   onTogglePreview?: (toPreview: boolean) => void;
   menuDropdown: HTMLElement | null;
   setMenuDropdown: (element: HTMLElement | null) => void;
+  isSaving?: boolean;
+  isReadOnly?: boolean;
 }) {
   return (
     <div className="journey-flow-view journey-flow-diagram-view journey-flow-diagram-view--reactflow">
@@ -179,8 +185,9 @@ function DiagramFlowInner({
               className="app-canvas__action-icon"
               aria-label={ariaLabel}
               title={ariaLabel}
-              disabled={key === "menu"}
+              disabled={key === "menu" || (isReadOnly && key !== "project-view")}
               onClick={(e) => {
+                if (isReadOnly && key !== "project-view") return;
                 if (key === "journey-save") {
                   onSaveJourney?.();
                 } else if (key === "project-view") {
@@ -243,7 +250,11 @@ function DiagramFlowInner({
           )}
         </div>
       </div>
-      <div className="journey-flow-diagram-reactflow-wrapper">
+      <div
+        className={`journey-flow-diagram-reactflow-wrapper${
+          isReadOnly ? " journey-flow-diagram-reactflow-wrapper--readonly" : ""
+        }`}
+      >
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -263,6 +274,11 @@ function DiagramFlowInner({
           minZoom={0.25}
           maxZoom={1.5}
           defaultViewport={{ x: 0, y: 0, zoom: 1 }}
+          nodesDraggable={!isReadOnly}
+          nodesConnectable={!isReadOnly}
+          elementsSelectable={!isReadOnly}
+          panOnDrag={!isReadOnly}
+          zoomOnScroll={!isReadOnly}
           proOptions={{ hideAttribution: true }}
           className="journey-flow-diagram-reactflow"
         >
@@ -276,6 +292,17 @@ function DiagramFlowInner({
           <Controls showInteractive={false} />
         </ReactFlow>
       </div>
+      {isSaving && (
+        <div
+          className="app-canvas__content-loading-overlay !bg-transparent"
+          aria-busy="true"
+          aria-label="Saving journey"
+        >
+          <div className="flex flex-col items-center gap-4">
+            <EllipseLoader size={102} speed={2} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -305,6 +332,7 @@ function JourneyFlowDiagramReactFlowView({
   onTogglePreview,
   onShare,
   onOpenProjectConfig,
+  isReadOnly = false,
   enableAddPhase = DEFAULT_ENABLE_ADD_PHASE,
 }: JourneyFlowDiagramReactFlowViewProps) {
   const {
@@ -316,6 +344,7 @@ function JourneyFlowDiagramReactFlowView({
   const { completedSteps, currentStartedStepKey, failedSteps } =
     useStepProgress();
   const journeyId = useCanvasSessionStore((s) => s.journeyId);
+  const draftId = useCanvasSessionStore((s) => s.draftId);
   const updateJourneyDraft = useUpdateJourneyDraft();
   const createJourneyVersion = useCreateJourneyVersion();
   const draftStreamHandlers = useDraftStreamStore((s) => s.handlers);
@@ -329,23 +358,28 @@ function JourneyFlowDiagramReactFlowView({
     message: string;
     variant: "success" | "error";
   } | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
   const completedStepKeys = useMemo(
     () => new Set(completedSteps),
     [completedSteps],
   );
   const failedStepKeys = useMemo(() => new Set(failedSteps), [failedSteps]);
+  const location = useLocation();
 
   const handleSaveJourney = useCallback(async () => {
     if (!journeyId || !doc) return;
+    setIsSaving(true);
     try {
-      await createJourneyVersion(journeyId, {
-        flow_json: doc as unknown as Record<string, unknown>,
-      });
+      await createJourneyVersion(
+        journeyId,
+        draftId ? { draft_id: draftId } : undefined,
+      );
       setSaveToast({
         title: "Journey saved",
         message: "A new version of this journey has been saved.",
         variant: "success",
       });
+      window.dispatchEvent(new CustomEvent("journey-version-saved"));
     } catch (err) {
       console.warn(
         "[JourneyFlowDiagram] Failed to create journey version:",
@@ -356,8 +390,10 @@ function JourneyFlowDiagramReactFlowView({
         message: "Could not save the journey. Please try again.",
         variant: "error",
       });
+    } finally {
+      setIsSaving(false);
     }
-  }, [journeyId, doc, createJourneyVersion]);
+  }, [journeyId, draftId, doc, createJourneyVersion]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -521,6 +557,7 @@ function JourneyFlowDiagramReactFlowView({
             title: stepName,
             phaseId,
             parentStepId,
+            definitionStatus: "draft",
           });
           return nextDoc;
         } catch {
@@ -588,11 +625,44 @@ function JourneyFlowDiagramReactFlowView({
       enableAddPhase,
     });
     const nodesWithCallbacks = result.nodes.map((node) => {
+      // If location state includes task_id/step_id/step_name, only enable the matching step
+      // and disable all other nodes. We check node.data.id and node.data.displayTitle/title.
+      const stateAny = location.state ?? {};
+      const hasTaskFilter = !!(
+        stateAny?.task_id &&
+        stateAny?.step_id &&
+        stateAny?.step_name
+      );
+      let disabled = false;
+      if (hasTaskFilter) {
+        // default disabled true; only enable exact match
+        disabled = true;
+      }
       if (node.type === "diagramStep" && node.data) {
+        // compute disabled for step nodes when filter is active
+        if (hasTaskFilter) {
+          const d = node.data;
+          const nodeId = node.id;
+          const nodeStepName = (
+            d.displayTitle ??
+            d.title ??
+            d.step_name ??
+            ""
+          ).toString();
+          const matchId = String(stateAny.step_id);
+          const matchName = String(stateAny.step_name);
+          if (nodeId === matchId && nodeStepName === matchName) {
+            disabled = false;
+          } else {
+            disabled = true;
+          }
+        }
+
         return {
           ...node,
           data: {
             ...node.data,
+            disabled,
             onRequestAddStep: handleRequestAddStep,
             onRequestDeleteStep: handleRequestDeleteStep,
             onToggleSubstepsCollapse: handleToggleSubstepsCollapse,
@@ -600,10 +670,15 @@ function JourneyFlowDiagramReactFlowView({
         };
       }
       if (node.type === "diagramPhase" && node.data) {
+        // when task filter active, disable phases as well
+        const dataExt = { ...node.data };
+        if (stateAny?.task_id) {
+          dataExt.disabled = true;
+        }
         return {
           ...node,
           data: {
-            ...node.data,
+            ...dataExt,
             onRequestAddPhase: handleRequestAddPhase,
           },
         };
@@ -618,6 +693,7 @@ function JourneyFlowDiagramReactFlowView({
     failedStepKeys,
     collapsedStepIds,
     enableAddPhase,
+    location.state,
     handleRequestAddStep,
     handleRequestAddPhase,
     handleRequestDeleteStep,
@@ -688,11 +764,13 @@ function JourneyFlowDiagramReactFlowView({
         onShare={onShare}
         onOpenProjectConfig={onOpenProjectConfig}
         onSaveJourney={handleSaveJourney}
+        isSaving={isSaving}
         journeyRunStarted={journeyRunStarted}
         isPreviewSelected={isPreviewSelected}
         onTogglePreview={onTogglePreview}
         menuDropdown={menuDropdown}
         setMenuDropdown={setMenuDropdown}
+        isReadOnly={isReadOnly}
       />
       <AddNewStepPopover
         anchorEl={addStepPopover?.anchorEl ?? null}
