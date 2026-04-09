@@ -28,6 +28,7 @@ import ProjectActivityLogDateRangeDialog, {
 
 interface ProjectActivityLogProps {
   projectId?: string | null;
+  projectName?: string | null;
   isEmpty?: boolean;
   showTitle?: boolean;
 }
@@ -350,8 +351,35 @@ const downloadBlob = (blob: Blob, fileName: string): void => {
   window.URL.revokeObjectURL(objectUrl);
 };
 
-const PDF_FILE_NAME = 'activity-log.pdf';
-const CSV_FILE_NAME = 'activity-log.csv';
+const sanitizeFileNamePart = (value: string): string =>
+  value
+    .trim()
+    .replace(/[<>:"/\\|?*]+/g, ' ')
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+
+const padTimestampSegment = (value: number): string => value.toString().padStart(2, '0');
+
+const formatExportTimestamp = (date: Date): string =>
+  [
+    date.getFullYear(),
+    padTimestampSegment(date.getMonth() + 1),
+    padTimestampSegment(date.getDate()),
+  ].join('');
+
+const getExportFileName = (
+  projectName: string | null | undefined,
+  format: ActivityLogExportFormat,
+  createdAt: Date = new Date()
+): string => {
+  const normalizedProjectName =
+    typeof projectName === 'string' && projectName.trim().length > 0
+      ? sanitizeFileNamePart(projectName)
+      : 'activity-log';
+
+  return `${normalizedProjectName}_${formatExportTimestamp(createdAt)}.${format}`;
+};
 
 const formatActivityDateOnly = (value: string): string => {
   if (!value) return 'Unavailable';
@@ -495,6 +523,7 @@ const ActivityLogTreeChild: FC<ActivityLogTreeChildProps> = ({ entry, isLast }) 
 
 const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   projectId,
+  projectName,
   isEmpty = false,
   showTitle = true,
 }) => {
@@ -622,6 +651,8 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
       return;
     }
 
+    const exportFileName = getExportFileName(projectName, format);
+
     if (format === 'csv') {
       const header = ['Message', 'Category', 'Date', 'User', 'Event Type', 'Resource Type'];
       const rows = visibleActivities.map((activity) => [
@@ -636,7 +667,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
         .map((row) => row.map((value) => escapeCsvValue(value)).join(','))
         .join('\n');
 
-      downloadBlob(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }), CSV_FILE_NAME);
+      downloadBlob(new Blob([csvContent], { type: 'text/csv;charset=utf-8' }), exportFileName);
       return;
     }
 
@@ -712,7 +743,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
       },
     });
 
-    pdfDocument.save(PDF_FILE_NAME);
+    pdfDocument.save(exportFileName);
   };
 
   const content = (() => {
