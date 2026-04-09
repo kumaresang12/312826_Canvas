@@ -8,7 +8,7 @@ import type {
   GetProjectTeamMember,
   ProjectChatSessionInfo,
 } from '../../api/session-api';
-import { useGetProject } from '../../api/session-api';
+import { useGetArchivedProjectDetail, useGetProject } from '../../api/session-api';
 import arrowNarrowRightIcon from '../../icons/arrow-narrow-right.svg';
 import closeIcon from '../../icons/x.svg';
 import { ROUTE_PATHS } from '../../router/routes';
@@ -58,6 +58,7 @@ interface ProjectDetailsViewProps {
   projectId?: string;
   onClose?: () => void;
   onEdit?: () => void;
+  isReadOnly?: boolean;
 }
 
 function formatDateOnly(value?: string | null): string {
@@ -210,6 +211,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   projectId,
   onClose,
   onEdit,
+  isReadOnly = false,
 }) => {
   const [activeTab, setActiveTab] = useState<TabId>('chat-sessions');
   const [heightPx, setHeightPx] = useState(() => Math.min(DEFAULT_HEIGHT_PX, getMaxHeightPx()));
@@ -219,6 +221,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
   const dragStartRef = useRef<{ y: number; height: number } | null>(null);
 
   const getProject = useGetProject();
+  const getArchivedProjectDetail = useGetArchivedProjectDetail();
   const navigate = useNavigate();
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
 
@@ -235,7 +238,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     setIsLoading(true);
     setError(null);
 
-    getProject(projectId)
+    const loadProject = isReadOnly ? getArchivedProjectDetail : getProject;
+
+    loadProject(projectId)
       .then((response) => {
         if (isCancelled) return;
         setProject(response);
@@ -253,7 +258,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     return () => {
       isCancelled = true;
     };
-  }, [getProject, projectId]);
+  }, [getArchivedProjectDetail, getProject, isReadOnly, projectId]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
@@ -282,6 +287,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           projectId,
           project_id: projectId,
           chatInitiator: 'project-detail',
+          isReadOnly,
         },
       });
     },
@@ -412,6 +418,7 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
               </div>
             </div>
             <div className="ml-3 flex items-center gap-2">
+              {!isReadOnly && (<>
               <button
                 type="button"
                 aria-label="Bookmark session"
@@ -425,7 +432,8 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
                 className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--color-border-default)] text-[color:var(--color-text-secondary)] hover:bg-[var(--color-bg-muted)]"
               >
                 <FiMoreVertical className="h-4 w-4" aria-hidden />
-              </button>
+              </button></>)}
+              
               <button
                 type="button"
                 aria-label="Open session"
@@ -607,14 +615,16 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <button
+          {
+            !isReadOnly && (<><button
             type="button"
             onClick={onEdit}
             aria-label="Edit project"
             className="flex h-7 w-7 items-center justify-center rounded-full border border-[var(--color-border-default)] bg-[var(--color-bg-white)] transition-colors hover:bg-[var(--color-bg-muted)]"
           >
             <FiEdit2 className="h-3.5 w-3.5 text-[color:var(--color-text-primary)]" />
-          </button>
+          </button></>)
+          }
           <button
             type="button"
             onClick={onClose}

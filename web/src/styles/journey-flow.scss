@@ -1359,6 +1359,21 @@ $journey-flow-step-label-color: var(--color-text-primary);
   position: relative;
 }
 
+.journey-flow-diagram-reactflow-wrapper--readonly {
+  --journey-flow-readonly-border: #c7d2d4;
+}
+
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__phase-node-rf,
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__phase-node-rf--disabled,
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__step-node-rf,
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__step-node-rf--substep,
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__step-node-rf--selected,
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__step-node-rf--substep.journey-flow-diagram__step-node-rf--selected,
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__step-node-rf--disabled,
+.journey-flow-diagram-reactflow-wrapper--readonly .journey-flow-diagram__substep-icon-circle {
+  border-color: var(--journey-flow-readonly-border) !important;
+}
+
 .journey-flow-diagram-reactflow-wrapper .react-flow {
   height: 100%;
   background-color: var(--color-bg-muted, #fff);

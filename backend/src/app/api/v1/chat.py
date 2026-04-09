@@ -8,7 +8,7 @@ from fastapi import APIRouter, Body, Depends, HTTPException, status
 from fastapi.responses import StreamingResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.api.exceptions import DatabaseError
+from app.api.exceptions import AppException, DatabaseError
 from app.core.security import extract_tenant_and_user
 from app.models.chat import (
     ChatSessionRequest,
@@ -23,6 +23,7 @@ from app.services.chat_service import (
     delete_chat_session,
     get_chat_session_by_id,
     get_conversation_history,
+    reorder_user_document_then_chat_message,
     list_chat_sessions_for_user,
     log_conversation_message,
     rename_chat_session_title,
@@ -128,7 +129,8 @@ async def create_chat_session_handler(
     """Create a new chat session for a user.
 
     Creates a new chat session for the authenticated user.
-    Accepts an optional payload with project_id; when omitted or null, project_id remains NULL.
+    Accepts an optional payload with project_id and journey_ids.
+    When journey_ids are provided, the new session is linked to those journeys.
     """
     try:
         # Extract and validate access token
@@ -141,6 +143,7 @@ async def create_chat_session_handler(
             status="Active",
             memory_id=None,
             project_id=str(payload.project_id) if payload and payload.project_id else None,
+            journey_ids=[str(jid) for jid in payload.journey_ids] if payload and payload.journey_ids else None,
         )
 
         emit_audit_event(
@@ -176,6 +179,13 @@ async def create_chat_session_handler(
     except HTTPException:
         # Re-raise HTTPException as-is
         raise
+
+    except AppException as exc:
+        logger.warning("Failed to create chat session: %s", exc.message)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail=exc.message,
+        ) from exc
 
     except ValueError as e:
         logger.warning("Token validation failed: %s", e)
@@ -594,8 +604,8 @@ async def get_chat_history_handler(
             user_id=user_id,
         )
 
-        # Keep only chat message rows in the chat history response.
-        messages_data = [msg for msg in messages_data if msg.get("type") == "chat_message"]
+        # Reframe adjacent user turns so chat text appears before uploaded document rows.
+        messages_data = reorder_user_document_then_chat_message(messages_data)
 
         # Convert to ConversationMessage objects
         messages = [

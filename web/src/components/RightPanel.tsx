@@ -35,6 +35,7 @@ interface RightPanelProps {
     onAddAssistantMessageOnly?: (content: string) => void;
     showEmptyStateMessage?: boolean;
     initialModel?: string;
+    isReadOnly?: boolean;
   };
 }
 
@@ -78,6 +79,7 @@ const RightPanel: React.FC<RightPanelProps> = ({ chatProps }) => {
             onAddAssistantMessageOnly={chatProps.onAddAssistantMessageOnly}
             showEmptyStateMessage={chatProps.showEmptyStateMessage}
             initialModel={chatProps.initialModel}
+            isReadOnly={chatProps.isReadOnly}
           />
         );
 

@@ -402,7 +402,7 @@ const AssignMembers: FC<AssignMembersProps> = ({
           meta.phase?.phase_name ?? meta.phase_name ?? meta.phaseName ?? "",
       },
       step_id: meta.step_id ?? meta.stepId ?? "",
-      chat_id: meta.chat_id ?? meta.chatId ?? "",
+      chat_id: "",
       step_name: meta.step_name ?? meta.stepName ?? "",
       due_date: computedDueDate,
       assignees: activeMembers.map((m) => {

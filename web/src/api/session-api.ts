@@ -9,6 +9,7 @@ import { getAccessToken, getCurrentUser } from "../auth/authUtils";
 import { useAuth } from "../auth/hooks/useAuth";
 import { getConfig } from "../config/runtime";
 import type { SSEMessage } from "../hooks/useSSE";
+import { useCanvasSessionStore } from "../stores/canvasSessionStore";
 import { useStrategyFlowStore } from "../stores/strategyFlowStore";
 import {
   isJourneyDetailsListResponse,
@@ -323,6 +324,50 @@ export function useListProjects() {
   }, [user]);
 }
 
+/** Plain async fetch for GET /v1/projects/archived — usable from Zustand and hooks. */
+export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/projects/archived`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ListProjectItem[] = await response.json();
+  return data;
+}
+
+/**
+ * Fetch archived projects for the authenticated user.
+ * GET /v1/projects/archived
+ */
+export function useGetArchiveProjects() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ListProjectItem[]> => {
+    if (!user) {
+      throw new Error("User not authenticated");
+    }
+    return fetchGetArchiveProjects();
+  }, [user]);
+}
 /**
  * GET /v1/favorites — optional `entity_type` query: `project` | `chat_session` | `agent` | `tool`.
  * Omit to return all favourites for the authenticated user (full enriched rows).
@@ -528,17 +573,6 @@ export async function fetchIhModels(): Promise<ModelItemFromApi[]> {
   return data;
 }
 
-export function useGetModels() {
-  const { user } = useAuth();
-
-  return useCallback(async (): Promise<ModelItemFromApi[]> => {
-    if (!user) {
-      throw new Error("User not authenticated");
-    }
-    return fetchModels();
-  }, [user]);
-}
-
 export interface WorklistTaskItem {
   task_id: string;
   chat_id: string;
@@ -549,7 +583,9 @@ export interface WorklistTaskItem {
   client_name: string;
   step_name: string;
   task_type: string;
-  status: string;
+  /** Some API responses use `task_status` (preferred), others use `status` */
+  status?: string;
+  task_status?: string;
   assigned_at: string;
   completed_at: string | null;
 }
@@ -560,6 +596,7 @@ export interface ListWorklistTasksResponse {
   limit: number;
   offset: number;
   has_more: boolean;
+  total_tasks: number;
 }
 
 export interface ListWorklistTasksParams {
@@ -653,6 +690,45 @@ export function useListWorklistTasks() {
     },
     [user],
   );
+}
+
+/**
+ * Update a worklist task status.
+ * PATCH /v1/worklist/tasks/{task_id}/status
+ */
+export function useUpdateWorklistTask() {
+  const { user } = useAuth();
+
+  return useCallback(async (taskId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> => {
+        const token = getAccessToken();
+        if (!token || !user) {
+          throw new Error('User not authenticated');
+        }
+
+        const response = await fetch(`${API_BASE_URL}/v1/worklist/tasks/${encodeURIComponent(taskId)}`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        if (!response.ok) {
+          let errorMessage = `HTTP error ${response.status}`;
+          try {
+            const errorData = await response.json();
+            errorMessage = errorData.detail || errorData.message || errorMessage;
+          } catch {
+            errorMessage = response.statusText || errorMessage;
+          }
+          throw new Error(errorMessage);
+        }
+
+        const data = await response.json();
+        return data;
+  }, [user]);
 }
 
 /* ── Create Worklist Task ── */
@@ -1337,6 +1413,8 @@ export interface CreateChatSessionResponse {
 
 export interface CreateChatSessionRequest {
   project_id?: string;
+  /** Optional journey ids to seed the new chat session */
+  journey_ids?: string[] | string;
 }
 
 export interface CreateChatSessionRequest {
@@ -1916,9 +1994,14 @@ export function useUpdateProject() {
         formData.append("project_type", body.project_type ?? "");
       }
       const resolvedProjectDescription =
-        body.project_description !== undefined ? body.project_description : body.description;
+        body.project_description !== undefined
+          ? body.project_description
+          : body.description;
       if (resolvedProjectDescription !== undefined) {
-        formData.append("project_description", resolvedProjectDescription ?? "");
+        formData.append(
+          "project_description",
+          resolvedProjectDescription ?? "",
+        );
       }
       if (body.client !== undefined) {
         formData.append("client", body.client ?? "");
@@ -1933,13 +2016,19 @@ export function useUpdateProject() {
         formData.append("project_end_date", body.project_end_date ?? "");
       }
       if (body.team_members !== undefined) {
-        formData.append("team_members", JSON.stringify(body.team_members ?? []));
+        formData.append(
+          "team_members",
+          JSON.stringify(body.team_members ?? []),
+        );
       }
       if (body.models !== undefined) {
         formData.append("models", JSON.stringify(body.models ?? []));
       }
       if (body.agent_selection_policy !== undefined) {
-        formData.append("agent_selection_policy", body.agent_selection_policy ?? "");
+        formData.append(
+          "agent_selection_policy",
+          body.agent_selection_policy ?? "",
+        );
       }
 
       const hasAnyField = Array.from(formData.keys()).length > 0;
@@ -2008,6 +2097,95 @@ export function useDeleteProject() {
         }
         throw new Error(errorMessage);
       }
+    },
+    [user],
+  );
+}
+
+/**
+ * Restore an archived project.
+ * POST /v1/projects/{project_id}/restore
+ */
+export function useRestoreProject() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string): Promise<Record<string, unknown> | null> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/projects/${encodeURIComponent(projectId)}/restore`,
+        {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      if (response.status === 204) {
+        return null;
+      }
+
+      return (await response.json()) as Record<string, unknown>;
+    },
+    [user],
+  );
+}
+
+/**
+ * Get archived project by ID.
+ * GET /v1/projects/archived/{project_id}
+ */
+export function useGetArchivedProjectDetail() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (projectId: string): Promise<GetProjectResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/projects/archived/${encodeURIComponent(projectId)}`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: GetProjectResponse = await response.json();
+      return data;
     },
     [user],
   );
@@ -2398,7 +2576,10 @@ function applyDefaultStepStatusesForDraft(
  * Fetch journey draft (flow_json) from GET /v1/journeys/{journey_id}/draft.
  * Use when loading the canvas from the backend draft.
  */
-const journeyDraftRequestInFlight = new Map<string, Promise<StrategyFlowDocument>>();
+const journeyDraftRequestInFlight = new Map<
+  string,
+  Promise<StrategyFlowDocument>
+>();
 
 export function useGetJourneyDraft() {
   const { user } = useAuth();
@@ -2437,6 +2618,9 @@ export function useGetJourneyDraft() {
       }
 
       const data = (await response.json()) as JourneyDraftApiResponse;
+      if (data?.draft_id) {
+        useCanvasSessionStore.getState().setDraftId(data.draft_id);
+      }
       const raw = data?.flow_json ?? data;
       const doc: StrategyFlowDocument = isJourneyDetailsListResponse(raw)
         ? journeyDetailsApiResponseToStrategyFlowDocument(raw)
@@ -2696,9 +2880,7 @@ export function useGetJourneyVersions() {
 
 /** Request body for POST /v1/journeys/{journeyId}/versions */
 export interface CreateJourneyVersionRequest {
-  flow_json?: Record<string, unknown>;
-  flow_metadata?: Record<string, unknown>;
-  [key: string]: unknown;
+  draft_id?: string;
 }
 
 /**
@@ -3346,7 +3528,10 @@ export interface AuditLogGroupedResponse {
 }
 
 /** Response structure from GET /v1/audit/events/{project_id}. */
-export type AuditLogResponse = AuditLogListResponse | AuditLogEvent[] | AuditLogGroupedResponse;
+export type AuditLogResponse =
+  | AuditLogListResponse
+  | AuditLogEvent[]
+  | AuditLogGroupedResponse;
 
 /**
  * Fetch audit log events for a project.
