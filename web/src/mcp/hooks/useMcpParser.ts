@@ -69,6 +69,15 @@ function toButtonArray(data: unknown): ButtonItem[] {
     }));
   }
   if (data !== null && typeof data === 'object') {
+    // Handle { fields: [...] } structure
+    const dataObj = data as Record<string, unknown>;
+    if (Array.isArray(dataObj.fields)) {
+      return (dataObj.fields as ButtonItem[]).map((b) => ({
+        label: b.label,
+        action: b.action,
+        value: b.value ?? b.Value,
+      }));
+    }
     const values = Object.values(data);
     if (
       values.length > 0 &&

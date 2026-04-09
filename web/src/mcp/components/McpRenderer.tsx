@@ -243,21 +243,15 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           }));
 
         if (metricsRows.length > 0) {
-          const metricsPayload = {
-            responseType: 'ui',
-            uiKind: 'inputForm',
-            data: {
-              fields: [{
-                type: 'metricsTable',
-                label: 'Value Driver Metrics',
-                metricsRows,
-              }],
-            },
-          };
+          // Open metrics table in a new canvas tab instead of chat panel
           setTimeout(() => {
             window.dispatchEvent(
-              new CustomEvent('mcp-card-action', {
-                detail: { type: 'mcp-ui', content: JSON.stringify(metricsPayload) },
+              new CustomEvent('open-metrics-table', {
+                detail: {
+                  tabId: `metrics-table-${Date.now()}`,
+                  data: metricsRows,
+                  title: 'Value Driver Metrics',
+                },
               }),
             );
           }, 1200);
@@ -368,6 +362,42 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     [postCustomMessage],
   );
 
+  /** Handle button view/continue action – triggers MCP UI flow (checkbox -> carousel -> metrics) */
+  const handleButtonViewAction = useCallback(
+    (label: string) => {
+      // Show a plain multiselect checkbox list of value drivers.
+      // After the user selects items and clicks Continue, the form data
+      // is sent to the stream API. IH then responds with a
+      // carousel containing the value levers & processes for
+      // the selected drivers.
+      const followUp: Record<string, unknown> = {
+        responseType: 'ui',
+        uiKind: 'inputForm',
+        data: {
+          fields: [
+            {
+              type: 'multiselect',
+              label: `Select Value Drivers — ${label}`,
+              data: [
+                { value: '0', label: 'Scalability' },
+                { value: '1', label: 'Efficiency' },
+                { value: '2', label: 'Digital Channels' },
+              ],
+              required: false,
+            },
+          ],
+        },
+      };
+      // Dispatch a custom event so AppShell / __injectMcpUI can pick it up
+      window.dispatchEvent(
+        new CustomEvent('mcp-card-action', {
+          detail: { type: 'mcp-ui', content: JSON.stringify(followUp) },
+        }),
+      );
+    },
+    [],
+  );
+
   if (parsed == null) {
     return (
       <div className="mcp-renderer mcp-renderer--error" role="alert">
@@ -390,6 +420,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           onButtonInvoke={() => void handleInvokeTool()}
           onButtonRefresh={handleNoThanks}
           onCardAction={handleCardAction}
+          onButtonViewAction={handleButtonViewAction}
         />
         {isInputForm && showContinueButton && (
           <button type="button" className="mcp-form__continue-btn" onClick={handleConfirmDetails}>

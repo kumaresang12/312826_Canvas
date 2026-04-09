@@ -26,6 +26,7 @@ import { MOCK_BPMN_XML, useBpmnStore } from '../stores';
 
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import BpmnDiagramViewer from './BpmnDiagramViewer';
+import { McpMetricsTable } from '../mcp/components/McpMetricsTable';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
@@ -77,6 +78,8 @@ type DocTab = {
   isFavorites?: boolean;
   isDashboard?: boolean;
   isBpmn?: boolean;
+  isMetricsTable?: boolean;
+  metricsTableData?: unknown;
 };
 type ViewTab = 'journey-canvas' | 'preview';
 
@@ -1183,6 +1186,29 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenMetricsTable = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string; data: unknown; title?: string }>;
+      const { tabId, data, title } = customEvent.detail;
+
+      // Check if metrics table tab already exists — reuse it and update data
+      const existingMetricsTab = docTabsRef.current.find((tab) => tab.isMetricsTable);
+      if (existingMetricsTab) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === existingMetricsTab.id ? { ...tab, metricsTableData: data } : tab
+          )
+        );
+        setActiveDocTabId(existingMetricsTab.id);
+        return;
+      }
+      // Create new metrics table tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: title ?? 'Value Driver Metrics', isMetricsTable: true, metricsTableData: data },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener('open-marketplace', handleOpenMarketplace);
     window.addEventListener('open-collections', handleOpenCollections);
     window.addEventListener('open-projects', handleOpenProjects);
@@ -1190,6 +1216,7 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener('open-favorites', handleOpenFavorites);
     window.addEventListener('open-dashboard', handleOpenDashboard);
     window.addEventListener('open-bpmn-viewer', handleOpenBpmnViewer);
+    window.addEventListener('open-metrics-table', handleOpenMetricsTable);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
       window.removeEventListener('open-collections', handleOpenCollections);
@@ -1198,15 +1225,17 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener('open-favorites', handleOpenFavorites);
       window.removeEventListener('open-dashboard', handleOpenDashboard);
       window.removeEventListener('open-bpmn-viewer', handleOpenBpmnViewer);
+      window.removeEventListener('open-metrics-table', handleOpenMetricsTable);
     };
   }, []);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
 
   useEffect(() => {
-    const isJourneyTab = !!activeTab?.chatSessionId;
+    // Metrics table and BPMN tabs should keep the chat panel visible (treat as journey tab)
+    const isJourneyTab = !!activeTab?.chatSessionId || activeTab?.isMetricsTable === true || activeTab?.isBpmn === true;
     onActiveTabChange?.(isJourneyTab);
-  }, [activeDocTabId, docTabs, onActiveTabChange]);
+  }, [activeDocTabId, docTabs, onActiveTabChange, activeTab?.chatSessionId, activeTab?.isMetricsTable, activeTab?.isBpmn]);
 
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isCollectionsActive = activeTab?.isCollections === true;
@@ -1215,6 +1244,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isFavoritesActive = activeTab?.isFavorites === true;
   const isDashboardActive = activeTab?.isDashboard === true;
   const isBpmnActive = activeTab?.isBpmn === true;
+  const isMetricsTableActive = activeTab?.isMetricsTable === true;
 
   return (
     <>
@@ -1340,6 +1370,27 @@ const Canvas: React.FC<CanvasProps> = ({
               <BpmnDiagramViewer
                 xml={useBpmnStore.getState().bpmnXml ?? MOCK_BPMN_XML}
                 className="bpmn-canvas-tab"
+              />
+            </div>
+          ) : isMetricsTableActive ? (
+            <div
+              className="w-full overflow-auto bg-bg-default p-6"
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
+            >
+              <McpMetricsTable
+                label="Value Driver Metrics"
+                name="metricsTable"
+                rows={(activeTab?.metricsTableData as Array<{
+                  metric: string;
+                  valueDriver: string;
+                  unitOptions?: string[];
+                  unit?: string;
+                  trendOptions?: string[];
+                  trend?: string;
+                  asIsValue?: number;
+                  ambitionValue?: number;
+                }>) ?? []}
+                onChange={() => {}}
               />
             </div>
           ) : (

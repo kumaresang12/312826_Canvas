@@ -28,6 +28,8 @@ export interface McpFormProps {
   onButtonRefresh?: (value: string) => void;
   /** Called when a card action button is clicked (e.g. "View", "Dismiss") */
   onCardAction?: (action: string, cardTitle: string, value?: string) => void;
+  /** Called when a button with action=view/continue is clicked; triggers MCP UI flow */
+  onButtonViewAction?: (label: string) => void;
 }
 
 type FieldRenderContext = {
@@ -37,6 +39,7 @@ type FieldRenderContext = {
   onButtonInvoke?: () => void;
   onButtonRefresh?: (value: string) => void;
   onCardAction?: (action: string, cardTitle: string, value?: string) => void;
+  onButtonViewAction?: (label: string) => void;
 };
 
 /**
@@ -84,7 +87,7 @@ function getFieldRenderers(): Record<
               value: (field as { value?: string }).value,
             },
           ];
-      return <McpButton key={key} buttons={buttons} formData={ctx.formData} onInvokeTool={ctx.onButtonInvoke} onRefresh={ctx.onButtonRefresh} />;
+      return <McpButton key={key} buttons={buttons} formData={ctx.formData} onInvokeTool={ctx.onButtonInvoke} onRefresh={ctx.onButtonRefresh} onViewAction={ctx.onButtonViewAction} />;
     },
     card: (field, ctx, key) => {
       const actions: McpCardAction[] = Array.isArray(field.actions)
@@ -138,7 +141,7 @@ function getFieldRenderers(): Record<
 
 const FIELD_RENDERERS = getFieldRenderers();
 
-export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke, onButtonRefresh, onCardAction }) => {
+export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onButtonInvoke, onButtonRefresh, onCardAction, onButtonViewAction }) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
   const fields = config.fields ?? [];
 
@@ -161,6 +164,7 @@ export const McpForm: React.FC<McpFormProps> = ({ config, onFormDataChange, onBu
     onButtonInvoke,
     onButtonRefresh,
     onCardAction,
+    onButtonViewAction,
   };
 
   // Group consecutive card fields into grid segments; other fields render standalone.

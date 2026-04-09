@@ -50,7 +50,7 @@ if (import.meta.env.DEV) {
   (window as unknown as Record<string, unknown>).__injectMcpUI = (payload: unknown) => {
     console.warn(
       '[__injectMcpUI] Open a chat tab first. Then call e.g.:\n' +
-        'window.__injectMcpUI({responseType:"ui",uiKind:"inputForm",data:{fields:[{type:"card",label:"My Card",description:"Card body",tags:["tag1"]}]}})',
+        'window.__injectMcpUI({responseType:"ui",uiKind:"button",data:{fields:[{type:"button",label:"Strategy Blueprint",action:"view"}]}})',
       '\nReceived:', payload,
     );
   };
