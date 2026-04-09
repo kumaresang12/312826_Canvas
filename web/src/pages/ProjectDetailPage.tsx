@@ -630,7 +630,6 @@ export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const location = useLocation();
   const navigate = useNavigate();
-  const location = useLocation();
   const getProject = useGetProject();
   const getArchivedProjectDetail = useGetArchivedProjectDetail();
   const updateProject = useUpdateProject();
