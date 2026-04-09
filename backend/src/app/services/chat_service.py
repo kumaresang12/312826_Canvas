@@ -1092,6 +1092,78 @@ def get_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict |
         ) from e
 
 
+def list_archived_chat_sessions_for_user(tenant_id: str, user_id: str) -> list[dict]:
+    """Return archived (soft-deleted) chat sessions for a user, ordered by most-recently deleted first."""
+    try:
+        with Session(engine) as session:
+            chat_stmt = (
+                select(ChatSession)
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .where(ChatSession.is_deleted == True)  # noqa: E712
+                .order_by(
+                    desc(ChatSession.deleted_at),
+                    desc(ChatSession.last_activity_at),
+                    desc(ChatSession.created_at),
+                )
+            )
+            chats = session.exec(chat_stmt).all()
+
+            out: list[dict] = []
+            for chat_session in chats:
+                row = chat_session.model_dump(mode="json")
+                row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
+                out.append(row)
+
+            return out
+
+    except Exception as e:
+        logger.error(
+            "Error listing archived chat sessions for tenant %s user %s: %s",
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to list archived chat sessions", details=str(e)
+        ) from e
+
+
+def get_archived_chat_session_by_id(chat_id: str, tenant_id: str, user_id: str) -> dict | None:
+    """Retrieve a single archived (soft-deleted) chat session by chat_id, tenant_id, and user_id."""
+    try:
+        with Session(engine) as session:
+            statement = (
+                select(ChatSession)
+                .where(ChatSession.chat_id == UUID(chat_id))
+                .where(ChatSession.tenant_id == tenant_id)
+                .where(ChatSession.user_id == user_id)
+                .where(ChatSession.is_deleted == True)  # noqa: E712
+            )
+            chat_session = session.exec(statement).first()
+
+            if not chat_session:
+                return None
+
+            row = chat_session.model_dump(mode="json")
+            row.update(_collect_journey_info_for_chat(session, chat_session.chat_id, tenant_id=tenant_id))
+            return row
+
+    except Exception as e:
+        logger.error(
+            "Error retrieving archived chat_session %s for tenant %s and user %s: %s",
+            chat_id,
+            tenant_id,
+            user_id,
+            e,
+            exc_info=True,
+        )
+        raise DatabaseError(
+            message="Failed to retrieve archived chat_session", details=str(e)
+        ) from e
+
+
 def get_messages_for_chat(chat_id: str, tenant_id: str, user_id: str | None = None, raw: bool = False) -> list[dict]:
     """Return conversation messages for a chat session.
 
