@@ -31,6 +31,7 @@ interface ProjectActivityLogProps {
   projectName?: string | null;
   isEmpty?: boolean;
   showTitle?: boolean;
+  isReadOnly?: boolean;
 }
 
 type ProjectActivityLogErrorBoundaryProps = {
@@ -526,6 +527,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   projectName,
   isEmpty = false,
   showTitle = true,
+  isReadOnly = false,
 }) => {
   const getAuditLog = useGetAuditLog();
   const [activities, setActivities] = useState<ActivityLogEntry[]>([]);
@@ -547,6 +549,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
   const dateDialogAnchorRef = useRef<HTMLDivElement | null>(null);
 
   const handleDateClick = (): void => {
+    if (isReadOnly) return;
     setIsDateDialogOpen((currentValue) => !currentValue);
   };
 
@@ -812,6 +815,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
           searchValue={searchQuery}
           sortDirection={sortDirection}
           selectedFilters={selectedFilters}
+          isReadOnly={isReadOnly}
           hasDateFilter={dateRange.startDate !== null && dateRange.endDate !== null}
           onSearchChange={setSearchQuery}
           onFilterApply={setSelectedFilters}
@@ -821,7 +825,7 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
           disableExport={visibleActivities.length === 0}
         />
         <ProjectActivityLogDateRangeDialog
-          isOpen={isDateDialogOpen}
+          isOpen={isDateDialogOpen && !isReadOnly}
           value={dateRange}
           anchorRef={dateDialogAnchorRef}
           onApply={setDateRange}

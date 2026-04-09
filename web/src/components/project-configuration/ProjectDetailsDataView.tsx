@@ -532,8 +532,9 @@ const ProjectDetailsView: FC<ProjectDetailsViewProps> = ({
     return (
       <ProjectActivityLog
         projectId={project.project_id}
-        projectName={project.project_name}
         showTitle={true}
+        isReadOnly={isReadOnly}
+        projectName={project.project_name}
       />
       // <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
       //   <DetailField label="Status" value={toDisplayValue(project.status)} />

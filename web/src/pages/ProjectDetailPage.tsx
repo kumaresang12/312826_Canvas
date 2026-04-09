@@ -36,6 +36,7 @@ import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirma
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import { useAuth } from '../auth/hooks/useAuth';
 import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useProjectRestore } from '../hooks/useProjectRestore';
@@ -639,6 +640,7 @@ export default function ProjectDetailPage() {
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
   const { isRestoringProject, restoreProjectById } = useProjectRestore();
+  const { user } = useAuth();
   const { favoritedProjectIds, favoritedChatSessionIds, hydrateFavorites, toggleFavorite } =
     useFavoriteActions();
   const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
@@ -703,7 +705,13 @@ export default function ProjectDetailPage() {
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
   const isReadOnlyArchive = location.pathname.includes('/archive/');
-
+  const isCurrentUserProjectOwner = useMemo(() => {
+    const currentUserId = (user?.id ?? '').trim();
+    if (!currentUserId) return false;
+    return teamMembers.some(
+      (member) => (member.id ?? '').trim() === currentUserId && member.role === 'Sub Journey Owner'
+    );
+  }, [teamMembers, user?.id]);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
   const closeAddContextModal = useCallback(() => {
@@ -916,14 +924,7 @@ export default function ProjectDetailPage() {
 
   if (!isRestoredCurrentArchivedProject) return;
 
-  navigate(`${ROUTE_PATHS.HOME}/projects`, {
-    state: {
-      archiveToast: {
-        title: `${project?.title ?? 'Project'} restored successfully.`,
-        variant: 'success',
-      },
-    },
-  });
+  navigate(`${ROUTE_PATHS.HOME}/projects`);
 }, [location.pathname, projectId, project?.title, lastProjectUpdate, navigate]);
 
   useEffect(() => {
@@ -1363,7 +1364,7 @@ export default function ProjectDetailPage() {
   );
 
   const handleRestoreProject = useCallback(async () => {
-    if (!projectId || isRestoringProject) return;
+    if (!projectId || isRestoringProject || !isCurrentUserProjectOwner) return;
 
     const displayProjectName = project?.title?.trim() || 'Untitled';
     try {
@@ -2167,11 +2168,12 @@ export default function ProjectDetailPage() {
                           </div>
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
-                        {section === 'activity-log' && (
+                        {section === 'activity-log' && (                          
                           <ProjectActivityLog
                             projectId={projectId}
                             projectName={project?.title}
                             showTitle={false}
+                            isReadOnly={isReadOnlyArchive}
                           />
                         )}
                       </div>
@@ -2374,6 +2376,7 @@ function ChatSessionsList({
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
+              {!readOnly && (<>
               <button
                 type="button"
                 className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
@@ -2396,6 +2399,7 @@ function ChatSessionsList({
               >
                 <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
               </button>
+              </>)}
               <button
                 type="button"
                 onClick={() => handleOpenChat(session.chat_id)}
