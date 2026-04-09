@@ -214,7 +214,7 @@ useEffect(() => {
 
   const toggleRowStatus = async (taskId: string, projectTitle: string = "", status: string) => {
     try {
-      const resp = await patchWorklistTask(taskId, {task:status});
+      const resp = await patchWorklistTask(taskId, {task_status: status});
       const respStatus = String(resp?.status ?? '').toLowerCase();
 
       if (respStatus === 'completed') {
