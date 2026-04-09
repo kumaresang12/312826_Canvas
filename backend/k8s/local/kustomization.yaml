@@ -1,0 +1,123 @@
+# Local minikube overlay for SSE load simulation
+# Usage: kubectl apply -k backend/k8s/local/
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../namespace.yaml
+  - ../serviceaccount.yaml
+  - ../deployment.yaml
+  - ../service.yaml
+  - external-postgres.yaml
+  - external-minio.yaml
+
+# Override image to use locally built tag
+images:
+  - name: reinvention-ai/canvas-backend
+    newName: reinvention-ai/canvas-backend
+    newTag: local
+
+# Patch deployment for local simulation
+patches:
+  - target:
+      kind: Deployment
+      name: canvas-backend
+    patch: |
+      - op: replace
+        path: /spec/template/spec/containers/0/imagePullPolicy
+        value: Never
+      - op: replace
+        path: /spec/template/spec/containers/0/securityContext/readOnlyRootFilesystem
+        value: false
+      - op: replace
+        path: /spec/template/spec/securityContext/runAsNonRoot
+        value: false
+      - op: remove
+        path: /spec/template/spec/securityContext/runAsUser
+      - op: remove
+        path: /spec/template/spec/securityContext/runAsGroup
+      - op: remove
+        path: /spec/template/spec/securityContext/fsGroup
+      - op: remove
+        path: /spec/template/spec/securityContext/seccompProfile
+
+# Common labels
+commonLabels:
+  app.kubernetes.io/name: canvas-backend
+  app.kubernetes.io/part-of: canvas
+  app.kubernetes.io/managed-by: kustomize
+  simulation: sse-load-test
+
+# ConfigMap override for local infra
+configMapGenerator:
+  - name: canvas-backend-config
+    behavior: replace
+    literals:
+      - APP_NAME=Canvas BFF
+      - ENVIRONMENT=simulation
+      - DEBUG=true
+      - VERSION=1.0.0-sim
+      - SERVER_HOST=0.0.0.0
+      - SERVER_PORT=8000
+      - LOG_LEVEL=DEBUG
+      - VALID_API_KEYS=sim-key-1
+      # DB → docker-compose Postgres via minikube host gateway
+      - DB_HOST=host.minikube.internal
+      - DB_PORT=5432
+      - DB_NAME=canvas-backend
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - DB_SSLMODE=disable
+      # Keycloak — point to your sandbox or mock
+      - KEYCLOAK_URL=https://reinventionai-sandbox.accenture.com
+      - KEYCLOAK_REALM=reinvention-ai
+      - KEYCLOAK_CLIENT_ID=canvas-backend
+      - KEYCLOAK_ADMIN_CLIENT_ID=canvas-admin
+      - KEYCLOAK_CLIENT_AUDIENCE=canvas-backend
+      - REDIRECT_URI=http://localhost:3000
+      - POST_LOGOUT_REDIRECT_URI=http://localhost:3000
+      # Integration Hub — stub or real
+      - IH_URL=http://host.minikube.internal:8080
+      - IH_TENANT_ID=ihtenant1
+      - IH_API_KEY=
+      - IH_AUDIENCE=
+      # Enterprise Memory
+      - EM_API_URL=http://host.minikube.internal:8081
+      - EM_TENANT_ID=emtenant1
+      - EM_API_KEY=
+      - EM_AUDIENCE=
+      # MinIO → docker-compose MinIO via minikube host gateway
+      - MINIO_ENDPOINT=host.minikube.internal:9000
+      - MINIO_BUCKET_NAME=canvas-bucket
+      - MINIO_ROOT_USER=minioadmin
+      - MINIO_ROOT_PASSWORD=minioadmin
+      - MINIO_ACCESS_KEY=minioadmin
+      - MINIO_SECRET_KEY=minioadmin
+      - MINIO_SECURE=false
+      # Tools / Marketplace — not needed for SSE simulation
+      - TOOLS_REGION=
+      - TOOLS_SERVICE_URL=
+      - TOOLS_NAME=
+      - TOOLS_TENANT_ID=
+      - TOOLS_CLASSIFICATION_CONTEXT=
+      - TOOL_TEMPERATURE=
+      - TOOL_MAX_TOKENS=
+      - TOOL_SYNTHESIS_MODEL=
+      - TOOL_EXTRACT_MODEL=
+      - TOOL_FALLBACK_MODEL=
+      - MARKETPLACE_SERVICE_URL=
+      - MARKETPLACE_ACCESS_TOKEN_GENERATION_URL=
+      - MP_GRANT_TYPE=
+      - MP_CLIENT_ID=
+      - MP_CLIENT_SECRET=
+
+# Secret override  
+secretGenerator:
+  - name: canvas-backend-secrets
+    behavior: replace
+    type: Opaque
+    literals:
+      - VALID_API_KEYS=sim-key-1
+      - DB_USER=postgres
+      - DB_PASSWORD=postgres
+      - KEYCLOAK_CLIENT_SECRET=not-used-for-sim

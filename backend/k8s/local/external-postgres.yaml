@@ -1,0 +1,13 @@
+# ExternalName service to reach docker-compose Postgres from minikube pods
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-external
+  namespace: canvas
+spec:
+  type: ExternalName
+  externalName: host.minikube.internal
+  ports:
+    - port: 5432
+      targetPort: 5432
+      protocol: TCP
