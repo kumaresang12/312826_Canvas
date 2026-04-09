@@ -122,17 +122,23 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
   if (rawContext) {
     const arr = Array.isArray(rawContext) ? rawContext : [rawContext];
     arr.forEach((ctx) => {
-      if (ctx && typeof ctx === 'object' && 'title' in ctx) {
-        const c = ctx as ProjectContextPayloadItem & { attachmentLabel?: string };
-        if (c.title?.trim() || c.description?.trim() || (c.attachments?.length ?? 0) > 0) {
-          items.push({
-            title: c.title ?? '',
-            description: c.description ?? '',
-            attachments: Array.isArray(c.attachments) ? c.attachments : [],
-            attachmentLabel: c.attachmentLabel,
-            em_document_id: c.em_document_id ?? '',
-            status: c.status ?? true,
-          });
+      if (ctx && typeof ctx === 'object') {
+        // API response may use title/description/attachments (old) or name/desc/files (new)
+        const c = ctx as {
+          title?: string; name?: string;
+          description?: string; desc?: string;
+          attachments?: string[]; files?: string[];
+          attachmentLabel?: string;
+        };
+        const name = (c.name ?? c.title ?? '').trim();
+        const desc = (c.desc ?? c.description ?? '').trim();
+        const files = Array.isArray(c.files)
+          ? c.files
+          : Array.isArray(c.attachments)
+            ? c.attachments
+            : [];
+        if (name || desc || files.length > 0) {
+          items.push({ name, desc, files });
         }
       }
     });
@@ -144,34 +150,34 @@ function apiContextToPayloadItems(project: GetProjectResponse): ProjectContextPa
     project.attachments.forEach((att) => {
       if (typeof att === 'string') {
         items.push({
-          title: att,
-          description: '',
-          attachments: [att],
-          em_document_id: '',
-          status: true,
+          name: att,
+          desc: '',
+          files: [att],
         });
       } else if (att && typeof att === 'object') {
         const obj = att as Record<string, unknown>;
-        // Rich context item: has title and/or description
-        const hasContextFields = 'title' in obj && (obj.title != null || obj.description != null);
-        const name = (obj.filename ?? obj.name ?? obj.file_name ?? 'Document') as string;
+        // Rich context item: has title/name and/or description/desc
+        const hasContextFields =
+          ('title' in obj || 'name' in obj) &&
+          (obj.title != null || obj.name != null || obj.description != null || obj.desc != null);
+        const fileName = (obj.filename ?? obj.name ?? obj.file_name ?? 'Document') as string;
         const size = obj.size != null ? `${Math.round(Number(obj.size) / 1024)}KB` : '';
-        const attachmentLabel = size && name ? `${name} (${size})` : name || undefined;
-        const dot = name ? name.lastIndexOf('.') : -1;
-        const title =
-          hasContextFields && obj.title
-            ? String(obj.title)
+        const attachmentLabel = size && fileName ? `${fileName} (${size})` : fileName || undefined;
+        const dot = fileName ? fileName.lastIndexOf('.') : -1;
+        const resolvedName =
+          hasContextFields && (obj.title || obj.name)
+            ? String(obj.title ?? obj.name)
             : dot > 0
-              ? name.slice(0, dot)
-              : name || 'Document';
-        const description = hasContextFields && obj.description ? String(obj.description) : '';
+              ? fileName.slice(0, dot)
+              : fileName || 'Document';
+        const resolvedDesc =
+          hasContextFields && (obj.description || obj.desc)
+            ? String(obj.description ?? obj.desc)
+            : '';
         items.push({
-          title: title || 'Document',
-          description,
-          attachments: name ? [name] : [],
-          attachmentLabel: attachmentLabel || undefined,
-          em_document_id: '',
-          status: true,
+          name: resolvedName || 'Document',
+          desc: resolvedDesc,
+          files: fileName ? [attachmentLabel ?? fileName] : [],
         });
       }
     });
@@ -592,7 +598,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             role: m.role,
             email: m.email
           })),
-          context: formData.context,
           models: modelsArray.length > 0 ? modelsArray : null,
           agent_selection_policy: formData.agentSelectionPolicy || null,
           description: formData.description || null,
@@ -651,7 +656,6 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             role: m.role,
             email:m.email
           })),
-          context: formData.context,
           models: modelsArray.length > 0 ? modelsArray.join(',') : formData.models,
           agent_selection_policy: formData.agentSelectionPolicy,
           description: formData.description,
@@ -667,7 +671,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
         // Matches curl: contexts=[{"name":"...","desc":"...","files":"0"}] + repeated files fields
         const attachments = contextData.attachments ?? [];
         const contextsWithAttachments = formData.context.filter(
-          (ctx) => ctx.attachments && ctx.attachments.length > 0
+          (ctx) => ctx.files && ctx.files.length > 0
         );
 
         const buildBatchContextsPayload = (): {
@@ -679,7 +683,7 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
 
           for (const ctx of contextsWithAttachments) {
             const indices: number[] = [];
-            for (const att of ctx.attachments) {
+            for (const att of ctx.files) {
               const fileName = typeof att === 'string' ? att.trim() : String(att).trim();
               const file = attachments.find(
                 (f) =>
@@ -694,8 +698,8 @@ const ProjectConfigurationTabs: FC<ProjectConfigurationTabsProps> = ({
             }
             if (indices.length > 0) {
               contextsPayload.push({
-                name: ctx.title || 'Context',
-                desc: ctx.description ?? '',
+                name: ctx.name || 'Context',
+                desc: ctx.desc ?? '',
                 files: indices.join(','),
               });
             }
