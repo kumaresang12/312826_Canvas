@@ -652,10 +652,10 @@ export function useListWorklistTasks() {
  * Update a worklist task status.
  * PATCH /v1/worklist/tasks/{task_id}/status
  */
-export function useUpdateWorklistTaskStatus() {
+export function useUpdateWorklistTask() {
   const { user } = useAuth();
 
-  return useCallback(async (taskId: string, taskStatus: string): Promise<{ task_id: string; status: string; completed_at?: string }> => {
+  return useCallback(async (taskId: string, payload: Record<string, unknown>): Promise<Record<string, unknown>> => {
         const token = getAccessToken();
         if (!token || !user) {
           throw new Error('User not authenticated');
@@ -668,7 +668,7 @@ export function useUpdateWorklistTaskStatus() {
             Accept: 'application/json',
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({ task_status: taskStatus }),
+          body: JSON.stringify(payload),
         });
 
         if (!response.ok) {
@@ -1369,6 +1369,8 @@ export interface CreateChatSessionResponse {
 
 export interface CreateChatSessionRequest {
   project_id?: string;
+  /** Optional journey ids to seed the new chat session */
+  journey_ids?: string[] | string;
 }
 
 export interface CreateChatSessionRequest {

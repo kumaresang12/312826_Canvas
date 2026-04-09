@@ -16,9 +16,10 @@ import {
 import { useNavigate } from 'react-router-dom';
 
 import {
+  useCreateChatSession,
   useGetWorklistFilters,
   useListWorklistTasks,
-  useUpdateWorklistTaskStatus,
+  useUpdateWorklistTask,
   type WorklistTaskItem,
 } from '../api/session-api';
 import noActivityLogIcon from '../icons/No_activity_log.svg';
@@ -137,7 +138,8 @@ export default function WorklistView() {
   const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
   const lastActivityRef = useRef<number>(Date.now());
-  
+  const createChatSession = useCreateChatSession();
+  const patchWorklistTask = useUpdateWorklistTask();
   // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
   useEffect(() => {
     if (debounceTimerRef.current) {
@@ -208,11 +210,11 @@ useEffect(() => {
     }
   }, [lastProjectUpdate]);
 
-  const updateWorklistTaskStatus = useUpdateWorklistTaskStatus();
+  
 
   const toggleRowStatus = async (taskId: string, projectTitle: string = "", status: string) => {
     try {
-      const resp = await updateWorklistTaskStatus(taskId, status);
+      const resp = await patchWorklistTask(taskId, {task:status});
       const respStatus = String(resp?.status ?? '').toLowerCase();
 
       if (respStatus === 'completed') {
@@ -427,6 +429,42 @@ useEffect(() => {
       document.removeEventListener('touchstart', handleClickOutside);
     };
   }, [isFilterOpen]);
+
+    
+
+  const openTaskInPlayground = async (item: WorklistItem) => {
+     let chatId = item?.chat_id ?? "";
+    try {
+      if(chatId === ""){
+      // 1) Create chat session for project
+      const chatResp = await createChatSession({ project_id: item.projectId, journey_ids: [item.journey_ids] });
+      chatId = ((chatResp as { chat_id?: string })?.chat_id) ?? "";
+
+      if (!chatId) {
+        throw new Error('Missing chat_id from create chat response');
+      }
+
+      // 2) Patch the worklist task to attach the chat_id
+      await patchWorklistTask(item.task_id, { chat_id: chatId });
+      }
+     
+      // 3) Navigate to playground with new chat id
+     navigate(`/playground/${chatId}`, {
+      state: {
+        sessionId: chatId,
+        journey_ids: item.journey_ids ?? [],
+        project_id: item.projectId,
+        projectId: item.projectId,
+        task_id: item.task_id,
+        step_id: item.step_id,
+        step_name: item.stepTask,
+      },
+    });
+    } catch (err) {
+      console.error('Failed to create/link chat session:', err);
+      setToastMessage({ title: 'Unable to open session. Please try again', visible: true });
+    }
+  };
 
   return (
     <section className="h-full w-full overflow-auto bg-bg-default px-5 py-5 sm:px-6 lg:px-8">
@@ -894,19 +932,7 @@ useEffect(() => {
                                 <button
                                   type="button"
                                   aria-label={`Open ${item.projectTitle}`}
-                                  onClick={() =>
-                                    navigate(`/playground/${item.id}`, {
-                                      state: {
-                                        sessionId: item.id,
-                                        journey_ids: item.journey_ids ?? [],
-                                        project_id: item.projectId,
-                                        projectId: item.projectId,
-                                        task_id: item.task_id,
-                                        step_id: item.step_id,
-                                        step_name: item.stepTask,
-                                      },
-                                    })
-                                  }
+                                  onClick={() => openTaskInPlayground(item)}
                                   className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-reinvent-gradient text-text-inverse opacity-0 transition hover:bg-bg-muted group-hover:opacity-100 focus-visible:opacity-100"
                                 >
                                   <LuArrowRight size={14} />
