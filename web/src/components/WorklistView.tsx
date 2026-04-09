@@ -433,7 +433,7 @@ useEffect(() => {
     
 
   const openTaskInPlayground = async (item: WorklistItem) => {
-     let chatId = item?.chat_id ?? "";
+     let chatId = item?.id ?? "";
     try {
       if(chatId === ""){
       // 1) Create chat session for project
