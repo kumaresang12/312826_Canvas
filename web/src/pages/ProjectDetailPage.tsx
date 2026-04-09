@@ -37,6 +37,7 @@ import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirma
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import { useAuth } from '../auth/hooks/useAuth';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useProjectRestore } from '../hooks/useProjectRestore';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
@@ -642,6 +643,7 @@ export default function ProjectDetailPage() {
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
   const { isRestoringProject, restoreProjectById } = useProjectRestore();
+  const { user } = useAuth();
 
   const [project, setProject] = useState<ReturnType<typeof apiProjectToDisplay> | null>(null);
   const [chatSessions, setChatSessions] = useState<ProjectChatSessionInfo[]>([]);
@@ -703,6 +705,13 @@ export default function ProjectDetailPage() {
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
   const isReadOnlyArchive = location.pathname.includes('/archive/');
+  const isCurrentUserProjectOwner = useMemo(() => {
+    const currentUserId = (user?.id ?? '').trim();
+    if (!currentUserId) return false;
+    return teamMembers.some(
+      (member) => (member.id ?? '').trim() === currentUserId && member.role === 'Sub Journey Owner'
+    );
+  }, [teamMembers, user?.id]);
 
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
@@ -920,14 +929,7 @@ export default function ProjectDetailPage() {
 
   if (!isRestoredCurrentArchivedProject) return;
 
-  navigate(`${ROUTE_PATHS.HOME}/projects`, {
-    state: {
-      archiveToast: {
-        title: `${project?.title ?? 'Project'} restored successfully.`,
-        variant: 'success',
-      },
-    },
-  });
+  navigate(`${ROUTE_PATHS.HOME}/projects`);
 }, [location.pathname, projectId, project?.title, lastProjectUpdate, navigate]);
 
   useEffect(() => {
@@ -1348,7 +1350,7 @@ export default function ProjectDetailPage() {
   }, [projectId, project, isProjectFavorite, isReadOnlyArchive, setFavorite]);
 
   const handleRestoreProject = useCallback(async () => {
-    if (!projectId || isRestoringProject) return;
+    if (!projectId || isRestoringProject || !isCurrentUserProjectOwner) return;
 
     const displayProjectName = project?.title?.trim() || 'Untitled';
     try {
@@ -1377,7 +1379,14 @@ export default function ProjectDetailPage() {
         variant: 'error',
       });
     }
-  }, [isRestoringProject, navigate, project?.title, projectId, restoreProjectById]);
+  }, [
+    isCurrentUserProjectOwner,
+    isRestoringProject,
+    navigate,
+    project?.title,
+    projectId,
+    restoreProjectById,
+  ]);
 
   const performProjectArchive = useCallback(
     async ({ projectId: targetProjectId }: { projectId: string }) => {
@@ -1492,7 +1501,7 @@ export default function ProjectDetailPage() {
             onClick={() => {
               void handleRestoreProject();
             }}
-            disabled={isRestoringProject}
+                disabled={isRestoringProject || !isCurrentUserProjectOwner}
           >
             <img src={FolderIcon} className="w-4 h-4" alt="folder" />
             <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
@@ -2153,7 +2162,11 @@ export default function ProjectDetailPage() {
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
                         {section === 'activity-log' && (
-                          <ProjectActivityLog projectId={projectId} showTitle={false}/>
+                          <ProjectActivityLog
+                            projectId={projectId}
+                            showTitle={false}
+                            isReadOnly={isReadOnlyArchive}
+                          />
                         )}
                       </div>
                     )}
@@ -2352,6 +2365,7 @@ function ChatSessionsList({
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
+            { !readOnly && (<>
             <button
               type="button"
               className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
@@ -2373,6 +2387,7 @@ function ChatSessionsList({
             >
               <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
             </button>
+      </>)}
             <button
               type="button"
               onClick={() => handleOpenChat(session.chat_id)}

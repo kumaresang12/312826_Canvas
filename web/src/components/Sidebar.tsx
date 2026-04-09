@@ -201,7 +201,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   const [isCreatingProjectSession, setIsCreatingProjectSession] =
     useState(false);
   const [isProjectsOpen, setIsProjectsOpen] = useState(false);
-  const { projects, refreshProjects, removeProject, updateProjectName } =
+  const { projects, refreshProjects, removeProject, updateProjectName, createdByMeProjectIds } =
     useProjects();
   const { user } = useAuth();
   const createChatSession = useCreateChatSession();
@@ -1077,6 +1077,24 @@ const Sidebar: React.FC<SidebarProps> = ({
     (sidebarContextMenu.kind === "project"
       ? favoritedProjectIds.has(sidebarContextMenu.projectId)
       : favoritedChatSessionIds.has(sidebarContextMenu.chatId));
+
+  // Archive is owner-only: disable for projects the current user did not create.
+  const isContextMenuProjectOwner =
+    sidebarContextMenu?.kind !== "project" ||
+    createdByMeProjectIds.has(sidebarContextMenu.projectId);
+
+  // Restore is owner-only: check team_members role for archived projects.
+  const isArchivedContextMenuProjectOwner = (() => {
+    if (!archivedProjectContextMenu) return true;
+    const project = archivedProjects.find(
+      (p) => p.project_id === archivedProjectContextMenu.projectId,
+    );
+    return (
+      project?.team_members?.some(
+        (m) => m.id === user?.id && m.role === 'Sub Journey Owner',
+      ) ?? false
+    );
+  })();
 
   useEffect(() => {
     if (!sidebarContextMenu) return;
@@ -2099,7 +2117,11 @@ const Sidebar: React.FC<SidebarProps> = ({
               [
                 { label: "Rename" },
                 { label: "Share", muted: true, disabled: true },
-                { label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete" },
+                {
+                  label: sidebarContextMenu.kind === "project" ? "Archive" : "Delete",
+                  disabled: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
+                  muted: sidebarContextMenu.kind === "project" && !isContextMenuProjectOwner,
+                },
               ] as {
                 label: string;
                 muted?: boolean;
@@ -2193,7 +2215,7 @@ const Sidebar: React.FC<SidebarProps> = ({
                   archivedProjectContextMenu.projectName,
                 )
               }
-              disabled={isRestoringArchivedProject}
+              disabled={isRestoringArchivedProject || !isArchivedContextMenuProjectOwner}
             >
               {isRestoringArchivedProject ? "Restoring..." : "Restore"}
             </button>
