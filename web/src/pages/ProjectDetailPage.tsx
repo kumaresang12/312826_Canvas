@@ -29,7 +29,6 @@ import {
   useGetProjectTypes,
   useCreateBatchContexts,
   useListFavorites,
-  useSetFavorite,
   useUpdateProject,
   useEditProjectContext,
 } from '../api/session-api';
@@ -37,6 +36,7 @@ import ProjectDeleteConfirmationDialog from '../components/ProjectDeleteConfirma
 import ProjectTeamMembers from '../components/project-configuration/ProjectTeamMembers';
 import type { TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
+import { useFavoriteActions } from '../hooks/useFavoriteActions';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
 import { useProjectRestore } from '../hooks/useProjectRestore';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
@@ -48,7 +48,6 @@ import EditIcon from '../icons/edit-icon.svg';
 import FolderOpenIcon from '../icons/folder-green.svg';
 import { ROUTE_PATHS } from '../router/routes';
 import { useEntitySyncStore } from '../stores/useEntitySyncStore';
-import { useFavoritesStore } from '../stores/useFavoritesStore';
 import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
@@ -628,7 +627,6 @@ interface ProjectDetailLocationState {
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
-  const location = useLocation();
   const navigate = useNavigate();
   const getProject = useGetProject();
   const getArchivedProjectDetail = useGetArchivedProjectDetail();
@@ -638,10 +636,12 @@ export default function ProjectDetailPage() {
   const getProjectIndustries = useGetProjectIndustries();
   const getProjectTypes = useGetProjectTypes();
   const listFavorites = useListFavorites();
-  const setFavorite = useSetFavorite();
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
   const { isRestoringProject, restoreProjectById } = useProjectRestore();
+  const { favoritedProjectIds, favoritedChatSessionIds, hydrateFavorites, toggleFavorite } =
+    useFavoriteActions();
+  const markProjectUpdated = useEntitySyncStore((s) => s.markProjectUpdated);
 
   const [project, setProject] = useState<ReturnType<typeof apiProjectToDisplay> | null>(null);
   const [chatSessions, setChatSessions] = useState<ProjectChatSessionInfo[]>([]);
@@ -663,7 +663,7 @@ export default function ProjectDetailPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const isProjectFavorite = useFavoritesStore((s) => s.favoritedProjectIds.has(projectId ?? ''));
+  const isProjectFavorite = favoritedProjectIds.has(projectId ?? '');
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
     variant: 'success' | 'error' | 'info';
@@ -825,15 +825,10 @@ export default function ProjectDetailPage() {
       : getProject;
     setLoading(true);
     setError(null);
-    Promise.all([getProjectDetail(projectId), listFavorites('project')])
-      .then(([api, projectFavoriteItems]) => {
+    Promise.all([getProjectDetail(projectId), listFavorites()])
+      .then(([api, favoriteItems]) => {
         if (isCancelled) return;
-        const favoriteProjectIds = new Set(
-          projectFavoriteItems
-            .filter((item) => item.entity_type === 'project' && item.is_favorite && item.project_id)
-            .map((item) => item.project_id as string)
-        );
-        useFavoritesStore.getState().toggle('project', projectId, favoriteProjectIds.has(projectId));
+        hydrateFavorites(favoriteItems);
         applyProjectApiToDetailState(api);
       })
       .catch((e) => {
@@ -851,6 +846,7 @@ export default function ProjectDetailPage() {
     applyProjectApiToDetailState,
     getArchivedProjectDetail,
     getProject,
+    hydrateFavorites,
     listFavorites,
   ]);
 
@@ -1261,6 +1257,14 @@ export default function ProjectDetailPage() {
     const saveStartedAt = Date.now();
     try {
       await updateProject(projectId, payload);
+      if (payload.project_name !== undefined) {
+        markProjectUpdated({
+          projectId,
+          project_name: payload.project_name,
+          previous_project_name: previousProjectName || undefined,
+          kind: 'renamed',
+        });
+      }
       const fresh = await getProject(projectId);
       applyProjectApiToDetailState(fresh);
       setIsGeneralEditing(false);
@@ -1289,6 +1293,7 @@ export default function ProjectDetailPage() {
     editForm,
     teamMembers,
     updateProject,
+    markProjectUpdated,
     getProject,
     applyProjectApiToDetailState,
   ]);
@@ -1321,31 +1326,41 @@ export default function ProjectDetailPage() {
   };
 
   const handleProjectFavoriteToggle = useCallback(async () => {
-    if (!projectId || isReadOnlyArchive) return;
-    const nextIsFavorite = !isProjectFavorite;
-    const name = project?.title?.trim() || 'Project';
-    useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
-    try {
-      await setFavorite({
-        entity_type: 'project',
-        project_id: projectId,
-        flag: nextIsFavorite,
-      });
-      setFavoriteToast({
-        title: nextIsFavorite
-          ? `Project: ${name} added to favorites.`
-          : `Project: ${name} removed from favorites.`,
-        variant: 'success',
-      });
-    } catch (err) {
-      console.error('Failed to update favorite:', err);
-      useFavoritesStore.getState().toggle('project', projectId, !nextIsFavorite);
-      setFavoriteToast({
-        title: 'Could not update favorites. Try again.',
-        variant: 'error',
-      });
+    if (!projectId) return;
+    const result = await toggleFavorite({
+      entityType: 'project',
+      entityId: projectId,
+      currentIsFavorite: isProjectFavorite,
+      title: project?.title ?? 'Project',
+      readOnly: isReadOnlyArchive,
+    });
+    if (!result.ok) {
+      console.error('Failed to update favorite: project', projectId);
     }
-  }, [projectId, project, isProjectFavorite, isReadOnlyArchive, setFavorite]);
+    setFavoriteToast(result.toast);
+  }, [projectId, project?.title, isProjectFavorite, isReadOnlyArchive, toggleFavorite]);
+
+  const handleChatSessionFavoriteToggle = useCallback(
+    async (session: ProjectChatSessionInfo) => {
+      const chatId = session.chat_id;
+      if (!chatId) return;
+
+      const result = await toggleFavorite({
+        entityType: 'chat_session',
+        entityId: chatId,
+        currentIsFavorite: favoritedChatSessionIds.has(chatId),
+        title: getChatSessionDisplayTitle(session.title),
+        projectId: project?.id ?? projectId,
+        readOnly: isReadOnlyArchive,
+      });
+
+      if (!result.ok) {
+        console.error('Failed to update favorite: chat_session', chatId);
+      }
+      setFavoriteToast(result.toast);
+    },
+    [favoritedChatSessionIds, isReadOnlyArchive, project?.id, projectId, toggleFavorite]
+  );
 
   const handleRestoreProject = useCallback(async () => {
     if (!projectId || isRestoringProject) return;
@@ -1638,8 +1653,8 @@ export default function ProjectDetailPage() {
             <ChatSessionsList
               projectId={project.id}
               chatSessions={chatSessions}
-              isProjectFavorite={isProjectFavorite}
-              onProjectFavoriteToggle={handleProjectFavoriteToggle}
+              favoritedChatSessionIds={favoritedChatSessionIds}
+              onChatSessionFavoriteToggle={handleChatSessionFavoriteToggle}
               readOnly={isReadOnlyArchive}
             />
           </div>
@@ -2285,14 +2300,14 @@ function ChatSessionCardIcon() {
 function ChatSessionsList({
   projectId,
   chatSessions,
-  isProjectFavorite,
-  onProjectFavoriteToggle,
+  favoritedChatSessionIds,
+  onChatSessionFavoriteToggle,
   readOnly,
 }: {
   projectId: string;
   chatSessions: ProjectChatSessionInfo[];
-  isProjectFavorite: boolean;
-  onProjectFavoriteToggle: () => void;
+  favoritedChatSessionIds: ReadonlySet<string>;
+  onChatSessionFavoriteToggle: (session: ProjectChatSessionInfo) => void | Promise<void>;
   readOnly?: boolean;
 }) {
   const navigate = useNavigate();
@@ -2323,79 +2338,84 @@ function ChatSessionsList({
 
   return (
     <div className="flex flex-col w-full border-t border-[#e1e6ea]">
-      {chatSessions.map((session, idx) => (
-        <div
-          key={session.chat_id}
-          className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[#e1e6ea]' : ''}`}
-        >
-          <div className="flex min-w-0 flex-1 items-center gap-3">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[rgba(89,192,183,0.1)]">
-              <ChatSessionCardIcon />
+      {chatSessions.map((session, idx) => {
+        const isChatSessionFavorite = favoritedChatSessionIds.has(session.chat_id);
+
+        return (
+          <div
+            key={session.chat_id}
+            className={`flex h-[69px] min-h-[69px] items-center justify-between gap-4 px-6 ${idx > 0 ? 'border-t border-[#e1e6ea]' : ''}`}
+          >
+            <div className="flex min-w-0 flex-1 items-center gap-3">
+              <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-[rgba(89,192,183,0.1)]">
+                <ChatSessionCardIcon />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h2 className="truncate text-[15px] font-semibold leading-5 text-[#1a1c1e]">
+                  {getChatSessionDisplayTitle(session.title)}
+                </h2>
+                <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#75787a]">
+                  <svg width="12" height="12" viewBox="0 0 14 14" fill="none" className="shrink-0">
+                    <path
+                      d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
+                      stroke="currentColor"
+                      strokeWidth="1.17"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  <span className="font-medium text-[#1b203c]">Last accessed</span>
+                  <span>{formatLastAccessed(session.last_accessed)}</span>
+                </div>
+              </div>
             </div>
-            <div className="min-w-0 flex-1">
-              <h2 className="truncate text-[15px] font-semibold leading-5 text-[#1a1c1e]">
-                {getChatSessionDisplayTitle(session.title)}
-              </h2>
-              <div className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[#75787a]">
-                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" className="shrink-0">
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted disabled:cursor-not-allowed disabled:opacity-60"
+                aria-label={isChatSessionFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                disabled={readOnly}
+                onClick={() => {
+                  void onChatSessionFavoriteToggle(session);
+                }}
+              >
+                <img
+                  src={isChatSessionFavorite ? BookmarkCheckIcon : BookmarkIcon}
+                  className="w-4 h-4"
+                  alt={isChatSessionFavorite ? 'Remove from favorites' : 'Add to favorites'}
+                />
+              </button>
+              <button
+                type="button"
+                className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
+                aria-label="More options"
+              >
+                <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleOpenChat(session.chat_id)}
+                className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
+                style={{
+                  background:
+                    'linear-gradient(142.297deg, rgb(70, 175, 184) 21.799%, rgb(217, 164, 57) 79.495%)',
+                }}
+                aria-label="Open chat"
+              >
+                <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
                   <path
-                    d="M4.667 1.167V3.5M9.333 1.167V3.5M1.75 5.833h10.5M2.333 6.417v5.833a1.167 1.167 0 001.167 1.167h6.667a1.167 1.167 0 001.167-1.167V6.417"
+                    d="M6 12L10 8L6 4"
                     stroke="currentColor"
-                    strokeWidth="1.17"
+                    strokeWidth="1.33"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
                 </svg>
-                <span className="font-medium text-[#1b203c]">Last accessed</span>
-                <span>{formatLastAccessed(session.last_accessed)}</span>
-              </div>
+              </button>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            <button
-              type="button"
-              className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
-              aria-label={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              onClick={() => {
-                void onProjectFavoriteToggle();
-              }}
-            >
-              <img
-                src={isProjectFavorite ? BookmarkCheckIcon : BookmarkIcon}
-                className="w-4 h-4"
-                alt={isProjectFavorite ? 'Remove from favorites' : 'Add to favorites'}
-              />
-            </button>
-            <button
-              type="button"
-              className="flex size-8 items-center justify-center rounded-lg border border-[#e1e6ea] hover:bg-bg-muted"
-              aria-label="More options"
-            >
-              <img src={DotsVerticalIcon} className="w-4 h-4" alt="" />
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenChat(session.chat_id)}
-              className="flex size-8 items-center justify-center rounded-lg text-white hover:opacity-90 transition-opacity"
-              style={{
-                background:
-                  'linear-gradient(142.297deg, rgb(70, 175, 184) 21.799%, rgb(217, 164, 57) 79.495%)',
-              }}
-              aria-label="Open chat"
-            >
-              <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-                <path
-                  d="M6 12L10 8L6 4"
-                  stroke="currentColor"
-                  strokeWidth="1.33"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </button>
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
