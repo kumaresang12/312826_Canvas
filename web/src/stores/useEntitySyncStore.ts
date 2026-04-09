@@ -4,7 +4,7 @@ export interface ProjectUpdatePayload {
   projectId: string;
   project_name: string;
   previous_project_name?: string;
-  kind: 'renamed' | 'deleted' | 'updated';
+  kind: 'renamed' | 'archived' | 'updated';
 }
 
 export interface ChatUpdatePayload {

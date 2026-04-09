@@ -1,6 +1,6 @@
 import { Toast } from '@reinvention-ai/canvas-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import type { ListProjectItemWithMetadata } from '../api/session-api';
 import {
@@ -82,6 +82,7 @@ function mapApiProjectToProject(apiProject: ListProjectItemWithMetadata): Projec
 
 export default function ProjectsPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [activeFilter, setActiveFilter] = useState<'all' | 'created-by-me' | 'assigned-to-me'>(
     'all'
   );
@@ -93,13 +94,16 @@ export default function ProjectsPage() {
   const [openDropdownId, setOpenDropdownId] = useState<string | null>(null);
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
-    variant: 'success' | 'error';
-  } | null>(null);
+    variant: 'success' | 'error' | 'info';
+  } | null>(() => {
+    const s = location.state as { archiveToast?: { title: string; variant: 'success' | 'error' | 'info' } } | null;
+    return s?.archiveToast ?? null;
+  });
   const dropdownRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const listProjects = useListProjects();
   const listFavorites = useListFavorites();
   const setFavorite = useSetFavorite();
-  const deleteProject = useDeleteProject();
+  const archiveProject = useDeleteProject();
   const createChatSession = useCreateChatSession();
   const favoritedProjectIds = useFavoritesStore((s) => s.favoritedProjectIds);
   const projectSyncVersion = useEntitySyncStore((s) => s.projectSyncVersion);
@@ -241,18 +245,18 @@ export default function ProjectsPage() {
     }
   };
 
-  const performProjectDelete = useCallback(
+  const performProjectArchive = useCallback(
     async ({ projectId, projectName }: { projectId: string; projectName?: string | null }) => {
       try {
-        await deleteProject(projectId);
+        await archiveProject(projectId);
         syncDeletionSuccess({ entityType: 'project', entityId: projectId });
         setProjects((prev) => prev.filter((p) => p.id !== projectId));
         setFavoriteToast({
-          title: `Project: ${projectName?.trim() || 'Untitled'} deleted successfully.`,
-          variant: 'success',
+          title: `${projectName?.trim() || 'Untitled'} project moved to archive.`,
+          variant: 'info',
         });
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to delete project';
+        const message = err instanceof Error ? err.message : 'failed to move project to archive.';
         setFavoriteToast({
           title: message,
           variant: 'error',
@@ -262,17 +266,17 @@ export default function ProjectsPage() {
         setOpenDropdownId(null);
       }
     },
-    [deleteProject]
+    [archiveProject]
   );
 
   const {
     deleteTarget: projectDeleteTarget,
     isDeleteDialogOpen: isProjectDeleteDialogOpen,
     isDeleting: isDeletingProject,
-    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    requestDeleteConfirmation: requestProjectArchiveConfirmation,
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
-  } = useProjectDeleteConfirmation(performProjectDelete);
+  } = useProjectDeleteConfirmation(performProjectArchive);
 
   return (
     <>
@@ -444,7 +448,7 @@ export default function ProjectsPage() {
                       </button>
                       {openDropdownId === project.id && (
                         <div
-                          className="absolute right-0 top-9 w-28 rounded bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
+                          className="absolute right-0 top-9 w-28 rounded bg-bg-white shadow-[0px_4px_10px_0px_rgba(0,0,0,0.09)] outline outline-1 outline-offset-[-1px] outline-border-default"
                           style={{ zIndex: 'var(--z-dropdown)' }}
                         >
                           <div className="flex flex-col gap-0.5 p-1.5">
@@ -469,7 +473,7 @@ export default function ProjectsPage() {
                                 e.stopPropagation();
                                 e.preventDefault();
                                 setOpenDropdownId(null);
-                                requestProjectDeleteConfirmation({
+                                requestProjectArchiveConfirmation({
                                   projectId: project.id,
                                   projectName: project.title,
                                 });
@@ -479,8 +483,8 @@ export default function ProjectsPage() {
                               }
                             >
                               {isDeletingProject && projectDeleteTarget?.projectId === project.id
-                                ? 'Deleting...'
-                                : 'Delete'}
+                                ? 'Archiving...'
+                                : 'Archive'}
                             </button>
                           </div>
                         </div>
@@ -570,6 +574,8 @@ export default function ProjectsPage() {
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
+        promptTitle="Archive project?"
+        promptDescription="It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
         onConfirm={() => {
           void confirmProjectDelete();
         }}

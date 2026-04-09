@@ -22,6 +22,7 @@ import type {
 } from '../api/session-api';
 import {
   useDeleteProject,
+  useGetArchivedProjectDetail,
   useGetProject,
   useGetProjectClients,
   useGetProjectIndustries,
@@ -37,6 +38,7 @@ import ProjectTeamMembers from '../components/project-configuration/ProjectTeamM
 import type { TeamMember } from '../components/TeamMembersManager';
 import { MAX_CONTEXT_ITEMS_PER_PROJECT } from '../constants/projectLimits';
 import { useProjectDeleteConfirmation } from '../hooks/useProjectDeleteConfirmation';
+import { useProjectRestore } from '../hooks/useProjectRestore';
 import BookmarkCheckIcon from '../icons/bookmark-check.svg';
 import BookmarkIcon from '../icons/bookmark.svg';
 import ChevronDownIcon from '../icons/chevron-down.svg';
@@ -51,7 +53,7 @@ import { syncDeletionSuccess } from '../utils/deletionWorkflow';
 import { MAX_UPLOAD_FILES, validateFiles } from '../utils/validation';
 import ProjectActivityLog from '@/components/project-configuration/ProjectActivityLog';
 import { useCanvasSessionStore } from '@/stores';
-
+import FolderIcon from '../icons/folder.svg';
 interface AddContextFormData {
   title: string;
   description: string;
@@ -626,11 +628,13 @@ interface ProjectDetailLocationState {
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const location = useLocation();
   const getProject = useGetProject();
+  const getArchivedProjectDetail = useGetArchivedProjectDetail();
   const updateProject = useUpdateProject();
-  const deleteProject = useDeleteProject();
+  const archiveProject = useDeleteProject();
   const getProjectClients = useGetProjectClients();
   const getProjectIndustries = useGetProjectIndustries();
   const getProjectTypes = useGetProjectTypes();
@@ -638,6 +642,7 @@ export default function ProjectDetailPage() {
   const setFavorite = useSetFavorite();
   const createBatchContexts = useCreateBatchContexts();
   const editProjectContext = useEditProjectContext();
+  const { isRestoringProject, restoreProjectById } = useProjectRestore();
 
   const [project, setProject] = useState<ReturnType<typeof apiProjectToDisplay> | null>(null);
   const [chatSessions, setChatSessions] = useState<ProjectChatSessionInfo[]>([]);
@@ -662,7 +667,7 @@ export default function ProjectDetailPage() {
   const isProjectFavorite = useFavoritesStore((s) => s.favoritedProjectIds.has(projectId ?? ''));
   const [favoriteToast, setFavoriteToast] = useState<{
     title: string;
-    variant: 'success' | 'error';
+    variant: 'success' | 'error' | 'info';
   } | null>(null);
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
   const lastChatUpdate = useEntitySyncStore((s) => s.lastChatUpdate);
@@ -698,6 +703,7 @@ export default function ProjectDetailPage() {
   const contextTilesRef = useRef<HTMLDivElement>(null);
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
+  const isReadOnlyArchive = location.pathname.includes('/archive/');
 
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
 
@@ -789,11 +795,38 @@ export default function ProjectDetailPage() {
   }, [isAddContextModalOpen, closeAddContextModal]);
 
   useEffect(() => {
+    if (!isReadOnlyArchive) return;
+    setIsMenuOpen(false);
+    setIsGeneralEditing(false);
+    setIsAddContextModalOpen(false);
+  }, [isReadOnlyArchive]);
+
+  useEffect(() => {
+    const state = location.state as
+      | {
+          restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
+        }
+      | null;
+
+    if (!state?.restoreToast) return;
+    setFavoriteToast(state.restoreToast);
+
+    navigate(location.pathname, {
+      replace: true,
+      state: {},
+    });
+  }, [location.pathname, location.state, navigate]);
+
+
+  useEffect(() => {
     if (!projectId) return;
     let isCancelled = false;
+    const getProjectDetail = isReadOnlyArchive
+      ? getArchivedProjectDetail
+      : getProject;
     setLoading(true);
     setError(null);
-    Promise.all([getProject(projectId), listFavorites('project')])
+    Promise.all([getProjectDetail(projectId), listFavorites('project')])
       .then(([api, projectFavoriteItems]) => {
         if (isCancelled) return;
         const favoriteProjectIds = new Set(
@@ -813,8 +846,14 @@ export default function ProjectDetailPage() {
     return () => {
       isCancelled = true;
     };
-    // Intentionally only refetch when projectId changes (avoid re-running on getProject identity changes).
-  }, [projectId, applyProjectApiToDetailState, getProject, listFavorites]);
+  }, [
+    projectId,
+    isReadOnlyArchive,
+    applyProjectApiToDetailState,
+    getArchivedProjectDetail,
+    getProject,
+    listFavorites,
+  ]);
 
   useEffect(() => {
     if (!loading && project && (location.state as ProjectDetailLocationState)?.shouldEditOnLoad) {
@@ -854,12 +893,43 @@ export default function ProjectDetailPage() {
     setEditForm((prev) => ({ ...prev, title: lastProjectUpdate.project_name }));
   }, [projectId, lastProjectUpdate]);
 
-  useEffect(() => {
-    if (!projectId) return;
-    if (!lastProjectUpdate || lastProjectUpdate.projectId !== projectId) return;
-    if (lastProjectUpdate.kind !== 'deleted') return;
-    navigate(`${ROUTE_PATHS.HOME}/projects`);
-  }, [projectId, lastProjectUpdate, navigate]);
+ useEffect(() => {
+  const isArchivedProjectUpdate =
+    projectId &&
+    lastProjectUpdate?.projectId === projectId &&
+    lastProjectUpdate?.kind === 'archived';
+
+  if (!isArchivedProjectUpdate) return;
+  if (location.pathname.includes('/archive/')) return;
+
+  navigate(`${ROUTE_PATHS.HOME}/projects`, {
+    state: {
+      archiveToast: {
+        title: `${project?.title} project moved to archive.`,
+        variant: 'info',
+      },
+    },
+  });
+}, [location.pathname, projectId, project, lastProjectUpdate, navigate]);
+
+ useEffect(() => {
+  const isRestoredCurrentArchivedProject =
+    projectId &&
+    lastProjectUpdate?.projectId === projectId &&
+    lastProjectUpdate?.kind === 'updated' &&
+    location.pathname.includes('/archive/');
+
+  if (!isRestoredCurrentArchivedProject) return;
+
+  navigate(`${ROUTE_PATHS.HOME}/projects`, {
+    state: {
+      archiveToast: {
+        title: `${project?.title ?? 'Project'} restored successfully.`,
+        variant: 'success',
+      },
+    },
+  });
+}, [location.pathname, projectId, project?.title, lastProjectUpdate, navigate]);
 
   useEffect(() => {
     if (!lastChatUpdate) return;
@@ -1252,7 +1322,7 @@ export default function ProjectDetailPage() {
   };
 
   const handleProjectFavoriteToggle = useCallback(async () => {
-    if (!projectId) return;
+    if (!projectId || isReadOnlyArchive) return;
     const nextIsFavorite = !isProjectFavorite;
     const name = project?.title?.trim() || 'Project';
     useFavoritesStore.getState().toggle('project', projectId, nextIsFavorite);
@@ -1276,18 +1346,53 @@ export default function ProjectDetailPage() {
         variant: 'error',
       });
     }
-  }, [projectId, project, isProjectFavorite, setFavorite]);
+  }, [projectId, project, isProjectFavorite, isReadOnlyArchive, setFavorite]);
 
-  const performProjectDelete = useCallback(
+  const handleRestoreProject = useCallback(async () => {
+    if (!projectId || isRestoringProject) return;
+
+    const displayProjectName = project?.title?.trim() || 'Untitled';
+    try {
+      const restored = await restoreProjectById({
+        projectId,
+        projectName: displayProjectName,
+      });
+      if (!restored) return;
+
+      navigate(`${ROUTE_PATHS.HOME}/projects/${projectId}`, {
+        replace: true,
+        state: {
+          restoreToast: {
+            title: `${displayProjectName} project restored successfully.`,
+            variant: 'success',
+          },
+        },
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message.trim() !== ''
+          ? err.message
+          : 'Could not restore project. Please try again.';
+      setFavoriteToast({
+        title: message,
+        variant: 'error',
+      });
+    }
+  }, [isRestoringProject, navigate, project?.title, projectId, restoreProjectById]);
+
+  const performProjectArchive = useCallback(
     async ({ projectId: targetProjectId }: { projectId: string }) => {
       try {
-        await deleteProject(targetProjectId);
+        await archiveProject(targetProjectId);
         syncDeletionSuccess({ entityType: 'project', entityId: targetProjectId });
-        setFavoriteToast({
-          title: 'Project deleted successfully.',
-          variant: 'success',
+        navigate(`${ROUTE_PATHS.HOME}/projects`, {
+          state: {
+            archiveToast: {
+              title: `${project?.title?.trim() || 'Untitled'} project moved to archive.`,
+              variant: 'info',
+            },
+          },
         });
-        navigate(`${ROUTE_PATHS.HOME}/projects`);
       } catch (err) {
         const message =
           err instanceof Error && err.message.trim() !== ''
@@ -1300,17 +1405,17 @@ export default function ProjectDetailPage() {
         throw err;
       }
     },
-    [deleteProject, navigate]
+    [archiveProject, navigate, project]
   );
 
   const {
     deleteTarget: projectDeleteTarget,
     isDeleteDialogOpen: isProjectDeleteDialogOpen,
     isDeleting: isDeletingProject,
-    requestDeleteConfirmation: requestProjectDeleteConfirmation,
+    requestDeleteConfirmation: requestProjectArchiveConfirmation,
     closeDeleteConfirmation: closeProjectDeleteConfirmation,
     confirmDelete: confirmProjectDelete,
-  } = useProjectDeleteConfirmation(performProjectDelete);
+  } = useProjectDeleteConfirmation(performProjectArchive);
 
   if (!projectId) {
     navigate(`${ROUTE_PATHS.HOME}/projects`);
@@ -1380,6 +1485,21 @@ export default function ProjectDetailPage() {
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2">
+              {isReadOnlyArchive ? (<>
+              <button
+            type="button"
+            className="px-5 py-2.5 rounded-xl inline-flex justify-start items-center gap-2 transition-opacity hover:opacity-90 disabled:opacity-60"
+            style={{ background: 'var(--gradient-reinvent)' }}
+            onClick={() => {
+              void handleRestoreProject();
+            }}
+            disabled={isRestoringProject}
+          >
+            <img src={FolderIcon} className="w-4 h-4" alt="folder" />
+            <div className="text-center justify-center text-white text-sm font-medium font-['Inter'] leading-5">
+              {isRestoringProject ? 'Restoring...' : 'Restore'}
+            </div>
+          </button></>) : (<>
               <button
                 type="button"
                 className="flex size-9 items-center justify-center rounded-xl border border-[#e1e6ea] hover:bg-bg-muted"
@@ -1408,9 +1528,12 @@ export default function ProjectDetailPage() {
               >
                 <img src={DotsVerticalIcon} className="w-5 h-5" alt="" />
               </button>
+              </>)}
+              
             </div>
           </div>
           {isMenuOpen &&
+            !isReadOnlyArchive &&
             menuButtonRef.current &&
             createPortal(
               <>
@@ -1446,13 +1569,13 @@ export default function ProjectDetailPage() {
                     onClick={(e) => {
                       e.stopPropagation();
                       closeMenu();
-                      requestProjectDeleteConfirmation({
+                      requestProjectArchiveConfirmation({
                         projectId,
                         projectName: project.title,
                       });
                     }}
                   >
-                    Delete
+                    Archive
                   </button>
                 </div>
               </>,
@@ -1518,6 +1641,7 @@ export default function ProjectDetailPage() {
               chatSessions={chatSessions}
               isProjectFavorite={isProjectFavorite}
               onProjectFavoriteToggle={handleProjectFavoriteToggle}
+              readOnly={isReadOnlyArchive}
             />
           </div>
         ) : (
@@ -2112,6 +2236,8 @@ export default function ProjectDetailPage() {
         projectName={projectDeleteTarget?.projectName}
         isDeleting={isDeletingProject}
         onCancel={closeProjectDeleteConfirmation}
+        promptTitle="Archive project?"
+        promptDescription="It is in a shared state, and associated steps and tasks will also be affected. This action can be undone later."
         onConfirm={() => {
           void confirmProjectDelete();
         }}
@@ -2162,11 +2288,13 @@ function ChatSessionsList({
   chatSessions,
   isProjectFavorite,
   onProjectFavoriteToggle,
+  readOnly,
 }: {
   projectId: string;
   chatSessions: ProjectChatSessionInfo[];
   isProjectFavorite: boolean;
   onProjectFavoriteToggle: () => void;
+  readOnly?: boolean;
 }) {
   const navigate = useNavigate();
 
@@ -2179,10 +2307,11 @@ function ChatSessionsList({
           projectId,
           project_id: projectId,
           chatInitiator: 'project-detail',
+          isReadOnly: readOnly,
         },
       });
     },
-    [navigate, projectId]
+    [chatSessions, navigate, projectId, readOnly]
   );
 
   if (!chatSessions || chatSessions.length === 0) {
