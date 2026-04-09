@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import {useNavigate, useParams } from 'react-router-dom';
 
 import type {
   GetProjectResponse,
@@ -2168,8 +2168,13 @@ export default function ProjectDetailPage() {
                           </div>
                         )}
                         {section === 'policies' && <div className="py-4">No Policy Available</div>}
-                        {section === 'activity-log' && (
-                          <ProjectActivityLog projectId={projectId} showTitle={false} isReadOnly={isReadOnlyArchive}/>
+                        {section === 'activity-log' && (                          
+                          <ProjectActivityLog
+                            projectId={projectId}
+                            projectName={project?.title}
+                            showTitle={false}
+                            isReadOnly={isReadOnlyArchive}
+                          />
                         )}
                       </div>
                     )}
