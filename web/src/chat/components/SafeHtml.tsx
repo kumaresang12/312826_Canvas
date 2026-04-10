@@ -40,7 +40,6 @@ const SafeHtml: React.FC<SafeHtmlProps> = ({ html, className }) => {
   return (
     // dangerouslySetInnerHTML is intentionally used here and ONLY here in the chat UI.
     // The content is always sanitized via DOMPurify before reaching this point.
-    
     <div
       className={className}
       dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
