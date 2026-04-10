@@ -65,9 +65,9 @@
 }
 
 .early-preview-page__intro {
-  flex: 0 1 clamp(430px, 31vw, 470px);
-  max-width: clamp(430px, 31vw, 470px);
-  min-width: clamp(400px, 29vw, 455px);
+  flex: 0 1 clamp(460px, 34vw, 560px);
+  max-width: clamp(460px, 34vw, 560px);
+  min-width: clamp(430px, 32vw, 520px);
 }
 
 .early-preview-page__title {
@@ -99,8 +99,11 @@
 .early-preview-page__hero-title {
   margin: 0;
   font-weight: 200;
-  font-size: clamp(2rem, 5.2vw, 4.524rem);
-  line-height: clamp(2.1rem, 5.4vw, 4.726rem);
+  font-size: clamp(2rem, 4.7vw, 4.2rem);
+  line-height: clamp(2.1rem, 4.9vw, 4.4rem);
+  overflow: visible;
+  text-overflow: clip;
+  white-space: nowrap;
 }
 
 .early-preview-page__tagline {
@@ -128,7 +131,7 @@
 
 .early-preview-page__card {
   flex: 0 0 auto;
-  width: 416px;
+  width: clamp(350px, 95vw, 420px);
   height: 460px;
   max-width: 100%;
   margin-top: 0;
@@ -166,18 +169,19 @@
 .early-preview-page__card-header {
   display: flex;
   flex-direction: column;
-  gap: var(--spacing-8);
+  gap: var(--spacing-6);
   margin-bottom: 0;
 }
 
 .early-preview-page__card-title {
   margin: 0;
   font-family: 'Inter', var(--font-family-primary), sans-serif;
-  /* Match Figma: fixed size for visual consistency */
-  font-size: 26px;
-  line-height: 28px;
+  /* Responsive font size that scales with viewport */
+  font-size: clamp(18px, 4.5vw, 26px);
+  line-height: clamp(24px, 5.5vw, 28px);
   font-weight: 300;
   color: #1d163d;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
 }
@@ -196,7 +200,7 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: clamp(16px, 1.5vw, 28px);
+  margin-top: clamp(16px, 0.2vw, 28px);
 }
 
 .early-preview-page__error-message {
@@ -438,7 +442,7 @@
 .early-preview-page__submit-button {
   width: 157px;
   height: 36px;
-  margin-top: 26px;
+  margin-top: 10px;
   border: 0;
   border-radius: 6px;
   background: var(--gradient-reinvent);
@@ -493,7 +497,64 @@
   }
 }
 
-@media (max-width: 1080px) {
+@media (max-width: 1300px) and (min-width: 1081px) {
+  .early-preview-page__main {
+    padding: clamp(72px, 6vh, 104px) clamp(24px, 3vw, 40px);
+    gap: clamp(8px, 1.5vw, 16px);
+  }
+
+  .early-preview-page__intro {
+    flex: 0 1 clamp(300px, 30vw, 420px);
+    max-width: clamp(300px, 30vw, 420px);
+    min-width: 300px;
+  }
+
+  .early-preview-page__hero-title {
+    font-size: clamp(1.8rem, 4vw, 3.2rem);
+    line-height: clamp(2rem, 4.2vw, 3.4rem);
+  }
+
+  .early-preview-page__card {
+    width: clamp(360px, 95vw, 480px);
+    height: auto;
+  }
+}
+
+@media (max-width: 1080px) and (min-width: 761px) {
+  .early-preview-page {
+    overflow-y: auto;
+  }
+
+  .early-preview-page__main {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 88px 20px 42px;
+  }
+
+  .early-preview-page__intro {
+    flex: 0 1 clamp(310px, 45vw, 420px);
+    max-width: clamp(310px, 45vw, 420px);
+    min-width: 0;
+  }
+
+  .early-preview-page__hero-title {
+    font-size: clamp(1.9rem, 4.7vw, 3.3rem);
+    line-height: clamp(2rem, 4.9vw, 3.4rem);
+  }
+
+  .early-preview-page__card {
+    width: clamp(320px, 47vw, 390px);
+    height: auto;
+  }
+
+  .early-preview-page__description {
+    margin-top: 1.25rem;
+  }
+}
+
+@media (max-width: 760px) {
   .early-preview-page {
     overflow-y: auto;
   }
@@ -559,7 +620,8 @@
   }
 
   .early-preview-page__card {
-    width: 100%;
+    width: clamp(280px, 90vw, 100%);
+    height: auto;
   }
 
   .early-preview-page__card-inner {
@@ -568,9 +630,9 @@
   }
 
   .early-preview-page__card-title {
-    font-size: 22px;
-    line-height: 24px;
-    white-space: normal;
+    font-size: clamp(16px, 5vw, 22px);
+    line-height: clamp(20px, 6.5vw, 24px);
+    white-space: nowrap;
   }
 
   .early-preview-page__form {
@@ -589,8 +651,13 @@
 }
 
 @media (min-width: 1500px) {
+  .early-preview-page__card {
+    width: 416px;
+  }
+
   .early-preview-page__card-title {
     font-size: 26px;
+    line-height: 28px;
     letter-spacing: -0.03em;
   }
 
@@ -601,6 +668,28 @@
 
   .early-preview-page__card-header {
     gap: 1px;
+  }
+}
+
+@media (min-height: 841px) and (max-height: 1000px) {
+  .early-preview-page__card {
+    height: auto;
+    max-height: calc(100vh - 120px);
+  }
+
+  .early-preview-page__card-inner {
+    height: auto;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 140px);
+  }
+
+  .early-preview-page__form {
+    margin-top: 20px;
+  }
+
+  .early-preview-page__submit-button {
+    margin-top: 20px;
   }
 }
 
@@ -630,5 +719,59 @@
 
   .early-preview-page__submit-button {
     margin-top: 12px;
+  }
+}
+
+/* Responsive fix for 800x600: flexible sizing with responsive units */
+@media screen and (width: 800px) and (height: 600px) {
+  .early-preview-page__main {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    padding: clamp(60px, 10vh, 80px) clamp(15px, 2.5vw, 25px) clamp(15px, 2vh, 25px);
+    gap: clamp(10px, 1.5vw, 15px);
+  }
+
+  .early-preview-page__intro {
+    flex: 0 1 clamp(300px, 50vw, 380px);
+    max-width: clamp(300px, 50vw, 380px);
+    min-width: 280px;
+  }
+
+  .early-preview-page__hero-title {
+    font-size: clamp(1.8rem, 5vw, 2.8rem);
+    line-height: clamp(1.9rem, 5.5vw, 3rem);
+  }
+
+  .early-preview-page__tagline {
+    font-size: clamp(13px, 1.5vw, 16px);
+    line-height: clamp(1.2rem, 2vw, 1.5rem);
+    margin: 0 0 clamp(20px, 2vh, 35px) 0.3125em;
+  }
+
+  .early-preview-page__description {
+    font-size: clamp(12px, 1.2vw, 14px);
+    line-height: clamp(18px, 1.8vw, 22px);
+    margin-top: clamp(8px, 1vh, 12px);
+  }
+
+  .early-preview-page__card {
+    flex: 0 1 clamp(300px, 45vw, 380px);
+    width: clamp(300px, 45vw, 380px);
+    height: auto;
+    max-height: clamp(400px, 75vh, 550px);
+  }
+
+  .early-preview-page__card-inner {
+    height: auto;
+    min-height: 0;
+    padding: clamp(20px, 2vh, 28px) clamp(18px, 2vw, 25px);
+  }
+
+  .early-preview-page__form {
+    margin-top: clamp(10px, 1vh, 16px);
+  }
+
+  .early-preview-page__submit-button {
+    margin-top: clamp(8px, 1vh, 12px);
   }
 }
