@@ -59,8 +59,16 @@ class ProjectAuditEventsGrouped(BaseModel):
     )
 
 
+class ProjectAuditUser(BaseModel):
+    """A user who appears in the project audit log."""
+
+    username: str
+    active: bool
+
+
 class ProjectAuditLogResponse(BaseModel):
     """Response for GET /v1/projects/{project_id}/audit-events."""
 
     project_id: str
     audit_events: ProjectAuditEventsGrouped
+    users: list[ProjectAuditUser] = Field(default_factory=list)
