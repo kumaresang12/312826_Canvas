@@ -139,6 +139,24 @@ Producer products (Canvas, Integration Hub, Enterprise Memory, Tools, Connectors
 | notes | string | No | Additional context |
 | attachments | array | No | Download metadata |
 
+### 6.4 Supported event types
+
+| Event | Canonical type | Level | Trigger |
+|---|---|---|---|
+| Task Assigned | task.assigned | Step | Task is created and assigned to a user |
+| Step Requires Input (HITL) | step.input_required | Step | Step enters waiting-for-input state (Human-In-The-Loop) |
+| Step Failure | step.failed | Step | Step execution fails |
+| Step Moved to Hold | step.hold | Step | Step is paused manually |
+| Step Resumed from Hold | step.resumed | Step | Step resumes execution from hold |
+| Journey Blocked | journey.blocked | Journey | Workflow cannot proceed because of dependency or failure |
+| Journey Completed | journey.completed | Journey | All steps in the workflow are completed |
+
+Notes:
+
+1. These are the minimum supported event types for the first implementation phase.
+2. Recipient mapping and dedupe rules are applied in Notification Service business rules.
+3. Additional product-level events can be added later without breaking this baseline set.
+
 ## 7. API Contract
 
 | Method | Endpoint | Purpose |
