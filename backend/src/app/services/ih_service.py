@@ -40,10 +40,15 @@ async def get_agent_details(access_token: str, agent_id: str) -> Any:
             "proceeding without Authorization header."
         )
 
+    base_url = settings.ih_url.rstrip("/")
+    url = f"{base_url}/v1/agents/{agent_id}"
+
     headers: dict[str, str] = {
         "accept": "application/json",
         "tenant-id": settings.ih_tenant_id,
+        "Content-Type": "application/json",
     }
+    
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
@@ -57,15 +62,6 @@ async def get_agent_details(access_token: str, agent_id: str) -> Any:
             data = response.json()
             logger.info("Successfully fetched agent details for agent_id=%s", agent_id)
             return data
-    except httpx.TimeoutException as exc:
-        logger.error(
-            "Integration Hub request timed out for agent_id=%s: %s",
-            agent_id, exc,
-        )
-        raise HTTPException(
-            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
-            detail=f"Integration Hub request timed out for agent '{agent_id}'",
-        ) from exc
     except httpx.HTTPStatusError as exc:
         resp_status = exc.response.status_code if exc.response is not None else None
         resp_body = exc.response.text if exc.response is not None else str(exc)
@@ -76,6 +72,15 @@ async def get_agent_details(access_token: str, agent_id: str) -> Any:
         raise HTTPException(
             status_code=resp_status or status.HTTP_502_BAD_GATEWAY,
             detail=resp_body or f"Failed to fetch agent '{agent_id}' from Integration Hub",
+        ) from exc
+    except httpx.TimeoutException as exc:
+        logger.error(
+            "Integration Hub request timed out for agent_id=%s: %s",
+            agent_id, exc,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=f"Integration Hub request timed out for agent '{agent_id}'",
         ) from exc
     except httpx.HTTPError as exc:
         logger.error(
