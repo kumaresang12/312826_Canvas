@@ -1828,6 +1828,7 @@ async def delete_project_by_id(
     project_id: UUID,
     credentials: HTTPAuthorizationCredentials | None = Depends(security),
 ):
+    """Archive a project and soft-delete its related chat sessions."""
     try:
         tenant_id, user_id, actor_name = extract_tenant_user_and_info(credentials)
 
