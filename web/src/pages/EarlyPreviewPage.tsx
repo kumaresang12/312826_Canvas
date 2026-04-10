@@ -123,7 +123,10 @@ const EarlyPreviewPage: React.FC = () => {
           <p className="early-preview-page__description">{description}</p>
         </section>
 
-        <section className="early-preview-page__card" aria-label="Early preview access form">
+        <section
+          className={`early-preview-page__card ${hasSubmitted ? 'early-preview-page__card--submitted' : ''}`}
+          aria-label="Early preview access form"
+        >
           <div className="early-preview-page__card-border">
             <div className="early-preview-page__card-inner">
               <header className="early-preview-page__card-header">
