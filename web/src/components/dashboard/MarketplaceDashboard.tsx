@@ -157,13 +157,9 @@ function listProjectToDashboardRow(item: ListProjectItem): DashboardListRow {
 
   let title: string;
   let subtitle: string;
-  if (sessionTitle) {
-    title = projectName;
-    subtitle = sessionTitle;
-  } else {
-    title = projectName;
-    subtitle = client || '—';
-  }
+
+  title = projectName;
+  subtitle = client || '—';
 
   return {
     id: item.project_id,
