@@ -117,6 +117,8 @@ Producer products (Canvas, Integration Hub, Enterprise Memory, Tools, Connectors
 
 ### 6.2 Action target (deep link context)
 
+Populate only fields relevant to the notification type. All IDs are scoped by tenant and validated by access control during resolution.
+
 | Field | Type | Required | Purpose |
 |---|---|---|---|
 | action_label | string | No | CTA text |
@@ -156,6 +158,61 @@ Notes:
 1. These are the minimum supported event types for the first implementation phase.
 2. Recipient mapping and dedupe rules are applied in Notification Service business rules.
 3. Additional product-level events can be added later without breaking this baseline set.
+
+### 6.5 Taxonomy by domain (future use cases)
+
+Version this list as product adds or consolidates events. Not every row is required to ship on day one.
+
+#### Project
+
+| Example type | When (illustrative) |
+|---|---|
+| project.created | User is notified as collaborator or owner when a project they care about is created (TBD). |
+| project.updated | Material project change (TBD: which fields trigger). |
+| project.deleted | Project removed or archived and relevant users are informed. |
+| project.shared | User gains access via share or invite. |
+| project.share_revoked | User loses access. |
+| project.permission_changed | User role or permissions on the project changed. |
+
+#### Journey, draft, step, phase
+
+| Example type | When (illustrative) |
+|---|---|
+| journey.created / journey.updated | Journey lifecycle changes when others' updates matter to the recipient. |
+| journey_draft.saved | Draft saved; optional collaborator notifications on meaningful saves (TBD). |
+| journey_step.added / journey_step.updated / journey_step.removed | Step structure changes affecting reviewers or assignees. |
+| journey_phase.added / journey_phase.updated | Phase structure changes. |
+| journey.version.published | Published journey version notifies stakeholders. |
+
+#### Task and worklist
+
+| Example type | When (illustrative) |
+|---|---|
+| task.assigned | User is assignee (primary worklist driver). |
+| task.unassigned | Assignment removed. |
+| task.status_changed | Status change relevant to the user (for example blocked or completed). |
+| task.due_soon / task.overdue | Reminder notifications when enabled by product policy. |
+
+#### Chat session
+
+| Example type | When (illustrative) |
+|---|---|
+| session.created | User is participant or owner and session is created in followed context. |
+| session.updated | Title, linked project or journey, or other attributes changed. |
+| session.message | Optional mention or high-priority message alerts (TBD by product). |
+
+#### Execution
+
+| Example type | When (illustrative) |
+|---|---|
+| execution.started / execution.completed / execution.failed / execution.cancelled | User started or is watching the run; failure or cancel may use higher severity. |
+
+#### Export and system
+
+| Example type | When (illustrative) |
+|---|---|
+| export.ready | Artifact is ready and can include a deep link to download flow. |
+| system.maintenance | Scheduled downtime or broadcast operational notice. |
 
 ## 7. API Contract
 
@@ -491,6 +548,135 @@ Ignore non-impacting transitions in configuration stages unless execution is aff
 1. notifications
 2. notification_key_details
 3. notification_attachments
+
+### 10.1 Table schema: notifications
+
+```sql
+CREATE TABLE notifications (
+	notification_id       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+	tenant_id             VARCHAR(100) NOT NULL,
+	recipient_user_id     VARCHAR(100) NOT NULL,
+	source_product        VARCHAR(100) NOT NULL,
+	type                  VARCHAR(120) NOT NULL,
+	priority              VARCHAR(10) NOT NULL CHECK (priority IN ('high', 'medium', 'low')),
+	severity              VARCHAR(10) CHECK (severity IN ('info', 'warning', 'critical')),
+	title                 VARCHAR(500) NOT NULL,
+	description           TEXT NOT NULL,
+	detail_body           TEXT,
+	notes                 TEXT,
+	org_id                VARCHAR(100),
+	org_name              VARCHAR(255),
+	actor_id              VARCHAR(100),
+	actor_name            VARCHAR(255),
+	entity_id             VARCHAR(255),
+	entity_type           VARCHAR(100),
+	tags                  TEXT[],
+	action_label          VARCHAR(120),
+	action_url            TEXT,
+	project_id            VARCHAR(100),
+	journey_id            VARCHAR(100),
+	step_id               VARCHAR(100),
+	phase_id              VARCHAR(100),
+	task_id               VARCHAR(100),
+	chat_session_id       VARCHAR(100),
+	execution_id          VARCHAR(100),
+	export_id             VARCHAR(100),
+	read                  BOOLEAN NOT NULL DEFAULT FALSE,
+	read_at               TIMESTAMPTZ,
+	idempotency_key       VARCHAR(255) NOT NULL,
+	schema_version        VARCHAR(20) NOT NULL DEFAULT '1.0',
+	created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+	expires_at            TIMESTAMPTZ,
+	deleted_at            TIMESTAMPTZ,
+
+	CONSTRAINT uq_notifications_idempotency
+		UNIQUE (tenant_id, recipient_user_id, idempotency_key)
+);
+```
+
+| Field group | Purpose |
+|---|---|
+| tenant_id, recipient_user_id | Access control and ownership scope |
+| type, priority, severity | Routing and UI behavior |
+| title, description, detail_body, notes | Display content |
+| action_* and context ids | Deep-link and context restoration |
+| read, read_at | Read state lifecycle |
+| idempotency_key | Duplicate prevention |
+| created_at, updated_at, expires_at, deleted_at | Audit and retention lifecycle |
+
+### 10.2 Table schema: notification_key_details
+
+```sql
+CREATE TABLE notification_key_details (
+	id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+	notification_id       UUID NOT NULL REFERENCES notifications(notification_id) ON DELETE CASCADE,
+	label                 VARCHAR(255) NOT NULL,
+	value                 TEXT NOT NULL,
+	sort_order            INT NOT NULL DEFAULT 0,
+	created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+| Field | Purpose |
+|---|---|
+| notification_id | Links detail row to a notification |
+| label, value | Key-value data for detail pane |
+| sort_order | Controls display order in UI |
+
+### 10.3 Table schema: notification_attachments
+
+```sql
+CREATE TABLE notification_attachments (
+	id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+	notification_id       UUID NOT NULL REFERENCES notifications(notification_id) ON DELETE CASCADE,
+	filename              VARCHAR(500) NOT NULL,
+	url                   TEXT NOT NULL,
+	size_bytes            BIGINT NOT NULL,
+	mime_type             VARCHAR(120) NOT NULL,
+	created_at            TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+| Field | Purpose |
+|---|---|
+| filename, url | Display name and download location |
+| size_bytes, mime_type | Rendering and validation metadata |
+| notification_id | Links attachment to parent notification |
+
+### 10.4 Recommended indexes
+
+```sql
+CREATE INDEX idx_notifications_recipient_created
+	ON notifications (recipient_user_id, created_at DESC);
+
+CREATE INDEX idx_notifications_tenant_recipient_created
+	ON notifications (tenant_id, recipient_user_id, created_at DESC);
+
+CREATE INDEX idx_notifications_unread
+	ON notifications (recipient_user_id, read)
+	WHERE read = FALSE;
+
+CREATE INDEX idx_notifications_type_created
+	ON notifications (type, created_at DESC);
+
+CREATE INDEX idx_notifications_org_created
+	ON notifications (org_id, created_at DESC);
+
+CREATE INDEX idx_notifications_search
+	ON notifications
+	USING GIN (to_tsvector('english', coalesce(title, '') || ' ' || coalesce(description, '') || ' ' || coalesce(org_name, '') || ' ' || coalesce(actor_name, '')));
+
+CREATE INDEX idx_notifications_expires
+	ON notifications (expires_at)
+	WHERE expires_at IS NOT NULL;
+
+CREATE INDEX idx_notification_key_details_parent
+	ON notification_key_details (notification_id, sort_order);
+
+CREATE INDEX idx_notification_attachments_parent
+	ON notification_attachments (notification_id);
+```
 
 ### Key indexes
 
