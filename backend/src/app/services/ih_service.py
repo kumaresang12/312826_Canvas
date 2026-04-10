@@ -44,11 +44,10 @@ async def get_agent_details(access_token: str, agent_id: str) -> Any:
     url = f"{base_url}/v1/agents/{agent_id}"
 
     headers: dict[str, str] = {
-        "accept": "application/json",
         "tenant-id": settings.ih_tenant_id,
         "Content-Type": "application/json",
     }
-    
+
     if ih_access_token:
         headers["Authorization"] = f"Bearer {ih_access_token}"
 
