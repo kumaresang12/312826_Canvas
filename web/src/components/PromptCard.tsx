@@ -1,55 +1,70 @@
-import { Typography } from '@reinvention-ai/canvas-core';
-import React from 'react';
+import { Typography } from "@reinvention-ai/canvas-core";
+import React from "react";
 
-import Stars from '/images/stars.svg';
+import Stars from "/images/stars.svg";
+import Journey from "/images/journey.svg";
 
 interface PromptCardProps {
-  category: string;
-  title: string;
+  variant: "journey" | "prompt";
+  description: string;
+  chips: string[];
   onClick: () => void;
 }
 
-const PromptCard: React.FC<PromptCardProps> = ({ category, title, onClick }) => {
-  const renderTitle = (value: string) => {
-    const words = value.trim().split(/\s+/);
-    if (words.length < 2) {
-      return value;
-    }
-
-    const emphasisStartIndex = Math.max(words.length - 3, 0);
-    const normalText = words.slice(0, emphasisStartIndex).join(' ');
-    const emphasisText = words.slice(emphasisStartIndex).join(' ');
-
-    return (
-      <>
-        {normalText.length > 0 ? `${normalText} ` : ''}
-        <span className="prompt-card-title-emphasis">{emphasisText}</span>
-      </>
-    );
-  };
+const PromptCard: React.FC<PromptCardProps> = ({
+  variant,
+  description,
+  chips,
+  onClick,
+}) => {
+  const visibleChips = chips.slice(0, 3);
+  const hiddenChips = chips.slice(3);
+  const extraChipCount = Math.max(chips.length - visibleChips.length, 0);
+  const headerTitle = variant === "journey" ? "Journey Name" : "Prompt Name";
+  const iconSrc = variant === "journey" ? Journey : Stars;
 
   return (
-    <article className="prompt-card-shell">
-      <div className="prompt-card-wrapper">
-        <button type="button" className="prompt-card h-full" onClick={onClick}>
-          <Typography className="prompt-card-category text-text-secondary block">
-            {category}
-          </Typography>
-          <div className="prompt-card-divider" aria-hidden="true" />
-          <div className="prompt-card-content flex items-start gap-spacing-sm">
-            <img
-              src={Stars}
-              alt=""
-              className="prompt-card-icon object-contain flex-shrink-0 mt-spacing-md"
-              width={16}
-              height={16}
-            />
-            <Typography variant="body-md" className="prompt-card-title text-left text-text-primary">
-              {renderTitle(title)}
-            </Typography>
-          </div>
-        </button>
-      </div>
+    <article className={`prompt-card-shell is-${variant}`}>
+      <button type="button" className="prompt-card h-full" onClick={onClick}>
+        <img
+          src={iconSrc}
+          alt=""
+          className="prompt-card-icon object-contain"
+          width={24}
+          height={24}
+        />
+        <Typography className="prompt-card-name text-left text-text-primary">
+          {headerTitle}
+        </Typography>
+        <Typography
+          variant="body-md"
+          className="prompt-card-description text-left text-text-secondary"
+        >
+          {description}
+        </Typography>
+
+        <div className="prompt-card-chip-row" aria-label="Card tags">
+          {visibleChips.map((chip) => (
+            <span key={chip} className="prompt-card-chip">
+              {chip}
+            </span>
+          ))}
+          {extraChipCount > 0 && (
+            <span className="prompt-card-chip-more">
+              <span className="prompt-card-chip is-count">
+                +{extraChipCount}
+              </span>
+              <span className="prompt-card-chip-tooltip" role="tooltip">
+                {hiddenChips.map((chip) => (
+                  <span key={chip} className="prompt-card-chip-tooltip-item">
+                    {chip}
+                  </span>
+                ))}
+              </span>
+            </span>
+          )}
+        </div>
+      </button>
     </article>
   );
 };

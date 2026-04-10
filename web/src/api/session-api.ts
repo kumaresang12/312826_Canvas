@@ -327,7 +327,8 @@ export function useListProjects() {
 /** Plain async fetch for GET /v1/projects/archived — usable from Zustand and hooks. */
 export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
   const token = getAccessToken();
-  if (!token || !getCurrentUser()) {
+  const currentUser = getCurrentUser();
+  if (!token || !currentUser) {
     throw new Error("User not authenticated");
   }
 
@@ -351,7 +352,30 @@ export async function fetchGetArchiveProjects(): Promise<ListProjectItem[]> {
   }
 
   const data: ListProjectItem[] = await response.json();
-  return data;
+
+  const normalizedUserId = currentUser.id.trim().toLowerCase();
+
+  // Visibility rule: archived projects are only shown to team members and project owner.
+  const visibleArchivedProjects = data.filter((project) => {
+    const isTeamMember =
+      project.team_members?.some(
+        (member) => member.id?.trim().toLowerCase() === normalizedUserId,
+      ) ?? false;
+
+    const rawProject = project as ListProjectItem & {
+      user_id?: string | null;
+      created_by?: string | null;
+      owner_id?: string | null;
+    };
+    const ownerId =
+      rawProject.user_id ?? rawProject.created_by ?? rawProject.owner_id ?? null;
+    const isOwner =
+      typeof ownerId === "string" && ownerId.trim().toLowerCase() === normalizedUserId;
+
+    return isTeamMember || isOwner;
+  });
+
+  return visibleArchivedProjects;
 }
 
 /**
@@ -1541,6 +1565,49 @@ export function useGetChatSessionById() {
   };
 }
 
+/**
+ * Get archived chat session by id. Returns full chat session details.
+ * GET /v1/chat-sessions/archived/{chat_id}
+ */
+export function useGetArchivedChatSessionById() {
+  const { user } = useAuth();
+
+  return async (chatSessionId: string): Promise<ChatSessionResponse> => {
+    const token = getAccessToken();
+    if (!token || !user) {
+      throw new Error("User not authenticated");
+    }
+
+    const url = `${API_BASE_URL}/v1/chat-sessions/archived/${encodeURIComponent(chatSessionId)}`;
+    const response = await fetch(url, {
+      method: "GET",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    });
+
+    if (!response.ok) {
+      let errorMessage = `HTTP error ${response.status}`;
+      try {
+        const errorData = await response.json();
+        errorMessage = errorData.detail || errorData.message || errorMessage;
+      } catch {
+        errorMessage = response.statusText || errorMessage;
+      }
+      console.error("[API] GET /v1/chat-sessions/archived/:id -> failed", {
+        status: response.status,
+        chatId: chatSessionId,
+        message: errorMessage,
+      });
+      throw new Error(errorMessage);
+    }
+
+    const data: ChatSessionResponse = await response.json();
+    return data;
+  };
+}
+
 export interface RenameChatSessionRequest {
   title: string;
 }
@@ -1702,6 +1769,49 @@ export function useGetChatSessionHistory() {
 
       const response = await fetch(
         `${API_BASE_URL}/v1/chat-sessions/${encodeURIComponent(chatId)}/history`,
+        {
+          method: "GET",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (!response.ok) {
+        let errorMessage = `HTTP error ${response.status}`;
+        try {
+          const errorData = await response.json();
+          errorMessage = errorData.detail || errorData.message || errorMessage;
+        } catch {
+          errorMessage = response.statusText || errorMessage;
+        }
+        throw new Error(errorMessage);
+      }
+
+      const data: ChatSessionHistoryResponse = await response.json();
+      return data;
+    },
+    [user],
+  );
+}
+
+/**
+ * Get archived chat session history (messages) by chat id.
+ * GET /v1/chat-sessions/archived/{chat_id}/history
+ */
+export function useGetArchivedChatSessionHistory() {
+  const { user } = useAuth();
+
+  return useCallback(
+    async (chatId: string): Promise<ChatSessionHistoryResponse> => {
+      const token = getAccessToken();
+      if (!token || !user) {
+        throw new Error("User not authenticated");
+      }
+
+      const response = await fetch(
+        `${API_BASE_URL}/v1/chat-sessions/archived/${encodeURIComponent(chatId)}/history`,
         {
           method: "GET",
           headers: {
@@ -2425,6 +2535,52 @@ export function useListChatSessions() {
 
     const data: ChatSessionListResponse = await response.json();
     return data;
+  }, [user]);
+}
+
+/** Plain async fetch for GET /v1/chat-sessions/archived — usable from Zustand and hooks. */
+export async function fetchArchivedChatSessions(): Promise<ChatSessionListResponse> {
+  const token = getAccessToken();
+  if (!token || !getCurrentUser()) {
+    throw new Error("User not authenticated");
+  }
+
+  const response = await fetch(`${API_BASE_URL}/v1/chat-sessions/archived`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+  });
+
+  if (!response.ok) {
+    let errorMessage = `HTTP error ${response.status}`;
+    try {
+      const errorData = await response.json();
+      errorMessage = errorData.detail || errorData.message || errorMessage;
+    } catch {
+      errorMessage = response.statusText || errorMessage;
+    }
+    throw new Error(errorMessage);
+  }
+
+  const data: ChatSessionListResponse = await response.json();
+  return data;
+}
+
+/**
+ * List archived chat sessions
+ * GET /v1/chat-sessions/archived
+ */
+export function useListArchivedChatSessions() {
+  const { user } = useAuth();
+
+  return useCallback(async (): Promise<ChatSessionListResponse> => {
+    if (!user) {
+      throw new Error("User not authenticated");
+    }
+
+    return fetchArchivedChatSessions();
   }, [user]);
 }
 
