@@ -674,21 +674,21 @@ const PromptLibrary: React.FC = () => {
 
           <div className="prompt-library-filter-group">
             <MultiSelectDropdown
-              label="Select by Buyer Persona"
-              placeholder="Select buyer persona"
-              options={buyerPersonaOptions}
-              selectedValues={selectedBuyerPersonas}
-              onApply={setSelectedBuyerPersonas}
+              label="Select by Role"
+              placeholder="Select seller role"
+              options={sellerRoleOptions}
+              selectedValues={selectedSellerRoles}
+              onApply={setSelectedSellerRoles}
             />
           </div>
 
           <div className="prompt-library-filter-group">
             <MultiSelectDropdown
-              label="Select by Seller Role"
-              placeholder="Select seller role"
-              options={sellerRoleOptions}
-              selectedValues={selectedSellerRoles}
-              onApply={setSelectedSellerRoles}
+              label="Select by Buyer Persona"
+              placeholder="Select buyer persona"
+              options={buyerPersonaOptions}
+              selectedValues={selectedBuyerPersonas}
+              onApply={setSelectedBuyerPersonas}
             />
           </div>
 
