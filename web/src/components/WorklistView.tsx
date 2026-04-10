@@ -137,7 +137,6 @@ export default function WorklistView() {
   // Map of project_name → project_id built from loaded tasks
   const [projectNameToId, setProjectNameToId] = useState<Record<string, string>>({});
   const lastProjectUpdate = useEntitySyncStore((s) => s.lastProjectUpdate);
-  const lastActivityRef = useRef<number>(Date.now());
   const createChatSession = useCreateChatSession();
   const patchWorklistTask = useUpdateWorklistTask();
   // Debounce searchQuery → debouncedQuery (3 s); also fired immediately on Enter
@@ -175,22 +174,6 @@ export default function WorklistView() {
       isCancelled = true;
     };
   }, [getWorklistFilters]);
-
-useEffect(() => {
-    lastActivityRef.current = Date.now();
-  }, [debouncedQuery, selectedClients, selectedProjects, selectedTasks, currentPage, resultsPerPage, appliedFilters.project_ids, appliedFilters.task_types, sortField, sortDirection]);
-
-  // Auto-refresh if idle for 60s
-  useEffect(() => {
-    const id = setInterval(() => {
-      const now = Date.now();
-      if (now - lastActivityRef.current >= 60000) {
-        setRetryCount((c) => c + 1);
-      }
-    }, 60000);
-
-    return () => clearInterval(id);
-  }, []);
 
   useEffect(() => {
     if (!lastProjectUpdate || lastProjectUpdate.kind !== 'renamed') return;
@@ -298,7 +281,6 @@ useEffect(() => {
         setApiOffset(response.offset);
         setStatusById(Object.fromEntries(mappedItems.map((item) => [item.task_id, item.status])));
         // Build / merge project name → id map from returned tasks
-        lastActivityRef.current = Date.now();
         setProjectNameToId((prev) => {
           const next = { ...prev };
           response.tasks.forEach((t) => {
