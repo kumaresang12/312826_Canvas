@@ -10,7 +10,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import { createPortal } from 'react-dom';
 import { MdClose } from 'react-icons/md';
 import { RiAttachment2 } from 'react-icons/ri';
-import {useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 
 import type {
   GetProjectResponse,
@@ -624,10 +624,12 @@ interface GeneralEditForm {
 
 interface ProjectDetailLocationState {
   shouldEditOnLoad?: boolean;
+  restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
 }
 
 export default function ProjectDetailPage() {
   const { projectId } = useParams<{ projectId: string }>();
+  const location = useLocation();
   const navigate = useNavigate();
   const getProject = useGetProject();
   const getArchivedProjectDetail = useGetArchivedProjectDetail();
@@ -705,6 +707,8 @@ export default function ProjectDetailPage() {
   const editFormBaselineRef = useRef<GeneralEditForm | null>(null);
   const teamMembersBaselineRef = useRef<TeamMember[]>([]);
   const isReadOnlyArchive = location.pathname.includes('/archive/');
+  const locationState = (location as unknown as { state?: ProjectDetailLocationState | null })
+    .state;
   const isCurrentUserProjectOwner = useMemo(() => {
     const currentUserId = (user?.id ?? '').trim();
     if (!currentUserId) return false;
@@ -724,9 +728,31 @@ export default function ProjectDetailPage() {
   /** Sync overview + chat sessions + team + context tiles from GET /v1/projects/{id} payload */
   const applyProjectApiToDetailState = useCallback((api: GetProjectResponse) => {
     setProject(apiProjectToDisplay(api));
-    useCanvasSessionStore.getState().setSelfUserId(api.user_id ?? '');
     const pid = api?.project_id ?? "";
-    const incoming = api?.team_members ?? [];
+    const incoming: {
+      user_id: string;
+      role?: string;
+      name?: string;
+      email?: string;
+    }[] = (api?.team_members ?? []).reduce((acc, member) => {
+          const user_id = (member.user_id ?? member.id ?? '').trim();
+          if (!user_id) return acc;
+          const first = (member.first_name ?? '').trim();
+          const last = (member.last_name ?? '').trim();
+          const name = [first, last].filter(Boolean).join(' ') || undefined;
+          acc.push({
+            user_id,
+            role: member.role ?? undefined,
+            name,
+            email: member.email ?? undefined,
+          });
+          return acc;
+        }, [] as {
+          user_id: string;
+          role?: string;
+          name?: string;
+          email?: string;
+        }[]);
     try {
       const existing = useCanvasSessionStore.getState().projectTeamMembers?.[pid] ?? null;
       const same = existing && JSON.stringify(existing) === JSON.stringify(incoming);
@@ -809,11 +835,7 @@ export default function ProjectDetailPage() {
   }, [isReadOnlyArchive]);
 
   useEffect(() => {
-    const state = location.state as
-      | {
-          restoreToast?: { title: string; variant: 'success' | 'error' | 'info' };
-        }
-      | null;
+    const state = locationState;
 
     if (!state?.restoreToast) return;
     setFavoriteToast(state.restoreToast);
@@ -822,7 +844,7 @@ export default function ProjectDetailPage() {
       replace: true,
       state: {},
     });
-  }, [location.pathname, location.state, navigate]);
+  }, [location.pathname, locationState, navigate]);
 
 
   useEffect(() => {
@@ -859,7 +881,7 @@ export default function ProjectDetailPage() {
   ]);
 
   useEffect(() => {
-    if (!loading && project && (location.state as ProjectDetailLocationState)?.shouldEditOnLoad) {
+    if (!loading && project && locationState?.shouldEditOnLoad) {
       const nextEditForm = {
         title: project.title,
         projectType: project.projectType ?? '',
@@ -887,7 +909,7 @@ export default function ProjectDetailPage() {
         /* ignore */
       }
     }
-  }, [loading, project, teamMembers, location.state]);
+  }, [loading, project, teamMembers, locationState]);
 
   useEffect(() => {
     if (!lastProjectUpdate || !projectId || lastProjectUpdate.projectId !== projectId) return;
