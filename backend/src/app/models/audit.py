@@ -57,6 +57,10 @@ class ProjectAuditEventsGrouped(BaseModel):
         default_factory=list,
         serialization_alias="team-members",
     )
+    chat_sessions: list[ProjectAuditEntry] = Field(
+        default_factory=list,
+        serialization_alias="chat-sessions",
+    )
 
 
 class ProjectAuditUser(BaseModel):

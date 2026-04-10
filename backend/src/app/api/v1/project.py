@@ -1656,6 +1656,8 @@ async def get_project_audit_events(
                 grouped.policies.append(entry)
             elif category == "team-members":
                 grouped.team_members.append(entry)
+            elif category == "chat-sessions":
+                grouped.chat_session.append(entry)
             else:
                 grouped.general.append(entry)
 
@@ -1702,13 +1704,15 @@ async def get_project_audit_events(
 
 
 def _classify_audit_event(event_type: str, event_data: dict) -> str:
-    """Map an audit event to one of the four display categories."""
+    """Map an audit event to one of the five display categories."""
     if "context" in event_type:
         return "context"
     if "polic" in event_type:
         return "policies"
     if "team" in event_type or "member" in event_type:
         return "team-members"
+    if "chat" in event_type or "session" in event_type:
+        return "chat-session"
     if event_type in ("project.created", "project.updated", "project.deleted", "project.archived", "project.draft"):
         # If the only audited field is team_members it is a team-member change
         fields_audited = event_data.get("fields_audited")
