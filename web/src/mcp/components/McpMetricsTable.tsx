@@ -18,9 +18,9 @@ export interface MetricsRow {
   trendOptions?: string[];
   /** Pre-selected trend */
   trend?: string;
-  /** As-Is default (0–100) */
-  asIsValue?: number;
-  /** Ambition default (0–100) */
+  /** As-If value (read-only display) */
+  asIfValue?: number;
+  /** Ambition value (read-only display) */
   ambitionValue?: number;
 }
 
@@ -30,6 +30,8 @@ export interface McpMetricsTableProps {
   rows: MetricsRow[];
   /** Bubble changes up to parent form via  key → serialised JSON string */
   onChange?: (key: string, value: string) => void;
+  /** Callback when Upload Template button is clicked */
+  onUploadTemplate?: () => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -38,7 +40,7 @@ export interface McpMetricsTableProps {
 interface RowState {
   unit: string;
   trend: string;
-  asIs: number;
+  asIf: number;
   ambition: number;
 }
 
@@ -55,63 +57,30 @@ const InfoTooltip: React.FC<{ text: string }> = ({ text }) => (
 );
 
 /* ------------------------------------------------------------------ */
-/*  Numeric input with 0–100 range label                               */
+/*  Value label (read-only display)                                    */
 /* ------------------------------------------------------------------ */
-interface NumericInputProps {
+interface ValueLabelProps {
   value: number;
-  onChange: (v: number) => void;
-  id: string;
+  unit?: string;
 }
 
-const NumericInput: React.FC<NumericInputProps> = ({ value, onChange, id }) => {
-  const handleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const raw = e.target.value.replace(/[^0-9]/g, '');
-      const num = raw === '' ? 0 : Math.min(100, Number(raw));
-      onChange(num);
-    },
-    [onChange],
-  );
-
-  return (
-    <div className="mcp-mt__numeric">
-      <input
-        id={id}
-        type="text"
-        inputMode="numeric"
-        className="mcp-mt__numeric-input"
-        value={value}
-        onChange={handleChange}
-        aria-label={`${id} value`}
-      />
-      <span className="mcp-mt__numeric-range">0 – 100</span>
-    </div>
-  );
-};
+const ValueLabel: React.FC<ValueLabelProps> = ({ value, unit = '' }) => (
+  <div className="mcp-mt__value-label">
+    <span className="mcp-mt__value-text">{value}{unit}</span>
+  </div>
+);
 
 /* ------------------------------------------------------------------ */
-/*  Dropdown                                                           */
+/*  Text label (read-only display for unit/trend)                      */
 /* ------------------------------------------------------------------ */
-interface DropdownProps {
-  value: string;
-  options: string[];
-  onChange: (v: string) => void;
-  id: string;
+interface TextLabelProps {
+  text: string;
 }
 
-const Dropdown: React.FC<DropdownProps> = ({ value, options, onChange, id }) => (
-  <select
-    id={id}
-    className="mcp-mt__select"
-    value={value}
-    onChange={(e) => onChange(e.target.value)}
-  >
-    {options.map((opt) => (
-      <option key={opt} value={opt}>
-        {opt}
-      </option>
-    ))}
-  </select>
+const TextLabel: React.FC<TextLabelProps> = ({ text }) => (
+  <div className="mcp-mt__text-label">
+    <span className="mcp-mt__text-value">{text}</span>
+  </div>
 );
 
 /* ------------------------------------------------------------------ */
@@ -123,6 +92,7 @@ export const McpMetricsTable: React.FC<McpMetricsTableProps> = ({
   name,
   rows,
   onChange,
+  onUploadTemplate,
 }) => {
   const fieldKey = label ?? name ?? 'metricsTable';
 
@@ -131,7 +101,7 @@ export const McpMetricsTable: React.FC<McpMetricsTableProps> = ({
     rows.map((r) => ({
       unit: r.unit ?? (r.unitOptions?.[0] ?? '%'),
       trend: r.trend ?? (r.trendOptions?.[0] ?? 'Increasing'),
-      asIs: r.asIsValue ?? 0,
+      asIf: r.asIfValue ?? 0,
       ambition: r.ambitionValue ?? 0,
     })),
   );
@@ -155,23 +125,35 @@ export const McpMetricsTable: React.FC<McpMetricsTableProps> = ({
 
   return (
     <div className="mcp-mt" role="table" aria-label={fieldKey}>
+      {/* Header bar with Upload Template button */}
+      <div className="mcp-mt__toolbar">
+        <button
+          type="button"
+          className="mcp-mt__upload-btn"
+          onClick={onUploadTemplate}
+        >
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M8 1v10M8 1L4 5M8 1l4 4" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+            <path d="M1 11v2a2 2 0 002 2h10a2 2 0 002-2v-2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
+          </svg>
+          Upload Template
+        </button>
+      </div>
       <div className="mcp-mt__scroll">
       <div className="mcp-mt__grid">
       {/* Header */}
       <div className="mcp-mt__header" role="row">
         <div className="mcp-mt__th mcp-mt__th--metric" role="columnheader">Value Driver Metrics</div>
         <div className="mcp-mt__th mcp-mt__th--driver" role="columnheader">Value Drivers</div>
-        <div className="mcp-mt__th mcp-mt__th--unit" role="columnheader">
-          Unit<span className="mcp-mt__required">*</span>
-        </div>
+        <div className="mcp-mt__th mcp-mt__th--unit" role="columnheader">Unit</div>
         <div className="mcp-mt__th mcp-mt__th--trend" role="columnheader">
-          Desired Trend<span className="mcp-mt__required">*</span>
+          Desired Trend
           <InfoTooltip text="The direction in which this metric should move to indicate improvement" />
         </div>
         <div className="mcp-mt__th mcp-mt__th--state" role="columnheader">
-          As-Is State<span className="mcp-mt__required">*</span>
+          As If Values
         </div>
-        <div className="mcp-mt__th mcp-mt__th--state" role="columnheader">Ambition State</div>
+        <div className="mcp-mt__th mcp-mt__th--state" role="columnheader">Ambition Values</div>
       </div>
 
       {/* Rows */}
@@ -190,42 +172,24 @@ export const McpMetricsTable: React.FC<McpMetricsTableProps> = ({
               {row.valueDriver}
             </div>
 
-            {/* Unit dropdown */}
+            {/* Unit (read-only) */}
             <div className="mcp-mt__td mcp-mt__td--unit" role="cell">
-              <Dropdown
-                id={`${rowId}-unit`}
-                value={state.unit}
-                options={row.unitOptions ?? ['%', '#', '$', '€']}
-                onChange={(v) => updateRow(idx, { unit: v })}
-              />
+              <TextLabel text={state.unit} />
             </div>
 
-            {/* Desired Trend dropdown */}
+            {/* Desired Trend (read-only) */}
             <div className="mcp-mt__td mcp-mt__td--trend" role="cell">
-              <Dropdown
-                id={`${rowId}-trend`}
-                value={state.trend}
-                options={row.trendOptions ?? ['Increasing', 'Decreasing', 'Stable']}
-                onChange={(v) => updateRow(idx, { trend: v })}
-              />
+              <TextLabel text={state.trend} />
             </div>
 
-            {/* As-Is State input */}
+            {/* As If Values (read-only) */}
             <div className="mcp-mt__td mcp-mt__td--state" role="cell">
-              <NumericInput
-                id={`${rowId}-asis`}
-                value={state.asIs}
-                onChange={(v) => updateRow(idx, { asIs: v })}
-              />
+              <ValueLabel value={state.asIf} unit={state.unit === '%' ? '%' : ''} />
             </div>
 
-            {/* Ambition State input */}
+            {/* Ambition Values (read-only) */}
             <div className="mcp-mt__td mcp-mt__td--state" role="cell">
-              <NumericInput
-                id={`${rowId}-ambition`}
-                value={state.ambition}
-                onChange={(v) => updateRow(idx, { ambition: v })}
-              />
+              <ValueLabel value={state.ambition} unit={state.unit === '%' ? '%' : ''} />
             </div>
           </div>
         );

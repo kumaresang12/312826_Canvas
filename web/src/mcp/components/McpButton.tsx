@@ -1,11 +1,9 @@
 import React, { useState } from 'react';
 
-import { Button } from '@/components/ui/button';
-
 export interface McpButtonConfig {
   label?: string;
   action?: string;
-  variant?: 'default' | 'outline' | 'secondary' | 'ghost' | 'destructive' | 'link';
+  description?: string;
   [key: string]: unknown;
 }
 
@@ -44,18 +42,19 @@ export const McpButton: React.FC<McpButtonProps> = ({ buttons, formData: _formDa
   };
 
   return (
-    <div className="mcp-button-group flex gap-2">
+    <div className="button-group">
       {buttons.map((btn, i) => (
-        <Button
+        <button
           key={i}
           type="button"
-          variant={btn.variant ?? 'default'}
-          size="default"
-          className={selectedIndex === i ? 'ring-2 ring-primary' : ''}
+          className={`button-group__option ${selectedIndex === i ? 'active' : ''}`}
           onClick={() => handleClick(i, btn)}
         >
-          {btn.label ?? 'Submit'}
-        </Button>
+          <div className="button-group__title">{btn.label ?? 'Submit'}</div>
+          {btn.description && (
+            <div className="button-group__desc">{btn.description}</div>
+          )}
+        </button>
       ))}
     </div>
   );

@@ -27,6 +27,8 @@ import { MOCK_BPMN_XML, useBpmnStore } from '../stores';
 import AgentMarketplacePanel from './AgentMarketplacePanel';
 import BpmnDiagramViewer from './BpmnDiagramViewer';
 import { McpMetricsTable } from '../mcp/components/McpMetricsTable';
+import { McpForm } from '../mcp/components/McpForm';
+import { ValueDriversFlow, type ValueDriversData } from '../mcp/components/ValueDriversFlow';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
@@ -80,6 +82,8 @@ type DocTab = {
   isBpmn?: boolean;
   isMetricsTable?: boolean;
   metricsTableData?: unknown;
+  isMcpForm?: boolean;
+  mcpFormData?: unknown;
 };
 type ViewTab = 'journey-canvas' | 'preview';
 
@@ -1209,6 +1213,29 @@ const Canvas: React.FC<CanvasProps> = ({
       setActiveDocTabId(tabId);
     };
 
+    const handleOpenMcpForm = (e: Event) => {
+      const customEvent = e as CustomEvent<{ tabId: string; data: unknown; title?: string }>;
+      const { tabId, data, title } = customEvent.detail;
+
+      // Check if MCP form tab already exists — reuse it and update data
+      const existingMcpFormTab = docTabsRef.current.find((tab) => tab.isMcpForm);
+      if (existingMcpFormTab) {
+        setDocTabs((prev) =>
+          prev.map((tab) =>
+            tab.id === existingMcpFormTab.id ? { ...tab, mcpFormData: data, title: title ?? tab.title } : tab
+          )
+        );
+        setActiveDocTabId(existingMcpFormTab.id);
+        return;
+      }
+      // Create new MCP form tab
+      setDocTabs((prev) => [
+        ...prev,
+        { id: tabId, title: title ?? 'Select Value Drivers', isMcpForm: true, mcpFormData: data },
+      ]);
+      setActiveDocTabId(tabId);
+    };
+
     window.addEventListener('open-marketplace', handleOpenMarketplace);
     window.addEventListener('open-collections', handleOpenCollections);
     window.addEventListener('open-projects', handleOpenProjects);
@@ -1217,6 +1244,7 @@ const Canvas: React.FC<CanvasProps> = ({
     window.addEventListener('open-dashboard', handleOpenDashboard);
     window.addEventListener('open-bpmn-viewer', handleOpenBpmnViewer);
     window.addEventListener('open-metrics-table', handleOpenMetricsTable);
+    window.addEventListener('open-mcp-form', handleOpenMcpForm);
     return () => {
       window.removeEventListener('open-marketplace', handleOpenMarketplace);
       window.removeEventListener('open-collections', handleOpenCollections);
@@ -1226,16 +1254,17 @@ const Canvas: React.FC<CanvasProps> = ({
       window.removeEventListener('open-dashboard', handleOpenDashboard);
       window.removeEventListener('open-bpmn-viewer', handleOpenBpmnViewer);
       window.removeEventListener('open-metrics-table', handleOpenMetricsTable);
+      window.removeEventListener('open-mcp-form', handleOpenMcpForm);
     };
   }, []);
 
   const activeTab = docTabs.find((tab) => tab.id === activeDocTabId);
 
   useEffect(() => {
-    // Metrics table and BPMN tabs should keep the chat panel visible (treat as journey tab)
-    const isJourneyTab = !!activeTab?.chatSessionId || activeTab?.isMetricsTable === true || activeTab?.isBpmn === true;
+    // Metrics table, BPMN, and MCP form tabs should keep the chat panel visible (treat as journey tab)
+    const isJourneyTab = !!activeTab?.chatSessionId || activeTab?.isMetricsTable === true || activeTab?.isBpmn === true || activeTab?.isMcpForm === true;
     onActiveTabChange?.(isJourneyTab);
-  }, [activeDocTabId, docTabs, onActiveTabChange, activeTab?.chatSessionId, activeTab?.isMetricsTable, activeTab?.isBpmn]);
+  }, [activeDocTabId, docTabs, onActiveTabChange, activeTab?.chatSessionId, activeTab?.isMetricsTable, activeTab?.isBpmn, activeTab?.isMcpForm]);
 
   const isMarketplaceActive = activeTab?.isMarketplace === true;
   const isCollectionsActive = activeTab?.isCollections === true;
@@ -1245,6 +1274,7 @@ const Canvas: React.FC<CanvasProps> = ({
   const isDashboardActive = activeTab?.isDashboard === true;
   const isBpmnActive = activeTab?.isBpmn === true;
   const isMetricsTableActive = activeTab?.isMetricsTable === true;
+  const isMcpFormActive = activeTab?.isMcpForm === true;
 
   return (
     <>
@@ -1387,10 +1417,24 @@ const Canvas: React.FC<CanvasProps> = ({
                   unit?: string;
                   trendOptions?: string[];
                   trend?: string;
-                  asIsValue?: number;
+                  asIfValue?: number;
                   ambitionValue?: number;
                 }>) ?? []}
                 onChange={() => {}}
+                onUploadTemplate={() => {
+                  // TODO: Implement upload template functionality
+                  console.log('Upload Template clicked');
+                }}
+              />
+            </div>
+          ) : isMcpFormActive ? (
+            <div
+              className="w-full overflow-hidden bg-bg-default"
+              style={{ height: 'calc(var(--viewport-height, 100vh) - var(--size-header-height))' }}
+            >
+              <ValueDriversFlow
+                data={(activeTab?.mcpFormData as ValueDriversData) ?? { valueDrivers: [] }}
+                title={activeTab?.title}
               />
             </div>
           ) : (

@@ -46,7 +46,7 @@ export interface McpFieldConfig {
     unit?: string;
     trendOptions?: string[];
     trend?: string;
-    asIsValue?: number;
+    asIfValue?: number;
     ambitionValue?: number;
   }>;
   [key: string]: unknown;

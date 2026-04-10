@@ -238,7 +238,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
             unit: '%',
             trendOptions: ['Increasing', 'Decreasing', 'Stable'],
             trend: d === 'Efficiency' || d === 'Digital Channels' ? 'Decreasing' : 'Increasing',
-            asIsValue: metricsRowMockData[d].asIs,
+            asIfValue: metricsRowMockData[d].asIs,
             ambitionValue: metricsRowMockData[d].ambition,
           }));
 
@@ -362,36 +362,90 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     [postCustomMessage],
   );
 
-  /** Handle button view/continue action – triggers MCP UI flow (checkbox -> carousel -> metrics) */
+  /** Handle button view/continue action – triggers MCP UI flow (opens Value Drivers flow chart in new canvas tab) */
   const handleButtonViewAction = useCallback(
     (label: string) => {
-      // Show a plain multiselect checkbox list of value drivers.
-      // After the user selects items and clicks Continue, the form data
-      // is sent to the stream API. IH then responds with a
-      // carousel containing the value levers & processes for
-      // the selected drivers.
-      const followUp: Record<string, unknown> = {
-        responseType: 'ui',
-        uiKind: 'inputForm',
-        data: {
-          fields: [
-            {
-              type: 'multiselect',
-              label: `Select Value Drivers — ${label}`,
-              data: [
-                { value: '0', label: 'Scalability' },
-                { value: '1', label: 'Efficiency' },
-                { value: '2', label: 'Digital Channels' },
-              ],
-              required: false,
-            },
-          ],
-        },
+      // Value Drivers data for the React Flow chart
+      const valueDriversData = {
+        valueDrivers: [
+          {
+            id: 'vd_1',
+            name: 'Digital Channels',
+            metric: 'Digital Channels CSAT',
+            valueLevers: [
+              {
+                id: 'vl_1',
+                name: 'Introduce Online Onboarding & E-KYC Compliance Processes (NTB)',
+                kpi: 'Turn Around Time (TAT)',
+                processes: [
+                  { id: 'p_1', name: 'Request Onboarding' },
+                  { id: 'p_2', name: 'Migrate & Host Data' },
+                ],
+              },
+              {
+                id: 'vl_2',
+                name: 'Optimize Website Content to Engage Customers',
+                kpi: 'Average Time Spent',
+                processes: [
+                  { id: 'p_3', name: 'Execute Campaigns' },
+                  { id: 'p_4', name: 'Measure Brand Awareness' },
+                  { id: 'p_5', name: 'Execute Search Marketing' },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'vd_2',
+            name: 'Efficiency',
+            metric: 'Average Latency Time',
+            valueLevers: [
+              {
+                id: 'vl_3',
+                name: 'Enhance Data Security Measures (Firewall, Anti-Virus)',
+                kpi: '# of Intrusion Attempts',
+                processes: [
+                  { id: 'p_6', name: 'Architecture Governance' },
+                  { id: 'p_2b', name: 'Migrate & Host Data' },
+                ],
+              },
+            ],
+          },
+          {
+            id: 'vd_3',
+            name: 'Scalability',
+            metric: 'Response Time Under Load',
+            valueLevers: [
+              {
+                id: 'vl_4',
+                name: 'Integrate Biometric/Image Recognition for Enhanced Privacy',
+                kpi: '# of Intrusion Attempts',
+                processes: [
+                  { id: 'p_6b', name: 'Architecture Governance' },
+                  { id: 'p_1b', name: 'Request Onboarding' },
+                ],
+              },
+              {
+                id: 'vl_5',
+                name: 'Develop Self-Service Digital Apps for Treasury Management',
+                kpi: '% Utilization of Features',
+                processes: [
+                  { id: 'p_3b', name: 'Execute Campaigns' },
+                  { id: 'p_5b', name: 'Execute Search Marketing' },
+                ],
+              },
+            ],
+          },
+        ],
       };
-      // Dispatch a custom event so AppShell / __injectMcpUI can pick it up
+
+      // Dispatch event to open Value Drivers flow chart in a new canvas tab
       window.dispatchEvent(
-        new CustomEvent('mcp-card-action', {
-          detail: { type: 'mcp-ui', content: JSON.stringify(followUp) },
+        new CustomEvent('open-mcp-form', {
+          detail: {
+            tabId: `value-drivers-${Date.now()}`,
+            data: valueDriversData,
+            title: `Value Drivers — ${label}`,
+          },
         }),
       );
     },
