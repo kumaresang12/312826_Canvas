@@ -68,7 +68,7 @@ from app.services.project_service_new import (
     is_duplicate_project_name,
     update_project as update_project_new,
 )
-from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse
+from app.models.audit import ProjectAuditEntry, ProjectAuditEventsGrouped, ProjectAuditLogResponse, ProjectAuditUser
 from app.services.audit_service import emit_audit_event
 from app.utils.file_validation import (
     read_upload_file_bytes,
@@ -1601,6 +1601,20 @@ async def get_project_audit_events(
                     for r in user_rows
                     if r.get("user_id") and r.get("username")
                 }
+
+            # Fetch current project team member user_ids to determine active status
+            active_member_sql = """
+                SELECT user_id
+                FROM project_team_member
+                WHERE tenant_id = %s
+                  AND project_id = %s::uuid
+            """
+            with connection.cursor(row_factory=dict_row) as cursor:
+                cursor.execute(active_member_sql, (tenant_id, str(project_id)))
+                active_rows = cursor.fetchall()
+            active_user_ids: set[str] = {
+                str(r["user_id"]) for r in active_rows if r.get("user_id")
+            }
         finally:
             if connection is not None:
                 try:
@@ -1642,12 +1656,37 @@ async def get_project_audit_events(
                 grouped.policies.append(entry)
             elif category == "team-members":
                 grouped.team_members.append(entry)
+            elif category == "chat-sessions":
+                grouped.chat_session.append(entry)
             else:
                 grouped.general.append(entry)
+
+        # Build users list: every unique user who appears in the audit log,
+        # marked active only if they are currently a project team member.
+        seen_usernames: dict[str, bool] = {}
+        for row in rows:
+            uid = str(row.get("user_id")) if row.get("user_id") else None
+            event_data_row: dict = row.get("event_data") or {}
+            actor_name = event_data_row.get("actor_name")
+            if isinstance(actor_name, str) and actor_name.strip():
+                uname = actor_name.strip()
+            elif uid:
+                uname = username_map.get(uid, uid)
+            else:
+                uname = "System"
+
+            if uname not in seen_usernames:
+                seen_usernames[uname] = bool(uid and uid in active_user_ids)
+
+        users = [
+            ProjectAuditUser(username=uname, active=is_active)
+            for uname, is_active in seen_usernames.items()
+        ]
 
         return ProjectAuditLogResponse(
             project_id=str(project_id),
             audit_events=grouped,
+            users=users,
         )
 
     except ForbiddenError as e:
@@ -1665,13 +1704,15 @@ async def get_project_audit_events(
 
 
 def _classify_audit_event(event_type: str, event_data: dict) -> str:
-    """Map an audit event to one of the four display categories."""
+    """Map an audit event to one of the five display categories."""
     if "context" in event_type:
         return "context"
     if "polic" in event_type:
         return "policies"
     if "team" in event_type or "member" in event_type:
         return "team-members"
+    if "chat" in event_type or "session" in event_type:
+        return "chat-session"
     if event_type in ("project.created", "project.updated", "project.deleted", "project.archived", "project.draft"):
         # If the only audited field is team_members it is a team-member change
         fields_audited = event_data.get("fields_audited")
