@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Tuple, cast
 from uuid import UUID
 from app.helpers.journey_helpers import persist_flow_json_and_emit_event
 from app.helpers.streaming_helpers import assign_step_icon
+from app.services.hitl_service import register_request
 
 logger = logging.getLogger(__name__)
 
@@ -1480,6 +1481,9 @@ def handle_stream_event(event_type: str, event_data: Dict[str, Any], state: Dict
                 canon = _canonical_step_stream_event_suffix(step_hint_id, step_hint_num, "failed")
                 return handle_step_failed(work_data, state, context, event_name=canon)
 
+        if ih_en == "hitl_request":
+            return handle_hitl_request(work_data, state, context)
+
     # special-case IH chat completion chunks
     if isinstance(event_data, dict) and event_data.get("object") == "chat.completion.chunk":
         from . import streaming_event_handlers  # local import safe
@@ -1662,6 +1666,44 @@ def handle_chat_completion_chunk(event_data: Dict[str, Any], state: Dict, contex
     if "model" in event_data and not state.get("model_used"):
         state["model_used"] = event_data.get("model")
 
+    return events, state
+
+
+def handle_hitl_request(event_data: Dict[str, Any], state: Dict, context: Dict) -> Tuple[List[str], Dict]:
+    """Normalize IH HITL_request events into a consistent SSE payload and
+    register the pending request so frontend responses can be correlated.
+    """
+    events: List[str] = []
+    try:
+        req_id = str(uuid.uuid4())
+        # normalize common fields into UI-friendly shape
+        norm = {
+            "type": "HITL_request",
+            "request_id": req_id,
+            "input_type": event_data.get("input_type") or event_data.get("inputType"),
+            "message": event_data.get("message") or event_data.get("msg") or "",
+            "step": event_data.get("step"),
+            "scenario": event_data.get("scenario"),
+            "tool_name": event_data.get("tool_name") or event_data.get("toolName"),
+            "tool_index": event_data.get("tool_index") or event_data.get("toolIndex"),
+            "missing_params": event_data.get("missing_params"),
+            "options": event_data.get("options"),
+            "timestamp": event_data.get("timestamp"),
+            "raw": event_data,
+        }
+
+        # Register for correlation; include workflow id when present
+        try:
+            workflow_id = None
+            if isinstance(event_data, dict):
+                workflow_id = event_data.get("workflow_id") or (event_data.get("data") or {}).get("workflow_id")
+            register_request(req_id, {"workflow_id": workflow_id, "event": event_data})
+        except Exception:
+            logger.exception("Failed to register HITL pending request")
+
+        events.append(_make_sse(norm))
+    except Exception:
+        logger.exception("Failed to normalize HITL_request event")
     return events, state
 
 

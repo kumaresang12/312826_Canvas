@@ -43,6 +43,8 @@ from app.helpers.streaming_event_handlers import build_flow_json_from_execution_
 from app.services.chat_summary_service import invoke_cumulative_summary_tool, resolve_chat_summary_trigger
 from app.services.reasoning_service import generate_reasoning_subject, append_chain_of_thought
 from app.utils.keycloak import exchange_token_for_access
+from fastapi import APIRouter, HTTPException, Request
+import httpx
 
 logger = logging.getLogger(__name__)
 
@@ -360,7 +362,7 @@ def _filter_deferred_sse_events(sse_events: list[str], defer_content: bool) -> l
             filtered.append(sse_event)
             continue
 
-        event_name = str(payload.get("type") or "").strip().lower()
+        event_name = str((payload or {}).get("type") or "").strip().lower()
         if event_name in {"content", "stream_end"}:
             continue
         filtered.append(sse_event)
@@ -1751,13 +1753,18 @@ async def stream_and_log_chat_completion(
                                                     try:
                                                         update_conversation_system_event(journey_message_id, system_event)
                                                     except Exception:
-                                                        logger.exception("Failed to update conversation system event")
-
-                                                _record_summary_trigger_for_sse_event(
-                                                    "data: " + json.dumps(system_event) + "\n\n",
-                                                    _stream_state,
-                                                )
-                                                yield "data: " + json.dumps(system_event) + "\n\n"
+                                                        logger.exception("Failed to update conversation system event (finally path)")
+                                                    _record_summary_trigger_for_sse_event(
+                                                        "data: " + json.dumps(system_event) + "\n\n",
+                                                        _stream_state,
+                                                    )
+                                                    yield "data: " + json.dumps(system_event) + "\n\n"
+                                                else:
+                                                    _record_summary_trigger_for_sse_event(
+                                                        "data: " + json.dumps(system_event) + "\n\n",
+                                                        _stream_state,
+                                                    )
+                                                    yield "data: " + json.dumps(system_event) + "\n\n"
                                         except Exception:
                                             logger.exception("Error processing IH response after stream_end")
                                         finally:
@@ -1881,7 +1888,9 @@ async def stream_and_log_chat_completion(
                         workflow_event=_stream_state.get("workflow_step_generation_complete"),
                         formattedChatResponse=formatted_chat_response,
                         rawChatResponse=chat_response_for_persist,
-                        draft_update_context=_stream_context.get("draft_update_context"),
+                        draft_update_context=_stream_context.get(
+                                                    "draft_update_context"
+                                                ),
                         mcp_ui_content=_stream_state.get("mcp_ui_content"),
                         time_taken_ms=_elapsed_ms,
                         pending_chain_events=_stream_state.get("pending_chain_events"),
