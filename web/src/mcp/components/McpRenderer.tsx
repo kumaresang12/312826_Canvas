@@ -7,9 +7,10 @@ import {
   emitAssistantThinkingStart,
   emitAssistantThinkingStop,
 } from "../../events/chatEvents";
-import { useMcpParser } from "../hooks/useMcpParser";
+import { useMcpParser, type McpParsedContent } from "../hooks/useMcpParser";
 import { useMcpValidator } from "../hooks/useMcpValidator";
 import { McpForm } from "./McpForm";
+import type { McpButtonConfig } from "./McpButton";
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
 export interface McpRendererProps {
@@ -77,6 +78,32 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     const isValid = validate(formDataRef.current);
     if (!isValid) return; // block submission – inline errors are now shown
     const responseText = serializeFormDataToResponse(formDataRef.current);
+    // If this MCP payload is correlated to a HITL request, POST the form
+    // back to the backend `/v1/hitl/response` endpoint so Integration Hub
+    // receives the correlated reply. Otherwise fall back to onConfirmSubmit.
+    const reqId = getRequestIdFromParsed(parsed as McpParsedContent | null);
+    if (reqId && responseText.trim()) {
+      const token = getAccessToken();
+      if (!token) return;
+      emitAssistantThinkingStart(chatSessionId as string);
+      (async () => {
+        try {
+          const body = { request_id: reqId, response: { action: responseText } };
+          const url = `${API_BASE_URL}/v1/hitl/response`;
+          await fetch(url, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+        } catch (e) {
+          console.error("Failed to POST HITL form response", e);
+        } finally {
+          emitAssistantThinkingStop(chatSessionId as string);
+        }
+      })();
+      return;
+    }
+
     if (onConfirmSubmit && responseText.trim()) {
       void Promise.resolve(onConfirmSubmit(responseText));
     }
@@ -148,6 +175,69 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
     onAddUserMessageOnly,
   ]);
 
+  /** Extract request_id from parsed MCP payload if present. */
+  const getRequestIdFromParsed = (p: McpParsedContent | null): string | undefined => {
+    if (!p || typeof p !== "object") return undefined;
+    if (typeof (p as Record<string, unknown>)["request_id"] === "string") return (p as Record<string, unknown>)["request_id"] as string;
+    if (typeof (p as Record<string, unknown>)["requestId"] === "string") return (p as Record<string, unknown>)["requestId"] as string;
+    if (typeof (p as Record<string, unknown>)["request"] === "string") return (p as Record<string, unknown>)["request"] as string;
+    if (Array.isArray(p.fields)) {
+      for (const f of p.fields) {
+        if (!f || typeof f !== "object") continue;
+        const name = (f as Record<string, unknown>).name as string | undefined;
+        const label = (f as Record<string, unknown>).label as string | undefined;
+        if (name === "request_id" || label === "request_id") {
+          const v = (f as Record<string, unknown>).value ?? (f as Record<string, unknown>).default ?? (f as Record<string, unknown>).placeholder ?? name;
+          if (typeof v === "string") return v;
+        }
+      }
+    }
+    return undefined;
+  };
+
+  /** Sends a HITL response to the backend `/v1/hitl/response` endpoint. */
+  const handleInvokeHitl = useCallback(async (btn?: McpButtonConfig) => {
+    if (!chatSessionId) return;
+    const token = getAccessToken();
+    if (!token) return;
+
+    emitAssistantThinkingStart(chatSessionId);
+    try {
+      let requestId: string | undefined;
+      if (btn && typeof btn === "object") {
+        const b = btn as Record<string, unknown>;
+        if (typeof b.request_id === "string") requestId = b.request_id as string;
+        else if (typeof b.requestId === "string") requestId = b.requestId as string;
+        else if (typeof b.request === "string") requestId = b.request as string;
+      }
+      if (!requestId) requestId = getRequestIdFromParsed(parsed as McpParsedContent | null);
+
+      let actionValue = "confirm";
+      if (btn && typeof btn === "object") {
+        const b = btn as Record<string, unknown>;
+        const v = b.value ?? b.Value ?? b.label;
+        if (typeof v === "string" && v.trim()) actionValue = v;
+        else if (Array.isArray(v) && v.length > 0 && typeof v[0] === "string") actionValue = v[0];
+      }
+
+      const body = requestId ? { request_id: requestId, response: { action: actionValue } } : { response: { action: actionValue } };
+
+      const url = `${API_BASE_URL}/v1/hitl/response`;
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) {
+        console.error("HITL response forward failed", res.status);
+      }
+    } catch (e) {
+      console.error("HITL invoke error", e);
+    } finally {
+      emitAssistantThinkingStop(chatSessionId);
+    }
+  }, [chatSessionId, parsed]);
+
   if (parsed == null) {
     return (
       <div className="mcp-renderer mcp-renderer--error" role="alert">
@@ -168,6 +258,7 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
           onFormDataChange={handleFormDataChange}
           onButtonInvoke={(toolName) => void handleInvokeTool(toolName)}
           onButtonRefresh={handleNoThanks}
+          onButtonHitl={(btn) => void handleInvokeHitl(btn)}
           fieldErrors={fieldErrors}
         />
         {isInputForm && showContinueButton && (

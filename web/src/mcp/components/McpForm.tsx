@@ -3,7 +3,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import type { McpFieldConfig } from "../hooks/useMcpParser";
 import { getMcpFieldKey } from "../utils/fieldKey";
 
-import { McpButton } from "./McpButton";
+import { McpButton, McpButtonConfig } from "./McpButton";
+import { McpSelect } from "./McpSelect";
 import { McpFieldFallback } from "./McpFieldFallback";
 import { McpInput } from "./McpInput";
 import { McpMultiSelect } from "./McpMultiSelect";
@@ -20,6 +21,8 @@ export interface McpFormProps {
   onButtonInvoke?: (toolName?: string) => void;
   /** Called when a button with action=refresh ("No, Thanks") is clicked; value sent to APIs */
   onButtonRefresh?: (value: string) => void;
+  /** Called when a button should submit a HITL response */
+  onButtonHitl?: (btn?: McpButtonConfig) => void;
   /** Inline field-level validation errors keyed by field label */
   fieldErrors?: Record<string, string>;
 }
@@ -31,6 +34,7 @@ type FieldRenderContext = {
   fieldErrors: Record<string, string>;
   onButtonInvoke?: (toolName?: string) => void;
   onButtonRefresh?: (value: string) => void;
+  onButtonHitl?: (btn?: McpButtonConfig) => void;
 };
 
 /**
@@ -67,16 +71,30 @@ function getFieldRenderers(): Record<
           key={key}
           label={field.label}
           name={field.name}
-          options={field.options}
+          options={((field.options as unknown) as string[]) ?? []}
           value={(ctx.formData[fieldKey] as string[]) ?? []}
           error={ctx.fieldErrors[fieldKey]}
           onChange={ctx.onChange}
         />
       );
     },
+    select: (field, ctx, key) => {
+      const fieldKey = ctx.getFieldKey(field);
+      return (
+        <McpSelect
+          key={key}
+          label={field.label}
+          name={field.name}
+          options={(field.options as unknown as Array<{ label?: string; value?: string }>) ?? []}
+          value={(ctx.formData[fieldKey] as string) ?? ''}
+          error={ctx.fieldErrors[fieldKey]}
+          onChange={ctx.onChange}
+        />
+      );
+    },
     button: (field, ctx, key) => {
-      const buttons = Array.isArray(field.buttons)
-        ? field.buttons
+      const buttons: McpButtonConfig[] = Array.isArray(field.buttons)
+        ? (field.buttons as McpButtonConfig[])
         : [
             {
               label: field.label,
@@ -91,6 +109,7 @@ function getFieldRenderers(): Record<
           formData={ctx.formData}
           onInvokeTool={ctx.onButtonInvoke}
           onRefresh={ctx.onButtonRefresh}
+          onHitlResponse={ctx.onButtonHitl}
         />
       );
     },
@@ -104,6 +123,7 @@ export const McpForm: React.FC<McpFormProps> = ({
   onFormDataChange,
   onButtonInvoke,
   onButtonRefresh,
+  onButtonHitl,
   fieldErrors = {},
 }) => {
   const [formData, setFormData] = useState<Record<string, unknown>>({});
@@ -131,6 +151,7 @@ export const McpForm: React.FC<McpFormProps> = ({
     fieldErrors,
     onButtonInvoke,
     onButtonRefresh,
+    onButtonHitl,
   };
 
   return (

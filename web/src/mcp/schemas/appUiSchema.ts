@@ -27,7 +27,7 @@ export const APP_UI_SCHEMA = {
       type: "object",
       required: ["type"],
       properties: {
-        type: { type: "string", enum: ["text", "multiselect"] },
+        type: { type: "string", enum: ["text", "multiselect", "select", "button"] },
         label: { type: "string", minLength: 1, pattern: "\\S" },
         name: { type: "string", minLength: 1, pattern: "\\S" },
         placeholder: { type: "string" },
@@ -42,8 +42,21 @@ export const APP_UI_SCHEMA = {
               label: { type: "string", minLength: 1 },
               value: { type: "string" },
             },
-            additionalProperties: false,
+            additionalProperties: true,
           },
+        },
+        // Allow a simple options array (label/value) used by some producers
+        options: {
+          type: "array",
+          items: {
+              type: "object",
+              required: ["label"],
+              properties: {
+                label: { type: "string", minLength: 1 },
+                value: { type: "string" },
+              },
+              additionalProperties: true,
+            },
         },
       },
 
@@ -99,8 +112,14 @@ export const APP_UI_SCHEMA = {
     {
       if: { properties: { uiKind: { const: "inputForm" } } },
       then: {
-        required: ["data"],
-        properties: { data: { $ref: "#/$defs/inputFormData" } },
+        anyOf: [{ required: ["data"] }, { required: ["fields"] }],
+        properties: {
+          data: { $ref: "#/$defs/inputFormData" },
+          fields: {
+            type: "array",
+            items: { $ref: "#/$defs/formField" },
+          },
+        },
       },
     },
 

@@ -543,6 +543,39 @@ async def _emit_event_with_mcp_ui(event_str: str, stream_state: dict):
                             break
                     if req_id and isinstance(ui_obj, dict):
                         ui_obj["request_id"] = req_id
+                        # Also inject request_id into common button/select payload locations
+                        try:
+                            # top-level data array (buttons) - array/object
+                            data_val = ui_obj.get("data")
+                            if isinstance(data_val, list):
+                                for it in data_val:
+                                    if isinstance(it, dict):
+                                        it.setdefault("request_id", req_id)
+                            elif isinstance(data_val, dict):
+                                # object of buttons: add to each value if object
+                                for k, v in list(data_val.items()):
+                                    if isinstance(v, dict):
+                                        v.setdefault("request_id", req_id)
+
+                            # legacy fields -> button/data or options
+                            fields = ui_obj.get("fields")
+                            if isinstance(fields, list):
+                                for f in fields:
+                                    if not isinstance(f, dict):
+                                        continue
+                                    # buttons array under field
+                                    if isinstance(f.get("data"), list):
+                                        for item in f.get("data"):
+                                            if isinstance(item, dict):
+                                                item.setdefault("request_id", req_id)
+                                    # options array for select fields
+                                    if isinstance(f.get("options"), list):
+                                        for opt in f.get("options"):
+                                            if isinstance(opt, dict):
+                                                opt.setdefault("request_id", req_id)
+
+                        except Exception:
+                            logger.exception("Failed to inject request_id into nested mcp UI elements")
                         _mcp_ui = json.dumps(ui_obj, ensure_ascii=False, separators=(",", ":"))
                 except Exception:
                     logger.info("Failed to inject request_id into mcp_ui; leaving as-is")
