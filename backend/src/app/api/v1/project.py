@@ -323,7 +323,7 @@ def _emit_project_field_level_audits(
 ) -> None:
     is_creation = previous_fields is None
     for field_name, new_value in current_fields.items():
-        if new_value is None:
+        if is_creation and new_value is None:
             continue
 
         previous_value = previous_fields.get(field_name) if previous_fields else None
@@ -1602,19 +1602,57 @@ async def get_project_audit_events(
                     if r.get("user_id") and r.get("username")
                 }
 
-            # Fetch current project team member user_ids to determine active status
+            # Fetch current project team members from Project.team_members JSON.
             active_member_sql = """
-                SELECT user_id
-                FROM project_team_member
+                SELECT team_members
+                FROM project
                 WHERE tenant_id = %s
                   AND project_id = %s::uuid
+                  AND deleted_at IS NULL
+                LIMIT 1
             """
             with connection.cursor(row_factory=dict_row) as cursor:
                 cursor.execute(active_member_sql, (tenant_id, str(project_id)))
-                active_rows = cursor.fetchall()
-            active_user_ids: set[str] = {
-                str(r["user_id"]) for r in active_rows if r.get("user_id")
-            }
+                project_row = cursor.fetchone() or {}
+
+            team_members_payload = project_row.get("team_members")
+            active_members = team_members_payload if isinstance(team_members_payload, list) else []
+
+            active_user_ids = sorted(
+                {
+                    str(member.get("user_id") or member.get("id")).strip()
+                    for member in active_members
+                    if isinstance(member, dict)
+                    and str(member.get("user_id") or member.get("id") or "").strip()
+                }
+            )
+
+            # Ensure username map also covers current team members.
+            missing_user_ids = [uid for uid in active_user_ids if uid not in username_map]
+            if missing_user_ids:
+                user_sql = """
+                    SELECT
+                        u.user_id,
+                        COALESCE(
+                            NULLIF(u.display_name, ''),
+                            NULLIF(u.name, ''),
+                            NULLIF(u.preferred_username, ''),
+                            NULLIF(CONCAT_WS(' ', u.given_name, u.family_name), ''),
+                            NULLIF(u.email, ''),
+                            u.user_id
+                        ) AS username
+                    FROM "user" u
+                    WHERE u.tenant_id = %s
+                      AND u.user_id = ANY(%s)
+                """
+                with connection.cursor(row_factory=dict_row) as cursor:
+                    cursor.execute(user_sql, (tenant_id, missing_user_ids))
+                    team_user_rows = cursor.fetchall()
+                for team_user_row in team_user_rows:
+                    uid = team_user_row.get("user_id")
+                    uname = team_user_row.get("username")
+                    if uid and uname:
+                        username_map[str(uid)] = str(uname)
         finally:
             if connection is not None:
                 try:
@@ -1661,26 +1699,50 @@ async def get_project_audit_events(
             else:
                 grouped.general.append(entry)
 
-        # Build users list: every unique user who appears in the audit log,
-        # marked active only if they are currently a project team member.
-        seen_usernames: dict[str, bool] = {}
+        # Build users list from current team members and audit-log actors.
+        # Team members are always active, while historical audit-only actors are inactive.
+        active_user_ids_set: set[str] = set()
+        users_by_name: dict[str, bool] = {}
+
+        for member in active_members:
+            if not isinstance(member, dict):
+                continue
+
+            member_id_text = str(member.get("user_id") or member.get("id") or "").strip()
+            if not member_id_text:
+                continue
+
+            active_user_ids_set.add(member_id_text)
+            member_username = username_map.get(member_id_text)
+            if not member_username:
+                first_name = str(member.get("first_name") or member.get("firstName") or "").strip()
+                last_name = str(member.get("last_name") or member.get("lastName") or "").strip()
+                full_name = " ".join(part for part in [first_name, last_name] if part).strip()
+                member_username = full_name or member_id_text
+
+            if member_username:
+                users_by_name[member_username] = True
+
         for row in rows:
-            uid = str(row.get("user_id")) if row.get("user_id") else None
+            uid = str(row.get("user_id")).strip() if row.get("user_id") is not None else None
             event_data_row: dict = row.get("event_data") or {}
             actor_name = event_data_row.get("actor_name")
+
             if isinstance(actor_name, str) and actor_name.strip():
                 uname = actor_name.strip()
             elif uid:
                 uname = username_map.get(uid, uid)
             else:
-                uname = "System"
+                continue
 
-            if uname not in seen_usernames:
-                seen_usernames[uname] = bool(uid and uid in active_user_ids)
+            if uname in users_by_name:
+                continue
+
+            users_by_name[uname] = bool(uid and uid in active_user_ids_set)
 
         users = [
-            ProjectAuditUser(username=uname, active=is_active)
-            for uname, is_active in seen_usernames.items()
+            ProjectAuditUser(username=username, active=is_active)
+            for username, is_active in users_by_name.items()
         ]
 
         return ProjectAuditLogResponse(
