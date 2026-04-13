@@ -132,17 +132,35 @@
 .early-preview-page__card {
   flex: 0 0 auto;
   width: 420px;
-  height: 460px;
+  height: auto;
+  min-height: 460px;
   max-width: 100%;
   margin-top: 0;
   box-sizing: border-box;
+}
+
+/* When the form has been submitted we want the card to retain the original
+   size so only the inner content changes. Keep width responsive but lock
+   height to the original design on larger viewports. The inner area will
+   scroll if content exceeds the fixed height. */
+.early-preview-page__card--submitted {
+  height: 460px !important;
+}
+
+.early-preview-page__card--submitted .early-preview-page__card-border {
+  height: 100% !important;
+}
+
+.early-preview-page__card--submitted .early-preview-page__card-inner {
+  height: 100% !important;
+  overflow-y: auto;
 }
 
 .early-preview-page__card-border {
   position: relative;
   padding: 1px;
   width: 100%;
-  height: 100%;
+  height: auto;
   border-radius: var(--early-preview-card-radius);
   background: var(--login-card-border-gradient);
   box-shadow:
@@ -157,7 +175,7 @@
   padding: var(--early-preview-card-padding-top) var(--early-preview-card-padding-x)
     var(--early-preview-card-padding-bottom);
   width: 100%;
-  height: 100%;
+  height: auto;
   background: color-mix(in srgb, var(--color-white) 92%, transparent);
   backdrop-filter: blur(8px);
   box-shadow: inset 0 0 32px rgba(255, 255, 255, 0.24);
@@ -453,19 +471,16 @@
   font-weight: 400;
   cursor: pointer;
   box-shadow: 0 2px 0 rgba(0, 0, 0, 0.02);
-  transition:
-    transform 120ms ease,
-    filter 120ms ease,
-    box-shadow 120ms ease;
+  transition: filter 120ms ease, box-shadow 120ms ease;
+  will-change: filter, box-shadow;
 
   &:hover {
     filter: brightness(1.02);
-    transform: translateY(-1px);
     box-shadow: 0 4px 10px rgba(70, 175, 184, 0.14);
   }
 
   &:active {
-    transform: translateY(0);
+    transform: none;
   }
 }
 
@@ -709,7 +724,6 @@
   }
 }
 
-/* Responsive fix for 800x600: flexible sizing with responsive units */
 @media screen and (width: 800px) and (height: 600px) {
   .early-preview-page__main {
     align-items: flex-start;
