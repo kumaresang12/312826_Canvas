@@ -29,6 +29,7 @@ import BpmnDiagramViewer from './BpmnDiagramViewer';
 import { McpMetricsTable } from '../mcp/components/McpMetricsTable';
 import { McpForm } from '../mcp/components/McpForm';
 import { ValueDriversFlow, type ValueDriversData } from '../mcp/components/ValueDriversFlow';
+import CanvasMcpPanel from '../mcp/components/CanvasMcpPanel';
 import { MarketplaceDashboard } from './dashboard/MarketplaceDashboard';
 import ErrorState from './ErrorState';
 import FullScreenMarkdownPreview from './FullScreenMarkdownPreview';
@@ -1642,6 +1643,25 @@ const Canvas: React.FC<CanvasProps> = ({
                         onClose={() => setPreviewPanelForActiveChat(false)}
                       />
                     </div>
+                  )}
+                  {/* Canvas MCP panel — renders large MCP UI components (table, dashboard, graph…)
+                      routed here from the stream instead of the chat panel. Overlays the canvas
+                      area and is dismissible. Only visible when the store has entries for the
+                      active chat session. */}
+                  {activeChatSessionId && (
+                    <CanvasMcpPanel
+                      chatSessionId={activeChatSessionId}
+                      onConfirmSubmit={async (responseText) => {
+                        // Re-use the same send-message path as chat: fire and forget
+                        if (responseText.trim()) {
+                          window.dispatchEvent(
+                            new CustomEvent('canvas-mcp-submit', {
+                              detail: { responseText, chatSessionId: activeChatSessionId },
+                            })
+                          );
+                        }
+                      }}
+                    />
                   )}
                 </div>
               )}

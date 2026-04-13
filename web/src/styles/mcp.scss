@@ -955,3 +955,406 @@ $-mt-cols: 2fr 1.2fr 1fr 1.2fr 1fr 1fr;
   width: 18px;
   background: var(--color-brand-teal, var(--color-primary));
 }
+
+
+// ---------------------------------------------------------------------------
+// Dashboard MCP component
+// ---------------------------------------------------------------------------
+
+$-db-accent:      var(--color-primary, #6941c6);
+$-db-accent-tint: color-mix(in srgb, var(--color-primary, #6941c6) 10%, transparent);
+$-db-accent-text: var(--color-primary, #6941c6);
+$-db-text-primary:   var(--color-text-primary, #1c1c2e);
+$-db-text-secondary: var(--color-text-secondary, #6b7280);
+$-db-border:      var(--color-border-default, #e5e7eb);
+$-db-bg:          var(--color-bg-default, #ffffff);
+$-db-bg-subtle:   var(--color-bg-subtle, #f9fafb);
+$-db-radius:      var(--radius-md, 8px);
+$-db-radius-lg:   var(--radius-lg, 12px);
+$-db-shadow:      0 1px 4px rgba(0, 0, 0, 0.07), 0 0 0 1px $-db-border;
+
+// ─── Root container ────────────────────────────────────────────────────────
+.mcp-dashboard {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 24px 28px;
+  font-family: var(--font-family-primary);
+  background: $-db-bg;
+  height: 100%;
+  overflow-y: auto;
+  box-sizing: border-box;
+  color: $-db-text-primary;
+}
+
+// ─── Header ────────────────────────────────────────────────────────────────
+.mcp-dashboard__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.mcp-dashboard__title {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: $-db-text-primary;
+  margin: 0;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+
+// ─── Action bar ────────────────────────────────────────────────────────────
+.mcp-dashboard__action-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.mcp-dashboard__btn {
+  font-family: var(--font-family-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 7px 16px;
+  border-radius: $-db-radius;
+  cursor: pointer;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease,
+    box-shadow 0.15s ease;
+
+  &:focus-visible {
+    outline: 2px solid $-db-accent;
+    outline-offset: 2px;
+  }
+}
+
+.mcp-dashboard__btn--primary {
+  background: $-db-accent;
+  color: #fff;
+  border: 1px solid $-db-accent;
+
+  &:hover {
+    filter: brightness(1.08);
+  }
+}
+
+.mcp-dashboard__btn--secondary {
+  background: $-db-bg;
+  color: $-db-text-primary;
+  border: 1px solid $-db-border;
+
+  &:hover {
+    border-color: $-db-accent;
+    color: $-db-accent-text;
+    background: $-db-accent-tint;
+  }
+}
+
+// ─── Filter bar ────────────────────────────────────────────────────────────
+.mcp-dashboard__filter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mcp-dashboard__filter-label {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: $-db-text-secondary;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.mcp-dashboard__filter-pill {
+  font-family: var(--font-family-primary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  padding: 5px 16px;
+  border-radius: 999px;
+  border: 1px solid $-db-border;
+  background: $-db-bg;
+  color: $-db-text-secondary;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+
+  &:hover {
+    border-color: $-db-accent;
+    color: $-db-accent-text;
+  }
+
+  &:focus-visible {
+    outline: 2px solid $-db-accent;
+    outline-offset: 2px;
+  }
+}
+
+// Active pill: light tinted background + primary text (NOT solid fill)
+.mcp-dashboard__filter-pill--active {
+  background: $-db-accent-tint;
+  color: $-db-accent-text;
+  border-color: $-db-accent;
+  font-weight: 600;
+
+  &:hover {
+    filter: brightness(0.96);
+  }
+}
+
+// ─── Two-column body: 2fr (main) | 1fr (summary) ── ────────────────────────
+.mcp-dashboard__body {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 24px;
+  align-items: start;
+  min-height: 0;
+
+  @media (max-width: 860px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+// ─── Left column ────────────────────────────────────────────────────────────
+.mcp-dashboard__main {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  min-width: 0;
+}
+
+// Ambition block
+.mcp-dashboard__ambition {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mcp-dashboard__ambition-desc {
+  font-size: 0.875rem;
+  color: $-db-text-secondary;
+  line-height: 1.6;
+  margin: 0;
+}
+
+// Section wrapper (drivers / levers)
+.mcp-dashboard__section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.mcp-dashboard__section-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: $-db-text-primary;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+// ─── Value Drivers grid: horizontal row (1-3 cards) ─────────────────────────
+.mcp-dashboard__drivers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px;
+}
+
+// ─── Value Levers grid ───────────────────────────────────────────────────────
+.mcp-dashboard__levers-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+  gap: 16px;
+}
+
+// ─── Shared card base ───────────────────────────────────────────────────────
+%dashboard-card-base {
+  background: $-db-bg;
+  border: 1px solid $-db-border;
+  border-left: 4px solid $-db-accent;
+  border-radius: $-db-radius-lg;
+  padding: 18px 18px 16px;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  box-sizing: border-box;
+  transition: box-shadow 0.15s ease;
+
+  &:hover {
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.1);
+  }
+}
+
+// ─── Value Driver card ───────────────────────────────────────────────────────
+.mcp-dashboard__driver-card {
+  @extend %dashboard-card-base;
+  gap: 8px;
+}
+
+.mcp-dashboard__driver-card-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: $-db-text-primary;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.mcp-dashboard__driver-card-desc {
+  font-size: 0.8125rem;
+  color: $-db-text-secondary;
+  margin: 0;
+  line-height: 1.5;
+  flex: 1; // pushes metrics to the bottom
+}
+
+.mcp-dashboard__driver-card-metrics {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid $-db-border;
+}
+
+.mcp-dashboard__driver-card-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcp-dashboard__driver-card-metric-separator {
+  color: $-db-text-secondary;
+  align-self: flex-end;
+  padding-bottom: 3px;
+  font-size: 0.875rem;
+}
+
+.mcp-dashboard__driver-card-metric-label {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: $-db-text-secondary;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.mcp-dashboard__driver-card-metric-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: $-db-text-primary;
+  line-height: 1.2;
+}
+
+.mcp-dashboard__driver-card-metric-unit {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: $-db-text-secondary;
+  margin-left: 2px;
+}
+
+// ─── Value Lever card ────────────────────────────────────────────────────────
+.mcp-dashboard__lever-card {
+  @extend %dashboard-card-base;
+  gap: 8px;
+}
+
+.mcp-dashboard__lever-card-title {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: $-db-text-primary;
+  margin: 0;
+  line-height: 1.35;
+}
+
+.mcp-dashboard__lever-card-desc {
+  font-size: 0.8125rem;
+  color: $-db-text-secondary;
+  margin: 0;
+  line-height: 1.5;
+  flex: 1;
+}
+
+.mcp-dashboard__lever-card-metrics {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid $-db-border;
+  flex-wrap: wrap;
+}
+
+.mcp-dashboard__lever-card-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.mcp-dashboard__lever-card-metric-label {
+  font-size: 0.625rem;
+  font-weight: 600;
+  color: $-db-text-secondary;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.mcp-dashboard__lever-card-metric-value {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: $-db-text-primary;
+  line-height: 1.2;
+}
+
+// Change indicator: inline colored text, no pill
+.mcp-dashboard__lever-card-change {
+  font-size: 0.875rem;
+  font-weight: 600;
+  align-self: flex-end;
+  padding-bottom: 2px;
+}
+
+.mcp-dashboard__lever-card-change--positive {
+  color: #16a34a;
+}
+
+.mcp-dashboard__lever-card-change--negative {
+  color: #dc2626;
+}
+
+// ─── Summary card (right column) ─────────────────────────────────────────────
+.mcp-dashboard__summary-card {
+  background: $-db-bg;
+  border: 1px solid $-db-border;
+  border-radius: $-db-radius-lg;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.mcp-dashboard__summary-card-title {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: $-db-text-primary;
+  margin: 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+// Soft background box for summary body text
+.mcp-dashboard__summary-card-body-wrap {
+  background: $-db-bg-subtle;
+  border: 1px solid $-db-border;
+  border-radius: $-db-radius;
+  padding: 14px 16px;
+}
+
+.mcp-dashboard__summary-card-body {
+  font-size: 0.875rem;
+  color: $-db-text-secondary;
+  line-height: 1.65;
+  margin: 0;
+}

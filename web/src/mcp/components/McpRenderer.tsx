@@ -6,6 +6,8 @@ import { usePostCustomMessage } from '../../contexts/CustomMessageContext';
 import { emitAssistantThinkingStart, emitAssistantThinkingStop } from '../../events/chatEvents';
 import { useMcpParser } from '../hooks/useMcpParser';
 
+import DashboardRenderer from '../../chat/mcp/DashboardRenderer';
+
 import { McpForm } from './McpForm';
 
 /** Minimal message shape for MCP_UI: type and stringified JSON content */
@@ -464,6 +466,15 @@ export const McpRenderer: React.FC<McpRendererProps> = ({
   const isInputForm = uiKind === 'inputForm';
   const isButtonOnly = uiKind === 'button';
   const isCard = uiKind === 'card';
+
+  if (uiKind === 'dashboard') {
+    return (
+      <DashboardRenderer
+        response={response}
+        onConfirmSubmit={onConfirmSubmit}
+      />
+    );
+  }
 
   if (isInputForm || isButtonOnly || isCard) {
     return (
