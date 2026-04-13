@@ -173,7 +173,7 @@ const JourneyPage: React.FC = () => {
           initialFiles?: File[];
           combinedUserMessage?: boolean;
           chatInitiator?: 'home' | 'new-tab' | 'journey-page';
-          mode?: 'ask';
+          chatMode?: 'ask';
           openProjectConfiguration?: boolean;
           projectConfigMode?: 'save' | 'view';
           isReadOnly?: boolean;
@@ -200,7 +200,7 @@ const JourneyPage: React.FC = () => {
             project_id: (locationStateRef.current as { project_id?: string } | null)?.project_id,
             journey_ids: (locationStateRef.current as { journey_ids?: string[] } | null)
               ?.journey_ids,
-            mode: latestState?.mode,
+            chatMode: latestState?.chatMode,
             model: (locationStateRef.current as { model?: string } | null)?.model,
             task_id: (locationStateRef.current as { task_id?: string } | null)?.task_id,
             step_id: (locationStateRef.current as { step_id?: string } | null)?.step_id,
