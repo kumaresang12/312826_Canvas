@@ -575,7 +575,6 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
       setLoading(false);
       setError(null);
       // Debug: missing projectId or empty state
-      // eslint-disable-next-line no-console
       console.debug('[ProjectActivityLog] loadAuditLog skipped, projectId or isEmpty:', {
         projectId,
         isEmpty,
@@ -590,30 +589,26 @@ const ProjectActivityLogContent: FC<ProjectActivityLogProps> = ({
       setError(null);
       try {
         // Debug: calling getAuditLog
-        // eslint-disable-next-line no-console
         console.debug('[ProjectActivityLog] calling getAuditLog', { projectId });
 
         const result = await getAuditLog(projectId);
 
         // Debug: got result
-        // eslint-disable-next-line no-console
         console.debug('[ProjectActivityLog] getAuditLog result', { projectId, result });
 
         if (!cancelled) {
           setActivities(getEventsFromAuditResponse(result));
           // If backend returns users alongside grouped audit_events, populate users list
-          if (isAuditLogGroupedResponse(result) && (result as any).users) {
-            try {
-              const apiUsers = (result as any).users as Array<{ username: string; active?: boolean }>;
+          if (isAuditLogGroupedResponse(result)) {
+            const maybeUsers = (result as unknown as { users?: unknown }).users;
+            if (Array.isArray(maybeUsers)) {
+              const apiUsers = maybeUsers as Array<{ username: string; active?: boolean }>;
               setUsers(apiUsers.map((u) => ({ username: u.username, active: !!u.active })));
-            } catch {
-              // ignore if shape unexpected
             }
           }
         }
       } catch (fetchError) {
         // Debug: fetch failed
-        // eslint-disable-next-line no-console
         console.error('[ProjectActivityLog] getAuditLog failed', fetchError);
 
         if (!cancelled) {
