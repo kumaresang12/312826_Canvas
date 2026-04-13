@@ -14,6 +14,7 @@ import {
   IoStar,
 } from "react-icons/io5";
 
+import { useGetAgentById, type AgentDetailsResponse } from "../api/session-api";
 import cpuChipIcon from "../icons/cpu-chip-02.svg";
 import linkBrokenIcon from "../icons/link-broken.svg";
 import linkIcon from "../icons/link.svg";
@@ -396,6 +397,84 @@ const toReadableCapabilityLabel = (value: string): string =>
     .trim()
     .toLowerCase()
     .replace(/^./, (c) => c.toUpperCase());
+
+const getAgentIdFromStep = (
+  step?: StrategyFlowStep | null,
+): string | undefined => {
+  if (!step) return undefined;
+
+  const stepRecord = step as Record<string, unknown>;
+  const topLevelAgentId = getString(stepRecord.agent_id ?? stepRecord.agentId);
+  if (topLevelAgentId) {
+    return topLevelAgentId;
+  }
+
+  const agentRecord = getObject(step.agent);
+  const nestedAgentId = getString(
+    agentRecord?.agent_id ?? agentRecord?.agentId ?? agentRecord?.id,
+  );
+  return nestedAgentId;
+};
+
+const toAgentMatchPayloadFromDetails = (
+  details: AgentDetailsResponse,
+): AgentMatchPayload => {
+  const card = details.agent_card;
+  const capabilities = getStringArray(details.marketplace_info?.capabilities);
+  const integrations = getStringArray(details.marketplace_info?.integration);
+  const useCases = Array.isArray(details.marketplace_info?.usecases)
+    ? details
+        .marketplace_info!.usecases.map((entry) => ({
+          title: getString(entry?.title),
+          description: getString(entry?.description),
+        }))
+        .filter((entry) => Boolean(entry.title || entry.description))
+    : [];
+
+  return {
+    agentId: details.agent_id,
+    agentName: details.display_name ?? details.agent_name ?? card?.name,
+    agentType: details.agent_type,
+    description: details.description ?? card?.description,
+    provider: details.provider ?? card?.provider,
+    version: details.version ?? card?.version,
+    tags: getStringArray(details.tags),
+    supportedInputModes: getStringArray(details.supported_input_modes),
+    supportedOutputModes: getStringArray(details.supported_output_modes),
+    skills: toSkillPayloadList(details.skills ?? card?.skills),
+    agentCard: card
+      ? {
+          name: getString(card.name),
+          description: getString(card.description),
+          provider: getString(card.provider),
+          version: getString(card.version),
+          capabilities: Object.entries(card.capabilities ?? {}).reduce<
+            Record<string, boolean>
+          >((acc, [key, value]) => {
+            if (typeof value === "boolean") {
+              acc[key] = value;
+            }
+            return acc;
+          }, {}),
+          region: getStringArray(card.region),
+          defaultInputModes: getStringArray(card.defaultInputModes),
+          defaultOutputModes: getStringArray(card.defaultOutputModes),
+          pricing: getObject(card.pricing),
+          skills: toSkillPayloadList(card.skills),
+          model: card.model
+            ? {
+                name: getString(card.model.name),
+              }
+            : undefined,
+        }
+      : undefined,
+    marketplaceDescription: getString(details.marketplace_info?.description),
+    marketplaceCapabilities: capabilities,
+    marketplaceIntegration: integrations,
+    marketplaceUseCases: useCases,
+    marketplaceRoiAndValue: getObject(details.marketplace_info?.roiAndValue),
+  };
+};
 
 const buildAgentViewModelFromMatchPayload = (
   payload: AgentMatchPayload,
@@ -1330,6 +1409,7 @@ const StepAgent: FC<StepAgentProps> = ({
   onSelectPendingAgent,
   committedAgent,
 }) => {
+  const getAgentById = useGetAgentById();
   const agent = step?.agent;
   const stepStatus =
     typeof step?.status === "string" ? step.status.trim().toLowerCase() : "";
@@ -1340,6 +1420,8 @@ const StepAgent: FC<StepAgentProps> = ({
   >({});
   const [selectedSimilarAgent, setSelectedSimilarAgent] =
     useState<AgentViewModel | null>(null);
+  const [modelFromAgentId, setModelFromAgentId] =
+    useState<AgentViewModel | null>(null);
   const stepId = step?.id;
   const isSelected = Boolean(stepId && selectedStepIds[stepId]);
   const rawAgentMatches = (step as Record<string, unknown> | undefined)
@@ -1348,6 +1430,11 @@ const StepAgent: FC<StepAgentProps> = ({
     () => parseAgentMatchesPayload(rawAgentMatches),
     [rawAgentMatches],
   );
+  const stepAgentId = useMemo(() => {
+    const idFromStep = getAgentIdFromStep(step);
+    if (idFromStep) return idFromStep;
+    return parsedAgentMatches?.primaryAgent?.agentId;
+  }, [parsedAgentMatches, step]);
   const modelFromStepAgent = useMemo(
     () =>
       agent ? buildAgentViewModel(agent as Record<string, unknown>) : null,
@@ -1363,6 +1450,39 @@ const StepAgent: FC<StepAgentProps> = ({
         : null,
     [parsedAgentMatches],
   );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (!stepAgentId) {
+      setModelFromAgentId(null);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    getAgentById(stepAgentId)
+      .then((details) => {
+        if (cancelled) return;
+        const payload = toAgentMatchPayloadFromDetails(details);
+        setModelFromAgentId(buildAgentViewModelFromMatchPayload(payload));
+      })
+      .catch((error) => {
+        if (cancelled) return;
+        if (process.env.NODE_ENV !== "production") {
+          console.warn(
+            `[StepAgent] Failed to fetch agent details for agent_id=${stepAgentId}`,
+            error,
+          );
+        }
+        setModelFromAgentId(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [getAgentById, stepAgentId]);
+
   const modelsFromMatches = useMemo(() => {
     const models: AgentViewModel[] = [];
     if (modelFromPrimaryMatch) {
@@ -1391,11 +1511,22 @@ const StepAgent: FC<StepAgentProps> = ({
       ) ?? null
     );
   }, [agent, modelsFromMatches]);
-  const model = useMemo(
-    () =>
-      modelFromMatchedStepAgent ?? modelFromStepAgent ?? modelFromPrimaryMatch,
-    [modelFromMatchedStepAgent, modelFromStepAgent, modelFromPrimaryMatch],
-  );
+  const model = useMemo(() => {
+    // When agent_id exists, render from agent details API first.
+    if (stepAgentId) {
+      return modelFromAgentId;
+    }
+
+    return (
+      modelFromMatchedStepAgent ?? modelFromPrimaryMatch ?? modelFromStepAgent
+    );
+  }, [
+    stepAgentId,
+    modelFromAgentId,
+    modelFromMatchedStepAgent,
+    modelFromPrimaryMatch,
+    modelFromStepAgent,
+  ]);
   const similarAgents = useMemo(() => {
     const secondary = parsedAgentMatches?.secondaryAgents ?? [];
     if (secondary.length === 0) {
@@ -1426,9 +1557,11 @@ const StepAgent: FC<StepAgentProps> = ({
     return (
       <EmptyState
         message={
-          stepStatus === "review"
-            ? "No agents have been mapped yet."
-            : "No agent assigned to this step."
+          stepAgentId
+            ? "Loading agent details..."
+            : stepStatus === "review"
+              ? "No agents have been mapped yet."
+              : "No agent assigned to this step."
         }
       />
     );
